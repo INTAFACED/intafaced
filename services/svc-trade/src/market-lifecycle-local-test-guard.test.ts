@@ -69,25 +69,79 @@ function authority(actorId = 'actor', grantId = 'grant'): AuthorityEvidence {
   };
 }
 
-function publication(marketId: string, marker: 'none' | 'actorId' | 'grantId' | 'dossierId') {
-  const a = authority(marker === 'actorId' ? 'local-test:operator' : 'actor', marker === 'grantId' ? 'local-test:grant' : 'grant');
+type MarkerTarget =
+  | 'none'
+  | 'actorId'
+  | 'grantId'
+  | 'dossierId'
+  | 'idempotencyKey'
+  | 'causalPredecessorId'
+  | 'ruleVersion'
+  | 'instrumentVersion'
+  | 'authorityScope'
+  | 'legalOwnerId'
+  | 'accountId'
+  | 'subAccountId'
+  | 'sessionId'
+  | 'grantVersion'
+  | 'mandateId'
+  | 'approvalRef'
+  | 'evidenceRef';
+
+function publication(marketId: string, marker: MarkerTarget) {
+  const a: AuthorityEvidence = {
+    ...authority(marker === 'actorId' ? 'local-test:operator' : 'actor', marker === 'grantId' ? 'local-test:grant' : 'grant'),
+    legalOwnerId: marker === 'legalOwnerId' ? 'local-test:owner' : 'owner',
+    accountId: marker === 'accountId' ? 'local-test:account' : 'account',
+    subAccountId: marker === 'subAccountId' ? 'local-test:subaccount' : 'subaccount',
+    sessionId: marker === 'sessionId' ? 'local-test:session' : 'session',
+    grantVersion: marker === 'grantVersion' ? 'local-test:v1' : 'grant:v1',
+    mandateId: marker === 'mandateId' ? 'local-test:mandate' : 'mandate',
+  };
+  const ruleVersion = marker === 'ruleVersion' ? 'local-test:rules' : 'rules:v1';
+  const instrumentVersion = marker === 'instrumentVersion' ? 'local-test:instrument' : 'instrument:v1';
+  const baseDossier = dossier(marketId, marker === 'dossierId' ? 'local-test:dossier-1' : `dossier:${marketId}`);
+  const d: MarketAdmissionDossier = {
+    ...baseDossier,
+    ruleVersion,
+    instrumentVersion,
+    riskAndLimits: marker === 'evidenceRef' ? ready('local-test:risk:stand-in') : baseDossier.riskAndLimits,
+    approvalRefs: marker === 'approvalRef' ? ['approval', 'local-test:approval:stand-in'] : baseDossier.approvalRefs,
+  };
   return marketLifecyclePublicationSchema.parse({
     marketId,
-    idempotencyKey: 'publish:1',
-    causalPredecessorId: null,
+    idempotencyKey: marker === 'idempotencyKey' ? 'local-test:publish:1' : 'publish:1',
+    causalPredecessorId: marker === 'causalPredecessorId' ? 'local-test:predecessor:1' : null,
     authoritySubject: a.actorId,
-    authorityScope: `market:${marketId}:place`,
-    ruleVersion: 'rules:v1',
-    instrumentVersion: 'instrument:v1',
+    authorityScope: marker === 'authorityScope' ? `market:${marketId}:local-test:publish-lifecycle` : `market:${marketId}:place`,
+    ruleVersion,
+    instrumentVersion,
     observedAt: '2026-08-24T12:00:00.000Z',
     effectiveAt: '2026-08-24T12:00:00.000Z',
     expiresAt: '2026-08-24T12:05:00.000Z',
     authority: a,
-    dossier: dossier(marketId, marker === 'dossierId' ? 'local-test:dossier-1' : `dossier:${marketId}`),
+    dossier: d,
   });
 }
 
-const MARKERS = ['actorId', 'grantId', 'dossierId'] as const;
+const MARKERS = [
+  'actorId',
+  'grantId',
+  'dossierId',
+  'idempotencyKey',
+  'causalPredecessorId',
+  'ruleVersion',
+  'instrumentVersion',
+  'authorityScope',
+  'legalOwnerId',
+  'accountId',
+  'subAccountId',
+  'sessionId',
+  'grantVersion',
+  'mandateId',
+  'approvalRef',
+  'evidenceRef',
+] as const;
 
 /** Records every query; serves `row` for SELECT publication and nothing else. */
 function recordingSql(row: unknown = null) {
@@ -102,14 +156,14 @@ function recordingSql(row: unknown = null) {
 }
 
 /** Accepting store SQL: first publish succeeds and reads back. */
-function acceptingSql() {
+function acceptingSql(prior?: { evidence_id: string; publication: unknown }) {
   const calls: string[] = [];
   let stored: unknown = null;
   const fn = ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const q = strings.join('');
     calls.push(q);
     if (q.includes('SELECT publication')) return Promise.resolve(stored == null ? [] : [{ publication: stored }]);
-    if (q.includes('SELECT evidence_id')) return Promise.resolve([]);
+    if (q.includes('SELECT evidence_id')) return Promise.resolve(prior ? [prior] : []);
     if (q.includes('INSERT INTO')) {
       stored = JSON.parse(String(values[2]));
       return Promise.resolve([]);
@@ -124,9 +178,25 @@ const matching = (id: string) => ({ listMarkets: async () => ({ markets: [id] })
 describe('lifecycleLocalTestMarkerFields', () => {
   it('finds each marked field and nothing on a clean record', () => {
     expect(lifecycleLocalTestMarkerFields(publication('m', 'none'))).toEqual([]);
-    expect(lifecycleLocalTestMarkerFields(publication('m', 'actorId'))).toEqual(['authority.actorId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'actorId'))).toEqual(['authoritySubject', 'authority.actorId']);
     expect(lifecycleLocalTestMarkerFields(publication('m', 'grantId'))).toEqual(['authority.grantId']);
     expect(lifecycleLocalTestMarkerFields(publication('m', 'dossierId'))).toEqual(['dossier.dossierId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'idempotencyKey'))).toEqual(['idempotencyKey']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'causalPredecessorId'))).toEqual(['causalPredecessorId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'ruleVersion'))).toEqual(['ruleVersion', 'dossier.ruleVersion']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'instrumentVersion'))).toEqual([
+      'instrumentVersion',
+      'dossier.instrumentVersion',
+    ]);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'authorityScope'))).toEqual(['authorityScope']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'legalOwnerId'))).toEqual(['authority.legalOwnerId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'accountId'))).toEqual(['authority.accountId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'subAccountId'))).toEqual(['authority.subAccountId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'sessionId'))).toEqual(['authority.sessionId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'grantVersion'))).toEqual(['authority.grantVersion']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'mandateId'))).toEqual(['authority.mandateId']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'approvalRef'))).toEqual(['dossier.approvalRefs[1]']);
+    expect(lifecycleLocalTestMarkerFields(publication('m', 'evidenceRef'))).toEqual(['dossier.riskAndLimits.evidenceRefs[0]']);
   });
 });
 
@@ -134,7 +204,11 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
   const env = envOf(appEnv);
 
   it.each(MARKERS)('publish with a local-test: %s', async (marker) => {
-    const { sql, calls } = acceptingSql();
+    const prior =
+      marker === 'causalPredecessorId'
+        ? { evidence_id: 'local-test:predecessor:1', publication: publication('market-1', 'none') }
+        : undefined;
+    const { sql, calls } = acceptingSql(prior);
     const store = new SqlMarketLifecycleEvidenceStore(sql, { env });
     const attempt = store.publish(publication('market-1', marker));
     if (allowed) {
@@ -193,7 +267,8 @@ describe.each(ENV_MATRIX)('lifecycle local-test guard under APP_ENV=%s', (_label
       expect(calls).toEqual([]); // dev/test does not even look
     } else {
       await expect(attempt).rejects.toThrow(/refuses to start.*local-test:/);
-      expect(calls[0]).toContain('local-test:%');
+      expect(calls[0]?.[0]).toContain('jsonb_path_exists');
+      expect(calls[0]).toContain('^[[:space:]]*local-test:');
     }
   });
 

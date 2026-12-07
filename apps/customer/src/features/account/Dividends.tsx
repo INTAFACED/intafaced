@@ -4,10 +4,12 @@ import { type DistributionKind, type DistributionRecord } from '@intafaced/contr
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
-import { RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { FirstState, RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { Coins } from 'lucide-react';
 import { dividendsCopy as copy } from './dividends-copy';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { CAMPAIGNS_DISTRIBUTION_MINE } from '@intafaced/contracts/campaigns-distribution-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The dividend records room, /uc/paydividends (CM-airdrop-campaigns-01, J-campaigns-13 #1 #2 #3). Airdrops: each one the
@@ -38,14 +40,17 @@ export function DividendsView({
 }) {
   const { t, Copy, languageFor, renderedLocale } = copy.useCopy();
   const when = useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (iso: string) => format.format(new Date(iso));
   }, [renderedLocale]);
   const headers = [t('colDate'), t('colAsset'), t('colAmount'), t('colSource'), t('colPayment')];
@@ -124,17 +129,30 @@ export function DividendsView({
                     {records.status === 'ready' && records.data.records.length > 0 ? (
                       records.data.records.map((r) => <RecordRow key={r.campaignId} r={r} when={when} />)
                     ) : (
-                      <tr data-testid="dividends-empty" data-kind={kind}>
+                      <tr data-testid="dividends-empty" data-kind={kind} data-empty="">
                         <td colSpan={headers.length}>
-                          <strong>{kind === 'dividend' ? <Copy k="dividendEmpty" /> : <Copy k="emptyTitle" />}</strong>
-                          {kind === 'airdrop' ? (
+                          {kind === 'airdrop' && records.status === 'ready' ? (
+                            // A new account's first state: what this list holds and where airdrops come from.
+                            <FirstState
+                              icon={<Coins size={24} />}
+                              title={t('emptyTitle')}
+                              body={t('emptyBody')}
+                              points={[t('firstPointSnapshot'), t('firstPointShare'), t('firstPointWallet')]}
+                              action={{ label: t('firstAction'), href: '/campaigns' }}
+                            />
+                          ) : (
                             <>
-                              <br />
-                              <span className="lt-hint">
-                                <Copy k="emptyBody" />
-                              </span>
+                              <strong>{kind === 'dividend' ? <Copy k="dividendEmpty" /> : <Copy k="emptyTitle" />}</strong>
+                              {kind === 'airdrop' ? (
+                                <>
+                                  <br />
+                                  <span className="lt-hint">
+                                    <Copy k="emptyBody" />
+                                  </span>
+                                </>
+                              ) : null}
                             </>
-                          ) : null}
+                          )}
                         </td>
                       </tr>
                     )}

@@ -42,6 +42,17 @@ fn inputs() -> Result<&'static Inputs, String> {
     INPUTS.get_or_init(load).as_ref().map_err(Clone::clone)
 }
 
+/// The schemas a handler runs on a value it holds, not on a call's input (`scripts/record-door.mjs`'s `HANDLER_SCHEMAS`):
+/// the card programme desk's settings and its stored rules' params.
+pub const HANDLER_SCHEMAS: [&str; 6] = [
+    "ops.cardProgrammeConfigure#programme",
+    "ops.cardProgrammeConfigure#product",
+    "ops.cardProgrammeConfigure#bin",
+    "ops.cardProgrammeConfigure#fees",
+    "ops.cardProgrammeConfigure#threeds",
+    "ops.cardProgrammeRuleCreate#params",
+];
+
 /// Why an input was refused.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
@@ -59,16 +70,6 @@ impl Refused {
             Refused::Thrown(m) => m.clone(),
         }
     }
-}
-
-/// Whether a call reads an input at all.
-pub fn has_schema(path: &str) -> Result<bool, String> {
-    Ok(inputs()?.roots.contains_key(path))
-}
-
-/// The number of parts in the recorded tree (each schema's parts once).
-pub fn part_count() -> Result<usize, String> {
-    Ok(inputs()?.schema.len())
 }
 
 /// `procedure.input(schema)` as tRPC runs it: the parsed input (`undefined` for a call with no schema), or why not.

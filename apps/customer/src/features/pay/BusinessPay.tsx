@@ -6,26 +6,39 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
-import { Button, DataTable } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Grid } from './portal/volt/parts';
 import { Field } from './ui-kit';
-import type { ApiResult } from '../../shared/api';
-import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority } from './pay-api';
+import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority, type PayRecord } from './pay-api';
+import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status, PayTime } from './components';
 import { MerchantPayments } from './MerchantPayments';
 import { MerchantBilling } from './MerchantBilling';
 import { MerchantNetwork, MerchantPermissions, MerchantDeveloper } from './MerchantNetwork';
 import * as s from './schemas';
+import { linkCreateInputSchema, settlementPayoutInputSchema, settlementRunInputSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { LayoutFrame } from './portal/home-layout/Frame';
 import { Redirect } from './portal/chrome/PortalNotFound';
 import { addressOf } from './portal/payments/checkout-address';
 import { moneyReason } from './portal/access/money-step';
 import './portal/portal.css';
-import { PAY_MERCHANT_BALANCES, PAY_MERCHANT_LIST_LINKS, PAY_MERCHANT_DEACTIVATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
-import { PAY_SETTLEMENT_LIST, PAY_SETTLEMENT_GET, PAY_SETTLEMENT_RELEASE } from '@intafaced/contracts/pay-settlement-procedures';
+import {
+  PAY_MERCHANT_BALANCES,
+  PAY_MERCHANT_LIST_LINKS,
+  PAY_MERCHANT_DEACTIVATE_LINK,
+  PAY_MERCHANT_CREATE_LINK,
+} from '@intafaced/contracts/pay-merchant-procedures';
+import {
+  PAY_SETTLEMENT_LIST,
+  PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_RELEASE,
+  PAY_SETTLEMENT_RUN,
+  PAY_SETTLEMENT_PAYOUT,
+} from '@intafaced/contracts/pay-settlement-procedures';
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 
 /** Legacy room lookup. The shared portal frame owns navigation for every merchant route. */
-export const businessRooms = [
+const businessRooms = [
   ['/pay/merchant', 'overview'],
   ['/pay/money', 'balance'],
   ['/pay/links', 'paymentLinks'],
@@ -53,7 +66,7 @@ export function BusinessPay({ path, authority }: { path: string; authority: PayB
     <LayoutFrame here={current ?? '/pay/merchant'} title={<PayCopy k={room} />} purpose={authority?.companyName}>
       <PayState resource={merchant.resource} retry={merchant.reload}>
         {(record) => (
-          <div className="stack">
+          <div className="lt-stack">
             <div className="pay-business-content">
               {current === '/pay/money' ? (
                 <MerchantBalance pay={pay} />
@@ -87,10 +100,10 @@ export function BusinessPay({ path, authority }: { path: string; authority: PayB
       </PayState>
       {merchant.resource.status === 'failed' && (
         <div className="pay-return-links">
-          <a className="text-link" href="/pay">
+          <a className="lt-link" href="/pay">
             <PayCopy k="returnToPersonalPay" />
           </a>
-          <a className="text-link" href="/identbusiness">
+          <a className="lt-link" href="/identbusiness">
             <PayCopy k="openBusinessVerification" />
           </a>
         </div>
@@ -98,18 +111,18 @@ export function BusinessPay({ path, authority }: { path: string; authority: PayB
     </LayoutFrame>
   );
 }
-export async function validatedMutation<I, O>(
+/** A change by the call's written record: the input is checked here first, the answer by the record. */
+export async function validatedRecordMutation<R extends PayRecord>(
   pay: BusinessPayApi,
-  procedure: string,
+  record: R,
   input: unknown,
-  schema: z.ZodType<I>,
-  output: z.ZodType<O>,
+  schema: z.ZodType<ProcedureInput<R>>,
   scope: 'pay:write' | 'pay:refund' | 'pay:payout',
   operation: string,
-): Promise<ApiResult<O>> {
+) {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return payRefusal('invalidInput', { reason: 'error' });
-  return pay.mutate(procedure, parsed.data, output, scope, operation);
+  return pay.mutateRecord(record, parsed.data, scope, operation);
 }
 function MerchantBalance({ pay }: { pay: BusinessPayApi }) {
   const { hideBalances } = usePreferences();
@@ -123,7 +136,7 @@ function MerchantBalance({ pay }: { pay: BusinessPayApi }) {
     `pay:balance:${pay.authority!.merchantId}:${asset}`,
   );
   return (
-    <div className="stack">
+    <div className="lt-stack">
       <PaySection title={payCopy.t('merchantLedgerBalance')} description={payCopy.t('clearingAndAvailableAreReadProjectionsOf')}>
         <form
           data-testid="pay-filters"
@@ -140,7 +153,7 @@ function MerchantBalance({ pay }: { pay: BusinessPayApi }) {
             required
             maxLength={16}
           />
-          <Button type="submit" variant="secondary">
+          <Button type="submit" tone="secondary">
             <PayCopy k="readBalance" />
           </Button>
         </form>
@@ -149,13 +162,13 @@ function MerchantBalance({ pay }: { pay: BusinessPayApi }) {
             {(data) => (
               <div className="pay-balance-grid">
                 <div>
-                  <p className="muted">
+                  <p className="lt-muted">
                     <PayCopy k="available" /> {asset}
                   </p>
                   <strong className="pay-value numeric">{hideBalances ? payCopy.t('hidden') : portalAmount(data.available, asset)}</strong>
                 </div>
                 <div>
-                  <p className="muted">
+                  <p className="lt-muted">
                     <PayCopy k="clearing" /> {asset}
                   </p>
                   <strong className="pay-value numeric">{hideBalances ? payCopy.t('hidden') : portalAmount(data.clearing, asset)}</strong>
@@ -202,7 +215,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
     ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}),
   };
   return (
-    <div className="stack">
+    <div className="lt-stack">
       <PaySection title={payCopy.t('createAPaymentLink')} description={payCopy.t('blankAmountAllowsThePayerToChoose')}>
         <div className="form-stack pay-form">
           <Field label={payCopy.t('linkLabel')} value={label} onChange={(event) => setLabel(event.target.value)} required maxLength={120} />
@@ -240,24 +253,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                 ]}
               />
             }
-            perform={() =>
-              validatedMutation(
-                pay,
-                'merchant.createLink',
-                input,
-                z.object({
-                  merchantId: s.id,
-                  label: z.string().min(1).max(120),
-                  amount: s.positiveAmount.optional(),
-                  currency: s.asset.optional(),
-                  profileId: s.id.optional(),
-                  expiresAt: z.string().datetime({ offset: true }).optional(),
-                }),
-                s.newLinkSchema,
-                'pay:write',
-                'link-create',
-              )
-            }
+            perform={() => validatedRecordMutation(pay, PAY_MERCHANT_CREATE_LINK, input, linkCreateInputSchema, 'pay:write', 'link-create')}
             disabled={
               !label.trim() || Boolean(pay.access('pay:write')) || Boolean(pay.guard.status(`${pay.authority!.userId}:link-create`))
             }
@@ -272,7 +268,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
               <a className="text-link pay-secret" href={addressOf(created) ?? undefined}>
                 {addressOf(created)}
               </a>
-              <span className="pay-cell-note">
+              <span className="lt-hint">
                 <PayCopy k="expires" /> <PayTime value={created.expiresAt} />
                 <PayCopy k="copyTheLinkBeforeLeavingThisPage" />
               </span>
@@ -283,7 +279,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
       <PaySection
         title={payCopy.t('yourPaymentLinks')}
         action={
-          <Button variant="secondary" onClick={links.reload}>
+          <Button tone="secondary" onClick={links.reload}>
             <PayCopy k="refreshLinks" />
           </Button>
         }
@@ -291,7 +287,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
         <PayState resource={links.resource} retry={links.reload} empty={payCopy.t('noPaymentLinksReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 headers={[payCopy.t('label'), payCopy.t('amount'), payCopy.t('uses'), payCopy.t('expiresState'), '']}
                 label={payCopy.t('paymentLinks')}
               >
@@ -299,9 +295,9 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                   <tr key={link.id}>
                     <td>
                       {link.label}
-                      <small className="pay-cell-note">{link.prefix}</small>
+                      <small className="lt-hint">{link.prefix}</small>
                     </td>
-                    <td className="numeric">
+                    <td className="lt-num">
                       {link.amount === null
                         ? payCopy.t('payerChooses')
                         : `${portalAmount(link.amount, link.currency ?? '')} ${link.currency ?? payCopy.t('assetChosenByPayer')}`}
@@ -311,7 +307,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                     </td>
                     <td>
                       {link.expiresAt ? <PayTime value={link.expiresAt} /> : payCopy.t('notSupplied')}
-                      <small className="pay-cell-note">{link.active ? payCopy.t('active') : payCopy.t('deactivated')}</small>
+                      <small className="lt-hint">{link.active ? payCopy.t('active') : payCopy.t('deactivated')}</small>
                     </td>
                     <td>
                       {link.active && (
@@ -328,7 +324,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -362,7 +358,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
     details.reload();
   }
   return (
-    <div className="stack">
+    <div className="lt-stack">
       {!payouts && (
         <PaySection title={payCopy.t('createASettlementWindow')} description={payCopy.t('theServiceFreezesEligiblePaymentsAndComputes')}>
           <div className="form-stack pay-form">
@@ -396,12 +392,11 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                 />
               }
               perform={() =>
-                validatedMutation(
+                validatedRecordMutation(
                   pay,
-                  'settlement.run',
+                  PAY_SETTLEMENT_RUN,
                   { merchantId, window, assetId: asset },
-                  z.object({ merchantId: s.id, window: z.string().min(1), assetId: s.asset }),
-                  s.settlementSchema,
+                  settlementRunInputSchema,
                   'pay:write',
                   `settlement-window:${window}:${asset}`,
                 )
@@ -418,7 +413,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
       <PaySection
         title={payouts ? payCopy.t('payoutRecords') : payCopy.t('settlementRecords')}
         action={
-          <Button variant="secondary" onClick={refresh}>
+          <Button tone="secondary" onClick={refresh}>
             <PayCopy k="refreshRecords" />
           </Button>
         }
@@ -426,7 +421,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
         <PayState resource={records.resource} retry={records.reload} empty={payCopy.t('noSettlementsReturned')}>
           {(rows) => (
             <>
-              <DataTable
+              <Grid
                 label={payCopy.t('settlements')}
                 headers={[payCopy.t('windowAsset'), payCopy.t('gross'), payCopy.t('fees'), payCopy.t('net'), payCopy.t('status'), '']}
               >
@@ -434,22 +429,22 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                   <tr key={record.id}>
                     <td>
                       {record.window}
-                      <small className="pay-cell-note">{record.assetId}</small>
+                      <small className="lt-hint">{record.assetId}</small>
                     </td>
-                    <td className="numeric">{portalAmount(record.gross, record.assetId)}</td>
-                    <td className="numeric">{portalAmount(record.fees, record.assetId)}</td>
-                    <td className="numeric">{portalAmount(record.net, record.assetId)}</td>
+                    <td className="lt-num">{portalAmount(record.gross, record.assetId)}</td>
+                    <td className="lt-num">{portalAmount(record.fees, record.assetId)}</td>
+                    <td className="lt-num">{portalAmount(record.net, record.assetId)}</td>
                     <td>
                       <Status value={record.status} />
                     </td>
                     <td>
-                      <Button variant="ghost" onClick={() => setSelected(record.id)}>
+                      <Button tone="quiet" onClick={() => setSelected(record.id)}>
                         <PayCopy k="open" />
                       </Button>
                     </td>
                   </tr>
                 ))}
-              </DataTable>
+              </Grid>
               <PayPagination count={rows.length} limit={limit} setLimit={setLimit} />
             </>
           )}
@@ -459,7 +454,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
         <PaySection title={payCopy.t('settlementDetails')}>
           <PayState resource={details.resource} retry={details.reload}>
             {(record) => (
-              <div className="form-stack">
+              <div className="lt-stack">
                 <PayDetails
                   values={[
                     [payCopy.t('settlement'), record.id],
@@ -494,7 +489,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                 )}
                 {record.status === 'posted' && (
                   <>
-                    <label className="field">
+                    <label className="lt-field">
                       <PayCopy k="livePayoutRail" />
                       <select value={rail} onChange={(event) => setRail(event.target.value)}>
                         <option value="">{payCopy.t('chooseAConnectedLivePayoutRail')}</option>
@@ -517,7 +512,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                         </PayNotice>
                       )}
                     {pay.access('pay:payout') && (
-                      <p className="muted" role="note">
+                      <p className="lt-muted" role="note">
                         {moneyReason('payout', pay.authority?.scopes)}
                       </p>
                     )}
@@ -536,13 +531,12 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                         />
                       }
                       perform={() =>
-                        validatedMutation(
+                        validatedRecordMutation(
                           pay,
-                          'settlement.payout',
+                          PAY_SETTLEMENT_PAYOUT,
                           // The payout goes to the destination saved on the account; the service refuses one named here.
                           { settlementId: record.id, railId: rail },
-                          z.object({ settlementId: s.id, railId: z.string().min(1) }),
-                          s.settlementSchema,
+                          settlementPayoutInputSchema,
                           'pay:payout',
                           `settlement:${record.id}`,
                         )

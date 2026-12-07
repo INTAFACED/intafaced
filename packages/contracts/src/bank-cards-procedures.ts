@@ -39,7 +39,7 @@ export const cardControlsOutput = z.object({
 /**
  * CARDS (§8.1) — the LEDGER half only.
  *
- * ── WHAT IS DELIBERATELY NOT HERE ──────────────────────────────────────────
+ * ── WHAT IS DELIBERATELY NOT HERE
  *
  * There is no user-callable `authorize`, `capture` or `reverse`. Those three
  * are the ISSUER speaking, not the user, and they are in `ops` behind
@@ -53,7 +53,7 @@ export const cardControlsOutput = z.object({
  * `socket.live-issuer`, a card-scheme sponsor and an issuing BIN, and is a
  * contract rather than code.
  *
- * ── EVERY SURFACE SAYS WHAT IT IS ──────────────────────────────────────────
+ * ── EVERY SURFACE SAYS WHAT IT IS
  *
  * `simulated` is on the card output and it is not optional. A screen rendering
  * a card from this router cannot accidentally present it as a real one, and a
@@ -984,6 +984,25 @@ export const BANK_CARDS_PARTNER_HELD = defineProcedure({
   }),
   samples: [
     { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Freeze, unfreeze or close. The gesture a user reaches for first when
+ * something is wrong, so it is user surface and not an operator ticket.
+ */
+export const BANK_CARDS_SET_STATUS = defineProcedure({
+  ...base,
+  name: 'bank.cards.setStatus',
+  kind: 'mutation',
+  path: 'cards.setStatus',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ cardId: z.string().guid(), status: z.enum(['active', 'frozen', 'closed']), stepUpApprovalId: stepUpApprovalField }),
+  output: z.object({ id: z.string(), status: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111', status: 'active' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

@@ -17,6 +17,8 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { type cardSchema } from '../contracts';
 import { cardOrderCopy } from '../card-order-copy';
 import { StepUpInline } from '../bank-settings/StepUpInline';
+import { shownCode } from '../../../shared/reference';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Each card's own panels on /bank/cards for getting a card (J-bank-13): its status in words, how many payments a
@@ -39,7 +41,7 @@ export function Refusal({ failure }: { failure: Failed }) {
   const said = SAY[code]?.(t) ?? failure.message;
   return (
     <p role="alert" data-code={code}>
-      {said} {code.includes('.') ? t('reference', { code }) : null}
+      {said} {code.includes('.') && shownCode(code) ? t('reference', { code }) : null}
     </p>
   );
 }
@@ -86,7 +88,7 @@ function UsesOf({ cardId, limit }: { cardId: string; limit: number }) {
 }
 
 const dateOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+  dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(new Date(iso));
 const addressLine = (a: { name: string; line1: string; line2: string | null; city: string; postalCode: string; country: string }) =>
   [a.name, a.line1, a.line2, a.city, a.postalCode, a.country].filter(Boolean).join(', ');
 
@@ -429,17 +431,20 @@ const PAY_FROM_STATE = {
 const PAY_FROM_MODE = { partner_holds: 'payFromModePartner', wallet_pull: 'payFromModeWallet' } as const;
 
 const timeOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(iso));
+  dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+      timeZoneName: 'short',
+    },
+    'en',
+  ).format(new Date(iso));
 
 type PayFrom = ProcedureOutput<typeof BANK_CARDS_PAY_FROM>;
 
@@ -493,6 +498,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
     reload();
   }
   const known = (value: string | null, render: (v: string) => string) => (value === null ? t('payFromNotKnown') : render(value));
+  const rateHead = p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone');
   return (
     <section data-testid="card-pay-from" data-mode={p.custodyMode ?? 'not_known'}>
       <h3>{t('payFromTitle')}</h3>
@@ -500,13 +506,13 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
       <p data-testid="card-pay-from-mode">
         {t('payFromHow')}: {t(p.custodyMode ? PAY_FROM_MODE[p.custodyMode] : 'payFromModeUnknown')}
       </p>
-      <table aria-label={t('payFromAssets')}>
+      <table className="lt-table" aria-label={t('payFromAssets')}>
         <thead>
           <tr>
             <th scope="col">{t('payFromAssetHead')}</th>
             <th scope="col">{t('payFromStateHead')}</th>
             <th scope="col">{t('payFromBalanceHead')}</th>
-            <th scope="col">{p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone')}</th>
+            <th scope="col">{rateHead}</th>
             <th scope="col">{t('payFromRateTimeHead')}</th>
           </tr>
         </thead>
@@ -515,12 +521,12 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
             const offeredRow = row.state === 'offered';
             return (
               <tr key={row.assetId} data-testid={`card-pay-from-${row.assetId}`} data-state={row.state}>
-                <td>{row.assetId}</td>
-                <td>{t(PAY_FROM_STATE[row.state])}</td>
-                <td data-testid={`card-pay-from-${row.assetId}-balance`}>
+                <td data-label={t('payFromAssetHead')}>{row.assetId}</td>
+                <td data-label={t('payFromStateHead')}>{t(PAY_FROM_STATE[row.state])}</td>
+                <td data-testid={`card-pay-from-${row.assetId}-balance`} data-label={t('payFromBalanceHead')}>
                   {offeredRow ? known(row.partnerBalance, (v) => `${v} ${row.assetId}`) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate`} data-label={rateHead}>
                   {offeredRow ? known(row.rate, (v) => `${v} ${p.settlementAssetId ?? ''}`.trim()) : null}
                   {offeredRow && row.rate !== null ? (
                     <span className="lt-hint" data-testid={`card-pay-from-${row.assetId}-rate-estimate`}>
@@ -529,7 +535,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
                     </span>
                   ) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate-time`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate-time`} data-label={t('payFromRateTimeHead')}>
                   {offeredRow ? (
                     row.rateAsOf === null ? (
                       t('payFromNotKnown')

@@ -20,10 +20,22 @@ export type Room = {
   /** Redesigned screen that renders this route; rooms without one render their old view inside `.legacy-room`. */
   screen?: ScreenId;
   /**
+   * An old view that draws only the kit's own parts and templates: it renders in `.desk-room`, not `.legacy-room`, so
+   * none of that wrapper's element styles reach it (the look gate's kit check names a room still inside it). Every
+   * `person` room is drawn so already.
+   */
+  kit?: true;
+  /**
    * A public room a sign-in returns to. The help centre promises that an answer kept for signed-in readers opens again
    * after sign-in; every other public room (sign-in, sign-up, recovery, the front page) sends a signed-in person home.
    */
   returnAfterSignIn?: true;
+  /**
+   * A public room that keeps the public frame for a signed-in person: a sign-in, sign-up or recovery step, or a page an
+   * emailed link opens. Every other public room (help, status, notices, fees, developers…) opens inside the app frame,
+   * with the app header, whenever a session exists.
+   */
+  publicFrame?: true;
 };
 
 export type Area = 'public' | 'home' | 'money' | 'trade' | 'pay' | 'more' | 'person' | 'team' | 'web3';

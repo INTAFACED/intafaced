@@ -9,13 +9,13 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use postgres::types::ToSql;
+use postgres::{GenericClient, Row};
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
-use service_kit::pg::Pool;
 use service_kit::s2s::CallSigner;
 
-use crate::db;
 use crate::metering::ports::{HeldBy, UsagePayment};
 use crate::navigator::onchain::ports::{Linked, LinkedWallets};
 use crate::runtime::chain_balance::ChainBalance;
@@ -44,12 +44,33 @@ pub struct Unread {
     pub reason: Option<&'static str>,
 }
 
+/// A query on a connection the caller already holds: a client or an open transaction.
+pub trait Rows {
+    fn rows(
+        &mut self,
+        sql: &str,
+        params: &[&(dyn ToSql + Sync)],
+    ) -> Result<Vec<Row>, postgres::Error>;
+}
+
+impl<C: GenericClient> Rows for C {
+    fn rows(
+        &mut self,
+        sql: &str,
+        params: &[&(dyn ToSql + Sync)],
+    ) -> Result<Vec<Row>, postgres::Error> {
+        self.query(sql, params)
+    }
+}
+
 /// \`FundsPort\`.
 pub trait Funds: Send + Sync {
-    /// The reading for this run; `pool` is the agents' database, for what the session and the agent say.
+    /// The reading for this run; `db` is the caller's own connection to the agents' database, for what the session and
+    /// the agent say: a hold passes the transaction it already holds, so the read takes no second pooled connection
+    /// (#10290).
     fn available(
         &self,
-        pool: &Pool,
+        db: &mut dyn Rows,
         user_id: &str,
         asset_id: &str,
         agent_id: &str,
@@ -305,7 +326,7 @@ impl PersonFunds {
     ) -> Result<Reading, Unread> {
         match self.payment.read_available(user_id, asset_id, business) {
             Err(_) => Err(unread()),
-            Ok((HeldBy::None, _)) => Ok(Reading::Ledger(0)),
+            Ok((HeldBy::None, _)) => Ok(Reading::Ledger(Amount::ZERO)),
             Ok((HeldBy::Partner, None)) => Err(unread()),
             Ok((HeldBy::Partner, Some(a))) => {
                 parse_amount(&a).map(Reading::Ledger).map_err(|_| unread())
@@ -322,37 +343,30 @@ impl PersonFunds {
 impl Funds for PersonFunds {
     fn available(
         &self,
-        pool: &Pool,
+        db: &mut dyn Rows,
         user_id: &str,
         asset_id: &str,
         agent_id: &str,
         session_id: &str,
     ) -> Result<Reading, Unread> {
-        let team: Option<String> = db::with_client(pool, |c| {
-            Ok(c.query(
+        let team: Option<String> = db
+            .rows(
                 "SELECT business_id::text FROM agents.team_sessions WHERE session_id = $1::text::uuid",
                 &[&session_id],
-            )?
-            .first()
-            .map(|r| r.try_get::<_, String>(0))
-            .transpose()?)
-        })
-        .map_err(|_| unread())?;
+            )
+            .and_then(|rows| rows.first().map(|r| r.try_get::<_, String>(0)).transpose())
+            .map_err(|_| unread())?;
         if let Some(business) = team {
             return self.by_payment(user_id, asset_id, Some(&business));
         }
         if let Some(own) = agent_id.strip_prefix("own.") {
             let method: Option<String> = if is_uuid(own) {
-                db::with_client(pool, |c| {
-                    Ok(c.query(
-                        "SELECT address FROM agents.own_agent_payment_methods
-                          WHERE owner_id = $1::text AND agent_id = $2::text::uuid",
-                        &[&user_id, &own],
-                    )?
-                    .first()
-                    .map(|r| r.try_get::<_, String>(0))
-                    .transpose()?)
-                })
+                db.rows(
+                    "SELECT address FROM agents.own_agent_payment_methods
+                      WHERE owner_id = $1::text AND agent_id = $2::text::uuid",
+                    &[&user_id, &own],
+                )
+                .and_then(|rows| rows.first().map(|r| r.try_get::<_, String>(0)).transpose())
                 .map_err(|_| Unread {
                     address: None,
                     reason: Some("method_unread"),

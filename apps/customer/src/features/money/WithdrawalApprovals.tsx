@@ -1,5 +1,6 @@
 // volt-room: /uc/withdraw/approvals
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useMounted } from '../../shared/outside';
 import { ArrowUpRight } from 'lucide-react';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -93,7 +94,7 @@ function List({ current }: { current: () => boolean }) {
   return (
     <Section
       title={t('yours')}
-      description={t('window', { limit })}
+      description={t('window')}
       actions={
         <Button
           tone="secondary"
@@ -151,9 +152,11 @@ function List({ current }: { current: () => boolean }) {
               <EmptyState title={t('empty')} body={t('emptyNote')} />
             )}
             <div role="status">
-              <p>
-                {t('returned', { count: requests.length, limit })} {requests.length >= limit ? t('more') : ''}
-              </p>
+              {requests.length >= limit && (
+                <p>
+                  {t('returned', { count: requests.length })} {t('more')}
+                </p>
+              )}
               {requests.length >= limit && limit < 200 && (
                 <Button
                   tone="secondary"
@@ -240,6 +243,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
           {request.destination.kind} · {request.destination.ref}
         </span>,
       ],
+      [t('network'), request.networkId === null ? t('noNetwork') : <span lang="und">{request.networkId}</span>],
       [t('rail'), <span lang="und">{request.rail}</span>],
       [t('hold'), request.holdAtSubmit ? t('holdPlaced') : t('holdLater')],
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],
@@ -307,13 +311,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 /** `/uc/withdraw/approvals`: the caller's own approval requests, and one request when `?requestId=` names it. */
 export function WithdrawalApprovals({ context, search }: { context: ApprovalReadContext; search: string }) {
   const { t } = approvalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedApproval(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
@@ -322,7 +320,6 @@ export function WithdrawalApprovals({ context, search }: { context: ApprovalRead
       title={t('title')}
       description={t('description')}
       state={{ kind: 'ready' }}
-      summary={<p className="lt-hint">{t('money')}</p>}
       list={
         <>
           {!requested.ok ? (

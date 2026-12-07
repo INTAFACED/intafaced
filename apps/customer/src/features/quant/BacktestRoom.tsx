@@ -18,9 +18,12 @@ import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures'
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { parsesAs, type ApiResult } from '../../shared/api';
-import { useResource } from '../../shared/resource';
-import { Button, DataTable, EmptyState, Field, Loading, Panel, Tabs } from '../../shared/ui';
+import { useResource, type Resource } from '../../shared/resource';
+import { Button, DataTable, Field, Loading, Panel, Tabs } from '../../shared/ui';
 import { QuotaAwareFailure } from './quota-refusal';
+import { Checkbox } from '@intafaced/ui/lit';
+import { FirstState } from '@intafaced/ui/lit/templates';
+import { FlaskConical } from 'lucide-react';
 import { downloadCsv, utcInput, Read, Select } from '../more';
 import { useApi } from '../session';
 import { equityGeometry, tradesCsv, tradesCsvName } from './backtest-chart';
@@ -164,17 +167,18 @@ export function BacktestRoom() {
     <>
       <Panel title={t('title')}>
         <div data-testid="quant-bar-backtest">
-          <p className="muted">{t('intro')}</p>
+          <p className="lt-muted">{t('intro')}</p>
           <Read resource={list.resource} retry={list.reload}>
             {(data) => {
               if (!data.strategies.length) {
                 return (
-                  <EmptyState title={t('strategyNone')}>
-                    {t('strategyNoneBody')}{' '}
-                    <a className="text-link" href="/quant/studio">
-                      {t('openStudio')}
-                    </a>
-                  </EmptyState>
+                  <FirstState
+                    icon={<FlaskConical size={24} />}
+                    title={t('strategyNone')}
+                    body={t('strategyNoneBody')}
+                    points={[t('firstPointHistory'), t('firstPointCosts'), t('firstPointStored')]}
+                    action={{ label: t('openStudio'), href: '/quant/studio' }}
+                  />
                 );
               }
               const strategy = data.strategies.find((row) => row.id === strategyId) ?? null;
@@ -203,7 +207,7 @@ export function BacktestRoom() {
                     ]}
                   />
                   {strategy && (
-                    <p className="muted" data-testid="quant-backtest-rules">
+                    <p className="lt-muted" data-testid="quant-backtest-rules">
                       {strategy.modules
                         ? t('rulesOf', { version: strategy.version, symbol: strategy.modules.symbol, barSize: strategy.modules.barSize })
                         : t('blocksOnly', { version: strategy.version })}
@@ -256,27 +260,15 @@ export function BacktestRoom() {
                     <SplitPreview from={from} to={to} preset={split} oosFrom={oosFrom} barSize={strategy.modules.barSize} />
                   )}
                   {selectError('split')}
-                  <label className="quant-check-line">
-                    <input
-                      type="checkbox"
-                      className="quant-run-check"
-                      checked={enforceHoldout}
-                      onChange={(e) => edited(setEnforceHoldout)(e.target.checked)}
-                    />
+                  <Checkbox checked={enforceHoldout} onCheckedChange={edited(setEnforceHoldout)}>
                     {t('holdout')}
-                  </label>
+                  </Checkbox>
                   {selectError('holdout')}
                   <fieldset className="quant-account" data-testid="quant-account">
                     <legend>{t('accountTitle')}</legend>
-                    <label className="quant-check-line">
-                      <input
-                        type="checkbox"
-                        className="quant-run-check"
-                        checked={onMargin}
-                        onChange={(e) => edited(setOnMargin)(e.target.checked)}
-                      />
+                    <Checkbox checked={onMargin} onCheckedChange={edited(setOnMargin)}>
                       {t('onMargin')}
-                    </label>
+                    </Checkbox>
                     {onMargin ? (
                       <>
                         <Field
@@ -291,7 +283,7 @@ export function BacktestRoom() {
                         {selectError('accountRule')}
                       </>
                     ) : (
-                      <p className="muted">{t('cashAccount')}</p>
+                      <p className="lt-muted">{t('cashAccount')}</p>
                     )}
                   </fieldset>
                   <Select
@@ -333,7 +325,7 @@ export function BacktestRoom() {
               );
             }}
           </Read>
-          {result && <BacktestResult key={result.runId} result={result} />}
+          {result && <BacktestResult key={result.runId} result={result} strategyName={nameOf(list.resource, result.strategyId)} />}
         </div>
       </Panel>
       {/* A new result refreshes the list, so the run just stored is at the top. */}
@@ -343,6 +335,10 @@ export function BacktestRoom() {
 }
 
 /** An ISO instant as its UTC minute, "2026-10-23 03:40". */
+/** The person's own name for the strategy a run used, as the library lists it; blank while it loads or once it is gone. */
+const nameOf = (strategies: Resource<z.infer<typeof page>>, id: string) =>
+  strategies.status === 'ready' ? (strategies.data.strategies.find((row) => row.id === id)?.name ?? '') : '';
+
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 const SPLIT_WORDS = { '1/2': 'split_half', '1/3': 'split_third', '1/4': 'split_quarter', custom: 'split_custom' } as const;
@@ -359,7 +355,7 @@ function SplitPreview(props: { from: string; to: string; preset: QuantSplitPrese
     Number.isFinite(fromMs) && Number.isFinite(toMs) && span ? quantOutOfSampleFrom({ fromMs, toMs }, props.preset, span, custom) : null;
   if (cut === null)
     return (
-      <p className="muted" data-testid="quant-split-preview">
+      <p className="lt-muted" data-testid="quant-split-preview">
         {t('splitShort')}
       </p>
     );
@@ -385,11 +381,11 @@ function AccountRules({ symbol }: { symbol: string }) {
       {(data) => (
         <div data-testid="quant-account-rules" data-venue-market={data.venueMarket ?? ''}>
           {data.test ? (
-            <p className="muted" data-testid="quant-account-rules-test">
+            <p className="lt-muted" data-testid="quant-account-rules-test">
               {t('venueRulesTest')}
             </p>
           ) : null}
-          <p className="muted">{data.venueMarket ? t('venueRulesIntro', { market: data.venueMarket }) : t('venueRulesNoMarket')}</p>
+          <p className="lt-muted">{data.venueMarket ? t('venueRulesIntro', { market: data.venueMarket }) : t('venueRulesNoMarket')}</p>
           <dl className="quant-bar-totals">
             {(['maxLeverage', 'maintenancePercent'] as const).map((name) => (
               <div key={name} data-rule={name} data-value={data[name] ?? ''} data-source="venue">
@@ -428,7 +424,7 @@ const CHART_W = 1000;
 const CHART_H = 300;
 type ResultTab = (typeof RESULT_TABS)[number];
 
-function BacktestResult({ result }: { result: QuantBacktestResult }) {
+function BacktestResult({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [tab, setTab] = useState<ResultTab>('summary');
   // A share link's address is shown once; held here, it survives a look at another tab.
@@ -436,7 +432,7 @@ function BacktestResult({ result }: { result: QuantBacktestResult }) {
   return (
     <section aria-label={t('resultTitle')} data-testid="quant-bar-result" data-run-id={result.runId}>
       <h3>{t('resultTitle')}</h3>
-      <p className="muted">{t('simulated')}</p>
+      <p className="lt-muted">{t('simulated')}</p>
       <VerdictCard result={result} />
       <Tabs
         items={RESULT_TABS}
@@ -459,7 +455,7 @@ function BacktestResult({ result }: { result: QuantBacktestResult }) {
       {tab === 'metrics' && <MetricsTab metrics={result.metrics} />}
       {tab === 'checks' && <ChecksTab checks={result.checks} />}
       {tab === 'charts' && <ResultCharts result={result} />}
-      {tab === 'trades' && <ResultTrades result={result} />}
+      {tab === 'trades' && <ResultTrades result={result} strategyName={strategyName} />}
       {tab === 'montecarlo' && <MonteCarloPanel runId={result.runId} />}
       {tab === 'log' && <ResultLog result={result} />}
       {tab === 'report' && <ReportTab runId={result.runId} />}
@@ -494,7 +490,7 @@ function VerdictCard({ result }: { result: QuantBacktestResult }) {
       <p data-testid="quant-verdict-status">
         <strong>{t(`v_${verdict.status}`)}</strong>
       </p>
-      <p className="muted">{t('verdictComputed')}</p>
+      <p className="lt-muted">{t('verdictComputed')}</p>
       <ul data-testid="quant-verdict-reasons">
         {verdict.reasons.map((reason) => (
           <li key={reason} data-reason={reason}>
@@ -519,7 +515,7 @@ function VerdictCard({ result }: { result: QuantBacktestResult }) {
       <p data-testid="quant-variant-count" data-count={result.variantCount ?? ''}>
         {result.variantCount === null ? t('variantsNone') : t('variants', { count: result.variantCount })}
       </p>
-      <p className="muted">{t('variantsHelp')}</p>
+      <p className="lt-muted">{t('variantsHelp')}</p>
       <p data-testid="quant-holdout" data-enforced={String(result.holdout.enforced)}>
         {result.holdout.enforced && result.holdout.from ? t('holdoutOn', { from: utcText(result.holdout.from) }) : t('holdoutOff')}
       </p>
@@ -595,7 +591,7 @@ function ResultSummary({ result }: { result: QuantBacktestResult }) {
           ))}
         </ul>
       ) : (
-        <p className="muted" data-testid="quant-risk-events-none">
+        <p className="lt-muted" data-testid="quant-risk-events-none">
           {t(result.assumptions.includes('equity_stop_at_bar_low') ? 'riskEventsNone' : 'riskEventsUnset')}
         </p>
       )}
@@ -612,7 +608,7 @@ function ResultSummary({ result }: { result: QuantBacktestResult }) {
           ))}
         </DataTable>
       ) : (
-        <p className="muted">{t('gapsNone')}</p>
+        <p className="lt-muted">{t('gapsNone')}</p>
       )}
       <dl className="quant-bar-totals" data-testid="quant-bar-totals">
         {(
@@ -636,7 +632,7 @@ function ResultSummary({ result }: { result: QuantBacktestResult }) {
 }
 
 /** The run's fills with their side, and the orders that did not fill (AL-report-02), with a CSV of the fills. */
-function ResultTrades({ result }: { result: QuantBacktestResult }) {
+function ResultTrades({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [saved, setSaved] = useState<boolean | null>(null);
   return (
@@ -645,7 +641,7 @@ function ResultTrades({ result }: { result: QuantBacktestResult }) {
         type="button"
         data-testid="quant-bar-csv"
         disabled={!result.trades.length}
-        onClick={() => setSaved(downloadCsv(tradesCsvName(result.runId), tradesCsv(result)))}
+        onClick={() => setSaved(downloadCsv(tradesCsvName(result.runId), tradesCsv(result, strategyName)))}
       >
         {t('downloadCsv')}
       </Button>
@@ -669,7 +665,7 @@ function ResultTrades({ result }: { result: QuantBacktestResult }) {
           ))}
         </DataTable>
       ) : (
-        <p className="muted">{t('tradesNone')}</p>
+        <p className="lt-muted">{t('tradesNone')}</p>
       )}
       {result.account && (
         <>
@@ -693,7 +689,7 @@ function ResultTrades({ result }: { result: QuantBacktestResult }) {
               ))}
             </DataTable>
           ) : (
-            <p className="muted" data-testid="quant-margin-events-none">
+            <p className="lt-muted" data-testid="quant-margin-events-none">
               {t('eventsNone')}
             </p>
           )}
@@ -731,7 +727,7 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
             <polyline
               points={geometry.line}
               fill="none"
-              style={{ stroke: 'var(--if-lime)' }}
+              style={{ stroke: 'var(--lit-text-1)' }}
               strokeWidth="2"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -748,7 +744,7 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
                 <polygon
                   key={`${marker.ts}:${i}`}
                   points={points}
-                  style={{ fill: marker.side === 'buy' ? 'var(--if-up-text)' : 'var(--if-down-text)' }}
+                  style={{ fill: marker.side === 'buy' ? 'var(--market-up-text)' : 'var(--market-down-text)' }}
                   data-testid="quant-bar-marker"
                   data-side={marker.side}
                   data-ts={marker.ts}
@@ -758,11 +754,11 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
               );
             })}
           </svg>
-          <figcaption className="muted">{t('chartCaption')}</figcaption>
+          <figcaption className="lt-muted">{t('chartCaption')}</figcaption>
           {geometry.unmatched > 0 && <p className="error-text">{t('chartUnmatched', { count: geometry.unmatched })}</p>}
         </figure>
       ) : (
-        <p className="muted">{t('chartTooFew')}</p>
+        <p className="lt-muted">{t('chartTooFew')}</p>
       )}
       <details>
         <summary>{t('equityTitle')}</summary>
@@ -807,7 +803,7 @@ function ResultLog({ result }: { result: QuantBacktestResult }) {
           ))}
         </ol>
       ) : (
-        <p className="muted">{t('logNone')}</p>
+        <p className="lt-muted">{t('logNone')}</p>
       )}
     </div>
   );

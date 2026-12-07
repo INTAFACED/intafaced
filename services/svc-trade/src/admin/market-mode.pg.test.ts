@@ -17,6 +17,7 @@ import { decideMarketAction } from '../market-lifecycle.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from '../spot/testing.js';
 import { MemoryApprovalBook, TradeOpsError } from './common.js';
 import { MARKET_MODE_SET_ACTION, MarketModeAdmin, marketModePayloadHash } from './market-mode.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -58,12 +59,19 @@ describe('market trading mode (two-person)', () => {
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.operator_audit, trade.market_lifecycle_evidence, trade.fills, trade.orders, trade.markets
       RESTART IDENTITY CASCADE`;
-    const trade = new TradeService(db.sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 150,
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    });
+    const trade = new TradeService(
+      db.sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 150,
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      },
+    );
     await trade.listMarket({
       symbol: 'ETH/USDT',
       baseAsset: 'ETH',

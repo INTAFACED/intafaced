@@ -1,15 +1,18 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { z, type ZodType } from 'zod';
+import { useRef, useState, type ReactNode } from 'react';
+import { useNativeFields } from '../../shared/native-fields';
+import { useMounted } from '../../shared/outside';
+import { type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
 import { amount, date } from './money-format';
 import { useSession } from '../session';
-import { useResource, type Resource } from '../../shared/resource';
+import { held, useResource, type Resource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
-import { bankReads, type BankRead, type BankWrite } from './contracts';
 import { sendWrite, writeName } from './write-flow';
 import { createMoneyClient, readSpaces, type Space, type TransferDraft } from './client';
 import {
@@ -23,25 +26,31 @@ import { settleRefusal } from './money-refusal-copy';
 import { StepUpConfirm } from './StepUpConfirm';
 import type { StepUpBegin } from '../account';
 
-export const PAGE_SIZE = 50;
+const identities = new WeakMap<object, number>();
+let lastIdentity = 0;
+/** A number for one object, the same for as long as it lives: a read keyed by the very request it was made for. */
+function identity(value: object): number {
+  let id = identities.get(value);
+  if (id === undefined) {
+    id = ++lastIdentity;
+    identities.set(value, id);
+  }
+  return id;
+}
+
+const PAGE_SIZE = 50;
 export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
 export const bps = (value: number) => `${value / 100}%`;
-export function useBankRead<K extends BankRead>(procedure: K, input: unknown, enabled = true) {
-  const { api, userId } = useSession();
-  return useResource<z.infer<(typeof bankReads)[K]>>(
-    async (signal) => {
-      if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
-      if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
-      return api.query('bank', procedure, input, bankReads[procedure] as unknown as ZodType<z.infer<(typeof bankReads)[K]>>, { signal });
-    },
-    `${userId}:${procedure}:${JSON.stringify(input)}:${enabled}`,
-  );
+/** True while `input` carries the profile and the stored choice is not proved yet: the read holds, never asking as Personal. */
+function useProfileWait(input: unknown): boolean {
+  const { profiles } = useSession();
+  return profiles?.unproved === true && typeof input === 'object' && input !== null && 'profile' in input;
 }
 /**
- * `useBankRead` through the call's record: the path and input type come from the record, and the answer is parsed by
- * `record.output` and the record's `accept` checks. The request, the refusals and the cache key are `useBankRead`'s.
+ * One bank read through its record: the path and input type come from the record, and the answer is parsed by
+ * `record.output` and the record's `accept` checks.
  */
 export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'; readonly kind: 'query' }>(
   record: R,
@@ -49,13 +58,15 @@ export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<ProcedureOutput<R>>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return api.call(record, input, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /**
@@ -69,13 +80,15 @@ export function useBankRecordAs<R extends AppProcedure & { readonly module: 'ban
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<T>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return callAs(api, record, input, schema, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /** The person's spaces, by the `spaces.list` record and Money's row check (`readSpaces`). */
@@ -115,27 +128,25 @@ export function Section({
       <header>
         <div>
           <h2>{title}</h2>
-          {description && <p className="muted">{description}</p>}
+          {description && <p className="lt-muted">{description}</p>}
         </div>
-        {actions && <div className="actions">{actions}</div>}
+        {actions && <div className="lt-actions">{actions}</div>}
       </header>
       {children}
     </section>
   );
 }
 export function Continuation({ count, limit, onMore }: { count: number; limit: number; onMore: () => void }) {
+  // A list shorter than its limit is the whole list, and is seen whole: no count line under it.
+  if (count < limit) return null;
   return (
     <div className="money-continuation">
       <span>
         {count}
         <Text k="components.records.returned.requested.limit" />.{' '}
-        {count >= limit
-          ? limit < 200
-            ? copyText('components.more.records.may.exist')
-            : copyText('components.this.service.has.no.continuation.beyond.200')
-          : copyText('components.this.list.has.no.total.count.or')}
+        {limit < 200 ? copyText('components.more.records.may.exist') : copyText('components.this.service.has.no.continuation.beyond.200')}
       </span>
-      {count >= limit && limit < 200 && (
+      {limit < 200 && (
         <Button variant="secondary" onClick={onMore}>
           <Text k="components.load.up.to" />
           {Math.min(200, limit + 50)}
@@ -202,11 +213,9 @@ export type ActionSpec = {
    * `stepUp`: its approval is spent by the first send.
    */
   resendSame?: boolean;
-} & (
-  | { record: BankWriteRecord; procedure?: never }
-  /** By name, while the call has no record: the call-records codemod moves it to `record` once one is written. */
-  | { procedure: BankWrite; record?: never }
-);
+  /** The write, by its record: a bank write has no other way to name its call. */
+  record: BankWriteRecord;
+};
 /** The original opened action's owner, API, mount and observed full-URL lifetime. */
 export type BankActionContext = { current: () => boolean };
 export const positiveMoney = (asset: string | undefined, name = 'amount', label = copyText('form.amount')): ActionField => ({
@@ -218,11 +227,6 @@ export const positiveMoney = (asset: string | undefined, name = 'amount', label 
     decimalSchema.safeParse(value).success && parseAmount(value) > 0n
       ? null
       : copyText('components.enter.an.exact.decimal.amount.greater.than'),
-});
-export const uuidField = (name: string, label: string): ActionField => ({
-  name,
-  label,
-  validate: (value) => (z.string().guid().safeParse(value).success ? null : copyText('components.enter.a.valid.id')),
 });
 export const startsField: ActionField = {
   name: 'startsAt',
@@ -400,7 +404,7 @@ export function MutationDialog({
   const { api, userId, session } = useSession();
   const token = session?.accessToken ?? null;
   const sending = useRef<object | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const body = useRef<HTMLDivElement | null>(null);
   const original = useRef({ api, userId, token, spec, context });
   const actor = useRef({ api, userId, token });
@@ -421,21 +425,20 @@ export function MutationDialog({
   );
   const reviewed = useRef(reviewInput);
   // The service's terms for the request under review. Kept with the request they were read for, so a stale answer never shows.
-  const [terms, setTerms] = useState<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null } | null>(null);
+  const reading = spec.reviewTerms && stage === 'review' && reviewInput ? { terms: spec.reviewTerms, input: reviewInput } : null;
+  const termsRead = useResource(
+    (signal): Promise<ApiResult<{ for: Record<string, unknown>; rows: [string, string][]; blocked: string | null }>> =>
+      reading
+        ? reading.terms
+            .read(reading.input, signal)
+            .catch(() => ({ rows: [] as [string, string][], blocked: copyText('components.review.check.failed.no.request.sent') }))
+            .then((read) => ({ ok: true, data: { for: reading.input, ...read } }))
+        : held(),
+    reading ? `review-terms:${identity(spec)}:${identity(reading.input)}` : 'review-terms:none',
+  );
+  const terms = useKept(termsRead.resource.status === 'ready' ? termsRead.resource.data : null);
   const termsFor = spec.reviewTerms && reviewInput ? (terms?.for === reviewInput ? terms : null) : null;
   const termsHold = Boolean(spec.reviewTerms) && (termsFor === null || termsFor.blocked !== null);
-  useEffect(() => {
-    if (!spec.reviewTerms || stage !== 'review' || !reviewInput) return;
-    const controller = new AbortController();
-    const input = reviewInput;
-    spec.reviewTerms
-      .read(input, controller.signal)
-      .catch(() => ({ rows: [], blocked: copyText('components.review.check.failed.no.request.sent') }))
-      .then((read) => {
-        if (!controller.signal.aborted) setTerms({ for: input, ...read });
-      });
-    return () => controller.abort();
-  }, [spec, stage, reviewInput]);
   const staged = useRef({ reviewInput, values });
   staged.current = { reviewInput, values };
   const rendering = {};
@@ -453,23 +456,9 @@ export function MutationDialog({
     actor.current.token === token &&
     context.current() &&
     api.canWrite();
-  useLayoutEffect(() => {
-    mounted.current = true;
-    // StrictMode replays setup after cleanup. Restore the current controlled
-    // state and initial fieldless review only within the original context.
-    if (current()) {
-      reviewed.current = staged.current.reviewInput;
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? [])
-        field.value = staged.current.values[field.name] ?? '';
-    }
-    return () => {
-      mounted.current = false;
-      sending.current = null;
-      reviewed.current = null;
-      if (!context.current()) staged.current = { reviewInput: null, values: {} };
-      for (const field of body.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select') ?? []) field.value = '';
-    };
-  }, []);
+  // StrictMode replays setup after cleanup: the fields take back the current controlled values only within the original
+  // context, and are blanked when the dialog leaves.
+  useNativeFields(body, () => (current() ? staged.current.values : null));
   const admitted = () => current() && rendered.current === rendering;
   function edit() {
     if (!admitted() || sending.current) return;
@@ -691,7 +680,7 @@ export function MutationDialog({
     <Dialog title={stage === 'review' ? copyText('components.review.3', { value1: spec.title.toLowerCase() }) : spec.title} onClose={close}>
       <div className="money-dialog-body" ref={body}>
         {spec.notes.map((note) => (
-          <p className="muted" key={note}>
+          <p className="lt-muted" key={note}>
             {note}
           </p>
         ))}
@@ -714,34 +703,24 @@ export function MutationDialog({
             )}
             {spec.fields?.map((field) =>
               field.options ? (
-                <label className="field" key={field.name}>
-                  <span>{field.label}</span>
-                  <select
-                    name={field.name}
-                    value={values[field.name] ?? ''}
-                    onChange={(event) => {
-                      if (admitted() && !sending.current) setValues({ ...values, [field.name]: event.target.value });
-                    }}
-                    required={!field.optional}
-                    aria-label={field.label}
-                    aria-invalid={Boolean(errors[field.name])}
-                    aria-describedby={field.hint || errors[field.name] ? `${field.name}-help` : undefined}
-                  >
-                    <option value="">
-                      <Text k="components.choose" />
-                    </option>
-                    {field.options.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  {(field.hint || errors[field.name]) && (
-                    <small id={`${field.name}-help`} className={errors[field.name] ? 'error-text' : ''}>
-                      {errors[field.name] ?? field.hint}
-                    </small>
-                  )}
-                </label>
+                <SelectField
+                  key={field.name}
+                  label={field.label}
+                  name={field.name}
+                  value={values[field.name] ?? ''}
+                  onChange={(next) => {
+                    if (admitted() && !sending.current) setValues({ ...values, [field.name]: next });
+                  }}
+                  required={!field.optional}
+                  aria-label={field.label}
+                  aria-invalid={Boolean(errors[field.name])}
+                  hint={
+                    field.hint || errors[field.name] ? (
+                      <span className={errors[field.name] ? 'error-text' : undefined}>{errors[field.name] ?? field.hint}</span>
+                    ) : undefined
+                  }
+                  options={[{ value: '', label: copyText('components.choose') }, ...field.options]}
+                />
               ) : (
                 <Field
                   key={field.name}
@@ -825,7 +804,7 @@ export function MutationDialog({
             {stage === 'sending' ? (
               <Loading label={copyText('components.waiting.for.the.authoritative.outcome')} />
             ) : (
-              <div className="actions">
+              <div className="lt-actions">
                 {spec.stepUp ? (
                   <StepUpConfirm
                     request={() => spec.stepUp!.request(reviewInput!)}
@@ -889,7 +868,7 @@ export function MutationDialog({
                 </p>
                 {resendable() && (
                   <>
-                    <p className="muted">
+                    <p className="lt-muted">
                       <Text k="components.the.bank.answers.this.reference.with.its.first.result" />
                     </p>
                     <Button onClick={() => void resend()}>
@@ -907,7 +886,7 @@ export function MutationDialog({
                 </Button>
               </>
             )}
-            <div className="actions">
+            <div className="lt-actions">
               <Button variant="secondary" onClick={close}>
                 <Text k="components.close" />
               </Button>

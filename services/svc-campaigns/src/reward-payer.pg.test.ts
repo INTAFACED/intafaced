@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,9 +14,10 @@ import {
   recipes,
   rewardOwedAccount,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
   type RewardCeiling,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, CampaignTasks } from '@intafaced/contracts/campaigns-catalogue';
@@ -117,9 +119,14 @@ async function joined(over: Partial<CampaignDefinitionInput> = {}) {
 /** svc-ledger with the custodial layer off; `frozen` refuses every post; `loseNextReply` lands a post and loses its answer. */
 function custodyOff(inner: MemoryLedger) {
   const mode = { frozen: false, loseNextReply: false, posts: [] as string[] };
-  const ledger: LedgerClient = {
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
-      if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      if (mode.frozen) {
+        // One attempt refused by the engine: the count the HTTP client stamps on it.
+        const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        stampPostAttempts(frozen, 1);
+        throw frozen;
+      }
       if (movesCustomerBalance(request.entries)) throw new LedgerError('custody layer off', CUSTODY_LAYER_OFF_CODE);
       const tx = await inner.post(request);
       mode.posts.push(request.idempotencyKey);
@@ -322,7 +329,12 @@ if (!db) {
       clock = null;
       connected = [MY_WALLET];
       venue = new Map();
-      const saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING });
+      const saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+      });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -336,7 +348,7 @@ if (!db) {
       });
       payer = new RewardPayer({
         sql: db.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,
@@ -520,7 +532,7 @@ if (!db) {
       const welcome = new TaskService({
         sql: db.sql,
         participants,
-        saga: new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING }),
+        saga: new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: CEILING }),
         markets: null,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,
@@ -640,6 +652,57 @@ if (!db) {
       await reconciles('20');
     });
 
+    // The chain tells two transfers from our wallet to one wallet for one amount apart by nothing `find` reads, so a
+    // second such send while the first's result is still unknown could be booked against the wrong reward. It waits.
+    it('never books one reward on another’s transfer: a second send of the same amount to the same wallet waits while the first is unknown (#9994)', async () => {
+      await seed('50', '20');
+      const missed = await claimed();
+      const send = world.chain.send;
+      world.chain.send = async () => {
+        throw new Error('TEST: the node did not take the transfer');
+      };
+      try {
+        await payer.pass();
+      } finally {
+        world.chain.send = send;
+      }
+
+      const later = await claimed();
+      world.mode.throwAfterTaking = true;
+      await payer.pass();
+      await payer.pass();
+
+      expect(await recordOf(missed.rewardKey)).toMatchObject({ state: 'owed', payout: null });
+      expect(await recordOf(later.rewardKey)).toMatchObject({
+        state: 'owed',
+        reason: 'campaigns.reward_waits_on_unknown_payment',
+        payout: null,
+      });
+      expect(world.transfers.filter((t) => t.to === MY_WALLET)).toEqual([]);
+      await reconciles('20');
+    });
+
+    it('a send of the same amount to the same wallet goes once the earlier unknown one is found on the chain, and each is booked on its own transfer (#9994)', async () => {
+      await seed('50', '20');
+      const first = await claimed();
+      world.mode.holdNext = true;
+      world.mode.throwAfterTaking = true;
+      await payer.pass();
+      const second = await claimed();
+      await payer.pass();
+      expect(world.pending).toHaveLength(1);
+      expect(world.transfers).toEqual([]);
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: 'campaigns.reward_waits_on_unknown_payment' });
+
+      world.mine();
+      await payer.pass();
+      await payer.pass();
+      expect(world.transfers).toHaveLength(2);
+      expect(await recordOf(first.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[0]!.hash } });
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[1]!.hash } });
+      await reconciles('20');
+    });
+
     it('the payout board shows each intent where it stands, with its keys, its ledger transactions and its chain transaction (J-campaigns-19 #1 #2)', async () => {
       await seed('20', '20');
       const r3 = { reward: { asset: 'USDC', amount: '3' } };
@@ -655,16 +718,16 @@ if (!db) {
       const sending = await claimed(r3);
       await payer.pass();
       world.chain.send = send;
-      // Failed: the chain reverted it.
+      // Failed: the chain reverted it. Another amount: a send of 3 to this wallet waits while the one above is unknown.
       world.mode.revertNext = true;
-      const failed = await claimed(r3);
+      const failed = await claimed({ reward: { asset: 'USDC', amount: '2' } });
       await payer.pass();
       // Owed: no connected wallet to pay it to.
       connected = null;
       const owed = await claimed(r3);
       await payer.pass();
       connected = [MY_WALLET];
-      // Pending funding: the rewards engine holds 20 and 12 is set aside already, so 15 more can't be.
+      // Pending funding: the rewards engine holds 20 and 11 is set aside already, so 15 more can't be.
       const pending = await claimed({ reward: { asset: 'USDC', amount: '15' } });
       const board = await payoutBoard(db.sql, {});
       const at = (key: string) => board.rows.find((r) => r.rewardKey === key)!;
@@ -786,7 +849,7 @@ if (!db) {
       world.chain.send = send;
       const second = new RewardPayer({
         sql: db!.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,
@@ -823,7 +886,12 @@ if (!db) {
       wire.ledger.post = async (request) => {
         if (first && request.idempotencyKey.startsWith('campaigns:reward-paid:')) {
           first = false;
-          throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+          {
+            // One attempt refused by the engine: the count the HTTP client stamps on it.
+            const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+            stampPostAttempts(frozen, 1);
+            throw frozen;
+          }
         }
         return post(request);
       };
@@ -843,6 +911,18 @@ if (!db) {
       await payer.pass();
       expect(world.transfers).toEqual([]);
       await reconciles('20');
+    });
+
+    it('reaches payable rewards behind a wallet-short reward', async () => {
+      await seed('50', '5');
+      const tooLarge = await claimed();
+      const payable = await claimed({ reward: { asset: 'USDC', amount: '1' } });
+
+      await payer.pass(1);
+      await payer.pass(1);
+
+      expect(await recordOf(tooLarge.rewardKey)).toMatchObject({ state: 'owed', reason: WALLET_SHORT });
+      expect(await recordOf(payable.rewardKey)).toMatchObject({ state: 'paid' });
     });
   });
 }

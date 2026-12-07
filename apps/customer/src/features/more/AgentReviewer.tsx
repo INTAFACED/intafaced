@@ -1,24 +1,20 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Field, Panel } from '../../shared/ui';
-import { Read, Select } from './common';
+import { Button, Select } from '@intafaced/ui/lit';
+import { DataTable, Field, Panel, Read } from './agent-room/parts';
 import { Answer, toolWords, type Failed } from './AgentGuardrails';
 import { agentGuardrailsCopy } from './agent-guardrails-copy';
 import { agentReviewerCopy } from './agent-reviewer-copy';
-import {
-  ownAgentReviewCheckSchema,
-  type OwnAgent,
-  type OwnAgentReviewCheck,
-  type OwnAgentReviewer,
-  type OwnAgentReviewRow,
-} from '@intafaced/contracts/agents-own';
+import { type OwnAgent, type OwnAgentReviewCheck, type OwnAgentReviewer, type OwnAgentReviewRow } from '@intafaced/contracts/agents-own';
 import {
   AGENTS_OWN_CATALOGUE,
   AGENTS_OWN_REVIEWER_GET,
   AGENTS_OWN_REVIEW_LIST,
   AGENTS_OWN_REVIEWER_SET,
+  AGENTS_OWN_REVIEW_CHECK,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const SHOWN = 50;
 
@@ -33,7 +29,7 @@ export function ReviewerPanel({ agent }: { agent: OwnAgent }) {
   return (
     <>
       <Panel title={t('title')} role="region" aria-label={t('title')}>
-        <p className="muted">{t('intro')}</p>
+        <p className="lt-muted">{t('intro')}</p>
         <p>{t('valueAlwaysAsks')}</p>
         <Read resource={setting.resource} retry={setting.reload}>
           {(stored) => <ReviewerSwitch key={`${stored.on}:${stored.engine}:${stored.updatedAt}`} agent={agent} stored={stored} />}
@@ -102,12 +98,12 @@ function ReviewerSwitch({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRe
 function Decisions({ rows }: { rows: OwnAgentReviewRow[] }) {
   const { t } = agentReviewerCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;
-  if (!rows.length) return <p className="muted">{t('decisionsEmpty')}</p>;
+  if (!rows.length) return <p className="lt-muted">{t('decisionsEmpty')}</p>;
   return (
     <DataTable label={t('decisionsTitle')} headers={[t('colWhen'), t('colTool'), t('colDecision'), t('colReason'), t('colInput')]}>
       {rows.map((row) => (
         <tr key={row.id} data-review-id={row.id} data-request-id={row.requestId}>
-          <td>{new Date(row.createdAt).toLocaleString()}</td>
+          <td>{localeDateTime(new Date(row.createdAt))}</td>
           <td>{toolWords(tools, row.tool)}</td>
           <td>{t(`decision_${row.decision}`)}</td>
           <td>
@@ -138,19 +134,14 @@ function ReviewerCheck({ agent }: { agent: OwnAgent }) {
     setBusy(true);
     setAnswer(null);
     setRefused(null);
-    const res = await api.query(
-      'agents',
-      'own.review.check',
-      { id: agent.id, tool: name, input: text ? { text } : {} },
-      ownAgentReviewCheckSchema,
-    );
+    const res = await api.call(AGENTS_OWN_REVIEW_CHECK, { id: agent.id, tool: name, input: text ? { text } : {} });
     setBusy(false);
     if (!res.ok) return setRefused(res);
     setAnswer(res.data);
   }
   return (
     <Panel title={t('checkTitle')} role="region" aria-label={t('checkTitle')}>
-      <p className="muted">{t('checkIntro')}</p>
+      <p className="lt-muted">{t('checkIntro')}</p>
       <Read resource={catalogue.resource} retry={catalogue.reload}>
         {(offered) => {
           const chosen = tool || offered.tools[0]?.name || '';
@@ -166,7 +157,7 @@ function ReviewerCheck({ agent }: { agent: OwnAgent }) {
                 options={offered.tools.map((entry) => ({ value: entry.name, label: toolWords(tools, entry.name) }))}
               />
               <Field label={t('checkInput')} value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} />
-              <Button disabled={busy || !chosen} onClick={() => void ask(chosen)}>
+              <Button tone="primary" disabled={busy || !chosen} onClick={() => void ask(chosen)}>
                 {t('checkButton')}
               </Button>
             </>

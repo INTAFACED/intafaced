@@ -6,6 +6,7 @@ import { useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { Failure, Loading } from './kit-parts';
 import { membershipCopy as copy } from './membership-copy';
+import { IDENTITY_MEMBERSHIP_OFFER } from '@intafaced/contracts/identity-membership-procedures';
 
 /**
  * Membership tier on Account (W-balances-04, J-wallet-01 #6): identity's `membership.offer`, read-only. Tiers, prices and
@@ -17,7 +18,7 @@ import { membershipCopy as copy } from './membership-copy';
 export { membershipOfferSchema };
 export type MembershipOffer = z.infer<typeof membershipOfferSchema>;
 
-export function MembershipView({ offer }: { offer: MembershipOffer }) {
+function MembershipView({ offer }: { offer: MembershipOffer }) {
   const { t } = copy.useCopy();
   if (!offer.offered) {
     return (
@@ -59,7 +60,7 @@ export function MembershipView({ offer }: { offer: MembershipOffer }) {
   );
 }
 
-export function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
+function MembershipBody({ resource, reload }: { resource: Resource<MembershipOffer>; reload: () => void }) {
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed') return <Failure result={resource.failure} retry={reload} />;
   return <MembershipView offer={resource.data} />;
@@ -72,7 +73,7 @@ function MembershipRead({ api, userId }: { api: ApiClient; userId: string }) {
   const client = useRef({ api, version: 0 });
   if (client.current.api !== api) client.current = { api, version: client.current.version + 1 };
   const { resource, reload } = useResource(
-    (signal) => api.query('identity', 'membership.offer', undefined, membershipOfferSchema, { signal }),
+    (signal) => api.call(IDENTITY_MEMBERSHIP_OFFER, undefined, { signal }),
     `account-membership:${userId}:${client.current.version}`,
   );
   return (

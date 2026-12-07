@@ -1,54 +1,13 @@
 import { useId, useState } from 'react';
-import { Button } from '@intafaced/ui';
+import { Button, Select, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
-import { PayFailure, PaySection, PayState } from '../components';
+import { PayFailure, PaySection, PayState } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
-import type { CompletionAppeal, Reputation, Trade } from '../schemas';
+import type { CompletionAppeal, Trade } from '../schemas';
 import { completionCopy } from './completion-copy';
-
-/** "95.24" → "95.24%", or a dash when nothing is counted: no finished order is not 0%. */
-const percent = (value: string | null | undefined) => (value ? `${value}%` : '—');
-
-/**
- * P-trade-orders-21: the 30-day and all-time completion rates, as the service computed them from trades, with the
- * service's own words for what they count.
- */
-export function CompletionRatesByPeriod({ data }: { data: Reputation }) {
-  const { t } = completionCopy.useCopy();
-  const definition = data.completionDefinition;
-  const none = !data.completionRate30d && !data.completionRateTotal;
-  return (
-    <section aria-label={t('byPeriod')} className="stack" data-testid="completion-rates">
-      <h3>{t('byPeriod')}</h3>
-      <dl className="pay-details">
-        <div>
-          <dt>{t('last30')}</dt>
-          <dd>
-            <strong data-counterparty-metric="completion-30d">{percent(data.completionRate30d)}</strong>
-          </dd>
-        </div>
-        <div>
-          <dt>{t('allTime')}</dt>
-          <dd>
-            <strong data-counterparty-metric="completion-total">{percent(data.completionRateTotal)}</strong>
-          </dd>
-        </div>
-      </dl>
-      {definition ? (
-        <details>
-          <summary>{t('howCounted')}</summary>
-          <ul lang="en">
-            <li>{t('completedLine', { text: definition.numerator })}</li>
-            <li>{t('countedLine', { text: definition.denominator })}</li>
-            <li>{t('windowLine', { text: definition.window30d })}</li>
-            {none ? <li>{definition.noHistory}</li> : null}
-          </ul>
-        </details>
-      ) : null}
-    </section>
-  );
-}
+import { CompletionRatesByPeriod } from './completion-rates-view';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The person's own completion rate on their trading page, and their one appeal: an order they were a party to that
@@ -65,7 +24,7 @@ function OwnCompletionOf({ pay, userId }: { pay: PersonalPayApi; userId: string 
   const appeal = useResource((signal) => pay.myAppeal(signal), `pay:my-appeal:${userId}`);
   return (
     <PaySection title={t('own')}>
-      <section aria-label={t('own')} className="stack">
+      <section aria-label={t('own')} className="lt-stack">
         <PayState resource={record.resource} retry={record.reload}>
           {(data) => <CompletionRatesByPeriod data={data} />}
         </PayState>
@@ -91,7 +50,7 @@ function OwnCompletionOf({ pay, userId }: { pay: PersonalPayApi; userId: string 
 
 function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
   const { t, requestedLocale } = completionCopy.useCopy();
-  const day = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const day = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, requestedLocale);
   const text =
     appeal.status === 'submitted'
       ? t('appealSubmitted', { id: appeal.tradeId, due: day.format(new Date(appeal.reviewDueAt)) })
@@ -102,7 +61,7 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
   return (
     <div role="status" data-testid="appeal-status" data-appeal-status={appeal.status}>
       <p>{text}</p>
-      <p className="muted">{t('appealUsed')}</p>
+      <p className="lt-muted">{t('appealUsed')}</p>
     </div>
   );
 }
@@ -110,7 +69,6 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
 function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }) {
   const { t, requestedLocale } = completionCopy.useCopy();
   const formId = useId();
-  const orderLabelId = useId();
   // The orders an appeal can name: cancelled or disputed after escrow (the ones the rate counts against the person).
   const orders = useResource(
     async (signal): Promise<ApiResult<Trade[]>> => {
@@ -128,7 +86,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<CompletionAppeal>, { ok: false }> | null>(null);
-  const day = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium' });
+  const day = dateTimeFormatter({ dateStyle: 'medium' }, requestedLocale);
   const ready = tradeId !== '' && reason.trim() !== '' && !busy;
   const send = async () => {
     if (!ready) return;
@@ -143,10 +101,10 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
     <PayState resource={orders.resource} retry={orders.reload}>
       {(list) =>
         list.length === 0 ? (
-          <p className="muted">{t('appealNoOrders')}</p>
+          <p className="lt-muted">{t('appealNoOrders')}</p>
         ) : (
           <form
-            className="form-stack"
+            className="lt-stack"
             aria-labelledby={formId}
             onSubmit={(event) => {
               event.preventDefault();
@@ -154,28 +112,27 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
             }}
           >
             <h3 id={formId}>{t('appealForm')}</h3>
-            <p className="muted">{t('appealOnce')}</p>
-            <label className="field">
-              <span id={orderLabelId}>{t('appealOrder')}</span>
-              {/* Named by its own word only: a wrapping label's text also holds every option's text. */}
-              <select aria-labelledby={orderLabelId} value={tradeId} onChange={(event) => setTradeId(event.target.value)} required>
-                <option value="">{t('appealPick')}</option>
-                {list.map((trade) => (
-                  <option key={trade.id} value={trade.id}>
-                    {t('appealOrderOption', {
-                      id: trade.id,
-                      status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
-                      when: day.format(new Date(trade.createdAt)),
-                    })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t('appealReason')}</span>
-              <textarea value={reason} maxLength={2000} required onChange={(event) => setReason(event.target.value)} />
-            </label>
-            <Button type="submit" disabled={!ready}>
+            <p className="lt-muted">{t('appealOnce')}</p>
+            {/* The kit's select is named by its own word only (aria-labelledby), never by every option's text. */}
+            <Select
+              label={t('appealOrder')}
+              value={tradeId}
+              onChange={setTradeId}
+              required
+              options={[
+                { value: '', label: t('appealPick') },
+                ...list.map((trade) => ({
+                  value: trade.id,
+                  label: t('appealOrderOption', {
+                    id: trade.id,
+                    status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
+                    when: day.format(new Date(trade.createdAt)),
+                  }),
+                })),
+              ]}
+            />
+            <TextArea label={t('appealReason')} value={reason} maxLength={2000} required onChange={setReason} />
+            <Button tone="primary" type="submit" disabled={!ready}>
               {busy ? t('appealSending') : t('appealSend')}
             </Button>
             {failure ? <PayFailure result={failure} retry={send} /> : null}

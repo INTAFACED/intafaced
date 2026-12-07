@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+// volt-room: /wallet/claim/:linkId
+import { useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { Button, EmptyState, Loading, Page, Panel } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useEventListener } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
-import '../protocol.css';
+import { EmptyState, Loading, Panel } from '../volt/parts';
 import { CLAIM_ESCROW_CALLS, linkAmount } from './ClaimLinksPanel';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID, shortAddress } from './eip1193';
@@ -15,6 +18,7 @@ import { recordSent } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
 import { transfersCopy } from './transfers-copy';
 import { useWallet, waitMined } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const KEY = /^0x[0-9a-fA-F]{64}$/;
 
@@ -25,7 +29,7 @@ function linkKeyFrom(hash: string): Hex | null {
 }
 
 /** What the link key signs to pay `to`: keccak(abi.encode(escrow, chainId, id, to)), as a personal message. */
-export function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
+function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
   return keccak256(
     encodeAbiParameters(
       [{ type: 'address' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }],
@@ -61,14 +65,10 @@ export function ClaimPage({ id }: { id: string }) {
   const link = useResource((signal) => api.claimLinkGet(id, signal), `claim:${id.toLowerCase()}`);
   const config = useResource((signal) => api.claimLinkConfig(signal), 'claim:config');
   const [key, setKey] = useState<Hex | null>(() => (typeof window === 'undefined' ? null : linkKeyFrom(window.location.hash)));
-  useEffect(() => {
-    const read = () => setKey(linkKeyFrom(window.location.hash));
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
-  }, []);
+  useEventListener(typeof window === 'undefined' ? null : window, 'hashchange', () => setKey(linkKeyFrom(window.location.hash)));
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [gate, setGate] = useState<Extract<SigningGate, { kind: 'needed' }> | null>(null);
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   const keyMatches = key !== null && keyAddress(key)?.toLowerCase() === id.toLowerCase();
   const read = link.resource.status === 'ready' ? link.resource.data.link : null;
   const escrow = config.resource.status === 'ready' ? config.resource.data : null;
@@ -98,7 +98,12 @@ export function ClaimPage({ id }: { id: string }) {
             ? { kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) }
             : { kind: 'idle' },
       );
-    recordSent(APP_CHAIN_ID, to, { hash: result.hash, sentAt: Date.now(), kind: 'other', label: linkAmount(read) });
+    recordSent(APP_CHAIN_ID, to, {
+      hash: result.hash,
+      sentAt: Date.now(),
+      kind: 'other',
+      label: linkAmount(read, (amount) => t('rawUnitsOf', { amount })),
+    });
     const mined = await waitMined((hash) => wallet.read('eth_getTransactionReceipt', [hash]), result.hash, 120_000);
     if (mined.status === 'success') setOutcome({ kind: 'claimed', to });
     else
@@ -122,18 +127,18 @@ export function ClaimPage({ id }: { id: string }) {
     );
   else {
     const data = link.resource.data.link;
-    const amount = linkAmount(data);
+    const amount = linkAmount(data, (amount) => t('rawUnitsOf', { amount }));
     const [value, ...name] = amount.split(' ');
     body = (
       <>
-        <dl className="protocol-facts">
+        <dl className="lt-kv">
           <div>
             <dt>{t('claimAmount')}</dt>
-            <dd className="numeric">{amount}</dd>
+            <dd className="lt-num">{amount}</dd>
           </div>
           <div>
             <dt>{t('claimFrom')}</dt>
-            <dd className="numeric">{data.sender}</dd>
+            <dd className="lt-num">{data.sender}</dd>
           </div>
           <div>
             <dt>{t('claimExpires')}</dt>
@@ -158,28 +163,32 @@ export function ClaimPage({ id }: { id: string }) {
           </p>
         ) : !connected ? (
           <>
-            <p className="muted">{t('claimConnect')}</p>
+            <p className="lt-muted">{t('claimConnect')}</p>
             {wallet.wallets.length === 0 ? (
               <EmptyState title={tw('connectNone')} />
             ) : (
-              <ul className="protocol-actions">
+              <ul className="lt-actions">
                 {wallet.wallets.map((entry) => (
                   <li key={entry.info.uuid}>
-                    <Button disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
+                    <Button tone="primary" disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
                       {tw('connectButton', { name: entry.info.name })}
                     </Button>
                   </li>
                 ))}
               </ul>
             )}
-            {wallet.guard && !wallet.guard.ok && <Button onClick={() => void wallet.switchNetwork()}>{tw('switchNetwork')}</Button>}
+            {wallet.guard && !wallet.guard.ok && (
+              <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
+                {tw('switchNetwork')}
+              </Button>
+            )}
           </>
         ) : (
           <>
-            <p className="muted">
+            <p className="lt-muted">
               {t('claimStep', { amount: value ?? '', token: name.join(' '), address: shortAddress(wallet.address!) })}
             </p>
-            <Button disabled={outcome.kind === 'busy' || !escrow} onClick={() => void claim()}>
+            <Button tone="primary" disabled={outcome.kind === 'busy' || !escrow} onClick={() => void claim()}>
               {outcome.kind === 'busy' ? t('claimBusy') : t('claimButton', { amount: value ?? '', token: name.join(' ') })}
             </Button>
           </>
@@ -190,24 +199,32 @@ export function ClaimPage({ id }: { id: string }) {
   }
 
   return (
-    <div className="legacy-room protocol-room" lang={walletCopy.forLocale(language).renderedLocale} data-route="wallet-claim">
-      <Page title={t('claimTitle')} description={t('claimNote')}>
-        {gate && (
-          <RepresentationPanel
-            address={gate.address}
-            status={gate.status}
-            api={api}
-            onEnd={(end) => {
-              setGate(null);
-              if (end.kind === 'accepted') void claim();
-              else if (end.kind === 'region') setOutcome({ kind: 'refused', message: tw('permitRefused_region') });
-              else if (end.kind === 'rejected') setOutcome({ kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) });
-              else setOutcome({ kind: 'refused', message: t('claimFailed', { message: end.message }) });
-            }}
-          />
-        )}
-        <Panel title={t('claimTitle')}>{body}</Panel>
-      </Page>
+    <div lang={walletCopy.forLocale(language).renderedLocale} data-route="wallet-claim">
+      <FlowTemplate
+        title={t('claimTitle')}
+        description={t('claimNote')}
+        state={{ kind: 'ready' }}
+        step={
+          <div className="lt-stack">
+            {gate && (
+              <RepresentationPanel
+                address={gate.address}
+                status={gate.status}
+                api={api}
+                onEnd={(end) => {
+                  setGate(null);
+                  if (end.kind === 'accepted') void claim();
+                  else if (end.kind === 'region') setOutcome({ kind: 'refused', message: tw('permitRefused_region') });
+                  else if (end.kind === 'rejected')
+                    setOutcome({ kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) });
+                  else setOutcome({ kind: 'refused', message: t('claimFailed', { message: end.message }) });
+                }}
+              />
+            )}
+            <Panel title={t('claimTitle')}>{body}</Panel>
+          </div>
+        }
+      />
     </div>
   );
 }

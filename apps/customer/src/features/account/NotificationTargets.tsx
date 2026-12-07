@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { accountRegisteredHolds, accountTargetsHold, accountVerifiedHolds } from '@intafaced/contracts/notify-account-room';
 import { NOTIFY_REGISTER_TARGET, NOTIFY_REMOVE_TARGET, NOTIFY_TARGETS, NOTIFY_VERIFY_TARGET } from '@intafaced/contracts/notify-procedures';
@@ -6,9 +6,12 @@ import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/proce
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Dialog, Failure, Field, Loading } from '../../shared/ui';
+import { Checkbox } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { notificationTargetsCopy as copy } from './notification-targets-copy';
 import './notification-targets.css';
+import { useMounted } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
 type Channel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
 type Target = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
@@ -58,15 +61,9 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
   const [failure, setFailure] = useState<FailureResult | null>(null);
   const [readFailure, setReadFailure] = useState<FailureResult | null>(null);
   const running = useRef(false),
-    alive = useRef(true),
     preflight = useRef<AbortController | null>(null);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      preflight.current?.abort();
-    };
-  }, []);
+  const alive = useMounted();
+  useLifetime(() => preflight.current?.abort());
   function refresh() {
     if (running.current) return;
     setReadFailure(null);
@@ -248,13 +245,15 @@ function TargetControls({
     [error, setError] = useState<'invalidEmail' | 'invalidSms' | 'codeInvalid' | null>(null);
   const [remove, setRemove] = useState(false);
   const fingerprint = signature(row);
-  useEffect(() => {
+  const [seenFingerprint, setSeenFingerprint] = useState(fingerprint);
+  if (fingerprint !== seenFingerprint) {
+    setSeenFingerprint(fingerprint);
     setCode('');
     setAck(false);
     setEditing(false);
     setRemove(false);
     setError(null);
-  }, [fingerprint]);
+  }
   function open() {
     setAddress(row?.address ?? '');
     setAck(false);
@@ -302,7 +301,7 @@ function TargetControls({
         )}
       </p>
       {id === 'push' && (
-        <p className="muted">
+        <p className="lt-muted">
           <Copy k="pushDependency" />
         </p>
       )}
@@ -342,15 +341,12 @@ function TargetControls({
             error={error && error !== 'codeInvalid' ? <Copy k={error} /> : undefined}
             autoComplete={id === 'email' ? 'email' : 'tel'}
           />
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="consequences" />
           </p>
-          <label className="notification-target-ack">
-            <input type="checkbox" checked={ack} disabled={busy} onChange={(event) => setAck(event.target.checked)} />
-            <span>
-              <Copy k="acknowledge" />
-            </span>
-          </label>
+          <Checkbox className="notification-target-ack" checked={ack} disabled={busy} onCheckedChange={setAck}>
+            <Copy k="acknowledge" />
+          </Checkbox>
           <div className="notification-target-actions">
             <Button type="submit" disabled={busy || !ack}>
               <Copy k="save" />

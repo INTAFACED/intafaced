@@ -1,11 +1,14 @@
 // volt-room: /support
+// volt-room: /support/tickets
+// volt-room: /support/tickets/:ticketId
+// volt-room: /support/new
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
-import { ReadingTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
+import { FlowTemplate, ReadingTemplate, RecordListTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { isHiddenPath } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { categoryLabel, topicFromAddress } from './support-category';
@@ -35,6 +38,7 @@ import { readRatedTicketIds } from './support-calls';
 import { CATEGORY_VALUES, type Ticket } from './support-schemas';
 import type { SupportField, SupportFieldValue } from '@intafaced/contracts/support-forms';
 import { SUPPORT_MESSAGE_HEADERS_MAX } from '@intafaced/contracts/support-categories';
+import { localeNumber } from '@intafaced/i18n/display';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -210,14 +214,19 @@ export function Support({ path }: { path: string }) {
       {createAction.dialog}
     </div>
   );
-  return (
-    <ReadingTemplate
-      title={titleKey ? copy.t(titleKey) : copyText('moreroutes.support')}
-      description={copyText('moreroutes.help.requests.and.your.conversation.with.the')}
-      state={{ kind: 'ready' }}
-      body={body}
-    />
-  );
+  const frame = {
+    title: titleKey ? copy.t(titleKey) : copyText('moreroutes.support'),
+    description: copyText('moreroutes.help.requests.and.your.conversation.with.the'),
+    state: { kind: 'ready' as const },
+  };
+  // Your requests (/support/tickets) and one request (/support/tickets/:id) are records: the list on the record-list
+  // template, one request as its own record page. A new request (/support/new) is on the flow template; Help stays on
+  // the reading template.
+  if (route.view === 'requests') return <RecordListTemplate {...frame} list={body} />;
+  if (route.view === 'request' || route.view === 'badRequest')
+    return <RecordListTemplate {...frame} detailOnly list={null} detail={body} />;
+  if (route.view === 'new') return <FlowTemplate {...frame} step={body} />;
+  return <ReadingTemplate {...frame} body={body} />;
 }
 
 export function RequestList({
@@ -476,8 +485,8 @@ function NewRequest({
             {headersTooLong && (
               <p className="lt-refusal" role="alert" data-testid="support__headers-cap">
                 {copy.t('headersTooLong', {
-                  max: SUPPORT_MESSAGE_HEADERS_MAX.toLocaleString('en-US'),
-                  count: headers.trim().length.toLocaleString('en-US'),
+                  max: localeNumber(SUPPORT_MESSAGE_HEADERS_MAX, undefined, 'en-US'),
+                  count: localeNumber(headers.trim().length, undefined, 'en-US'),
                 })}
               </p>
             )}

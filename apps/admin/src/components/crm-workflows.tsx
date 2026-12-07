@@ -1,5 +1,7 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import type {
   CrmWorkflowsContract,
   CrmOpportunity,
@@ -66,7 +68,7 @@ function amountOf(opportunity: CrmOpportunity): string | null {
   if (opportunity.audience !== 'investor' || opportunity.indicativeContribution.status !== 'stated') return null;
   return `${groupedAmount(opportunity.indicativeContribution.amount)} ${opportunity.indicativeContribution.currency}`;
 }
-export function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contacts' | 'submissions'>): EnquiryBrief[] {
+function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contacts' | 'submissions'>): EnquiryBrief[] {
   return page.items.flatMap((opportunity) => {
     const contact = page.contacts.find((item) => item.id === opportunity.contactId);
     if (!contact) return [];
@@ -88,7 +90,7 @@ export function briefsFromList(page: Pick<CrmOpportunityPage, 'items' | 'contact
   });
 }
 type EnquiryDetail = { opportunity: CrmOpportunity; contact: CrmContact; organisation: CrmOrganisation | null; submission: CrmSubmission };
-export function briefFromDetail({ opportunity, contact, organisation, submission }: EnquiryDetail): EnquiryBrief {
+function briefFromDetail({ opportunity, contact, organisation, submission }: EnquiryDetail): EnquiryBrief {
   return {
     id: opportunity.id,
     contactId: contact.id,
@@ -106,44 +108,32 @@ export function briefFromDetail({ opportunity, contact, organisation, submission
  * The tasks and duplicates responses carry ids only, so names, organisations, audiences and stages come from the
  * enquiry list (newest 200). An id outside that window is fetched from its own enquiry record instead.
  */
+const NO_BRIEFS: EnquiryBrief[] = [];
 function useEnquiryIndex() {
-  const [rows, setRows] = useState<EnquiryBrief[]>([]),
-    [loaded, setLoaded] = useState(false),
-    [truncated, setTruncated] = useState(false);
-  useEffect(() => {
-    let live = true;
-    crmJson<CrmOpportunityPage>('/api/crm?limit=200')
-      .then((page) => {
-        if (!live) return;
-        setRows(briefsFromList(page));
-        setTruncated(page.nextCursor !== null);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (live) setLoaded(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
-  return { rows, loaded, truncated };
+  const { resource } = useResource(
+    () =>
+      crmJson<CrmOpportunityPage>('/api/crm?limit=200').then(
+        (page) => ({ rows: briefsFromList(page), truncated: page.nextCursor !== null }),
+        () => ({ rows: [] as EnquiryBrief[], truncated: false }),
+      ),
+    'crm-enquiry-index',
+  );
+  return resource.status === 'ready'
+    ? { rows: resource.data.rows, loaded: true, truncated: resource.data.truncated }
+    : { rows: NO_BRIEFS, loaded: resource.status === 'failed', truncated: false };
 }
 function useTaskBriefs(opportunityIds: string[]) {
   const index = useEnquiryIndex();
   const [extra, setExtra] = useState<Record<string, EnquiryBrief | null>>({});
   const wanted = opportunityIds.filter((id) => !index.rows.some((row) => row.id === id) && !(id in extra));
   const key = wanted.join(',');
-  useEffect(() => {
+  useResource(async (signal) => {
     if (!index.loaded || !key) return;
-    let live = true;
     for (const id of key.split(','))
       crmJson<EnquiryDetail | null>(`/api/crm?opportunityId=${encodeURIComponent(id)}`)
-        .then((detail) => live && setExtra((current) => ({ ...current, [id]: detail ? briefFromDetail(detail) : null })))
-        .catch(() => live && setExtra((current) => ({ ...current, [id]: null })));
-    return () => {
-      live = false;
-    };
-  }, [index.loaded, key]);
+        .then((detail) => !signal.aborted && setExtra((current) => ({ ...current, [id]: detail ? briefFromDetail(detail) : null })))
+        .catch(() => !signal.aborted && setExtra((current) => ({ ...current, [id]: null })));
+  }, `crm-task-briefs:${index.loaded}:${key}`);
   return {
     find: (id: string): EnquiryBrief | null | undefined => index.rows.find((row) => row.id === id) ?? (id in extra ? extra[id] : undefined),
     loading: !index.loaded || wanted.length > 0,
@@ -178,35 +168,28 @@ export function PastDateWarning({ value, now = Date.now() }: { value: string; no
  * Close Tools and Reports on Escape or an outside click, so an opened menu never lingers over the page. The workspace calls it
  * once, so it works in every view (the Reports menu is only on some of them, Tools is on all).
  */
+const openMenus = () =>
+  Array.from(document.querySelectorAll<HTMLDetailsElement>('details.adm-crm-report-details[open], details.adm-crm-tools-menu[open]'));
+// mousedown closes on an outside press; click also closes after choosing an item inside, once that item has acted.
+function closeMenusOnPointer(event: MouseEvent) {
+  const target = event.target instanceof Node ? event.target : null;
+  for (const menu of openMenus()) {
+    const inside = target !== null && menu.contains(target);
+    const choseItem = event.type === 'click' && inside && target instanceof Element && target.closest('button') !== null;
+    if (!inside || choseItem) menu.open = false;
+  }
+}
 export function useDismissableMenus() {
-  useEffect(() => {
-    const open = () =>
-      Array.from(document.querySelectorAll<HTMLDetailsElement>('details.adm-crm-report-details[open], details.adm-crm-tools-menu[open]'));
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      for (const menu of open()) {
-        menu.open = false;
-        menu.querySelector<HTMLElement>('summary')?.focus();
-      }
-    };
-    // mousedown closes on an outside press; click also closes after choosing an item inside, once that item has acted.
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target instanceof Node ? event.target : null;
-      for (const menu of open()) {
-        const inside = target !== null && menu.contains(target);
-        const choseItem = event.type === 'click' && inside && target instanceof Element && target.closest('button') !== null;
-        if (!inside || choseItem) menu.open = false;
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('click', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('click', onPointer);
-    };
-  }, []);
+  const doc = typeof document === 'undefined' ? null : document;
+  useEventListener<KeyboardEvent>(doc, 'keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    for (const menu of openMenus()) {
+      menu.open = false;
+      menu.querySelector<HTMLElement>('summary')?.focus();
+    }
+  });
+  useEventListener<MouseEvent>(doc, 'mousedown', closeMenusOnPointer);
+  useEventListener<MouseEvent>(doc, 'click', closeMenusOnPointer);
 }
 /**
  * `version` refetches when it changes. The previous value stays on screen until the new one arrives. If a refetch of the same
@@ -254,12 +237,10 @@ function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<st
     // `input` is read through a ref and is covered by `url`; `view` is part of it too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
-  useEffect(() => {
-    void refresh();
-    return () => {
-      generation.current++;
-    };
-  }, [refresh, version]);
+  useResource((signal) => {
+    signal.addEventListener('abort', () => generation.current++);
+    return refresh();
+  }, `${url}:${version}`);
   return { value, error, staleError, loading, refresh };
 }
 /** Shown beside figures that stayed on screen after a failed reload. */
@@ -937,7 +918,7 @@ export function CrmEnquiryTasks({
     </section>
   );
 }
-export function CrmAudit({ subjectType, subjectId, owners }: { subjectType: string; subjectId: string; owners: FounderOwner[] }) {
+function CrmAudit({ subjectType, subjectId, owners }: { subjectType: string; subjectId: string; owners: FounderOwner[] }) {
   const [cursor, setCursor] = useState<string>();
   const { value, error, staleError, loading } = useRead('listWorkflowAudit', { subjectType, subjectId, limit: 25, cursor });
   return (
@@ -1264,7 +1245,7 @@ export function groupDuplicates<T extends { contact: { email: string } }>(items:
   return [...groups.values()];
 }
 /** One line describing a record the way a founder recognises it: "received 13 Oct 2026, Investor, New". */
-export function recordSummary(contact: { createdAt: string; interests: readonly string[] }, briefs: EnquiryBrief[]): string {
+function recordSummary(contact: { createdAt: string; interests: readonly string[] }, briefs: EnquiryBrief[]): string {
   const first = briefs[0];
   return first
     ? `received ${dayOnly(first.receivedAt)}, ${label(first.audience)}, ${label(first.stage)}`
@@ -1392,38 +1373,31 @@ export function CrmDuplicates({
     [reason, setReason] = useState(''),
     [confirmed, setConfirmed] = useState(false),
     [lastMergedTarget, setLastMergedTarget] = useState('');
-  const [sourceProof, setSourceProof] = useState<Result<'getContactProvenance'>>(null),
-    [targetProof, setTargetProof] = useState<Result<'getContactProvenance'>>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
   const candidates = useRead('listDuplicates', { limit: 50, cursor, query: query || undefined }, version),
     index = useEnquiryIndex(),
-    generation = useRef(0),
     pending = useRef(new Map<string, PendingCrmWrite>());
-  useEffect(() => {
-    const current = ++generation.current;
-    setSourceProof(null);
-    setTargetProof(null);
+  const pair = `${source}:${target}`;
+  const [seenPair, setSeenPair] = useState(pair);
+  if (pair !== seenPair) {
+    setSeenPair(pair);
     setConfirmed(false);
-    if (!source || !target || source === target) return;
-    void Promise.all([
-      crmJson<Result<'getContactProvenance'>>(workflowUrl('getContactProvenance', { contactId: source })),
-      crmJson<Result<'getContactProvenance'>>(workflowUrl('getContactProvenance', { contactId: target })),
-    ])
-      .then(([a, b]) => {
-        if (current === generation.current) {
-          setSourceProof(a);
-          setTargetProof(b);
-        }
-      })
-      .catch((failure) => {
-        if (current === generation.current) setError(failure instanceof Error ? failure.message : 'Could not load the records to merge.');
-      });
-    return () => {
-      generation.current++;
-    };
-  }, [source, target]);
+  }
+  const { resource: proofs } = useResource(async (signal) => {
+    if (!source || !target || source === target) return null;
+    try {
+      return await Promise.all([
+        crmJson<Result<'getContactProvenance'>>(workflowUrl('getContactProvenance', { contactId: source })),
+        crmJson<Result<'getContactProvenance'>>(workflowUrl('getContactProvenance', { contactId: target })),
+      ]);
+    } catch (failure) {
+      if (!signal.aborted) setError(failure instanceof Error ? failure.message : 'Could not load the records to merge.');
+      return null;
+    }
+  }, `crm-merge-proofs:${pair}`);
+  const [sourceProof, targetProof] = proofs.status === 'ready' && proofs.data ? proofs.data : [null, null];
   async function merge() {
     if (!sourceProof || !targetProof) return;
     setBusy(true);

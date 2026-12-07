@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   accountChannelsHold,
@@ -21,6 +21,8 @@ import { NotificationTargets } from './NotificationTargets';
 import './notifications.css';
 import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { useMounted } from '../../shared/outside';
 
 const notification = accountNotificationSchema;
 const outOfApp = accountNotifyOutOfAppSchema;
@@ -55,14 +57,8 @@ function NotificationRoom({ userId }: { userId: string }) {
   const [readCycle, setReadCycle] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ApiResult<{ marked: number }> | null>(null);
-  const running = useRef(false),
-    mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const running = useRef(false);
+  const mounted = useMounted();
   const inbox = useResource(
     (signal) =>
       api.call(
@@ -115,7 +111,7 @@ function NotificationRoom({ userId }: { userId: string }) {
               <h2>
                 <Copy k="inbox" />
               </h2>
-              <div className="actions">
+              <div className="lt-actions">
                 <Button
                   variant="secondary"
                   aria-pressed={unread}
@@ -156,15 +152,15 @@ function NotificationRoom({ userId }: { userId: string }) {
                           <span>
                             <Copy k={item.severity} /> · <Copy k={item.readAt ? 'read' : 'unread'} />
                           </span>
-                          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(requestedLocale)}</time>
+                          <time dateTime={item.createdAt}>{localeDateTime(new Date(item.createdAt), undefined, requestedLocale)}</time>
                         </div>
                         <h3 id={`notification-title-${item.id}`} lang="und">
                           {!item.title || item.title === item.titleKey ? <Copy k="titleAbsent" /> : item.title}
                         </h3>
                         <p lang="und">{!item.body || item.body === item.bodyKey ? <Copy k="bodyAbsent" /> : item.body}</p>
-                        <div className="actions" lang={languageFor('inspect')}>
+                        <div className="lt-actions" lang={languageFor('inspect')}>
                           {customerRoomHref(item.href) && (
-                            <a className="text-link" href={customerRoomHref(item.href)}>
+                            <a className="lt-link" href={customerRoomHref(item.href)}>
                               <Copy k="related" />
                             </a>
                           )}
@@ -197,10 +193,10 @@ function NotificationRoom({ userId }: { userId: string }) {
                 <h3>
                   <Copy k="selection" />
                 </h3>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="selectedId" />
                 </p>
-                <p className="numeric" lang="zxx">
+                <p className="lt-num" lang="zxx">
                   {selected}
                 </p>
                 <p>
@@ -211,7 +207,7 @@ function NotificationRoom({ userId }: { userId: string }) {
                 </Button>
               </section>
             )}
-            <p className="muted">
+            <p className="lt-muted">
               <Copy k="window" />
             </p>
             <div className="notifications-controls">
@@ -249,13 +245,13 @@ function DeliveryDetails({ item }: { item: Notification }) {
       <h4>
         <Copy k="delivery" />
       </h4>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="selectedId" />:{' '}
-        <span className="numeric" lang="zxx">
+        <span className="lt-num" lang="zxx">
           {item.id}
         </span>
       </p>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="deliveryMeaning" />
       </p>
       <Read resource={records.resource} retry={records.reload}>
@@ -274,12 +270,12 @@ function DeliveryDetails({ item }: { item: Notification }) {
                     </span>
                     {row.attemptedAt && (
                       <time dateTime={row.attemptedAt}>
-                        <Copy k="attemptedAt" />: {new Date(row.attemptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="attemptedAt" />: {localeDateTime(new Date(row.attemptedAt), undefined, requestedLocale)}
                       </time>
                     )}
                     {row.acceptedAt && (
                       <time dateTime={row.acceptedAt}>
-                        <Copy k="acceptedAt" />: {new Date(row.acceptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="acceptedAt" />: {localeDateTime(new Date(row.acceptedAt), undefined, requestedLocale)}
                       </time>
                     )}
                     {row.refusalCode && (
@@ -314,14 +310,8 @@ function NotificationSettings({ userId }: { userId: string }) {
   const [result, setResult] = useState<ApiResult<ProcedureOutput<typeof NOTIFY_MUTE_PREFS>> | null>(null);
   const [confirmed, setConfirmed] = useState<{ channel: OutOfApp; muted: boolean } | null>(null);
   const [readNote, setReadNote] = useState(false);
-  const running = useRef(false),
-    mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const running = useRef(false);
+  const mounted = useMounted();
   const status = useResource(
     (signal) => api.call(NOTIFY_CHANNELS, undefined, { signal, accept: accountChannelsHold }),
     `notification-channels:${userId}:${revision}`,
@@ -334,13 +324,11 @@ function NotificationSettings({ userId }: { userId: string }) {
     (signal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal }),
     `notification-preferences:${userId}:${revision}`,
   );
-  useEffect(() => {
-    if (blocked && revision > blocked.revision && prefs.resource.status === 'ready') {
-      setBlocked(null);
-      setResult(null);
-      setReadNote(true);
-    }
-  }, [blocked, revision, prefs.resource]);
+  if (blocked && revision > blocked.revision && prefs.resource.status === 'ready') {
+    setBlocked(null);
+    setResult(null);
+    setReadNote(true);
+  }
   function refresh() {
     setRevision((value) => value + 1);
     setConfirmed(null);
@@ -382,7 +370,7 @@ function NotificationSettings({ userId }: { userId: string }) {
           <Copy k="settings" />
         </h2>
       </header>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="policy" />
       </p>
       {blocked && (
@@ -434,14 +422,14 @@ function NotificationSettings({ userId }: { userId: string }) {
                       )}
                     </Button>
                   </div>
-                  <p className="muted">
+                  <p className="lt-muted">
                     <Copy k={preference ? (preference.muted ? 'muted' : 'unmuted') : 'preferenceAbsent'} />
                   </p>
                   <Read resource={status.resource} retry={refresh}>
                     {(rows) => {
                       const row = rows.find((item) => item.channel === id);
                       return (
-                        <p className="muted">
+                        <p className="lt-muted">
                           <Copy
                             k={!row ? 'channelAbsent' : !row.configured ? 'notConnected' : row.available ? 'available' : 'configured'}
                           />

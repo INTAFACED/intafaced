@@ -603,7 +603,7 @@ pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, Run
         if steps.last().is_some_and(|s| s.state == "in_flight") {
             finish_step(tx, x, &run, &steps, true)?;
         }
-        let result = settle_session(x, &run.session_id)?;
+        let result = settle_session(x, &run.id, &run.session_id)?;
         tx.execute(
             "UPDATE agents.session_background_runs SET stop_result = $2::text::jsonb, finished_at = now(), updated_at = now() \
              WHERE id = $1::text::uuid",
@@ -625,13 +625,15 @@ pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, Run
 
 /// `settle`: the session's open windows one by one. A window the ledger refuses for funds, or the person's partner does
 /// not pay, stays sealed and unpaid and is named; the windows paid before it are kept, so what was billed is never
-/// under-reported.
-fn settle_session(x: &Rt<'_>, session_id: &str) -> Result<Json, RunError> {
+/// under-reported. Each window settles in its own commit while the stop's answer waits for them all, so the windows this
+/// stop settles are written down first, in their own commit (`stop_windows`): a stop retried after a failure reports the
+/// windows an earlier attempt already paid, found sealed now, with the ones it settles itself (intafaced#10082).
+fn settle_session(x: &Rt<'_>, run_id: &str, session_id: &str) -> Result<Json, RunError> {
     let stopped_at = x.now.iso();
     let mut settlements = Vec::new();
-    let mut billed: Amount = 0;
+    let mut billed: Amount = Amount::ZERO;
     let mut unpaid = Json::Null;
-    for window_id in meter::open_windows(x.pool, session_id)? {
+    for window_id in stop_windows(x.pool, run_id, &meter::open_windows(x.pool, session_id)?)? {
         match settle::settle_window(x.m, x.pool, session_id, &window_id, x.now) {
             Ok(r) => {
                 billed += r.amount;
@@ -665,14 +667,42 @@ fn settle_session(x: &Rt<'_>, session_id: &str) -> Result<Json, RunError> {
     ]))
 }
 
+/// The windows a run's stop settles, oldest first: those open now are added, on their own connection so they outlast a
+/// stop that fails, to those an earlier attempt of the same stop wrote.
+fn stop_windows(pool: &Pool, run_id: &str, open: &[String]) -> Result<Vec<String>, RunError> {
+    let open = Json::Array(open.iter().map(|w| Json::str(w.clone())).collect()).compact();
+    with_client(pool, |c| {
+        c.execute(
+            "INSERT INTO agents.session_background_run_stop_windows (run_id, window_id)
+             SELECT $1::text::uuid, w FROM jsonb_array_elements_text($2::text::jsonb) AS w
+             ON CONFLICT DO NOTHING",
+            &[&run_id, &open],
+        )?;
+        c.query(
+            "SELECT window_id FROM agents.session_background_run_stop_windows
+              WHERE run_id = $1::text::uuid ORDER BY window_id ASC",
+            &[&run_id],
+        )?
+        .iter()
+        .map(|r| Ok(r.try_get::<_, String>(0)?))
+        .collect()
+    })
+}
+
 /// `advanceSessionRuns`: one pass over every live run. A step in flight whose time is up makes its call and is stored;
 /// a running run then starts its next step, or completes after its last. A paused run starts nothing. A run another
-/// ticker holds is skipped, so two instances never make the same call. Returns how many runs it touched.
+/// ticker holds is skipped, so two instances never make the same call. A paused run with no step in flight has no
+/// work, so it never takes a place in the batch: a batch of them would keep every queued run waiting (#10083).
+/// Returns how many runs it touched.
 pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
     let live: Vec<String> = with_client(x.pool, |c| {
         c.query(
-            "SELECT id::text FROM agents.session_background_runs
-              WHERE state IN ('queued', 'running', 'paused') ORDER BY updated_at LIMIT $1",
+            "SELECT r.id::text FROM agents.session_background_runs r
+              WHERE r.state IN ('queued', 'running')
+                 OR (r.state = 'paused' AND EXISTS (
+                      SELECT 1 FROM agents.session_background_run_steps st
+                       WHERE st.run_id = r.id AND st.state = 'in_flight'))
+              ORDER BY r.updated_at LIMIT $1",
             &[&batch],
         )?
         .iter()
@@ -729,9 +759,8 @@ pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
     Ok(touched)
 }
 
-/// `publishCompletedRuns`: the finish notice of every completed run not yet announced, on the run id, then marked. A
-/// crash between the publish and the mark publishes it again on the next pass under the same key; svc-notify writes one
-/// row per key.
+/// `publishCompletedRuns`: the finish notice of every completed run not yet announced, on the run id, owed in the outbox,
+/// sent, then marked. One the bus refuses stops the pass and stays owed for the next; svc-notify writes one row per key.
 pub fn publish_completed(
     pool: &Pool,
     bus: &dyn Bus,
@@ -776,8 +805,15 @@ pub fn publish_completed(
             ("idempotencyKey", Json::str(key.clone())),
             ("payload", payload),
         ]);
-        bus.publish(RUN_COMPLETED, &key, &envelope)
-            .map_err(RunError::Other)?;
+        with_client(pool, |c| Ok(crate::db::OUTBOX.write(c, &envelope)?))?;
+        if !crate::db::OUTBOX
+            .send(pool, bus, &key)
+            .map_err(StoreError::from)?
+        {
+            return Err(RunError::Other(format!(
+                "run {id}: its finish notice is owed: the bus refused it"
+            )));
+        }
         with_client(pool, |c| {
             c.execute(
                 "UPDATE agents.session_background_runs SET notice_published_at = now() WHERE id = $1::text::uuid",

@@ -1,4 +1,4 @@
-import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
+import type { UserVenue, UserVenueSubAccountReads, VenueIntent } from './user-venue.js';
 
 /**
  * Every `UserVenue` call that moves nothing, as it travels to a venue reached over HTTP: its path, and the names its
@@ -13,8 +13,11 @@ import type { UserVenue, UserVenueSubAccountReads } from './user-venue.js';
 type Calls = UserVenue & UserVenueSubAccountReads;
 type Fn = (...args: never[]) => unknown;
 
-/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`. */
-export type UserVenueReadName = Exclude<{ [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls], 'submit'>;
+/** The name of every call the HTTP client reads with: each method of `UserVenue` and its sub-account reads, less `submit`, `watchBook` and `watchTrades` (pushes, not reads: http-user-venue.ts). */
+export type UserVenueReadName = Exclude<
+  { [K in keyof Calls]-?: NonNullable<Calls[K]> extends Fn ? K : never }[keyof Calls],
+  'submit' | 'watchBook' | 'watchTrades'
+>;
 
 /** One argument name for each of the method's parameters. */
 type ArgNames<F> = F extends (...args: infer P) => unknown ? { readonly [I in keyof P]: string } : never;
@@ -29,10 +32,12 @@ export const USER_VENUE_READS = {
   book: { path: '/book', args: ['symbol', 'depth'] },
   preview: { path: '/preview', args: ['account', 'intent'] },
   bestPrices: { path: '/best-prices', args: ['symbol'] },
+  perpetualPrices: { path: '/perpetual-prices', args: [] },
+  spotDays: { path: '/spot-days', args: [] },
   fundingHistory: { path: '/funding-history', args: ['symbol', 'since'] },
   priceHistory: { path: '/price-history', args: ['symbol', 'kind', 'since'] },
   trades: { path: '/trades', args: ['symbol', 'limit'] },
-  candles: { path: '/candles', args: ['symbol', 'interval', 'limit'] },
+  candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
   // A lost prepare sends nothing to sign, so it is `venue_down` and safe to ask again.
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent'] },
   balances: { path: '/balances', args: ['account'] },
@@ -55,8 +60,11 @@ export const USER_VENUE_READS = {
   leverage: { path: '/leverage', args: ['account', 'symbol'] },
   leverageChange: { path: '/leverage-change', args: ['account', 'symbol', 'leverageBps', 'marginMode'] },
   isolatedMargin: { path: '/isolated-margin', args: ['account', 'symbol'] },
+  marginChange: { path: '/margin-change', args: ['account', 'nonce'] },
   accountSummary: { path: '/account-summary', args: ['account'] },
+  accountHistory: { path: '/account-history', args: ['account', 'range'] },
   accountMode: { path: '/account-mode', args: ['account'] },
+  positionMode: { path: '/position-mode', args: ['account', 'symbol'] },
   vaults: { path: '/vaults', args: [] },
   vaultHoldings: { path: '/vault-holdings', args: ['account'] },
   staking: { path: '/staking', args: [] },
@@ -68,7 +76,7 @@ export const USER_VENUE_READS = {
   deleverages: { path: '/deleverages', args: ['account', 'since'] },
   liquidationAlerts: { path: '/liquidation-alerts', args: ['symbol', 'limit'] },
   marketMargin: { path: '/market-margin', args: ['account', 'symbol'] },
-  scheduledCancel: { path: '/scheduled-cancel', args: ['account'] },
+  scheduledCancel: { path: '/scheduled-cancel', args: ['account', 'signed'] },
   settlements: { path: '/settlements', args: ['account', 'since'] },
   fundingPayments: { path: '/funding-payments', args: ['account', 'since'] },
   subAccounts: { path: '/sub-accounts', args: ['account'] },
@@ -92,3 +100,20 @@ export function userVenueReads(call: (path: `/${string}`, body: Record<string, u
   // the answer's type is the venue's own (the transport decodes it, as each hand-written method did).
   return reads as UserVenueReads;
 }
+
+/**
+ * What one venue's adapter refuses `not_offered` before anything is signed or sent: each action kind it does not build,
+ * with its words, and each read it does not have. The adapter derives it from its own code (packages/venue-hyperliquid
+ * `HYPERLIQUID_NOT_OFFERED`); the TEST simulator in strict real-venue mode refuses exactly it (packages/venue-sim `realVenue`).
+ */
+export interface UserVenueNotOffered {
+  readonly intents: Readonly<Partial<Record<VenueIntent['kind'], string>>>;
+  readonly reads: readonly UserVenueReadName[];
+}
+
+/**
+ * The request header a caller names a read's lane in, on our HTTP venue protocol: `person` when a person's request is
+ * waiting on the read, anything else or none background. A venue whose one address is limited by weight (Hyperliquid's
+ * test network, packages/venue-hyperliquid budget.ts) lets a person's read go first and holds background reads to a share.
+ */
+export const VENUE_LANE_HEADER = 'x-venue-lane';

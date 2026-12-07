@@ -31,7 +31,8 @@ import { pathToFileURL } from 'node:url';
 // request's, so the money rule below is main's.
 import { moneyRule, manifestsAt } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
-import { countCall } from './api-count.mjs';
+import { countCall, fetchFailure } from './api-count.mjs';
+import { afterReset } from './api-budget.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -401,6 +402,31 @@ export function stepsTouched({ journey, before, after, removed, added }) {
   return { own, fileLevel, all };
 }
 
+/**
+ * The steps a head retires, of `wordless` (steps whose own test changed and that have no words at project-state): those
+ * the head has no test titled for in any journey file (`headTests`, a Set of step ids) and that the head's
+ * docs/roadmap/journeys.json (`headList`, its parsed text, or null when unreadable) no longer lists. Removing a step
+ * from that list needs the owner's `Journey-retired:` line (journey-list-guard.mjs), so a step leaves only when the words,
+ * the list and the test all agree it is gone. A step still listed, or whose test the head still has, stays a FAIL: a
+ * live step can't lose its test, and a test can't be judged against words that don't exist. An unreadable list retires
+ * nothing (fail closed). (Failure it prevents: #9324, #10592, a retired step's test could never be removed.)
+ */
+export function retiredSteps({ wordless, headTests, headList }) {
+  if (!Array.isArray(headList)) return new Set();
+  const listed = new Set(headList.flatMap((j) => (Array.isArray(j?.steps) ? j.steps.map((st) => `${j.id} #${Number(st?.n)}`) : [])));
+  return new Set(wordless.filter((s) => !headTests.has(s) && !listed.has(s)));
+}
+
+const ROADMAP_JOURNEYS = 'docs/roadmap/journeys.json';
+/** The head's docs/roadmap/journeys.json, parsed, or null when it is missing or not JSON. */
+const headListAt = async (src, head) => {
+  try {
+    return JSON.parse((await src.read(head, ROADMAP_JOURNEYS)) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
 // ── What the journeys import ──────────────────────────────────────────────────────────────────────────────────────
 
 const IMPORT =
@@ -670,11 +696,23 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
     }
   for (const s of pool) if (sample.length < Math.min(SAMPLE_STEPS, pool.length) && !sample.includes(s)) sample.push(s);
 
-  // A step whose test changed but that has no words can't be judged adequate to them: a FAIL line, without the model.
+  // A step whose test changed but that has no words can't be judged adequate to them: a FAIL line, without the model,
+  // unless the head retires it (retiredSteps): no test titled for it in any journey file at the head, and no longer
+  // listed in the head's journeys.json.
   const deterministic = [...declared];
   const ownList = [...own].sort();
-  for (const s of ownList)
-    if (!stepWords.has(s))
+  const wordless = ownList.filter((s) => !stepWords.has(s));
+  let retired = new Set();
+  if (wordless.length > 0) {
+    const headTests = new Set();
+    for (const jf of journeyFiles) {
+      const text = after.has(jf) ? after.get(jf) : await src.read(head, jf);
+      for (const t of testsIn(text, journeyOfFile(jf))) headTests.add(t.step);
+    }
+    retired = retiredSteps({ wordless, headTests, headList: await headListAt(src, head) });
+  }
+  for (const s of wordless)
+    if (!retired.has(s))
       deterministic.push({
         step: s,
         line: `no step words for ${s} at project-state ${wordsRef}; a test can't be judged against words that don't exist`,
@@ -700,7 +738,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
       deterministic,
       required,
       setAside,
-      facts: { own: own.size, reached: reached.size, sample: 0, changes },
+      facts: { own: own.size, reached: reached.size, sample: 0, changes, retired: [...retired] },
     };
 
   // The prompt, in priority order, until the budget runs out.
@@ -773,23 +811,23 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   const fileBlock = (when, path, text) => `\nBEGIN UNTRUSTED FILE ${when} ${path}\n${fence(text)}\nEND UNTRUSTED FILE`;
   const sharedFirst = [...judged].sort((a, b) => Number(Boolean(JOURNEY_FILE.test(a.path))) - Number(Boolean(JOURNEY_FILE.test(b.path))));
   const ownFiles = new Set([...own].map((s) => `${REAL_APP}/${s.split(' #')[0]}.pw.mjs`));
-  const order = [
-    ...sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path)),
-    ...sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path)),
-  ];
-  for (const f of order) {
+  const whole = (f, must) => {
     const b = before.get(f.path);
     const a = after.get(f.path);
-    const must = !JOURNEY_FILE.test(f.path);
     if (b != null) add(fileBlock(`before (merge base ${mergeBase.slice(0, 10)})`, f.oldPath, b), { label: `${f.path} before`, must });
     if (a != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, f.newPath, a), { label: `${f.path} after`, must });
-  }
+  };
+  // Everything the prompt must hold goes in before anything optional, so optional files never fill the room a must
+  // needs (#13269: its own journey files filled the prompt to the optional cap, then the set-aside's readers pushed it
+  // over MAX_PROMPT_BYTES and the test part failed as too large).
+  for (const f of sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path))) whole(f, true);
   // The set-aside and its readers, whole: the judge reads its conditions there.
   if (/\bSET_ASIDE_DAYS\b/.test(setAsideText ?? '') || files.some((f) => SET_ASIDE_READERS.includes(f.path)))
     for (const r of SET_ASIDE_READERS) {
       const t = r === SET_ASIDE_CODE ? setAsideText : await src.read(head, r);
       if (t != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, r, t), { must: true });
     }
+  for (const f of sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path))) whole(f, false);
   for (const h of HARNESS) {
     if (after.has(h)) continue;
     const t = await src.read(head, h);
@@ -835,6 +873,7 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
       changes: changes.map(({ names: _n, ...c }) => c),
       left: left.length,
       bytes: size,
+      retired: [...retired],
     },
   };
 }
@@ -958,6 +997,8 @@ export function summaryLines(v, set) {
   }
   for (const l of (v.lines ?? []).filter((x) => x.kind === 'step')) out.push(`- ${l.id}: **${l.verdict}**: ${redact(l.why, set)}`);
   for (const d of v.deterministic ?? []) out.push(`- ${d.step}: **FAIL**: ${d.line}`);
+  for (const s of v.facts?.retired ?? [])
+    out.push(`- ${s}: retired: no words at project-state, no test for it at the head, and the head's journeys.json no longer lists it`);
   for (const f of v.findings ?? []) out.push(`- ${f}`);
   if (v.note) out.push('', `note: ${v.note}`);
   return out;
@@ -965,12 +1006,19 @@ export function summaryLines(v, set) {
 
 // ── GitHub and git sources ────────────────────────────────────────────────────────────────────────────────────────
 
+// A spent budget waits for its reset where the step allows it (api-budget.mjs afterReset), else stops as before.
 async function getText(path, accept, token) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(60_000),
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
+      signal: AbortSignal.timeout(60_000),
+    }).catch((e) => {
+      throw new Error(fetchFailure(path, e));
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask);
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(`GitHub ${res.status} on GET ${path.split('?')[0]}: stopping, not retrying`);
@@ -1013,22 +1061,34 @@ export function readWordsLocal(dir) {
 }
 
 /**
- * In CI: the diff and its merge base from the compare API (two calls), and the files' text from two shallow git fetches
- * of the public repository into the default branch's checkout (no token, and no file is checked out or run), so a PR
- * that touches hundreds of files costs no API calls per file. The import graph is the default branch's checkout.
+ * In CI: the diff and its merge base from the compare API (two calls; one when the caller gives the diff it read, none
+ * when it gives its comparison too), and the files' text from two shallow git fetches of the public repository into
+ * the default branch's checkout (no token, and no file is checked out or run), so a PR that touches hundreds of files
+ * costs no API calls per file. The import graph is the default branch's checkout.
  */
-export function ciSource(repo, token, graphRoot) {
+export function ciSource(repo, token, graphRoot, known = null) {
   const git = (...a) => execFileSync('git', ['-C', graphRoot, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return {
     diff: async (base, head) => {
-      const c = await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
+      // `known.compare`: the caller's own read of this same comparison (ci-review.mjs cmdDiff), asked once between them.
+      const same = known && known.base === base && known.head === head;
+      const c =
+        same && typeof known.compare === 'function'
+          ? await known.compare()
+          : await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
       if (c.status !== 200) throw new Error(`could not read the comparison ${base.slice(0, 7)}...${head.slice(0, 7)}: HTTP ${c.status}`);
       const mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
       if (!SHA40.test(mergeBase)) throw new Error('the comparison names no merge base');
-      const r = await getText(`/repos/${repo}/compare/${base}...${head}`, 'application/vnd.github.v3.diff', token);
-      if (r.status !== 200) throw new Error(`could not read the diff ${base.slice(0, 7)}...${head.slice(0, 7)}: HTTP ${r.status}`);
+      // `known`: the compare diff of this exact base...head the caller already read (ci-review.mjs cmdDiff), used as it
+      // is rather than read again.
+      let diff = known && known.base === base && known.head === head && typeof known.diff === 'string' ? known.diff : null;
+      if (diff === null) {
+        const r = await getText(`/repos/${repo}/compare/${base}...${head}`, 'application/vnd.github.v3.diff', token);
+        if (r.status !== 200) throw new Error(`could not read the diff ${base.slice(0, 7)}...${head.slice(0, 7)}: HTTP ${r.status}`);
+        diff = r.text;
+      }
       git('fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, head);
-      return { diff: r.text, mergeBase };
+      return { diff, mergeBase };
     },
     read: async (sha, p) => {
       try {

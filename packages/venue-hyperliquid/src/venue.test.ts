@@ -1,37 +1,53 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
+import { OrderRequest } from '@nktkas/hyperliquid/api/exchange';
+import { createL1ActionHash } from '@nktkas/hyperliquid/signing';
+import { abs, formatAmount, mul, parseAmount, sub, ZERO } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  encodeVenueWire,
   venueClientOrderId,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
+  type UserVenue,
   type UserVenueAccount,
+  type ScheduleCancelIntent,
+  type SignedScheduledCancels,
+  signedScheduledCancelsOf,
   type VenueIntent,
   type VenueRefusalCode,
   type VenueSignature,
   type VenueSigner,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import {
   actionHash,
   HyperliquidNetworkRefusedError,
+  recoverTypedDataSigner,
   typedDataDigest,
   type HlTypedData,
   type L1TypedData,
   type UserSignedTypedData,
 } from './signing.js';
 import {
+  FILLS_GRID_MS,
   FILLS_PAGE_CAP,
   HL_TESTNET_VENUE_ID,
   HyperliquidTestnetUserVenue,
   InMemoryNonceSource,
+  keylessStandIn,
   PERP_COLLATERAL_ASSET,
   mapOrderStatus,
+  withCancelReason,
   type FetchLike,
   type HyperliquidNonceSource,
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
+import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
+import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
+import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
@@ -89,6 +105,8 @@ function fakeVenue(): Fake {
     info: {
       meta: () => META,
       spotMeta: () => SPOT_META,
+      predictedFundings: () => [],
+      userFees: () => ({}),
       extraAgents: () => [{ name: 'TEST bot', address: AGENT, validUntil: NOW + 86_400_000 }],
       maxBuilderFee: () => 10, // 1 bp, in tenths
       orderStatus: (b) => ({
@@ -111,6 +129,8 @@ function fakeVenue(): Fake {
         },
       }),
       activeAssetData: () => ({ leverage: { type: 'cross', value: 10 } }),
+      clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
+      frontendOpenOrders: () => [],
     },
     fetch: async (url, init) => {
       const body = JSON.parse(init.body) as Record<string, unknown>;
@@ -136,7 +156,17 @@ function fakeVenue(): Fake {
 }
 
 function venueWith(fake: Fake, timeoutMs = 50) {
-  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs });
+  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, readBackGapMs: 0 });
+}
+
+/** The venue's documented cap on one `userFunding` answer: its ranged reads answer at most 500 elements. */
+const VENUE_FUNDING_CAP = 500;
+
+/** The adapter's funding payments since `since`; an adapter with no funding read fails the test's own check. */
+async function fundingRead(fake: Fake, since: Date) {
+  const venue: UserVenue = venueWith(fake);
+  expect(venue.fundingPayments).toBeTypeOf('function');
+  return venue.fundingPayments ? (await venue.fundingPayments(account, since)).value : [];
 }
 
 function order(extra: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent {
@@ -209,6 +239,8 @@ describe('prepare builds exactly what the wallet signs', () => {
     const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
     expect(prepared.venueClientOrderId).toBe(cloid);
     expect(prepared.nonce).toBe(String(NOW));
+    // The venue takes a nonce at most two days old: these bytes are never applied from then.
+    expect(prepared.expiresAtMs).toBe(NOW + 2 * 24 * 60 * 60 * 1000);
     const action = {
       type: 'order',
       orders: [{ a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid }],
@@ -264,6 +296,77 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, ownerSigner, order({ type: 'market', timeInForce: 'ALO' })), 'not_offered');
   });
 
+  it("#11070: a reduce-only stop goes out as the venue's trigger order (the SDK's tpsl wire), never as a plain order", async () => {
+    // On the testnet a reduce-only stop 3,000 under the mark once went out as a plain IOC and closed the position.
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const stop = { price: a('1800'), source: 'mark' as const, role: 'stop_loss' as const };
+    const market = { type: 'market' as const, timeInForce: 'IOC' as const, side: 'sell' as const, reduceOnly: true, price: a('1620') };
+    const prepared = await venue.prepare(account, ownerSigner, order({ ...market, trigger: stop }));
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
+    // Key order is the Python SDK's (`test_l1_action_signing_tpsl_order_matches`): isMarket, triggerPx, tpsl.
+    const action = {
+      type: 'order',
+      orders: [
+        { a: 1, b: false, p: '1620', s: '0.5', r: true, t: { trigger: { isMarket: true, triggerPx: '1800', tpsl: 'sl' } }, c: cloid },
+      ],
+      grouping: 'na',
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    fake.exchange.push(orderStatus('waitingForTrigger'));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome.definite && outcome.accepted).toBe(true);
+    expect(JSON.stringify(fake.exchangeBodies[0]!.action)).toBe(JSON.stringify(action));
+
+    // A take profit is `tp`; a triggered limit carries isMarket false and its own price.
+    const tp = await venue.prepare(
+      account,
+      ownerSigner,
+      order({ side: 'sell', reduceOnly: true, price: a('2500'), trigger: { price: a('2400'), source: 'mark', role: 'take_profit' } }),
+    );
+    const tpAction = {
+      type: 'order',
+      orders: [
+        { a: 1, b: false, p: '2500', s: '0.5', r: true, t: { trigger: { isMarket: false, triggerPx: '2400', tpsl: 'tp' } }, c: cloid },
+      ],
+      grouping: 'na',
+    };
+    expect((tp.typedData as L1TypedData).message.connectionId).toBe(actionHash(tpAction, null, BigInt(tp.nonce)));
+  });
+
+  it('#11070: a trigger the venue cannot carry is refused before signing, never sent without its condition', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const stop = { price: a('1800'), source: 'mark' as const, role: 'stop_loss' as const };
+    const market = { type: 'market' as const, timeInForce: 'IOC' as const, side: 'sell' as const, reduceOnly: true };
+    // Judged on the last price: the venue judges triggers on its mark only.
+    await refusedWith(venue.prepare(account, ownerSigner, order({ ...market, trigger: { ...stop, source: 'last' } })), 'not_offered');
+    // Not reduce-only: a trigger here only closes.
+    await refusedWith(venue.prepare(account, ownerSigner, order({ ...market, reduceOnly: false, trigger: stop })), 'not_offered');
+    // A trigger price off the venue's price rule (6 significant figures).
+    await refusedWith(
+      venue.prepare(account, ownerSigner, order({ ...market, trigger: { ...stop, price: a('1800.12') } })),
+      'venue_rejected',
+    );
+    // On spot: the venue's triggers are on perpetuals here.
+    await refusedWith(
+      venue.prepare(
+        account,
+        ownerSigner,
+        order({ ...market, symbol: 'PURR-USDC', amount: a('10'), price: a('0.2'), trigger: { ...stop, price: a('0.1') } }),
+      ),
+      'not_offered',
+    );
+    // A preview would show it filling now; it fills only once crossed.
+    await refusedWith(venue.preview(account, order({ ...market, trigger: stop })), 'not_offered');
+    // Attached to an entry needs the venue's grouping, not built.
+    await refusedWith(
+      venue.prepare(account, ownerSigner, order({ ...market, parentClientOrderKey: 'order:0xabc:entry:1' })),
+      'not_offered',
+    );
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
   it('price and size follow the venue rules, refused before signing and never rounded', async () => {
     const venue = venueWith(fakeVenue());
     // ETH perp: szDecimals 4, so at most 2 price decimals and 5 significant figures.
@@ -297,6 +400,25 @@ describe('prepare builds exactly what the wallet signs', () => {
       'builder_fee_not_approved',
     );
     await refusedWith(venue.prepare(account, ownerSigner, order({ builderFee: { builder: BUILDER, feeBps: a('0.05') } })), 'not_offered');
+  });
+
+  it('#10657: a perp order and a spot sell each carry their own builder fee, each refused above its own protocol cap', async () => {
+    const fake = fakeVenue();
+    fake.info.maxBuilderFee = () => 10_000; // the trader approved 1000 bps: only the venue's cap binds here
+    const venue = venueWith(fake);
+    const perp = await venue.prepare(account, ownerSigner, order({ builderFee: { builder: BUILDER, feeBps: a('10') } }));
+    expect(perp.builderFee).toEqual({ builder: BUILDER, feeBps: a('10') });
+    await refusedWith(
+      venue.prepare(account, ownerSigner, order({ builderFee: { builder: BUILDER, feeBps: a('10.1') } })),
+      'builder_fee_above_cap',
+    );
+    const spotSell = order({ symbol: 'PURR-USDC', side: 'sell', amount: a('10'), price: a('0.1') });
+    const spot = await venue.prepare(account, ownerSigner, { ...spotSell, builderFee: { builder: BUILDER, feeBps: a('100') } });
+    expect(spot.builderFee).toEqual({ builder: BUILDER, feeBps: a('100') });
+    await refusedWith(
+      venue.prepare(account, ownerSigner, { ...spotSell, builderFee: { builder: BUILDER, feeBps: a('100.1') } }),
+      'builder_fee_above_cap',
+    );
   });
 
   it('an agent: refused when the venue does not list it, refused owner-only actions', async () => {
@@ -351,7 +473,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     const prepared = await venue.prepare(account, ownerSigner, withdraw);
     const typed = prepared.typedData as UserSignedTypedData;
     expect(typed.primaryType).toBe('HyperliquidTransaction:Withdraw');
-    expect(typed.domain.chainId).toBe(0x66eee);
+    expect(typed.domain.chainId).toBe(84532);
     expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
     expect(prepared.venueClientOrderId).toBeNull();
     await refusedWith(
@@ -364,7 +486,142 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
   });
 
-  it('approveBuilderFee and approveAgent: the testnet typed data; an agent expiry, revoke and amend refuse', async () => {
+  // The customer's wallet is held on the app chain (Base Sepolia, 84532: apps/customer eip1193.ts APP_CHAIN_ID), and
+  // the app's signing sheet refuses a typed-data domain on any other chain before the wallet is asked; a wallet such as
+  // MetaMask refuses one too. Hyperliquid takes the chain the action names in `signatureChainId` (the SDK signs under the
+  // wallet's own chain when none is set), so every user-signed action is built for the wallet's chain.
+  it('user-signed actions are signed under the wallet chain (84532 by default, else the one passed in), and the venue gets that chain', async () => {
+    const intents = [
+      { kind: 'approve_agent', agentAddress: AGENT, agentName: 'TEST bot', validUntil: null },
+      { kind: 'approve_builder_fee', builder: AGENT, maxFeeBps: a('1') },
+      { kind: 'withdraw', asset: PERP_COLLATERAL_ASSET, amount: a('12.5'), destination: OWNER, withdrawalKey: 'withdraw:test-user:9' },
+    ] as const;
+    for (const [walletChainId, hex] of [
+      [undefined, '0x14a34'],
+      [31337, '0x7a69'],
+    ] as const) {
+      const fake = fakeVenue();
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), walletChainId });
+      expect(venue.chainId).toBe(walletChainId ?? 84532);
+      for (const intent of intents) {
+        const prepared = await venue.prepare(account, ownerSigner, intent);
+        const typed = prepared.typedData as UserSignedTypedData;
+        expect(typed.domain.chainId).toBe(walletChainId ?? 84532);
+        const signed = await sign(ownerKey, prepared);
+        await venue.submit(prepared, signed);
+        expect((fake.exchangeBodies.at(-1)!.action as Record<string, unknown>).signatureChainId).toBe(hex);
+        expect(await recoverTypedDataSigner(typed, signed.signature)).toBe(OWNER);
+      }
+    }
+    expect(() => new HyperliquidTestnetUserVenue({ appEnv: 'test', walletChainId: 0 })).toThrow(/wallet chain/);
+  });
+
+  // Hyperliquid takes an agent's expiry only in its name, `<name> valid_until <ms>`, at most 180 days ahead (exchange
+  // endpoint, "Approve an API wallet"); the session key (J-wallet-22 #8) is approved with one.
+  it('approveAgent with an expiry signs `<name> valid_until <ms>`, and an expiry past or beyond 180 days refuses', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const until = new Date(NOW + 8 * 3_600_000);
+    const agent = await venue.prepare(account, ownerSigner, {
+      kind: 'approve_agent',
+      agentAddress: AGENT,
+      agentName: 'trading-session',
+      validUntil: until,
+    });
+    expect((agent.typedData as UserSignedTypedData).message.agentName).toBe(`trading-session valid_until ${until.getTime()}`);
+    await venue.submit(agent, await sign(ownerKey, agent));
+    expect((fake.exchangeBodies[0]!.action as Record<string, unknown>).agentName).toBe(`trading-session valid_until ${until.getTime()}`);
+    const day = 86_400_000;
+    await refusedWith(
+      venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName: 'x', validUntil: new Date(NOW - 1) }),
+      'venue_rejected',
+    );
+    await refusedWith(
+      venue.prepare(account, ownerSigner, {
+        kind: 'approve_agent',
+        agentAddress: AGENT,
+        agentName: 'x',
+        validUntil: new Date(NOW + 181 * day),
+      }),
+      'not_offered',
+    );
+    const longest = await venue.prepare(account, ownerSigner, {
+      kind: 'approve_agent',
+      agentAddress: AGENT,
+      agentName: 'x',
+      validUntil: new Date(NOW + 179 * day),
+    });
+    expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
+  });
+
+  // The venue refuses a longer name: "Extra agent name must be between 1 and 16 characters long". The adapter refuses it
+  // before the wallet is asked to sign; the expiry suffix is not counted.
+  it('approveAgent refuses a name over 16 characters before anything is signed, and takes 16 with an expiry', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const until = new Date(NOW + 8 * 3_600_000);
+    for (const agentName of ['trading-session-2', 'assistant-0123456789ab'])
+      await refusedWith(
+        venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName, validUntil: until }),
+        'venue_rejected',
+      );
+    const sixteen = await venue.prepare(account, ownerSigner, {
+      kind: 'approve_agent',
+      agentAddress: AGENT,
+      agentName: 'trading-session2',
+      validUntil: until,
+    });
+    expect((sixteen.typedData as UserSignedTypedData).message.agentName).toBe(`trading-session2 valid_until ${until.getTime()}`);
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  // The venue has no revoke: an agent is deregistered by approving another under its name ("Nonces and API wallets").
+  it("revoke_agent approves, under the agent's own name, a keyless address new to this revoke that lapses in a day", async () => {
+    const fake = fakeVenue();
+    fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
+    const venue = venueWith(fake);
+    const revoke = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
+    const message = (revoke.typedData as UserSignedTypedData).message;
+    expect((revoke.typedData as UserSignedTypedData).primaryType).toBe('HyperliquidTransaction:ApproveAgent');
+    expect(message.agentAddress).toBe(keylessStandIn(AGENT, revoke.nonce));
+    // A fixed vector: the derivation is keccak256 of the revoked address and the nonce, its last 20 bytes.
+    expect(keylessStandIn('0x00000000000000000000000000000000000000a1', '1762646400000')).toBe(
+      '0x81ac6ec1caafeda86fe627ea69432025ca9610af',
+    );
+    expect(message.agentAddress).not.toBe(AGENT);
+    expect(message.agentName).toBe(`trading-session valid_until ${Number(revoke.nonce) + 86_400_000}`);
+    const outcome = await venue.submit(revoke, await sign(ownerKey, revoke));
+    expect(outcome).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]!.action).toMatchObject({ type: 'approveAgent', agentAddress: keylessStandIn(AGENT, revoke.nonce) });
+    // Sent again after it landed (its answer lost): the stand-in is listed, so it is done, and nothing is posted twice.
+    fake.info.extraAgents = () => [
+      { name: `trading-session valid_until ${NOW + 86_400_000}`, address: keylessStandIn(AGENT, revoke.nonce), validUntil: null },
+    ];
+    expect(await venue.submit(revoke, await sign(ownerKey, revoke))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    // ...but only with the owner's own signature over it.
+    await refusedWith(venue.submit(revoke, { ...(await sign(strangerKey, revoke)), signedBy: OWNER }), 'signature_mismatch');
+    expect(fake.exchangeBodies).toHaveLength(1);
+    fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
+    // A second revoke gets a different stand-in, so no address is ever approved twice.
+    const again = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
+    expect((again.typedData as UserSignedTypedData).message.agentAddress).not.toBe(message.agentAddress);
+    // The account's one unnamed agent is replaced by an unnamed stand-in, which carries no expiry.
+    fake.info.extraAgents = () => [{ name: '', address: AGENT, validUntil: null }];
+    const unnamed = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
+    expect((unnamed.typedData as UserSignedTypedData).message.agentName).toBe('');
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, {
+        kind: 'revoke_agent',
+        agentAddress: AGENT,
+      }),
+      'not_offered',
+    );
+    // An agent key can never revoke.
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'revoke_agent', agentAddress: AGENT }), 'agent_not_permitted');
+  });
+
+  it('approveBuilderFee and approveAgent: the testnet typed data; a nameless agent and a revoke of no agent refuse', async () => {
     const fake = fakeVenue();
     const venue = venueWith(fake);
     const fee = await venue.prepare(account, ownerSigner, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
@@ -384,21 +641,22 @@ describe('prepare builds exactly what the wallet signs', () => {
     await venue.submit(agent, await sign(ownerKey, agent));
     expect(fake.exchangeBodies[0]!.action).toEqual({
       type: 'approveAgent',
-      signatureChainId: '0x66eee',
+      signatureChainId: '0x14a34',
       hyperliquidChain: 'Testnet',
       agentAddress: AGENT,
       agentName: 'TEST bot',
       nonce: Number(agent.nonce),
     });
     await refusedWith(
-      venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName: 'x', validUntil: new Date(NOW + 1) }),
-      'not_offered',
+      venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName: ' ', validUntil: null }),
+      'venue_rejected',
     );
-    await refusedWith(venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT }), 'not_offered');
     await refusedWith(
-      venue.prepare(account, ownerSigner, { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' }),
-      'not_offered',
+      venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName: 'x valid_until 1', validUntil: null }),
+      'venue_rejected',
     );
+    await refusedWith(venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: OWNER }), 'venue_rejected');
+    // Spot USDC: only the perpetual account's USDC moves to a sub-account here (the sub-accounts block below).
     await refusedWith(
       venue.prepare(account, ownerSigner, {
         kind: 'sub_account_transfer',
@@ -410,20 +668,371 @@ describe('prepare builds exactly what the wallet signs', () => {
       }),
       'not_offered',
     );
+  });
+});
+
+describe('cancelling orders by the client id the venue holds: one signed `cancelByCloid`', () => {
+  // A run cut short leaves its exit orders on the venue; a fresh stack holds no key for them, so the desk names each by
+  // the client id the venue lists.
+  const A = `0x${'a1'.repeat(16)}`;
+  const B = `0x${'b2'.repeat(16)}`;
+  const both: VenueIntent = {
+    kind: 'cancel_orders',
+    orders: [
+      { symbol: 'ETH-PERP', venueClientOrderId: A },
+      { symbol: 'BTC-PERP', venueClientOrderId: B.toUpperCase().replace('0X', '0x') },
+    ],
+  };
+
+  it('the descriptor declares it, and the action is one cancelByCloid naming each order on its own asset, sent once', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    expect(venue.venue.cancelsPerAction).toBe(20);
+    const prepared = await venue.prepare(account, agentSigner, both);
+    expect(prepared.venueClientOrderId).toBeNull();
+    const action = {
+      type: 'cancelByCloid',
+      cancels: [
+        { asset: 1, cloid: A },
+        { asset: 0, cloid: B },
+      ],
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success', 'success'] } }));
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    expect(outcome).toEqual({
+      definite: true,
+      accepted: true,
+      venueRef: null,
+      order: null,
+      legs: [
+        { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date(NOW) },
+        { definite: true, accepted: true, venueRef: null, order: null, asOf: new Date(NOW) },
+      ],
+      asOf: new Date(NOW),
+    });
+    expect(fake.exchangeBodies).toHaveLength(1);
+  });
+
+  it('each order is answered on its own: one already gone is unknown_order and the other still cancelled', async () => {
+    const fake = fakeVenue();
+    // Gone, and the venue holds no record of it: never placed.
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, agentSigner, both);
+    fake.exchange.push(
+      ok({ type: 'cancel', data: { statuses: ['success', { error: 'Order was never placed, already canceled, or filled.' }] } }),
+    );
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error('expected the batch accepted');
+    expect(outcome.legs?.map((l) => (l.definite && !l.accepted ? l.refusal.code : l.definite && l.accepted))).toEqual([
+      true,
+      'unknown_order',
+    ]);
+  });
+
+  it("an order the venue already cancelled is reported cancelled; a filled one is order_final, from the venue's record (#11179)", async () => {
+    // The venue answers every gone order with one text; a single cancel reads the order back for it, and so does each leg.
+    const goneText = 'Order was never placed, already canceled, or filled. asset=0';
+    for (const [status, expected] of [
+      ['canceled', 'accepted'],
+      ['filled', 'order_final'],
+      [null, 'unknown_order'],
+    ] as const) {
+      const fake = fakeVenue();
+      const base = fake.info.orderStatus!;
+      fake.info.orderStatus = (b) => {
+        if (status === null || b.oid !== A) return { status: 'unknownOid' };
+        const r = base(b) as { order: { status: string } };
+        r.order.status = status;
+        return r;
+      };
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, agentSigner, both);
+      fake.exchange.push(ok({ type: 'cancel', data: { statuses: [{ error: goneText }, 'success'] } }));
+      const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected the batch taken, got ${JSON.stringify(outcome)}`);
+      const [gone, cancelled] = outcome.legs!;
+      expect(!gone!.definite ? null : gone!.accepted ? 'accepted' : gone!.refusal.code).toBe(expected);
+      expect(cancelled!.definite && cancelled!.accepted).toBe(true);
+    }
+  });
+
+  it('a whole-action error refuses it; a count of answers that does not match, or an unreadable one, is no answer', async () => {
+    for (const [answer, expected] of [
+      [{ status: 200, body: JSON.stringify({ status: 'err', response: 'User or API Wallet does not exist.' }) }, 'signer_not_authorised'],
+      [ok({ type: 'cancel', data: { statuses: ['success'] } }), 'unknown'],
+      [ok({ type: 'cancel', data: { statuses: ['success', { surprise: 1 }] } }), 'unknown'],
+    ] as const) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, agentSigner, both);
+      fake.exchange.push(answer);
+      const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+      expect(outcome.definite ? (outcome.accepted ? 'accepted' : outcome.refusal.code) : 'unknown').toBe(expected);
+    }
+  });
+
+  it('refused before anything is signed: no order, more than 20, one named twice, an id that is not a client id, an unknown market', async () => {
+    const venue = venueWith(fakeVenue());
+    const id = (i: number) => `0x${i.toString(16).padStart(32, '0')}`;
+    const many = Array.from({ length: 21 }, (_, i) => ({ symbol: 'ETH-PERP', venueClientOrderId: id(i + 1) }));
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'cancel_orders', orders: [] }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'cancel_orders', orders: many }), 'not_offered');
+    await venue.prepare(account, agentSigner, { kind: 'cancel_orders', orders: many.slice(0, 20) });
     await refusedWith(
-      venue.prepare(account, ownerSigner, {
-        kind: 'amend_order',
-        symbol: 'ETH-PERP',
-        venueClientOrderId: '0x00000000000000000000000000000001',
-        amount: a('1'),
-        price: a('1'),
+      venue.prepare(account, agentSigner, {
+        kind: 'cancel_orders',
+        orders: [
+          { symbol: 'ETH-PERP', venueClientOrderId: A },
+          { symbol: 'ETH-PERP', venueClientOrderId: A.toUpperCase().replace('0X', '0x') },
+        ],
       }),
-      'not_offered',
+      'venue_rejected',
     );
     await refusedWith(
-      venue.prepare(account, ownerSigner, { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: '0x01' }] }),
-      'not_offered',
+      venue.prepare(account, agentSigner, { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: '0x01' }] }),
+      'venue_rejected',
     );
+    await refusedWith(
+      venue.prepare(account, agentSigner, { kind: 'cancel_orders', orders: [{ symbol: 'NOPE-PERP', venueClientOrderId: A }] }),
+      'unknown_market',
+    );
+  });
+});
+
+describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13105)", () => {
+  const arm = (seconds: number, at = NOW + seconds * 1000): VenueIntent => ({
+    kind: 'schedule_cancel',
+    timeoutSec: seconds,
+    time: new Date(at).toISOString(),
+  });
+  const off: VenueIntent = { kind: 'schedule_cancel', timeoutSec: 0, time: null };
+  /** A venue whose clock the test moves. */
+  function movable(fake: Fake) {
+    const clock = { now: NOW };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(clock.now),
+      timeoutMs: 50,
+      readBackGapMs: 0,
+    });
+    return { venue, clock };
+  }
+  /** svc-trade's record of the scheduled cancels signed through its door, as its store keeps them. */
+  function signedLog() {
+    const sent: { preparedAt: Date; intent: ScheduleCancelIntent; outcome: VenueSubmitOutcome | null }[] = [];
+    return {
+      /** Signs and sends one change, recording it before it goes out and its answer once it comes, as svc-trade does. */
+      async send(venue: UserVenue, intent: VenueIntent, preparedAt = new Date(NOW)) {
+        const prepared = await venue.prepare(account, agentSigner, intent);
+        const row = { preparedAt, intent: prepared.intent as ScheduleCancelIntent, outcome: null as VenueSubmitOutcome | null };
+        sent.push(row);
+        const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+        row.outcome = outcome;
+        return { prepared, outcome, row };
+      },
+      get signed(): SignedScheduledCancels {
+        return signedScheduledCancelsOf(sent);
+      },
+    };
+  }
+  const read = async (venue: UserVenue, signed: SignedScheduledCancels) => {
+    if (!venue.scheduledCancel) throw new Error('the adapter reads no scheduled cancel');
+    return (await venue.scheduledCancel(account, signed)).value;
+  };
+
+  it("the descriptor declares the venue's own rules: at least 5 seconds ahead, at most 10 firings a day", () => {
+    expect(venueWith(fakeVenue()).venue.scheduledCancel).toEqual({ minLeadMs: 5_000, firesPerDay: 10 });
+  });
+
+  it("the wire form is the SDK's: `{type, time}` to set it and `{type}` alone to remove it, the same bytes as its vectors", async () => {
+    const vectors = JSON.parse(readFileSync(new URL('./fixtures/hl-python-sdk-signing-vectors.json', import.meta.url), 'utf8')) as {
+      l1: { test: string; action: Record<string, unknown> }[];
+    };
+    const sdk = (name: string) => vectors.l1.find((v) => v.test === name)!.action;
+    // The SDK's own key order, the one the hash depends on.
+    expect(Object.keys(sdk('test_schedule_cancel_action (time)'))).toEqual(['type', 'time']);
+    expect(sdk('test_schedule_cancel_action (no time)')).toEqual({ type: 'scheduleCancel' });
+
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const set = await venue.prepare(account, agentSigner, arm(30));
+    const wire = { type: 'scheduleCancel', time: NOW + 30_000 };
+    expect(Object.keys(wire)).toEqual(Object.keys(sdk('test_schedule_cancel_action (time)')));
+    expect((set.typedData as L1TypedData).message.connectionId).toBe(actionHash(wire, null, BigInt(set.nonce)));
+    expect(set.venueClientOrderId).toBeNull();
+    expect(set.builderFee).toBeNull();
+    const removed = await venue.prepare(account, agentSigner, off);
+    expect((removed.typedData as L1TypedData).message.connectionId).toBe(
+      actionHash({ type: 'scheduleCancel' }, null, BigInt(removed.nonce)),
+    );
+    // Nothing goes out at prepare.
+    expect(fake.exchangeBodies).toHaveLength(0);
+
+    expect(await venue.submit(set, await sign(agentKey, set))).toEqual({
+      definite: true,
+      accepted: true,
+      venueRef: null,
+      order: null,
+      asOf: new Date(NOW),
+    });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]!.action).toEqual(wire);
+    expect(fake.exchangeBodies[0]!.nonce).toBe(Number(set.nonce));
+  });
+
+  it('set, the read names its time; removed, it names none, and the removal sends no time', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const log = signedLog();
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+    await log.send(venue, arm(30));
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    expect((await log.send(venue, off)).outcome.definite).toBe(true);
+    expect(fake.exchangeBodies.at(-1)!.action).toEqual({ type: 'scheduleCancel' });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('a restart, or a second instance, given the same record reads the same schedule; with no record it is not known (#13209)', async () => {
+    const fake = fakeVenue();
+    const log = signedLog();
+    await log.send(venueWith(fake), arm(30));
+    const restarted = venueWith(fake);
+    expect(await read(restarted, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    const refused = await refusedWith(restarted.scheduledCancel!(account), 'venue_down');
+    expect(refused.refusal.detail).toMatch(/not known/);
+  });
+
+  it('refused before anything is signed: under 5 seconds ahead, a removal with a timeout, a time that is not one, a negative timeout', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const short = await refusedWith(venue.prepare(account, agentSigner, arm(4, NOW + 4_999)), 'venue_rejected');
+    expect(short.refusal.detail).toBe('a scheduled cancel must be at least 5 seconds ahead; this one is 4');
+    await venue.prepare(account, agentSigner, arm(5, NOW + 5_000 + 1));
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'schedule_cancel', timeoutSec: 30, time: null }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, { kind: 'schedule_cancel', timeoutSec: 30, time: 'soon' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, { ...arm(30), timeoutSec: -1 } as VenueIntent), 'venue_rejected');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it("an account the venue refuses it to gets the venue's own reason, and its schedule is as it was", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const log = signedLog();
+    const words = 'Cannot set scheduled cancel time until enough volume traded';
+    fake.exchange.push(err(words));
+    const { outcome } = await log.send(venue, arm(30));
+    expect(outcome).toEqual({
+      definite: true,
+      accepted: false,
+      refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'venue_rejected', detail: words },
+      asOf: new Date(NOW),
+    });
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: null });
+  });
+
+  it('an answer that is lost leaves the schedule not known: the read refuses in words, never guesses, until one is answered', async () => {
+    for (const lost of ['timeout', 'drop', { status: 502, body: 'bad gateway' }, { status: 200, body: '<html>' }] as const) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const log = signedLog();
+      fake.exchange.push(lost);
+      const { prepared, outcome, row } = await log.send(venue, arm(30));
+      expect(outcome.definite, JSON.stringify(lost)).toBe(false);
+      const refused = await refusedWith(read(venue, log.signed), 'venue_down');
+      expect(refused.refusal.detail).toMatch(/not known/);
+      // The same signed bytes sent again and answered: the schedule is known again.
+      const again = await venue.submit(prepared, await sign(agentKey, prepared));
+      row.outcome = again;
+      expect(again.definite).toBe(true);
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+    }
+  });
+
+  it("once the time has passed, the venue's order history says what it cancelled; read once, and nothing is claimed when it lists none", async () => {
+    const entry = (oid: number, status: string, at: number) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        timestamp: NOW - 60_000,
+        orderType: 'Limit',
+        tif: 'Gtc',
+        reduceOnly: false,
+      },
+      status,
+      statusTimestamp: at,
+    });
+    const fired = NOW + 30_400;
+    for (const [history, lastFired] of [
+      [
+        [
+          entry(1, 'open', NOW - 60_000),
+          entry(1, 'scheduledCancel', fired),
+          entry(2, 'scheduledCancel', fired),
+          entry(3, 'canceled', NOW - 1),
+        ],
+        { firedAt: new Date(fired), canceled: 2 },
+      ],
+      [[entry(3, 'canceled', NOW - 1)], null],
+    ] as const) {
+      const fake = fakeVenue();
+      fake.info.historicalOrders = () => history;
+      const { venue, clock } = movable(fake);
+      const log = signedLog();
+      await log.send(venue, arm(30));
+      clock.now = NOW + 31_000;
+      // Not yet settled: the time stands, and the history is not read.
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: new Date(NOW + 30_000), lastFired: null });
+      expect(fake.infoTypes).not.toContain('historicalOrders');
+      clock.now = NOW + 40_000;
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
+      expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
+      expect(fake.infoTypes.filter((t) => t === 'historicalOrders')).toHaveLength(1);
+      // A restart reads the same firing from the venue's history again.
+      const restarted = movable(fake);
+      restarted.clock.now = NOW + 40_000;
+      expect(await read(restarted.venue, log.signed)).toEqual({ cancelsAt: null, lastFired });
+    }
+  });
+
+  it('a time moved on before it came is not read as a firing; the last firing stands after a later time passes with none (#13209)', async () => {
+    const entry = (oid: number, at: number) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        timestamp: NOW - 60_000,
+        orderType: 'Limit',
+        tif: 'Gtc',
+        reduceOnly: false,
+      },
+      status: 'scheduledCancel',
+      statusTimestamp: at,
+    });
+    const fake = fakeVenue();
+    const { venue, clock } = movable(fake);
+    const log = signedLog();
+    // Set for NOW + 30s, then moved on to NOW + 90s before it came: the first time never stood when it came.
+    await log.send(venue, arm(30));
+    await log.send(venue, arm(70, NOW + 90_000), new Date(NOW + 20_000));
+    // The venue's history lists an order cancelled at NOW + 30.4s (not ours to claim) and two at NOW + 90.4s.
+    fake.info.historicalOrders = () => [entry(1, NOW + 30_400), entry(2, NOW + 90_400), entry(3, NOW + 90_400)];
+    clock.now = NOW + 100_000;
+    const fired = { firedAt: new Date(NOW + 90_400), canceled: 2 };
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
+    // Armed again for NOW + 200s, which passes with nothing listed after it: the last firing is still the one at 90.4s.
+    await log.send(venue, arm(30, NOW + 200_000), new Date(NOW + 170_000));
+    clock.now = NOW + 210_000;
+    expect(await read(venue, log.signed)).toEqual({ cancelsAt: null, lastFired: fired });
   });
 });
 
@@ -435,7 +1044,7 @@ describe('preview reads the venue and sends nothing', () => {
     levels: [bids.map(([px, sz]) => ({ px, sz, n: 1 })), asks.map(([px, sz]) => ({ px, sz, n: 1 }))],
   });
 
-  it('a resting perp buy: maker, its margin at the account leverage, the maker fee and our builder fee; no liquidation price', async () => {
+  it('a resting perp buy: maker, its margin at the account leverage, the maker fee and our builder fee; no liquidation price where no tiers are listed', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
     fake.info.l2Book = book([['1990', '3']], [['2010', '3']]);
@@ -450,6 +1059,91 @@ describe('preview reads the venue and sends nothing', () => {
       initialMargin: { known: true, value: a('100') },
       liquidationPrice: { known: false },
     });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('only the part of a perp order that opens or adds to a position needs margin (#13022)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([], []);
+    // A 0.5 BTC long at 10x.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '10000' },
+      withdrawable: '7000',
+      assetPositions: [{ type: 'oneWay', position: { coin: 'BTC', szi: '0.5' } }],
+      time: NOW,
+    });
+    const v = venueWith(fake);
+    const at = (side: 'buy' | 'sell', amount: string, reduceOnly = false) =>
+      v.preview(account, order({ symbol: 'BTC-PERP', side, amount: a(amount), price: a('60000'), reduceOnly })).then((r) => r.value);
+    const margin = (p: Awaited<ReturnType<typeof at>>) => [p.lock, p.perpetual?.initialMargin];
+    // Sold in full or in half, not reduce-only: it closes, so no margin and no lock.
+    for (const amount of ['0.5', '0.25']) {
+      expect(margin(await at('sell', amount))).toEqual([
+        { asset: 'USDC-PERP', amount: a('0') },
+        { known: true, value: a('0') },
+      ]);
+    }
+    // A sell of 0.75: 0.5 closes the long, 0.25 opens a short, 0.25 × 60,000 / 10 = 1,500.
+    expect(margin(await at('sell', '0.75'))).toEqual([
+      { asset: 'USDC-PERP', amount: a('1500') },
+      { known: true, value: a('1500') },
+    ]);
+    // A buy adds to the long: its whole size, 0.5 × 60,000 / 10 = 3,000.
+    expect(margin(await at('buy', '0.5'))).toEqual([
+      { asset: 'USDC-PERP', amount: a('3000') },
+      { known: true, value: a('3000') },
+    ]);
+    // A short on another coin closes nothing here.
+    fake.info.clearinghouseState = () => ({ assetPositions: [{ type: 'oneWay', position: { coin: 'ETH', szi: '-2' } }], time: NOW });
+    expect(margin(await at('sell', '0.5'))[1]).toEqual({ known: true, value: a('3000') });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('a second order against the position: what resting orders on that side already close is not closed again (#13107)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([], []);
+    // A 0.5 BTC long at 10x, with a resting sell of 0.3 that closes 0.3 of it.
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '10000' },
+      withdrawable: '7000',
+      assetPositions: [{ type: 'oneWay', position: { coin: 'BTC', szi: '0.5' } }],
+      time: NOW,
+    });
+    const resting = (over: Record<string, unknown>) => ({
+      coin: 'BTC',
+      side: 'A',
+      limitPx: '61000',
+      sz: '0.3',
+      origSz: '0.3',
+      oid: 9,
+      timestamp: NOW,
+      reduceOnly: false,
+      isTrigger: false,
+      ...over,
+    });
+    fake.info.frontendOpenOrders = () => [resting({})];
+    const v = venueWith(fake);
+    const at = (side: 'buy' | 'sell', amount: string) =>
+      v.preview(account, order({ symbol: 'BTC-PERP', side, amount: a(amount), price: a('60000') })).then((r) => r.value);
+    const margin = (p: Awaited<ReturnType<typeof at>>) => p.perpetual?.initialMargin;
+    // A second sell of 0.5: 0.2 is left to close, 0.3 opens a short, 0.3 × 60,000 / 10 = 1,800.
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('1800') });
+    expect((await at('sell', '0.5')).lock).toEqual({ asset: 'USDC-PERP', amount: a('1800') });
+    // A sell of 0.2 still closes only: no margin.
+    expect(margin(await at('sell', '0.2'))).toEqual({ known: true, value: a('0') });
+    // Resting sells of 0.6 already close it all: all of the new sell opens, 0.5 × 60,000 / 10 = 3,000.
+    fake.info.frontendOpenOrders = () => [resting({}), resting({ oid: 10, sz: '0.3' })];
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('3000') });
+    // A reduce-only or trigger sell, a buy, or a sell on another coin closes no share of it: the 0.5 sell closes it all.
+    fake.info.frontendOpenOrders = () => [
+      resting({ reduceOnly: true }),
+      resting({ oid: 11, isTrigger: true, reduceOnly: true }),
+      resting({ oid: 12, side: 'B' }),
+      resting({ oid: 13, coin: 'ETH' }),
+    ];
+    expect(margin(await at('sell', '0.5'))).toEqual({ known: true, value: a('0') });
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
@@ -489,6 +1183,27 @@ describe('preview reads the venue and sends nothing', () => {
     expect(known.venueFee).toEqual({ known: true, value: { asset: 'PURR', amount: a('0.04') } });
   });
 
+  it('a post-only (ALO) order priced through the book names the refusal submit gets and charges no fee (#13298)', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => FEES;
+    fake.info.l2Book = book([['1999', '5']], [['2000', '5']]);
+    const v = venueWith(fake);
+    const p = (await v.preview(account, order({ timeInForce: 'ALO', price: a('2001') }))).value;
+    expect(p.refusal).toEqual({ venueId: v.venue.id, code: 'venue_rejected', detail: 'post-only order would take liquidity' });
+    expect(p.role).toBe('maker');
+    expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    expect(p.builderFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0') } });
+    // A sell at 1999 meets the bid the same way; one priced away from the book rests as maker with no refusal.
+    const sell = (await v.preview(account, order({ timeInForce: 'ALO', side: 'sell', price: a('1999') }))).value;
+    expect(sell.refusal?.code).toBe('venue_rejected');
+    const resting = (await v.preview(account, order({ timeInForce: 'ALO', price: a('1999.5') }))).value;
+    expect(resting.refusal ?? null).toBeNull();
+    expect(resting.role).toBe('maker');
+    // 0.5 × 1999.5 = 999.75 at the 1.5 bps maker rate.
+    expect(resting.venueFee).toEqual({ known: true, value: { asset: 'USDC-PERP', amount: a('0.1499625') } });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
   it('refuses on its face what prepare refuses, before any book is read', async () => {
     const fake = fakeVenue();
     fake.info.userFees = () => FEES;
@@ -498,6 +1213,23 @@ describe('preview reads the venue and sends nothing', () => {
     await refusedWith(v.preview(account, order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true })), 'not_offered');
     await refusedWith(v.preview(account, order({ symbol: 'NOPE-PERP' })), 'unknown_market');
     expect(fake.infoTypes).not.toContain('l2Book');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('a reduce-only spot order is refused by prepare as by preview: nothing is signed (#13301)', async () => {
+    const fake = fakeVenue();
+    fake.info.l2Book = book([], []);
+    const v = venueWith(fake);
+    const spot = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), reduceOnly: true });
+    const other = order({ symbol: 'PURR-USDC', amount: a('1'), price: a('0.2'), clientOrderKey: 'spot:b' });
+    const codeOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'signed',
+        (e: unknown) => (e instanceof VenueRefusalError ? e.refusal.code : String(e)),
+      );
+    expect(await codeOf(v.prepare(account, ownerSigner, spot))).toBe('not_offered');
+    const together: VenueIntent = { kind: 'place_orders', actionKey: 'split:test-user:PURR-USDC:1', orders: [other, spot] };
+    expect(await codeOf(v.prepare(account, ownerSigner, together))).toBe('not_offered');
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
@@ -588,6 +1320,37 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
   });
 
+  it('#13409: a refusal names the market, never "asset=", and a price too far from the reference says what can be done', async () => {
+    const said = async (answer: Answer, intent?: VenueIntent) => {
+      const { outcome } = await submitWith(answer, intent);
+      if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
+      expect(outcome.refusal.detail).not.toMatch(/asset=/i);
+      return outcome.refusal;
+    };
+    const far = 'Price too far from oracle asset=1';
+    for (const answer of [orderStatus({ error: far }), err(far)]) {
+      expect(await said(answer, order({ type: 'market', timeInForce: 'IOC' }))).toMatchObject({
+        code: 'venue_rejected',
+        detail:
+          "The prices in the ETH-PERP order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.",
+      });
+    }
+    expect((await said(orderStatus({ error: far }))).detail).toBe(
+      "The order's price is too far from the venue's reference price for ETH-PERP. Place a limit order nearer the reference price, or wait for it to move.",
+    );
+    expect(await said(orderStatus({ error: 'Insufficient margin to place order. asset=1' }))).toMatchObject({
+      code: 'insufficient_balance',
+      detail: 'ETH-PERP: Insufficient margin to place order.',
+    });
+  });
+
+  it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
+    const { outcome } = await submitWith(err('User has pending agent removal'));
+    if (!outcome.definite || outcome.accepted) throw new Error('expected a definite refusal');
+    expect(outcome.refusal.code).toBe('agent_removal_pending');
+    expect(outcome.refusal.detail).toBe('User has pending agent removal');
+  });
+
   it('a 4xx after the bytes went out is never a refusal: 403, 408, 409, 422 and 429 are read back', async () => {
     for (const status of [400, 403, 408, 409, 422, 429]) {
       const { outcome } = await submitWith({ status, body: status === 422 ? 'Failed to deserialize the JSON body' : 'proxy said no' });
@@ -648,6 +1411,140 @@ describe('outcome classification', () => {
       asOf: new Date(NOW),
     });
   });
+
+  it('a cancel the venue answered "success" never reads back as still open: a read-back that lags leaves the detail to the next read (#11048)', async () => {
+    // On the beta (2026-11-27 08:54 UTC) the venue answered the cancel "success" and cancelled the order at 08:54:02.279,
+    // but the read-back a moment later still listed it open, so the desk told the tester "Open on the venue." after Cancel.
+    // Still open with nothing filled, and still open with part filled (sz under origSz).
+    for (const left of ['0.5', '0.2']) {
+      const fake = fakeVenue();
+      const base = fake.info.orderStatus!;
+      fake.info.orderStatus = (b) => {
+        const r = base(b) as { order: { order: { sz: string } } };
+        r.order.order.sz = left;
+        return r;
+      };
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, {
+        kind: 'cancel_order',
+        symbol: 'ETH-PERP',
+        clientOrderKey: 'order:test-user:desk:1',
+      });
+      fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+      expect(outcome.order).toBeNull();
+      expect(outcome.venueRef).toBe('77');
+    }
+  });
+
+  it('a cancel the venue answered "success" is read back again while the read lags, so its answer is the cancelled order (#11499)', async () => {
+    // The daily venue run (2026-11-29 07:43 UTC, run 46238387638): the venue cancelled the order, but the one read-back
+    // still listed it open, so the stored answer held no order and the desk said "The venue accepted it." after Cancel,
+    // and the repeat answered the same. With reads shared, the lagging answer kept for its seconds is not the re-read.
+    for (const shareReads of [false, true]) {
+      const fake = fakeVenue();
+      const base = fake.info.orderStatus!;
+      let reads = 0;
+      fake.info.orderStatus = (b) => {
+        reads += 1;
+        const r = base(b) as { order: { status: string } };
+        if (reads > 2) r.order.status = 'canceled';
+        return r;
+      };
+      const venue = new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        fetch: fake.fetch,
+        clock: () => new Date(NOW),
+        timeoutMs: 50,
+        shareReads,
+        readBackGapMs: 0,
+      });
+      const prepared = await venue.prepare(account, ownerSigner, {
+        kind: 'cancel_order',
+        symbol: 'ETH-PERP',
+        clientOrderKey: 'order:test-user:desk:1',
+      });
+      fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+      expect(outcome.order?.status, `shareReads ${shareReads}`).toBe('canceled');
+      expect(outcome.venueRef).toBe('77');
+      expect(reads, `shareReads ${shareReads}: read until the venue's record caught up, no further`).toBe(3);
+    }
+  });
+});
+
+describe('a placed order is read back until the venue record shows what its answer named (#11528)', () => {
+  // The daily venue run (2026-11-29 09:32 UTC, run 46245834602): the venue answered the TEST market long "filled", but the
+  // one read-back did not show it filled yet, so the stored answer held no order and the desk said "The venue accepted
+  // it." instead of "Filled on the venue."
+  const lagged = (fake: Fake, answers: readonly ('unknown' | 'open' | 'filled')[]) => {
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      const at = answers[Math.min(reads, answers.length - 1)]!;
+      reads += 1;
+      if (at === 'unknown') return { status: 'unknownOid' };
+      const r = base(b) as { order: { status: string; order: { sz: string } } };
+      if (at === 'filled') {
+        r.order.status = 'filled';
+        r.order.order.sz = '0.0';
+      }
+      return r;
+    };
+    return () => reads;
+  };
+
+  it('answered filled: read again while the record lists nothing or the order open, then the filled order', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown', 'open', 'filled']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('filled');
+    expect(outcome.venueRef).toBe('77');
+    expect(reads(), 'read until the record caught up, no further').toBe(3);
+  });
+
+  it('answered resting: an open record is the answer, read once', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('open');
+    expect(reads()).toBe(1);
+  });
+
+  it('a record that never catches up stops after its read-backs: accepted, the detail left to the next read', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(outcome.venueRef).toBe('77');
+    expect(reads()).toBe(7);
+  });
+
+  it('answered filled, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(reads()).toBe(7);
+  });
 });
 
 describe('reads: the venue record, decimal strings to scaled bigints', () => {
@@ -666,6 +1563,105 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { asset: PERP_COLLATERAL_ASSET, free: a('800.25'), locked: a('200.25'), total: a('1000.5') },
     ]);
     expect(b.asOf.getTime()).toBe(NOW);
+    // Each perpetual names the one balance its margin is paid from, the perp account's, never spot USDC; a spot
+    // market takes no margin.
+    const markets = (await venueWith(fake).markets(null)).value;
+    expect(markets.some((m) => m.kind === 'perpetual') && markets.some((m) => m.kind === 'spot')).toBe(true);
+    for (const m of markets) {
+      if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
+      else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
+    }
+  });
+
+  it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0.0' }, withdrawable: '0.0', assetPositions: [], time: NOW });
+    fake.info.spotClearinghouseState = () => ({ balances: [] });
+    const b = await venueWith(fake).balances(account);
+    expect(b.value).toEqual([{ asset: PERP_COLLATERAL_ASSET, free: a('0'), locked: a('0'), total: a('0') }]);
+  });
+
+  it('accountSummary: the perp account value, the margin its positions hold and the cross maintenance, as the venue reports them', async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '1000.5', totalMarginUsed: '800.4' },
+      crossMarginSummary: { accountValue: '900.5' },
+      crossMaintenanceMarginUsed: '100.05',
+      withdrawable: '200.1',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.userAbstraction = () => 'default';
+    const s = await venueWith(fake).accountSummary(account);
+    expect(s.value).toEqual({
+      asset: PERP_COLLATERAL_ASSET,
+      equity: a('1000.5'),
+      free: a('200.1'),
+      withdrawable: a('200.1'),
+      usedMargin: a('800.4'),
+      maintenanceMargin: a('100.05'),
+      marginRatio: { known: true, value: a('0.1') },
+      // Its cross value less the maintenance requirement.
+      crossAvailable: { known: true, value: a('800.45') },
+    });
+    expect(s.asOf.getTime()).toBe(NOW);
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '0', totalMarginUsed: '0' },
+      crossMaintenanceMarginUsed: '0',
+      withdrawable: '0',
+      assetPositions: [],
+    });
+    expect((await venueWith(fake).accountSummary(account)).value.marginRatio).toEqual({ known: false });
+  });
+
+  it("accountHistory (#11991): a recorded testnet portfolio answer reads as the perp account's value and P&L, oldest first", async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
+      calls: {
+        request: { type: string };
+        answer: [string, { accountValueHistory: [number, string][]; pnlHistory: [number, string][] }][];
+      }[];
+    };
+    const answer = recorded.calls[0]!.answer;
+    const fake = fakeVenue();
+    fake.info.portfolio = (body) => {
+      expect(body.user).toBe(OWNER);
+      return answer;
+    };
+    const venue = venueWith(fake);
+    const all = (await venue.accountHistory(account, 'all')).value;
+    const perpAll = answer.find(([k]) => k === 'perpAllTime')![1];
+    expect(all.range).toBe('all');
+    expect(all.asset).toBe(PERP_COLLATERAL_ASSET);
+    if (!all.accountValue.known || !all.pnl.known) throw new Error('the recorded answer publishes both series');
+    expect(all.accountValue.value).toHaveLength(perpAll.accountValueHistory.length);
+    expect(all.pnl.value).toHaveLength(perpAll.pnlHistory.length);
+    // The recorded answer's own first and last points, exact: an account value of 1769.417 and a P&L of -13240.583 now.
+    expect(all.accountValue.value[0]).toEqual({ at: new Date(1761771600027), value: a('0') });
+    expect(all.accountValue.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('1769.417') });
+    expect(all.pnl.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('-13240.583') });
+    for (const s of [all.accountValue.value, all.pnl.value])
+      for (let i = 1; i < s.length; i++) expect(s[i]!.at.getTime()).toBeGreaterThanOrEqual(s[i - 1]!.at.getTime());
+    // Each range reads its own perp series.
+    for (const [range, key] of [
+      ['day', 'perpDay'],
+      ['week', 'perpWeek'],
+      ['month', 'perpMonth'],
+    ] as const) {
+      const h = (await venue.accountHistory(account, range)).value;
+      const raw = answer.find(([k]) => k === key)![1];
+      expect(h.accountValue).toMatchObject({ known: true, value: expect.any(Array) });
+      expect(h.accountValue.known && h.accountValue.value.length).toBe(raw.accountValueHistory.length);
+      expect(h.pnl.known && h.pnl.value.length).toBe(raw.pnlHistory.length);
+    }
+    // An answer without the range's series: not published, never a zero.
+    fake.info.portfolio = () => answer.filter(([k]) => k !== 'perpDay');
+    expect((await venueWith(fake).accountHistory(account, 'day')).value).toMatchObject({
+      accountValue: { known: false },
+      pnl: { known: false },
+    });
+    // A JSON number where money belongs is refused.
+    fake.info.portfolio = () => [['perpDay', { accountValueHistory: [[NOW, 12.5]], pnlHistory: [] }]];
+    await expect(venueWith(fake).accountHistory(account, 'day')).rejects.toThrow();
   });
 
   it('a JSON number where money belongs is refused, never read as a float', async () => {
@@ -683,6 +1679,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(mapOrderStatus('perpMarginRejected')).toBe('rejected');
     expect(mapOrderStatus('triggered')).toBe('open');
     expect(() => mapOrderStatus('somethingNew')).toThrow();
+  });
+
+  it('a self-trade cancel is named as one; any other cancel word leaves the reason unsaid (J-derivatives-04 #7)', () => {
+    const order = { venueClientOrderId: '0x1', status: 'canceled', cancelReason: null };
+    expect(mapOrderStatus('selfTradeCanceled')).toBe('canceled');
+    expect(withCancelReason(order, 'selfTradeCanceled').cancelReason).toBe('self_trade');
+    expect(withCancelReason(order, 'marginCanceled')).toBe(order);
+    expect(withCancelReason(order, 'canceled')).toBe(order);
   });
 
   it('order history: every state the venue reports, newest placed first, with when it was placed (J-cex-spot-06 #1)', async () => {
@@ -714,6 +1718,162 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
     // A cancelled order locks nothing; the open one still locks its remainder's margin.
     expect(history[1]!.order.locked).toBe(ZERO);
+    expect(history.every((r) => r.order.origin === 'user')).toBe(true);
+  });
+
+  it('order history maps trigger and liquidation orders to their origin (J-derivatives-04 #2)', async () => {
+    const fake = fakeVenue();
+    const base = {
+      coin: 'ETH',
+      side: 'A',
+      limitPx: '2900',
+      sz: '0',
+      origSz: '0.1',
+      tif: 'Ioc',
+      reduceOnly: true,
+      timestamp: NOW,
+    };
+    fake.info.historicalOrders = () => [
+      {
+        order: { ...base, oid: 11, cloid: `0x${'1'.repeat(32)}`, orderType: 'Stop Market', isTrigger: true },
+        status: 'filled',
+        statusTimestamp: NOW,
+      },
+      {
+        order: { ...base, oid: 12, cloid: `0x${'2'.repeat(32)}`, orderType: 'Take Profit Market', isTrigger: true },
+        status: 'filled',
+        statusTimestamp: NOW,
+      },
+      {
+        order: { ...base, oid: 13, cloid: `0x${'3'.repeat(32)}`, orderType: 'Liquidation', isLiquidation: true },
+        status: 'filled',
+        statusTimestamp: NOW,
+      },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history.map((r) => [r.order.venueOrderId, r.order.origin])).toEqual([
+      ['11', 'stop'],
+      ['12', 'take_profit'],
+      ['13', 'liquidation'],
+    ]);
+  });
+
+  it('#13555: a stop that fired keeps its trigger price and the time it was placed, as its earlier entries state them', async () => {
+    const fake = fakeVenue();
+    // One order's three entries as the venue's test network answers them: the last one carries no trigger.
+    const common = { coin: 'ETH', side: 'A', oid: 21, origSz: '0.5', reduceOnly: true, orderType: 'Stop Market' };
+    const waiting = {
+      ...common,
+      limitPx: '1510',
+      sz: '0.5',
+      timestamp: NOW - 5000,
+      triggerCondition: 'Price below 1517.6',
+      isTrigger: true,
+      triggerPx: '1517.6',
+      tif: null,
+    };
+    const fired = {
+      ...common,
+      limitPx: '1365.8',
+      sz: '0.0',
+      timestamp: NOW,
+      triggerCondition: 'Triggered',
+      isTrigger: false,
+      triggerPx: '0.0',
+      tif: 'Gtc',
+    };
+    fake.info.historicalOrders = () => [
+      { order: fired, status: 'filled', statusTimestamp: NOW },
+      { order: waiting, status: 'triggered', statusTimestamp: NOW },
+      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history).toHaveLength(1);
+    expect(history[0]!.order).toMatchObject({
+      status: 'filled',
+      origin: 'stop',
+      trigger: { price: a('1517.6'), role: 'stop_loss', state: 'triggered' },
+    });
+    expect(history[0]!.placedAt).toEqual(new Date(NOW - 5000));
+    // Listed oldest first, the time placed is still the earliest entry's.
+    const triggered = { ...waiting, timestamp: NOW - 1000 };
+    fake.info.historicalOrders = () => [
+      { order: waiting, status: 'open', statusTimestamp: NOW - 5000 },
+      { order: triggered, status: 'triggered', statusTimestamp: NOW },
+      { order: fired, status: 'filled', statusTimestamp: NOW },
+    ];
+    const oldestFirst = (await venueWith(fake).orderHistory(account)).value;
+    expect(oldestFirst[0]!.placedAt).toEqual(new Date(NOW - 5000));
+  });
+
+  it('#13299: a stop the venue reports "triggered" reads back as triggered, not waiting, by its id and in its history', async () => {
+    const fake = fakeVenue();
+    const cloid = `0x${'c'.repeat(32)}`;
+    const resting = {
+      coin: 'ETH',
+      side: 'A',
+      limitPx: '1620',
+      sz: '0.5',
+      origSz: '0.5',
+      oid: 21,
+      cloid,
+      tif: null,
+      orderType: 'Stop Market',
+      reduceOnly: true,
+      isTrigger: true,
+      triggerPx: '1800',
+      triggerCondition: 'Price below 1800',
+      timestamp: NOW - 1000,
+    };
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'triggered', statusTimestamp: NOW, order: resting } });
+    const o = (await venueWith(fake).orderByClientId(account, cloid)).value!;
+    expect(o.status).toBe('open');
+    expect(o.trigger?.state).toBe('triggered');
+    fake.info.historicalOrders = () => [
+      { order: resting, status: 'triggered', statusTimestamp: NOW },
+      { order: resting, status: 'open', statusTimestamp: NOW - 1000 },
+    ];
+    const history = (await venueWith(fake).orderHistory(account)).value;
+    expect(history[0]!.order.trigger?.state).toBe('triggered');
+    // The same order the venue still reports open waits.
+    fake.info.orderStatus = () => ({ status: 'order', order: { status: 'open', statusTimestamp: NOW, order: resting } });
+    expect((await venueWith(fake).orderByClientId(account, cloid)).value!.trigger?.state).toBe('waiting');
+  });
+
+  it("#11070: a resting stop reads back with its trigger, as the venue's own open-order record states it", async () => {
+    const fake = fakeVenue();
+    const common = { coin: 'ETH', side: 'A', sz: '0.5', origSz: '0.5', tif: null, reduceOnly: true, isTrigger: true };
+    fake.info.frontendOpenOrders = () => [
+      {
+        ...common,
+        limitPx: '1620',
+        oid: 21,
+        cloid: `0x${'a'.repeat(32)}`,
+        orderType: 'Stop Market',
+        triggerPx: '1800',
+        triggerCondition: 'Price below 1800',
+      },
+      {
+        ...common,
+        limitPx: '2500',
+        oid: 22,
+        cloid: `0x${'b'.repeat(32)}`,
+        orderType: 'Take Profit Limit',
+        triggerPx: '2400',
+        triggerCondition: 'Price above 2400',
+      },
+      { coin: 'ETH', side: 'B', limitPx: '1900', sz: '0.1', origSz: '0.1', oid: 23, tif: 'Gtc', orderType: 'Limit', reduceOnly: false },
+    ];
+    const open = (await venueWith(fake).openOrders(account)).value;
+    expect(open.map((o) => [o.venueOrderId, o.type, o.reduceOnly, o.trigger ?? null])).toEqual([
+      ['21', 'market', true, { price: a('1800'), source: 'mark', role: 'stop_loss', state: 'waiting', triggeredAt: null, failure: null }],
+      ['22', 'limit', true, { price: a('2400'), source: 'mark', role: 'take_profit', state: 'waiting', triggeredAt: null, failure: null }],
+      ['23', 'limit', false, null],
+    ]);
+    // Every perpetual lists the mark as the price its triggers are judged on; spot lists none.
+    const markets = (await venueWith(fakeVenue()).markets(null)).value;
+    expect(markets.find((m) => m.symbol === 'ETH-PERP')!.triggerSources).toEqual(['mark']);
+    expect(markets.find((m) => m.symbol === 'PURR-USDC')!.triggerSources).toEqual([]);
   });
 
   it('open orders: a spot buy holds its notional; a perp order its margin at the account leverage', async () => {
@@ -754,6 +1914,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'B',
         time: NOW,
         dir: 'Open Long',
+        startPosition: '-0.0',
         closedPnl: '0.0',
         oid: 2,
         crossed: true,
@@ -770,6 +1931,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         side: 'A',
         time: NOW + 1,
         dir: 'Close Long',
+        startPosition: '0.5',
         closedPnl: '50.0',
         oid: 3,
         crossed: false,
@@ -783,9 +1945,151 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       [`${NOW}:ETH:9001`, 'taker', a('0.35'), a('0.05'), null, '0xaa'],
       [`${NOW + 1}:ETH:9002`, 'maker', a('0.1'), ZERO, a('50'), null],
     ]);
+    // The venue's signed position before each fill, which the trade journal pairs from.
+    expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
-  it('positions: the venue mark price, margin and liquidation price or "not known"', async () => {
+  it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
+    const fake = fakeVenue();
+    const fill = (over: Record<string, unknown>) => ({
+      coin: 'ETH',
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time: NOW,
+      dir: 'Close Long',
+      startPosition: '0.5',
+      closedPnl: '-40.0',
+      oid: 77,
+      crossed: true,
+      fee: '0.18',
+      tid: 501,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      fill({ time: NOW + 5, px: '1795', sz: '0.3', startPosition: '0.3', fee: '0.27', tid: 502 }),
+      fill({}),
+      // Not a liquidation: an ordinary close.
+      fill({ oid: 78, tid: 503, time: NOW + 9, liquidation: undefined }),
+      // This account took the other side of someone else's liquidation.
+      fill({
+        oid: 79,
+        tid: 504,
+        side: 'B',
+        dir: 'Open Long',
+        startPosition: '0.0',
+        liquidation: { liquidatedUser: '0x00000000000000000000000000000000000000b2', markPx: '1801', method: 'market' },
+      }),
+      // A short liquidated by the venue's backstop, named by no user.
+      fill({
+        coin: 'BTC',
+        oid: 80,
+        tid: 505,
+        time: NOW + 20,
+        side: 'B',
+        dir: 'Close Short',
+        startPosition: '-0.01',
+        px: '70000',
+        sz: '0.01',
+        fee: '0',
+        liquidation: { markPx: '70010', method: 'backstop' },
+      }),
+    ];
+    const liquidations = (await venueWith(fake).liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol, l.side, l.state, l.startedAt.getTime()])).toEqual([
+      ['77', 'ETH-PERP', 'long', 'done', NOW],
+      ['80', 'BTC-PERP', 'short', 'done', NOW + 20],
+    ]);
+    expect(liquidations[0]!.parts).toEqual([
+      { partId: `${NOW}:ETH:501`, size: a('0.2'), price: a('1800'), fee: a('0.18'), feeAsset: 'USDC', liquidatedAt: new Date(NOW) },
+      { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
+    ]);
+    expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+  });
+
+  it('liquidations is offered: the simulator in the beta venue mode answers it too (#14473)', () => {
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
+  });
+
+  it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
+    const fake = fakeVenue();
+    const asked: Record<string, unknown>[] = [];
+    const zeroHash = `0x${'0'.repeat(64)}`;
+    fake.info.userFunding = (b) => {
+      asked.push(b);
+      return [
+        { time: NOW - 1, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-9', szi: '1', fundingRate: '0.0001' } },
+        {
+          time: NOW + 3_600_000,
+          hash: zeroHash,
+          delta: { type: 'funding', coin: 'ETH', usdc: '0.25', szi: '-0.5', fundingRate: '0.0000125', nSamples: null },
+        },
+        { time: NOW, hash: zeroHash, delta: { type: 'funding', coin: 'BTC', usdc: '-1.5', szi: '0.01', fundingRate: '0.00005' } },
+        { time: NOW, hash: zeroHash, delta: { type: 'funding', coin: 'ETH', usdc: '0.1', szi: '-0.5', fundingRate: '-0.00001' } },
+      ];
+    };
+    const payments = await fundingRead(fake, new Date(NOW));
+    expect(asked).toEqual([{ type: 'userFunding', user: OWNER, startTime: NOW }]);
+    // The one before `since` is left out; two periods sharing the venue's empty hash stay two payments, oldest first.
+    expect(payments).toEqual([
+      {
+        paymentId: `${NOW}:BTC`,
+        symbol: 'BTC-PERP',
+        side: 'long',
+        size: a('0.01'),
+        markPrice: null,
+        rate: a('0.00005'),
+        amount: a('-1.5'),
+        asset: PERP_COLLATERAL_ASSET,
+        periodAt: new Date(NOW),
+      },
+      {
+        paymentId: `${NOW}:ETH`,
+        symbol: 'ETH-PERP',
+        side: 'short',
+        size: a('0.5'),
+        markPrice: null,
+        rate: a('-0.00001'),
+        amount: a('0.1'),
+        asset: PERP_COLLATERAL_ASSET,
+        periodAt: new Date(NOW),
+      },
+      {
+        paymentId: `${NOW + 3_600_000}:ETH`,
+        symbol: 'ETH-PERP',
+        side: 'short',
+        size: a('0.5'),
+        markPrice: null,
+        rate: a('0.0000125'),
+        amount: a('0.25'),
+        asset: PERP_COLLATERAL_ASSET,
+        periodAt: new Date(NOW + 3_600_000),
+      },
+    ]);
+  });
+
+  it('funding payments page past the venue cap from the last period read, each payment once', async () => {
+    const fake = fakeVenue();
+    const entry = (i: number) => ({
+      time: NOW + i * 3_600_000,
+      hash: '0x0',
+      delta: { type: 'funding', coin: 'ETH', usdc: '-0.01', szi: '1', fundingRate: '0.00001' },
+    });
+    const all = Array.from({ length: VENUE_FUNDING_CAP + 20 }, (_, i) => entry(i));
+    const starts: number[] = [];
+    fake.info.userFunding = (b) => {
+      starts.push(Number(b.startTime));
+      return all.filter((e) => e.time >= Number(b.startTime)).slice(0, VENUE_FUNDING_CAP);
+    };
+    const payments = await fundingRead(fake, new Date(NOW));
+    expect(payments.length).toBe(VENUE_FUNDING_CAP + 20);
+    expect(new Set(payments.map((p) => p.paymentId)).size).toBe(VENUE_FUNDING_CAP + 20);
+    expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
+  });
+
+  it('positions: the venue mark price, margin posted (an isolated marginUsed less its result) and liquidation price, none where the venue gives none, or "not known"', async () => {
     const fake = fakeVenue();
     fake.info.clearinghouseState = () => ({
       marginSummary: { accountValue: '0' },
@@ -797,6 +2101,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
             coin: 'ETH',
             szi: '-0.5',
             entryPx: '2000',
+            positionValue: '1005',
             unrealizedPnl: '-5',
             marginUsed: '100',
             liquidationPx: null,
@@ -805,7 +2110,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
         },
       ],
     });
-    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
     const [p] = (await venueWith(fake).positions(account)).value;
     expect(p).toEqual({
       symbol: 'ETH-PERP',
@@ -815,10 +2119,16 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       markPrice: a('2010'),
       unrealisedPnl: a('-5'),
       marginMode: 'isolated',
-      margin: a('100'),
+      // The venue's isolated marginUsed 100 holds the -5 result: 105 was posted.
+      margin: a('105'),
       leverageBps: 100_000,
-      liquidationPrice: { known: false },
+      liquidationPrice: { known: false, none: true },
     });
+    // A field the venue leaves out is not known, not none.
+    const answer = fake.info.clearinghouseState!({}) as { assetPositions: { position: Record<string, unknown> }[] };
+    delete answer.assetPositions[0]!.position.liquidationPx;
+    fake.info.clearinghouseState = () => answer;
+    expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
   it('a withdrawal by its nonce, with the venue fee; a miss is null', async () => {
@@ -841,6 +2151,20 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       networkFee: { known: false },
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
+  });
+
+  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
+      expect((await venue.withdrawalTerms(asset)).value).toEqual({
+        asset,
+        fee: { known: false },
+        networkFee: { known: false },
+        arrivalSeconds: null,
+      });
+    }
+    await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
   });
 
   it('builder approval in tenths of a bp, agents with their expiry, leverage from the venue', async () => {
@@ -872,9 +2196,212 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { known: true, value: a('1') },
     ]);
     expect((await venue.markets(account)).value.find((m) => m.symbol === 'PURR-USDC')!.takerFeeBps).toEqual({ known: false });
-    // The venue publishes no builder-fee cap through info, so none is typed in: every market reads "not known".
-    expect(anon.map((m) => m.builderFeeCapBps)).toEqual(anon.map(() => ({ known: false })));
-    expect(anon.map((m) => [m.status, m.maxOrderQty, m.maxOrderNotional])).toEqual(anon.map(() => [null, null, null]));
+    // The builder-fee cap is the venue's protocol-wide one by kind: 0.1% on perps, 1% on spot.
+    expect(eth.builderFeeCapBps).toEqual({ known: true, value: a('10') });
+    expect(anon.find((m) => m.symbol === 'PURR-USDC')!.builderFeeCapBps).toEqual({ known: true, value: a('100') });
+    // Smallest order value ($10 / 10 quote) and default open-order cap (1000) are published; price band stays null.
+    for (const m of anon) {
+      expect([m.minOrderNotional, m.priceBandBps, m.maxOpenOrders]).toEqual([a('10'), null, 1000]);
+    }
+    // A listed market is trading, as the venue lists it; no largest order is published.
+    expect(anon.map((m) => [m.status, m.maxOrderQty, m.maxOrderNotional])).toEqual(anon.map(() => ['trading', null, null]));
+  });
+
+  it('a perp the venue flags delisted is not listed at all, so no market it lists is ever drawn trading after delisting', async () => {
+    const fake = fakeVenue();
+    fake.info.meta = () => ({ universe: [...META.universe, { name: 'OLD', szDecimals: 2, maxLeverage: 3, isDelisted: true }] });
+    const listed = (await venueWith(fake).markets(null)).value.map((m) => [m.symbol, m.status]);
+    expect(listed).not.toContainEqual(['OLD-PERP', 'trading']);
+    expect(listed.map(([s]) => s)).not.toContain('OLD-PERP');
+    expect(listed).toContainEqual(['BTC-PERP', 'trading']);
+  });
+
+  // The contract strip (J-derivatives-01 #4) carries what the venue publishes for a perpetual, never "not published":
+  // one contract is one unit of the coin, the mark is `metaAndAssetCtxs`' `markPx` and
+  // the funding is `predictedFundings`' own `HlPerp` entry (rate, interval, next payment).
+  it('markets: a perp carries the venue contract size, mark and funding; a coin it publishes no funding for, and spot, stay not known', async () => {
+    const fake = fakeVenue();
+    fake.info.metaAndAssetCtxs = () => [
+      META,
+      [{ markPx: '62620', funding: '0.0000125' }, { markPx: '2010', funding: '0.00001' }, { markPx: '1' }],
+    ];
+    const next = NOW + 1_800_000;
+    fake.info.predictedFundings = () => [
+      [
+        'BTC',
+        [
+          ['BinPerp', { fundingRate: '-0.0002', nextFundingTime: NOW + 7_200_000, fundingIntervalHours: 8 }],
+          ['HlPerp', { fundingRate: '0.0000125', nextFundingTime: next, fundingIntervalHours: 1 }],
+        ],
+      ],
+      ['ETH', [['BinPerp', { fundingRate: '0.0001', nextFundingTime: next, fundingIntervalHours: 8 }]]],
+    ];
+    const list = (await venueWith(fake).markets(null)).value;
+    const btc = list.find((m) => m.symbol === 'BTC-PERP')!;
+    expect([btc.contractSize, btc.mark]).toEqual([
+      { known: true, value: a('1') },
+      { known: true, value: a('62620') },
+    ]);
+    expect(btc.funding).toEqual({ known: true, value: { rate: a('0.0000125'), intervalSeconds: 3600, nextFundingAt: new Date(next) } });
+    const eth = list.find((m) => m.symbol === 'ETH-PERP')!;
+    expect([eth.mark, eth.funding]).toEqual([{ known: true, value: a('2010') }, { known: false }]);
+    const purr = list.find((m) => m.symbol === 'PURR-USDC')!;
+    expect([purr.contractSize, purr.mark, purr.funding]).toEqual([{ known: false }, { known: false }, { known: false }]);
+  });
+
+  it.each([
+    { now: '2026-12-04T15:32:00Z', published: '2026-12-04T15:00:00Z', hours: 1, next: '2026-12-04T16:00:00Z' },
+    { now: '2026-12-04T16:00:00Z', published: '2026-12-04T16:00:00Z', hours: 1, next: '2026-12-04T17:00:00Z' },
+    { now: '2026-12-04T18:10:00Z', published: '2026-12-04T15:00:00Z', hours: 1, next: '2026-12-04T19:00:00Z' },
+    { now: '2026-12-04T17:00:00Z', published: '2026-12-04T16:00:00Z', hours: 8, next: '2026-12-05T00:00:00Z' },
+    { now: '2026-12-04T15:32:00Z', published: '2026-12-04T16:00:00Z', hours: 1, next: '2026-12-04T16:00:00Z' },
+  ])(
+    'markets: at $now a next funding time published as $published, every $hours h, reads $next',
+    async ({ now, published, hours, next }) => {
+      const fake = fakeVenue();
+      fake.info.predictedFundings = () => [
+        ['BTC', [['HlPerp', { fundingRate: '0.0000125', nextFundingTime: Date.parse(published), fundingIntervalHours: hours }]]],
+      ];
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(now) });
+      const btc = (await venue.markets(null)).value.find((m) => m.symbol === 'BTC-PERP')!;
+      expect(btc.funding).toEqual({
+        known: true,
+        value: { rate: a('0.0000125'), intervalSeconds: hours * 3600, nextFundingAt: new Date(next) },
+      });
+    },
+  );
+
+  // J-charts-desk-01 #6: the full chart's Mark price source on BTC-PERP draws the venue's mark, the one the desk shows.
+  // the venue's mark. The venue publishes its mark and oracle only as they are now; the adapter keeps what it read.
+  describe("priceHistory: a perpetual's mark and index as the venue published them while this adapter read them", () => {
+    function moving(fake: Fake) {
+      const clock = { now: NOW };
+      const prices = { mark: '62620', oracle: '62600' as string | undefined };
+      fake.info.metaAndAssetCtxs = () => [
+        META,
+        [{ markPx: prices.mark, ...(prices.oracle === undefined ? {} : { oraclePx: prices.oracle }) }, { markPx: '2010' }, { markPx: '1' }],
+      ];
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(clock.now), timeoutMs: 50 });
+      return { venue, clock, prices };
+    }
+    const series = (read: Awaited<ReturnType<HyperliquidTestnetUserVenue['priceHistory']>>) =>
+      read.value.known ? read.value.value.map((x) => [x.sampledAt.getTime() - NOW, formatAmount(x.price)]) : read.value.reason;
+
+    it('the mark BTC-PERP shows now is served, and each minute after keeps the newest mark read in it, oldest first', async () => {
+      const { venue, clock, prices } = moving(fakeVenue());
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([[0, '62620']]);
+      clock.now = NOW + 20_000;
+      prices.mark = '62650';
+      await venue.markets(null);
+      clock.now = NOW + 70_000;
+      prices.mark = '62700';
+      await venue.perpetualPrices();
+      clock.now = NOW + 130_000;
+      prices.mark = '62710';
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(0)))).toEqual([
+        [20_000, '62650'],
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'mark', new Date(NOW + 60_000)))).toEqual([
+        [70_000, '62700'],
+        [130_000, '62710'],
+      ]);
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toEqual([
+        [20_000, '62600'],
+        [70_000, '62600'],
+        [130_000, '62600'],
+      ]);
+    });
+
+    it('an index the venue does not publish is not known, with its reason; spot is not offered; an unlisted symbol is unknown', async () => {
+      const { venue, prices } = moving(fakeVenue());
+      prices.oracle = undefined;
+      expect(series(await venue.priceHistory('BTC-PERP', 'index', new Date(0)))).toBe(
+        `${venue.venue.displayName} publishes no index for BTC-PERP`,
+      );
+      await expect(venue.priceHistory('PURR-USDC', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+      await expect(venue.priceHistory('NOPE-PERP', 'mark', new Date(0))).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    });
+
+    it('served over the venue protocol, /price-history answers 200 with the mark, not 422 not_offered', async () => {
+      const { venue } = moving(fakeVenue());
+      const [status, body] = await answerUserVenue(
+        venue,
+        { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+        {
+          method: 'POST',
+          path: '/price-history',
+          rawBody: JSON.stringify(encodeVenueWire({ symbol: 'BTC-PERP', kind: 'mark', since: new Date(0) })),
+        },
+      );
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ value: { known: true, value: [{ price: '62620' }] } });
+    });
+  });
+
+  // The desk's watchlist and asset panel show open interest: the venue publishes it with the mark, in
+  // base units, on `metaAndAssetCtxs`. The main DEX publishes no cap, so none is named; spot has none.
+  it('markets: a main-DEX perp carries the venue open interest in base units with no cap named; one it omits, and spot, stay not known', async () => {
+    const fake = fakeVenue();
+    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '62620', openInterest: '28412.53' }, { markPx: '2010' }, { markPx: '1' }]];
+    const list = (await venueWith(fake).markets(null)).value;
+    expect(list.find((m) => m.symbol === 'BTC-PERP')!.openInterest).toEqual({ known: true, value: { size: a('28412.53'), capSize: null } });
+    expect(list.find((m) => m.symbol === 'ETH-PERP')!.openInterest).toEqual({ known: false });
+    expect(list.find((m) => m.symbol === 'PURR-USDC')!.openInterest).toEqual({ known: false });
+  });
+
+  // The venue's price rule: a non-whole price takes at most 5 significant figures, so the desk can name
+  // the step a price really moves by, never only the finest decimal.
+  it('markets: every market names the venue cap of 5 significant figures beside its finest tick', async () => {
+    const list = (await venueWith(fakeVenue()).markets(null)).value;
+    expect(list.map((m) => m.priceSignificantFigures)).toEqual(list.map(() => 5));
+    expect(list.find((m) => m.symbol === 'BTC-PERP')!.tickSize).toEqual(a('0.1'));
+  });
+
+  it('markets: a failed mark or funding read leaves those figures not known and the listing up', async () => {
+    const fake = fakeVenue();
+    // Neither read has an answer: the venue refuses both (HTTP 400).
+    delete fake.info.metaAndAssetCtxs;
+    delete fake.info.predictedFundings;
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      warn: (m) => warnings.push(m),
+    });
+    const list = (await venue.markets(null)).value;
+    const btc = list.find((m) => m.symbol === 'BTC-PERP')!;
+    expect([btc.status, btc.mark, btc.funding]).toEqual(['trading', { known: false }, { known: false }]);
+    expect(fake.infoTypes).toEqual(expect.arrayContaining(['metaAndAssetCtxs', 'predictedFundings']));
+    expect(warnings.some((w) => w.startsWith('venue listing: marks left not known'))).toBe(true);
+    expect(warnings.some((w) => w.startsWith('venue listing: funding left not known'))).toBe(true);
+  });
+
+  it("markets: a mark or funding rate that is not a decimal leaves that coin's figure not known and the listing up", async () => {
+    const fake = fakeVenue();
+    fake.info.metaAndAssetCtxs = () => [META, [{ markPx: 'NaN' }, { markPx: '2010' }, { markPx: '1' }]];
+    const next = NOW + 1_800_000;
+    fake.info.predictedFundings = () => [
+      ['BTC', [['HlPerp', { fundingRate: '0.0000125', nextFundingTime: next, fundingIntervalHours: 1 }]]],
+      ['ETH', [['HlPerp', { fundingRate: '1e-5', nextFundingTime: next, fundingIntervalHours: 1 }]]],
+    ];
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      warn: (m) => warnings.push(m),
+    });
+    const list = (await venue.markets(null)).value;
+    const btc = list.find((m) => m.symbol === 'BTC-PERP')!;
+    const eth = list.find((m) => m.symbol === 'ETH-PERP')!;
+    expect([btc.status, btc.mark]).toEqual(['trading', { known: false }]);
+    expect(btc.funding).toEqual({ known: true, value: { rate: a('0.0000125'), intervalSeconds: 3600, nextFundingAt: new Date(next) } });
+    expect([eth.mark, eth.funding]).toEqual([{ known: true, value: a('2010') }, { known: false }]);
+    expect(warnings.some((w) => w.includes('mark for BTC left not known'))).toBe(true);
+    expect(warnings.some((w) => w.includes('funding for ETH left not known'))).toBe(true);
   });
 });
 
@@ -947,6 +2474,7 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
             coin: 'DOGE',
             szi: '100',
             entryPx: '0.2',
+            positionValue: '21',
             unrealizedPnl: '1',
             marginUsed: '4',
             liquidationPx: '0.1',
@@ -955,35 +2483,44 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
         },
       ],
     });
-    fake.info.metaAndAssetCtxs = () => [{ universe }, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }, { markPx: '0.21' }]];
     const [p] = (await venue.positions(account)).value;
     expect([p!.symbol, p!.markPrice]).toEqual(['DOGE-PERP', a('0.21')]);
   });
 
-  it('positions take the mark from the same answer universe, not from the cached listing order', async () => {
-    const fake = fakeVenue();
-    fake.info.clearinghouseState = () => ({
-      marginSummary: { accountValue: '0' },
-      withdrawable: '0',
-      assetPositions: [
-        {
-          position: {
-            coin: 'ETH',
-            szi: '1',
-            entryPx: '2000',
-            unrealizedPnl: '10',
-            marginUsed: '200',
-            liquidationPx: null,
-            leverage: { type: 'cross', value: 10 },
+  it.each([
+    ['long', '0.0003', '52343.1', '15.684', '-0.01893', '52280'],
+    ['short', '-0.01', '1567', '15.657', '0.013', '1565.7'],
+    // The venue sends float noise on some sizes; the mark stays a price.
+    ['long', '2624817.1000000001', '0.01004', '25198.24416', '-1154.919524', '0.0096'],
+  ])(
+    'a %s position of %s shows the mark its result was worked out at, whatever the market read says',
+    async (side, szi, entryPx, positionValue, unrealizedPnl, mark) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => ({
+        marginSummary: { accountValue: '0' },
+        withdrawable: '0',
+        assetPositions: [
+          {
+            position: {
+              coin: 'ETH',
+              szi,
+              entryPx,
+              positionValue,
+              unrealizedPnl,
+              marginUsed: '200',
+              liquidationPx: null,
+              leverage: { type: 'cross', value: 10 },
+            },
           },
-        },
-      ],
-    });
-    // The contexts answer lists its universe in its own order.
-    fake.info.metaAndAssetCtxs = () => [{ universe: [{ name: 'ETH' }, { name: 'BTC' }] }, [{ markPx: '2010' }, { markPx: '60000' }]];
-    const [p] = (await venueWith(fake).positions(account)).value;
-    expect(p!.markPrice).toBe(a('2010'));
-  });
+        ],
+      });
+      fake.info.metaAndAssetCtxs = () => [META, [{ markPx: '60000' }, { markPx: '99999' }, { markPx: '1' }]];
+      const [p] = (await venueWith(fake).positions(account)).value;
+      expect([p!.side, p!.markPrice]).toEqual([side, a(mark)]);
+      const atMark = mul(sub(p!.markPrice, p!.entryPrice), a(szi));
+      expect(abs(sub(atMark, p!.unrealisedPnl))).toBeLessThanOrEqual(a('0.000001'));
+    },
+  );
 
   it('two spot pairs with one display name get distinct symbols; cancel and fills resolve to the right asset', async () => {
     const fake = fakeVenue();
@@ -1202,6 +2739,7 @@ describe('book reads for the hand-run tools', () => {
       symbol: 'PURR-USDC',
       bids: [{ price: a('0.2001'), amount: a('100') }],
       asks: [{ price: a('0.2005'), amount: a('7') }],
+      sequence: NOW,
     });
     expect(book.asOf.getTime()).toBe(NOW);
     expect(book.venueId).toBe(HL_TESTNET_VENUE_ID);
@@ -1278,6 +2816,1411 @@ describe('feeStatus reads userFees and sends nothing (J-cex-spot-10 #2 #6)', () 
     const fake = fakeVenue();
     fake.info.userFees = () => ({});
     const s = (await venueWith(fake).feeStatus(null)).value;
-    expect(s).toEqual({ schedule: { tiers: null, volumeAsset: 'USDC', volumeDays: 14 }, account: null });
+    expect(s).toEqual({ ratesByTier: true, schedule: { tiers: null, volumeAsset: 'USDC', volumeDays: 14 }, account: null });
+  });
+
+  it('says it charges by tier: its markets read with no account carry no rate of their own', async () => {
+    const fake = fakeVenue();
+    fake.info.userFees = () => USER_FEES;
+    expect((await venueWith(fake).feeStatus(null)).value.ratesByTier).toBe(true);
+    const eth = (await venueWith(fake).markets(null)).value.find((m) => m.symbol === 'ETH-PERP')!;
+    expect(eth.takerFeeBps).toEqual({ known: false });
+  });
+});
+
+describe("public market data: best prices, prints and candles, no account (the desks' book, tape and chart)", () => {
+  const book = (bids: [string, string][], asks: [string, string][]) => () => ({
+    coin: 'BTC',
+    time: NOW,
+    levels: [bids.map(([px, sz]) => ({ px, sz, n: 1 })), asks.map(([px, sz]) => ({ px, sz, n: 1 }))],
+  });
+
+  it('best prices are the top of the public book; an empty side is null', async () => {
+    const fake = fakeVenue();
+    fake.info.l2Book = book(
+      [
+        ['58737', '0.1'],
+        ['58730', '1'],
+      ],
+      [],
+    );
+    const read = await venueWith(fake).bestPrices('BTC-PERP');
+    expect(read.value).toEqual({ symbol: 'BTC-PERP', bid: a('58737'), ask: null });
+    expect(read.reportedAt?.getTime()).toBe(NOW);
+  });
+
+  it('perpetual prices: each listed perpetual from metaAndAssetCtxs by its own universe; an unpublished figure left out', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    // The answer's own universe order differs from the listing's; a coin we do not list is left out.
+    fake.info.metaAndAssetCtxs = (b) => {
+      asked = b;
+      return [
+        { universe: [{ name: 'ETH' }, { name: 'BTC' }, { name: 'NEW' }] },
+        [
+          { markPx: '2010.5', oraclePx: '2009.1', prevDayPx: '2000', dayBaseVlm: '12.5', dayNtlVlm: '25000.75' },
+          { markPx: '62620', oraclePx: '61628' },
+          { markPx: '1' },
+        ],
+      ];
+    };
+    const read = await venueWith(fake).perpetualPrices();
+    expect(asked).toEqual({ type: 'metaAndAssetCtxs' });
+    expect(read.value).toEqual([
+      { symbol: 'BTC-PERP', markPrice: a('62620'), indexPrice: a('61628') },
+      {
+        symbol: 'ETH-PERP',
+        markPrice: a('2010.5'),
+        indexPrice: a('2009.1'),
+        openPrice: a('2000'),
+        baseVolume: a('12.5'),
+        volume: a('25000.75'),
+      },
+    ]);
+  });
+
+  it("spot days: each listed pair's price 24 hours ago and 24h volumes from spotMetaAndAssetCtxs by the pair each context names; no high or low (#12980)", async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    // Contexts name their own pair; one we do not list (`@7`) is left out, and an unpublished figure is left out too.
+    fake.info.spotMetaAndAssetCtxs = (b) => {
+      asked = b;
+      return [
+        SPOT_META,
+        [
+          { coin: '@7', markPx: '1', dayNtlVlm: '9', dayBaseVlm: '9' },
+          { coin: 'PURR/USDC', markPx: '0.2', prevDayPx: '0.19', dayNtlVlm: '5086.25', dayBaseVlm: '25431.0' },
+        ],
+      ];
+    };
+    const read = await venueWith(fake).spotDays();
+    expect(asked).toEqual({ type: 'spotMetaAndAssetCtxs' });
+    expect(read.value).toEqual([{ symbol: 'PURR-USDC', openPrice: a('0.19'), baseVolume: a('25431'), volume: a('5086.25') }]);
+
+    fake.info.spotMetaAndAssetCtxs = () => [SPOT_META, [{ coin: 'PURR/USDC', markPx: '0.2' }]];
+    expect((await venueWith(fake).spotDays()).value).toEqual([{ symbol: 'PURR-USDC' }]);
+  });
+
+  it('prints: newest first, at most limit, the taker side named, the id kept exact (a hash past a safe number)', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    fake.info.recentTrades = (b) => {
+      asked = b;
+      return [
+        { coin: 'BTC', side: 'A', px: '58731.0', sz: '0.00002', time: NOW - 2000, hash: '0xaa', tid: 614600037758557 },
+        { coin: 'BTC', side: 'B', px: '58740.5', sz: '0.5', time: NOW - 1000, hash: '0xbb', tid: 2 ** 60 },
+        { coin: 'BTC', side: 'B', px: '58700', sz: '1', time: NOW - 3000, hash: '0xcc', tid: 7 },
+      ];
+    };
+    const read = await venueWith(fake).trades('BTC-PERP', 2);
+    expect(asked).toEqual({ type: 'recentTrades', coin: 'BTC' });
+    expect(read.value).toEqual([
+      { tradeId: '0xbb', symbol: 'BTC-PERP', price: a('58740.5'), amount: a('0.5'), takerSide: 'buy', tradedAt: new Date(NOW - 1000) },
+      {
+        tradeId: '614600037758557',
+        symbol: 'BTC-PERP',
+        price: a('58731'),
+        amount: a('0.00002'),
+        takerSide: 'sell',
+        tradedAt: new Date(NOW - 2000),
+      },
+    ]);
+    expect(read.reportedAt?.getTime()).toBe(NOW - 1000);
+  });
+
+  it('a price sent as a JSON number is refused, never read as a float', async () => {
+    const fake = fakeVenue();
+    fake.info.recentTrades = () => [{ coin: 'BTC', side: 'B', px: 58740.5, sz: '0.5', time: NOW, hash: '0xbb', tid: 1 }];
+    await expect(venueWith(fake).trades('BTC-PERP', 5)).rejects.toThrow(/not a string/);
+  });
+
+  it('candles: the window asked is limit intervals back from now, oldest first, the newest limit kept', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    const c = (t: number, o: string, cl: string) => ({
+      t,
+      T: t + 3_599_999,
+      s: 'BTC',
+      i: '1h',
+      o,
+      c: cl,
+      h: '59953',
+      l: '58856',
+      v: '1.13873',
+      n: 3,
+    });
+    fake.info.candleSnapshot = (b) => {
+      asked = b;
+      return [
+        c(NOW - 3_600_000, '58959', '58731'),
+        c(NOW - 3 * 3_600_000, '59216', '59312'),
+        c(NOW - 2 * 3_600_000, '59365', '59146'),
+        { ...c(NOW, '58731', '58731'), v: '0.0', n: 0 }, // no print in this interval: not a candle
+      ];
+    };
+    const read = await venueWith(fake).candles('BTC-PERP', '1h', 2);
+    // The window ends where the current candle ends, so every desk asking within this hour asks the same read.
+    expect(asked).toEqual({
+      type: 'candleSnapshot',
+      req: { coin: 'BTC', interval: '1h', startTime: NOW - 3_600_000, endTime: NOW + 3_600_000 - 1 },
+    });
+    expect(read.value.map((x) => [x.openAt.getTime(), x.openPrice, x.closePrice])).toEqual([
+      [NOW - 2 * 3_600_000, a('59365'), a('59146')],
+      [NOW - 3_600_000, a('58959'), a('58731')],
+    ]);
+    expect(read.value[0]).toMatchObject({ highPrice: a('59953'), lowPrice: a('58856'), baseVolume: a('1.13873') });
+  });
+
+  it('candles that open before a time: a page ends there, steps past a stretch with no print, and is empty at the end', async () => {
+    const fake = fakeVenue();
+    const step = 3_600_000;
+    const asked: Array<{ startTime: number; endTime: number }> = [];
+    const c = (t: number, n: number) => ({ t, o: '1', c: '1', h: '1', l: '1', v: String(n), n });
+    const before = NOW - 10 * step;
+    // The venue holds one traded candle 1,000 hours back, then a quiet stretch up to now, and nothing older.
+    fake.info.candleSnapshot = (b) => {
+      const req = b.req as { startTime: number; endTime: number };
+      asked.push(req);
+      return [c(before - 1_000 * step, 2), c(before - 5 * step, 0), c(before, 4)].filter((x) => x.t >= req.startTime && x.t <= req.endTime);
+    };
+    const venue = venueWith(fake);
+    const page = await venue.candles('BTC-PERP', '1h', { limit: 720, openBefore: new Date(before) });
+    expect(page.value.map((x) => x.openAt.getTime())).toEqual([before - 1_000 * step]);
+    expect(asked).toMatchObject([
+      { startTime: before - 720 * step, endTime: before - 1 },
+      { startTime: before - 1_440 * step, endTime: before - 720 * step - 1 },
+    ]);
+    const end = await venue.candles('BTC-PERP', '1h', { limit: 720, openBefore: page.value[0]!.openAt });
+    expect(end.value).toEqual([]);
+    expect(asked).toHaveLength(3);
+    // One page takes at most eight reads, however long the venue answers intervals with no print.
+    fake.info.candleSnapshot = (b) => {
+      asked.push(b.req as { startTime: number; endTime: number });
+      return [c((b.req as { startTime: number }).startTime, 0)];
+    };
+    expect((await venue.candles('BTC-PERP', '1h', { limit: 720, openBefore: new Date(before) })).value).toEqual([]);
+    expect(asked).toHaveLength(3 + 8);
+  });
+
+  it('candles from a time start there; an interval the venue does not publish and an unlisted market are refused', async () => {
+    const fake = fakeVenue();
+    let asked: Record<string, unknown> = {};
+    fake.info.candleSnapshot = (b) => ((asked = b), []);
+    await venueWith(fake).candles('ETH-PERP', '15m', { limit: 10, since: new Date(NOW - 60_000) });
+    expect(asked).toEqual({
+      type: 'candleSnapshot',
+      req: { coin: 'ETH', interval: '15m', startTime: NOW - 60_000, endTime: NOW + 900_000 - 1 },
+    });
+    await refusedWith(venueWith(fake).candles('BTC-PERP', '6h', 10), 'not_offered');
+    await refusedWith(venueWith(fake).candles('DOGE-PERP', '1h', 10), 'unknown_market');
+    await refusedWith(venueWith(fake).trades('DOGE-PERP', 10), 'unknown_market');
+  });
+
+  it('a failed read is venue_down: nothing changed', async () => {
+    const fake = fakeVenue();
+    await refusedWith(venueWith(fake).trades('BTC-PERP', 10), 'venue_down'); // no recentTrades handler: HTTP 400
+  });
+});
+
+describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
+  // The test network's answers, cut down (read 27 Nov 2026): `perpDexs` lists the main DEX as null, then each HIP-3 DEX;
+  // `metaAndAssetCtxs` with `dex` lists that DEX's markets under `<dex>:<coin>`, with their live open interest.
+  const XYZ_DEPLOYER = '0x7770132f86dd4002d018edd7d348f4a0e4340777';
+  const PERP_DEXS = [
+    null,
+    { name: 'test', fullName: 'test dex', deployer: '0x5e89b26d8d66da9888c835c9bfcc2aa51813e152', assetToStreamingOiCap: [] },
+    { name: 'xyz', fullName: 'XYZ', deployer: XYZ_DEPLOYER, assetToStreamingOiCap: [['xyz:TSLA', '50000000.0']] },
+  ];
+  const XYZ_META = {
+    universe: [
+      { name: 'xyz:TSLA', szDecimals: 3, maxLeverage: 10, growthMode: 'enabled' },
+      { name: 'xyz:HOOD', szDecimals: 3, maxLeverage: 10, onlyIsolated: true, marginMode: 'noCross' },
+      { name: 'xyz:URANIUM', szDecimals: 3, maxLeverage: 10, onlyIsolated: true, isDelisted: true },
+      { name: 'xyz:SKHX', szDecimals: 3, maxLeverage: 10, onlyIsolated: true },
+    ],
+    collateralToken: 0,
+  };
+  const XYZ_CTXS = [
+    { markPx: '378.82', openInterest: '51.352', funding: '0.0' },
+    { markPx: '71.0', openInterest: '0.626', funding: '0.0' },
+    { markPx: '85.0', openInterest: '0.0', funding: '0.0' },
+    { markPx: '866.135', openInterest: '0.0', funding: '0.0' },
+  ];
+
+  function hip3Venue() {
+    const fake = fakeVenue();
+    fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      perpDexs: ['xyz'],
+    });
+    return { fake, venue };
+  }
+
+  it('lists each live market of a named DEX under its dex prefix, and no delisted or untraded one', async () => {
+    const { venue } = hip3Venue();
+    const listed = (await venue.markets(null)).value;
+    const symbols = listed.map((m) => m.symbol);
+    expect(symbols).toEqual(expect.arrayContaining(['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP', 'xyz:HOOD-PERP']));
+    expect(symbols).not.toContain('xyz:URANIUM-PERP');
+    expect(symbols).not.toContain('xyz:SKHX-PERP');
+    const tsla = listed.find((m) => m.symbol === 'xyz:TSLA-PERP')!;
+    expect([tsla.kind, tsla.baseAsset, tsla.quoteAsset, tsla.lotSize, tsla.maxLeverageBps]).toEqual([
+      'perpetual',
+      'xyz:TSLA',
+      'USDC',
+      a('0.001'),
+      100_000,
+    ]);
+    // Who listed it is the DEX's own deployer, as the venue names it.
+    expect(tsla.listedBy).toEqual({ known: true, value: { kind: 'hip3', name: 'XYZ' } });
+    // The venue's own margin flag: a no-cross market is isolated only.
+    expect(listed.find((m) => m.symbol === 'xyz:HOOD-PERP')!.marginModes).toEqual(['isolated']);
+    expect(tsla.marginModes).toEqual(['cross', 'isolated']);
+  });
+
+  it('an order on a HIP-3 market signs its DEX asset id: 100000 + DEX index × 10000 + its index in the DEX', async () => {
+    const { venue } = hip3Venue();
+    const prepared = await venue.prepare(account, ownerSigner, order({ symbol: 'xyz:HOOD-PERP', amount: a('0.5'), price: a('70') }));
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
+    const action = {
+      type: 'order',
+      orders: [{ a: 120_001, b: true, p: '70', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid }],
+      grouping: 'na',
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(NOW)));
+  });
+
+  it('positions and open orders are read on every named DEX, each with its own mark', async () => {
+    const { fake, venue } = hip3Venue();
+    const position = (coin: string, szi: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        entryPx: '370',
+        positionValue,
+        unrealizedPnl: '0.5',
+        marginUsed: '37',
+        liquidationPx: null,
+        leverage: { type: 'isolated', value: 5 },
+      },
+    });
+    fake.info.clearinghouseState = (b) => ({
+      marginSummary: { accountValue: '0' },
+      withdrawable: '0',
+      time: NOW,
+      assetPositions: b.dex === 'xyz' ? [position('xyz:TSLA', '0.1', '37.882')] : [position('ETH', '-0.5', '1005')],
+    });
+    fake.info.frontendOpenOrders = (b) =>
+      b.dex === 'xyz'
+        ? [
+            {
+              coin: 'xyz:TSLA',
+              side: 'B',
+              limitPx: '300',
+              sz: '0.1',
+              origSz: '0.1',
+              oid: 9,
+              tif: 'Gtc',
+              orderType: 'Limit',
+              reduceOnly: false,
+            },
+          ]
+        : [];
+    const positions = (await venue.positions(account)).value;
+    expect(positions.map((p) => [p.symbol, p.side, p.markPrice])).toEqual([
+      ['ETH-PERP', 'short', a('2010')],
+      ['xyz:TSLA-PERP', 'long', a('378.82')],
+    ]);
+    const open = (await venue.openOrders(account)).value;
+    expect(open.map((o) => [o.symbol, o.price])).toEqual([['xyz:TSLA-PERP', a('300')]]);
+  });
+
+  // One named DEX the venue doesn't list, or whose read fails, is left out with a warning naming it; the main
+  // listing, and every other named DEX, stays up.
+  function hip3VenueWarning(perpDexs: readonly string[]) {
+    const { fake } = hip3Venue();
+    const warnings: string[] = [];
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      timeoutMs: 50,
+      perpDexs,
+      warn: (message) => warnings.push(message),
+    });
+    return { fake, venue, warnings };
+  }
+
+  it('a named DEX that perpDexs does not list is left out with a warning naming it; the main and other DEX markets stay listed', async () => {
+    const { venue, warnings } = hip3VenueWarning(['gone', 'xyz']);
+    const symbols = (await venue.markets(null)).value.map((m) => m.symbol);
+    expect(symbols).toEqual(expect.arrayContaining(['BTC-PERP', 'ETH-PERP', 'xyz:TSLA-PERP', 'xyz:HOOD-PERP']));
+    expect(symbols.some((s) => s.startsWith('gone:'))).toBe(false);
+    expect(warnings).toEqual(['venue listing: the perp DEX gone is left out: it is not listed by perpDexs']);
+  });
+
+  it('a named DEX whose metaAndAssetCtxs read fails is left out with a warning naming it; the main markets stay listed', async () => {
+    const { fake, venue, warnings } = hip3VenueWarning(['xyz']);
+    const main = fake.info.metaAndAssetCtxs!;
+    fake.info.metaAndAssetCtxs = (b) => (b.dex === 'xyz' ? 'not an answer' : main(b));
+    const symbols = (await venue.markets(null)).value.map((m) => m.symbol);
+    expect(symbols).toEqual(expect.arrayContaining(['BTC-PERP', 'ETH-PERP']));
+    expect(symbols.some((s) => s.startsWith('xyz:'))).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^venue listing: the perp DEX xyz is left out: /);
+  });
+
+  it('a failing perpDexs read leaves every named DEX out with a warning; the main markets stay listed', async () => {
+    const { fake, venue, warnings } = hip3VenueWarning(['xyz']);
+    delete fake.info.perpDexs; // no handler: HTTP 400
+    const symbols = (await venue.markets(null)).value.map((m) => m.symbol);
+    expect(symbols).toEqual(expect.arrayContaining(['BTC-PERP', 'ETH-PERP']));
+    expect(symbols.some((s) => s.includes(':'))).toBe(false);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^venue listing: the perp DEXs xyz are left out: /);
+  });
+
+  it('with no DEX named, nothing beyond the main listing is read', async () => {
+    const fake = fakeVenue();
+    const symbols = (await venueWith(fake).markets(null)).value.map((m) => m.symbol);
+    expect(symbols.some((s) => s.includes(':'))).toBe(false);
+    expect(fake.infoTypes).not.toContain('perpDexs');
+  });
+});
+
+describe('moving a resting order: one signed `modify`, never cancel then place (#11020)', () => {
+  const RESTING = order({ clientOrderKey: 'order:test-user:desk:resting' });
+  const restingId = venueClientOrderId(HL_TESTNET_VENUE_ID, RESTING.clientOrderKey);
+  const replacement = order({ clientOrderKey: 'order:test-user:desk:replacement', price: a('1990') });
+  const replacementId = venueClientOrderId(HL_TESTNET_VENUE_ID, replacement.clientOrderKey);
+  const move: VenueIntent = { kind: 'replace_order', symbol: 'ETH-PERP', venueClientOrderId: restingId, order: replacement };
+  const modifyOf = (oid: string, c: string, p: string, s: string) => ({
+    type: 'modify',
+    oid,
+    order: { a: 1, b: true, p, s, r: false, t: { limit: { tif: 'Gtc' } }, c },
+  });
+
+  it('replace_order is one modify of the resting order, the replacement under its own client id, signed once and sent once', async () => {
+    const fake = fakeVenue();
+    // The venue's record after the modify: the order at its new price, under the replacement's client id.
+    fake.info.orderStatus = (b) => ({
+      status: 'order',
+      order: {
+        status: 'open',
+        statusTimestamp: NOW,
+        order: {
+          coin: 'ETH',
+          side: 'B',
+          limitPx: '1990',
+          sz: '0.5',
+          origSz: '0.5',
+          oid: 78,
+          cloid: b.oid,
+          tif: 'Gtc',
+          orderType: 'Limit',
+          reduceOnly: false,
+        },
+      },
+    });
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, move);
+    expect(prepared.venueClientOrderId).toBe(replacementId);
+    const action = modifyOf(restingId, replacementId, '1990', '0.5');
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]!.action).toEqual(action);
+    if (!outcome.definite || !outcome.accepted) throw new Error('expected the modify accepted');
+    const [cancelled, placed] = outcome.legs ?? [];
+    expect(cancelled).toMatchObject({ definite: true, accepted: true });
+    expect(placed).toMatchObject({ definite: true, accepted: true, venueRef: '78' });
+    expect(placed?.definite && placed.accepted ? placed.order : null).toMatchObject({
+      venueClientOrderId: replacementId,
+      price: a('1990'),
+      status: 'open',
+    });
+  });
+
+  it('a modify refused, or racing a fill, says so, keeps the venue words, and is never sent again', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, move);
+    fake.exchange.push(err('Cannot modify canceled or filled order'));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(outcome).toEqual({
+      definite: true,
+      accepted: false,
+      refusal: { venueId: HL_TESTNET_VENUE_ID, code: 'order_final', detail: 'Cannot modify canceled or filled order' },
+      asOf: new Date(NOW),
+    });
+    const other = await venue.prepare(account, ownerSigner, move);
+    fake.exchange.push(err('Order must have minimum value of $10.'));
+    const refused = await venue.submit(other, await sign(ownerKey, other));
+    expect(refused.definite && !refused.accepted ? refused.refusal : null).toMatchObject({
+      code: 'venue_rejected',
+      detail: 'Order must have minimum value of $10.',
+    });
+  });
+
+  it('a lost modify answer is not definite: it is read back by the replacement client id and never resent', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, move);
+    fake.exchange.push('timeout');
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toEqual({ definite: false, reason: 'timeout' });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    const read = await venue.orderByClientId(account, prepared.venueClientOrderId!);
+    expect(read.value?.venueClientOrderId).toBe(replacementId);
+    expect(fake.exchangeBodies).toHaveLength(1);
+  });
+
+  it('a replacement the one modify cannot carry is refused before anything is signed', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const replace = (o: Partial<PlaceUserOrderIntent>, symbol = 'ETH-PERP'): VenueIntent => ({
+      kind: 'replace_order',
+      symbol,
+      venueClientOrderId: restingId,
+      order: { ...replacement, ...o },
+    });
+    await refusedWith(venue.prepare(account, ownerSigner, replace({ clientOrderKey: RESTING.clientOrderKey })), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, replace({}, 'BTC-PERP')), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, replace({ type: 'market', timeInForce: 'IOC' })), 'not_offered');
+    await refusedWith(
+      venue.prepare(account, ownerSigner, replace({ trigger: { price: a('1900'), source: 'mark', role: 'stop_loss' } })),
+      'not_offered',
+    );
+    await refusedWith(venue.prepare(account, ownerSigner, replace({ builderFee: { builder: BUILDER, feeBps: a('0.5') } })), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, replace({ amount: a('0.123456') })), 'venue_rejected');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it('amend_order is one modify that keeps the client id, the side and the time in force the venue holds', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const amend: VenueIntent = {
+      kind: 'amend_order',
+      symbol: 'ETH-PERP',
+      venueClientOrderId: restingId,
+      amount: a('0.3'),
+      price: a('1995'),
+    };
+    const prepared = await venue.prepare(account, ownerSigner, amend);
+    expect(prepared.venueClientOrderId).toBe(restingId);
+    const action = modifyOf(restingId, restingId, '1995', '0.3');
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]!.action).toEqual(action);
+    expect(outcome).toMatchObject({ definite: true, accepted: true });
+    // An order the venue no longer holds open is not amended: nothing is signed.
+    fake.info.orderStatus = () => ({ status: 'unknownOid' });
+    await refusedWith(venueWith(fake).prepare(account, ownerSigner, amend), 'unknown_order');
+    expect(fake.exchangeBodies).toHaveLength(1);
+  });
+
+  it('#12954: a resting stop is never amended into a plain limit: refused before anything is signed', async () => {
+    const fake = fakeVenue();
+    // A long's resting stop loss: a sell below the market, held unseen until the mark crosses 1800.
+    fake.info.orderStatus = (b) => ({
+      status: 'order',
+      order: {
+        status: 'open',
+        statusTimestamp: NOW,
+        order: {
+          coin: 'ETH',
+          side: 'A',
+          limitPx: '1620',
+          sz: '0.5',
+          origSz: '0.5',
+          oid: 21,
+          cloid: b.oid,
+          tif: null,
+          orderType: 'Stop Market',
+          isTrigger: true,
+          triggerPx: '1800',
+          triggerCondition: 'Price below 1800',
+          reduceOnly: true,
+        },
+      },
+    });
+    const venue = venueWith(fake);
+    const amend: VenueIntent = {
+      kind: 'amend_order',
+      symbol: 'ETH-PERP',
+      venueClientOrderId: restingId,
+      amount: a('0.3'),
+      price: a('1620'),
+    };
+    const refused = await venue.prepare(account, ownerSigner, amend).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(VenueRefusalError);
+    expect((refused as VenueRefusalError).refusal).toMatchObject({
+      code: 'not_offered',
+      detail: expect.stringContaining('a stop loss changes only by moving its trigger'),
+    });
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', () => {
+  const STRANGER = strangerKey.address.toLowerCase();
+  const strangers: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: STRANGER, subAccount: null };
+  function sharedVenue(fake: Fake, clock: () => number, onWeightMinute?: (spent: VenueWeightMinute) => void) {
+    return new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(clock()),
+      timeoutMs: 50,
+      shareReads: true,
+      ...(onWeightMinute ? { onWeightMinute } : {}),
+    });
+  }
+  const count = (fake: Fake, type: string) => fake.infoTypes.filter((t) => t === type).length;
+
+  it("an order forgets only its own wallet's reads: another tester's fills and the market's prints stay shared", async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => [];
+    fake.info.recentTrades = () => [];
+    const venue = sharedVenue(fake, () => NOW);
+    const since = new Date(NOW - 60_000);
+    const readAll = async () => {
+      await venue.fills(account, since);
+      await venue.fills(strangers, since);
+      await venue.trades('ETH-PERP', 10);
+    };
+    await readAll();
+    expect([count(fake, 'userFillsByTime'), count(fake, 'recentTrades')]).toEqual([2, 1]);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(fake.exchangeBodies).toHaveLength(1);
+    const fillsBefore = count(fake, 'userFillsByTime');
+    await readAll();
+    // The ordering wallet's fills are read again; the stranger's and the market's prints are served as kept.
+    expect(count(fake, 'userFillsByTime')).toBe(fillsBefore + 1);
+    expect(count(fake, 'recentTrades')).toBe(1);
+  });
+
+  it('fills: desks asking from moments a few seconds apart share one read of the hour, and each gets only its own fills since (#11041)', async () => {
+    const fake = fakeVenue();
+    const fill = (tid: number, time: number) => ({
+      coin: 'ETH',
+      px: '2000',
+      sz: '0.01',
+      side: 'B',
+      time,
+      dir: 'Open Long',
+      closedPnl: '0',
+      oid: 1,
+      crossed: true,
+      fee: '0.01',
+      tid,
+      feeToken: 'USDC',
+    });
+    const hour = Math.floor((NOW - 30 * 60_000) / FILLS_GRID_MS) * FILLS_GRID_MS;
+    const all = [fill(1, hour + 1_000), fill(2, hour + 5_000), fill(3, hour + 9_000)];
+    const starts: number[] = [];
+    fake.info.userFillsByTime = (b) => (starts.push(Number(b.startTime)), all.filter((f) => f.time >= Number(b.startTime)));
+    const venue = sharedVenue(fake, () => NOW);
+    const first = (await venue.fills(account, new Date(hour + 1_000))).value;
+    const second = (await venue.fills(account, new Date(hour + 4_000))).value;
+    expect(starts).toEqual([hour]);
+    expect(first.map((f) => f.fillId)).toEqual([`${hour + 1_000}:ETH:1`, `${hour + 5_000}:ETH:2`, `${hour + 9_000}:ETH:3`]);
+    expect(second.map((f) => f.fillId)).toEqual([`${hour + 5_000}:ETH:2`, `${hour + 9_000}:ETH:3`]);
+  });
+
+  it('fills: a full page answered entirely before the asked start keeps paging to the fills after it (#11041)', async () => {
+    const fake = fakeVenue();
+    const fill = (tid: number, time: number) => ({
+      coin: 'ETH',
+      px: '2000',
+      sz: '0.01',
+      side: 'B',
+      time,
+      dir: 'Open Long',
+      closedPnl: '0',
+      oid: 1,
+      crossed: true,
+      fee: '0.01',
+      tid,
+      feeToken: 'USDC',
+    });
+    const hour = Math.floor(NOW / FILLS_GRID_MS) * FILLS_GRID_MS;
+    const since = hour + 30 * 60_000;
+    // A full page of fills between the hour and the asked start, then one fill after it.
+    const all = [...Array.from({ length: FILLS_PAGE_CAP }, (_, i) => fill(i + 1, hour + i)), fill(9_999, since + 1)];
+    fake.info.userFillsByTime = (b) => all.filter((f) => f.time >= Number(b.startTime)).slice(0, FILLS_PAGE_CAP);
+    const fills = (await venueWith(fake).fills(account, new Date(since))).value;
+    expect(fills.map((f) => f.fillId)).toEqual([`${since + 1}:ETH:9999`]);
+  });
+
+  it('candles: every desk asking within one candle asks the same window, so they share one read', async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.candleSnapshot = (b) => (asked.push(b.req), []);
+    let now = NOW + 1_234;
+    const venue = sharedVenue(fake, () => now);
+    await venue.candles('BTC-PERP', '1m', 100);
+    now += 10_001; // another desk, a different millisecond inside the same minute and the read's 15 s
+    await venue.candles('BTC-PERP', '1m', 100);
+    expect(asked).toEqual([{ coin: 'BTC', interval: '1m', startTime: NOW + 60_000 - 100 * 60_000, endTime: NOW + 60_000 - 1 }]);
+    now = NOW + 60_000; // the next candle opens: a new window
+    await venue.candles('BTC-PERP', '1m', 100);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toEqual({ coin: 'BTC', interval: '1m', startTime: NOW + 2 * 60_000 - 100 * 60_000, endTime: NOW + 2 * 60_000 - 1 });
+  });
+
+  it('counts the weight spent at the venue by request type, and tells it once a minute', async () => {
+    const fake = fakeVenue();
+    fake.info.userFillsByTime = () => Array.from({ length: 45 }, () => ({}));
+    fake.info.l2Book = (b) => ({ coin: b.coin, time: NOW, levels: [[], []] });
+    const told: VenueWeightMinute[] = [];
+    let now = NOW;
+    const venue = sharedVenue(
+      fake,
+      () => now,
+      (spent) => told.push(spent),
+    );
+    await venue.fills(account, new Date(NOW - 60_000)).catch(() => null); // 45 fills: 20 + 2 per the venue's 1 per 20
+    await venue.book('ETH-PERP', 5).catch(() => null);
+    await venue.book('ETH-PERP', 5).catch(() => null); // kept: no second request, no weight
+    expect(told).toEqual([]);
+    now += 60_000;
+    await venue.book('BTC-PERP', 5).catch(() => null);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({
+      minute: new Date(NOW).toISOString(),
+      byType: { userFillsByTime: { requests: 1, weight: 22, accounts: 1 }, l2Book: { requests: 1, weight: 2 } },
+    });
+    // A market read names no account.
+    expect(told[0]!.byType.l2Book).not.toHaveProperty('accounts');
+    // The listing read on the way (meta, spotMeta) is counted too: the total is every request's weight.
+    const byType = Object.values(told[0]!.byType);
+    expect(told[0]!.weight).toBe(byType.reduce((n, r) => n + r.weight, 0));
+    expect(told[0]!.byType.meta).toEqual({ requests: 1, weight: 20 });
+  });
+
+  it('names how many different accounts each account read was for, so a reader of every account shows apart', async () => {
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [] });
+    fake.info.spotClearinghouseState = () => ({ balances: [] });
+    const told: VenueWeightMinute[] = [];
+    let now = NOW;
+    const venue = sharedVenue(
+      fake,
+      () => now,
+      (spent) => told.push(spent),
+    );
+    const other = { ...account, owner: '0x00000000000000000000000000000000000000b2' };
+    // Three reads of two accounts, each past the light reads' keeping, so each one leaves for the venue.
+    for (const a of [account, other, account]) {
+      await venue.balances(a).catch(() => null);
+      now += 3_000;
+    }
+    now += 60_000;
+    await venue.book('BTC-PERP', 5).catch(() => null);
+    expect(told[0]!.byType.clearinghouseState).toEqual({ requests: 3, weight: 6, accounts: 2 });
+    expect(told[0]!.byType.spotClearinghouseState).toEqual({ requests: 3, weight: 6, accounts: 2 });
+  });
+});
+
+// Our builder address accrues builder fees only in the mode the venue requires (J-ops-console-28): the console reads the
+// builder's own mode from the venue, fresh, beside that requirement.
+describe("our builder address's account mode (J-ops-console-28)", () => {
+  const BUILDER = '0x00000000000000000000000000000000000000Bd';
+  const withBuilder = (abstraction: unknown) => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return abstraction;
+    };
+    return { fake, asked };
+  };
+
+  it("reads the builder's own mode as the venue reports it, beside the standard mode the venue requires for builder fees", async () => {
+    for (const abstraction of ['default', 'disabled']) {
+      const { fake, asked } = withBuilder(abstraction);
+      const read = await venueWith(fake).builderAccountMode(BUILDER);
+      expect(read.value).toEqual({
+        builder: BUILDER.toLowerCase(),
+        mode: { known: true, value: 'standard' },
+        required: { known: true, value: 'standard' },
+      });
+      expect(asked).toEqual([BUILDER.toLowerCase()]);
+    }
+    const { fake } = withBuilder('unifiedAccount');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+  });
+
+  it('a mode word it does not know is not known, never standard; a venue that cannot answer refuses (the console reads unknown)', async () => {
+    const { fake } = withBuilder('somethingNew');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
+    const down = fakeVenue();
+    await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
+    await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected' },
+    });
+  });
+
+  it('reads the venue again each time: the builder moves its mode by its own switch, which this adapter never signs', async () => {
+    const { fake, asked } = withBuilder('default');
+    const venue = venueWith(fake);
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'standard' });
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return 'unifiedAccount';
+    };
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+    expect(asked).toHaveLength(2);
+  });
+});
+
+// A fresh tester's grant lands in perps (the venue's default mode keeps spot apart), so a spot buy needs a
+// move from perps to spot. The adapter reads the account's mode and signs that move (J-derivatives-29 #1 #2).
+describe('the account mode and a move between spot and perps (J-derivatives-29)', () => {
+  const withAccount = (abstraction: unknown) => {
+    const fake = fakeVenue();
+    fake.info.userAbstraction = () => abstraction;
+    fake.info.clearinghouseState = () => ({ marginSummary: { accountValue: '25' }, withdrawable: '25', assetPositions: [], time: NOW });
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '1.5', hold: '0.5', entryNtl: '0' }] });
+    return fake;
+  };
+  const move = {
+    kind: 'spot_perps_transfer',
+    direction: 'perps_to_spot',
+    asset: 'USDC',
+    amount: a('9.4365'),
+    moveKey: 'class-move:test-user:1',
+  } as const;
+
+  it("reads the venue's default and disabled modes as standard, with spot and perps USDC apart", async () => {
+    for (const abstraction of ['default', 'disabled']) {
+      const read = await venueWith(withAccount(abstraction)).accountMode(account);
+      expect(read.value).toEqual({
+        mode: 'standard',
+        spot: [{ asset: 'USDC', free: a('1'), locked: a('0.5'), total: a('1.5') }],
+        perps: [{ asset: 'USDC', free: a('25'), locked: ZERO, total: a('25') }],
+        actions: null,
+      });
+    }
+  });
+
+  it('reads unified and portfolio margin as one balance (no spot or perps apart); a word it does not know is not known', async () => {
+    expect((await venueWith(withAccount('unifiedAccount')).accountMode(account)).value).toEqual({
+      mode: 'unified',
+      spot: null,
+      perps: null,
+      actions: null,
+    });
+    expect((await venueWith(withAccount('portfolioMargin')).accountMode(account)).value.mode).toBe('portfolio_margin');
+    expect((await venueWith(withAccount('somethingNew')).accountMode(account)).value.mode).toBeNull();
+  });
+
+  it('perps to spot: the owner signs usdClassTransfer on the testnet chain, toPerp false, and the venue takes it', async () => {
+    const fake = withAccount('default');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, move);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:UsdClassTransfer');
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', amount: '9.4365', toPerp: false, nonce: BigInt(NOW) });
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]!.action).toEqual({
+      type: 'usdClassTransfer',
+      signatureChainId: '0x14a34',
+      hyperliquidChain: 'Testnet',
+      amount: '9.4365',
+      toPerp: false,
+      nonce: NOW,
+    });
+    const back = await venue.prepare(account, ownerSigner, { ...move, direction: 'spot_to_perps', moveKey: 'class-move:test-user:2' });
+    expect((back.typedData as UserSignedTypedData).message.toPerp).toBe(true);
+  });
+
+  it('refuses a move that is not USDC, too fine, on a sub-account, by a session key, or in a mode without spot and perps apart', async () => {
+    const venue = venueWith(withAccount('default'));
+    await refusedWith(venue.prepare(account, ownerSigner, { ...move, asset: 'PURR' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...move, amount: a('1.0000001') }), 'venue_rejected');
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, move),
+      'not_offered',
+    );
+    await expect(venue.prepare(account, agentSigner, move)).rejects.toThrow();
+    const unified = await refusedWith(venueWith(withAccount('unifiedAccount')).prepare(account, ownerSigner, move), 'venue_rejected');
+    expect(unified.refusal.detail).toMatch(/unified mode/);
+    await refusedWith(venueWith(withAccount('somethingNew')).prepare(account, ownerSigner, move), 'venue_rejected');
+  });
+
+  // The venue's `userSetAbstraction`: the mode switch the owner's wallet signs, read back before it is called done.
+  const toUnified = { kind: 'set_account_mode', mode: 'unified', changeKey: 'account-mode:test-user:unified:1' } as const;
+  /** The venue reports each of `modes` in turn on its `userAbstraction` read, the last one from then on. */
+  const reporting = (...modes: string[]) => {
+    const fake = withAccount(null);
+    const left = [...modes];
+    fake.info.userAbstraction = () => (left.length > 1 ? left.shift() : left[0]);
+    return fake;
+  };
+
+  it("the switch: the owner signs userSetAbstraction for the account's own address, and it is done once the venue reads it", async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:UserSetAbstraction');
+    expect(typed.types[typed.primaryType]).toEqual([
+      { name: 'hyperliquidChain', type: 'string' },
+      { name: 'user', type: 'address' },
+      { name: 'abstraction', type: 'string' },
+      { name: 'nonce', type: 'uint64' },
+    ]);
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', user: OWNER, abstraction: 'unifiedAccount', nonce: BigInt(NOW) });
+    expect(prepared.builderFee).toBeNull();
+    // Nothing reaches the venue before the signature.
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: null, order: null });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toEqual({
+      action: {
+        type: 'userSetAbstraction',
+        signatureChainId: '0x14a34',
+        hyperliquidChain: 'Testnet',
+        user: OWNER,
+        abstraction: 'unifiedAccount',
+        nonce: NOW,
+      },
+      nonce: NOW,
+      signature: expect.objectContaining({ v: expect.any(Number) }),
+      vaultAddress: null,
+      expiresAfter: null,
+    });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(1);
+  });
+
+  it('each of our modes is the venue word it sets: standard is disabled, portfolio margin is portfolioMargin', async () => {
+    const venue = venueWith(withAccount('default'));
+    const words: Record<string, string> = {};
+    for (const mode of ['standard', 'unified', 'portfolio_margin'] as const) {
+      const prepared = await venue.prepare(account, ownerSigner, { ...toUnified, mode, changeKey: `account-mode:test-user:${mode}:1` });
+      words[mode] = String((prepared.typedData as UserSignedTypedData).message.abstraction);
+    }
+    expect(words).toEqual({ standard: 'disabled', unified: 'unifiedAccount', portfolio_margin: 'portfolioMargin' });
+  });
+
+  it("a record that lags the venue's answer is read again, fresh, until it names the new mode", async () => {
+    const fake = reporting('default', 'default', 'unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(3);
+  });
+
+  it("a mode the venue refuses for this account is refused in the venue's own words, and nothing says it changed", async () => {
+    const fake = reporting('default');
+    fake.exchange.push(err('Cannot switch to portfolio margin: account value is below the minimum.'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      ...toUnified,
+      mode: 'portfolio_margin',
+      changeKey: 'account-mode:test-user:portfolio_margin:1',
+    });
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: {
+        venueId: HL_TESTNET_VENUE_ID,
+        code: 'venue_rejected',
+        detail: 'Cannot switch to portfolio margin: account value is below the minimum.',
+      },
+    });
+    expect(fake.infoTypes).not.toContain('userAbstraction');
+  });
+
+  it('an unknown answer is never "changed": a timeout, an unreadable answer, a read that never shows the mode, or a failed read', async () => {
+    const run = async (fake: Fake) => {
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, toUnified);
+      return venue.submit(prepared, await sign(ownerKey, prepared));
+    };
+    const timedOut = reporting('unifiedAccount');
+    timedOut.exchange.push('timeout');
+    expect(await run(timedOut)).toEqual({ definite: false, reason: 'timeout' });
+
+    const garbled = reporting('unifiedAccount');
+    garbled.exchange.push({ status: 200, body: 'not json' });
+    expect(await run(garbled)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+
+    // The venue said ok, but its record still names the old mode after every read back: not known, not "changed".
+    const stale = reporting('default');
+    expect(await run(stale)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+    expect(stale.infoTypes.filter((t) => t === 'userAbstraction')).toHaveLength(4);
+
+    const unreadable = reporting('default');
+    delete unreadable.info.userAbstraction;
+    expect(await run(unreadable)).toEqual({ definite: false, reason: 'venue_error_after_send' });
+  });
+
+  it('refuses a switch on a sub-account or by a session key, before anything is signed or sent', async () => {
+    const fake = withAccount('default');
+    const venue = venueWith(fake);
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, toUnified),
+      'not_offered',
+    );
+    await refusedWith(venue.prepare(account, agentSigner, toUnified), 'agent_not_permitted');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+
+  it('a switch edited after prepare is refused at submit: the rebuilt action no longer matches what was signed', async () => {
+    const fake = reporting('unifiedAccount');
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, toUnified);
+    const signature = await sign(ownerKey, prepared);
+    await refusedWith(venue.submit({ ...prepared, intent: { ...toUnified, mode: 'portfolio_margin' } }, signature), 'signature_mismatch');
+    expect(fake.exchangeBodies).toEqual([]);
+  });
+});
+
+describe('several orders in one signature (#13102): one signed `order` action, each order answered on its own', () => {
+  const FEE = { builder: BUILDER, feeBps: a('0.5') };
+  const ethBuy = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:1', builderFee: FEE });
+  const ethBuy2 = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:2', amount: a('0.25'), price: a('1990'), builderFee: FEE });
+  const btcSell = order({
+    clientOrderKey: 'split:test-user:ETH-PERP:1:3',
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'market',
+    timeInForce: 'IOC',
+    amount: a('0.01'),
+    price: a('60000'),
+    reduceOnly: true,
+    builderFee: FEE,
+  });
+  const together = (...orders: PlaceUserOrderIntent[]): VenueIntent => ({
+    kind: 'place_orders',
+    actionKey: 'split:test-user:ETH-PERP:1',
+    orders,
+  });
+  const cloid = (o: PlaceUserOrderIntent) => venueClientOrderId(HL_TESTNET_VENUE_ID, o.clientOrderKey);
+
+  it("the descriptor declares it, and the wallet signs the venue's documented shape: the orders in order, grouping na, our builder fee once", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    expect(venue.venue.ordersPerAction).toBe(10);
+    const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2, btcSell));
+    expect(prepared.venueClientOrderId).toBeNull();
+    // The one fee the action carries, which the venue charges on each of its orders.
+    expect(prepared.builderFee).toEqual({ builder: BUILDER, feeBps: a('0.5') });
+    const action = {
+      type: 'order',
+      orders: [
+        { a: 1, b: true, p: '2000', s: '0.5', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(ethBuy) },
+        { a: 1, b: true, p: '1990', s: '0.25', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(ethBuy2) },
+        { a: 0, b: false, p: '60000', s: '0.01', r: true, t: { limit: { tif: 'Ioc' } }, c: cloid(btcSell) },
+      ],
+      grouping: 'na',
+      builder: { b: BUILDER, f: 5 },
+    };
+    const typed = prepared.typedData as L1TypedData;
+    expect(typed.primaryType).toBe('Agent');
+    expect(typed.message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    // The venue SDK's own schema for this request (`@nktkas/hyperliquid` OrderRequest, in its own key order) reads the
+    // same action, and its hash is the one the wallet signs: our wire form is the documented one, not only self-consistent.
+    const parsed = await OrderRequest['~standard'].validate({
+      action,
+      nonce: Number(prepared.nonce),
+      signature: { r: `0x${'11'.repeat(32)}`, s: `0x${'22'.repeat(32)}`, v: 27 },
+    });
+    if (parsed.issues) throw new Error(`the SDK schema refused the action: ${JSON.stringify(parsed.issues)}`);
+    expect(createL1ActionHash({ action: parsed.value.action, nonce: parsed.value.nonce }).toLowerCase()).toBe(
+      typed.message.connectionId.toLowerCase(),
+    );
+
+    fake.exchange.push(
+      ok({
+        type: 'order',
+        data: { statuses: [{ resting: { oid: 77 } }, { resting: { oid: 78 } }, { filled: { totalSz: '0.01', avgPx: '60010', oid: 79 } }] },
+      }),
+    );
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    // Sent once, exactly as signed.
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(JSON.stringify(fake.exchangeBodies[0]!.action)).toBe(JSON.stringify(action));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected the action taken, got ${JSON.stringify(outcome)}`);
+    expect(outcome.legs?.map((l) => (l.definite && l.accepted ? l.venueRef : null))).toEqual(['77', '78', '79']);
+  });
+
+  it('an agent key signs it too, and orders signed together without a fee carry no builder field', async () => {
+    const venue = venueWith(fakeVenue());
+    const spot = (key: string, side: 'buy' | 'sell') =>
+      order({ symbol: 'PURR-USDC', side, amount: a('10'), price: a('0.5'), clientOrderKey: `split:test-user:PURR:${key}` });
+    const prepared = await venue.prepare(account, agentSigner, together(spot('1', 'buy'), spot('2', 'sell')));
+    expect(prepared.builderFee).toBeNull();
+    const action = {
+      type: 'order',
+      orders: [
+        { a: 10000, b: true, p: '0.5', s: '10', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(spot('1', 'buy')) },
+        { a: 10000, b: false, p: '0.5', s: '10', r: false, t: { limit: { tif: 'Gtc' } }, c: cloid(spot('2', 'sell')) },
+      ],
+      grouping: 'na',
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+  });
+
+  it('one order refused and the others placed: each leg is its own answer, in the order sent, read back by its own id', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2, btcSell));
+    fake.exchange.push(
+      ok({
+        type: 'order',
+        data: {
+          statuses: [
+            { resting: { oid: 77 } },
+            { error: 'Order must have minimum value of $10.' },
+            { error: 'Insufficient margin to place order. asset=0' },
+          ],
+        },
+      }),
+    );
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected the action taken, got ${JSON.stringify(outcome)}`);
+    const [placed, small, unfunded] = outcome.legs!;
+    expect(placed).toMatchObject({ definite: true, accepted: true, venueRef: '77', order: { venueClientOrderId: cloid(ethBuy) } });
+    expect(small).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
+    });
+    expect(unfunded).toMatchObject({
+      definite: true,
+      accepted: false,
+      refusal: { code: 'insufficient_balance', detail: `${btcSell.symbol}: Insufficient margin to place order.` },
+    });
+  });
+
+  it('a whole-action error refuses them all; an answer that is lost, unreadable, short, or names a used client id is no answer', async () => {
+    const statuses = (...s: unknown[]) => ok({ type: 'order', data: { statuses: s } });
+    const cases: [Answer, string][] = [
+      [err('Builder fee has not been approved.'), 'builder_fee_not_approved'],
+      [statuses({ resting: { oid: 77 } }), 'unknown'],
+      [statuses({ resting: { oid: 77 } }, { surprise: 1 }), 'unknown'],
+      [statuses({ resting: { oid: 77 } }, { error: 'Duplicate cloid: order already exists' }), 'unknown'],
+      [{ status: 502, body: 'bad gateway' }, 'unknown'],
+      ['timeout', 'unknown'],
+    ];
+    for (const [answer, expected] of cases) {
+      const fake = fakeVenue();
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2));
+      fake.exchange.push(answer);
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(outcome.definite ? (outcome.accepted ? 'accepted' : outcome.refusal.code) : 'unknown', JSON.stringify(answer)).toBe(expected);
+    }
+  });
+
+  it('refused before anything is signed: one order, more than 10, a key twice, a trigger, an attached order, two different fees', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const nth = (i: number) => order({ clientOrderKey: `split:test-user:ETH-PERP:1:${i}` });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1))), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, together(...Array.from({ length: 11 }, (_, i) => nth(i + 1)))), 'not_offered');
+    await venue.prepare(account, ownerSigner, together(...Array.from({ length: 10 }, (_, i) => nth(i + 1))));
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), nth(1))), 'venue_rejected');
+    const stop = order({
+      clientOrderKey: 'split:test-user:ETH-PERP:1:9',
+      side: 'sell',
+      reduceOnly: true,
+      trigger: { role: 'stop_loss', source: 'mark', price: a('1900') },
+    });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), stop)), 'not_offered');
+    const attached = order({ clientOrderKey: 'split:test-user:ETH-PERP:1:8', parentClientOrderKey: nth(1).clientOrderKey });
+    await refusedWith(venue.prepare(account, ownerSigner, together(nth(1), attached)), 'not_offered');
+    // The venue charges the action's one fee on each order: one order's fee is never dropped, nor charged on another.
+    const mixed = await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, nth(2))), 'not_offered');
+    expect(mixed.refusal.detail).toMatch(/one builder fee/);
+    await refusedWith(
+      venue.prepare(account, ownerSigner, together(ethBuy, { ...ethBuy2, builderFee: { builder: BUILDER, feeBps: a('0.4') } })),
+      'not_offered',
+    );
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+
+  it("each order's builder fee is checked as an order alone: above the account's approval, nothing is signed", async () => {
+    const fake = fakeVenue();
+    fake.info.maxBuilderFee = () => 2; // 0.2 bp approved; the orders carry 0.5
+    const venue = venueWith(fake);
+    await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2)), 'builder_fee_not_approved');
+    expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('our builder fees as the venue records them: its totals and its claims (J-derivatives-17, J-ops-console-27 #8)', () => {
+  // `referral`'s answer for an address that earns builder rewards alone, as the live venue answered it on 7 Dec 2026.
+  const BUILDER_ALONE = {
+    referredBy: null,
+    cumVlm: '0.0',
+    unclaimedRewards: '11.28104499',
+    claimedRewards: '0.0',
+    builderRewards: '11.28104499',
+    referrerState: { stage: 'needToTrade', data: { required: '10000.0' } },
+    rewardHistory: [],
+    tokenToState: [[0, { cumVlm: '0.0', unclaimedRewards: '11.28104499', claimedRewards: '0.0', builderRewards: '11.28104499' }]],
+  };
+  // A builder that has claimed part: earned 12.5 PURR-paid and 3 USDC, 1.25 USDC of it claimed.
+  const CLAIMED = {
+    tokenToState: [
+      [1, { cumVlm: '0.0', unclaimedRewards: '12.5', claimedRewards: '0.0', builderRewards: '12.5' }],
+      [0, { cumVlm: '0.0', unclaimedRewards: '1.75', claimedRewards: '1.25', builderRewards: '3.0' }],
+    ],
+  };
+  // The live shape of an address earning referral rewards too: claimed and unclaimed together exceed its builder rewards.
+  const WITH_REFERRALS = {
+    tokenToState: [
+      [
+        0,
+        {
+          cumVlm: '19956.22',
+          unclaimedRewards: '573366.48898675',
+          claimedRewards: '32541943.9144666605',
+          builderRewards: '30451922.4815499',
+        },
+      ],
+    ],
+  };
+  const LEDGER = [
+    { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
+  ];
+
+  it("the venue's earned total per fee asset is builderRewards, and what is left is unclaimedRewards", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = (body) => (body.user === BUILDER ? CLAIMED : {});
+    const totals = (await venueWith(fake).builderTotals(BUILDER.toUpperCase().replace('0X', '0x'))).value;
+    expect(totals).toEqual({
+      known: true,
+      value: {
+        builder: BUILDER,
+        assets: [
+          { asset: 'PURR', earned: a('12.5'), unclaimed: a('12.5') },
+          { asset: 'USDC', earned: a('3'), unclaimed: a('1.75') },
+        ],
+      },
+    });
+  });
+
+  it('the live answer of an address with builder rewards alone reads exactly', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => BUILDER_ALONE;
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({
+      known: true,
+      value: { builder: BUILDER, assets: [{ asset: 'USDC', earned: a('11.28104499'), unclaimed: a('11.28104499') }] },
+    });
+  });
+
+  it('an address with no rewards yet reads known and empty, never not known', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ ...BUILDER_ALONE, tokenToState: [] });
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({ known: true, value: { builder: BUILDER, assets: [] } });
+  });
+
+  it("referral rewards mixed in: the builder's own unclaimed figure is not known, and no claim is collected as ours", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => WITH_REFERRALS;
+    fake.info.userNonFundingLedgerUpdates = () => LEDGER;
+    const venue = venueWith(fake);
+    expect((await venue.builderTotals(BUILDER)).value).toEqual({ known: false });
+    await refusedWith(venue.builderClaims(BUILDER), 'not_offered');
+  });
+
+  it("each rewardsClaim is one claim, oldest first, its id the entry's hash and its place among the same hash", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => CLAIMED;
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      expect(body).toMatchObject({ user: BUILDER, startTime: 0 });
+      return LEDGER;
+    };
+    const hash = '0x' + 'bb'.repeat(32);
+    expect((await venueWith(fake).builderClaims(BUILDER)).value).toEqual([
+      { claimId: hash, builder: BUILDER, asset: 'USDC', amount: a('1'), claimedAt: new Date(NOW - 2_000) },
+      { claimId: `${hash}/1`, builder: BUILDER, asset: 'USDC', amount: a('0.25'), claimedAt: new Date(NOW - 1_000) },
+    ]);
+  });
+
+  it('a reward in a token spotMeta does not list fails loudly, never as zero', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
+    await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
+  });
+});
+
+describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
+  const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
+  const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;
+  const into = {
+    kind: 'sub_account_transfer',
+    subAccount: SUB,
+    direction: 'into_sub_account',
+    asset: PERP_COLLATERAL_ASSET,
+    amount: a('250'),
+    moveKey: 'own:move:test-user:1',
+  } as const;
+  /** The library's own hash of the same action: what the wallet's phantom-agent signature must cover. */
+  const libraryHash = (action: Record<string, unknown>, nonce = NOW) => createL1ActionHash({ action, nonce }).toLowerCase();
+
+  it('opening one: the owner signs createSubAccount on the main account, and the venue names its address in the answer', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(ok({ type: 'createSubAccount', data: SUB.toUpperCase().replace('0X', '0x') }));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, open);
+    const typed = prepared.typedData as L1TypedData;
+    expect(typed.primaryType).toBe('Agent');
+    expect(typed.message.connectionId.toLowerCase()).toBe(libraryHash({ type: 'createSubAccount', name: 'TEST desk' }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: SUB });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toMatchObject({
+      action: { type: 'createSubAccount', name: 'TEST desk' },
+      nonce: NOW,
+      vaultAddress: null,
+    });
+  });
+
+  it('refuses a name the venue would refuse, a session key, and a sub-account opening another, before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const long = await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: 'TEST seventeen ch' }), 'venue_rejected');
+    expect(long.refusal.detail).toBe('a sub-account name is at most 16 characters on this venue: "TEST seventeen ch" has 17');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: '  ' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, open), 'agent_not_permitted');
+    await refusedWith(venue.prepare({ ...account, subAccount: SUB }, ownerSigner, open), 'not_offered');
+  });
+
+  it("a move: the owner signs subAccountTransfer, the perpetual account's USDC in whole millionths, each way", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const action = { type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: true, usd: 250_000_000 };
+    expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(libraryHash(action));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]).toMatchObject({ action, nonce: NOW, vaultAddress: null });
+
+    const back = await venue.prepare(account, ownerSigner, {
+      ...into,
+      direction: 'out_of_sub_account',
+      amount: a('0.000001'),
+      moveKey: 'own:move:test-user:2',
+    });
+    expect((back.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+      libraryHash({ type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: false, usd: 1 }, Number(back.nonce)),
+    );
+  });
+
+  it('the venue refuses a move past free balance in its words, and nothing is called moved', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(err('Insufficient balance for transfer'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: false });
+  });
+
+  it('refuses spot USDC, a move finer than a millionth, a malformed sub-account and a session key before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
+    expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, subAccount: 'desk' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, into), 'agent_not_permitted');
+  });
+
+  it("lists the owner's sub-accounts by the address the venue gave each; none is an empty list, never an error", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.subAccounts = (body) => {
+      asked.push(body);
+      return [
+        { name: 'TEST desk', subAccountUser: SUB.toUpperCase().replace('0X', '0x'), master: OWNER, clearinghouseState: {}, spotState: {} },
+      ];
+    };
+    const venue = venueWith(fake);
+    expect((await venue.subAccounts(account)).value).toEqual([{ subAccount: SUB, name: 'TEST desk' }]);
+    expect(asked).toEqual([{ type: 'subAccounts', user: OWNER }]);
+    fake.info.subAccounts = () => null;
+    expect((await venueWith(fake).subAccounts(account)).value).toEqual([]);
+    await refusedWith(venue.subAccounts({ ...account, subAccount: SUB }), 'venue_rejected');
+  });
+
+  it('answers the list over the venue protocol, where it refused it not_offered before', async () => {
+    const fake = fakeVenue();
+    fake.info.subAccounts = () => [{ name: 'TEST desk', subAccountUser: SUB, master: OWNER, clearinghouseState: {}, spotState: {} }];
+    const [status, body] = await answerUserVenue(
+      venueWith(fake),
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/sub-accounts', rawBody: JSON.stringify(encodeVenueWire({ account })) },
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ value: [{ subAccount: SUB, name: 'TEST desk' }] });
+  });
+});
+
+describe('how the venue takes each asset it lists as a deposit (J-wallet-24 #5 #6)', () => {
+  // `spotMeta` as the live testnet answers it: USDC and PURR linked to a HyperEVM contract, TEST not linked, HYPE native.
+  const LISTED = {
+    tokens: [
+      {
+        name: 'USDC',
+        szDecimals: 8,
+        weiDecimals: 8,
+        index: 0,
+        evmContract: { address: '0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206', evm_extra_wei_decimals: -2 },
+      },
+      {
+        name: 'PURR',
+        szDecimals: 0,
+        weiDecimals: 5,
+        index: 1,
+        evmContract: { address: '0xa9056c15938f9aff34cd497c722ce33db0c2fd57', evm_extra_wei_decimals: 13 },
+      },
+      { name: 'TEST', szDecimals: 1, weiDecimals: 8, index: 2, evmContract: null },
+      { name: 'HYPE', szDecimals: 2, weiDecimals: 8, index: 1105, evmContract: null },
+      { name: 'UNLISTED', szDecimals: 2, weiDecimals: 8, index: 7, evmContract: null },
+    ],
+    universe: [
+      { name: 'PURR/USDC', tokens: [1, 0], index: 0 },
+      { name: '@1', tokens: [2, 0], index: 1 },
+      { name: '@1035', tokens: [1105, 0], index: 1035 },
+    ],
+  };
+
+  it('one row per asset of a spot market: a linked token and HYPE by the HyperEVM, any other not offered; no words made up', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => LISTED;
+    expect((await venueWith(fake).depositRoutes()).value).toEqual([
+      { asset: 'HYPE', network: 'HyperEVM testnet', how: null },
+      { asset: 'PURR', network: 'HyperEVM testnet', how: null },
+      { asset: 'TEST', network: null, how: null },
+      { asset: 'USDC', network: 'HyperEVM testnet', how: null },
+    ]);
+  });
+
+  it('a spot market naming a token spotMeta does not list fails loudly, never as not offered', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => ({ ...LISTED, universe: [{ name: '@9', tokens: [999, 0], index: 9 }] });
+    await expect(venueWith(fake).depositRoutes()).rejects.toThrow(/spot market token 999 is not in spotMeta/);
   });
 });

@@ -13,10 +13,13 @@ import {
   venueStatusSchema,
   venueSubmittedSchema,
   venueWithdrawalReadSchema,
+  venueWithdrawalsSchema,
   venueWithdrawalTermsSchema,
   type VenuePrepared,
+  type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
-import type { ApiClient, RefusalReason } from '../../../shared/api';
+import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
+import type { Resource } from '../../../shared/resource';
 
 export * from '@intafaced/contracts/protocol-venue-account';
 
@@ -41,6 +44,8 @@ export function createVenueAccountApi(api: ApiClient) {
     status: (signal?: AbortSignal) => api.rest('/venue/status', venueStatusSchema, { signal }),
     balances: (owner: string, signal?: AbortSignal) => api.rest('/venue/balances', venueBalancesSchema, { query: { owner }, signal }),
     deposits: (owner: string, signal?: AbortSignal) => api.rest('/venue/deposits', venueDepositsSchema, { query: { owner }, signal }),
+    withdrawals: (owner: string, signal?: AbortSignal) =>
+      api.rest('/venue/withdrawals', venueWithdrawalsSchema, { query: { owner }, signal }),
     withdrawal: (owner: string, nonce: string, signal?: AbortSignal) =>
       api.rest(`/venue/withdrawals/${encodeURIComponent(nonce)}`, venueWithdrawalReadSchema, { query: { owner }, signal }),
     /** How the venue takes each asset it lists as a deposit, as it publishes it (J-wallet-24 #5 #6). */
@@ -149,4 +154,18 @@ export function withdrawalAfter(
     return step.at === 'prepare' ? 'retry' : 'follow-then-retry';
   }
   return step.definite && !step.accepted ? 'new' : 'follow';
+}
+
+/**
+ * svc-trade's door as a press finds it. A read already in is used as it is; a first read still on its way, or one that
+ * failed, is read again now, so a press made before the page's own read lands is never refused as "the venue is not
+ * answering" (and "try again in a moment" is true: the next press reads again). Null when that read fails too.
+ */
+export async function doorAtPress(
+  resource: Resource<VenueStatus>,
+  read: () => Promise<ApiResult<VenueStatus>>,
+): Promise<VenueStatus | null> {
+  if (resource.status === 'ready') return resource.data;
+  const now = await read();
+  return now.ok ? now.data : null;
 }

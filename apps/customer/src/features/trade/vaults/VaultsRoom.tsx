@@ -1,21 +1,19 @@
+// volt-room: /trade/vaults
 import { useState, type ReactNode } from 'react';
-import { Button, DataTable, EmptyState, Field, Loading, Page } from '../../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueUp, type VenueVault, type VenueVaultHoldings } from '../venue-api';
-import {
-  TestMark,
-  VENUE_POLL_MS,
-  VenueFrame,
-  WalletBar,
-  useOwner,
-  useVenueActions,
-  useVenueApi,
-  type ActionResult,
-} from '../venue/VenueKit';
+import { VENUE_POLL_MS } from '../venue/poll';
+import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { vaultsCopy } from './vaults-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Venue vaults (`/trade/vaults`, J-derivatives-31): the vaults the venue lists, each with its lock-up, leader profit share,
@@ -32,51 +30,48 @@ const DAY_S = 86_400;
 export function VaultsRoom() {
   const { t } = vaultsCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
+  const off = (state: RoomState) => <MonitorTemplate title={t('title')} state={state} mode="pro" figures={[]} />;
   if (!userId)
-    return (
-      <Page eyebrow={t('eyebrow')} title={t('title')}>
-        <EmptyState
-          title={t('signedOutTitle')}
-          action={
-            <a className="button button--primary" href={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>
-              {t('signIn')}
-            </a>
-          }
-        >
-          {t('signedOutBody')}
-        </EmptyState>
-      </Page>
-    );
-  if (mode.mode === 'checking')
-    return (
-      <Page eyebrow={t('eyebrow')} title={t('title')}>
-        <Loading label={t('title')} />
-      </Page>
-    );
+    return off({
+      kind: 'empty',
+      title: t('signedOutTitle'),
+      body: t('signedOutBody'),
+      action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
+    });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
-    return (
-      <Page eyebrow={t('eyebrow')} title={t('title')}>
-        <EmptyState title={t('title')}>{t('venueOff')}</EmptyState>
-      </Page>
-    );
+    return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
   return (
     <VenueFrame mode={mode}>
-      <Page eyebrow={t('eyebrow')} title={t('title')}>
-        <TestMark test={status.test} />
-        <p className="muted">{t('lead')}</p>
-        <WalletBar />
-        <Room status={status} />
-        <p className="muted">{t('ledgerNote')}</p>
-      </Page>
+      <MonitorTemplate
+        title={t('title')}
+        description={t('lead')}
+        state={{ kind: 'ready' }}
+        mode="pro"
+        figures={[]}
+        actions={
+          <div className="lt-stack">
+            <TestMark test={status.test} />
+            <WalletBar />
+          </div>
+        }
+        panels={
+          <div className="lt-stack">
+            <Room status={status} />
+          </div>
+        }
+        explain={<p className="lt-hint">{t('ledgerNote')}</p>}
+      />
     </VenueFrame>
   );
 }
 
 function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
 /** A whole number of basis points as a percent with two places, sign kept (`-35` → `-0.35`). */
@@ -89,9 +84,8 @@ function bpsPercent(bps: number): string {
 /** A lock-up in seconds in words: whole days, else whole hours; `null` is not published. */
 function lockUpText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -114,11 +108,11 @@ function Room({ status }: { status: VenueUp }) {
   const byAddress = new Map(vaults.map((v) => [v.address, v]));
   return (
     <>
-      <section className="form-stack" data-testid="vaults-list" aria-label={t('listTitle', { venue })}>
-        <h2 className="dk-tab-title">
+      <section className="lt-stack" data-testid="vaults-list" aria-label={t('listTitle', { venue })}>
+        <h2>
           {t('listTitle', { venue })} <TestMark test={status.test} />
         </h2>
-        <p className="muted" data-testid="vaults-source">
+        <p className="lt-hint" data-testid="vaults-source">
           {t('source', { venue })} · <AsOf iso={list.data?.asOf} t={t} />
         </p>
         {list.failure && !list.data ? (
@@ -126,11 +120,11 @@ function Room({ status }: { status: VenueUp }) {
             {t('readFailed', { venue, detail: list.failure.message ?? '' })}
           </p>
         ) : !list.data ? (
-          <Loading label={t('listTitle', { venue })} />
+          <Waiting label={t('listTitle', { venue })} />
         ) : vaults.length === 0 ? (
-          <p className="muted">{t('listEmpty', { venue })}</p>
+          <p className="lt-hint">{t('listEmpty', { venue })}</p>
         ) : (
-          <DataTable
+          <ScrollTable
             label={t('listTitle', { venue })}
             headers={[t('hVault'), t('hRunBy'), t('hLockUp'), t('hShare'), t('hValue'), t('hReturn'), '']}
           >
@@ -144,13 +138,13 @@ function Room({ status }: { status: VenueUp }) {
                 <td data-cell="share" data-value={v.profitShareBps ?? ''}>
                   {v.profitShareBps === null ? t('notPublished') : t('share', { percent: bpsPercent(v.profitShareBps) })}
                 </td>
-                <td className="numeric" data-cell="value" data-value={v.vaultValue ?? ''}>
+                <td className="lt-mono" data-cell="value" data-value={v.vaultValue ?? ''}>
                   {v.vaultValue === null ? t('notPublished') : t('valueOf', { amount: displayAmount(v.vaultValue, 2), asset: v.asset })}
                 </td>
                 <td data-cell="return" data-value={v.pastReturn ? `${v.pastReturn.bps}/${v.pastReturn.days}` : ''}>
                   {v.pastReturn === null
                     ? t('notPublished')
-                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), days: String(v.pastReturn.days) })}
+                    : t('pastReturn', { percent: bpsPercent(v.pastReturn.bps), count: String(v.pastReturn.days) })}
                 </td>
                 <td>
                   {owner ? (
@@ -161,11 +155,11 @@ function Room({ status }: { status: VenueUp }) {
                 </td>
               </tr>
             ))}
-          </DataTable>
+          </ScrollTable>
         )}
       </section>
       {!owner ? (
-        <p className="muted">{t('connectFirst')}</p>
+        <p className="lt-hint">{t('connectFirst')}</p>
       ) : (
         <Positions
           holdings={holdings}
@@ -206,31 +200,31 @@ function Positions({
 }) {
   const positions = holdings.data?.value.positions ?? [];
   return (
-    <section className="form-stack" data-testid="vault-positions" aria-label={t('positionsTitle')}>
-      <h2 className="dk-tab-title">{t('positionsTitle')}</h2>
-      <p className="muted">
+    <section className="lt-stack" data-testid="vault-positions" aria-label={t('positionsTitle')}>
+      <h2>{t('positionsTitle')}</h2>
+      <p className="lt-hint">
         {t('source', { venue })} · <AsOf iso={holdings.data?.asOf} t={t} />
       </p>
       {holdings.failure && !holdings.data ? (
         <p role="alert">{t('holdingsFailed', { venue, detail: holdings.failure.message ?? '' })}</p>
       ) : !holdings.data ? (
-        <Loading label={t('positionsTitle')} />
+        <Waiting label={t('positionsTitle')} />
       ) : positions.length === 0 ? (
-        <p className="muted" data-empty="">
+        <p className="lt-hint" data-empty="">
           {t('positionsEmpty')}
         </p>
       ) : (
-        <DataTable label={t('positionsTitle')} headers={[t('hVault'), t('hPosition'), t('hEnds'), '']}>
+        <ScrollTable label={t('positionsTitle')} headers={[t('hVault'), t('hPosition'), t('hEnds'), '']}>
           {positions.map((p) => {
             const vault = byAddress.get(p.vault);
             return (
               <tr key={p.vault} data-position={p.vault}>
                 <td>{p.name}</td>
-                <td className="numeric" data-cell="equity" data-value={p.equity}>
+                <td className="lt-mono" data-cell="equity" data-value={p.equity}>
                   {t('valueOf', { amount: displayAmount(p.equity, 2), asset: p.asset })}
                 </td>
                 <td data-cell="ends" data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {localeDateTime(new Date(p.lockUpEndsAt))}
                 </td>
                 <td>
                   {vault ? (
@@ -242,7 +236,7 @@ function Positions({
               </tr>
             );
           })}
-        </DataTable>
+        </ScrollTable>
       )}
     </section>
   );
@@ -334,9 +328,9 @@ export function MoveForm({
 
   const title = direction === 'deposit' ? t('depositTitle', { vault: vault.name }) : t('withdrawTitle', { vault: vault.name });
   return (
-    <section className="form-stack" data-testid="vault-move" data-direction={direction} data-vault={vault.address} aria-label={title}>
-      <h3 className="dk-tab-title">{title}</h3>
-      <p className="muted" data-testid="vault-free" data-value={free ?? ''}>
+    <section className="lt-stack" data-testid="vault-move" data-direction={direction} data-vault={vault.address} aria-label={title}>
+      <h3>{title}</h3>
+      <p className="lt-hint" data-testid="vault-free" data-value={free ?? ''}>
         {free !== null
           ? t('freeLine', { free, venue })
           : balances.failure
@@ -358,7 +352,7 @@ export function MoveForm({
       </Button>
       <Button onClick={onClose}>{t('cancel')}</Button>
       {problem ? (
-        <p role="alert" className="failure" data-testid="vault-problem">
+        <p role="alert" className="lt-refusal" data-testid="vault-problem">
           {problem}
         </p>
       ) : null}
@@ -369,7 +363,7 @@ export function MoveForm({
               ? t('reviewDeposit', { amount: stage.amount, vault: vault.name, lockUp: lockUpText(t, vault.lockUpSeconds), venue })
               : t('reviewWithdraw', { amount: stage.amount, vault: vault.name })}
           </p>
-          <Button variant="primary" data-testid="vault-sign" disabled={stage.at === 'sending'} onClick={() => void send(stage, false)}>
+          <Button tone="primary" data-testid="vault-sign" disabled={stage.at === 'sending'} onClick={() => void send(stage, false)}>
             {t('sign')}
           </Button>
         </div>
@@ -387,11 +381,11 @@ function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>
   // The venue names the lock-up's end as an ISO time in its refusal; it is shown again in the person's own time.
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
-    <div role="alert" className="failure" data-testid="vault-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
+    <div role="alert" className="lt-refusal" data-testid="vault-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
       <p>{t('refused', { venue, detail: stage.message })}</p>
       {ends ? (
         <p data-testid="vault-refused-ends" data-value={ends}>
-          {t('lockUpEnds', { time: new Date(ends).toLocaleString() })}
+          {t('lockUpEnds', { time: localeDateTime(new Date(ends)) })}
         </p>
       ) : null}
       {stage.beforeWallet ? <p data-testid="vault-nothing-signed">{t('nothingSigned')}</p> : null}
@@ -426,7 +420,7 @@ function Done({
           amount: stage.amount,
           vault: vault.name,
           position: stage.after.position ?? '0',
-          ends: stage.after.ends ? new Date(stage.after.ends).toLocaleString() : t('asOfUnknown'),
+          ends: stage.after.ends ? localeDateTime(new Date(stage.after.ends)) : t('asOfUnknown'),
           before: stage.before.free,
           after: stage.after.free,
           venue,

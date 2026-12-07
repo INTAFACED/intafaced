@@ -9,6 +9,7 @@ import { SHOWN, useApprovalsInbox } from '../AgentApprovals';
 import { refusalWords, requestStateWords, toolWords, type Failed } from '../AgentGuardrails';
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * The Approvals inbox (/agents/approvals, AG-approvals-01) on the record-list template: every call of the person's own
@@ -54,7 +55,7 @@ export function AgentApprovalsRoom() {
                     <tbody>
                       {rows.slice(0, SHOWN).map((row) => (
                         <tr key={row.id} data-request-id={row.id}>
-                          <td>{new Date(row.createdAt).toLocaleString()}</td>
+                          <td>{localeDateTime(new Date(row.createdAt))}</td>
                           <td>
                             <a className="lt-link" href={`/agents/${row.agentId}`}>
                               {row.agentName}

@@ -69,6 +69,8 @@ import { createIncidentsRouter } from './incidents/router.js';
 import type { IncidentStore } from './incidents/store.js';
 import { StaffHoldDesk } from './staff-holds/desk.js';
 import { createStaffHoldsRouter } from './staff-holds/router.js';
+import { LedgerReversalDesk } from './ledger-reversals/desk.js';
+import { createLedgerReversalsRouter } from './ledger-reversals/router.js';
 import type { ServiceRecordStore } from './service-records/store.js';
 import { createProtocolListingRouter } from './protocol-listing/router.js';
 import type { ListingDesk } from './protocol-listing/wiring.js';
@@ -79,6 +81,7 @@ import type { AlertStateStore } from './alerts/state-store.js';
 import { stampFingerprint, type RestoreStampStore } from './restore-store.js';
 import type { RestoreArchiveProbeResult } from './restore/archive-probe.js';
 import type { RestoreDesk } from './restore/desk.js';
+import { stampIntegrity, type WatermarkReader } from './restore/watermark-reader.js';
 import { costFingerprint, type VenueCostStore } from './venue-cost-store.js';
 import { composeVenueEconomics, parseCostEntry, parseCostPeriod, periodWindow, readRevenue } from './venue-economics.js';
 import { OPS_RECORD_VENUE_COST } from '@intafaced/contracts/ops-record-venue-cost-procedures';
@@ -235,6 +238,8 @@ export interface OperatorDeskConfig {
   readonly approvals?: ApprovalConsumer;
   /** Durable joint-restore stamps. Absent means stamping refuses `ops.restore_storage_unconfigured`. */
   readonly restoreStamps?: RestoreStampStore;
+  /** The four services' watermark reads, so a stamp keeps the integrity read with its position. Absent keeps none. */
+  readonly restoreReader?: WatermarkReader;
   /** The joint restore saga: runs, steps, gates. Absent means every run call refuses `ops.restore_storage_unconfigured`. */
   readonly restoreDesk?: RestoreDesk;
   /** Durable venue cost entries. Absent means the venue economics calls refuse `ops.cost_storage_unconfigured`. */
@@ -266,6 +271,8 @@ export interface OperatorDeskConfig {
   readonly incidentSeverities?: readonly string[] | null;
   /** Staff holds on funds. Absent means every call refuses `ops.hold_storage_unconfigured`. */
   readonly staffHolds?: StaffHoldDesk;
+  /** Operator reversals of posted ledger transactions. Absent means every call refuses `ops.reversal_storage_unconfigured`. */
+  readonly ledgerReversals?: LedgerReversalDesk;
   /** Home's owner values for the public `home.config` read. Absent means every value is blank. */
   readonly homeConfig?: HomeConfig;
   /** The prices Home and Assets value holdings with (`valuation.prices`); absent is unpublished. */
@@ -781,6 +788,7 @@ export function createOpsRouter(
               recordedAt: now(),
               recordedBy: consumed.requesterId,
               approverId: consumed.approverId ?? '',
+              integrity: await stampIntegrity(desks.restoreReader, parsed.service, parsed.watermark),
             };
             const kept = await store.append(key, fingerprint, row);
             return { ...kept, archive: posture, restored: false as const };
@@ -879,6 +887,11 @@ export function createOpsRouter(
           settings: { confirmAccount: null, expiryMaxHours: null },
           now: () => new Date(),
         }),
+    ),
+
+    ledgerReversals: createLedgerReversalsRouter(
+      desks.ledgerReversals ??
+        new LedgerReversalDesk({ store: undefined, ledger: undefined, approvals: desks.approvals, now: () => new Date() }),
     ),
 
     alerts: router({

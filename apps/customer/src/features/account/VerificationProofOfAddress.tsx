@@ -4,7 +4,9 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib, localToday } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
+import { Failure, Loading } from './kit-parts';
 import { verificationPoaCopy as copy } from './verification-poa-copy';
 import { IDENTITY_KYC_PROOF_OF_ADDRESS_READ, IDENTITY_KYC_PROOF_OF_ADDRESS_SUBMIT } from '@intafaced/contracts/identity-kyc-procedures';
 
@@ -58,7 +60,7 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
     const reading = resource.status === 'loading';
     if (!requested)
       return (
-        <p className="muted" data-testid="verification__poa-state" data-state="not-requested">
+        <p className="lt-muted" data-testid="verification__poa-state" data-state="not-requested">
           <Copy k="notRequested" />
         </p>
       );
@@ -129,13 +131,13 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
       }
     };
     return (
-      <div className="stack">
+      <div className="lt-stack">
         {rereadFailed && <Failure result={rereadFailed} retry={reload} />}
         <p data-testid="verification__poa-rule" data-max-age-days={maxAgeDays ?? ''}>
           {maxAgeDays ? <Copy k="rule" params={{ days: String(maxAgeDays) }} /> : <Copy k="ruleUnset" />}
         </p>
         {residence && (
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="residence" params={{ country: residence }} />
           </p>
         )}
@@ -153,12 +155,12 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
           </p>
         )}
         {latest?.status === 'submitted' && (
-          <p className="muted" data-testid="verification__poa-one-at-a-time">
+          <p className="lt-muted" data-testid="verification__poa-one-at-a-time">
             <Copy k="oneAtATime" />
           </p>
         )}
         <form
-          className="form-stack"
+          className="lt-stack"
           onSubmit={(event) => {
             event.preventDefault();
             void send();
@@ -210,25 +212,18 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
             )}
           </div>
           {documents.published && (
-            <label className="field">
-              <span>
-                <Copy k="typeField" />
-              </span>
-              {/* Held while another country's list is read, and only a type on the list shown counts as chosen. */}
-              <select
-                required
-                value={documents.accepted.some((row) => row.type === type) ? type : ''}
-                disabled={busy || reading}
-                onChange={(event) => setType(event.target.value)}
-              >
-                <option value="" disabled />
-                {documents.accepted.map((row) => (
-                  <option key={row.type} value={row.type}>
-                    {row.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            // Held while another country's list is read, and only a type on the list shown counts as chosen.
+            <SelectField
+              label={<Copy k="typeField" />}
+              required
+              value={documents.accepted.some((row) => row.type === type) ? type : ''}
+              disabled={busy || reading}
+              onChange={setType}
+              options={[
+                { value: '', label: '', disabled: true },
+                ...documents.accepted.map((row) => ({ value: row.type, label: row.label })),
+              ]}
+            />
           )}
           <Field
             label={t('issuedOnField')}
@@ -261,6 +256,7 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
             </p>
           )}
           <Button
+            tone="primary"
             type="submit"
             disabled={disabled || busy || reading || !file || !uploadCaps || !documents.accepted.some((row) => row.type === type)}
           >
@@ -284,11 +280,11 @@ export function VerificationProofOfAddress({ recordsKey, disabled }: { recordsKe
   };
 
   return (
-    <section className="verification__cases" aria-labelledby="verification-poa-title" data-testid="verification__poa">
+    <section className="lt-stack" aria-labelledby="verification-poa-title" data-testid="verification__poa">
       <h2 id="verification-poa-title">
         <Copy k="title" />
       </h2>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="intro" />
       </p>
       {body()}

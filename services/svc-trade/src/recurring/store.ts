@@ -80,6 +80,17 @@ export interface RecurringOrder {
   readonly closedAt: Date | null;
 }
 
+/** A top-up: what the rule may invest in all raised by `amount`, from `maxBefore` to `maxAfter`, once per key. */
+export interface RecurringTopUp {
+  readonly ruleId: string;
+  /** The caller's own key for this top-up: the same key again answers this row and raises nothing more. */
+  readonly clientId: string;
+  readonly amount: Amount;
+  readonly maxBefore: Amount;
+  readonly maxAfter: Amount;
+  readonly at: Date;
+}
+
 export interface RuleMove {
   readonly ruleId: string;
   readonly status: RecurringStatus;
@@ -110,11 +121,23 @@ export interface RecurringStore {
   slots(ruleId: string): Promise<readonly RecurringSlot[]>;
   /** Writes the slot unless (rule, slot) exists; answers the stored one. */
   insertSlot(slot: RecurringSlot): Promise<RecurringSlot>;
+  /**
+   * Writes a due slot and moves the next slot time on, both or neither: a failed write leaves the slot due for the next
+   * pass. Null, writing nothing, when the next slot time is no longer `move.from` (another pass took this slot).
+   */
+  scheduleSlot(move: NextRunMove, slot: RecurringSlot): Promise<RecurringSlot | null>;
   setSlotOutcome(ruleId: string, slot: number, outcome: SlotOutcome): Promise<void>;
   orders(ruleId: string): Promise<readonly RecurringOrder[]>;
   /** Writes the order row unless its key exists; answers the stored one. */
   insertOrder(order: RecurringOrder): Promise<RecurringOrder>;
   updateOrder(order: RecurringOrder): Promise<void>;
+  /** The top-up stored under (rule, key), or null. */
+  findTopUp(ruleId: string, clientId: string): Promise<RecurringTopUp | null>;
+  /**
+   * Writes the top-up and raises the rule's max investment from `maxBefore` to `maxAfter`, both or neither. Answers the
+   * stored row and whether this call wrote it; null, writing nothing, when the max investment is no longer `maxBefore`.
+   */
+  topUp(topUp: RecurringTopUp): Promise<{ topUp: RecurringTopUp; created: boolean } | null>;
 }
 
 const sameTime = (a: Date | null, b: Date | null) => (a === null ? b === null : b !== null && a.getTime() === b.getTime());
@@ -170,6 +193,13 @@ export class InMemoryRecurringStore implements RecurringStore {
     this.slotRows.set(key, slot);
     return slot;
   }
+  async scheduleSlot(move: NextRunMove, slot: RecurringSlot) {
+    const rule = this.rules.get(move.ruleId);
+    if (!rule || !sameTime(rule.nextRunAt, move.from)) return null;
+    const stored = await this.insertSlot(slot);
+    await this.setNextRun(move);
+    return stored;
+  }
   async setSlotOutcome(ruleId: string, slot: number, outcome: SlotOutcome) {
     const key = `${ruleId}:${slot}`;
     const had = this.slotRows.get(key);
@@ -186,6 +216,19 @@ export class InMemoryRecurringStore implements RecurringStore {
   }
   async updateOrder(order: RecurringOrder) {
     this.rows.set(order.orderKey, order);
+  }
+  private readonly topUps = new Map<string, RecurringTopUp>();
+  async findTopUp(ruleId: string, clientId: string) {
+    return this.topUps.get(`${ruleId}\0${clientId}`) ?? null;
+  }
+  async topUp(t: RecurringTopUp) {
+    const had = await this.findTopUp(t.ruleId, t.clientId);
+    if (had) return { topUp: had, created: false };
+    const rule = this.rules.get(t.ruleId);
+    if (!rule || rule.maxInvestment === null || rule.maxInvestment !== t.maxBefore) return null;
+    this.topUps.set(`${t.ruleId}\0${t.clientId}`, t);
+    this.rules.set(t.ruleId, { ...rule, maxInvestment: t.maxAfter, updatedAt: t.at });
+    return { topUp: t, created: true };
   }
 }
 
@@ -309,7 +352,25 @@ function orderOf(r: OrderRow): RecurringOrder {
   };
 }
 
-/** `trade.recurring_buy_rules`, `trade.recurring_buy_slots` and `trade.recurring_buy_orders`. */
+const TopUpRow = z.object({
+  rule_id: z.string(),
+  client_id: z.string(),
+  amount: z.string(),
+  max_before: z.string(),
+  max_after: z.string(),
+  at: when,
+});
+const topUpOf = (r: z.infer<typeof TopUpRow>): RecurringTopUp => ({
+  ruleId: r.rule_id,
+  clientId: r.client_id,
+  amount: parseAmount(r.amount),
+  maxBefore: parseAmount(r.max_before),
+  maxAfter: parseAmount(r.max_after),
+  at: r.at,
+});
+const TOPUP_COLUMNS = `rule_id, client_id, amount::text AS amount, max_before::text AS max_before, max_after::text AS max_after, at`;
+
+/** `trade.recurring_buy_rules`, `trade.recurring_buy_slots`, `trade.recurring_buy_orders` and `trade.recurring_buy_topups`. */
 export class SqlRecurringStore implements RecurringStore {
   constructor(private readonly sql: Sql) {}
 
@@ -397,6 +458,25 @@ export class SqlRecurringStore implements RecurringStore {
     return stored;
   }
 
+  async scheduleSlot({ ruleId, from, to, at }: NextRunMove, s: RecurringSlot) {
+    return this.sql.begin(async (tx) => {
+      const moved = await tx`
+        UPDATE trade.recurring_buy_rules SET next_run_at = ${to}, updated_at = ${at}
+        WHERE rule_id = ${ruleId} AND next_run_at IS NOT DISTINCT FROM ${from}::timestamptz`;
+      if (moved.count !== 1) return null;
+      await tx`
+        INSERT INTO trade.recurring_buy_slots (rule_id, slot, amount, outcome, at)
+        VALUES (${s.ruleId}, ${s.slot}, ${formatAmount(s.amount)}, ${s.outcome}, ${s.at})
+        ON CONFLICT DO NOTHING`;
+      const [row] = SlotRow.array().parse(
+        await tx`SELECT rule_id, slot, amount::text AS amount, outcome, at FROM trade.recurring_buy_slots
+          WHERE rule_id = ${s.ruleId} AND slot = ${s.slot}`,
+      );
+      if (!row) throw new Error(`recurring buy slot ${s.ruleId}:${s.slot} was not stored`);
+      return { ruleId: row.rule_id, slot: row.slot, amount: parseAmount(row.amount), outcome: row.outcome, at: row.at };
+    });
+  }
+
   async setSlotOutcome(ruleId: string, slot: number, outcome: SlotOutcome) {
     await this.sql`UPDATE trade.recurring_buy_slots SET outcome = ${outcome} WHERE rule_id = ${ruleId} AND slot = ${slot}`;
   }
@@ -431,7 +511,45 @@ export class SqlRecurringStore implements RecurringStore {
         closed_at = ${o.closedAt}
       WHERE order_key = ${o.orderKey}`;
   }
+
+  async findTopUp(ruleId: string, clientId: string) {
+    const [row] = TopUpRow.array().parse(
+      await this.sql`SELECT ${this.sql.unsafe(TOPUP_COLUMNS)} FROM trade.recurring_buy_topups
+        WHERE rule_id = ${ruleId} AND client_id = ${clientId}`,
+    );
+    return row ? topUpOf(row) : null;
+  }
+
+  async topUp(t: RecurringTopUp) {
+    return this.sql
+      .begin(async (tx) => {
+        const inserted = await tx`
+        INSERT INTO trade.recurring_buy_topups (rule_id, client_id, amount, max_before, max_after, at)
+        VALUES (${t.ruleId}, ${t.clientId}, ${formatAmount(t.amount)}, ${formatAmount(t.maxBefore)}, ${formatAmount(t.maxAfter)}, ${t.at})
+        ON CONFLICT DO NOTHING
+        RETURNING rule_id`;
+        if (inserted.length === 1) {
+          const raised = await tx`
+          UPDATE trade.recurring_buy_rules SET max_investment = ${formatAmount(t.maxAfter)}, updated_at = ${t.at}
+          WHERE rule_id = ${t.ruleId} AND max_investment = ${formatAmount(t.maxBefore)}::numeric`;
+          if (raised.count !== 1) throw new TopUpRaced();
+        }
+        const [row] = TopUpRow.array().parse(
+          await tx`SELECT ${this.sql.unsafe(TOPUP_COLUMNS)} FROM trade.recurring_buy_topups
+          WHERE rule_id = ${t.ruleId} AND client_id = ${t.clientId}`,
+        );
+        if (!row) throw new Error(`recurring buy top-up ${t.ruleId}:${t.clientId} was not stored`);
+        return { topUp: topUpOf(row), created: inserted.length === 1 };
+      })
+      .catch((err: unknown) => {
+        if (err instanceof TopUpRaced) return null;
+        throw err;
+      });
+  }
 }
+
+/** Thrown inside the top-up's transaction to roll it back when the max investment moved under it. */
+class TopUpRaced extends Error {}
 
 /** The TEST age door's subject: the rule's next slot made due `ms` earlier, as if that time had gone by. */
 export function ageRecurringBuy(sql: Sql) {

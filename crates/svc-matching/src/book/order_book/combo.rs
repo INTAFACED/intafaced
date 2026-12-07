@@ -7,11 +7,13 @@
 
 use service_kit::money::{Amount, format_amount};
 
-use super::{OrderBook, StopOrder, cancelled};
+use super::{OrderBook, StateError, StopOrder, cancelled};
+use crate::book::durable::{self, D};
 use crate::book::types::{
     CancelReason, ComboLeg, EngineOrder, Opt, OrderType, Reject, Side, SubmitResult, TriggerOutcome,
 };
 use crate::journal::replay::js_sort_cmp;
+use service_kit::json::Json;
 
 pub const COMBO_LEGS_MISSING: &str = "missing_combo_legs";
 pub const RATIO_MISSING: &str = "missing_ratio";
@@ -38,6 +40,57 @@ pub struct ComboRest {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ComboState {
     rests: Vec<ComboRest>,
+}
+
+/// The durable form of the resting combos (#11465), in the order they were remembered.
+impl ComboState {
+    pub(super) fn to_durable(&self) -> Json {
+        let ComboState { rests } = self;
+        durable::list(rests, |r| {
+            let ComboRest {
+                order_id,
+                identity,
+                legs,
+            } = r;
+            Json::obj([
+                ("orderId", durable::text(order_id)),
+                ("identity", durable::text(identity)),
+                (
+                    "legs",
+                    durable::list(legs, |l| {
+                        let ComboRestLeg { name, ratio } = l;
+                        durable::pair(durable::text(name), durable::amt(*ratio))
+                    }),
+                ),
+            ])
+        })
+    }
+
+    pub(super) fn from_durable(d: D<'_>) -> Result<ComboState, StateError> {
+        let rests = d
+            .items()?
+            .into_iter()
+            .map(|r| {
+                Ok(ComboRest {
+                    order_id: r.at("orderId")?.text()?,
+                    identity: r.at("identity")?.text()?,
+                    legs: r
+                        .at("legs")?
+                        .items()?
+                        .into_iter()
+                        .map(|l| {
+                            let (name, ratio) = l.pair()?;
+                            Ok(ComboRestLeg {
+                                name: name.text()?,
+                                ratio: ratio.amt()?,
+                            })
+                        })
+                        .collect::<Result<_, StateError>>()?,
+                })
+            })
+            .collect::<Result<_, StateError>>()?;
+        Ok(ComboState { rests })
+    }
 }
 
 impl ComboState {
@@ -87,11 +140,11 @@ fn trimmed(v: Option<&String>) -> String {
 
 /// Ratio: null or zero is missing, never invented; a negative ratio is a short leg.
 fn read_ratio(leg: &ComboLeg) -> Option<Amount> {
-    leg.ratio.filter(|r| *r != 0)
+    leg.ratio.filter(|r| *r != Amount::ZERO)
 }
 
 fn read_strike(leg: &ComboLeg) -> Option<Amount> {
-    leg.strike.filter(|s| *s > 0)
+    leg.strike.filter(|s| *s > Amount::ZERO)
 }
 
 fn read_expiry(leg: &ComboLeg) -> Option<String> {
@@ -336,11 +389,6 @@ impl OrderBook {
             rejected: Some(disagrees),
             surveillance_cases: Vec::new(),
         })
-    }
-
-    /// Whether this book holds a resting combo (a rest or a parked stop) under this id.
-    pub fn combo_rest_seen(&self, order_id: &str) -> bool {
-        self.combo.identity_of(order_id).is_some()
     }
 
     /// `comboRestOf`: the resting combo (a rest or a parked stop) under this id, if this book holds one.

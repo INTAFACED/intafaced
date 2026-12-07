@@ -6,6 +6,7 @@ import { test, expect } from './journey.mjs';
 import { ORIGIN, ROOT, mailedLines, signUpInBrowser, stackFile } from './stack.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { installTestWallet } from './test-wallet.mjs';
+import { askCode, openSignUp, usePassword } from './way-in.mjs';
 
 // J-identity-04, in the running app (docs/roadmap/journeys.json): I turn on two-factor sign-in and check my Security
 // centre. Tests titled "J-identity-04 #<n>" prove a whole step; the others prove part of one and say which.
@@ -51,16 +52,16 @@ test(`${J}, part of #2 and #3: with an authenticator on, adding a passkey asks t
   await expect(refusal).not.toContainText('Outcome not confirmed');
   await expect(page.getByTestId('security__passkeys')).toContainText('No passkeys yet');
 
-  // Its link signs in again with the code and comes back to Security, where the passkey now adds.
+  // Its link signs in again with the code and comes back to Security, where adding the passkey still requires a fresh step-up.
   await refusal.getByRole('link', { name: 'Sign in again', exact: true }).click();
   await expect(page).toHaveURL(/\/login\?redirect=%2Fuc%2Fsafe/);
-  const { code } = await nextCode(totp, secret, step);
-  await page.fill('input[name=totp]', code);
+  const signedIn = await nextCode(totp, secret, step);
+  await page.fill('input[name=totp]', signedIn.code);
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(/\/uc\/safe$/);
-  await addPasskey(page);
+  await addPasskey(page, { totp, secret, step: signedIn.step });
 });
 
 test(`${J}, part of #2: the refused passkey add goes ahead after the authenticator code in "Confirm it's you", without signing in again`, async ({
@@ -266,7 +267,7 @@ test(`${J} #3 adds a passkey, names it, adds a second; each shows its type and l
   await names.getByRole('button', { name: /^Rename passkey/ }).click();
   const name = names.getByLabel(/Name \(1 to 64 characters\)/i);
   await name.fill('x'.repeat(70));
-  expect((await name.inputValue()).length).toBeLessThanOrEqual(64);
+  await expect.poll(async () => (await name.inputValue()).length).toBeLessThanOrEqual(64);
   await name.fill('   ');
   await names.getByRole('button', { name: 'Save with a passkey', exact: true }).click();
   await expect(names.getByRole('alert')).toContainText('Use 1 to 64 characters');
@@ -511,22 +512,16 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await page.reload();
   await expect(card).toContainText(`Your code: ${code}`);
 
-  // Someone signing up again with this address (from a signed-out page) sends the owner a notice; it carries the code.
+  // Someone typing this address on the sign-in sheet (signed out) sends the owner a code; the mail carries it.
   async function noticeMail() {
-    const before = mailedLines(who.email, 'signup-existing').length;
+    const before = mailedLines(who.email, 'login-code').length;
     const other = await page.context().browser().newPage({ baseURL: PASSKEY_ORIGIN });
-    await other.goto('/register');
-    await other.getByLabel(/Email address/i).fill(who.email);
-    await other.getByLabel(/Handle/i).fill(`${who.handle}x`);
-    await other.getByLabel(/Password/i).fill(`TEST-${randomBytes(9).toString('base64url')}-9b`);
-    await other.getByLabel(/Country you live in/i).selectOption('DE');
-    await other.getByRole('radio', { name: /No, I am not a US person/i }).check();
-    await other.getByLabel(/Date of birth/i).fill('1990-05-01');
-    await other.getByRole('button', { name: /Create account/i }).click();
-    await other.getByRole('heading', { name: /Check your email/i }).waitFor();
+    await openSignUp(other);
+    await askCode(other, who.email);
+    await other.getByRole('dialog', { name: 'Enter the code', exact: true }).waitFor();
     await other.close();
-    await expect.poll(() => mailedLines(who.email, 'signup-existing').length, { timeout: 30_000 }).toBeGreaterThan(before);
-    return mailedLines(who.email, 'signup-existing').at(-1);
+    await expect.poll(() => mailedLines(who.email, 'login-code').length, { timeout: 30_000 }).toBeGreaterThan(before);
+    return mailedLines(who.email, 'login-code').at(-1);
   }
   expect(await noticeMail()).toMatch(new RegExp(` anti_phishing=${code}$`));
 
@@ -559,7 +554,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
   await page.goto('/home');
   await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page).toHaveURL((url) => url.pathname === '/');
+  await expect(page).toHaveURL(/\/trade\/futures/);
   await page.goto('/uc/safe');
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible();
   await expect(card).toHaveCount(0);
@@ -571,6 +566,7 @@ test(`${J} #8 the anti-phishing code sets with a confirmation, rides on later se
 
   // Signed in again, the card reads it back.
   await page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).click();
+  await usePassword(page);
   await expect(page).toHaveURL(/\/login\?redirect=%2Fuc%2Fsafe/);
   const again = await nextCode(totp, secret, step);
   step = again.step;
@@ -882,6 +878,10 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   await page.goto('/uc/safe');
   await page.getByRole('button', { name: /^Remove passkey / }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove passkey', exact: true }).click();
+  await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
+  const removeSheet = page.getByRole('dialog', { name: /confirm it’s you/i });
+  await removeSheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+  await expect(removeSheet).toBeHidden();
   await expect(row('Passkeys')).toContainText('None on this account.');
   await expect(card).toContainText('This is your only way to sign in, so it cannot be removed. Add another first.');
 

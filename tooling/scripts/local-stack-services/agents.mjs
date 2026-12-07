@@ -50,12 +50,23 @@ function routingTable() {
  * #1): the HTTP model adapter, which every route reports as "live", pointed at a TEST address nothing answers at, with a
  * TEST key. No model vendor is reached and nothing is spent: every live run fails at the engine, so a test run that
  * still answers proves it never asked the live engine.
+ * `LOCAL_STACK_AGENTS_UPSTREAM_URL` (a loopback address only) points that adapter at a TEST engine a journey runs itself,
+ * so a run on the live adapter is answered and the journey sees what reached it (J-agents-20 #4). Nothing else is accepted.
  */
+function upstreamUrl() {
+  const url = process.env.LOCAL_STACK_AGENTS_UPSTREAM_URL;
+  if (!url) return 'http://127.0.0.1:9';
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url)) {
+    throw new Error(`LOCAL_STACK_AGENTS_UPSTREAM_URL must be a TEST loopback address (http://127.0.0.1:<port>), not ${url}`);
+  }
+  return url;
+}
+
 function engine(STATE) {
   if (process.env.LOCAL_STACK_AGENTS_SANDBOX_ENGINE === 'off') {
     return {
       AGENTS_PROVIDER: 'upstream',
-      AGENTS_UPSTREAM_BASE_URL: 'http://127.0.0.1:9',
+      AGENTS_UPSTREAM_BASE_URL: upstreamUrl(),
       AGENTS_UPSTREAM_API_KEY: 'TEST',
       AGENTS_UPSTREAM_TIMEOUT_MS: '1000',
     };
@@ -100,7 +111,7 @@ function paymentToken(chain) {
  * which the cap in TEST ETH measures one for one. With no chain, or with the signer off, all three stay blank, as in
  * production, and a trade ask refuses by name.
  */
-export function navigatorTrading(chain) {
+function navigatorTrading(chain) {
   if (process.env.LOCAL_STACK_AGENTS_NAVIGATOR_SIGNER === 'off') return {};
   if (!chain?.router || !chain.wrappedNative || !chain.navigatorPool) return {};
   return {
@@ -191,6 +202,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     AGENTS_SCHEDULE_DAILY_LIMIT: testValue('AGENTS_SCHEDULE_DAILY_LIMIT'),
     AGENTS_SCHEDULE_TICK_MS: testValue('AGENTS_SCHEDULE_TICK_MS'),
     AGENTS_SCHEDULE_WORKERS: testValue('AGENTS_SCHEDULE_WORKERS'),
+    // The TEST age door (packages/service-kit test-age.ts, crates/svc-agents/src/own/test_age.rs): a journey ages a
+    // cancelled schedule past when its next occurrence would have been due instead of waiting the interval out
+    // (J-agents-07 #4). svc-agents refuses to start with it outside APP_ENV dev/test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     ...engine(STATE),
     ...paymentToken(testChain?.() ?? null),
     ...navigatorTrading(testChain?.() ?? null),

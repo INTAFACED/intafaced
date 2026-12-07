@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, DataTable, EmptyState, Field, Loading, Panel } from '../../shared/ui';
-import { Details, Read, Select } from './common';
-import { StatusPill } from './depth-kit';
+import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Details } from './catalogue-parts';
+import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
   actionLogRows,
   ACTION_LOG_HEADER,
@@ -22,14 +22,16 @@ import {
   type Guardrail,
 } from './agents-catalogue';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
-import { MadeAgents } from './AgentBuilder';
+import { MadeAgents } from './agent-room/own-agent';
 import { NavigatorOnChain } from './NavigatorOnChain';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
+import { RAW_CODE } from '../../shared/failure-words';
 import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const KINDS: readonly (AgentKind | 'all')[] = ['all', 'session', 'room', 'staff', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
@@ -76,12 +78,12 @@ export function AgentsCatalogue({
   const chosen = catalogue.find((agent) => agent.id === selected) ?? null;
   const enabled = (agent: CatalogueAgent) => agentEnabled(agent, rows);
   return (
-    <div className="more-grid">
-      <Panel title={t('catalogueTitle')}>
-        <p className="muted">
+    <div className="lt-stack">
+      <Section className="lt-region" title={t('catalogueTitle')}>
+        <p className="lt-muted">
           <Copy k="catalogueIntro" />
         </p>
-        <div className="depth-filters">
+        <div className="lt-toolbar">
           <Field label={t('search')} value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} />
           <Select
             label={t('kindFilter')}
@@ -96,62 +98,57 @@ export function AgentsCatalogue({
             options={SORTS.map((value) => ({ value, label: t(`sort_${value}`) }))}
           />
         </div>
-        {stored.resource.status === 'loading' ? <Loading /> : null}
-        {stored.resource.status === 'ready' && catalogue.length === 0 ? <EmptyState title={t('catalogueEmpty')} /> : null}
-        <div className="depth-cards">
+        {stored.resource.status === 'loading' ? <Waiting /> : null}
+        {stored.resource.status === 'ready' && catalogue.length === 0 ? <EmptyNote title={t('catalogueEmpty')} /> : null}
+        <div className="lt-grid">
           {shown.map((agent) => {
             const usable = enabled(agent);
             const parked = agent.kind === 'unwired' || agent.kind === 'staff';
             return (
-              <article key={agent.id} className="depth-card" aria-current={selected === agent.id}>
+              <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
                 <h3>{label(agent.id)}</h3>
-                <StatusPill state={agent.kind === 'session' ? 'ready' : agent.kind === 'room' ? 'info' : 'blocked'}>
-                  {t(`kind_${agent.kind}`)}
-                </StatusPill>
-                <StatusPill state={usable ? 'ready' : 'blocked'}>
+                <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
+                <Tag tone={usable ? 'accent' : 'neutral'}>
                   <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
-                </StatusPill>
+                </Tag>
                 {about(agent.id) ? <p>{about(agent.id)}</p> : null}
-                <div className="depth-card-actions">
-                  <Button variant="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
+                <div className="lt-actions">
+                  <Button tone="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
                     <Copy k="open" />
                   </Button>
                   {agent.kind === 'session' ? (
-                    <label className="field field--check">
-                      <input
-                        type="checkbox"
-                        checked={comparing.includes(agent.id)}
-                        onChange={(event) => {
-                          const { checked } = event.target;
-                          setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
-                          if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
-                        }}
-                      />
+                    <Checkbox
+                      checked={comparing.includes(agent.id)}
+                      onCheckedChange={(checked) => {
+                        setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
+                        if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
+                      }}
+                    >
                       <Copy k="compare" />
-                    </label>
+                    </Checkbox>
                   ) : null}
                   {agent.kind === 'session' ? (
-                    <Button disabled={!usable} onClick={() => onSession(agent.id)}>
+                    <Button tone="primary" disabled={!usable} onClick={() => onSession(agent.id)}>
                       <Copy k="openSession" />
                     </Button>
                   ) : agent.tab === 'Coach' ? (
-                    <Button onClick={onCoach}>
+                    <Button tone="primary" onClick={onCoach}>
                       <Copy k="openCoach" />
                     </Button>
                   ) : agent.href ? (
-                    <a className="button button--secondary" href={agent.href}>
+                    <a className="lt-button lt-button-secondary" href={agent.href}>
                       <Copy k="openRoom" />
                     </a>
                   ) : parked ? (
                     // An agent no customer can open yet stays in the catalogue with its open button off, and the card
                     // names its blocker beside it.
-                    <Button disabled aria-describedby={`agent-blocker-${agent.id}`}>
+                    <Button tone="primary" disabled aria-describedby={`agent-blocker-${agent.id}`}>
                       <Copy k="openSession" />
                     </Button>
                   ) : null}
                 </div>
                 {parked ? (
-                  <p className="muted" role="note" id={`agent-blocker-${agent.id}`}>
+                  <p className="lt-muted" role="note" id={`agent-blocker-${agent.id}`}>
                     <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
                   </p>
                 ) : null}
@@ -164,18 +161,18 @@ export function AgentsCatalogue({
             {() => null}
           </Read>
         ) : null}
-        <Button variant="secondary" disabled={comparing.length < 2} onClick={() => setCompared([...comparing])}>
+        <Button tone="secondary" disabled={comparing.length < 2} onClick={() => setCompared([...comparing])}>
           {comparing.length < 2 ? t('compareNone') : t('compareCount', { count: String(comparing.length) })}
         </Button>
-      </Panel>
+      </Section>
       {compared ? <CompareAgents ids={compared} label={label} /> : null}
-      <Panel title={t('detailTitle')}>
+      <Section className="lt-region" title={t('detailTitle')}>
         {chosen ? (
           <AgentDetail agent={chosen} name={label(chosen.id)} about={about(chosen.id)} onSession={onSession} />
         ) : (
-          <p className="muted">{t('pickAgent')}</p>
+          <p className="lt-muted">{t('pickAgent')}</p>
         )}
-      </Panel>
+      </Section>
       <MadeAgents />
       <MyAgents log={log} reload={reload} />
     </div>
@@ -207,7 +204,7 @@ function AgentDetail({
       <h3>{name}</h3>
       {about ? <p>{about}</p> : null}
       {agent.kind === 'unwired' || agent.kind === 'staff' ? (
-        <p className="muted" role="note">
+        <p className="lt-muted" role="note">
           <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
         </p>
       ) : null}
@@ -231,7 +228,7 @@ function AgentDetail({
                 <p>
                   <Copy k="actsAsYou" />
                 </p>
-                <DataTable
+                <ScrollTable
                   headers={[t('toolName'), t('toolAccess'), t('toolApproval'), t('toolInputs'), t('toolOutputs'), t('toolRefusals')]}
                   label={t('tools')}
                 >
@@ -251,11 +248,11 @@ function AgentDetail({
                       </td>
                     </tr>
                   ))}
-                </DataTable>
-                <p className="muted">
+                </ScrollTable>
+                <p className="lt-muted">
                   <Copy k="costOpenNotice" />
                 </p>
-                <Button disabled={!g.enabled} onClick={() => onSession(agent.id)}>
+                <Button tone="primary" disabled={!g.enabled} onClick={() => onSession(agent.id)}>
                   <Copy k="openSession" />
                 </Button>
               </>
@@ -318,10 +315,43 @@ export function refusalKeyWords(message: string, locale: UiLocale): { message: s
   const key = `refusal_${name as (typeof REFUSALS)[number]}` as const;
   return { message: copy.t(key), language: copy.languageFor(key) };
 }
+/** svc-agents' refusals of a background run (`agents.<name>`), each with its own words. */
+const RUN_REFUSALS = [
+  'session_run_unset',
+  'session_run_steps_over',
+  'run.ended',
+  'run.paused',
+  'run_not_found',
+  'request_id_replay',
+  'window_unpaid',
+  'provider_failed',
+] as const;
+/** The words of a code this screen knows (`agents.refused.<name>`, `agents.<name>` or the bare name), else null. */
+function knownRefusalWords(code: string): string | null {
+  const name = code.replace(/^agents\.(refused\.)?/, '');
+  if ((REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`);
+  if ((RUN_REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof RUN_REFUSALS)[number]}`);
+  return null;
+}
 /** A refusal code as words; a code this screen does not know is shown as the code itself. */
 export function refusalWords(code: string): string {
-  const name = code.replace(/^agents\./, '');
-  return (REFUSALS as readonly string[]).includes(name) ? agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`) : code;
+  return knownRefusalWords(code) ?? code;
+}
+/**
+ * A refusal svc-agents answered, as a person reads it: its words, never the bare code. A code this screen
+ * does not know reads as a plain refusal; the code itself is kept only as the support reference.
+ */
+export function agentRefusal(message: string): { words: string; code: string | null } {
+  // A message that is already a sentence is its own words and has no code to keep.
+  if (!RAW_CODE.test(message.trim())) return { words: message, code: null };
+  const code = message.trim();
+  return { words: knownRefusalWords(code) ?? agentsCatalogueCopy.t('refusal_other'), code };
+}
+/** Why the coach could not ground a request, as words: one per reason svc-agents gives. */
+export function coachReasonWords(
+  reason: 'curriculum_empty' | 'library_import_pending' | 'invented_library' | 'positions_not_decided' | 'advice_forbidden',
+): string {
+  return agentsCatalogueCopy.t(`coach_${reason}`);
 }
 
 /** Two or more metered agents side by side, each column from that agent's own published guardrail. */
@@ -346,10 +376,10 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
   );
   const list = (values: readonly string[]) => (values.length ? values.join(', ') : t('none'));
   return (
-    <Panel title={t('compareTitle')}>
+    <Section className="lt-region" title={t('compareTitle')}>
       <Read resource={both.resource} retry={both.reload}>
         {({ routes, rows }) => (
-          <DataTable headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
+          <ScrollTable headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
             {(
               [
                 [t('tools'), (g: Guardrail) => list(g.tools.map((tool) => tool.name))],
@@ -376,10 +406,10 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
                 ))}
               </tr>
             ))}
-          </DataTable>
+          </ScrollTable>
         )}
       </Read>
-    </Panel>
+    </Section>
   );
 }
 
@@ -399,20 +429,19 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
   const { Copy, t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   return (
-    <Panel title={t('mineTitle')}>
-      <p className="muted">
+    <Section className="lt-region" title={t('mineTitle')}>
+      <p className="lt-muted">
         <Copy k="mineIntro" />
       </p>
-      {log.status === 'loading' ? <Loading /> : null}
+      {log.status === 'loading' ? <Waiting /> : null}
       <Read resource={log} retry={reload} empty={t('mineEmpty')}>
         {(rows) => {
           const use = agentUse(rows);
           return (
             <>
-              <DataTable
+              <ScrollTable
                 headers={[t('colAgent'), t('colSessions'), t('colActions'), t('colOutcomes'), t('colSpend'), t('colLast')]}
                 label={t('mineTitle')}
               >
@@ -428,12 +457,12 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
                     <td>{when(row.lastUsed)}</td>
                   </tr>
                 ))}
-              </DataTable>
-              <p className="muted">
+              </ScrollTable>
+              <p className="lt-muted">
                 <Copy k="spendNote" />
               </p>
               <Button
-                variant="secondary"
+                tone="secondary"
                 onClick={() => {
                   if (!rows.length) return setExported('none');
                   setExported(downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(rows))) ? 'done' : 'fail');
@@ -450,6 +479,6 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
           );
         }}
       </Read>
-    </Panel>
+    </Section>
   );
 }

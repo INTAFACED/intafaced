@@ -38,10 +38,10 @@ beforeAll(async () => {
 afterAll(async () => new Promise<void>((r) => server.close(() => r())));
 afterEach(async () => app?.close());
 
-async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks()) {
+async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks(), fetchVia?: typeof fetch) {
   app = Fastify();
   const door = new UserVenueDoor({
-    connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }),
+    connect: () => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000, ...(fetchVia ? { fetch: fetchVia } : {}) }),
     appEnv: 'test',
     store: new InMemoryPreparedActionStore(),
     stepUp: {
@@ -51,6 +51,7 @@ async function mount(acks: VenueAdlAcks | null = memoryVenueAdlAcks()) {
     },
     builder: null,
     slippageCapBps: null,
+    closeSlippageBps: 1000,
     spreadLimitBps: 100,
     now: () => new Date(),
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', 'XLIQ-PERP'])),
@@ -150,6 +151,22 @@ describe('J-derivatives-07 through the venue door', () => {
     } finally {
       sim.setInsuranceFundPublished(true);
     }
+  });
+
+  it('#4 an adapter whose venue offers no fund (422 not_offered, as the Hyperliquid adapter answers) reads known: false, never a failure (#13863)', async () => {
+    const noFund: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === '/insurance-fund')
+        return new Response(
+          JSON.stringify({ refusal: { venueId: sim.venue.id, code: 'not_offered', detail: 'TEST venue does not offer insuranceFund' } }),
+          { status: 422, headers: { 'content-type': 'application/json' } },
+        );
+      return fetch(input, init);
+    };
+    await mount(memoryVenueAdlAcks(), noFund);
+    const res = await get('/api/v1/venue/insurance-fund');
+    expect(res.statusCode).toBe(200);
+    expect(res.json().value).toEqual({ known: false });
+    expect(JSON.stringify(res.json())).not.toContain('insuranceFund');
   });
 
   it('#5 "I have read this" stores the version read; a stale version is refused and a new venue version is not acknowledged', async () => {

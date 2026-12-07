@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
+import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
 import { helpHref, kbArticleText } from '../public';
@@ -34,14 +35,14 @@ const stateOf = (): Record<string, unknown> => {
   return state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
 };
 
-export function readDeskSearch(userId: string | null): string {
+function readDeskSearch(userId: string | null): string {
   const carried = new URL(location.href).searchParams.get('q');
   if (carried !== null) return clip(carried);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   return kept && kept.userId === userId && typeof kept.q === 'string' ? clip(kept.q) : '';
 }
 
-export function keepDeskSearch(userId: string | null, q: string) {
+function keepDeskSearch(userId: string | null, q: string) {
   const url = new URL(location.href);
   const kept = stateOf()[SEARCH_KEY] as { userId?: unknown; q?: unknown } | undefined;
   if (!url.searchParams.has('q') && (kept ? kept.userId === userId && kept.q === q : q === '')) return;
@@ -61,16 +62,17 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
   const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
-  useEffect(() => keepDeskSearch(userId, search), [userId, search]);
+  useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   return (
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
       <form
-        className="lt-toolbar"
+        className="lt-field-row"
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
           setSearch(clip(draft));
+          keepDeskSearch(userId, clip(draft));
           setCategory('all');
         }}
       >

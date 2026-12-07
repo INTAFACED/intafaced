@@ -28,7 +28,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::sync::LazyLock;
 
@@ -233,6 +233,7 @@ fn an_unbalanced_post_is_refused_before_any_row_is_written() {
         ],
         meta: None,
         correlation_id: None,
+        signed_at_s: None,
     };
     assert_eq!(code(&b.post_req(&r).unwrap_err()), errors::UNBALANCED);
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
@@ -252,7 +253,7 @@ fn a_number_amount_never_reaches_the_book() {
         "a number amount is not read as money"
     );
     let posting = support::idle_posting();
-    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body);
+    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body, None);
     assert!(out.is_err(), "{out:?}");
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
 }
@@ -1029,4 +1030,229 @@ fn a_chain_tip_whose_hash_matches_but_whose_sequence_does_not_name_the_last_row_
         .batch_execute("UPDATE ledger.chain_tip SET seq = seq - 1 WHERE id = true")
         .unwrap();
     assert!(b.chain().ok());
+}
+
+#[test]
+fn new_posts_write_a_v2_digest_binding_key_and_meta_even_if_claims_are_tampered_too() {
+    let Some(b) = book() else { return };
+    let first = b.post("thb.bind-1").unwrap();
+    assert!(
+        first.hash.starts_with("v2:"),
+        "expected v2 digest prefix, got {}",
+        first.hash
+    );
+    assert_eq!(
+        chain::hash_version(&first.hash),
+        Some(chain::HashVersion::V2)
+    );
+    assert!(b.chain().ok());
+
+    // Even if both ledger_tx and ledger_posted_keys are modified in lockstep (so claim_matches
+    // remains true), mutating meta breaks the v2 digest itself.
+    let mut c = b.sql();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_immutable;
+         ALTER TABLE ledger.ledger_posted_keys DISABLE TRIGGER ledger_posted_keys_immutable;",
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_tx SET meta = '{"rail":"test","railRef":"tampered"}'::jsonb WHERE id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_posted_keys SET posted_meta = '{"rail":"test","railRef":"tampered"}'::jsonb WHERE tx_id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    broken_at(b.chain(), &first.id);
+
+    // Restoring meta makes the chain green again; then mutating idempotency_key in lockstep
+    // across both tables also breaks the v2 digest.
+    c.execute(
+        r#"UPDATE ledger.ledger_tx SET meta = '{"rail":"test","railRef":"bind-1"}'::jsonb WHERE id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        r#"UPDATE ledger.ledger_posted_keys SET posted_meta = '{"rail":"test","railRef":"bind-1"}'::jsonb WHERE tx_id = $1::text::uuid"#,
+        &[&first.id],
+    )
+    .unwrap();
+    assert!(b.chain().ok());
+
+    c.execute(
+        "UPDATE ledger.ledger_tx SET idempotency_key = 'deposit:test:tampered-key' WHERE id = $1::text::uuid",
+        &[&first.id],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.ledger_posted_keys SET idempotency_key = 'deposit:test:tampered-key' WHERE tx_id = $1::text::uuid",
+        &[&first.id],
+    )
+    .unwrap();
+    broken_at(b.chain(), &first.id);
+}
+
+#[test]
+fn historical_v1_journal_chains_compatibly_into_new_v2_posts_and_rejects_unknown_versions() {
+    let Some(b) = historical_book() else { return };
+    let (v1_id, _, v1_hash) = insert_historical_deposit(&b, "bind-hist");
+    bind_step(&b);
+    assert_eq!(chain::hash_version(&v1_hash), Some(chain::HashVersion::V1));
+    assert!(b.chain().ok());
+
+    // A new post chains onto the historical v1 hash with a v2 digest.
+    let v2 = b.post("thb.bind-1").unwrap();
+    assert_eq!(v2.previous_hash.as_deref(), Some(v1_hash.as_str()));
+    assert_eq!(chain::hash_version(&v2.hash), Some(chain::HashVersion::V2));
+    assert!(b.chain().ok());
+
+    // An unknown version prefix breaks verification.
+    let mut c = b.sql();
+    c.batch_execute(
+        "ALTER TABLE ledger.ledger_tx DISABLE TRIGGER ledger_tx_key_immutable;
+         ALTER TABLE ledger.ledger_posted_keys DISABLE TRIGGER ledger_posted_keys_immutable;",
+    )
+    .unwrap();
+    let bogus = format!("v3:{v1_hash}");
+    c.execute(
+        "UPDATE ledger.ledger_tx SET hash = $2 WHERE id = $1::text::uuid",
+        &[&v2.id, &bogus],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.ledger_posted_keys SET posted_hash = $2 WHERE tx_id = $1::text::uuid",
+        &[&v2.id, &bogus],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE ledger.chain_tip SET hash = $1 WHERE id = true",
+        &[&bogus],
+    )
+    .unwrap();
+    broken_at(b.chain(), &v2.id);
+    assert_ne!(v1_id, v2.id);
+}
+
+#[test]
+fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
+    use service_kit::schema::Value;
+    use svc_ledger::{desk, status};
+
+    let Some(b) = book() else { return };
+    let mut req = request("pl.neg.deposit");
+    for n in 1..=4 {
+        req.idempotency_key = format!("deposit:test:order-{n}");
+        b.post_req(&req).unwrap();
+    }
+    req.idempotency_key = "deposit:test:order-5".to_owned();
+    let booked = b.post_req(&req).unwrap();
+    let replay = b.post_req(&req).unwrap();
+    let account = &booked.entries[1].account_id;
+
+    for revision in 0..10 {
+        desk::set_account_metadata(
+            &b.store,
+            "founder-a",
+            Value::from_json(&Json::obj([
+                ("accountId", Json::str(account.clone())),
+                ("key", Json::str("desk.label")),
+                ("value", Json::str(format!("label {revision}"))),
+                ("reason", Json::str("TEST ledger ordering")),
+                ("revision", Json::int(revision)),
+            ])),
+        )
+        .unwrap();
+    }
+
+    b.sql()
+        .batch_execute(
+            "INSERT INTO ledger.reconcile_runs (started_at, outcome, through_seq)
+             VALUES (now(), 'ok', 9), (now(), 'ok', 10)",
+        )
+        .unwrap();
+    b.sql()
+        .execute(
+            "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind, purpose)
+             VALUES ('user', $1, 'USDT', 'hold', 'order:test'),
+                    ('user', $1, 'USDT', 'escrow', 'escrow:test')",
+            &[&PL_USER],
+        )
+        .unwrap();
+
+    let (lookup_ids, kinds) = with_client(b.store.pool().unwrap(), |c| {
+        let found = balances::tx_by_id(c, &booked.id).unwrap().unwrap();
+        let ids = found.entries.into_iter().map(|e| e.id).collect::<Vec<_>>();
+        let kinds = balances::balances(c, "user", PL_USER)
+            .unwrap()
+            .into_iter()
+            .map(|h| h.kind)
+            .collect::<Vec<_>>();
+        Ok((ids.join(","), kinds.join(",")))
+    })
+    .unwrap();
+    let replay_ids = replay.entries.into_iter().map(|e| e.id).collect::<Vec<_>>();
+    let health = status::last_verified(&b.store).unwrap().unwrap().1;
+    let verified = reconcile::read_last_verified(&b.store)
+        .unwrap()
+        .seq
+        .unwrap();
+    let metadata = desk::read_account_metadata(&b.store, account).unwrap();
+    let Some(Json::Array(changes)) = metadata.get("changes") else {
+        panic!("missing metadata change history");
+    };
+
+    assert_eq!(
+        (
+            replay_ids.join(",").as_str(),
+            lookup_ids.as_str(),
+            health.as_str(),
+            verified.as_str(),
+            changes[0].get("seq"),
+            kinds.as_str(),
+        ),
+        (
+            "9,10",
+            "9,10",
+            "10",
+            "10",
+            Some(&Json::str("10")),
+            "available,hold,escrow",
+        )
+    );
+}
+
+/// #10098: a historical walk takes the sequence prefix committed by `as_of`, so a post whose clock ran behind its
+/// predecessor's does not make a valid chain read broken.
+#[test]
+fn historical_chain_walk_keeps_the_sequence_prefix() {
+    let Some(b) = book() else { return };
+    const CUT: i64 = 1_795_000_000_001;
+    type Clock = fn() -> i64;
+    let posts: [(&str, Clock); 3] = [
+        ("pl.neg.deposit", || CUT - 1),
+        ("pl.ba.deposit", || CUT + 1),
+        ("pl.precision.deposit", || CUT),
+    ];
+    for (name, clock_ms) in posts {
+        engine::post(
+            b.store.pool().unwrap(),
+            &request(name),
+            &EngineOptions {
+                clock_ms,
+                ..options(Conflict::Refuse)
+            },
+            &mut Vec::new(),
+        )
+        .unwrap();
+    }
+
+    assert_eq!(b.chain(), Chain::Ok { length: 3 });
+    let cutoff = service_kit::time::Instant(CUT).iso();
+    assert_eq!(
+        reconcile::verify_chain(&mut b.sql(), 1000, Some(&cutoff)).unwrap(),
+        Chain::Ok { length: 1 },
+    );
 }

@@ -14,12 +14,14 @@
 
 use service_kit::money::Amount;
 
-use super::order_book::OrderBook;
+use super::durable::{self, D};
+use super::order_book::{OrderBook, StateError};
 use super::types::{
     AmendResult, CancelReason, CancelledRef, EngineAmend, EngineOrder, Exits, Fill, Opt, OrderType,
     Reject, RestKind, RestingRef, Side, SubmitResult, Tif,
 };
 use crate::journal::replay::js_sort_cmp;
+use service_kit::json::Json;
 
 /// `missing_stop_price`: an OCO or bracket leg's trigger is missing.
 const STOP_PX_MISSING: &str = "missing_stop_price";
@@ -53,12 +55,108 @@ pub struct TriggerState {
     trail_rows: Vec<String>,
 }
 
+/// The durable form of what the trigger wrappers remember (#11465), each list in insertion order.
+impl TriggerState {
+    pub(crate) fn to_durable(&self) -> Json {
+        let TriggerState {
+            pending,
+            live_exits,
+            trail_rows,
+        } = self;
+        Json::obj([
+            (
+                "pending",
+                durable::list(pending, |(id, p)| {
+                    let PendingBracket {
+                        take_profit,
+                        stop_loss,
+                        tp_id,
+                        sl_id,
+                        side,
+                        qty,
+                        traded,
+                        account_id,
+                        tif,
+                    } = p;
+                    durable::pair(
+                        durable::text(id),
+                        Json::obj([
+                            ("takeProfit", durable::amt(*take_profit)),
+                            ("stopLoss", durable::amt(*stop_loss)),
+                            ("tpId", durable::text(tp_id)),
+                            ("slId", durable::text(sl_id)),
+                            ("side", durable::text(side.as_str())),
+                            ("qty", durable::amt(*qty)),
+                            ("traded", durable::amt(*traded)),
+                            ("accountId", durable::text(account_id)),
+                            ("tif", durable::text(tif.as_str())),
+                        ]),
+                    )
+                }),
+            ),
+            (
+                "liveExits",
+                durable::list(live_exits, |(tp, sl)| {
+                    durable::pair(durable::text(tp), durable::text(sl))
+                }),
+            ),
+            (
+                "trailRows",
+                durable::list(trail_rows, |id| durable::text(id)),
+            ),
+        ])
+    }
+
+    pub(crate) fn from_durable(d: D<'_>) -> Result<TriggerState, StateError> {
+        let bad = |what: &str| StateError(format!("snapshot: a bracket {what}"));
+        Ok(TriggerState {
+            pending: d
+                .at("pending")?
+                .items()?
+                .into_iter()
+                .map(|row| {
+                    let (id, p) = row.pair()?;
+                    Ok((
+                        id.text()?,
+                        PendingBracket {
+                            take_profit: p.at("takeProfit")?.amt()?,
+                            stop_loss: p.at("stopLoss")?.amt()?,
+                            tp_id: p.at("tpId")?.text()?,
+                            sl_id: p.at("slId")?.text()?,
+                            side: Side::parse(&p.at("side")?.text()?).ok_or_else(|| bad("side"))?,
+                            qty: p.at("qty")?.amt()?,
+                            traded: p.at("traded")?.amt()?,
+                            account_id: p.at("accountId")?.text()?,
+                            tif: Tif::parse(&p.at("tif")?.text()?).ok_or_else(|| bad("tif"))?,
+                        },
+                    ))
+                })
+                .collect::<Result<_, StateError>>()?,
+            live_exits: d
+                .at("liveExits")?
+                .items()?
+                .into_iter()
+                .map(|row| {
+                    let (tp, sl) = row.pair()?;
+                    Ok((tp.text()?, sl.text()?))
+                })
+                .collect::<Result<_, StateError>>()?,
+            trail_rows: d
+                .at("trailRows")?
+                .items()?
+                .into_iter()
+                .map(D::text)
+                .collect::<Result<_, StateError>>()?,
+        })
+    }
+}
+
 fn rejected(code: &str, message: &str) -> SubmitResult {
     SubmitResult::refused(Reject::new(code, message))
 }
 
 fn positive(v: &Opt<Amount>) -> Option<Amount> {
-    v.get().filter(|a| *a > 0)
+    v.get().filter(|a| *a > Amount::ZERO)
 }
 
 /// `namedId`: a trimmed, non-empty id, else none.
@@ -148,7 +246,7 @@ fn tightened(side: Side, next: Amount, current: Amount) -> bool {
 /// `markRefuse`: none, or not positive, is no mark.
 pub fn mark_refuse(mark: Option<Amount>) -> Option<Reject> {
     match mark {
-        Some(m) if m > 0 => None,
+        Some(m) if m > Amount::ZERO => None,
         _ => Some(Reject::new(
             MARK_MISSING,
             "a trailing stop walks with the mark; the engine does not invent a mark",
@@ -156,11 +254,13 @@ pub fn mark_refuse(mark: Option<Amount>) -> Option<Reject> {
     }
 }
 
-/// What a mark did to one book: refused, or whether a peak or a trigger moved.
+/// What a mark did to one book: refused, or whether a peak or a trigger moved, and every amend it made, in order: an
+/// amend that fires its stop across the last trade carries the fills, cancellations and trigger it caused (#11518).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkWalk {
     pub refused: Option<Reject>,
     pub changed: bool,
+    pub amended: Vec<AmendResult>,
 }
 
 /// `wantsOcoCancel`, for the parts an order of this port can carry (an option, an exercise, a cover, an expire, a
@@ -258,7 +358,8 @@ impl OrderBook {
             return SubmitResult::refused(r);
         }
         let mark = mark.unwrap_or_default();
-        let Some(stop_price) = walk_stop(order.side, mark, trail).filter(|p| *p > 0) else {
+        let Some(stop_price) = walk_stop(order.side, mark, trail).filter(|p| *p > Amount::ZERO)
+        else {
             return rejected(
                 "invalid_price",
                 "trailing stop would not be a positive trigger; the engine does not invent a mark",
@@ -282,6 +383,7 @@ impl OrderBook {
             return MarkWalk {
                 refused: Some(r),
                 changed: false,
+                amended: Vec::new(),
             };
         }
         let mark = mark.unwrap_or_default();
@@ -293,6 +395,7 @@ impl OrderBook {
             }
         }
         let mut changed = false;
+        let mut accepted: Vec<AmendResult> = Vec::new();
         let rows = self.triggers.trail_rows.clone();
         for order_id in rows {
             let Some(stop) = self
@@ -312,7 +415,8 @@ impl OrderBook {
                 continue;
             };
             let peak = ratchet_peak(stop.side, Some(stop.peak), mark);
-            let Some(next) = walk_stop(stop.side, peak, stop.trail).filter(|n| *n > 0) else {
+            let Some(next) = walk_stop(stop.side, peak, stop.trail).filter(|n| *n > Amount::ZERO)
+            else {
                 continue;
             };
             if !tightened(stop.side, next, stop.stop_price) {
@@ -333,15 +437,18 @@ impl OrderBook {
             if !amended.accepted {
                 continue;
             }
+            // The amend moved the book, whether the stop still rests or fired across the last trade and left the
+            // stops (#10360): either way the mark is journalled, so a cold start replays the same fill.
+            changed = true;
+            accepted.push(amended);
             if !self.note_stop_peak(&order_id, peak) {
                 self.triggers.trail_rows.retain(|id| *id != order_id);
-                continue;
             }
-            changed = true;
         }
         MarkWalk {
             refused: None,
             changed,
+            amended: accepted,
         }
     }
 
@@ -362,7 +469,7 @@ impl OrderBook {
             return self.pull_live_stop(result, &armed_before);
         }
         // `entryRefuse`: a market entry needs no price; any other needs a positive one.
-        if order.order_type != OrderType::Market && order.price.is_none_or(|p| p <= 0) {
+        if order.order_type != OrderType::Market && order.price.is_none_or(|p| p <= Amount::ZERO) {
             return rejected(
                 "missing_price",
                 "a bracket entry is missing; the engine does not invent a trigger",
@@ -402,7 +509,7 @@ impl OrderBook {
             sl_id,
             side: order.side,
             qty: order.qty,
-            traded: 0,
+            traded: Amount::ZERO,
             account_id: order.account_id.clone(),
             tif: order.tif,
         };
@@ -443,7 +550,7 @@ impl OrderBook {
             .filter(|f| touches(f, &rec.tp_id))
             .map(|f| f.qty)
             .sum();
-        let stop_qty = if sold > 0 && sold < rec.qty {
+        let stop_qty = if sold > Amount::ZERO && sold < rec.qty {
             rec.qty - sold
         } else {
             rec.qty
@@ -572,7 +679,7 @@ impl OrderBook {
                     continue;
                 }
                 self.triggers.pending.retain(|(id, _)| *id != order_id);
-                if !filled_this_wave.contains(&order_id) || rec.traded <= 0 {
+                if !filled_this_wave.contains(&order_id) || rec.traded <= Amount::ZERO {
                     continue;
                 }
                 let traded = PendingBracket {
@@ -668,7 +775,7 @@ impl OrderBook {
         let tp_id = id_or(&x.take_profit_order_id, "tp");
         let sl_id = id_or(&x.stop_loss_order_id, "sl");
         // A limit that is present but not positive refuses: a market stop would drop the worst price asked for.
-        if x.stop_loss_limit.get().is_some_and(|l| l <= 0) {
+        if x.stop_loss_limit.get().is_some_and(|l| l <= Amount::ZERO) {
             return rejected(
                 "invalid_price",
                 "an OCO stop-loss limit must be positive; the engine does not fall back to a market stop",

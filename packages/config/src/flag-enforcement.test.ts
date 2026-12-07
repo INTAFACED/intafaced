@@ -95,8 +95,7 @@ describe('the enforcement field is answered for every flag', () => {
 
 /**
  * Where a service reads its boot-time env: `src/env.ts` for a Node service, the `"NAME"` string
- * constants in `crates/<service>/src/env.rs` for a Rust service (svc-academy, svc-tax), and for the
- * one Java service (svc-fix, no env.ts) the `"NAME"` string constants in its main sources.
+ * constants in `crates/<service>/src/env.rs` for a Rust service (svc-academy, svc-tax).
  */
 function bootEnvSource(service: string): string {
   const envRs = join(REPO_ROOT, 'crates', service, 'src', 'env.rs');
@@ -105,23 +104,7 @@ function bootEnvSource(service: string): string {
     const code = readFileSync(envRs, 'utf8').replace(/\/\/.*$/gm, '');
     return (code.match(/"[A-Z][A-Z0-9_]*"/g) ?? []).join('\n');
   }
-  const envTs = join(SERVICES_DIR, service, 'src', 'env.ts');
-  try {
-    return readFileSync(envTs, 'utf8');
-  } catch {
-    const javaRoot = join(SERVICES_DIR, service, 'src', 'main', 'java');
-    const files: string[] = [];
-    const walk = (dir: string): void => {
-      for (const name of readdirSync(dir)) {
-        const full = join(dir, name);
-        if (statSync(full).isDirectory()) walk(full);
-        else if (name.endsWith('.java')) files.push(full);
-      }
-    };
-    walk(javaRoot);
-    // Only string constants count: a comment naming the variable is not a switch.
-    return files.flatMap((f) => readFileSync(f, 'utf8').match(/"[A-Z][A-Z0-9_]*"/g) ?? []).join('\n');
-  }
+  return readFileSync(join(SERVICES_DIR, service, 'src', 'env.ts'), 'utf8');
 }
 
 describe('a declared gate exists in the service that is said to hold it', () => {

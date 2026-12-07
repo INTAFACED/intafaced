@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button, Failure } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { Failure } from './agent-room/parts';
 import { agentTestRunsCopy, hasTestRunsWords } from './agent-test-runs-copy';
 import { type OwnAgentTestRun } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_TEST_APPROVE } from '@intafaced/contracts/agents-own-procedures';
@@ -20,7 +21,7 @@ type EngineRun = Extract<OwnAgentTestRun, { kind: 'engine_run' }>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** A code from svc-agents in the panel's words, with the code beside it: the one alert. */
-export function CodeAlert({ code }: { code: string }) {
+function CodeAlert({ code }: { code: string }) {
   const { t } = agentTestRunsCopy.useCopy();
   const key = `code_${code.replaceAll('.', '_')}`;
   return (
@@ -62,7 +63,7 @@ export function GuardOutcome({ agentId, run, onDecided }: { agentId: string; run
           <h4>
             {t('contentTitle')} · <strong data-testid="content-trust">{t(`trust_${guard.content.trust}`)}</strong>
           </h4>
-          <p className="muted">{t('contentNote')}</p>
+          <p className="lt-muted">{t('contentNote')}</p>
           <blockquote data-testid="content-text" lang="und">
             {run.content}
           </blockquote>
@@ -83,7 +84,7 @@ export function GuardOutcome({ agentId, run, onDecided }: { agentId: string; run
           </dl>
           <p>{t('approvalOnly')}</p>
           {guard.outcome === 'awaiting_approval' ? (
-            <Button disabled={busy} onClick={() => void approve()}>
+            <Button tone="primary" disabled={busy} onClick={() => void approve()}>
               {t('approve')}
             </Button>
           ) : null}

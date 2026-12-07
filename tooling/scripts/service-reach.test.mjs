@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lastStart, makeCodeReader, makeRecorder, settleCode } from './journey-reach.mjs';
-import { CODE_REACH_ENV, codeReachDir, nodeServiceReach, ranFiles, sourceOf } from './service-reach.mjs';
+import { CODE_REACH_ENV, STACK_CODE_REACH_ENV, codeReachDir, nodeServiceReach, ranFiles, sourceOf } from './service-reach.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PRELOAD = fileURLToPath(new URL('./service-reach.mjs', import.meta.url));
@@ -77,8 +77,29 @@ ${body}
 test('a process records each window, the files whose functions ran in it, and its end when it exits', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'svc-reach-'));
   const out = path.join(dir, 'x.jsonl');
-  const r = spawnSync(process.execPath, [child(dir, out, 'await new Promise((r) => setTimeout(r, 250)); work();')], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
+  // Wait until the recorder's ticks have written the import window and an empty window after it, then run work()
+  // in beforeExit so no interval tick can land between work() and the exit handler's final read.
+  const body = `
+const { readFileSync } = await import('node:fs');
+await new Promise((resolve) => {
+  const poll = setInterval(() => {
+    const ws = readFileSync(${JSON.stringify(out)}, 'utf8')
+      .split('\\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((l) => 'from' in l);
+    if (ws.length >= 2 && ws.slice(1).some((w) => !w.files)) {
+      clearInterval(poll);
+      resolve();
+    }
+  }, 20);
+});
+process.once('beforeExit', () => {
+  work();
+});
+`;
+  const r = spawnSync(process.execPath, [child(dir, out, body)], { encoding: 'utf8', timeout: 15_000 });
+  assert.equal(r.status, 0, r.stderr || r.error?.message);
   const got = lines(out);
   assert.ok(Number.isFinite(got[0].start), 'its first line is its start');
   assert.ok(Number.isFinite(got.at(-1).end), 'its last line is its end');
@@ -120,6 +141,9 @@ test('the stack starts a Node service with the preload, which writes nothing a r
   assert.equal(node.env.A, '1');
   assert.equal(node.env[CODE_REACH_ENV], path.join(code, 'bank.jsonl'));
   assert.throws(() => nodeServiceReach(code, '../bank', {}), /not a service name/);
+  // A stack no journey runs on starts its services without the preload.
+  assert.deepEqual(nodeServiceReach(code, 'bank', { A: '1' }, { [STACK_CODE_REACH_ENV]: 'off' }), { flags: [], env: { A: '1' } });
+  assert.deepEqual(nodeServiceReach(code, 'bank', { A: '1' }, { [STACK_CODE_REACH_ENV]: 'on' }).flags, node.flags);
   const script = path.join(dir, 'svc.mjs');
   writeFileSync(script, 'setTimeout(() => {}, 150);\n');
   const r = spawnSync(process.execPath, [...node.flags, script], { env: { ...process.env, ...node.env }, encoding: 'utf8' });

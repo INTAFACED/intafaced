@@ -78,7 +78,7 @@ const messages = {
   'Before this record': 'Before this record',
   'Being checked': 'Being checked',
   Bot: 'Bot',
-  'Bot ID': 'Bot ID',
+  'Bot reference': 'Bot reference',
   'Bot catalogue': 'Bot catalogue',
   'Bot leaders': 'Bot leaders',
   'Bot running': 'Bot running',
@@ -256,7 +256,7 @@ const messages = {
   'Fixed amount per copied order ({asset})': 'Fixed amount per copied order ({asset})',
   Follow: 'Follow',
   'Follow a leader': 'Follow a leader',
-  'Follow by leader ID': 'Follow by leader ID',
+  'Follow with a leader’s code': 'Follow with a leader’s code',
   'Follow of {leader}': 'Follow of {leader}',
   'Follow {name}': 'Follow {name}',
   Free: 'Free',
@@ -319,7 +319,7 @@ const messages = {
   'Lead trade history': 'Lead trade history',
   'Lead trades': 'Lead trades',
   Leader: 'Leader',
-  'Leader ID': 'Leader ID',
+  'Leader’s code': 'Leader’s code',
   'Leader directory': 'Leader directory',
   'Leader profit share': 'Leader profit share',
   'Leader trades': 'Leader trades',
@@ -388,8 +388,8 @@ const messages = {
   'Multiplier sizing is not offered: the platform has not decided it.':
     'Multiplier sizing is not offered: the platform has not decided it.',
   'My bots': 'My bots',
-  'My bots lists the bots you started in the last 3 months. Open an older one by its ID.':
-    'My bots lists the bots you started in the last 3 months. Open an older one by its ID.',
+  'My bots lists the bots you started in the last 3 months. Open an older one below with its reference.':
+    'My bots lists the bots you started in the last 3 months. Open an older one below with its reference.',
   'My follows': 'My follows',
   'My grid bots': 'My grid bots',
   'My lead': 'My lead',
@@ -437,7 +437,7 @@ const messages = {
   'No lead trade in your history': 'No lead trade in your history',
   'No lead trade resting': 'No lead trade resting',
   'No leader matches that name': 'No leader matches that name',
-  'No leaders are listed': 'No leaders are listed',
+  'No leaders are listed yet': 'No leaders are listed yet',
   'No markets are open for copying right now.': 'No markets are open for copying right now.',
   'No new slices are placed while it is paused. Slices already placed stay as they are.':
     'No new slices are placed while it is paused. Slices already placed stay as they are.',
@@ -497,7 +497,7 @@ const messages = {
   Open: 'Open',
   'Open My signals': 'Open My signals',
   'Open Quant Studio': 'Open Quant Studio',
-  'Open a bot by ID': 'Open a bot by ID',
+  'Open a bot that isn’t listed': 'Open a bot that isn’t listed',
   'Open my recurring buys': 'Open my recurring buys',
   'Open order': 'Open order',
   'Open order history': 'Open order history',
@@ -653,6 +653,14 @@ const messages = {
   'Sign in to see your signals.': 'Sign in to see your signals.',
   'Sign in to set up a bot.': 'Sign in to set up a bot.',
   'Sign the agent permission': 'Sign the agent permission',
+  'Permission expires': 'Permission expires',
+  'Renew the agent permission': 'Renew the agent permission',
+  'Revoke the agent permission on the venue': 'Revoke the agent permission on the venue',
+  'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.':
+    'Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.',
+  'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.':
+    'Our server stopped signing. Revoke the old agent permission on the venue with your wallet.',
+  'Agent permission updated.': 'Agent permission updated.',
   Signal: 'Signal',
   'Signal earnings': 'Signal earnings',
   'Signal leaders': 'Signal leaders',
@@ -734,7 +742,7 @@ const messages = {
   'That request belongs to the spot desk or another room. Check it there; it stays locked until then.':
     'That request belongs to the spot desk or another room. Check it there; it stays locked until then.',
   'The 6-digit code from your authenticator app': 'The 6-digit code from your authenticator app',
-  'The ID the leader shares with you': 'The ID the leader shares with you',
+  'The code the leader gave you': 'The code the leader gave you',
   'The amount is below one lot after it is split into slices': 'The amount is below one lot after it is split into slices',
   'The asset you trade and are paid in, such as USDT.': 'The asset you trade and are paid in, such as USDT.',
   'The bot may use more of your free {asset}: its investment rises by the amount and its levels are planned again. Nothing is moved.':
@@ -783,11 +791,11 @@ const messages = {
     'The venue’s own fee and our builder fee, as the venue reports them',
   'The wallet address that signs your venue orders.': 'The wallet address that signs your venue orders.',
   'The weights add up to {total}%. They must add up to 100%.': 'The weights add up to {total}%. They must add up to 100%.',
-  'These are your {count} newest bots.': 'These are your {count} newest bots.',
+  'Newest bots note': { one: 'This is your newest bot.', other: 'These are your {count} newest bots.' },
   'This bot can’t be set up here.': 'This bot can’t be set up here.',
   'This bot has already ended': 'This bot has already ended',
   'This follow has already stopped': 'This follow has already stopped',
-  'This grid has {count} grids.': 'This grid has {count} grids.',
+  'Grid count note': { one: 'This grid has {count} grid.', other: 'This grid has {count} grids.' },
   'This leader has not traded on a live spot market.': 'This leader has not traded on a live spot market.',
   'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.':
     'This lowers what your bot sets aside by the amount. No money moves: the profit is already in your {asset} balance, and it is no longer held for the bot. The bot keeps its investment.',
@@ -841,8 +849,10 @@ const messages = {
   'Venue status': 'Venue status',
   'Verification level': 'Verification level',
   'Verified live': 'Verified live',
-  'Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).':
-    'Vetting passed on {date}: verification {tier}, {fills} trades of your own (needed {minTier} and {minFills}).',
+  'Vetting passed': {
+    one: 'Vetting passed on {date}: verification {tier}, {count} trade of your own (needed {minTier} and {minFills}).',
+    other: 'Vetting passed on {date}: verification {tier}, {count} trades of your own (needed {minTier} and {minFills}).',
+  },
   'Volume history is still short. A slice may be refused when it is due.':
     'Volume history is still short. A slice may be refused when it is due.',
   'Volume-weighted (VWAP)': 'Volume-weighted (VWAP)',
@@ -878,6 +888,8 @@ const messages = {
   'Within {percent}% of the market price': 'Within {percent}% of the market price',
   'Write and save a strategy in Quant Studio and it appears here.': 'Write and save a strategy in Quant Studio and it appears here.',
   'Yearly return (APR)': 'Yearly return (APR)',
+  'You asked to close {qty} of {market}; {open} is open. Nothing was sent.':
+    'You asked to close {qty} of {market}; {open} is open. Nothing was sent.',
   'You are not a listed leader': 'You are not a listed leader',
   'You are signed out': 'You are signed out',
   'You aren’t following anyone': 'You aren’t following anyone',
@@ -930,12 +942,14 @@ const messages = {
   'Your {venue} account {owner}': 'Your {venue} account {owner}',
   '{amount} is open in {market}. The part you close is sold at the market price.':
     '{amount} is open in {market}. The part you close is sold at the market price.',
-  '{count} levels. The service plans the real ones when the bot starts.':
-    '{count} levels. The service plans the real ones when the bot starts.',
+  'Grid levels note': {
+    one: '{count} level. The service plans the real ones when the bot starts.',
+    other: '{count} levels. The service plans the real ones when the bot starts.',
+  },
   '{done} of {total}': '{done} of {total}',
   '{done} of {total} missions done': '{done} of {total} missions done',
   '{min} to {max}': '{min} to {max}',
-  '{price} {asset} every {days} days': '{price} {asset} every {days} days',
+  'Signal price every days': { one: '{price} {asset} every day', other: '{price} {asset} every {count} days' },
   '{share} of our fee, paid by the platform from that fee': '{share} of our fee, paid by the platform from that fee',
   '{share} of that fee, paid by the platform from the fee': '{share} of that fee, paid by the platform from the fee',
 } as const;

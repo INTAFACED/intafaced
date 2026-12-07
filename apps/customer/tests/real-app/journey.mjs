@@ -6,12 +6,24 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scripts/journey-freeze-guard.mjs';
 import { FAIL_FAST, failFastSteps, failsFast } from '../../../../tooling/scripts/journey-fail-fast.mjs';
-import { REACH_ATTACHMENT, makeCodeReader, makeLogReader, makeRecorder, settleCode } from '../../../../tooling/scripts/journey-reach.mjs';
+import {
+  REACH_ATTACHMENT,
+  loadScript,
+  makeCodeReader,
+  makeLogReader,
+  makeRecorder,
+  originalAt,
+  settleCode,
+} from '../../../../tooling/scripts/journey-reach.mjs';
 import { codeReachDir } from '../../../../tooling/scripts/service-reach.mjs';
+import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
+import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
+import { fromTop, takePicture } from './step-picture.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -82,6 +94,13 @@ const enterReach = (file) => {
   partnerFile(file);
   reachFile = file;
   reach.enter(file);
+  noted(() => screens.enter(file));
+};
+/** A file's first hook or test: the contexts an earlier file left open close first, read while that file still owns
+ *  the records (journey-screens.mjs makeFileContexts), and then the records are this file's. */
+const enterOwnFile = async (file) => {
+  if (file !== reachFile) await fileContexts.enter(file, closeContextQuietly);
+  enterReach(file);
 };
 const readLogs = () => noted(() => reach.served(stackLogs.read(), reachFile));
 const noted = (fn) => {
@@ -150,16 +169,57 @@ async function startCoverage(page, { opened = false } = {}) {
   }
   page.on('websocket', (ws) => noted(() => reach.request(reachFile, ws.url(), 'WS')));
 }
+/** A built script's offset as its source file and line; its own address where the build has no map for it. */
+function sourceOf(url, offset) {
+  if (!URL.canParse(url)) return 'no address';
+  const script = loadScript({ distDir: path.join(ROOT, 'apps', 'customer', 'dist'), scriptPath: new URL(url).pathname });
+  const at = script.lines ? originalAt(script, offset) : null;
+  return at ? `${at.source}:${at.line}` : `${new URL(url).pathname}:${offset}`;
+}
 async function readCoverage(page, { last = false } = {}) {
   const entry = covered.get(page);
-  if (!entry?.cdp) return;
+  // A page that once gave no answer is frozen: it is not asked again, so each later close costs nothing.
+  if (!entry?.cdp || entry.stuck) return;
   try {
-    const { result } = await entry.cdp.send('Profiler.takePreciseCoverage');
-    reach.coverage(reachFile, result);
-  } catch {
+    reach.coverage(reachFile, await takeCoverage(entry.cdp));
+  } catch (error) {
     if (!entry.gone) reach.incomplete(reachFile, 'noRead');
+    if (error?.stuck) {
+      entry.stuck = true;
+      // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
+      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
+      // over the time the script is given to stop.
+      const before = await processSampleOf(page);
+      let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
+      if (ran.startsWith('its script did not stop')) ran += `; ${await processesOf(page, before)}`;
+      console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
+      if (!last) await page.close().catch(() => {});
+    }
   }
   if (last) entry.gone = true;
+}
+/** The browser's renderers while a page is frozen outside its script (coverage-read.mjs processesWhileStuck). */
+const browserSessions = new WeakMap(); // browser -> its CDP session
+function browserSessionOf(page) {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('no browser');
+  if (!browserSessions.has(browser)) browserSessions.set(browser, browser.newBrowserCDPSession());
+  return browserSessions.get(browser);
+}
+async function processSampleOf(page) {
+  try {
+    return await processSample(await browserSessionOf(page));
+  } catch (error) {
+    return { error };
+  }
+}
+async function processesOf(page, before) {
+  try {
+    if (before.error) throw before.error;
+    return `processes ${await processesWhileStuck(await browserSessionOf(page), before)}`;
+  } catch (error) {
+    return `processes not read: ${error?.message ?? error}`;
+  }
 }
 const readAll = (pages, opts) => Promise.all(pages.map((p) => readCoverage(p, opts)));
 
@@ -190,11 +250,29 @@ function watchApiMaker(apiRequest) {
   apiRequest.newContext = async (...args) => watchApi(await newContext(...args));
 }
 
+// The customer app's screens each test showed, for the hosted beta's check (tooling/scripts/journey-screens.mjs). Each
+// page belongs to the journey file whose test or hook opened its context, and records only that file's screens.
+const screens = makeScreens((url) => reach.servesCustomer(url));
+const fileContexts = makeFileContexts();
+/** The journey file whose test or hook is running now, or null outside any (a worker fixture). */
+const runningFile = () => {
+  try {
+    return base.info().file ?? null;
+  } catch {
+    return null;
+  }
+};
+const watchScreens = (page) => noted(() => screens.watch(page, fileContexts.ownerOf(page.context())));
+
 const creating = new WeakMap(); // context -> pages being made by our own newPage, not opened by the app
 const watched = new WeakSet();
+// The in-app moves each test made, for the hosted beta's reach check (tooling/scripts/journey-moves.mjs).
+const moves = makeMoves((url) => reach.servesCustomer(url));
+const watchMoves = (page) => noted(() => moves.watch(page));
 function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
+  noted(() => fileContexts.opened(context, runningFile()));
   noted(() => watchApi(context.request));
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
@@ -205,7 +283,13 @@ function watchContext(context) {
       if (!covered.get(page)?.started) askedEarly.add(page);
     });
   });
+  for (const page of context.pages()) {
+    watchScreens(page);
+    watchMoves(page);
+  }
   context.on('page', (page) => {
+    watchScreens(page);
+    watchMoves(page);
     if (!(creating.get(context) > 0)) void startCoverage(page, { opened: true });
   });
   const newPage = context.newPage.bind(context);
@@ -362,7 +446,7 @@ const extended = base.extend({
   // and its TEST price moves are cleared, before the next file's first step (world-restore.mjs, journey-world.mjs).
   worldBetweenFiles: [
     async ({}, use, testInfo) => {
-      enterReach(testInfo.file);
+      await enterOwnFile(testInfo.file);
       await enterFile(testInfo.file);
       await use();
     },
@@ -390,13 +474,45 @@ const extended = base.extend({
     },
     { auto: true },
   ],
+  // The customer app's screens this test showed (journey-screens.mjs), on the test as its `beta screens` annotation, which
+  // the verdict reads to name the steps on a screen the hosted beta hides. Never fails the test.
+  betaScreens: [
+    async ({ context }, use, testInfo) => {
+      void context;
+      const seen = screens.begin();
+      try {
+        await use();
+      } finally {
+        const note = screens.end(seen);
+        if (note) testInfo.annotations.push(note);
+      }
+    },
+    { auto: true },
+  ],
+  // The in-app moves this test made (journey-moves.mjs), on the test as its `beta moves` annotation, which the reach
+  // check reads from passing steps to reach a room only a record the step made leads to. Never fails the test.
+  betaMoves: [
+    async ({ context }, use, testInfo) => {
+      void context;
+      const seen = moves.begin();
+      try {
+        await use();
+      } finally {
+        const note = moves.end(seen);
+        if (note) testInfo.annotations.push(note);
+      }
+    },
+    { auto: true },
+  ],
   // The proof reader's picture of this step (tooling/ci/step-pictures.mjs): the whole page of this test's own page, taken
   // when the test calls `await stepPicture()` (or `stepPicture(otherPage)`) at the moment the step's state is on screen,
   // else as the test ended. A test that checks the step's state and then leaves it (clicks the link the step names, closes
   // the menu, goes on to another room) calls it before it leaves, or the end picture shows the page it went on to and the
   // reader answers NOT SHOWN (garden/step-picture-before-leaving). The first picture taken is the step's: a later call
   // takes none, and one that could not be taken leaves the end picture to try. A full page, since `screenshot: 'on'` alone
-  // left the reader the 900-pixel window. A test with no page of its own and no call (an API-only step, or one on its own
+  // left the reader the 900-pixel window, taken from the top with no link focused (step-picture.mjs fromTop: a picture of a
+  // scrolled page drew the bar that stays at the top over the content), unless that would close what the step shows open.
+  // A test with no page of its own and no call (an API-only step, or one on its own
   // browser.newContext() pages) attaches none and keeps the end pictures. A picture never fails a test.
   // It takes `context`, so it ends before the test's own context closes; its own time, apart from the test's.
   stepPicture: [
@@ -405,8 +521,10 @@ const extended = base.extend({
       const take = async (page) => {
         if (taken || !page || page.isClosed()) return;
         try {
+          // What readying did, kept on the test, so a picture read BROKEN says whether the page was left scrolled and why.
+          testInfo.annotations.push({ type: 'step picture', description: await fromTop(page) });
           const file = testInfo.outputPath('step-picture.png');
-          await page.screenshot({ path: file, fullPage: true, timeout: 15_000 });
+          await takePicture(page, { path: file, timeout: 15_000 });
           await testInfo.attach(STEP_PICTURE, { path: file, contentType: 'image/png' });
           taken = true;
         } catch {
@@ -461,7 +579,7 @@ extended.beforeAll = (...args) => {
   const entered = async (fixtures, testInfo) => {
     // The restore gets its own time on top of the hook's, as the worldBetweenFiles fixture does.
     if (testInfo.timeout > 0) testInfo.setTimeout(testInfo.timeout + 150_000);
-    enterReach(testInfo.file);
+    await enterOwnFile(testInfo.file);
     await enterFile(testInfo.file);
     return hook(fixtures, testInfo);
   };

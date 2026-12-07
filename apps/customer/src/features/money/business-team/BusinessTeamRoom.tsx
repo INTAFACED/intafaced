@@ -4,8 +4,8 @@
 // volt-room: /bank/business/join
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   BUSINESS_PAYMENT_TYPES,
   BUSINESS_TEAM_PERMISSIONS,
@@ -31,6 +31,34 @@ import type { ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { useHeldId, type HeldId } from './held-id';
+import {
+  BANK_BUSINESS_TEAM_OVERVIEW,
+  BANK_BUSINESS_TEAM_ROLES,
+  BANK_BUSINESS_TEAM_MEMBERS,
+  BANK_BUSINESS_TEAM_ADVISORS,
+  BANK_BUSINESS_TEAM_INVITES,
+  BANK_BUSINESS_TEAM_RULES,
+  BANK_BUSINESS_TEAM_PAYMENTS,
+  BANK_BUSINESS_TEAM_SPEND,
+  BANK_BUSINESS_TEAM_PAYMENT,
+  BANK_BUSINESS_TEAM_CREATE_ROLE,
+  BANK_BUSINESS_TEAM_ASSIGN_ROLE,
+  BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
+  BANK_BUSINESS_TEAM_ADD_ADVISOR,
+  BANK_BUSINESS_TEAM_INVITE,
+  BANK_BUSINESS_TEAM_RESEND_INVITE,
+  BANK_BUSINESS_TEAM_REVOKE_INVITE,
+  BANK_BUSINESS_TEAM_ADD_RULE,
+  BANK_BUSINESS_TEAM_PROPOSE,
+  BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
+  BANK_BUSINESS_TEAM_SET_DEPARTMENT,
+  BANK_BUSINESS_TEAM_APPROVE,
+  BANK_BUSINESS_TEAM_REJECT,
+  BANK_BUSINESS_TEAM_RESEND,
+  BANK_BUSINESS_TEAM_ACCEPT_INVITE,
+} from '@intafaced/contracts/bank-business-team-procedures';
+import { callAs, type AppProcedure } from '../../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * A business bank team and its approval rules (J-bank-19; BK-biz-01 to BK-biz-04), on the flow template.
@@ -170,7 +198,10 @@ const copy = defineCopy('money.business-team', {
   joinBody: 'You were invited to join a business bank team.',
   join: 'Join',
   joined: 'You joined {name}.',
-  joinNoLink: 'This page needs the link from your invitation.',
+  joinNoLinkTitle: 'Open your invitation link',
+  joinNoLink:
+    'This page opens from the link in your invitation. A business adds you to its bank team from its Business room and sends you that link; open it to join.',
+  joinBack: 'Go to Business',
   goToTeam: 'Open the team',
 });
 type T = ReturnType<typeof copy.useCopy>['t'];
@@ -211,7 +242,7 @@ function signedOutState(t: T, path: string): RoomState {
  * refusal or link it just showed stays with it.
  */
 function useBank<S>(
-  procedure: string,
+  procedure: AppProcedure,
   input: unknown,
   schema: ZodType<S>,
   base: string,
@@ -221,9 +252,9 @@ function useBank<S>(
   const read = useResource<S>(
     (signal) =>
       userId && input !== null
-        ? api.query('bank', procedure, input, schema, { signal })
+        ? callAs(api, procedure, input, schema, { signal })
         : Promise.resolve({ ok: false as const, reason: 'unauthorized' as const, message: '' }),
-    `team:${procedure}:${userId ?? 'out'}:${base}:${rev}`,
+    `team:${procedure.path}:${userId ?? 'out'}:${base}:${rev}`,
   );
   const kept = useRef<{ base: string; data: S } | null>(null);
   const keyed = `${userId ?? 'out'}:${base}`;
@@ -241,7 +272,7 @@ function useChange(after: () => void) {
   const [failed, setFailed] = useState<Failed | null>(null);
   const [notice, setNotice] = useState('');
   async function run<S>(
-    procedure: string,
+    procedure: AppProcedure,
     body: unknown,
     schema: ZodType<S>,
     done?: (data: S) => string,
@@ -251,7 +282,7 @@ function useChange(after: () => void) {
     setBusy(true);
     setFailed(null);
     setNotice('');
-    const out = await api.mutate('bank', procedure, body, schema);
+    const out = await callAs(api, procedure, body, schema);
     setBusy(false);
     held?.settle(out);
     if (!out.ok) {
@@ -320,7 +351,7 @@ function BalanceLine({ o, t }: { o: BusinessTeamOverview; t: T }) {
           {o.partner.asOf ? (
             <>
               {' '}
-              {t('asOf')} <time dateTime={o.partner.asOf}>{new Date(o.partner.asOf).toLocaleString()}</time>
+              {t('asOf')} <time dateTime={o.partner.asOf}>{localeDateTime(new Date(o.partner.asOf))}</time>
             </>
           ) : null}
         </>
@@ -347,7 +378,7 @@ export function BusinessTeamRoom({ part }: { part: 'team' | 'spend' }) {
   const business = profiles.business;
   const accountId = business?.accountId ?? null;
   const input = accountId ? { accountId } : null;
-  const overview = useBank('businessTeam.overview', input, businessTeamOverviewSchema, accountId ?? '-');
+  const overview = useBank(BANK_BUSINESS_TEAM_OVERVIEW, input, businessTeamOverviewSchema, accountId ?? '-');
   const path = part === 'team' ? '/bank/business/team' : '/bank/business/spend';
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, path);
@@ -393,13 +424,13 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
   const input = { accountId };
   const [rev, setRev] = useState(0);
   const key = accountId;
-  const roles = useBank('businessTeam.roles', input, z.array(businessTeamRoleSchema), key, rev);
-  const members = useBank('businessTeam.members', input, z.array(businessTeamMemberSchema), key, rev);
-  const advisors = useBank('businessTeam.advisors', input, z.array(businessTeamAdvisorSchema), key, rev);
+  const roles = useBank(BANK_BUSINESS_TEAM_ROLES, input, z.array(businessTeamRoleSchema), key, rev);
+  const members = useBank(BANK_BUSINESS_TEAM_MEMBERS, input, z.array(businessTeamMemberSchema), key, rev);
+  const advisors = useBank(BANK_BUSINESS_TEAM_ADVISORS, input, z.array(businessTeamAdvisorSchema), key, rev);
   const manage = o.me.permissions.includes('manage_team');
-  const invites = useBank('businessTeam.invites', manage ? input : null, z.array(businessTeamInviteSchema), key, rev);
-  const rules = useBank('businessTeam.rules', input, z.array(businessTeamRuleSchema), key, rev);
-  const payments = useBank('businessTeam.payments', input, z.array(businessTeamPaymentSchema), key, rev);
+  const invites = useBank(BANK_BUSINESS_TEAM_INVITES, manage ? input : null, z.array(businessTeamInviteSchema), key, rev);
+  const rules = useBank(BANK_BUSINESS_TEAM_RULES, input, z.array(businessTeamRuleSchema), key, rev);
+  const payments = useBank(BANK_BUSINESS_TEAM_PAYMENTS, input, z.array(businessTeamPaymentSchema), key, rev);
   // Each form keeps its request's id until the bank answers it (useHeldId), so a press after a lost answer is the same request.
   const roleId = useHeldId();
   const inviteId = useHeldId();
@@ -453,7 +484,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
             e.preventDefault();
             void change
               .run(
-                'businessTeam.createRole',
+                BANK_BUSINESS_TEAM_CREATE_ROLE,
                 { accountId, roleId: roleId.id, name: roleName.trim(), permissions: rolePerms },
                 businessTeamRoleSchema,
                 (r) => t('roleCreated', { name: r.name }),
@@ -467,22 +498,18 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
               });
           }}
         >
-          <label className="lt-field">
-            <span>{t('roleName')}</span>
-            <input name="roleName" value={roleName} onChange={(e) => setRoleName(e.target.value)} />
-          </label>
+          <TextField label={t('roleName')} name="roleName" value={roleName} onChange={setRoleName} />
           <fieldset>
             {BUSINESS_TEAM_PERMISSIONS.map((p) => (
-              <label key={p} className="lt-field">
-                <input
-                  type="checkbox"
-                  name="permissions"
-                  value={p}
-                  checked={rolePerms.includes(p)}
-                  onChange={(e) => setRolePerms(e.target.checked ? [...rolePerms, p] : rolePerms.filter((x) => x !== p))}
-                />
-                <span>{t(`perm_${p}`)}</span>
-              </label>
+              <Checkbox
+                key={p}
+                name="permissions"
+                value={p}
+                checked={rolePerms.includes(p)}
+                onCheckedChange={(on) => setRolePerms(on ? [...rolePerms, p] : rolePerms.filter((x) => x !== p))}
+              >
+                {t(`perm_${p}`)}
+              </Checkbox>
             ))}
           </fieldset>
           <Button type="submit" tone="primary" disabled={change.busy || !roleName.trim() || rolePerms.length === 0}>
@@ -499,28 +526,20 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
               {manage && !m.advisor && m.userId !== o.me.userId ? (
                 <span>
                   {' '}
-                  <label>
-                    <span className="lt-sr">{t('roleFor', { handle: m.handle })}</span>
-                    <select
-                      aria-label={t('roleFor', { handle: m.handle })}
-                      value={memberRole[m.userId] ?? (m.customRole ? m.customRole.id : '')}
-                      onChange={(e) => setMemberRole({ ...memberRole, [m.userId]: e.target.value })}
-                    >
-                      <option value="">{t('builtIn')}</option>
-                      {roleList.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>{' '}
+                  <Select
+                    label={<span className="lt-sr">{t('roleFor', { handle: m.handle })}</span>}
+                    aria-label={t('roleFor', { handle: m.handle })}
+                    value={memberRole[m.userId] ?? (m.customRole ? m.customRole.id : '')}
+                    onChange={(value) => setMemberRole({ ...memberRole, [m.userId]: value })}
+                    options={[{ value: '', label: t('builtIn') }, ...roleList.map((r) => ({ value: r.id, label: r.name }))]}
+                  />{' '}
                   <Button
                     tone="primary"
                     type="button"
                     disabled={change.busy}
                     onClick={() =>
                       void change.run(
-                        'businessTeam.assignRole',
+                        BANK_BUSINESS_TEAM_ASSIGN_ROLE,
                         { accountId, userId: m.userId, roleId: (memberRole[m.userId] ?? m.customRole?.id ?? '') || null },
                         businessTeamMemberSchema,
                         () => t('roleChanged'),
@@ -552,7 +571,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                     type="button"
                     disabled={change.busy}
                     onClick={() =>
-                      void change.run('businessTeam.approveAdvisor', { accountId, userId: a.userId }, businessTeamAdvisorSchema, () =>
+                      void change.run(BANK_BUSINESS_TEAM_APPROVE_ADVISOR, { accountId, userId: a.userId }, businessTeamAdvisorSchema, () =>
                         t('advisorApproved'),
                       )
                     }
@@ -570,16 +589,19 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               void change
-                .run('businessTeam.addAdvisor', { accountId, handle: advisorHandle.trim() }, businessTeamAdvisorSchema, (a) =>
+                .run(BANK_BUSINESS_TEAM_ADD_ADVISOR, { accountId, handle: advisorHandle.trim() }, businessTeamAdvisorSchema, (a) =>
                   a.status === 'pending' ? t('advisorWaiting') : t('advisorApproved'),
                 )
                 .then((a) => a && setAdvisorHandle(''));
             }}
           >
-            <label className="lt-field">
-              <span>{t('advisorHandle')}</span>
-              <input name="advisorHandle" autoCapitalize="none" value={advisorHandle} onChange={(e) => setAdvisorHandle(e.target.value)} />
-            </label>
+            <TextField
+              label={t('advisorHandle')}
+              name="advisorHandle"
+              autoCapitalize="none"
+              value={advisorHandle}
+              onChange={setAdvisorHandle}
+            />
             <Button tone="primary" type="submit" disabled={change.busy || !advisorHandle.trim()}>
               {t('addAdvisor')}
             </Button>
@@ -599,7 +621,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
               const email = inviteEmail.trim() || null;
               void change
                 .run(
-                  'businessTeam.invite',
+                  BANK_BUSINESS_TEAM_INVITE,
                   { accountId, inviteId: inviteId.id, email, ...roleChoice(inviteRole) },
                   businessTeamInviteMadeSchema,
                   undefined,
@@ -613,31 +635,24 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                 });
             }}
           >
-            <label className="lt-field">
-              <span>{t('inviteEmail')}</span>
-              <input
-                name="inviteEmail"
-                type="email"
-                autoCapitalize="none"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-              />
-            </label>
-            <label className="lt-field">
-              <span>{t('inviteRole')}</span>
-              <select name="inviteRole" value={inviteRole} onChange={(e) => setInviteRole(e.target.value)}>
-                {['viewer', 'maker', 'checker', 'admin'].map((r) => (
-                  <option key={r} value={`builtin:${r}`}>
-                    {r}
-                  </option>
-                ))}
-                {roleList.map((r) => (
-                  <option key={r.id} value={`custom:${r.id}`}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <TextField
+              label={t('inviteEmail')}
+              name="inviteEmail"
+              type="email"
+              autoCapitalize="none"
+              value={inviteEmail}
+              onChange={setInviteEmail}
+            />
+            <Select
+              label={t('inviteRole')}
+              name="inviteRole"
+              value={inviteRole}
+              onChange={setInviteRole}
+              options={[
+                ...['viewer', 'maker', 'checker', 'admin'].map((r) => ({ value: `builtin:${r}`, label: r })),
+                ...roleList.map((r) => ({ value: `custom:${r.id}`, label: r.name })),
+              ]}
+            />
             <Button type="submit" tone="primary" disabled={change.busy}>
               {t('sendInvite')}
             </Button>
@@ -645,10 +660,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
           {link ? (
             <div data-testid="team-invite-link">
               <p>{link.email ? t('inviteLinkEmail', { email: link.email }) : t('inviteLinkOnly')}</p>
-              <label className="lt-field">
-                <span>{t('inviteLink')}</span>
-                <input readOnly name="inviteLink" value={link.url} />
-              </label>
+              <TextField label={t('inviteLink')} readOnly name="inviteLink" value={link.url} onChange={() => undefined} />
             </div>
           ) : null}
           {invites.resource.status === 'ready' && invites.resource.data.length === 0 ? <p>{t('invitesEmpty')}</p> : null}
@@ -660,7 +672,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                 {i.status === 'open' ? (
                   <>
                     {' '}
-                    {t('until')} <time dateTime={i.expiresAt}>{new Date(i.expiresAt).toLocaleString()}</time>
+                    {t('until')} <time dateTime={i.expiresAt}>{localeDateTime(new Date(i.expiresAt))}</time>
                   </>
                 ) : null}
                 {i.status === 'open' || i.status === 'expired' ? (
@@ -673,7 +685,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                       onClick={() =>
                         void change
                           .run(
-                            'businessTeam.resendInvite',
+                            BANK_BUSINESS_TEAM_RESEND_INVITE,
                             { accountId, inviteId: i.id, newInviteId: newId() },
                             businessTeamInviteMadeSchema,
                           )
@@ -691,7 +703,9 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                       tone="primary"
                       type="button"
                       disabled={change.busy}
-                      onClick={() => void change.run('businessTeam.revokeInvite', { accountId, inviteId: i.id }, businessTeamInviteSchema)}
+                      onClick={() =>
+                        void change.run(BANK_BUSINESS_TEAM_REVOKE_INVITE, { accountId, inviteId: i.id }, businessTeamInviteSchema)
+                      }
                     >
                       {t('revoke')}
                     </Button>
@@ -720,7 +734,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
               e.preventDefault();
               void change
                 .run(
-                  'businessTeam.addRule',
+                  BANK_BUSINESS_TEAM_ADD_RULE,
                   {
                     accountId,
                     ruleId: ruleId.id,
@@ -741,37 +755,28 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                 });
             }}
           >
-            <label className="lt-field">
-              <span>
-                {t('ruleOver')} ({o.account.assetId})
-              </span>
-              <input name="ruleOver" inputMode="decimal" value={ruleOver} onChange={(e) => setRuleOver(e.target.value)} />
-            </label>
-            <label className="lt-field">
-              <span>{t('rulePayee')}</span>
-              <input name="rulePayee" value={rulePayee} onChange={(e) => setRulePayee(e.target.value)} />
-            </label>
-            <label className="lt-field">
-              <span>{t('ruleType')}</span>
-              <select name="ruleType" value={ruleType} onChange={(e) => setRuleType(e.target.value)}>
-                <option value="">{t('anyType')}</option>
-                {BUSINESS_PAYMENT_TYPES.map((p) => (
-                  <option key={p} value={p}>
-                    {t(`type_${p}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>{t('ruleApprovals')}</span>
-              <select name="ruleApprovals" value={ruleApprovals} onChange={(e) => setRuleApprovals(e.target.value)}>
-                {['1', '2', '3', '4', '5'].map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <TextField
+              label={`${t('ruleOver')} (${o.account.assetId})`}
+              name="ruleOver"
+              inputMode="decimal"
+              value={ruleOver}
+              onChange={setRuleOver}
+            />
+            <TextField label={t('rulePayee')} name="rulePayee" value={rulePayee} onChange={setRulePayee} />
+            <Select
+              label={t('ruleType')}
+              name="ruleType"
+              value={ruleType}
+              onChange={setRuleType}
+              options={[{ value: '', label: t('anyType') }, ...BUSINESS_PAYMENT_TYPES.map((p) => ({ value: p, label: t(`type_${p}`) }))]}
+            />
+            <Select
+              label={t('ruleApprovals')}
+              name="ruleApprovals"
+              value={ruleApprovals}
+              onChange={setRuleApprovals}
+              options={['1', '2', '3', '4', '5']}
+            />
             <Button type="submit" tone="primary" disabled={change.busy || !ruleOver.trim()}>
               {t('saveRule')}
             </Button>
@@ -798,7 +803,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
               e.preventDefault();
               void change
                 .run(
-                  'businessTeam.propose',
+                  BANK_BUSINESS_TEAM_PROPOSE,
                   { accountId, paymentId: paymentId.id, payee: payee.trim(), paymentType: payType, amount: payAmount.trim() },
                   businessTeamPaymentSchema,
                   () => t('proposed'),
@@ -812,30 +817,21 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
                 });
             }}
           >
-            <label className="lt-field">
-              <span>{t('payee')}</span>
-              <input name="payee" value={payee} onChange={(e) => setPayee(e.target.value)} />
-            </label>
-            <label className="lt-field">
-              <span>{t('ruleType')}</span>
-              <select
-                name="paymentType"
-                value={payType}
-                onChange={(e) => setPayType(e.target.value as (typeof BUSINESS_PAYMENT_TYPES)[number])}
-              >
-                {BUSINESS_PAYMENT_TYPES.map((p) => (
-                  <option key={p} value={p}>
-                    {t(`type_${p}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>
-                {t('amount')} ({o.account.assetId})
-              </span>
-              <input name="amount" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
-            </label>
+            <TextField label={t('payee')} name="payee" value={payee} onChange={setPayee} />
+            <Select
+              label={t('ruleType')}
+              name="paymentType"
+              value={payType}
+              onChange={(value) => setPayType(value as (typeof BUSINESS_PAYMENT_TYPES)[number])}
+              options={BUSINESS_PAYMENT_TYPES.map((p) => ({ value: p, label: t(`type_${p}`) }))}
+            />
+            <TextField
+              label={`${t('amount')} (${o.account.assetId})`}
+              name="amount"
+              inputMode="decimal"
+              value={payAmount}
+              onChange={setPayAmount}
+            />
             <Button type="submit" tone="primary" disabled={change.busy || !payee.trim() || !payAmount.trim()}>
               {t('propose')}
             </Button>
@@ -849,7 +845,7 @@ function TeamParts({ o, reloadTop, t }: { o: BusinessTeamOverview; reloadTop: ()
 function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
   const accountId = o.account.id;
   const [rev, setRev] = useState(0);
-  const spend = useBank('businessTeam.spend', { accountId }, businessTeamSpendSchema, accountId, rev);
+  const spend = useBank(BANK_BUSINESS_TEAM_SPEND, { accountId }, businessTeamSpendSchema, accountId, rev);
   const manage = o.me.permissions.includes('manage_team');
   const departmentId = useHeldId();
   const change = useChange(() => setRev((n) => n + 1));
@@ -865,7 +861,7 @@ function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
       <Refused out={change.failed} t={t} />
       <Section id="spend" title={t('spendTitle')}>
         {s.scope === 'self' ? <p data-testid="team-spend-self">{t('spendScopeSelf')}</p> : null}
-        <table data-testid="team-spend-table">
+        <table className="lt-table" data-testid="team-spend-table">
           <thead>
             <tr>
               <th scope="col">{t('spendMember')}</th>
@@ -919,7 +915,7 @@ function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
                   e.preventDefault();
                   void change
                     .run(
-                      'businessTeam.addDepartment',
+                      BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
                       { accountId, departmentId: departmentId.id, name: name.trim(), budget: budget.trim() || null },
                       businessTeamDepartmentSchema,
                       undefined,
@@ -933,14 +929,8 @@ function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
                     });
                 }}
               >
-                <label className="lt-field">
-                  <span>{t('departmentName')}</span>
-                  <input name="departmentName" value={name} onChange={(e) => setName(e.target.value)} />
-                </label>
-                <label className="lt-field">
-                  <span>{t('departmentBudget')}</span>
-                  <input name="departmentBudget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
-                </label>
+                <TextField label={t('departmentName')} name="departmentName" value={name} onChange={setName} />
+                <TextField label={t('departmentBudget')} name="departmentBudget" inputMode="decimal" value={budget} onChange={setBudget} />
                 <Button tone="primary" type="submit" disabled={change.busy || !name.trim()}>
                   {t('addDepartment')}
                 </Button>
@@ -948,28 +938,20 @@ function SpendPart({ o, t }: { o: BusinessTeamOverview; t: T }) {
               <ul>
                 {s.members.map((m) => (
                   <li key={m.userId}>
-                    <label>
-                      <span>{t('departmentFor', { handle: m.handle })}</span>{' '}
-                      <select
-                        aria-label={t('departmentFor', { handle: m.handle })}
-                        value={picked[m.userId] ?? m.departmentId ?? ''}
-                        onChange={(e) => setPicked({ ...picked, [m.userId]: e.target.value })}
-                      >
-                        <option value="">{t('noDepartment')}</option>
-                        {s.departments.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>{' '}
+                    <Select
+                      label={t('departmentFor', { handle: m.handle })}
+                      aria-label={t('departmentFor', { handle: m.handle })}
+                      value={picked[m.userId] ?? m.departmentId ?? ''}
+                      onChange={(value) => setPicked({ ...picked, [m.userId]: value })}
+                      options={[{ value: '', label: t('noDepartment') }, ...s.departments.map((d) => ({ value: d.id, label: d.name }))]}
+                    />{' '}
                     <Button
                       tone="primary"
                       type="button"
                       disabled={change.busy}
                       onClick={() =>
                         void change.run(
-                          'businessTeam.setDepartment',
+                          BANK_BUSINESS_TEAM_SET_DEPARTMENT,
                           { accountId, userId: m.userId, departmentId: (picked[m.userId] ?? m.departmentId ?? '') || null },
                           businessTeamMemberSchema,
                         )
@@ -995,9 +977,14 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
   const paymentId = new URLSearchParams(search).get('id');
   const valid = paymentId !== null && /^[0-9a-f-]{36}$/i.test(paymentId);
   const [rev, setRev] = useState(0);
-  const read = useBank('businessTeam.payment', valid ? { paymentId } : null, businessTeamPaymentSchema, paymentId ?? '-', rev);
+  const read = useBank(BANK_BUSINESS_TEAM_PAYMENT, valid ? { paymentId } : null, businessTeamPaymentSchema, paymentId ?? '-', rev);
   const p = read.resource.status === 'ready' ? read.resource.data : null;
-  const overview = useBank('businessTeam.overview', p ? { accountId: p.accountId } : null, businessTeamOverviewSchema, p?.accountId ?? '-');
+  const overview = useBank(
+    BANK_BUSINESS_TEAM_OVERVIEW,
+    p ? { accountId: p.accountId } : null,
+    businessTeamOverviewSchema,
+    p?.accountId ?? '-',
+  );
   const o = overview.resource.status === 'ready' ? overview.resource.data : null;
   const change = useChange(() => setRev((n) => n + 1));
   let state: RoomState = { kind: 'ready' };
@@ -1036,7 +1023,7 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
               <ol>
                 {p.approvals.map((a) => (
                   <li key={a.userId} data-testid="team-payment-approval" data-handle={a.handle}>
-                    {t('approvedBy', { handle: a.handle })} <time dateTime={a.approvedAt}>{new Date(a.approvedAt).toLocaleString()}</time>
+                    {t('approvedBy', { handle: a.handle })} <time dateTime={a.approvedAt}>{localeDateTime(new Date(a.approvedAt))}</time>
                   </li>
                 ))}
               </ol>
@@ -1062,7 +1049,7 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
                     tone="primary"
                     disabled={change.busy}
                     onClick={() =>
-                      void change.run('businessTeam.approve', { paymentId: p.id }, businessTeamPaymentSchema, () => t('approved'))
+                      void change.run(BANK_BUSINESS_TEAM_APPROVE, { paymentId: p.id }, businessTeamPaymentSchema, () => t('approved'))
                     }
                   >
                     {t('approve')}
@@ -1071,7 +1058,7 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
                     tone="primary"
                     type="button"
                     disabled={change.busy}
-                    onClick={() => void change.run('businessTeam.reject', { paymentId: p.id }, businessTeamPaymentSchema)}
+                    onClick={() => void change.run(BANK_BUSINESS_TEAM_REJECT, { paymentId: p.id }, businessTeamPaymentSchema)}
                   >
                     {t('decline')}
                   </Button>
@@ -1083,7 +1070,11 @@ export function BusinessPaymentRoom({ search }: { search: string }) {
                   type="button"
                   disabled={change.busy}
                   onClick={() =>
-                    void change.run(mine ? 'businessTeam.approve' : 'businessTeam.resend', { paymentId: p.id }, businessTeamPaymentSchema)
+                    void change.run(
+                      mine ? BANK_BUSINESS_TEAM_APPROVE : BANK_BUSINESS_TEAM_RESEND,
+                      { paymentId: p.id },
+                      businessTeamPaymentSchema,
+                    )
                   }
                 >
                   {t('tryAgain')}
@@ -1112,7 +1103,9 @@ export function BusinessJoinRoom() {
   const [joined, setJoined] = useState<string | null>(null);
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, `/bank/business/join${typeof window === 'undefined' ? '' : window.location.hash}`);
-  else if (!token) state = { kind: 'refused', refusal: { variant: 'refused', title: t('joinTitle'), body: t('joinNoLink') } };
+  else if (!token)
+    // Nothing is wrong here: the page waits for its link, so it is the room's first state, not a refusal.
+    state = { kind: 'empty', title: t('joinNoLinkTitle'), body: t('joinNoLink'), action: { label: t('joinBack'), href: '/bank/business' } };
   return (
     <FlowTemplate
       title={t('joinTitle')}
@@ -1135,7 +1128,7 @@ export function BusinessJoinRoom() {
               tone="primary"
               disabled={change.busy}
               onClick={() =>
-                void change.run('businessTeam.acceptInvite', { token }, businessTeamJoinedSchema).then((j) => j && setJoined(j.name))
+                void change.run(BANK_BUSINESS_TEAM_ACCEPT_INVITE, { token }, businessTeamJoinedSchema).then((j) => j && setJoined(j.name))
               }
             >
               {t('join')}

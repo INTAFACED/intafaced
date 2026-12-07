@@ -101,6 +101,9 @@ export const supportMacroSaveInputSchema = z.object({
   /** The revision the lead read: 0 to create. A moved revision refuses `support.macro_revision_stale`. */
   expectedRevision: z.number().int().nonnegative(),
   reason: z.string().trim().min(1).max(500),
+  /** Dual control: identity-issued second-person approval consumed by svc-support until `support:admin` exists. */
+  approvalId: z.string().max(128).nullish(),
+  operationId: z.string().max(128).nullish(),
 });
 export type SupportMacroSaveInput = z.infer<typeof supportMacroSaveInputSchema>;
 

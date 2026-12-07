@@ -6,12 +6,10 @@ import { defineCopy } from '../../../../../shared/i18n';
  * Plain English: what happened, why, what to do next. No engineer words (the same lint as the shared catalogs).
  */
 const en = {
-  // ---- who did it
   actorYou: 'You',
   actorIntafaced: 'INTAFACED',
   actorUnknown: 'A team member',
 
-  // ---- plain words for refusals
   rProfileInteractive: 'Sign in with two-step verification to change business details.',
   rProfileConflict: 'The details changed while you were editing. Reload the page and make your change again.',
   rProfileKybPending: 'Legal details can’t be changed while your verification is in review.',
@@ -32,7 +30,6 @@ const en = {
   rTooDeep: 'This network can’t go any deeper.',
   rFeeInvalid: 'That fee isn’t valid. Enter a percentage between 0 and 100.',
 
-  // ---- shared bits
   notSet: 'Not set up',
   acUnsaved: 'You have changes that are not saved. Leave this page anyway?',
   fReason: 'Reason',
@@ -49,12 +46,15 @@ const en = {
   colAdded: 'Added',
   fVerification: 'Verification',
 
-  // ---- setup overview and steps
   stepOpen: 'Continue',
   stepReview: 'Review',
   startHere: 'Start with step 1, your business details.',
   ownerSetsUpTitle: 'Your business is set up by its owner',
   ownerSetsUpBody: 'The account owner makes the business details, verification and payout destination. Ask them if something is missing.',
+  twoStepFirstTitle: 'First, turn on two-step sign-in',
+  twoStepFirstBody:
+    'Opening a business account needs two-step sign-in on your own account. Turn it on, then sign out and sign in again, and setup starts here with your business details.',
+  twoStepFirstAction: 'Turn on two-step sign-in',
   overviewLeftTitle: 'What is left',
   overviewLeftBody: 'Everything between you and live payments, in order.',
   leftBusiness: 'Tell us about your business (step 1).',
@@ -108,7 +108,6 @@ const en = {
   liveHeading: 'Live payments',
   progressUnavailable: 'Setup progress couldn’t be read just now, so some lines above come from your account record.',
 
-  // ---- compliance
   compScreening: 'Screening',
   compScreeningValue: 'Handled by INTAFACED. Results are not shown here.',
   compNotScreening: 'Verification is not a screening result. If anything needs your attention, INTAFACED will tell you here.',
@@ -117,7 +116,6 @@ const en = {
   compHistoryBody: 'Each change to your verification, with the time. INTAFACED decisions don’t show internal notes.',
   compEmptyBody: 'Send your verification reference to start the review. Each change then appears here.',
 
-  // ---- business details
   businessTitle: 'Business',
   businessPurpose: 'Your business details, who changed them, and what is waiting for review.',
   profileAccountTitle: 'Your business',
@@ -205,7 +203,6 @@ const en = {
   withdrawChange: 'Withdraw change',
   withdrawChangeBody: 'You take your change back. It does not take effect.',
 
-  // ---- team
   teamMemberFallback: 'Team member',
   teamSearchHint: 'Searches names you gave your teammates.',
   teamNoMatch: 'No one matches these filters. Clear them to see everyone.',
@@ -214,7 +211,6 @@ const en = {
   closePanel: 'Close',
   invitedBy: 'Invited by',
 
-  // ---- what each settings page means (the template's explain slot)
   businessExplain:
     'Some changes to your business details wait for review before they take effect. Every change is recorded with who made it.',
   teamExplain: 'Each person’s role decides what they can see and do on this account. Every invitation and role change is reviewed first.',
@@ -222,7 +218,6 @@ const en = {
   permissionsExplain: 'Every change to what another business on your platform may do is reviewed first and recorded.',
   notifPrefsExplain: 'Notifications are shown here in the portal only: nothing is emailed or texted.',
 
-  // ---- security
   secSectionsLabel: 'Security sections',
   secExplain:
     'Your own passkeys and two-step codes are managed on your Account page, and API keys under Developers. Changing money settings and team access needs two-step verification.',
@@ -246,7 +241,6 @@ const en = {
   secPolicyBody:
     'Requiring two-step verification for everyone on the account isn’t something you can set here. Today it is already required for team changes and money movements.',
 
-  // ---- activity
   activityFeedTitle: 'Account activity',
   activityFeedBody: 'Who changed what on your account, newest first. Changes made by INTAFACED read “INTAFACED”.',
   filterType: 'Type',
@@ -276,7 +270,6 @@ const en = {
   payoutRequested: 'Payout requested',
   activityPayoutNote: 'Payout requests show when they were asked for and where they stand now.',
 
-  // ---- network
   netNotPlatformTitle: 'This page is for platform accounts',
   netNotPlatformBody: 'Network shows the businesses a platform account manages. Your account doesn’t manage other businesses.',
   netListTitle: 'Your network',
@@ -322,7 +315,6 @@ const en = {
   netNoGrants: 'No one has been given access',
   netNoGrantsBody: 'Give access from the Permissions page.',
 
-  // ---- permissions
   permAddFirst: 'Add a business',
   permNoSubs: 'Permissions are given between the businesses in your network. Add one first.',
   permOtherBusiness: 'Another business',

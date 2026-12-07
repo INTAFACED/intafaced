@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi } from 'vitest';
-import { DataTable } from '@intafaced/ui';
 import { Field, Page } from '../ui-kit';
 import { Chip, PortalLoading } from './components';
 vi.mock('../../../shared/preferences', async (original) => {
@@ -11,6 +10,7 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { Arrives } from './ExtensionTools';
+import { Grid } from './volt/parts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 function sourceFiles(dir: string): string[] {
@@ -46,17 +46,17 @@ describe('Pay redesign boundary', () => {
     );
     expect(out).toContain('for="test-amount"');
     expect(out).toContain('aria-invalid="true"');
-    expect(out).toContain('aria-describedby="limits test-amount-help"');
+    expect(out).toContain('aria-describedby="limits test-amount-error"');
     expect(out).toContain('required=""');
   });
   it('retains table semantics and a keyboard reachable overflow region', () => {
     const out = renderToString(
-      <DataTable headers={['Reference', 'Amount']} label="TEST payments">
+      <Grid headers={['Reference', 'Amount']} label="TEST payments">
         <tr>
           <td>TEST-1</td>
           <td>0.000000000000000001 USDT</td>
         </tr>
-      </DataTable>,
+      </Grid>,
     );
     expect(out).toContain('tabindex="0"');
     expect(out).toContain('role="region"');

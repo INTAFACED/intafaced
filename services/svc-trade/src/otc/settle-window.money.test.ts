@@ -1,4 +1,6 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * CB-otc-07 deferred settlement: an accepted quote settles only inside the owner's window (or, with the window blank,
  * while the quote itself is firm). Past it the settle refuses `trade.rfq_window_passed` and nothing moves; a settle that
@@ -38,7 +40,7 @@ const law = (settleWindowMs: number | null): OtcDeskLaw => ({
   settleWindowMs,
 });
 
-async function boundDesk(settleWindowMs: number | null, ledger: MemoryLedger = new MemoryLedger()) {
+async function boundDesk(settleWindowMs: number | null, ledger: MemoryLedger & RecipePoster = tradeLedgerOver(new MemoryLedger())) {
   await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('5'), seedId: 'otc-window-btc' }));
   await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('5000'), rail: 'test', railRef: 'otc-window-u' }));
   const clock = { now: new Date('2026-10-29T12:00:00.000Z') };
@@ -114,7 +116,7 @@ describe('CB-otc-07 deferred settlement window', () => {
         return real.post(request);
       },
     });
-    const { desk, store, clock, quote, accepted } = await boundDesk(WINDOW_MS, flaky);
+    const { desk, store, clock, quote, accepted } = await boundDesk(WINDOW_MS, tradeLedgerOver(flaky));
     failNext = true;
     await expect(desk.settle(principal, { quoteId: quote.quoteId })).rejects.toThrow(/crash/);
     failNext = false;

@@ -16,7 +16,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -78,7 +78,7 @@ impl FakeLedger {
             .available
             .get(user)
             .copied()
-            .unwrap_or(0)
+            .unwrap_or(Amount::ZERO)
     }
     fn house(&self) -> Amount {
         self.0.lock().unwrap().house
@@ -100,15 +100,15 @@ impl Ledger for FakeLedger {
             Recipe::FeeCharge {
                 user_id, amount, ..
             } => {
-                let have = b.available.get(user_id).copied().unwrap_or(0);
+                let have = b.available.get(user_id).copied().unwrap_or(Amount::ZERO);
                 if have < *amount {
                     return Err(LedgerError {
                         code: Some("ledger.insufficient_funds".to_owned()),
                         message: "Insufficient funds".to_owned(),
                     });
                 }
-                *b.available.entry(user_id.clone()).or_default() -= amount;
-                b.house += amount;
+                *b.available.entry(user_id.clone()).or_default() -= *amount;
+                b.house += *amount;
             }
             Recipe::ChargeEarn { .. } => b.journal.push("charge.earned"),
             Recipe::ChargeCollect { .. } => b.journal.push("charge.collected"),
@@ -755,7 +755,7 @@ fn stop_lets_the_call_in_flight_finish_runs_nothing_more_settles_once_and_a_seco
     // The money invariant: what the person paid is what the house received, and it equals the stop's billed total,
     // which covers the two steps.
     let billed = amt(&s(&result, "billed"));
-    assert!(billed > 0);
+    assert!(billed > Amount::ZERO);
     assert_eq!(before - w.ledger.balance(USER), billed);
     assert_eq!(w.ledger.house(), billed);
 
@@ -829,7 +829,7 @@ fn a_stop_whose_window_the_ledger_refuses_for_funds_names_it_unpaid_charges_noth
     assert_eq!(step_states(run), ["done", "done_after_stop"]);
     let stop = run.get("stop").unwrap().clone();
     assert_unpaid(&stop);
-    assert_eq!(w.ledger.house(), 0);
+    assert_eq!(w.ledger.house(), Amount::ZERO);
     let twice = ok(call(
         &door,
         UNFUNDED,
@@ -839,7 +839,7 @@ fn a_stop_whose_window_the_ledger_refuses_for_funds_names_it_unpaid_charges_noth
     ));
     assert_eq!(twice.get("repeated"), Some(&Json::Bool(true)));
     assert_eq!(twice.get("run").unwrap().get("stop"), Some(&stop));
-    assert_eq!(w.ledger.house(), 0);
+    assert_eq!(w.ledger.house(), Amount::ZERO);
 }
 
 #[test]
@@ -1103,4 +1103,101 @@ fn the_persons_own_freeze_refuses_a_new_run_and_a_resume_until_it_is_lifted() {
         ),
         "running"
     );
+}
+
+#[test]
+fn stop_retry_includes_the_window_already_billed() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use svc_agents::runtime::{self, ThinkInput};
+
+    #[derive(Default)]
+    struct FailSecondRead(AtomicUsize);
+
+    impl UsagePayment for FailSecondRead {
+        fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+            match self.0.fetch_add(1, Ordering::SeqCst) {
+                1 => Err(PaymentUnavailable),
+                _ => Ok(HeldBy::Ledger),
+            }
+        }
+
+        fn collect(
+            &self,
+            _: &str,
+            _: &str,
+            _: Amount,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<Collected, PaymentUnavailable> {
+            unreachable!("the ledger holds the test funds")
+        }
+    }
+
+    let w = world_or_skip!();
+    let door = w.door(settings(), Box::new(FailSecondRead::default()));
+    let run = begin(&door, 1, "two-windows", "inapp");
+    let session_id = s(&run, "sessionId");
+    let run_id = s(&run, "runId");
+    let messages = [user_says(ASK)];
+    let mut expected = Amount::ZERO;
+
+    for (request_id, at) in [
+        ("first-window", now().0 - 3_600_000),
+        ("second-window", now().0),
+    ] {
+        let x = Rt {
+            rt: door.runtime(),
+            pool: door.store().pool().unwrap(),
+            gateway: &door.gateway().gateway,
+            m: door.metering(),
+            now: Instant(at),
+        };
+        let result = runtime::think(
+            &x,
+            &ThinkInput {
+                session_id: &session_id,
+                request_id,
+                task: "plan",
+                system: None,
+                messages: &messages,
+                max_output_tokens: None,
+                team_run: false,
+            },
+        )
+        .unwrap();
+        expected += result.cost;
+    }
+
+    let stop = || call(&door, USER, "run.background.stop", &by_id(&run_id), false);
+    assert_ne!(stop().0, 200);
+    assert!(w.ledger.house() > Amount::ZERO);
+    let answer = ok(stop());
+    assert_eq!(w.ledger.house(), expected);
+    let receipt = answer.get("run").unwrap().get("stop").unwrap();
+    assert_eq!(s(receipt, "billed"), format_amount(expected));
+}
+
+/// #10083: a full batch of idle paused runs (no step in flight) is no work for the ticker, so it never keeps a queued
+/// run from advancing: the run goes on without the page, one step at a time.
+#[test]
+fn an_idle_paused_batch_does_not_starve_a_queued_run() {
+    let w = world_or_skip!();
+    let door = w.plain();
+    for i in 0..50 {
+        let run = begin(&door, 1, &format!("background:db:paused-{i}"), "inapp");
+        let run_id = s(&run, "runId");
+        let paused = ok(call(
+            &door,
+            USER,
+            "run.background.pause",
+            &by_id(&run_id),
+            false,
+        ));
+        assert_eq!(s(&paused, "state"), "paused");
+    }
+    let fresh = begin(&door, 1, "background:db:fresh", "inapp");
+    let fresh_id = s(&fresh, "runId");
+    tick(&door);
+    tick(&door);
+    assert_eq!(s(&get(&door, USER, &fresh_id), "state"), "completed");
 }

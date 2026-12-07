@@ -153,20 +153,22 @@ export function PermissionsPage({ title }: { title: string }) {
             <thead>
               <tr>
                 <th scope="col">{t('colScope')}</th>
-                <th scope="col">{t('colEndpoints')}</th>
+                <th scope="col" data-align="start">
+                  {t('colEndpoints')}
+                </th>
               </tr>
             </thead>
             <tbody>
               {permissionTable().map((row) => (
                 <tr key={row.scope} data-scope={row.scope}>
-                  <th scope="row">
-                    <code>{row.scope}</code>
+                  <th scope="row" data-valign="top">
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td>
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
-                          <code>{routeLine(route)}</code>
+                          <code className="lt-mono">{routeLine(route)}</code>
                         </li>
                       ))}
                     </ul>
@@ -175,16 +177,16 @@ export function PermissionsPage({ title }: { title: string }) {
               ))}
               {neverOnAKeyTable().map((row) => (
                 <tr key={row.scope} data-scope={row.scope} data-never-on-key="">
-                  <th scope="row">
-                    <code>{row.scope}</code>
+                  <th scope="row" data-valign="top">
+                    <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td>
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
                     {row.routes.length > 0 ? (
                       <ul>
                         {row.routes.map((route) => (
                           <li key={routeLine(route)}>
-                            <code>{routeLine(route)}</code>
+                            <code className="lt-mono">{routeLine(route)}</code>
                           </li>
                         ))}
                       </ul>
@@ -217,7 +219,8 @@ export function OpenApiPage({ title }: { title: string }) {
             </a>
           </li>
           <li>
-            <a className="lt-link lt-link-alone" href="/developers/llms.txt">
+            {/* A file the server serves, not a route: its own tab keeps the app's link handler (App.tsx followLink) off it. */}
+            <a className="lt-link lt-link-alone" href="/developers/llms.txt" target="_blank" rel="noreferrer">
               {t('llmsOpen')}
             </a>
           </li>
@@ -238,7 +241,7 @@ type ClockState =
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
 /** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });

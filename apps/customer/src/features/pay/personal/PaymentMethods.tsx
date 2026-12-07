@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
+import { useLifetime } from '../../../shared/lifetime';
 import { p2pInstrumentDetailsDigest } from '@intafaced/contracts/p2p-rule-class';
 import type { StepUpBegin } from '../../account';
 import { StepUpInline } from '../../money';
@@ -59,7 +60,7 @@ export function PaymentMethods({ pay, userId }: { pay: PersonalPayApi; userId: s
   const keyOn = health.resource.status === 'ready' && health.resource.data.instrumentKeyProvider === 'local-test';
   const keyOff = health.resource.status === 'ready' && !keyOn;
   return (
-    <div data-testid="payment-methods">
+    <>
       {keyOff ? (
         <div data-testid="methods-key-off">
           <MethodsNotice title={t('keyOffTitle')}>{t('keyOff')}</MethodsNotice>
@@ -123,7 +124,7 @@ export function PaymentMethods({ pay, userId }: { pay: PersonalPayApi; userId: s
           )}
         </MethodsLoad>
       </MethodsSection>
-    </div>
+    </>
   );
 }
 
@@ -141,8 +142,7 @@ function fieldsOf(resource: ReturnType<typeof useResource<Method[]>>['resource']
 function SavedDetails({ pay, instrumentId, fields }: { pay: PersonalPayApi; instrumentId: string; fields: MethodField[] | null }) {
   const { t } = methodsCopy.useCopy();
   const [shown, setShown] = useState<ApiResult<{ details: Record<string, string> }> | 'loading' | null>(null);
-  const alive = useRef(true);
-  useEffect(() => () => void (alive.current = false), []);
+  const alive = useLifetime();
   async function show() {
     setShown('loading');
     const result = await pay.maskedInstrument(instrumentId);
@@ -248,9 +248,12 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
 
 /** Reads what the removal does to the person's ads each time the review opens, and shows it. */
 function ImpactRead({ pay, instrumentId, onRead }: { pay: PersonalPayApi; instrumentId: string; onRead: (impact: Impact | null) => void }) {
-  const impact = useResource((signal) => pay.methodRemovalImpact(instrumentId, signal), `pay:method-removal:${instrumentId}`);
-  const data = impact.resource.status === 'ready' ? impact.resource.data : null;
-  useEffect(() => onRead(data), [data, onRead]);
+  const impact = useResource(async (signal) => {
+    onRead(null);
+    const result = await pay.methodRemovalImpact(instrumentId, signal);
+    if (!signal.aborted) onRead(result.ok ? result.data : null);
+    return result;
+  }, `pay:method-removal:${instrumentId}`);
   return (
     <MethodsLoad resource={impact.resource} retry={impact.reload}>
       {(read) => <RemovalImpact impact={read} />}
@@ -340,39 +343,38 @@ function Catalogue({ methods }: { methods: Method[] }) {
   const [country, setCountry] = useState(countries.find((code) => code !== EVERYWHERE) ?? countries[0] ?? '');
   const shown = country === EVERYWHERE ? methods.filter((method) => method.country === EVERYWHERE) : methodsIn(methods, country);
   return (
-    <div data-testid="methods-catalogue">
+    <div className="lt-stack" data-testid="methods-catalogue">
       <Select
         label={t('catalogueCountry')}
         value={country}
         onChange={setCountry}
         options={countries.map((code) => ({ value: code, label: countryName(code, t('catalogueEverywhere')) }))}
       />
-      {shown.map((method) => (
-        <article
-          key={`${method.methodId}:${method.country}`}
-          data-testid="catalogue-method"
-          data-method={method.methodId}
-          data-country={method.country}
-        >
-          <div>
-            <h3>{method.label}</h3>
-            <p className="lt-hint">{countryName(method.country, t('catalogueEverywhere'))}</p>
-            {method.settlement ? <p className="lt-hint">{settlementText(method.settlement, t)}</p> : null}
-            <p>{t('catalogueAsks')}:</p>
-            <ul>
-              {method.fields.map((field) => (
-                <li key={field.key}>
-                  {field.label} ({t(field.required ? 'catalogueRequired' : 'catalogueOptional')}){field.help ? `: ${field.help}` : ''}
-                </li>
-              ))}
-            </ul>
-            {method.fields.some((field) => field.holderName) ? <p data-testid="catalogue-own-name">{t('catalogueOwnName')}</p> : null}
-            {method.cashRules ? <CashRulesView rules={method.cashRules} /> : null}
-            {method.noteRules ? <NoteRulesView rules={method.noteRules} /> : null}
-          </div>
-          <MethodStatus value={method.enabled ? 'enabled' : 'disabled'} />
-        </article>
-      ))}
+      <ul className="lt-rows">
+        {shown.map((method) => (
+          <li key={`${method.methodId}:${method.country}`}>
+            <article className="lt-stack" data-testid="catalogue-method" data-method={method.methodId} data-country={method.country}>
+              <div className="lt-title-row">
+                <h3>{method.label}</h3>
+                <MethodStatus value={method.enabled ? 'enabled' : 'disabled'} />
+              </div>
+              <p className="lt-hint">{countryName(method.country, t('catalogueEverywhere'))}</p>
+              {method.settlement ? <p className="lt-hint">{settlementText(method.settlement, t)}</p> : null}
+              <p>{t('catalogueAsks')}:</p>
+              <ul>
+                {method.fields.map((field) => (
+                  <li key={field.key}>
+                    {field.label} ({t(field.required ? 'catalogueRequired' : 'catalogueOptional')}){field.help ? `: ${field.help}` : ''}
+                  </li>
+                ))}
+              </ul>
+              {method.fields.some((field) => field.holderName) ? <p data-testid="catalogue-own-name">{t('catalogueOwnName')}</p> : null}
+              {method.cashRules ? <CashRulesView rules={method.cashRules} /> : null}
+              {method.noteRules ? <NoteRulesView rules={method.noteRules} /> : null}
+            </article>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -570,6 +572,7 @@ function AddMethod({
   return (
     <>
       <form
+        className="lt-stack"
         data-testid="method-add-form"
         onSubmit={(event) => {
           event.preventDefault();

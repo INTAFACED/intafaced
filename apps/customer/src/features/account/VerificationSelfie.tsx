@@ -1,22 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   kycSelfieHandoffCheckSchema,
   type KycSelfie,
   type KycSelfieHandoff,
+  type KycSelfieHandoffCheck,
   type KycSelfieRead,
 } from '@intafaced/contracts/identity-kyc-selfie';
 import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { Button, Failure, Loading } from '../../shared/ui';
-import { encodeQr, qrPath } from '../../shared/qr';
+import { held, useResource } from '../../shared/resource';
+import { useStreamRelease } from '../../shared/media-stream';
+import { Button } from '@intafaced/ui/lit';
+import { Failure, Loading } from './kit-parts';
+import { QrCode } from '@intafaced/ui/lit/templates';
 import { verificationSelfieCopy as copy } from './verification-selfie-copy';
 import {
   IDENTITY_KYC_SELFIE_READ,
   IDENTITY_KYC_SELFIE_SUBMIT,
   IDENTITY_KYC_SELFIE_HANDOFF_START,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
+import { callAs } from '../../shared/api';
+import { localeTime } from '@intafaced/i18n/display';
+import { useInterval, useTimeout, useEventListener } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal; retry?: () => void };
@@ -45,21 +52,7 @@ function handoffFromUrl(): { token: string | null; broken: boolean } {
 
 /** The link as a QR code, dark on light in every theme because that is what a scanner needs; says so when it cannot be made. */
 function PhoneCode({ value, label, failed }: { value: string; label: string; failed: string }) {
-  const drawn = useMemo(() => {
-    try {
-      return qrPath(encodeQr(value, 'M'), 2);
-    } catch {
-      return null;
-    }
-  }, [value]);
-  if (!drawn) return <p data-testid="verification__selfie-qr-failed">{failed}</p>;
-  return (
-    <div className="verification__selfie-qr" data-testid="verification__selfie-qr">
-      <svg viewBox={`0 0 ${drawn.size} ${drawn.size}`} role="img" aria-label={label} shapeRendering="crispEdges">
-        <path d={drawn.d} fill="black" /* look-drift-allow: a QR code needs dark on light in every theme */ />
-      </svg>
-    </div>
-  );
+  return <QrCode value={value} label={label} failed={failed} size="sm" marks={{ 'data-testid': 'verification__selfie-qr' }} />;
 }
 
 /** Photo types a canvas can write, in the order the page tries them against the published types. */
@@ -113,7 +106,6 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   const [opened] = useState(handoffFromUrl);
   const token = opened.token;
   const [link, setLink] = useState<LinkState | null>(opened.broken ? 'broken' : null);
-  const [checks, setChecks] = useState(0);
   /** On the computer: the latest selfie's id when the phone link was made, so a newer one from the phone shows. */
   const [before, setBefore] = useState<string | null>(null);
   const [linkExpired, setLinkExpired] = useState(false);
@@ -134,48 +126,38 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   );
   const last = useRef<KycSelfieRead | null>(null);
   if (resource.status === 'ready') last.current = resource.data;
-  // `reload` is a new function each render; the phone poll reads the latest through this ref so it keeps one timer.
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
 
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    void api
-      .query('identity', 'kyc.selfie.handoff.check', { token }, kycSelfieHandoffCheckSchema, { signal: controller.signal })
-      .then((answer) => {
-        if (controller.signal.aborted) return;
-        if (answer.ok) {
-          setProblem(null);
-          setLink(answer.data.state);
-        } else if (answer.code === 'kyc.handoff_unknown') setLink('unknown');
-        else setProblem({ kind: 'failure', result: answer, retry: () => setChecks((n) => n + 1) });
-      });
-    return () => controller.abort();
-  }, [api, token, userId, checks]);
+  const check = useResource(
+    (signal) =>
+      token
+        ? callAs(api, IDENTITY_KYC_SELFIE_HANDOFF_CHECK, { token }, kycSelfieHandoffCheckSchema, { signal })
+        : held<KycSelfieHandoffCheck>(),
+    `verification-selfie-handoff:${userId}:${token}`,
+  );
+  const [seenCheck, setSeenCheck] = useState<typeof check.resource | null>(null);
+  if (check.resource.status !== 'loading' && check.resource !== seenCheck) {
+    setSeenCheck(check.resource);
+    if (check.resource.status === 'ready') {
+      setProblem(null);
+      setLink(check.resource.data.state);
+    } else if (check.resource.failure.code === 'kyc.handoff_unknown') setLink('unknown');
+    else setProblem({ kind: 'failure', result: check.resource.failure, retry: check.reload });
+  }
 
   // On the computer, while the phone link is on screen and can still be used: re-read the latest selfie, and say when
   // the link runs out. Once it has run out the phone cannot send, so the reading stops.
-  useEffect(() => {
-    if (!handoff || linkExpired) return;
-    const poll = window.setInterval(() => reloadRef.current(), PHONE_POLL_MS);
-    const expiry = window.setTimeout(() => setLinkExpired(true), Math.max(0, handoff.until - Date.now()));
-    // A browser slows timers on a page in the background; coming back to the computer reads the latest at once.
-    const back = () => {
-      if (document.visibilityState === 'visible') reloadRef.current();
-    };
-    document.addEventListener('visibilitychange', back);
-    window.addEventListener('focus', back);
-    return () => {
-      window.clearInterval(poll);
-      window.clearTimeout(expiry);
-      document.removeEventListener('visibilitychange', back);
-      window.removeEventListener('focus', back);
-    };
-  }, [handoff, linkExpired]);
+  const linkLive = handoff !== null && !linkExpired;
+  useInterval(reload, linkLive ? PHONE_POLL_MS : null);
+  useTimeout(() => setLinkExpired(true), handoff && linkLive ? Math.max(0, handoff.until - Date.now()) : null, handoff);
+  // A browser slows timers on a page in the background; coming back to the computer reads the latest at once.
+  const back = () => {
+    if (linkLive && document.visibilityState === 'visible') reload();
+  };
+  useEventListener(document, 'visibilitychange', back);
+  useEventListener(window, 'focus', back);
 
   // The camera is released when the page closes it, sends, is refused, or goes away.
-  useEffect(() => () => stream?.getTracks().forEach((track) => track.stop()), [stream]);
+  useStreamRelease(stream);
 
   const data = resource.status === 'ready' ? resource.data : last.current;
   const caps = data?.uploadCaps ?? null;
@@ -184,12 +166,11 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   const fromPhone = handoff && data?.latest && data.latest.id !== before && data.latest.via === 'handoff' ? data.latest : null;
 
   // The phone's selfie arrived: the code has done its job and leaves the screen.
-  useEffect(() => {
-    if (!fromPhone) return;
+  if (fromPhone) {
     setHandoff(null);
     setStream(null);
     setSent(fromPhone);
-  }, [fromPhone]);
+  }
 
   const refused = (result: Refusal) => {
     setStream(null);
@@ -280,11 +261,11 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
     const { latest, liveness, handoffTtlSeconds } = data;
     const phoneLink = handoff ? `${window.location.origin}/verification?handoff=${handoff.token}` : null;
     return (
-      <div className="stack">
+      <div className="lt-stack">
         <p data-testid="verification__selfie-manual" data-face-check={data.faceCheck}>
           <Copy k="manual" />
         </p>
-        <p className="muted" data-testid="verification__selfie-liveness">
+        <p className="lt-muted" data-testid="verification__selfie-liveness">
           {liveness.recheckFor ? <Copy k="livenessFor" params={{ actions: liveness.recheckFor.join(', ') }} /> : <Copy k="livenessNone" />}
         </p>
         {latest && (
@@ -304,21 +285,26 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
         ) : (
           !linkRefused &&
           link !== 'done' && (
-            <div className="verification__selfie-camera">
+            <div className="lt-stack">
               {stream ? (
                 <>
-                  <video ref={preview} autoPlay muted playsInline aria-label={t('cameraLabel')} />
-                  <div className="verification__selfie-actions">
-                    <Button type="button" disabled={disabled || busy} onClick={() => void take()}>
+                  <video className="lt-media" data-mirror ref={preview} autoPlay muted playsInline aria-label={t('cameraLabel')} />
+                  <div className="lt-actions">
+                    <Button tone="primary" type="button" disabled={disabled || busy} onClick={() => void take()}>
                       <Copy k={busy ? 'sending' : 'take'} />
                     </Button>
-                    <Button type="button" variant="secondary" disabled={busy} onClick={() => setStream(null)}>
+                    <Button type="button" tone="secondary" disabled={busy} onClick={() => setStream(null)}>
                       <Copy k="stopCamera" />
                     </Button>
                   </div>
                 </>
               ) : (
-                <Button type="button" disabled={disabled || busy || (token !== null && link === null)} onClick={() => void openCamera()}>
+                <Button
+                  tone="primary"
+                  type="button"
+                  disabled={disabled || busy || (token !== null && link === null)}
+                  onClick={() => void openCamera()}
+                >
                   <Copy k="openCamera" />
                 </Button>
               )}
@@ -331,9 +317,9 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
           </p>
         )}
         {token === null && !opened.broken && (
-          <div className="stack" data-testid="verification__selfie-phone">
+          <div className="lt-stack" data-testid="verification__selfie-phone">
             {!phoneLink || !handoff ? (
-              <Button type="button" variant="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
+              <Button type="button" tone="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
                 <Copy k="usePhone" />
               </Button>
             ) : (
@@ -351,25 +337,22 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
                 ) : (
                   <>
                     <PhoneCode value={phoneLink} label={t('qrLabel')} failed={t('qrFailed')} />
-                    <p className="verification__selfie-link">
+                    <p className="lt-wrap">
                       <a href={phoneLink} data-testid="verification__selfie-link">
                         {phoneLink}
                       </a>
                     </p>
-                    <p className="muted" data-testid="verification__selfie-link-until">
-                      <Copy
-                        k="phoneUntil"
-                        params={{ time: new Date(handoff.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
-                      />
+                    <p className="lt-muted" data-testid="verification__selfie-link-until">
+                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
                     </p>
                   </>
                 )}
                 {handoffTtlSeconds && (
-                  <p className="muted">
+                  <p className="lt-muted">
                     <Copy k="phoneRule" params={{ minutes: String(Math.round(handoffTtlSeconds / 60)) }} />
                   </p>
                 )}
-                <Button type="button" variant="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
+                <Button type="button" tone="secondary" disabled={disabled || busy} onClick={() => void startHandoff()}>
                   <Copy k="newLink" />
                 </Button>
               </>
@@ -381,11 +364,11 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   };
 
   return (
-    <section className="verification__cases" aria-labelledby="verification-selfie-title" data-testid="verification__selfie">
+    <section className="lt-stack" aria-labelledby="verification-selfie-title" data-testid="verification__selfie">
       <h2 id="verification-selfie-title">
         <Copy k="title" />
       </h2>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="intro" />
       </p>
       {body()}

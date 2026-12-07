@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3200",
+    "slice:quotes": "vite --config src/screens/trade/perps/quotes/quotes.harness.vite.config.mjs",
     "build": "node ../../tooling/scripts/tsc.mjs --noEmit && vite build",
     "typecheck": "node ../../tooling/scripts/tsc.mjs --noEmit",
-    "test": "vitest run && vitest run --config vitest.render.config.ts",
+    "build:image": "node ../../tooling/scripts/tsc.mjs --noEmit -p tsconfig.build.json && vite build",
+    "test": "node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts",
     "test:deployment": "node --test deployment/host-dispatch.node-test.mjs deployment/validate-env.node-test.mjs deployment/security-headers.node-test.mjs",
     "test:journeys": "vitest run --config vitest.journeys.config.ts",
     "test:real-app": "playwright test --config tests/real-app/real-app.playwright.config.mjs",
     "test:watch": "vitest",
-    "room:new": "node scripts/new-room.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 3200",
     "clean": "rimraf dist .turbo",
     "render:compare": "vitest run --config vitest.render.config.ts",
@@ -24,9 +25,12 @@
     "@intafaced/i18n": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/ui": "workspace:*",
-    "@tanstack/react-virtual": "3.14.26",
+    "@intafaced/venue-contracts": "workspace:*",
+    "@intafaced/venue-hyperliquid": "workspace:*",
+    "@noble/post-quantum": "0.7.1",
+    "@tanstack/react-virtual": "3.14.28",
     "jsqr": "1.4.0",
-    "lucide-react": "1.72.0",
+    "lucide-react": "1.82.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -39,8 +43,8 @@
     "happy-dom": "21.0.4",
     "tailwindcss": "4.3.5",
     "typescript": "^7.0.2",
-    "viem": "^2.57.18",
-    "vite": "8.3.8",
+    "viem": "^2.58.8",
+    "vite": "8.4.0",
     "vitest": "^4.1.12"
   }
 }

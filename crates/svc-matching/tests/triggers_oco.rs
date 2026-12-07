@@ -575,7 +575,7 @@ fn oco_journal_replay_rebuilds_the_pair_and_the_first_fill_cancel() {
         live.submit(o, None);
     }
 
-    let books = replay(journal.read());
+    let books = replay(&journal.read().unwrap());
     let restored = books.get(MARKET).unwrap();
     assert_eq!(restored.serialize(), live.serialize());
     assert_eq!(live_ids(restored), Vec::<String>::new());

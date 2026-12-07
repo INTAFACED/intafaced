@@ -1,38 +1,42 @@
 import { useState, type ReactNode } from 'react';
 import {
-  AmountInput,
-  Badge,
+  Amount,
   Button,
   ChangeText,
   CoinIcon,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  HeroNumber,
-  Money,
-  SegmentedControl,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Segmented,
   StateBlock,
   StatusTag,
-  Table,
+  Tag,
+  contrastRatio,
+  deltaE2000,
+  toHex,
   useToast,
-  type TableColumn,
-} from '@intafaced/ui';
-import { AreaChart, QuickSend, type Point } from '@intafaced/ui/lit/templates';
-import { contrastRatio, deltaE2000, toHex } from '@intafaced/ui/lit';
-import { VoltStack } from '../../screens/home/VoltStack';
-import type { HomePortfolio } from '../../screens/home/deps';
+} from '@intafaced/ui/lit';
+import { AreaChart, DecimalInput, ListSelect, QuickSend, Sheet, Table, type Column, type Point } from '@intafaced/ui/lit/templates';
+import { HeroFigure } from '../../features/home/screen/volt-parts';
+import { VoltStack } from '../../features/home/screen/VoltStack';
+import type { HomePortfolio } from '../../features/home/screen/deps';
 import { MobileTabs } from '../TopBar';
 import { useResolvedColours } from '../../shared/resolved-colours';
-import { Book, CandleChart, ComputerRail, Controls, Icons, MarketList, Overlays, StepsAndSpark, TypeRoles } from './KitParts';
+import {
+  Book,
+  CandleChart,
+  ComputerRail,
+  Controls,
+  Icons,
+  MarketList,
+  MoneyParts,
+  Overlays,
+  PayParts,
+  ScanCodes,
+  SmallCandles,
+  StepsAndSpark,
+  TypeRoles,
+} from './KitParts';
+import { TimeLines } from './KitTimeLine';
+import { ChartBoxes } from './KitChartBox';
+import { RoomBarAndRanges } from './KitRoomBar';
 import './kit.css';
 
 /**
@@ -76,12 +80,12 @@ const TEST_ORDERS: Order[] = [
   { id: 'o2', time: '21 Nov 11:47', market: 'ETH/USDT', side: 'Sell', amount: '0.4200 ETH', status: 'working' },
   { id: 'o3', time: '20 Nov 18:15', market: 'SOL/USDT', side: 'Buy', amount: '12.000 SOL', status: 'cancelled' },
 ];
-const ORDER_COLUMNS: TableColumn<Order>[] = [
-  { id: 'time', header: 'Time', value: (r) => r.time, width: '9rem' },
-  { id: 'market', header: 'Market', value: (r) => r.market, width: '7.5rem' },
-  { id: 'side', header: 'Side', value: (r) => r.side, width: '4.5rem' },
-  { id: 'amount', header: 'Amount', value: (r) => r.amount, numeric: true, width: '8rem' },
-  { id: 'status', header: 'Status', cell: (r) => <StatusTag status={r.status} />, align: 'end', width: '7rem' },
+const ORDER_COLUMNS: readonly Column<Order>[] = [
+  { key: 'time', label: 'Time', cell: (r) => r.time },
+  { key: 'market', label: 'Market', cell: (r) => r.market },
+  { key: 'side', label: 'Side', cell: (r) => r.side },
+  { key: 'amount', label: 'Amount', cell: (r) => r.amount, align: 'end' },
+  { key: 'status', label: 'Status', cell: (r) => <StatusTag status={r.status} />, align: 'end' },
 ];
 
 function Block({ id, title, note, children }: { id: string; title: string; note?: ReactNode; children: ReactNode }) {
@@ -122,15 +126,42 @@ const SWATCHES = [
   ['warn-text', 'Warning'],
 ] as const;
 
-const SWATCH_VALUES = SWATCHES.map(([role]) => `var(--lit-${role})`);
+// Lime A (issue 11365): every role its table names, drawn inside the scope the perp desk carries.
+const LIME_A_SWATCHES = [
+  ['page', 'Page'],
+  ['solid-bg', 'Panel'],
+  ['solid-bg-raised', 'Raised'],
+  ['line', 'Line'],
+  ['line-strong', 'Line, second'],
+  ['grid-line', 'Grid'],
+  ['text-1', 'Text 1'],
+  ['text-2', 'Text 2'],
+  ['text-3', 'Text 3'],
+  ['primary-bg', 'Key'],
+  ['primary-fg', 'Text on key'],
+  ['up', 'Up'],
+  ['down', 'Down'],
+  ['warn-text', 'Warning'],
+  ['link-1', 'Link group 1'],
+  ['link-2', 'Link group 2'],
+  ['link-3', 'Link group 3'],
+  ['link-4', 'Link group 4'],
+  ['top-glow', 'Top glow'],
+  ['header-tint', 'Header tint'],
+] as const;
 
-/** Each role, named and printed as the browser resolved it. */
-function Swatches() {
-  const { probe, colours } = useResolvedColours(SWATCH_VALUES, readHex);
+type SwatchList = readonly (readonly [string, string])[];
+const valuesOf = (list: SwatchList) => list.map(([role]) => `var(--lit-${role})`);
+const SWATCH_VALUES = valuesOf(SWATCHES);
+const LIME_A_VALUES = valuesOf(LIME_A_SWATCHES);
+
+/** Each role, named and printed as the browser resolved it where the list is drawn. */
+function Swatches({ list = SWATCHES, values = SWATCH_VALUES }: { list?: SwatchList; values?: readonly string[] }) {
+  const { probe, colours } = useResolvedColours(values, readHex);
   return (
     <ul className="vk-swatches">
       <span ref={probe} hidden />
-      {SWATCHES.map(([role, name], i) => (
+      {list.map(([role, name], i) => (
         <li key={role} className="vk-swatch">
           <span className="vk-swatch__chip" style={{ background: `var(--lit-${role})` }} />
           <span className="vk-swatch__name">{name}</span>
@@ -145,8 +176,8 @@ type Measure = { id: string; label: string; fg: string; bg: string; floor: numbe
 const MEASURES: Measure[] = [
   { id: 'text-page', label: 'Chartreuse as text on the page', fg: 'accent-text', bg: 'page', floor: 4.5, sample: 'text' },
   { id: 'text-panel', label: 'Chartreuse as text on a panel', fg: 'accent-text', bg: 'solid-bg', floor: 4.5, sample: 'text' },
-  { id: 'fill', label: 'Ink on the chartreuse fill (top)', fg: 'on-accent', bg: 'accent-fill', floor: 4.5, sample: 'fill' },
-  { id: 'fill-2', label: 'Ink on the chartreuse fill (bottom)', fg: 'on-accent', bg: 'accent-fill-2', floor: 4.5, sample: 'fill' },
+  { id: 'fill', label: 'Ink on the lime fill (top)', fg: 'on-accent', bg: 'accent-fill', floor: 4.5, sample: 'fill' },
+  { id: 'fill-2', label: 'Ink on the lime fill (bottom)', fg: 'on-accent', bg: 'accent-fill-2', floor: 4.5, sample: 'fill' },
   { id: 'ring', label: 'Chartreuse as a ring on the page', fg: 'accent-text', bg: 'page', floor: 3, sample: 'ring' },
   { id: 'focus', label: 'The focus ring on the page', fg: 'focus', bg: 'page', floor: 3, sample: 'ring' },
 ];
@@ -177,7 +208,7 @@ function Contrast() {
     <div className="vk-contrast">
       <span ref={probe} hidden />
       <table className="vk-measures">
-        <caption className="vk-caption">Contrast of the chartreuse, measured in this browser</caption>
+        <caption className="vk-caption">Contrast of the lime, measured in this browser</caption>
         <thead>
           <tr>
             <th scope="col">Use</th>
@@ -232,35 +263,37 @@ function Contrast() {
 
 function SheetAndToast() {
   const toast = useToast();
+  const [open, setOpen] = useState(false);
   return (
-    <div className="vk-row">
-      <Dialog>
-        <DialogTrigger render={<Button variant="secondary" size={40} data-kit="open-sheet" />}>Open the sheet</DialogTrigger>
-        <DialogContent closeLabel="Close">
-          <DialogHeader>
-            <DialogTitle>Send 250.00 USDT to Mika Tan</DialogTitle>
-            <DialogDescription>TEST. Arrives in about a minute. The fee is shown before you confirm.</DialogDescription>
-          </DialogHeader>
-          <dl className="vk-kv">
-            <div>
-              <dt>Amount</dt>
-              <dd>250.00 USDT</dd>
-            </div>
-            <div>
-              <dt>Fee</dt>
-              <dd>0.00 USDT</dd>
-            </div>
-          </dl>
-          <DialogFooter>
-            <Button variant="primary" size={48}>
-              Send 250.00 USDT
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+    <div className="lt-toolbar">
+      <Button size="md" data-kit="open-sheet" onClick={() => setOpen(true)}>
+        Open the sheet
+      </Button>
+      <Sheet
+        open={open}
+        title="Send 250.00 USDT to Mika Tan"
+        description="TEST. Arrives in about a minute. The fee is shown before you confirm."
+        onClose={() => setOpen(false)}
+        footer={
+          <Button tone="primary" size="lg" onClick={() => setOpen(false)}>
+            Send 250.00 USDT
+          </Button>
+        }
+      >
+        <dl className="vk-kv">
+          <div>
+            <dt>Amount</dt>
+            <dd>250.00 USDT</dd>
+          </div>
+          <div>
+            <dt>Fee</dt>
+            <dd>0.00 USDT</dd>
+          </div>
+        </dl>
+      </Sheet>
       <Button
-        variant="ghost"
-        size={40}
+        tone="quiet"
+        size="md"
         data-kit="show-toast"
         onClick={() => toast.add({ title: 'Sent 250.00 USDT to Mika Tan', description: 'TEST. Receipt in Activity.', timeout: 0 })}
       >
@@ -273,21 +306,27 @@ function SheetAndToast() {
 export default function VoltKit() {
   const [range, setRange] = useState('1M');
   const [amount, setAmount] = useState('100');
-  const [payWith, setPayWith] = useState<string | null>('USDT');
+  const [payWith, setPayWith] = useState('USDT');
   return (
     <div className="vk" data-testid="volt-kit">
       <header className="vk-head">
         <p className="vk-eyebrow">Volt kit · TEST figures</p>
         <h1>Every building block, in Volt</h1>
         <p>
-          The shipped components, drawn by the shipped tokens. One chartreuse spark on a heavy tinted black, phone first, in dark and in
+          The shipped components, drawn by the shipped tokens. Panels on a near-black page with one lime key, phone first, in dark and in
           light.
         </p>
       </header>
 
-      <Block id="colour" title="Colour roles" note="Stone and ink do the work; the chartreuse is the one spark on a screen.">
+      <Block id="colour" title="Colour roles" note="Panels and ink do the work; lime is the one key on a screen, and a gain.">
         <Swatches />
         <Contrast />
+      </Block>
+
+      <Block id="lime-a" title="Lime A, role by role" note="The app's palette: lime is the key and the gain, colour stays on prices.">
+        <div className="vk-palette" data-palette="lime-a" data-testid="kit-lime-a">
+          <Swatches list={LIME_A_SWATCHES} values={LIME_A_VALUES} />
+        </div>
       </Block>
 
       <Block
@@ -300,8 +339,8 @@ export default function VoltKit() {
 
       <Block id="balance" title="The big balance" note="Heavy and wide, its cents a step back.">
         <div className="home-total vk-balance">
-          <HeroNumber value="12468.50" decimals={2} prefix="$" />
-          <Badge tone="neutral">TEST</Badge>
+          <HeroFigure value="12468.50" decimals={2} prefix="$" hidden={false} />
+          <Tag tone="neutral">TEST</Tag>
         </div>
         <ChangeText value="+420.69" suffix=" (+3.49%) today" />
       </Block>
@@ -319,42 +358,54 @@ export default function VoltKit() {
         </div>
       </Block>
 
+      <Block
+        id="money-parts"
+        title="Money parts"
+        note="An asset's mark (a lettered disc when the kit has no art), the info tip, the hero figure shown, hidden and missing, the small-balances fold and the card stack."
+      >
+        <MoneyParts />
+      </Block>
+
+      <Block
+        id="pay-parts"
+        title="Pay parts"
+        note="The money box with its unit, what is available and Max, and a refusal; the handle box; the person found; where a send stands; a confirmation."
+      >
+        <PayParts />
+      </Block>
+
       <Block id="buttons" title="Buttons" note="One primary per view. Every variant at rest, disabled and busy.">
-        <div className="vk-grid">
-          <div className="vk-row">
-            <Button variant="primary" size={48}>
+        <div className="lt-stack">
+          <div className="lt-toolbar">
+            <Button tone="primary" size="lg">
               Review buy
             </Button>
-            <Button variant="secondary" size={48}>
+            <Button tone="secondary" size="lg">
               Add money
             </Button>
-            <Button variant="ghost" size={48}>
+            <Button tone="quiet" size="lg">
               Not now
             </Button>
           </div>
-          <div className="vk-row">
-            <Button variant="primary" size={40} disabled>
+          <div className="lt-toolbar">
+            <Button tone="primary" disabled>
               Review buy
             </Button>
-            <Button variant="secondary" size={40} disabled>
+            <Button tone="secondary" disabled>
               Add money
             </Button>
-            <Button variant="secondary" size={40} loading>
+            <Button tone="secondary" busy>
               Sending
             </Button>
           </div>
-          <div className="vk-row">
-            <Button variant="buy" size={40}>
-              Buy BTC
-            </Button>
-            <Button variant="sell" size={40}>
-              Sell BTC
-            </Button>
+          <div className="lt-toolbar">
+            <Button tone="up">Buy BTC</Button>
+            <Button tone="down">Sell BTC</Button>
           </div>
           <div className="if-home vk-keys">
             <nav className="home-actions" aria-label="Action keys">
               {['Buy', 'Sell', 'Convert', 'Send', 'Receive'].map((label, i) => (
-                <Button key={label} variant={i === 0 ? 'primary' : 'secondary'} size={40}>
+                <Button key={label} tone={i === 0 ? 'primary' : 'secondary'}>
                   {label}
                 </Button>
               ))}
@@ -365,33 +416,28 @@ export default function VoltKit() {
 
       <Block id="inputs" title="Inputs" note="The amount you type, and what you pay with.">
         <div className="vk-inputs vk-panel">
-          <AmountInput
+          <DecimalInput
             label="Amount in USD"
             unit="USD"
             precision={2}
-            size="hero"
             value={amount}
             onValueChange={setAmount}
             onMax={() => setAmount('9218.50')}
             maxLabel="Max"
           />
-          <label className="vk-select">
-            <span>Pay with</span>
-            <Select
-              items={{ USDT: 'USDT balance', USDC: 'USDC balance' }}
+          <div className="lt-field vk-select">
+            <span id="vk-pay-with">Pay with</span>
+            <ListSelect
+              labelledBy="vk-pay-with"
+              options={[
+                { value: 'USDT', label: 'USDT balance' },
+                { value: 'USDC', label: 'USDC balance' },
+              ]}
               value={payWith}
-              onValueChange={(v) => setPayWith(v as string | null)}
-            >
-              <SelectTrigger aria-label="Pay with">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="USDT">USDT balance</SelectItem>
-                <SelectItem value="USDC">USDC balance</SelectItem>
-              </SelectContent>
-            </Select>
-          </label>
-          <AmountInput
+              onChange={setPayWith}
+            />
+          </div>
+          <DecimalInput
             label="Amount with an error"
             unit="USDT"
             precision={2}
@@ -434,29 +480,29 @@ export default function VoltKit() {
             { asset: 'USDT', name: 'Tether USD', held: '9,218.50 USDT', value: '$9,218.50', change: '0.00%' },
           ].map((r) => (
             <li key={r.asset} className="vk-list__row">
-              <CoinIcon asset={r.asset} size={40} />
+              <CoinIcon asset={r.asset} size="lg" />
               <span className="vk-list__name">
                 <strong>{r.name}</strong>
                 <small>{r.held}</small>
               </span>
               <span className="vk-list__value">
-                <Money value={r.value} />
+                <Amount value={r.value} />
                 <ChangeText value={r.change} />
               </span>
             </li>
           ))}
         </ul>
-        <div className="vk-table">
-          <Table label="TEST orders" columns={ORDER_COLUMNS} rows={TEST_ORDERS} getRowId={(r) => r.id} minWidth="36rem" />
+        <div className="vk-table" role="region" aria-label="TEST orders, scrolls sideways" tabIndex={0}>
+          <Table caption="TEST orders" columns={ORDER_COLUMNS} rows={TEST_ORDERS} rowKey={(r) => r.id} />
         </div>
         <p className="vk-table-note">On a phone the table scrolls sideways; the last columns sit past the edge.</p>
-        <div className="vk-row">
-          <Badge tone="neutral">TEST</Badge>
-          <Badge tone="lime">New</Badge>
-          <Badge tone="up">+3.49%</Badge>
-          <Badge tone="down">-0.86%</Badge>
-          <Badge tone="warn">Check needed</Badge>
-          <Badge tone="error">Refused</Badge>
+        <div className="lt-toolbar">
+          <Tag tone="neutral">TEST</Tag>
+          <Tag tone="accent">New</Tag>
+          <Tag tone="up">+3.49%</Tag>
+          <Tag tone="down">-0.86%</Tag>
+          <Tag tone="warn">Check needed</Tag>
+          <Tag tone="error">Refused</Tag>
           <StatusTag status="filled" />
           <StatusTag status="working" />
           <StatusTag status="pending" />
@@ -488,15 +534,14 @@ export default function VoltKit() {
             <div>
               <p className="vk-type__micro">Total balance</p>
               <p className="vk-chart__figure">
-                <Money value="$12,468.50" />
+                <Amount value="$12,468.50" />
               </p>
             </div>
-            <SegmentedControl
-              aria-label="Range"
-              size={32}
+            <Segmented
+              label="Range"
               value={range}
-              onValueChange={setRange}
-              items={['1D', '1W', '1M', '1Y'].map((v) => ({ value: v, label: v }))}
+              onChange={setRange}
+              options={['1D', '1W', '1M', '1Y'].map((v) => ({ value: v, label: v }))}
             />
           </div>
           <AreaChart soft label="TEST balance, November 2026" asset="USD" points={TEST_SERIES} live />
@@ -509,8 +554,37 @@ export default function VoltKit() {
         </div>
       </Block>
 
-      <Block id="candles" title="The candle chart" note="TEST hourly candles, with volume and moving averages.">
+      <Block
+        id="time-line"
+        title="A line over time"
+        note="TEST profit and loss placed by time, so a gap keeps its width, with its dashed zero line. Point at it, or focus it and use the arrow keys, to read a point. Below, its empty line."
+      >
+        <TimeLines />
+      </Block>
+
+      <Block
+        id="chart-box"
+        title="A box for a drawn chart"
+        note="A definite size a charting library draws into, the coin page's: TEST drawing, and a state in its place at the same size."
+      >
+        <ChartBoxes />
+      </Block>
+
+      <Block
+        id="room-bar"
+        title="A room bar, and range pills"
+        note="The coin page's bar: in a room it stays right under the top bar while the page scrolls. Its range pills are pressed buttons; the arrow keys move between them, Home and End to the ends. TEST coin."
+      >
+        <RoomBarAndRanges />
+      </Block>
+
+      <Block
+        id="candles"
+        title="The candle chart"
+        note="TEST hourly candles, with volume and moving averages. Below, the small one for a pool or a token: placed by time, so a quiet stretch is a gap, and its empty line."
+      >
         <CandleChart />
+        <SmallCandles />
       </Block>
 
       <Block id="book" title="The order book" note="TEST levels: asks above the price, bids below, the depth bar behind each row.">
@@ -519,6 +593,14 @@ export default function VoltKit() {
 
       <Block id="people" title="Quick send" note="The people you send to most, a tap away. New.">
         <QuickSend label="Quick send" people={TEST_PEOPLE} add={{ label: 'Add new', href: '/pay/send' }} />
+      </Block>
+
+      <Block
+        id="qr"
+        title="A code to scan"
+        note="Dark on a light ground in every theme, so a phone reads it; its words underneath when asked, and its failure line."
+      >
+        <ScanCodes />
       </Block>
 
       <Block id="states" title="Empty, loading and error">
@@ -532,7 +614,7 @@ export default function VoltKit() {
             />
           </div>
           <div className="vk-panel">
-            <StateBlock kind="loading" rows={3} rowHeight={40} label="Loading" />
+            <StateBlock kind="loading" rows={3} label="Loading" />
           </div>
           <div className="vk-panel">
             <StateBlock kind="error" thing="your balances" onRetry={() => {}} />

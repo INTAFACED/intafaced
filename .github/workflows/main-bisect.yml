@@ -11,6 +11,8 @@ run-name: ${{ inputs.journeys != '' && format('Main bisect {0} {1}{2}', inputs.b
 # JOB_PROBES: Doctrine gates runs `pnpm gates`), at each probe, and comments the first commit where they fail on its
 # pull request and on the "Main is red" issue. With the red run named (`red_run`, which Main trust passes), the same
 # revert job as the journeys opens that commit's revert, so a red CI on main is undone within OWNER 180's 2 hours too.
+# Customer Money browser checks (`tests` naming their Playwright configs): when that check on main has failed twice
+# (post-merge-trust.mjs), the same search with those configs, and the same revert (intafaced#13596).
 # It changes no test. See tooling/ci/bisect-main.mjs.
 #
 # Real-app journeys (`journeys`): when a journey step that passed in the run before failed outright in this one on main
@@ -24,7 +26,7 @@ run-name: ${{ inputs.journeys != '' && format('Main bisect {0} {1}{2}', inputs.b
 # alone, so only main's copy of this file can open one; `base` lets a person prove it on a test branch.
 # (Failure it prevents: before this, a red journeys run on main named its commits in an issue and nothing reverted.)
 #
-# Confirm (`confirm`): when the automatic revert merges, journeys-back.yml starts the failing journeys alone on main's
+# Confirm (`confirm`): when the automatic revert merges, main-trust.yml `back` starts the failing journeys alone on main's
 # new head, in their own group, so they wait behind no full run. The steps passing is the break back, noted on the
 # journey's break issue; the issue still closes only when main's full run passes them.
 # It also writes the recovery record (journeys-revert.mjs recoveryRecord) as a comment on the revert, which project-state
@@ -78,7 +80,9 @@ concurrency:
   # The unit-test bisect keeps its one group; each journeys red gets its own, keyed on its steps too, so one red never
   # waits behind or replaces another's. Two breaks in one main run (J-cex-spot-17#8 and J-wallet-22#8 on 11e685d27,
   # 13 Nov) shared a group: the second waited behind the first one's probe, and a third would have cancelled it.
-  # workflow-concurrency.test.mjs rule 7 holds it.
+  # workflow-concurrency.test.mjs rule 7 holds it. GitHub starts no run whose group passes 400 characters, and an expression
+  # can neither measure nor hash the steps, so journeys-revert.mjs bisectDispatches splits a long list into runs that each
+  # fit, a journey's steps together (#9283).
   group: ${{ inputs.journeys != '' && format('main-bisect-journeys{0}-{1}-{2}-{3}', inputs.confirm == 'true' && '-confirm' || inputs.confirm == 'settle' && '-settle' || '', inputs.base, inputs.bad, inputs.journeys) || 'main-bisect' }}
   cancel-in-progress: false
 
@@ -104,7 +108,7 @@ jobs:
           POSTGRES_DB: intafaced
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U intafaced"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
@@ -129,9 +133,16 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/test-infra
-      # The search checks out older commits; keep this script (from the red commit, which is main) out of the way.
+      # A Customer Money browser check's red: the browser and its system packages from the cache, as that check readies
+      # them; each probe then readies the one its commit pins (bisect-main.mjs browserOrStop).
+      - name: Install the browser
+        if: contains(inputs.tests, '.playwright.config.')
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      # The search checks out older commits; keep this script and what it imports (from the red commit, which is main) out of
+      # the way. tooling/ci/runner-temp-copies.test.mjs fails when a copied script imports a file not copied beside it.
       - name: Keep the bisect script outside the checkout
-        run: cp tooling/ci/bisect-main.mjs "$RUNNER_TEMP/bisect-main.mjs"
+        run: cp tooling/ci/bisect-main.mjs tooling/ci/api-count.mjs "$RUNNER_TEMP/"
       - name: Bisect
         id: bisect
         env:
@@ -139,6 +150,7 @@ jobs:
           BAD: ${{ inputs.bad }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}
+          BASE: ${{ inputs.base }} # a search on a test branch writes to no pull request or issue (bisect-main.mjs writesToMain)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node "$RUNNER_TEMP/bisect-main.mjs"
 
@@ -146,7 +158,7 @@ jobs:
     name: 'Journeys revert: find the culprit'
     if: inputs.journeys != '' && inputs.confirm == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: read # the red run and its journey report
@@ -176,6 +188,7 @@ jobs:
           STEPS: ${{ inputs.journeys }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs find
       # The probe legs: each candidate on its own runner at once, or one binary search past MAX_LEGS.
       - name: Plan the probes
@@ -207,22 +220,14 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
     steps:
-      - name: Paths
-        run: |
-          {
-            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
-            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
-            echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
-            echo "JOURNEY_REPORT=$RUNNER_TEMP/journeys/report.json"
-            echo "JOURNEY_BLOB_DIR=$RUNNER_TEMP/journeys/blob"
-          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The search checks out older commits; keep the probe (from this workflow's commit) out of the way.
+      # The search checks out older commits; keep the probe and the shard's setup (from this workflow's commit, which is
+      # main's: journey-shard.sh) out of the way.
       - name: Keep the probe outside the checkout
-        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh "$RUNNER_TEMP/"
+        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh tooling/ci/journey-shard.sh "$RUNNER_TEMP/"
       # The red run's leave-out list (real-app-journeys.yml keeps it on a push run on main), read here with the token: the
       # probe runs old commits' code and gets none. A probe applies it only on a commit whose own run leaves tests out
       # (journeys-revert-probe.mjs leavesOut). Without the list nothing is left out, as before.
@@ -245,20 +250,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Get a nats-server binary
-        uses: ./.github/actions/nats-server
-        with:
-          path: ${{ env.LOCAL_STACK_NATS_BIN }}
-      - name: Get an anvil launcher
-        run: |
-          docker pull ghcr.io/foundry-rs/foundry:v1.5.1
-          cat > "$LOCAL_STACK_ANVIL_BIN" <<'EOF'
-          #!/bin/sh
-          exec docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"
-          EOF
-          chmod +x "$LOCAL_STACK_ANVIL_BIN"
+      # The runner readied as a Real-app journeys shard readies it, by the same action (project-state#4151).
+      - uses: ./.github/actions/journey-runner
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
@@ -283,6 +276,11 @@ jobs:
       - name: Stop the stack
         if: always()
         run: node tooling/scripts/local-test-stack.mjs stop || true
+      # Back on this workflow's commit, so the runner's post steps find .github/actions/journey-runner, which the probed
+      # commit may not hold (the replay runs of #11272 failed there).
+      - name: Back to this workflow's commit
+        if: always()
+        run: git checkout --quiet --force "$GITHUB_SHA"
 
   # The culprit from every leg's result (journeys-revert-probe.mjs decide): the oldest commit of the failing run that ends
   # at the red commit, whose commit before passes. A leg that couldn't run next to that run, or the red commit passing,
@@ -335,22 +333,13 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
     steps:
-      - name: Paths
-        run: |
-          {
-            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
-            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
-            echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
-            echo "JOURNEY_REPORT=$RUNNER_TEMP/journeys/report.json"
-            echo "JOURNEY_BLOB_DIR=$RUNNER_TEMP/journeys/blob"
-          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       # The run checks out the good commit; keep the probe (from this workflow's commit) out of the way.
       - name: Keep the probe outside the checkout
-        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh "$RUNNER_TEMP/"
+        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh tooling/ci/journey-shard.sh "$RUNNER_TEMP/"
       # The red run's leave-out list (real-app-journeys.yml keeps it on a push run on main), read here with the token: the
       # probe runs old commits' code and gets none. A probe applies it only on a commit whose own run leaves tests out
       # (journeys-revert-probe.mjs leavesOut). Without the list nothing is left out, as before.
@@ -373,20 +362,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Get a nats-server binary
-        uses: ./.github/actions/nats-server
-        with:
-          path: ${{ env.LOCAL_STACK_NATS_BIN }}
-      - name: Get an anvil launcher
-        run: |
-          docker pull ghcr.io/foundry-rs/foundry:v1.5.1
-          cat > "$LOCAL_STACK_ANVIL_BIN" <<'EOF'
-          #!/bin/sh
-          exec docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"
-          EOF
-          chmod +x "$LOCAL_STACK_ANVIL_BIN"
+      # The runner readied as a Real-app journeys shard readies it, by the same action (project-state#4151).
+      - uses: ./.github/actions/journey-runner
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
@@ -403,6 +380,11 @@ jobs:
       - name: Stop the stack
         if: always()
         run: node tooling/scripts/local-test-stack.mjs stop || true
+      # Back on this workflow's commit, so the runner's post steps find .github/actions/journey-runner, which the probed
+      # commit may not hold (the replay runs of #11272 failed there).
+      - name: Back to this workflow's commit
+        if: always()
+        run: git checkout --quiet --force "$GITHUB_SHA"
 
   # Confirm: the failing journey files alone on main's head (bad), a fresh stack set up as a shard sets it up, no retry.
   confirm-run:
@@ -420,15 +402,6 @@ jobs:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
     steps:
-      - name: Paths
-        run: |
-          {
-            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
-            echo "LOCAL_STACK_NATS_BIN=$RUNNER_TEMP/nats-server"
-            echo "LOCAL_STACK_ANVIL_BIN=$RUNNER_TEMP/anvil"
-            echo "JOURNEY_REPORT=$RUNNER_TEMP/journeys/report.json"
-            echo "JOURNEY_BLOB_DIR=$RUNNER_TEMP/journeys/blob"
-          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -443,7 +416,7 @@ jobs:
           BAD: ${{ inputs.bad }}
         run: node tooling/ci/journeys-revert.mjs confirm-files
       - name: Keep the probe outside the checkout
-        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh "$RUNNER_TEMP/"
+        run: cp tooling/ci/journeys-revert-probe.mjs tooling/ci/journeys-revert-probe.sh tooling/ci/journey-shard.sh "$RUNNER_TEMP/"
       # The red run's leave-out list (real-app-journeys.yml keeps it on a push run on main), read here with the token: the
       # probe runs old commits' code and gets none. A probe applies it only on a commit whose own run leaves tests out
       # (journeys-revert-probe.mjs leavesOut). Without the list nothing is left out, as before.
@@ -459,20 +432,8 @@ jobs:
             echo "::notice::run $RED_RUN kept no leave-out list (not a push run on main, or before it kept one): nothing is left out"
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Put pnpm next to node
-        run: ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-      - name: Get a nats-server binary
-        uses: ./.github/actions/nats-server
-        with:
-          path: ${{ env.LOCAL_STACK_NATS_BIN }}
-      - name: Get an anvil launcher
-        run: |
-          docker pull ghcr.io/foundry-rs/foundry:v1.5.1
-          cat > "$LOCAL_STACK_ANVIL_BIN" <<'EOF'
-          #!/bin/sh
-          exec docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"
-          EOF
-          chmod +x "$LOCAL_STACK_ANVIL_BIN"
+      # The runner readied as a Real-app journeys shard readies it, by the same action (project-state#4151).
+      - uses: ./.github/actions/journey-runner
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser
@@ -489,13 +450,18 @@ jobs:
       - name: Stop the stack
         if: always()
         run: node tooling/scripts/local-test-stack.mjs stop || true
+      # Back on this workflow's commit, so the runner's post steps find .github/actions/journey-runner, which the probed
+      # commit may not hold (the replay runs of #11272 failed there).
+      - name: Back to this workflow's commit
+        if: always()
+        run: git checkout --quiet --force "$GITHUB_SHA"
 
   confirm-note:
     name: 'Journeys revert: note whether the break is back'
     needs: confirm-run
     if: ${{ !cancelled() && (inputs.confirm == 'true' || inputs.confirm == 'settle') && needs.confirm-run.result != 'skipped' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       issues: write # comment on the journey's break issue
@@ -517,6 +483,7 @@ jobs:
           SETTLE: ${{ inputs.confirm == 'settle' && 'true' || '' }}
           RED_RUN: ${{ inputs.red_run }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs back
 
   revert-open:
@@ -526,7 +493,7 @@ jobs:
     needs: [revert-find, revert-probe, revert-control, bisect]
     if: ${{ !cancelled() && ((needs.revert-probe.outputs.culprit != '' && needs.revert-control.outputs.passes == 'true') || (needs.bisect.outputs.culprit != '' && inputs.red_run != '')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10 # healthy run: under a minute
+    timeout-minutes: 75 # healthy run: under a minute; a spent API budget waits up to 61 for its reset
     # An App token: a pull request opened with GITHUB_TOKEN starts no workflow, so its seal would never run. The App's
     # key is INTAFACED_APP_KEY in the `ci-review` environment, which allows main alone (the `factory` environment holds
     # no FACTORY_APP_KEY, so the revert could never open: run 42637865386).
@@ -550,12 +517,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CULPRIT: ${{ needs.revert-probe.outputs.culprit || needs.bisect.outputs.culprit }}
           CONTROL: ${{ needs.revert-control.outputs.passes == 'true' && inputs.good || '' }}
-          KIND: ${{ inputs.journeys != '' && 'journeys' || 'ci' }}
+          KIND: ${{ inputs.journeys != '' && 'journeys' || contains(inputs.tests, '.playwright.config.') && 'money' || 'ci' }}
           STEPS: ${{ needs.revert-find.outputs.steps }}
           TESTS: ${{ inputs.tests }}
           JOBS: ${{ inputs.jobs }}
           RED_RUN: ${{ inputs.red_run }}
           BASE: ${{ inputs.base }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs open
 
   # Every journeys red revert-find confirms (it names the failing steps): start the settle run of those steps alone on
@@ -569,7 +537,7 @@ jobs:
     needs: revert-find
     if: ${{ !cancelled() && inputs.journeys != '' && needs.revert-find.result == 'success' && needs.revert-find.outputs.steps != '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; a spent API budget waits up to 61 for its reset
     permissions:
       contents: read
       actions: write # start the settle run (this workflow, confirm: settle)
@@ -587,4 +555,5 @@ jobs:
           STEPS: ${{ needs.revert-find.outputs.steps }}
           RED_RUN: ${{ inputs.red_run }}
           REASON: ${{ needs.revert-find.outputs.unknown || 'started beside the probe and the control, which may still name the merge' }}
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
         run: node tooling/ci/journeys-revert.mjs settle

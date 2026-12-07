@@ -31,7 +31,7 @@ export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
     <CatalogueTemplate
       {...bankRoomProps('Loans', copyText('rooms.configured.borrowing.terms.ledger.collateral.and.authoritative'))}
       state={{ kind: 'ready' }}
-      filters={<BankTabs current="Loans" />}
+      section={<BankTabs />}
       items={
         <div className="lt-body">
           <BankSection title={copyText('rooms.loan.health')}>
@@ -59,6 +59,7 @@ export function LoansRoom({ open }: { open: (spec: ActionSpec) => void }) {
             <ReadView resource={products.resource} reload={products.reload}>
               {(rows) => (
                 <>
+                  {rows.length > 0 && <TermsUnset />}
                   {rows.length ? (
                     rows.map((product) => (
                       <article key={product.id}>
@@ -242,6 +243,15 @@ function LoanDetailLink({ loanId }: { loanId: string }) {
       <a className="lt-link" href={`/bank/loans/detail?loan=${encodeURIComponent(loanId)}`}>
         {t('open')}
       </a>
+    </p>
+  );
+}
+/** The owner values no listed product carries yet: rate tiers and fixed terms (BK-loan-02). */
+function TermsUnset() {
+  const { t } = loanApplyCopy.useCopy();
+  return (
+    <p className="lt-hint" data-testid="loans-terms-unset">
+      {t('termsUnset')}
     </p>
   );
 }

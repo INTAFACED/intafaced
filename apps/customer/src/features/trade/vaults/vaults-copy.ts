@@ -3,7 +3,6 @@ import { defineCopy } from '../../../shared/i18n';
 // Venue vaults (J-derivatives-31). English source; curly apostrophes on purpose. The venue is named only as its own status
 // names it. Every figure is the venue's; one it doesn't publish reads "not published", never a zero of ours.
 export const vaultsCopy = defineCopy('trade.vaults', {
-  eyebrow: 'Trade',
   title: 'Vaults',
   lead: 'Vaults the venue runs or lists, and your money in them. The vault and the money in it are the venue’s: it sets each lock-up and leader’s share, and counts your position in your venue account’s value.',
   ledgerNote:
@@ -23,11 +22,10 @@ export const vaultsCopy = defineCopy('trade.vaults', {
   runByVenue: 'The venue',
   runByLeader: 'Leader {leader}',
   notPublished: 'not published',
-  days: '{n} days',
-  oneDay: '1 day',
-  hours: '{n} hours',
+  days: { one: '{count} day', other: '{count} days' },
+  hours: { one: '{count} hour', other: '{count} hours' },
   share: '{percent}%',
-  pastReturn: '{percent}% over {days} days',
+  pastReturn: { one: '{percent}% over {count} day', other: '{percent}% over {count} days' },
   valueOf: '{amount} {asset}',
   source: 'From {venue}',
   asOf: 'As of {time}',

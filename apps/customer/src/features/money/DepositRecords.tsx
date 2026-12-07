@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { Button, EmptyState } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
+import { Button, EmptyState, Field } from '../../shared/ui';
 import { displayAmount } from '../../shared/money';
 import type { Resource } from '../../shared/resource';
 import { ReportedTime } from './bank-context';
@@ -30,12 +31,12 @@ export function DepositPendingView({ resource, reload }: { resource: Resource<De
   return (
     <DepthPanel title={t('pendingTitle')} lead={t('pendingLead')}>
       {resource.status === 'loading' ? (
-        <p className="money-caption" role="status">
+        <p className="lt-muted" role="status">
           …
         </p>
       ) : resource.status === 'failed' ? (
         resource.failure.code === UNSET ? (
-          <p className="money-caption" role="status">
+          <p className="lt-muted" role="status">
             {t('pendingUnavailable')}
           </p>
         ) : (
@@ -49,21 +50,21 @@ export function DepositPendingView({ resource, reload }: { resource: Resource<De
           />
         )
       ) : resource.data.items.length === 0 ? (
-        <p className="money-caption">{t('pendingEmpty')}</p>
+        <p className="lt-muted">{t('pendingEmpty')}</p>
       ) : (
         <ul className="bd-list" data-testid="deposit-pending">
           {resource.data.items.map((row) => (
             <li key={row.id}>
-              <strong className="numeric">
+              <strong className="lt-num">
                 {displayAmount(row.amount)} {row.assetId}
               </strong>{' '}
-              <span className="money-caption">{row.networkId}</span>
+              <span className="lt-muted">{row.networkId}</span>
               <br />
               <progress
                 max={row.confirmationsRequired ?? undefined}
                 value={row.confirmationsRequired === null ? undefined : Math.min(row.confirmations, row.confirmationsRequired)}
               />{' '}
-              <span className="money-caption">
+              <span className="lt-muted">
                 {row.confirmationsRequired === null
                   ? t('progressNoTarget', { done: row.confirmations })
                   : t('progress', { done: Math.min(row.confirmations, row.confirmationsRequired), need: row.confirmationsRequired })}
@@ -116,47 +117,31 @@ export function DepositRecordsView({
   return (
     <DepthPanel title={t('recordsTitle')} lead={t('recordsLead')}>
       <div className="bd-filter">
-        <label className="field">
-          <span>{t('filterAsset')}</span>
-          <select value={filters.assetId ?? ''} onChange={(event) => onFilters({ ...filters, assetId: event.target.value || undefined })}>
-            <option value="">{t('filterAny')}</option>
-            {assets.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t('filterStatus')}</span>
-          <select
-            value={filters.status ?? ''}
-            onChange={(event) => onFilters({ ...filters, status: (event.target.value || undefined) as DepositStatus | undefined })}
-          >
-            <option value="">{t('filterAny')}</option>
-            {DEPOSIT_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t(`status_${status}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t('filterTx')}</span>
-          <input defaultValue={filters.txId ?? ''} onBlur={(event) => text('txId')(event.target.value)} />
-        </label>
-        <label className="field">
-          <span>{t('filterAddress')}</span>
-          <input defaultValue={filters.address ?? ''} onBlur={(event) => text('address')(event.target.value)} />
-        </label>
+        <Select
+          label={t('filterAsset')}
+          value={filters.assetId ?? ''}
+          onChange={(value) => onFilters({ ...filters, assetId: value || undefined })}
+          options={[{ value: '', label: t('filterAny') }, ...assets]}
+        />
+        <Select
+          label={t('filterStatus')}
+          value={filters.status ?? ''}
+          onChange={(value) => onFilters({ ...filters, status: (value || undefined) as DepositStatus | undefined })}
+          options={[
+            { value: '', label: t('filterAny') },
+            ...DEPOSIT_STATUSES.map((status) => ({ value: status, label: t(`status_${status}`) })),
+          ]}
+        />
+        <Field label={t('filterTx')} defaultValue={filters.txId ?? ''} onBlur={(event) => text('txId')(event.target.value)} />
+        <Field label={t('filterAddress')} defaultValue={filters.address ?? ''} onBlur={(event) => text('address')(event.target.value)} />
       </div>
       {resource.status === 'loading' ? (
-        <p className="money-caption" role="status">
+        <p className="lt-muted" role="status">
           …
         </p>
       ) : resource.status === 'failed' ? (
         resource.failure.code === UNSET ? (
-          <p className="money-caption" role="status">
+          <p className="lt-muted" role="status">
             {t('recordsUnavailable')}
           </p>
         ) : (
@@ -194,7 +179,7 @@ export function DepositRecordsView({
                     <td className="bd-num numeric">
                       {displayAmount(row.amount)} {row.assetId}
                     </td>
-                    <td className="numeric" style={{ overflowWrap: 'anywhere' }}>
+                    <td className="lt-num" style={{ overflowWrap: 'anywhere' }}>
                       {row.txHash}
                     </td>
                     <td>
@@ -231,7 +216,7 @@ export function DepositRecordsView({
               ))}
             </tbody>
           </table>
-          <p className="money-caption">{t('recordsShown', { shown: resource.data.items.length, total: resource.data.total })}</p>
+          <p className="lt-muted">{t('recordsShown', { shown: resource.data.items.length, total: resource.data.total })}</p>
           {resource.data.items.length < resource.data.total && (
             <Button variant="secondary" onClick={onMore}>
               {t('recordsMore')}

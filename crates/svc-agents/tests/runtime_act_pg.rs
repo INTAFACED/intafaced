@@ -13,7 +13,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -180,6 +180,18 @@ impl World {
         key: Option<&str>,
         execute: impl FnOnce() -> Result<Json, RunError>,
     ) -> Result<ActResult, RunError> {
+        self.act_with_digest(session, tool, approved, key, None, execute)
+    }
+
+    fn act_with_digest(
+        &self,
+        session: &str,
+        tool: &str,
+        approved: bool,
+        key: Option<&str>,
+        request_digest: Option<&str>,
+        execute: impl FnOnce() -> Result<Json, RunError>,
+    ) -> Result<ActResult, RunError> {
         runtime::act(
             &self.x(),
             &ActInput {
@@ -187,6 +199,7 @@ impl World {
                 tool,
                 approved: approved.then_some(true),
                 idempotency_key: key,
+                request_digest,
             },
             execute,
         )
@@ -427,23 +440,28 @@ fn a_different_place_tool_the_guardrail_would_allow_still_does_not_place() {
     assert!(!ran);
 }
 
+/// #4549: only an established pre-execution refusal (`RunError::DefiniteRefusal`) releases a place claim so one later
+/// retry can place; an unestablished failure (such as a lost ACK or arbitrary throw) keeps the durable `unknown` claim
+/// so a retry refuses `agents.place_key_conflict` instead of executing twice.
 #[test]
-fn a_failed_place_releases_the_key_so_one_later_retry_can_place() {
+fn a_definite_refusal_releases_the_place_claim_while_an_unknown_error_preserves_it() {
     let w = world_or_skip!();
     let session = w.open();
-    let mut calls = 0;
+    let mut definite_calls = 0;
     let failed = w.act(
         &session.id,
         "trade.order",
         true,
-        Some("retry-place"),
+        Some("retry-definite"),
         || {
-            calls += 1;
-            Err(RunError::Other("venue rejected".to_owned()))
+            definite_calls += 1;
+            Err(RunError::DefiniteRefusal(
+                "venue rejected before acceptance".to_owned(),
+            ))
         },
     );
     assert!(
-        matches!(&failed, Err(RunError::Other(m)) if m == "venue rejected"),
+        matches!(&failed, Err(RunError::DefiniteRefusal(m)) if m == "venue rejected before acceptance"),
         "{failed:?}"
     );
     let placed = w
@@ -451,23 +469,23 @@ fn a_failed_place_releases_the_key_so_one_later_retry_can_place() {
             &session.id,
             "trade.order",
             true,
-            Some("retry-place"),
+            Some("retry-definite"),
             || {
-                calls += 1;
-                ok("placed-after-failure")
+                definite_calls += 1;
+                ok("placed-after-definite-refusal")
             },
         )
         .unwrap();
-    assert_eq!(placed.result, Json::str("placed-after-failure"));
+    assert_eq!(placed.result, Json::str("placed-after-definite-refusal"));
     assert!(!placed.replayed);
-    assert_eq!(calls, 2);
+    assert_eq!(definite_calls, 2);
     let mut again = 0;
     let replay = w
         .act(
             &session.id,
             "trade.order",
             true,
-            Some("retry-place"),
+            Some("retry-definite"),
             || {
                 again += 1;
                 ok("placed twice")
@@ -475,8 +493,113 @@ fn a_failed_place_releases_the_key_so_one_later_retry_can_place() {
         )
         .unwrap();
     assert!(replay.replayed);
-    assert_eq!(replay.result, Json::str("placed-after-failure"));
+    assert_eq!(replay.result, Json::str("placed-after-definite-refusal"));
     assert_eq!(again, 0);
+
+    // Lost ACK / arbitrary throw: refusal is NOT established, so the durable unknown claim stays and blocks replay.
+    let session_unknown = w.open();
+    let mut unknown_calls = 0;
+    let lost = w.act(
+        &session_unknown.id,
+        "trade.order",
+        true,
+        Some("lost-ack-place"),
+        || {
+            unknown_calls += 1;
+            Err(RunError::Other("connection reset after send".to_owned()))
+        },
+    );
+    assert!(
+        matches!(&lost, Err(RunError::Other(m)) if m == "connection reset after send"),
+        "{lost:?}"
+    );
+    let state: String =
+        w.db.client()
+            .query_one(
+                "SELECT outcome_state FROM agents.agent_place_intents
+              WHERE session_id = $1::text::uuid AND idempotency_key = 'lost-ack-place'",
+                &[&session_unknown.id],
+            )
+            .unwrap()
+            .get(0);
+    assert_eq!(state, "unknown");
+    let retry = w.act(
+        &session_unknown.id,
+        "trade.order",
+        true,
+        Some("lost-ack-place"),
+        || {
+            unknown_calls += 1;
+            ok("must never execute twice")
+        },
+    );
+    assert_eq!(refusal(retry), "agents.place_key_conflict");
+    assert_eq!(unknown_calls, 1);
+}
+
+#[test]
+fn reusing_a_place_key_with_a_different_request_payload_refuses_place_key_conflict() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let d1 = runtime::place_request_digest(
+        "trade.order",
+        &Json::obj([("qty", Json::str("1")), ("side", Json::str("buy"))]),
+    );
+    // Same payload with different key order produces the same canonical digest and replays.
+    let d1_reordered = runtime::place_request_digest(
+        "trade.order",
+        &Json::obj([("side", Json::str("buy")), ("qty", Json::str("1"))]),
+    );
+    assert_eq!(d1, d1_reordered);
+    let d2 = runtime::place_request_digest(
+        "trade.order",
+        &Json::obj([("qty", Json::str("2")), ("side", Json::str("buy"))]),
+    );
+    assert_ne!(d1, d2);
+
+    let first = w
+        .act_with_digest(
+            &session.id,
+            "trade.order",
+            true,
+            Some("k-payload"),
+            Some(&d1),
+            || ok("order-1"),
+        )
+        .unwrap();
+    assert!(!first.replayed);
+    let mut replay_calls = 0;
+    let replay = w
+        .act_with_digest(
+            &session.id,
+            "trade.order",
+            true,
+            Some("k-payload"),
+            Some(&d1_reordered),
+            || {
+                replay_calls += 1;
+                ok("must-not-run")
+            },
+        )
+        .unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.result, Json::str("order-1"));
+    assert_eq!(replay_calls, 0);
+
+    let mut conflict_calls = 0;
+    let conflict = w.act_with_digest(
+        &session.id,
+        "trade.order",
+        true,
+        Some("k-payload"),
+        Some(&d2),
+        || {
+            conflict_calls += 1;
+            ok("must-not-run")
+        },
+    );
+    assert_eq!(refusal(conflict), "agents.place_key_conflict");
+    assert_eq!(conflict_calls, 0);
 }
 
 #[test]

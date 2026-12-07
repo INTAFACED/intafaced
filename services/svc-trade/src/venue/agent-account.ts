@@ -23,6 +23,7 @@ import {
   type VenueSignature,
 } from '@intafaced/venue-contracts';
 import { agentAddressFor } from './agent-key.js';
+import { agentValidUntil } from './server-agent-keys.js';
 import {
   netFunding,
   NO_LIMITS,
@@ -34,6 +35,13 @@ import {
 import type { UserVenueDoor } from './user-venue-door.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
+
+/**
+ * The name the assistant's key is approved under on its own sub-account. The sub-account keeps `assistant-<tail>`
+ * (unique per owner); the key needs no tail, being the sub-account's only agent, and Hyperliquid takes an agent name of
+ * at most 16 characters, which `assistant-<12 hex>` is not.
+ */
+const ASSISTANT_AGENT_NAME = 'assistant';
 
 /**
  * THE AGENT ACCOUNT (J-agents-21 #1 #3 #4 #5 #13 #14; spec AG-outside-01, the venue form of OWNER 183 (1)).
@@ -92,6 +100,7 @@ export type AgentAccountCode =
   | 'agents.order_size_cap_exceeded'
   | 'agents.leverage_cap_exceeded'
   | 'agents.daily_loss_cap_reached'
+  | 'agents.daily_loss_uncounted'
   // The assistant's connection and orders (agent-orders.ts, J-agents-21 #6 #7 #10).
   | 'agents.key_unknown'
   | 'agents.key_revoked'
@@ -542,12 +551,16 @@ export class AgentAccounts {
             refusal = o.refusal;
             a = await this.abandoned(a);
           } else {
+            const validUntil =
+              stored?.prepared.intent.kind === 'approve_agent' && stored.prepared.intent.validUntil !== null
+                ? stored.prepared.intent.validUntil
+                : agentValidUntil(a.createdAt, venue.venue.agentValidityMaxMs);
             next = await this.nextFor(
               principal,
               a,
               'approve_agent',
               this.subOf(a),
-              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil: null },
+              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: ASSISTANT_AGENT_NAME, validUntil },
               approveKey(a.accountId),
             );
           }

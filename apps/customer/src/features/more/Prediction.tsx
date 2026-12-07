@@ -1,9 +1,10 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { orderBookSchema, tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
+import { useInterval } from '../../shared/outside';
 import { DataTable, Panel, Tabs } from '../../shared/ui';
 import { Details, Read } from './common';
 import { predictionCatalogueSchema } from './prediction-catalogue';
@@ -25,7 +26,6 @@ export function usePredictionRoom() {
   const markets = useResource((signal) => api.rest('/outcomes/markets', predictionCatalogueSchema, { signal }), 'outcome-markets');
   const market = markets.resource.status === 'ready' ? markets.resource.data.find((m) => m.id === selected) : undefined,
     instrument = market?.instruments.find((i) => i.outcome === outcome.toLowerCase());
-  const terms = market ? JSON.stringify(market) : '';
   const sequence = useRef<{ symbol: string; nonce: number | null }>({ symbol: '', nonce: null });
   const book = useResource<z.infer<typeof orderBookSchema> | null>(async (signal) => {
     if (!instrument) return { ok: true as const, data: null };
@@ -79,16 +79,15 @@ export function usePredictionRoom() {
           : Promise.resolve({ ok: true as const, data: [] }),
       `outcome-fills:${userId}:${instrument?.symbol}`,
     );
-  useEffect(() => {
-    if (!instrument) return;
-    const timer = setInterval(() => {
+  useInterval(
+    () => {
       if (document.visibilityState === 'visible') {
         book.reload();
         tape.reload();
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [instrument?.symbol, terms]);
+    },
+    instrument ? 5000 : null,
+  );
   const select = (id: string) => {
     setSelected(id);
     setOutcome('Yes');
@@ -96,7 +95,7 @@ export function usePredictionRoom() {
   return { markets, market, instrument, outcome, setOutcome, select, book, tape, fills };
 }
 
-/** The room as /predict/positions and /predict/settings draw it until their own rooms land. */
+/** The room as /predict/positions draws it until its own room lands. */
 export function Prediction() {
   const { markets, market, instrument, outcome, setOutcome, select, book, tape, fills } = usePredictionRoom();
   const { Copy } = predictionCatalogueCopy.useCopy();
@@ -217,7 +216,7 @@ export function Prediction() {
             <h2>
               <ticketCopy.Copy k="title" />
             </h2>
-            <p className="muted">
+            <p className="lt-muted">
               <ticketCopy.Copy k="idleBody" />
             </p>
             <p className="prediction-ticket__blocker" role="status">

@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { api, journeyState, signOutBrowser, toUnits } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow, userIdOf } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest, userIdOf } from './copy.mjs';
 import { venueForThisFile, venueInfo } from './venue.mjs';
 import { ledgerOwedTo, ledgerTrace, myCopyFees, onVenue, venueCopiedSell } from './copy-venue.mjs';
 
@@ -69,8 +69,8 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
   // The TEST-book start #2 reads: two copied buys of the leader's own fills.
   await signIn(page, follower);
   await followOnScreen(page, follower, leaderRef, { perOrder: '50', total: '300', fixed: '20' });
-  await leadFill(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
-  await leadFill(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(2, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -153,6 +153,15 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
   expect(await units('money-copied-fill__share')).toBe(share);
   await expect(shareCell).toContainText('Owed by INTAFACED in our ledger');
   await expect(shareCell).toContainText('Paid by INTAFACED. Not charged to you.');
+  // The share names the lead in full: every line of the cell ends inside the Copied trades box, never past its edge.
+  const boxOf = await page.getByTestId('money-copied-fees').boundingBox();
+  for (const line of await shareCell.locator('span').all()) {
+    const b = await line.boundingBox();
+    expect(
+      b && boxOf && b.x >= boxOf.x && b.x + b.width <= boxOf.x + boxOf.width + 1,
+      `the share line "${await line.innerText()}" runs past the Copied trades box`,
+    ).toBe(true);
+  }
   await expect(shown.getByTestId('money-copied-fill__id')).toHaveText(`Fill ${vSellFill}`);
   // The copied buy is its own row: a spot buy carries no builder fee, so nothing is shared on it.
   const buy = fees.rows.find((r) => r.followId === run.read().vFollowId && r.side === 'buy');
@@ -186,7 +195,7 @@ test(`${J} #2 opens a copied position with two fills and no funding data: averag
   const header = await position.locator('thead th').allInnerTexts();
   const cell = (name) => row.locator('td').nth(header.findIndex((h) => h.trim() === name));
   await expect(cell('Fills')).toHaveText('2');
-  expect(ungroup(await cell('Average entry').innerText())).toBe(expected);
+  await expect.poll(async () => ungroup(await cell('Average entry').innerText())).toBe(expected);
   await expect(cell('Funding')).toHaveText('Not set');
 });
 
@@ -195,9 +204,22 @@ test(`${J} #3 as a lead opens the earnings panel: the profit-share refusal text 
   const leaderId = await userIdOf(leader);
   const earnings = await leadEarnings(leader);
   await signIn(page, leader);
+  // The panel's earnings reply is held until the panel stands still loading, so a read of its text that does not wait
+  // for the earnings always finds none.
+  const isEarnings = (url) => new URL(url).pathname.startsWith('/api/trade/trpc/') && new URL(url).pathname.includes('copy.leadEarnings');
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  const asked = page.waitForRequest((req) => isEarnings(req.url()));
+  await page.route(isEarnings, async (route) => {
+    await released;
+    await route.continue();
+  });
   await page.goto('/trade/copy?tab=lead');
   const panel = page.getByRole('region', { name: 'Your earnings' });
   await expect(panel).toBeVisible();
+  await asked;
+  expect(ungroup(await panel.innerText()), 'the earnings panel is still loading').not.toMatch(/Fee share earned\s*[\d.]+ USDC/);
+  release();
   await expect(panel).toContainText('Leaders are paid a share of the trading fee only, never a share of profit.');
   // The fee-share facts: what was earned on #1's copied venue fill, as a total and one history row per recorded share,
   // each with its fill, owed by INTAFACED in our ledger.
@@ -215,7 +237,9 @@ test(`${J} #3 as a lead opens the earnings panel: the profit-share refusal text 
     expect(toUnits(trace.postings.find((p) => p.direction === 'debit').amount)).toBe(toUnits(x.amount));
   }
   expect((await ledgerOwedTo(leaderId, 'USDC')).balance).toBe(toUnits(usdc.amount));
-  expect(ungroup(await panel.innerText())).toMatch(new RegExp(`Fee share earned\\s*${usdc.amount.replace(/[.]/g, '\\.')} USDC`));
+  await expect
+    .poll(async () => ungroup(await panel.innerText()))
+    .toMatch(new RegExp(`Fee share earned\\s*${usdc.amount.replace(/[.]/g, '\\.')} USDC`));
   await expect(panel).toContainText('Leader’s share of the fee');
   await expect(panel).toContainText(/Profit share\s*Not offered/);
   const history = panel.getByRole('table', { name: 'Fee share history' }).locator('tbody tr:not([data-slot="table-empty-row"])');

@@ -4,11 +4,12 @@
  * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { transaction } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { testAcquirerSwitchesAllowed } from '../rails/posture.js';
 import {
   formatAmount,
-  InvalidEntryError,
+  refusedWith,
   LedgerError,
   insuranceFund,
   parseAmount,
@@ -30,6 +31,7 @@ import {
 import { CHARGEBACK_LEDGER_EFFECT_EVENT, chargebackLedgerEffect, type ChargebackLedgerEffect } from '../chargeback-ledger-effect.js';
 import { recordRailDisputeDeadline } from '../merchant-ops/dispute-deadlines.js';
 import {
+  refuseChargebackNotInOurCustody,
   refuseChargebackOpeningPostedShortfallUnfunded,
   refuseChargebackPlanConflict,
   refuseChargebackShortfallUnfunded,
@@ -39,8 +41,291 @@ import {
   type RailResolutionOutcome,
 } from '../fraud/dispute-case.js';
 import { recordDisputeOutcomeConflict } from '../fraud/dispute-outcome-conflict.js';
-import type { ChargebackPlan, ChargebackSplit, PayServiceInternal } from '../payment-service.js';
-import { PayError, appendEvent, isInsufficientFunds, openingTxIdFromDetail, postgresErrorCode, readLivePlan } from './internal.js';
+import type { ChargebackPlan, ChargebackSplit, PayServiceInternal, PaymentCustody, PaymentView } from '../payment-service.js';
+import { settlementIdempotencyKey } from '../settlement-book.js';
+import { PayError, appendEvent, lockPayment, openingTxIdFromDetail, postgresErrorCode, readLivePlan, totalsFor } from './internal.js';
+
+const CustodyRow = z.object({ custody: z.enum(['platform', 'merchant_wallet', 'partner']).nullish() });
+const ClearingEventRow = z.object({
+  event: z.enum([
+    'settled',
+    'settlement.included',
+    'settlement.released',
+    'refund.posted',
+    'refund.reversed',
+    'refunded',
+    'chargeback.opening_planned',
+    'chargeback.opening_plan_voided',
+    'chargeback.ledger_effect',
+  ]),
+  payload: z.record(z.string(), z.unknown()).nullish(),
+});
+
+function stringField(payload: Record<string, unknown> | null | undefined, key: string): string | null {
+  const value = payload?.[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function amountField(payload: Record<string, unknown> | null | undefined, key: string): Amount {
+  const raw = stringField(payload, key);
+  if (!raw) return 0n;
+  try {
+    return parseAmount(raw);
+  } catch {
+    return 0n;
+  }
+}
+
+/** Who holds the payment's money. A row written before the column existed is ours (`platform`), as refunds read it. */
+async function paymentCustody(svc: PayServiceInternal, paymentId: string): Promise<PaymentCustody> {
+  const rows = CustodyRow.array().parse(await svc.sql`SELECT custody FROM pay.payments WHERE id = ${paymentId}`);
+  return rows[0]?.custody ?? 'platform';
+}
+
+interface ClearingDbState {
+  settled: boolean;
+  pendingSettlements: Array<{ window: string; assetId: string }>;
+  refundedFromEvents: Amount;
+  inFlightRefunds: Amount;
+  priorDisputeClearing: Amount;
+  bookedDisputeClearing: Amount;
+  unbookedClearingDisputeIds: string[];
+}
+
+/**
+ * Replays the clearing-affecting events for one payment from `pay.payment_events`.
+ * `excludeDisputeId` omits the caller's own dispute when computing what remains for it.
+ */
+async function readClearingDbState(
+  sql: Queryable,
+  input: { paymentId: string; defaultAssetId: string; excludeDisputeId?: string },
+): Promise<ClearingDbState> {
+  const { paymentId, defaultAssetId, excludeDisputeId } = input;
+  const rawRows: readonly unknown[] = await sql`
+    SELECT event, payload
+      FROM pay.payment_events
+     WHERE payment_id = ${paymentId}
+       AND event IN (
+         'settled',
+         'settlement.included',
+         'settlement.released',
+         'refund.posted',
+         'refund.reversed',
+         'refunded',
+         'chargeback.opening_planned',
+         'chargeback.opening_plan_voided',
+         'chargeback.ledger_effect'
+       )
+     ORDER BY seq ASC
+  `;
+
+  const pendingSettlements = new Map<string, { window: string; assetId: string }>();
+  const openRefunds = new Map<string, Amount>();
+  const livePlanClearing = new Map<string, Amount>();
+  const bookedDisputes = new Set<string>();
+  const wonDisputes = new Set<string>();
+  let refundedFromEvents = 0n;
+
+  for (const raw of rawRows) {
+    const parsed = ClearingEventRow.safeParse(raw);
+    if (!parsed.success) continue;
+    const { event, payload } = parsed.data;
+    switch (event) {
+      case 'settled':
+        return {
+          settled: true,
+          pendingSettlements: [],
+          refundedFromEvents: 0n,
+          inFlightRefunds: 0n,
+          priorDisputeClearing: 0n,
+          bookedDisputeClearing: 0n,
+          unbookedClearingDisputeIds: [],
+        };
+      case 'settlement.included': {
+        const settlementId = stringField(payload, 'settlementId');
+        const window = stringField(payload, 'window');
+        const assetId = stringField(payload, 'assetId') ?? defaultAssetId;
+        if (settlementId && window) pendingSettlements.set(settlementId, { window, assetId });
+        break;
+      }
+      case 'settlement.released': {
+        const settlementId = stringField(payload, 'settlementId');
+        if (settlementId) pendingSettlements.delete(settlementId);
+        break;
+      }
+      case 'refund.posted': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId && stringField(payload, 'source') !== 'settled') {
+          openRefunds.set(refundId, amountField(payload, 'amount'));
+        }
+        break;
+      }
+      case 'refund.reversed': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId) openRefunds.delete(refundId);
+        break;
+      }
+      case 'refunded': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId) openRefunds.delete(refundId);
+        if (stringField(payload, 'source') !== 'settled') {
+          refundedFromEvents += amountField(payload, 'amount');
+        }
+        break;
+      }
+      case 'chargeback.opening_planned': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId) {
+          livePlanClearing.set(disputeId, amountField(payload, 'fromClearing'));
+          wonDisputes.delete(disputeId);
+        }
+        break;
+      }
+      case 'chargeback.opening_plan_voided': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId) livePlanClearing.delete(disputeId);
+        break;
+      }
+      case 'chargeback.ledger_effect': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId) {
+          if (stringField(payload, 'openingTxId')) bookedDisputes.add(disputeId);
+          if (stringField(payload, 'wonTxId')) wonDisputes.add(disputeId);
+        }
+        break;
+      }
+      default: {
+        const unhandled: never = event;
+        throw new Error(`unhandled ${String(unhandled)}`);
+      }
+    }
+  }
+
+  let inFlightRefunds = 0n;
+  for (const amt of openRefunds.values()) inFlightRefunds += amt;
+  let priorDisputeClearing = 0n;
+  let bookedDisputeClearing = 0n;
+  const unbookedClearingDisputeIds: string[] = [];
+  for (const [disputeId, taken] of livePlanClearing) {
+    if (wonDisputes.has(disputeId)) continue;
+    if (disputeId !== excludeDisputeId) priorDisputeClearing += taken;
+    if (bookedDisputes.has(disputeId)) {
+      bookedDisputeClearing += taken;
+    } else if (taken > 0n) {
+      unbookedClearingDisputeIds.push(disputeId);
+    }
+  }
+
+  return {
+    settled: false,
+    pendingSettlements: [...pendingSettlements.values()],
+    refundedFromEvents,
+    inFlightRefunds,
+    priorDisputeClearing,
+    bookedDisputeClearing,
+    unbookedClearingDisputeIds,
+  };
+}
+
+/**
+ * True while this payment has any booked, un-won chargeback opening with a positive clearing leg: checks recorded
+ * `chargeback.ledger_effect` rows first, and for any live un-won clearing plan without an effect row also queries
+ * the ledger by `chargebackKeys(disputeId).open` so a debit that booked before a crash or rollback is never settled
+ * out from under it.
+ */
+export async function hasBookedClearingChargeback(
+  svc: Pick<PayServiceInternal, 'chargebackBookedTx'>,
+  sql: Queryable,
+  paymentId: string,
+): Promise<boolean> {
+  const state = await readClearingDbState(sql, { paymentId, defaultAssetId: '' });
+  if (state.settled) return false;
+  if (state.bookedDisputeClearing > 0n) return true;
+  for (const disputeId of state.unbookedClearingDisputeIds) {
+    const booked = await svc.chargebackBookedTx(chargebackKeys(disputeId).open);
+    if (booked) return true;
+  }
+  return false;
+}
+
+/**
+ * How much of THIS payment's captured money can still sit in the merchant's pooled clearing account.
+ *
+ * Clearing is pooled per merchant: taking more than this payment's remaining share debits other unsettled payments'
+ * money and breaks their settlement posts. Once this payment has settled (a `settled` event, status `settled`, or an
+ * unreleased `settlement.included` whose ledger post already booked), its share in clearing is 0. Otherwise it is its
+ * captured total less clearing refunds (completed or in-flight) and less `fromClearing` taken by other un-won disputes
+ * on the same payment.
+ */
+async function paymentClearingCap(
+  svc: PayServiceInternal,
+  payment: Pick<PaymentView, 'id' | 'merchantId' | 'assetId' | 'status' | 'amount' | 'capturedAmount' | 'refundedAmount'>,
+  currentDisputeId: string,
+): Promise<Amount> {
+  if (payment.status === 'settled') return 0n;
+  const captured = payment.capturedAmount > 0n ? payment.capturedAmount : payment.amount;
+  if (captured <= 0n) return 0n;
+
+  const state = await readClearingDbState(svc.sql, {
+    paymentId: payment.id,
+    defaultAssetId: payment.assetId,
+    excludeDisputeId: currentDisputeId,
+  });
+  if (state.settled) return 0n;
+
+  for (const pending of state.pendingSettlements) {
+    const booked = await svc.chargebackBookedTx(settlementIdempotencyKey(payment.merchantId, pending.window, pending.assetId));
+    if (booked) return 0n;
+  }
+
+  const refunded = state.refundedFromEvents > payment.refundedAmount ? state.refundedFromEvents : payment.refundedAmount;
+  const remaining = captured - refunded - state.inFlightRefunds - state.priorDisputeClearing;
+  return remaining > 0n ? remaining : 0n;
+}
+
+/**
+ * Posts a chargeback opening with `fromClearing > 0` under a shared per-payment clearing lock
+ * (`pay.payment.clearing:<paymentId>`). Settlement takes the same key exclusively before `lockPayment`,
+ * keeping both paths in the same lock order (`clearing -> payment`) so `appendEvent`'s FK lock on
+ * `pay.payments` cannot deadlock with settlement.
+ */
+async function postClearingGuardedOpening(
+  svc: PayServiceInternal,
+  input: {
+    paymentId: string;
+    disputeId: string;
+    assetId: string;
+    request: ChargebackPostInput;
+  },
+): Promise<{ stale: true } | { stale: false; txId: string; effectRecorded: boolean }> {
+  if (typeof svc.sql.begin !== 'function') {
+    const posted = await postDisputeOpening(svc.ledger, input.request);
+    return { stale: false, txId: posted.txId, effectRecorded: false };
+  }
+  return transaction(svc.sql, async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock_shared(hashtext(${`pay.payment.clearing:${input.paymentId}`}))`;
+    const state = await readClearingDbState(tx, {
+      paymentId: input.paymentId,
+      defaultAssetId: input.assetId,
+      excludeDisputeId: input.disputeId,
+    });
+    if (state.settled) {
+      const booked = await svc.chargebackBookedTx(disputeOpeningKey(input.request));
+      if (!booked) return { stale: true as const };
+    }
+    const posted = await postDisputeOpening(svc.ledger, input.request);
+    await appendEvent(tx, input.paymentId, CHARGEBACK_LEDGER_EFFECT_EVENT, {
+      disputeId: input.disputeId,
+      ...chargebackLedgerEffect({
+        openingTxId: posted.txId,
+        shortfallTxId: null,
+        wonTxId: null,
+        recoveredTxId: null,
+      }),
+    });
+    return { stale: false as const, txId: posted.txId, effectRecorded: true };
+  });
+}
 
 /**
  * Post the opening debit: clearing first, then the settled merchant pot,
@@ -65,6 +350,14 @@ export async function openChargeback(
   if (payment.assetId !== input.assetId) throw new PayError('Chargeback asset does not match payment', 'pay.invalid_amount');
   const amount = parseAmount(input.amount);
   if (amount <= 0n) throw new PayError('Chargeback amount must be positive', 'pay.invalid_amount');
+  // At launch our book holds only our own money: a payment to the business's own wallet or held by the partner never entered clearing.
+  // Clearing is pooled per merchant, so charging it back here would debit other payments' money. Refused before any post.
+  if ((await paymentCustody(svc, input.paymentId)) !== 'platform') {
+    throw new PayError(
+      'This payment was paid to the business’s own wallet or the partner, so a chargeback is taken from there. Nothing was moved.',
+      'pay.payment_not_in_our_custody',
+    );
+  }
   if (input.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(svc.sql, input.paymentId))) {
     // Opening, shortfall, won, and recovery all name a live pot. Refuse before any of them post.
     svc.refuseSandboxLive(
@@ -93,11 +386,13 @@ export async function openChargeback(
   const settledPot = await svc.chargebackSettledPot(payment.id, merchant.userId);
   const compute = async () => {
     const clearing = await svc.clearingBalance(input.merchantId, input.assetId);
+    const paymentClearing = await paymentClearingCap(svc, payment, input.disputeId);
     const available =
       settledPot === 'user'
         ? (await svc.ledger.balance(userAvailable(merchant.userId, input.assetId))).amount
         : await svc.merchantBalance(input.merchantId, input.assetId);
-    const fromClearing = clearing < amount ? clearing : amount;
+    const clearingCap = clearing < paymentClearing ? clearing : paymentClearing;
+    const fromClearing = clearingCap < amount ? clearingCap : amount;
     const rest = amount - fromClearing;
     const fromMerchantBalance = rest < available ? rest : available;
     const shortfall = rest - fromMerchantBalance;
@@ -152,6 +447,17 @@ export async function openChargeback(
       amount: plan.shortfall,
     };
     const covered = plan.fromClearing + plan.fromMerchantBalance;
+    if (plan.replayed && plan.fromClearing > 0n) {
+      const openingKey = disputeOpeningKey(request);
+      const openingBooked = await svc.chargebackBookedTx(openingKey);
+      if (!openingBooked) {
+        const liveCap = await paymentClearingCap(svc, payment, input.disputeId);
+        if (plan.fromClearing > liveCap) {
+          const racedBooked = await svc.voidChargebackPlan(input.paymentId, input.disputeId, plan.planSeq, openingKey);
+          if (!racedBooked && attempt === 0) continue;
+        }
+      }
+    }
     try {
       if (plan.shortfall > 0n) {
         const shortfallBooked = await svc.chargebackBookedTx(chargebackKeys(input.disputeId).shortfall);
@@ -176,9 +482,34 @@ export async function openChargeback(
         }
       }
       let openingTxId: string | null = null;
+      let openingEffectRecorded = false;
       if (covered > 0n) {
-        const posted = await postDisputeOpening(svc.ledger, request);
-        openingTxId = posted.txId;
+        if (plan.fromClearing > 0n) {
+          const guarded = await postClearingGuardedOpening(svc, {
+            paymentId: input.paymentId,
+            disputeId: input.disputeId,
+            assetId: input.assetId,
+            request,
+          });
+          if (guarded.stale) {
+            const openingKey = disputeOpeningKey(request);
+            const racedBooked = await svc.voidChargebackPlan(input.paymentId, input.disputeId, plan.planSeq, openingKey);
+            if (!racedBooked && attempt === 0) continue;
+            if (racedBooked) {
+              openingTxId = racedBooked.id;
+            } else {
+              throw new PayError(`Payment ${input.paymentId} settled before chargeback opening posted`, 'pay.chargeback_outcome_busy', {
+                disputeId: input.disputeId,
+              });
+            }
+          } else {
+            openingTxId = guarded.txId;
+            openingEffectRecorded = guarded.effectRecorded;
+          }
+        } else {
+          const posted = await postDisputeOpening(svc.ledger, request);
+          openingTxId = posted.txId;
+        }
       }
       // A concurrent delivery whose post was refused for funds may have voided this plan just before this post landed.
       await svc.ensureChargebackPlanLive(input.paymentId, input.disputeId, plan);
@@ -188,20 +519,23 @@ export async function openChargeback(
       }
       const txId = openingTxId ?? shortfallTxId;
       if (!txId) throw new PayError('Chargeback amount must be positive', 'pay.invalid_amount');
-      await svc.recordChargebackLedgerEffect(input.paymentId, input.disputeId, {
-        openingTxId,
-        shortfallTxId,
-        wonTxId: null,
-        recoveredTxId: null,
-      });
+      if (!openingEffectRecorded || shortfallTxId !== null) {
+        await svc.recordChargebackLedgerEffect(input.paymentId, input.disputeId, {
+          openingTxId,
+          shortfallTxId,
+          wonTxId: null,
+          recoveredTxId: null,
+        });
+      }
       return { txId, openingTxId, shortfallTxId };
     } catch (e) {
-      // Insufficient funds proves the refused post did not commit under its key: both ledger engines resolve the
-      // idempotency key before they validate the body, so a key that had committed would have returned its transaction.
-      // An opening that did commit, with the shortfall still refused, is recorded above. Any other failure (a 5xx,
-      // a timeout, an unknown outcome) may have committed: keep the plan and replay it.
+      // Insufficient funds on a first, single attempt proves the refused post did not commit under its key: both ledger
+      // engines resolve the idempotency key before they validate the body, so a key that had committed would have returned
+      // its transaction. A refusal of a retried post proves nothing (an earlier attempt may still commit), and neither does
+      // any other failure (a 5xx, a timeout): keep the plan and replay it. An opening that did commit, with the shortfall
+      // still refused, is recorded above.
       if (e instanceof PayError) throw e;
-      if (!isInsufficientFunds(e)) throw e;
+      if (!refusedWith(e, ['ledger.insufficient_funds'])) throw e;
       const openingKey = covered > 0n ? disputeOpeningKey(request) : chargebackKeys(input.disputeId).open;
       const openingBooked = covered > 0n ? await svc.chargebackBookedTx(openingKey) : null;
       if (openingBooked && plan.shortfall > 0n) {
@@ -267,39 +601,68 @@ export async function chargebackSplit(
   // Pot reads sit outside the lock. Another delivery can commit the plan and post before
   // `compute` runs, so the pots this split would use are already empty. That is the booked
   // opening, not a shortfall: replay the stored plan. A real shortfall has no plan to replay.
-  let split: { fromClearing: Amount; fromMerchantBalance: Amount; shortfall: Amount; uncovered?: Amount };
-  try {
-    split = await compute();
-  } catch (e) {
-    // Empty pots after another delivery already posted are not a shortfall.
-    // A real unfunded shortfall has no plan to replay.
-    const racedCode = e instanceof PayError && (e.code === 'pay.invalid_amount' || e.code === 'pay.chargeback_shortfall_unfunded');
-    if (!racedCode) throw e;
-    const raced = await readLivePlan(svc.sql, paymentId, disputeId);
-    if (raced) return decode(raced, true);
-    throw e;
+  for (let round = 0; ; round += 1) {
+    let split: { fromClearing: Amount; fromMerchantBalance: Amount; shortfall: Amount; uncovered?: Amount };
+    try {
+      split = await compute();
+    } catch (e) {
+      // Empty pots after another delivery already posted are not a shortfall.
+      // A real unfunded shortfall has no plan to replay.
+      const racedCode = e instanceof PayError && (e.code === 'pay.invalid_amount' || e.code === 'pay.chargeback_shortfall_unfunded');
+      if (!racedCode) throw e;
+      const raced = await readLivePlan(svc.sql, paymentId, disputeId);
+      if (raced) return decode(raced, true);
+      throw e;
+    }
+    const inserted = await transaction(svc.sql, async (tx) => {
+      const locked = await lockPayment(tx, paymentId);
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.chargeback.plan:${disputeId}`}))`;
+      const winner = await readLivePlan(tx, paymentId, disputeId);
+      if (winner) return { status: 'ok' as const, plan: winner, created: false };
+      if (split.fromClearing > 0n) {
+        const dbState = await readClearingDbState(tx, {
+          paymentId,
+          defaultAssetId: locked.currency,
+          excludeDisputeId: disputeId,
+        });
+        const totals = await totalsFor(tx, paymentId);
+        const captured = totals.captured > 0n ? totals.captured : parseAmount(locked.amount);
+        const refunded = dbState.refundedFromEvents > totals.refunded ? dbState.refundedFromEvents : totals.refunded;
+        const dbCap =
+          locked.status === 'settled' || dbState.settled
+            ? 0n
+            : captured - refunded - dbState.inFlightRefunds - dbState.priorDisputeClearing;
+        if (split.fromClearing > (dbCap > 0n ? dbCap : 0n)) {
+          return { status: 'stale' as const };
+        }
+      }
+      const payload = {
+        amount: formatAmount(amount),
+        fromClearing: formatAmount(split.fromClearing),
+        fromMerchantBalance: formatAmount(split.fromMerchantBalance),
+        shortfall: formatAmount(split.shortfall),
+        settledPot,
+        // What no one is known to cover: never booked, kept on the plan so the record says what was left (OWNER 226).
+        ...(split.uncovered && split.uncovered > 0n ? { uncovered: formatAmount(split.uncovered) } : {}),
+      };
+      const [row] = await tx<Array<{ seq: string }>>`
+        INSERT INTO pay.payment_events (payment_id, event, payload)
+        VALUES (${paymentId}, 'chargeback.opening_planned', ${tx.json({ disputeId, ...payload } as never)})
+        RETURNING seq
+      `;
+      return { status: 'ok' as const, plan: { ...payload, seq: String(row!.seq) }, created: true };
+    });
+    if (inserted.status === 'ok') return decode(inserted.plan, !inserted.created);
+    if (round >= 8) {
+      throw new PayError(
+        `Dispute ${disputeId} clearing split could not stabilise under concurrent updates`,
+        'pay.chargeback_outcome_busy',
+        {
+          disputeId,
+        },
+      );
+    }
   }
-  const { plan, created } = await transaction(svc.sql, async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.chargeback.plan:${disputeId}`}))`;
-    const winner = await readLivePlan(tx, paymentId, disputeId);
-    if (winner) return { plan: winner, created: false };
-    const payload = {
-      amount: formatAmount(amount),
-      fromClearing: formatAmount(split.fromClearing),
-      fromMerchantBalance: formatAmount(split.fromMerchantBalance),
-      shortfall: formatAmount(split.shortfall),
-      settledPot,
-      // What no one is known to cover: never booked, kept on the plan so the record says what was left (OWNER 226).
-      ...(split.uncovered && split.uncovered > 0n ? { uncovered: formatAmount(split.uncovered) } : {}),
-    };
-    const [row] = await tx<Array<{ seq: string }>>`
-      INSERT INTO pay.payment_events (payment_id, event, payload)
-      VALUES (${paymentId}, 'chargeback.opening_planned', ${tx.json({ disputeId, ...payload } as never)})
-      RETURNING seq
-    `;
-    return { plan: { ...payload, seq: String(row!.seq) }, created: true };
-  });
-  return decode(plan, !created);
 }
 
 /**
@@ -374,6 +737,10 @@ export async function bookDisputeResolution(
 ): Promise<ChargebackLedgerEffect> {
   try {
     if (input.outcome === 'won') return await svc.reverseChargeback(input);
+    // Not our money: a lost or closed dispute books nothing here, and the rail's outcome still lands on the case.
+    if ((await paymentCustody(svc, input.paymentId)) !== 'platform') {
+      return chargebackLedgerEffect({ openingTxId: null, shortfallTxId: null, wonTxId: null, recoveredTxId: null });
+    }
     const posted = await svc.openChargeback(input);
     return chargebackLedgerEffect({
       openingTxId: posted.openingTxId,
@@ -709,7 +1076,14 @@ export async function postChargebackOpenOrRefuse(
   try {
     return { ledgerPost: await svc.openChargeback(input) };
   } catch (e) {
-    if ((e instanceof PayError && e.code === 'pay.invalid_amount') || e instanceof InvalidEntryError || isInsufficientFunds(e)) {
+    // The dispute is recorded and nothing is debited: the payer's money was never in our book.
+    if (e instanceof PayError && e.code === 'pay.payment_not_in_our_custody') {
+      return { ledgerRefuse: refuseChargebackNotInOurCustody({ disputeId: input.disputeId, paymentId: input.paymentId }) };
+    }
+    if (
+      (e instanceof PayError && e.code === 'pay.invalid_amount') ||
+      refusedWith(e, ['ledger.invalid_entry', 'ledger.insufficient_funds'])
+    ) {
       return { ledgerRefuse: refuseChargebackUncovered({ disputeId: input.disputeId, paymentId: input.paymentId }) };
     }
     // A redelivery that names another amount cannot be fixed by redelivering: record the case and name the conflict.

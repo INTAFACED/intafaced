@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0A0A09" />
+    <meta name="theme-color" content="#0F1117" />
     <meta name="description" content="Your money, trading and payments in one place." />
     <title>INTAFACED</title>
     <!-- The brand's files: packages/ui/brand, copied here by packages/ui/scripts/brand-sync.mjs. -->
@@ -22,12 +22,13 @@
     <meta name="twitter:image" content="/brand/og-image.png" />
     <style>
       /*
-       * Home's frame: drawn from this file alone while the app's code downloads, only where the boot script
-       * (src/app/boot.ts) marks the page as Simple Home. It holds no figures and no words but the wordmark, and puts
-       * each block where Volt's Home draws its loading state (home.css, screens/home/volt.css; one column below 80rem,
-       * main and side columns from there), so the hand-over moves nothing. The script takes the mark off once Home's root is in
-       * the page. Sizes are the kit's tokens (index.css, render-blocking, so they are set before this paints) or rem;
-       * the app's root size is 14 pixels, so a rem here is 14 pixels.
+       * Home's frame, shown while the app's code downloads, only where the boot script (src/app/boot.ts) marks the page
+       * as Simple Home. It holds no figures and no words but the wordmark, and puts each block where Volt's Home draws
+       * its loading state: the page is drawn with the kit's page grid and Home's own classes (features/home/screen/command.css
+       * and home-desk.css, in the entry stylesheet), so the hand-over moves nothing. The
+       * script takes the mark off once Home's root is in the page. Sizes are the kit's tokens and classes (the entry
+       * stylesheet, render-blocking, so they are set before this paints) or rem; the app's root size is 14 pixels, so
+       * a rem here is 14 pixels.
        */
       #boot-frame,
       html[data-boot='home'] #root {
@@ -38,16 +39,16 @@
       }
       #boot-frame {
         min-block-size: 100dvh;
-        background: var(--if-bg);
+        background: var(--lit-page);
       }
       #boot-frame .bf-top {
         display: flex;
         align-items: center;
         box-sizing: border-box;
-        block-size: var(--if-space-12);
-        padding-inline: var(--if-space-6);
-        border-block-end: 1px solid transparent;
-        background: var(--lit-page);
+        block-size: var(--lit-topbar-h);
+        padding-inline: clamp(1rem, 2vw, 2.5rem);
+        border-block-end: 1px solid var(--lit-line);
+        background: var(--lit-solid-bg);
       }
       /* the bar's brand, as the app bar draws it: the top-bar lockup, 24 pixels tall; the mark alone on a phone. The
          kit's own files paint through a mask, so the colour is the text token */
@@ -59,159 +60,67 @@
         -webkit-mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
         mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
       }
-      /* .if-home and .home-grid */
-      #boot-frame .bf-body {
-        display: grid;
-        grid-template-columns: minmax(0, 792fr) minmax(0, 408fr);
-        column-gap: var(--if-space-6);
-        align-items: start;
-        inline-size: min(var(--if-container-max), calc(100% - var(--if-space-14)));
-        margin-inline: auto;
-        padding-block-start: var(--if-space-8);
-      }
       #boot-frame * {
         box-sizing: border-box;
       }
-      #boot-frame i {
+      /* the page, its panels and its loading placeholders are the kit's and Home's own classes (lt-page, lit-surface,
+         hm-*, lt-ghost, from the entry stylesheet), so each block sits where Home's loading state puts it; only what
+         holds words in Home is drawn here, as a bar the height of its line */
+      #boot-frame .bf-line {
         display: block;
-        border-radius: var(--if-r-sm);
-        background: var(--if-panel);
+        border-radius: var(--lit-radius-tile);
+        background: var(--lit-solid-bg-raised);
       }
-      #boot-frame .bf-panel {
-        border-radius: var(--if-r-lg);
-        background: var(--if-panel);
-      }
-      #boot-frame .bf-panel i {
-        background: var(--if-field);
-      }
-      /* the balance: label row, total, change */
+      /* the label row: its words beside the key that hides the total, which gives the row its height */
       #boot-frame .bf-label {
         display: flex;
         align-items: center;
-        block-size: 1.8571rem;
+        block-size: var(--lit-control-h);
       }
-      #boot-frame .bf-label i {
-        inline-size: 7.5rem;
+      #boot-frame .bf-label .bf-line {
+        inline-size: 6.9286rem;
         block-size: 1rem;
       }
-      #boot-frame .bf-figure {
-        inline-size: 17.1429rem;
-        block-size: var(--if-space-14);
-        margin-block-start: var(--if-space-3);
+      /* the markets view switch, empty at its drawn size (one short word in a pill: the markets are still loading) */
+      #boot-frame .bf-markets-view {
+        inline-size: 5rem;
+        block-size: 2.1964rem;
       }
-      /* Home keeps the loaded figure's height while it loads (screens/home/volt.css), so the change line sits below
-         that space, not below the loading figure */
-      #boot-frame .bf-line {
-        --bf-hero: clamp(2.75rem, 12.5vw, 4.5rem);
-        inline-size: 12.8571rem;
-        block-size: var(--if-space-5);
-        margin-block-start: calc(var(--if-space-3) + var(--bf-hero) + 4 * round(nearest, 0.125 * var(--bf-hero), 0.0625rem) - var(--if-space-14));
+      /* a rail section's head: one line of its title (the kit's heading line), in a head row as tall as the link
+         beside the title */
+      #boot-frame .bf-side-head {
+        inline-size: 6.25rem;
+        block-size: var(--lit-type-heading-line);
       }
-      /* the action keys, at their loading widths, one row of five equal columns (volt.css) */
-      #boot-frame .bf-keys {
-        display: grid;
-        grid-auto-flow: column;
-        grid-auto-columns: minmax(0, 1fr);
-        justify-items: start;
-        gap: var(--if-space-2);
-        max-inline-size: 36rem;
-        margin-block-start: var(--lit-gap-section);
-        padding: var(--if-space-3);
+      #boot-frame .bf-side .hm-rail-head,
+      #boot-frame .bf-side .hm-rail-kv > div {
+        block-size: 1.5714rem;
       }
-      #boot-frame .bf-keys i {
-        inline-size: 4.5714rem;
-        block-size: var(--if-space-10);
-        border-radius: var(--if-r-pill);
+      #boot-frame .bf-side dt .bf-line {
+        inline-size: 5rem;
+        block-size: 1rem;
       }
-      #boot-frame .bf-keys i:nth-child(2) {
-        inline-size: 4.2857rem;
-      }
-      #boot-frame .bf-keys i:nth-child(3),
-      #boot-frame .bf-keys i:nth-child(5) {
-        inline-size: 6.2857rem;
-      }
-      #boot-frame .bf-keys i:nth-child(4) {
-        inline-size: 5.1429rem;
-      }
-      /* section heads (one line of the section title) and their bodies */
-      #boot-frame .bf-head {
-        inline-size: 8.75rem;
-        block-size: 2rem;
-        margin-block-start: var(--if-space-10);
-      }
-      #boot-frame .bf-work {
-        display: grid;
-        align-content: start;
-        gap: var(--if-space-5);
-        block-size: 8.5714rem;
-        padding: 1rem var(--if-space-4);
-      }
-      #boot-frame .bf-work i {
-        inline-size: 12.8571rem;
-        block-size: 2.5714rem;
-      }
-      /* the money object (VoltStack's loading state): the lit card behind, the black card in front */
-      #boot-frame .bf-stack {
-        position: relative;
-        display: grid;
-        max-inline-size: 30rem;
-        margin-block-start: var(--lit-gap-section);
-        padding-block-start: 2.25rem;
-      }
-      #boot-frame .bf-stack i {
-        border-radius: var(--lit-radius-panel);
-      }
-      #boot-frame .bf-stack i:first-child {
-        position: absolute;
-        inset-block-start: 0;
-        inset-inline: 1.5rem;
-        block-size: 6rem;
-        background: var(--lit-object-spark-bg);
-      }
-      #boot-frame .bf-stack i + i {
-        position: relative;
-        min-block-size: 12.5rem;
-        background: var(--lit-object-bg);
-      }
-      @media (min-width: 48rem) {
-        #boot-frame .bf-stack {
-          max-inline-size: 36rem;
-        }
-        #boot-frame .bf-stack i + i {
-          min-block-size: 14rem;
+      /* one column (under the kit's 64rem): the next step follows the total; the other rail sections come after the
+         markets, below the fold, where the frame draws nothing */
+      @container lt-page (max-width: 63.99rem) {
+        #boot-frame .bf-side > .hm-rail-sec:not(.hm-next),
+        #boot-frame .bf-centre > .hm-rail-sec {
+          display: none;
         }
       }
-      #boot-frame .bf-cards {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: var(--if-space-4);
-        margin-block-start: var(--if-space-4);
+      /* the market table's head cells hold no words, only a line box as tall as Home's column names */
+      #boot-frame .lt-market-table th::before {
+        content: '\00a0';
       }
-      #boot-frame .bf-cards .bf-panel {
-        block-size: 12.5714rem;
-      }
-      #boot-frame .bf-side {
-        display: grid;
-        gap: var(--if-space-6);
-      }
-      #boot-frame .bf-side .bf-panel {
-        block-size: 15.4286rem;
-      }
-      #boot-frame .bf-side .bf-panel + .bf-panel {
-        block-size: 27.4286rem;
+      /* the range switch, empty at its drawn size (five short words in pills) */
+      #boot-frame .bf-ranges {
+        inline-size: 13.4286rem;
+        block-size: 2.1964rem;
       }
       #boot-frame .bf-doors {
         display: none;
       }
-      @media (max-width: 79.99rem) {
-        #boot-frame .bf-body {
-          grid-template-columns: minmax(0, 1fr);
-        }
-        #boot-frame .bf-side {
-          display: none;
-        }
-      }
-      /* the phone: a narrower page, a taller label row, two cards a row and the doors bar at the foot */
+      /* the phone: the mark alone in the bar and the doors bar at the foot */
       @media (max-width: 47.99rem) {
         #boot-frame .bf-top {
           padding-inline: var(--if-space-4);
@@ -221,16 +130,6 @@
           -webkit-mask-image: url(/brand/mark-small.svg);
           mask-image: url(/brand/mark-small.svg);
         }
-        #boot-frame .bf-body {
-          inline-size: calc(100% - var(--if-space-8));
-          padding-block-start: var(--if-space-6);
-        }
-        #boot-frame .bf-label {
-          block-size: 2.2857rem;
-        }
-        #boot-frame .bf-cards {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
         #boot-frame .bf-doors {
           display: flex;
           justify-content: space-around;
@@ -238,16 +137,20 @@
           position: fixed;
           inset: auto 0 0;
           block-size: 4.3571rem;
-          border-block-start: 1px solid var(--if-line);
-          background: var(--if-bg);
+          border-block-start: 1px solid var(--lit-line-strong);
+          background: var(--lit-page);
         }
         #boot-frame .bf-doors i {
+          display: block;
           inline-size: 1.4286rem;
           block-size: 1.4286rem;
+          border-radius: 0.5714rem;
+          background: var(--lit-solid-bg);
         }
       }
       @media (prefers-reduced-motion: no-preference) {
-        #boot-frame i {
+        #boot-frame .bf-line,
+        #boot-frame .bf-doors i {
           animation: bf-pulse 1.6s ease-in-out infinite;
         }
       }
@@ -261,26 +164,131 @@
   <body>
     <div id="boot-frame" aria-hidden="true">
       <div class="bf-top"><span class="bf-brand"></span></div>
-      <div class="bf-body">
-        <div class="bf-main">
-          <div class="bf-label"><i></i></div>
-          <i class="bf-figure"></i>
-          <i class="bf-line"></i>
-          <div class="bf-keys"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="bf-stack"><i></i><i></i></div>
-          <i class="bf-head bf-work-head"></i>
-          <div class="bf-work bf-panel"><i></i><i></i></div>
-          <i class="bf-head bf-markets-head"></i>
-          <div class="bf-cards">
-            <div class="bf-panel"></div>
-            <div class="bf-panel"></div>
-            <div class="bf-panel"></div>
-            <div class="bf-panel"></div>
+      <div class="hm" data-lit-segmented="compact">
+        <div class="lt-page" data-scale="auto">
+          <div class="lt-page-grid hm-desk" data-layout="split">
+            <div class="lt-page-col hm-main">
+              <div class="lit-surface hm-hero" data-layer="content" data-material="solid">
+                <div class="hm-hero-top">
+                  <div class="hm-hero-figure">
+                    <div class="hm-label bf-label"><span class="bf-line"></span></div>
+                    <div>
+                      <div class="bf-total">
+                        <div class="lt-ghost" data-ghost="figure" data-busy=""><span class="lt-ghost-item"></span></div>
+                      </div>
+                      <div class="bf-change">
+                        <div class="lt-ghost" data-ghost="text" data-busy=""><span class="lt-ghost-item"></span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="lit-segmented bf-ranges"></div>
+                </div>
+                <div class="hm-chart">
+                  <div class="lt-ghost" data-ghost="chart" data-busy=""><span class="lt-ghost-item"></span></div>
+                </div>
+                <div class="bf-keys">
+                  <div class="lt-ghost" data-ghost="keys" data-busy="">
+                    <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span
+                    ><span class="lt-ghost-item"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="hm-centre bf-centre">
+                <div class="lit-surface hm-markets" data-layer="content" data-material="solid">
+                  <div class="lt-panel-head" data-part="panel-head">
+                    <span class="lt-panel-title"></span>
+                    <div class="lt-panel-aside"><div class="lit-segmented bf-markets-view"></div></div>
+                  </div>
+                  <!-- the market table's loading rows, as Home draws them while the markets are on their way: the
+                       centre's panels under it start where Home's do -->
+                  <div class="lt-market-table" data-loading="true">
+                    <table class="lt-table" data-mode="simple">
+                      <thead>
+                        <tr><th></th><th></th><th></th><th></th><th></th></tr>
+                      </thead>
+                      <tbody>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      <tr>
+                        <td><span class="lt-market-name"><span class="lt-market-bone"></span><span class="lt-market-text"><span class="lt-market-symbol"></span></span></span></td>
+                        <td></td><td></td><td></td><td></td>
+                      </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <section class="hm-rail-sec">
+                  <div class="hm-rail-head"><span class="bf-line bf-side-head"></span></div>
+                  <div class="lt-ghost" data-ghost="rows" data-busy="">
+                    <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
+                  </div>
+                </section>
+                <div class="hm-rail-sec hm-activity">
+                  <div class="lt-stack">
+                    <div class="lt-title-row"><span class="bf-line bf-side-head"></span></div>
+                    <div>
+                      <div class="lt-ghost" data-ghost="rows" data-busy="">
+                        <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- the rail as Home's loading state draws it: the next step and Needs you, Agent and your levels (open
+                 positions and recent activity sit in the centre, under the markets) -->
+            <div class="lt-page-col hm-side bf-side">
+              <section class="hm-rail-sec hm-next">
+                <div class="hm-started">
+                  <div class="hm-started-head"><span class="bf-line bf-side-head"></span></div>
+                </div>
+                <div class="lt-stack">
+                  <div class="lt-ghost" data-ghost="rows" data-busy="">
+                    <span class="lt-ghost-item"></span><span class="lt-ghost-item"></span>
+                  </div>
+                </div>
+              </section>
+              <section class="hm-rail-sec">
+                <div class="hm-rail-head"><span class="bf-line bf-side-head"></span></div>
+                <div class="lt-ghost" data-ghost="rows" data-busy=""><span class="lt-ghost-item"></span></div>
+              </section>
+              <section class="hm-rail-sec">
+                <div class="hm-rail-head"><span class="bf-line bf-side-head"></span></div>
+                <dl class="hm-rail-kv">
+                  <div>
+                    <dt><span class="bf-line"></span></dt>
+                    <dd>
+                      <div class="lt-ghost" data-ghost="text" data-busy=""><span class="lt-ghost-item"></span></div>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt><span class="bf-line"></span></dt>
+                    <dd>
+                      <div class="lt-ghost" data-ghost="text" data-busy=""><span class="lt-ghost-item"></span></div>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
           </div>
-        </div>
-        <div class="bf-side">
-          <div class="bf-panel"></div>
-          <div class="bf-panel"></div>
         </div>
       </div>
       <div class="bf-doors"><i></i><i></i><i></i><i></i><i></i></div>

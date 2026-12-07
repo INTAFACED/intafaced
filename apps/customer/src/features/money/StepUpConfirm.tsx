@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { useRoomAbort } from '../../shared/room-abort';
 import { Button, Field } from '@intafaced/ui/lit';
 import { LoadingLine } from '../../shared/record/record-parts';
 import { useResource } from '../../shared/resource';
@@ -29,12 +30,7 @@ export function useStepUpConfirm({
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'code' | 'passkey' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
+  const alive = useRoomAbort();
 
   async function confirm(method: StepUpMethod, how: 'code' | 'passkey') {
     if (busy || disabled) return;

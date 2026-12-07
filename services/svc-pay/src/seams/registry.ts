@@ -5,6 +5,8 @@ import type { MerchantControlsMode } from '../control/mode.js';
 import { composeGuards, type PayGuards } from './guards.js';
 import { createCustodyPolicyGuards, type CustodyPolicyMode } from '../custody/policy/guards.js';
 import { createWithdrawalLimitGuards, type KycTierOf } from '../limits/guards.js';
+import type { KycGatesOf } from '../limits/identity-kyc-gates.js';
+import { createKycCapabilityGuards, type KycGatesMode } from '../limits/kyc-capability-guard.js';
 import type { LimitOverrideOf } from '../limits/identity-override.js';
 import type { LimitSource } from '../limits/source.js';
 import { createW1ControlGuards } from './slots/w1-control.js';
@@ -30,9 +32,13 @@ import { createRcMerchant08CategoryGuards } from './slots/rc-merchant-08-categor
  */
 export function buildPayGuards(deps: {
   sql: Sql;
-  ledger?: LedgerClient;
+  ledger?: Omit<LedgerClient, 'post'>;
   merchantControls?: MerchantControlsMode;
   kycTierOf?: KycTierOf;
+  /** Customer's live KYC capabilities from identity (`kyc.gates.read`, I-kyc-compliance-07). */
+  kycGatesOf?: KycGatesOf;
+  /** `required` in boot (`index.ts`), `off` by default in in-process unit tests without identity. */
+  kycGatesMode?: KycGatesMode;
   /** A founder's override for the customer and asset (J-ops-console-04 #12). */
   limitOverrideOf?: LimitOverrideOf;
   /** Where the owner-set withdrawal figures live. Omitted: the retired environment source (tests). */
@@ -52,6 +58,7 @@ export function buildPayGuards(deps: {
       conversionInventory: createConversionInventory(deps.sql, deps.ledger),
     }),
     createRcMerchant08CategoryGuards(deps),
+    createKycCapabilityGuards({ kycGatesOf: deps.kycGatesOf, mode: deps.kycGatesMode ?? 'off' }),
     createW9ScreeningGuards({ ...deps, ...deps.screening }),
     createWithdrawalLimitGuards({ sql: deps.sql, tierOf: deps.kycTierOf, overrideOf: deps.limitOverrideOf, source: deps.limitSource }),
     createCustodyPolicyGuards({ sql: deps.sql, mode: deps.custodyPolicyMode ?? 'off' }),

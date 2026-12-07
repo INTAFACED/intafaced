@@ -210,7 +210,7 @@ test(`${J} #2 in standard mode, with all the USDC in perps, opens a spot buy of 
 
 /**
  * #3's page, kept open for #4: the same move is sent again from the page that sent it, as the person would press it
- * there. #4 alone has no page to send it from, and says so.
+ * there. #4 alone has no page to send it from, and says so; it takes its step picture of that page before closing it.
  */
 let movePage = null;
 let moveWallet = null;
@@ -254,7 +254,7 @@ test(`${J} #3 signs the move: the venue moves the USDC once; perps falls and spo
   expect(await ledgerOf()).toEqual(state().ledger);
 });
 
-test(`${J} #4 sends the same move again: nothing moves; the first move's result is shown`, async () => {
+test(`${J} #4 sends the same move again: nothing moves; the first move's result is shown`, async ({ stepPicture }) => {
   test.setTimeout(180_000);
   const { owner, moved } = state();
   const page = movePage;
@@ -280,6 +280,8 @@ test(`${J} #4 sends the same move again: nothing moves; the first move's result 
     // Nothing moved at the venue, and the venue received no new action.
     await nextModeReads(page, 2);
     expect(await modeOf(owner)).toEqual(before);
+    // #3's page is closed below, so its picture is taken here, with the resend's answer and the first result on screen.
+    await stepPicture(page);
   } finally {
     await page.close();
     movePage = null;
@@ -345,6 +347,43 @@ test(`${J} #6 asks to move more USDC from spot to perps than spot holds: refused
   expect(await modeOf(owner)).toEqual(before);
 });
 
+// Once the venue accepts a move signed from the trading account's own form, the form shows perps and spot before and after, by the venue's figures,
+// and no longer offers to sign it.
+test(`${J} move form: a move of 1 USDC from perps to spot, signed in the trading account, shows perps and spot before and after and no longer offers to sign`, async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { owner } = state();
+  const wallet = await openAccount(page);
+  const calls = doorCalls(page);
+  const before = await modeOf(owner);
+  await expect(modeLine(page)).toHaveText('Account mode: standard', { timeout: 30_000 });
+  const move = page.getByTestId('mode-move');
+  await move.getByTestId('mode-move-direction').selectOption('perps_to_spot');
+  await move.getByTestId('mode-move-amount').fill('1');
+  await move.getByTestId('mode-move-review').click();
+  const asked = signatures(wallet);
+  await move.getByTestId('mode-move-sign').click();
+  await continueInWallet(page);
+  const result = move.locator('[data-accepted]');
+  await expect(result).toHaveAttribute('data-accepted', 'true', { timeout: 20_000 });
+  await expect(move.getByTestId('mode-move-sign')).toHaveCount(0);
+  // One signature, one prepare, one submit: one venue transfer of exactly 1 USDC from perps to spot.
+  expect(signatures(wallet)).toBe(asked + 1);
+  expect(calls.of('prepare')).toHaveLength(1);
+  expect(calls.of('submit')).toHaveLength(1);
+  const intent = calls.of('prepare')[0].body.intent;
+  expect(intent).toMatchObject({ kind: 'spot_perps_transfer', direction: 'perps_to_spot', asset: 'USDC' });
+  expect(sameDecimal(intent.amount, '1')).toBe(true);
+  const after = await modeOf(owner);
+  expect(toUnits(usdc(before.perps).total) - toUnits(usdc(after.perps).total)).toBe(toUnits('1'));
+  expect(toUnits(usdc(after.spot).total) - toUnits(usdc(before.spot).total)).toBe(toUnits('1'));
+  await expect(result.locator('p').first()).toHaveText(
+    `Moved: perps ${usdc(before.perps).total} → ${usdc(after.perps).total} USDC, spot ${usdc(before.spot).total} → ${usdc(after.spot).total} USDC, as ${(await venueInfo()).displayName} reports them.`,
+  );
+  expect(await ledgerOf()).toEqual(state().ledger);
+});
+
 test(`${J} #7 asks to switch the account to unified mode while the venue refuses the switch, and signs: the venue's reason is shown and the mode reads standard, unchanged`, async ({
   page,
 }) => {
@@ -386,6 +425,7 @@ test(`${J} #7 asks to switch the account to unified mode while the venue refuses
 
 test(`${J} #8 switches the account to unified mode and signs: one signed venue action; the account then reads unified, with one USDC balance used by spot and perps, from the venue`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(180_000);
   const { owner } = state();
@@ -423,6 +463,7 @@ test(`${J} #8 switches the account to unified mode and signs: one signed venue a
   await expect(oneBalance).toContainText('One USDC balance, used by spot and perps');
   await expect(panel(page).getByTestId('mode-spot')).toHaveCount(0);
   expect(await ledgerOf()).toEqual(state().ledger);
+  await stepPicture(page);
 });
 
 test(`${J} #9 in unified mode, with the venue reporting the day's actions near the mode's limit, opens the order ticket: a warning names the venue's daily action limit, what it reports used today, and that standard mode has no such limit`, async ({

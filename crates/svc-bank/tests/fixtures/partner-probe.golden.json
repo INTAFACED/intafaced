@@ -1479,7 +1479,7 @@
       "answer": "{\"ok\":true,\"paymentId\":\"test-partner-move-<boot>-000000000011\",\"partnerId\":\"test\",\"label\":\"TEST partner bank\",\"amount\":\"2.5\",\"paidAt\":\"2026-11-22T10:01:04.000Z\"}"
     },
     {
-      "name": "the same usage payment while frozen: the guarded move asks the freeze again",
+      "name": "the same usage payment while frozen: answered as made, nothing moves again (#10063)",
       "at": "2026-11-22T10:01:05.000Z",
       "env": {
         "posting": false,
@@ -1500,7 +1500,7 @@
       },
       "body": "{\"action\":\"collect\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"EUR\",\"amount\":\"2.5\",\"chargeKey\":\"agent.usage:window-0001\"}",
       "status": 200,
-      "answer": "{\"ok\":false,\"reason\":\"posting_frozen\"}"
+      "answer": "{\"ok\":true,\"paymentId\":\"test-partner-move-<boot>-000000000011\",\"partnerId\":\"test\",\"label\":\"TEST partner bank\",\"amount\":\"2.5\",\"paidAt\":\"2026-11-22T10:01:04.000Z\"}"
     },
     {
       "name": "a new usage payment while frozen",
@@ -1952,7 +1952,7 @@
       },
       "body": "{\"subject\":\"loan\",\"id\":\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\",\"ms\":1000}",
       "status": 400,
-      "answer": "{\"error\":\"test_age.invalid\",\"message\":\"subject must be one of shared-pot-invite, business-invite, pay-yourself-rule\"}"
+      "answer": "{\"error\":\"test_age.invalid\",\"message\":\"subject must be one of shared-pot-invite, business-invite, pay-yourself-rule, scheduled-transfer, personal-request\"}"
     },
     {
       "name": "a body out of shape",
@@ -2004,8 +2004,7 @@
   "counted": {
     "posting_freeze|mismatch|bank_move": 1,
     "posting_freeze|not_reported|bank_move": 1,
-    "partner_stop|stopped|bank_move": 2,
-    "posting_freeze|person|bank_move": 1
+    "partner_stop|stopped|bank_move": 2
   },
   "venuePaid": [
     {

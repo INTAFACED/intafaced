@@ -449,14 +449,13 @@ fn crosses_multiple_levels_at_each_level_price_and_the_weighted_average_is_exact
     assert_eq!(fill_prices(&result), strs(&["100", "101", "102"]));
     assert_eq!(fill_qtys(&result), strs(&["1", "2", "2"]));
 
-    let notional: Amount = result
-        .fills
-        .iter()
-        .fold(0, |t, x| t.checked_add(mul(x.price, x.qty)).unwrap());
+    let notional: Amount = result.fills.iter().fold(Amount::ZERO, |t, x| {
+        t.checked_add(mul(x.price, x.qty)).unwrap()
+    });
     let quantity: Amount = result
         .fills
         .iter()
-        .fold(0, |t, x| t.checked_add(x.qty).unwrap());
+        .fold(Amount::ZERO, |t, x| t.checked_add(x.qty).unwrap());
     assert_eq!(f(notional), "506");
     assert_eq!(f(quantity), "5");
     // `div(notional, quantity)`: divideScaled(a * SCALE, b, 'half-up').
@@ -1602,6 +1601,54 @@ fn qty_down_at_the_same_price_retains_queue_sequence_and_bumps_version() {
 
     let take = submit(&mut book, spec(Side::Sell, "1").acct("taker").price("100"));
     assert_eq!(take.fills[0].maker_order_id, "first");
+}
+
+#[test]
+fn expected_remaining_refuses_amend_after_a_partial_fill_and_leaves_order_untouched() {
+    let mut book = OrderBook::new("BTC/USDT");
+    seed(
+        &mut book,
+        spec(Side::Buy, "10").id("resting").acct("a").price("100"),
+    );
+
+    let fill = submit(&mut book, spec(Side::Sell, "4").acct("b").price("100"));
+    assert_eq!(fill.fills.len(), 1);
+    assert_eq!(f(fill.fills[0].qty), "4");
+
+    // Caller observed remaining 10 before the fill crossed: engine refuses remaining_mismatch.
+    let stale = book.amend(
+        &EngineAmend {
+            expected_remaining: Some(a("10")),
+            qty: Some(a("3")),
+            ..amend("resting", 1)
+        },
+        None,
+    );
+    assert!(!stale.accepted);
+    assert_eq!(
+        stale.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("remaining_mismatch")
+    );
+    let live = book
+        .live_orders()
+        .into_iter()
+        .find(|o| o.order_id == "resting")
+        .unwrap();
+    assert_eq!(f(live.remaining), "6");
+    assert_eq!(live.version, 1);
+
+    // Once the caller observes the current remaining (6), the amend succeeds.
+    let ok = book.amend(
+        &EngineAmend {
+            expected_remaining: Some(a("6")),
+            qty: Some(a("3")),
+            ..amend("resting", 1)
+        },
+        None,
+    );
+    assert!(ok.accepted);
+    assert_eq!(ok.version, Some(2));
+    assert_eq!(f(ok.resting.as_ref().unwrap().remaining), "3");
 }
 
 #[test]

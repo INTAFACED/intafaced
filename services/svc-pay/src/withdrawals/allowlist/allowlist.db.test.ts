@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -388,7 +389,7 @@ describe('withdrawal allowlist (real Postgres)', () => {
     await turnOn();
     const ledger = new MemoryLedger();
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]);
-    const money = new UserMoneyService(db.sql, ledger, rails, {
+    const money = new UserMoneyService(db.sql, payLedgerOver(ledger), rails, {
       operatorCreditRails: ['card-sandbox'],
       claimGuards: createAllowlistGuards(),
     });

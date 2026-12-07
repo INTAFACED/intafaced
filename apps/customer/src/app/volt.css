@@ -1,21 +1,26 @@
 /*
- * Volt's shell, the customer app's only look (on the root; the beta is dark only). Matte black and stone, a floating pill tab bar on phone, Archivo for type and
- * its widest cut for figures. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
+ * The customer app's look outside its frame (on the root; the beta is dark only): titles, figures, the page frame of a
+ * kit room, the one primary action, charts, sheets, toasts and loading. The frame itself (top bar, menus, phone dock)
+ * is app/shell.css. Role tokens only (--lit-*); colour lives in packages/ui/src/lit/tokens.ts.
  */
-:root body {
-  background: var(--lit-field), var(--lit-page);
-  background-attachment: fixed;
-  font-family: var(--lit-font-ui);
-}
-:root .if-app {
-  font-family: var(--lit-font-ui);
-}
 
-/* The top bar: the page's own matte black, no rule under it. */
-:root .tb {
-  background: var(--lit-page);
-  border-block-end-color: transparent;
-  box-shadow: none;
+/* A heading no sheet sizes takes the look's titles, never the browser's own. */
+@layer base {
+  :where(.if-app, .public-shell) :where(h1) {
+    font-size: var(--lit-type-title-size);
+    line-height: var(--lit-type-title-line);
+    font-weight: var(--lit-type-title-weight);
+  }
+  :where(.if-app, .public-shell) :where(h2, h3) {
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+    font-weight: var(--lit-type-heading-weight);
+  }
+  :where(.if-app, .public-shell) :where(h4) {
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
+    font-weight: 600;
+  }
 }
 
 /* Every money figure in the wide grotesk. */
@@ -28,8 +33,9 @@
 
 /* The page frame: a room drawn on the kit's templates is the page's own room, so it keeps the gutter and the content
    width every other page has, signed in or public (the shared Page: --if-gutter each side, --if-container-max wide, centred). A room drawn
-   inside another room keeps the frame of the room it sits in. */
-:root :is(.if-app, .public-shell) > main .lt-room:not(.lt-room .lt-room) {
+   inside another room keeps the frame of the room it sits in. A room built on the kit's PageGrid (.lt-page) owns its
+   width and gutter, so the shell adds neither. */
+:root :is(.if-app, .public-shell) > main .lt-room:not(.lt-room .lt-room, :has(.lt-page)) {
   box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: var(--if-container-max);
@@ -37,45 +43,11 @@
   padding-inline: var(--if-gutter);
   padding-block-start: 1.5rem;
 }
-
-/* Phone: the doors float as one pill above the page, the open door a solid ink pill inside it. The pill's look is not
-   inside the phone query, so the kit page can draw it at any width (app/kit); shell.css shows the bar on a phone only. */
-@media (max-width: 767px) {
-  /* The page ends clear of the doors however tall they grow (200% text): the doors' measured height
-     (--a11y-obscured-bottom, a11y trackObscuringBars), their 0.875rem float, and room for a focused control's outline. */
-  :root .if-app {
-    padding-block-end: max(7rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.5rem));
-  }
-  :root .mobile-doors {
-    inset-inline: 0.875rem;
-    inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
-  }
-}
-:root .mobile-doors {
-  gap: 0.125rem;
-  padding: 0.375rem;
-  border: 1px solid var(--lit-glass-rim-dim);
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-glass-bg);
-  -webkit-backdrop-filter: var(--lit-glass-blur);
-  backdrop-filter: var(--lit-glass-blur);
-  box-shadow: var(--lit-glass-shadow);
-}
-:root .mobile-doors a {
-  min-block-size: 3.25rem;
-  border-radius: var(--lit-radius-key);
-  color: var(--lit-text-2);
-  font-weight: 500;
-  font-size: 0.6875rem;
-  letter-spacing: 0.01em;
-  transition:
-    background-color var(--lit-t-quick) var(--lit-ease),
-    color var(--lit-t-quick) var(--lit-ease);
-}
-:root .mobile-doors a[aria-current='page'] {
-  background: var(--lit-text-1);
-  color: var(--lit-page);
-  font-weight: 600;
+/* A reading or form page (the kit's reading and flow templates) takes PageGrid's width and gutter, as the desk's
+   pages do, so its panels fill the page instead of its first half. */
+:root :is(.if-app, .public-shell) > main .lt-room:is([data-template='reading'], [data-template='flow']):not(.lt-room .lt-room, :has(.lt-page)) {
+  max-inline-size: var(--lt-page-max);
+  padding-inline: var(--lt-page-gutter);
 }
 
 /* The one primary action of a view is where the spark lands (the kit keeps one primary per view). A room whose spark is
@@ -84,7 +56,7 @@
   background: var(--lit-primary-bg);
   color: var(--lit-primary-fg);
   box-shadow: var(--lit-primary-shadow);
-  border-radius: var(--lit-radius-key);
+  border-radius: 0.2857rem;
   font-weight: 600;
 }
 
@@ -111,13 +83,14 @@
 :root [data-slot='dialog-content'] {
   border: 0;
   border-radius: var(--lit-radius-panel);
-  background: var(--lit-sheen), var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lit-sheen), var(--lt-ground);
   box-shadow:
     var(--lit-solid-lip),
     0 1.875rem 5rem -1.25rem var(--lit-scrim);
   color: var(--lit-text-1);
 }
-@media (max-width: 767px) {
+@media (max-width: 47.9375rem) {
   :root [data-slot='dialog-content'] {
     inset-block: auto 0;
     inset-inline: 0;
@@ -147,29 +120,31 @@
   background: color-mix(in srgb, var(--lit-text-1) 9%, transparent);
 }
 
-/* Today's names the shipped components still read for gain, loss, warning and the allocation bar, re-pointed at Volt's
-   roles (intafaced issue 9302): without this, Volt drew today's green and pink, and in light a warning, gain or loss
-   as text fell under 3:1. The red-for-up preference (data-up-color, account/View.tsx) keeps swapping the pair. A bright
-   fill carries ink, as the spark does. */
-:root[data-look='lit']:not([data-up-color='red']) {
-  --if-up: var(--lit-up);
-  --if-up-text: var(--lit-up-text);
-  --if-down: var(--lit-down);
-  --if-down-text: var(--lit-down-text);
+/* A room on its way (RoomLoading): the page's shape in still blocks under the bar. */
+:root .room-loading {
+  display: grid;
+  gap: 1rem;
 }
-:root[data-look='lit'][data-up-color='red'] {
-  --if-up: var(--lit-down);
-  --if-up-text: var(--lit-down-text);
-  --if-down: var(--lit-up);
-  --if-down-text: var(--lit-up-text);
+:root .room-loading__panels {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 1rem;
 }
-:root[data-look='lit'] {
-  --if-on-up: var(--lit-on-accent);
-  --if-on-down: var(--lit-on-accent);
-  --if-up-hover: color-mix(in srgb, var(--if-up) 88%, var(--lit-on-accent));
-  --if-down-hover: color-mix(in srgb, var(--if-down) 88%, var(--lit-on-accent));
-  --color-up-text: var(--if-up-text);
-  --color-down-text: var(--if-down-text);
-  --if-warn: var(--lit-warn-text);
-  --if-alloc-2: var(--lit-text-3);
+@media (max-width: 64rem) {
+  :root .room-loading__panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+:root .room-loading__panel {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+:root .room-loading__words {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

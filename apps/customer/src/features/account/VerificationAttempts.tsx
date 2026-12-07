@@ -1,44 +1,54 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { useSession } from '../session';
-import { useResource } from '../../shared/resource';
-import { Failure, Loading } from '../../shared/ui';
+import { held, useResource } from '../../shared/resource';
+import { useInterval, useTimeout } from '../../shared/outside';
+import { Failure, Loading } from './kit-parts';
 import { verificationAttemptsCopy as copy } from './verification-attempts-copy';
 import { IDENTITY_KYC_ATTEMPTS_READ } from '@intafaced/contracts/identity-kyc-procedures';
 
+type AttemptsRead = ProcedureOutput<typeof IDENTITY_KYC_ATTEMPTS_READ>;
+
 /**
- * I-kyc-compliance-10 (J-identity-08 #4): where the person stands against the owner's limit on rejected requests, on
- * the request form. No limit set says so. At the cap it counts down the seconds left and tells the page, which holds
- * the form; the service refuses a request there on its own (`kyc.attempts_exhausted`). `recordsKey` is the page's
- * status read, plus a count of such refusals, so a decision or a refusal reads the standing again. The countdown is not
- * a live region: a screen reader would read it every second.
+ * Where the person stands against the owner's limit on rejected requests (I-kyc-compliance-10), read for the request
+ * form. `recordsKey` is the page's status read, plus a count of such refusals, so a decision or a refusal reads the
+ * standing again; `null` while the form shows no standing. A re-read keeps the last known lock, so the form never opens
+ * while a lockout is only being read again. `locked` turns off on its own when the lockout ends.
  */
-export function VerificationAttempts({ recordsKey, onLocked }: { recordsKey: string; onLocked: (locked: boolean) => void }) {
+export function useVerificationLock(recordsKey: string | null) {
   const { api, userId } = useSession();
-  const { Copy } = copy.useCopy();
   const { resource, reload } = useResource(
-    (signal) => api.call(IDENTITY_KYC_ATTEMPTS_READ, undefined, { signal }),
+    (signal) => (recordsKey === null ? held<AttemptsRead>() : api.call(IDENTITY_KYC_ATTEMPTS_READ, undefined, { signal })),
     `verification-attempts:${userId}:${recordsKey}`,
   );
-  // A re-read keeps the last known lock, so the form never opens while a lockout is only being read again.
   const lastLockedUntil = useRef<string | null>(null);
-  if (resource.status === 'ready') lastLockedUntil.current = resource.data.lockedUntil;
+  if (recordsKey === null) lastLockedUntil.current = null;
+  else if (resource.status === 'ready') lastLockedUntil.current = resource.data.lockedUntil;
   const lockedUntil = lastLockedUntil.current;
+  const left = lockedUntil ? Date.parse(lockedUntil) - Date.now() : 0;
+  const [, setEnded] = useState(0);
+  useTimeout(() => setEnded((n) => n + 1), left > 0 ? left : null, lockedUntil);
+  return { resource, reload, lockedUntil, locked: Math.ceil(left / 1000) > 0 };
+}
+export type VerificationLock = ReturnType<typeof useVerificationLock>;
+
+/**
+ * I-kyc-compliance-10 (J-identity-08 #4): the standing from `useVerificationLock`, on the request form. No limit set says
+ * so. At the cap it counts down the seconds left, and the page holds the form; the service refuses a request there on
+ * its own (`kyc.attempts_exhausted`). The countdown is not a live region: a screen reader would read it every second.
+ */
+export function VerificationAttempts({ attempts }: { attempts: VerificationLock }) {
+  const { t, Copy } = copy.useCopy();
+  const hours = (n: number) => (n === 1 ? t('hourOne') : t('hoursMany', { n: String(n) }));
+  const { resource, reload, lockedUntil } = attempts;
   const [, setTick] = useState(0);
   const seconds = lockedUntil ? Math.ceil((Date.parse(lockedUntil) - Date.now()) / 1000) : 0;
   const locked = seconds > 0;
-  useEffect(() => {
-    onLocked(locked);
-  }, [locked, onLocked]);
-  useEffect(() => {
-    if (!locked) return;
-    const timer = window.setInterval(() => setTick((n) => n + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [locked]);
-  useEffect(() => () => onLocked(false), [onLocked]);
+  useInterval(() => setTick((n) => n + 1), locked ? 1000 : null);
   if (resource.status === 'loading') return <Loading />;
   if (resource.status === 'failed')
     return (
-      <div className="verification__attempts" data-testid="verification__attempts" data-state="unread">
+      <div className="lt-stack" data-testid="verification__attempts" data-state="unread">
         <h3>
           <Copy k="failedTitle" />
         </h3>
@@ -47,12 +57,12 @@ export function VerificationAttempts({ recordsKey, onLocked }: { recordsKey: str
     );
   const { limit, denialsInWindow } = resource.data;
   return (
-    <div className="verification__attempts" data-testid="verification__attempts" data-state={!limit ? 'unset' : locked ? 'locked' : 'open'}>
+    <div className="lt-stack" data-testid="verification__attempts" data-state={!limit ? 'unset' : locked ? 'locked' : 'open'}>
       <h3>
         <Copy k="title" />
       </h3>
       {!limit ? (
-        <p className="muted">
+        <p className="lt-muted">
           <Copy k="unset" />
         </p>
       ) : locked ? (
@@ -60,19 +70,19 @@ export function VerificationAttempts({ recordsKey, onLocked }: { recordsKey: str
           <p data-testid="verification__attempts-locked" data-locked-until={lockedUntil}>
             <Copy k="locked" params={{ seconds: String(seconds) }} />
           </p>
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="lockedHelp" />
           </p>
         </>
       ) : (
-        <p className="muted">
+        <p className="lt-muted">
           <Copy
             k="standing"
             params={{
               count: String(denialsInWindow ?? 0),
               max: String(limit.maxDenials),
-              window: String(limit.windowHours),
-              lockout: String(limit.lockoutHours),
+              window: hours(limit.windowHours),
+              lockout: hours(limit.lockoutHours),
             }}
           />
         </p>

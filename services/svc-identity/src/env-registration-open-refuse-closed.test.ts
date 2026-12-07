@@ -9,12 +9,8 @@
  * 5. Paths: env.ts via loadEnv at import (same as boot)
  * 6. RED: unset parses as true, or .default(true) returns on REGISTRATION_OPEN
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SECRET = 's'.repeat(32);
 
 const BASE_ENV = {
@@ -30,6 +26,7 @@ async function loadWith(overrides: Record<string, string | undefined> = {}) {
   vi.unstubAllEnvs();
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('REGISTRATION_OPEN', undefined);
+  vi.stubEnv('REGISTRATION_EMAIL_ALLOWLIST', undefined);
   for (const [key, value] of Object.entries({ ...BASE_ENV, ...overrides })) {
     vi.stubEnv(key, value);
   }
@@ -42,12 +39,6 @@ afterEach(() => {
 });
 
 describe('REGISTRATION_OPEN refuse-closed', () => {
-  it('env.ts does not git-default true', () => {
-    const envTs = readFileSync(join(HERE, 'env.ts'), 'utf8');
-    expect(envTs).not.toMatch(/REGISTRATION_OPEN:[\s\S]{0,80}boolish/);
-    expect(envTs).not.toMatch(/REGISTRATION_OPEN:[\s\S]{0,200}\.default\(true\)/);
-  });
-
   it('unset is unpublished (not true)', async () => {
     const parsed = await loadWith({});
     expect(parsed.REGISTRATION_OPEN).toBeUndefined();
@@ -75,5 +66,15 @@ describe('REGISTRATION_OPEN refuse-closed', () => {
 
   it('garbage refuses boot (does not invent open)', async () => {
     await expect(loadWith({ REGISTRATION_OPEN: 'garbage' })).rejects.toThrow(/REGISTRATION_OPEN/);
+  });
+});
+
+describe('REGISTRATION_EMAIL_ALLOWLIST at boot (#9167)', () => {
+  it('unset or blank is no list; a list parses lowercased; a non-address refuses boot', async () => {
+    expect((await loadWith({})).REGISTRATION_EMAIL_ALLOWLIST).toBeUndefined();
+    expect((await loadWith({ REGISTRATION_EMAIL_ALLOWLIST: '  ' })).REGISTRATION_EMAIL_ALLOWLIST).toBeUndefined();
+    const listed = await loadWith({ REGISTRATION_OPEN: 'false', REGISTRATION_EMAIL_ALLOWLIST: 'A@example.com,b@example.com' });
+    expect([...(listed.REGISTRATION_EMAIL_ALLOWLIST ?? [])]).toEqual(['a@example.com', 'b@example.com']);
+    await expect(loadWith({ REGISTRATION_EMAIL_ALLOWLIST: 'a@example.com,oops' })).rejects.toThrow(/REGISTRATION_EMAIL_ALLOWLIST/);
   });
 });

@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * Done bar — SOCKET §13 `socket.otc-maker-routing`.
  *
@@ -32,7 +33,7 @@ const platformLaw: OtcDeskLaw = {
 
 describe('socket.otc-maker-routing Done bar', () => {
   it('deskStatus names the socket refuse-closed (never published)', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), {
       law: platformLaw,
     });
     const status = svc.deskStatus();

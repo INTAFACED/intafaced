@@ -125,27 +125,30 @@ fn collect(w: &Wiring, store: &Store, body: &Value, now: Instant) -> Result<Json
         return Ok(refused("not_partner_held"));
     };
     let amount: Amount = parse_amount(body.get("amount").as_str().unwrap_or_default())?;
-    if amount <= 0 {
+    if amount <= Amount::ZERO {
         return Err("A usage payment needs an amount above zero.".to_owned());
     }
     let asset = body.get("assetId").as_str().unwrap_or_default();
     let key = key(body.get("chargeKey").as_str().unwrap_or_default());
-    let paid = (|| {
-        // A payment already made under this key is answered as made, even while the freeze is on.
-        if bank.move_by_key(&key).is_none() {
-            assert_posting_enabled(w.freeze.as_ref(), store, "agents_usage_payment", false)?;
+    let req = MoveRequest {
+        key: key.clone(),
+        from: AccountRef::main(&user, asset),
+        to: AccountRef::main(INTAFACED_OWNER, asset),
+        amount,
+        payees: None,
+    };
+    let paid = match bank.move_by_key(&key) {
+        // A payment already made under this key is answered as made, even while the freeze is on: nothing moves
+        // again, so neither the freeze nor the stop is asked. Other terms under the same key are no payment to answer.
+        Some(prior) => {
+            if prior.from != req.from || prior.to != req.to || prior.amount != req.amount {
+                return Err(format!("{key} was paid on other terms"));
+            }
+            Ok(prior)
         }
-        bank.move_(
-            &MoveRequest {
-                key: key.clone(),
-                from: AccountRef::main(&user, asset),
-                to: AccountRef::main(INTAFACED_OWNER, asset),
-                amount,
-                payees: None,
-            },
-            now,
-        )
-    })();
+        None => assert_posting_enabled(w.freeze.as_ref(), store, "agents_usage_payment", false)
+            .and_then(|()| bank.move_(&req, now)),
+    };
     match paid {
         Ok(m) => {
             let amount = format_amount(m.amount);

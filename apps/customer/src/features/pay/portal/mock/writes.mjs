@@ -162,6 +162,7 @@ export function createWritesMock(ctx) {
             maxUses: input.maxUses ?? null,
             uses: 0,
             createdAt: iso(Date.now()),
+            token: `TEST-token-${prefix}`,
             checkoutUrl: `/pay/checkout?token=TEST-token-${prefix}`,
             priceId: input.priceId ?? null,
             inactiveMessage: null,
@@ -243,25 +244,66 @@ export function createWritesMock(ctx) {
         case 'merchantReceivingWallet.get':
           return ok(
             route,
-            state.receivingWallet ?? { set: false, family: null, extendedPublicKey: null, firstAddress: null, savedAt: null, version: 0 },
+            state.receivingWallet ?? {
+              set: false,
+              family: null,
+              extendedPublicKey: null,
+              firstAddress: null,
+              savedAt: null,
+              version: 0,
+              pending: null,
+            },
           );
         case 'merchantReceivingWallet.save': {
           if (ctx.role !== 'owner' && ctx.role !== 'admin') return refuse(route, 403, 'pay.team_role_forbidden');
           const key = String(input.extendedPublicKey ?? '').trim();
           if (/^[xyzt]prv/i.test(key)) return refuse(route, 400, 'pay.receiving_wallet_private_key');
           if (!key.startsWith('xpub')) return refuse(route, 400, 'pay.receiving_wallet_invalid');
+          if (
+            ctx.stepUp &&
+            !ctx.stepUp.spendReceivingWalletApproval(input.stepUpApprovalId, {
+              merchantId: MERCHANT_ID,
+              family: input.family,
+              extendedPublicKey: key,
+            })
+          )
+            return refuse(route, 403, 'pay.receiving_wallet_step_up_required');
           const version = state.receivingWallet?.version ?? 0;
           if (input.expectedVersion !== version) return refuse(route, 409, 'pay.receiving_wallet_stale');
-          state.receivingWallet = {
-            set: true,
-            family: 'evm',
-            extendedPublicKey: key,
-            // The stand-in derives nothing: its one TEST key's first address, or none for any other key.
-            firstAddress: key === TEST_WALLET.xpub ? TEST_WALLET.firstAddress : null,
-            savedAt: iso(now),
-            version: version + 1,
-          };
+          if (state.receivingWallet?.set && state.receivingWallet.extendedPublicKey !== key) {
+            state.receivingWallet = {
+              ...state.receivingWallet,
+              version: version + 1,
+              pending: {
+                family: 'evm',
+                extendedPublicKey: key,
+                firstAddress: key === TEST_WALLET.xpub ? TEST_WALLET.firstAddress : '0x0000000000000000000000000000000000000000',
+                activatesAt: iso(now + 45_000),
+              },
+            };
+          } else {
+            state.receivingWallet = {
+              set: true,
+              family: 'evm',
+              extendedPublicKey: key,
+              // The stand-in derives nothing: its one TEST key's first address, or none for any other key.
+              firstAddress: key === TEST_WALLET.xpub ? TEST_WALLET.firstAddress : null,
+              savedAt: iso(now),
+              version: version + 1,
+              pending: null,
+            };
+          }
           return ok(route, { wallet: state.receivingWallet, replayed: false });
+        }
+        case 'merchantReceivingWallet.cancelPending': {
+          if (ctx.role !== 'owner') return refuse(route, 403, 'pay.team_role_forbidden');
+          if (!state.receivingWallet?.pending) return refuse(route, 409, 'pay.receiving_wallet_not_pending');
+          state.receivingWallet = {
+            ...state.receivingWallet,
+            version: state.receivingWallet.version + 1,
+            pending: null,
+          };
+          return ok(route, { wallet: state.receivingWallet, cancelled: true });
         }
         case 'merchantReceivingWallet.outsideFunds':
           // The stand-in's business has been paid nothing outside the book.

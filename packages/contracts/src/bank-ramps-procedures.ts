@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { destinationViewOutput, rampProgrammeOutput } from './bank-call-schemas.js';
+import { destinationViewOutput, rampProgrammeOutput, amountString, onrampOutput, offrampOutput } from './bank-call-schemas.js';
 import { assetIdSchema } from './asset-id.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -269,6 +269,160 @@ export const BANK_RAMPS_DESTINATIONS_REMOVE = defineProcedure({
   output: z.object({ destinationId: z.string(), removed: z.literal(true) }),
   samples: [
     { verdict: 'accept', input: { destinationId: '11111111-1111-4111-8111-111111111111', idempotencyKey: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_RAMPS_OFFRAMP = defineProcedure({
+  ...base,
+  name: 'bank.ramps.offramp',
+  kind: 'mutation',
+  path: 'ramps.offramp',
+  access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
+  refusals: {},
+  input: z.object({
+    offrampId: z.string().guid(),
+    assetId: assetIdSchema.min(1).max(16),
+    amount: amountString,
+    kind: z.enum(['crypto', 'fiat']).default('crypto'),
+    destinationRef: z.string().min(1).max(256).optional(),
+    clientRef: z.string().min(1).max(128),
+  }),
+  output: offrampOutput,
+  samples: [
+    { verdict: 'accept', input: { offrampId: '11111111-1111-4111-8111-111111111111', assetId: 'USDC', amount: '1', clientRef: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_RAMPS_ONRAMPS = defineProcedure({
+  ...base,
+  name: 'bank.ramps.onramps',
+  kind: 'query',
+  path: 'ramps.onramps',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z
+    .object({
+      /**
+       * Page size. Optional so omit reaches `bank.onramps_list_limit_unset`
+       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
+       */
+      limit: z.number().int().min(1).max(200).optional(),
+    })
+    .optional(),
+  output: z.array(onrampOutput),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_RAMPS_OFFRAMPS = defineProcedure({
+  ...base,
+  name: 'bank.ramps.offramps',
+  kind: 'query',
+  path: 'ramps.offramps',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z
+    .object({
+      /**
+       * Page size. Optional so omit reaches `bank.offramps_list_limit_unset`
+       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
+       */
+      limit: z.number().int().min(1).max(200).optional(),
+    })
+    .optional(),
+  output: z.array(offrampOutput),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+const partnerSendAsk = {
+  assetId: assetIdSchema.trim().min(1).max(16),
+  networkId: z.string().trim().min(1).max(32),
+  address: z.string().trim().min(1).max(128),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,18})?$/),
+};
+const SEND_SAMPLE = { assetId: 'USDT', networkId: 'base', address: '0x00000000000000000000000000000000000000aa', amount: '25' };
+
+/**
+ * The partner's terms for a send out of the partner bank to an outside address: the network's label, the partner's
+ * own fee on top (null while it does not say it), what leaves the balance and what arrives. Moves nothing. Refused
+ * while no partner holds the person's money, for a network the registry does not open for the coin, an address that is
+ * not one on that network or is on the fraud or sanctions list (a blank list refuses), and an amount that with its fee
+ * is past what the partner lets go now.
+ */
+export const BANK_RAMPS_PARTNER_SEND_QUOTE = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.quote',
+  kind: 'query',
+  path: 'ramps.partnerSend.quote',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  refusals: {},
+  input: z.object(partnerSendAsk).strict(),
+  output: z.object({
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    networkLabel: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString.nullable(),
+    total: amountString.nullable(),
+    arrives: amountString,
+    withdrawable: amountString,
+    heldAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: SEND_SAMPLE },
+    { verdict: 'refuse', input: { ...SEND_SAMPLE, amount: '-1' } },
+  ],
+});
+
+/**
+ * One send out of the partner bank to an outside address, carried out by the partner for the person under the request's
+ * business key: the amount to the address and the partner's fee, once. `fee` is the fee the person read; a fee that has
+ * changed since is refused (`bank.partner_send_fee_changed`), and one the partner does not say is never sent
+ * (`bank.partner_send_fee_not_known`). A retry under the same request answers the send already made, and one asking another
+ * coin, network, address or amount under it is refused (`bank.partner_move_conflict`). The ledger posts nothing.
+ */
+export const BANK_RAMPS_PARTNER_SEND_START = defineProcedure({
+  ...base,
+  name: 'bank.ramps.partnerSend.start',
+  kind: 'mutation',
+  path: 'ramps.partnerSend.start',
+  access: { caller: 'scope', scope: 'trade:withdraw', module: 'bank' },
+  refusals: {},
+  input: z
+    .object({
+      requestId: z.guid(),
+      ...partnerSendAsk,
+      fee: z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d{1,18})?$/),
+    })
+    .strict(),
+  output: z.object({
+    requestId: z.string(),
+    moveId: z.string(),
+    status: z.literal('sent'),
+    assetId: assetIdSchema,
+    networkId: z.string(),
+    address: z.string(),
+    amount: amountString,
+    fee: amountString,
+    heldAt: z.string(),
+    sentAt: z.string(),
+  }),
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', ...SEND_SAMPLE, fee: '1' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

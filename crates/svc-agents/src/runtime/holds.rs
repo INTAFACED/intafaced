@@ -111,7 +111,7 @@ fn lock_user(tx: &mut impl GenericClient, user_id: &str) -> Result<(), StoreErro
 fn sum_of(rows: &[postgres::Row]) -> Result<Amount, StoreError> {
     match rows.first() {
         Some(r) => amount_text(&r.try_get::<_, String>(0)?),
-        None => Ok(0),
+        None => Ok(Amount::ZERO),
     }
 }
 
@@ -529,23 +529,46 @@ fn hold_against_team(
     Ok(())
 }
 
-/// \`exposure\`: what the person owes or holds already: usage in every uncharged window of theirs, plus every hold
-/// still held in this asset; and the part of it in sealed windows the ledger refused.
+/// \`exposure\`: what the payer of this session owes or holds already: usage in every uncharged window, plus every
+/// hold still held in this asset; and the part of it in sealed windows the ledger refused. The payer is the one
+/// \`PersonFunds::available\` reads: the business for a team session, across all its members' team sessions; else the
+/// person, across their own sessions (#10105).
 fn exposure(
     tx: &mut impl GenericClient,
     user_id: &str,
+    session_id: &str,
     asset_id: &str,
 ) -> Result<(Amount, Amount), StoreError> {
+    let business: Option<String> = tx
+        .query(
+            "SELECT business_id::text FROM agents.team_sessions WHERE session_id = $1::text::uuid",
+            &[&session_id],
+        )?
+        .first()
+        .map(|r| r.try_get(0))
+        .transpose()?;
+    let (payer, sessions) = match &business {
+        Some(b) => (
+            b.as_str(),
+            "SELECT t.session_id FROM agents.team_sessions t WHERE t.business_id = $1::text::uuid",
+        ),
+        None => (
+            user_id,
+            "SELECT s.id FROM agents.agent_sessions s WHERE s.user_id = $1::text
+                AND NOT EXISTS (SELECT 1 FROM agents.team_sessions t WHERE t.session_id = s.id)",
+        ),
+    };
     let rows = tx.query(
-        "SELECT r.session_id::text, r.window_id, w.sealed_at IS NOT NULL,
-                SUM(r.input_tokens)::text, SUM(r.output_tokens)::text,
-                r.input_price_per_million::text, r.output_price_per_million::text
-           FROM agents.usage_records r
-           JOIN agents.usage_windows w ON w.session_id = r.session_id AND w.window_id = r.window_id
-           JOIN agents.agent_sessions s ON s.id = r.session_id
-          WHERE s.user_id = $1::text AND w.charge_tx_id IS NULL
-          GROUP BY r.session_id, r.window_id, w.sealed_at, r.input_price_per_million, r.output_price_per_million",
-        &[&user_id],
+        &format!(
+            "SELECT r.session_id::text, r.window_id, w.sealed_at IS NOT NULL,
+                    SUM(r.input_tokens)::text, SUM(r.output_tokens)::text,
+                    r.input_price_per_million::text, r.output_price_per_million::text
+               FROM agents.usage_records r
+               JOIN agents.usage_windows w ON w.session_id = r.session_id AND w.window_id = r.window_id
+              WHERE r.session_id IN ({sessions}) AND w.charge_tx_id IS NULL
+              GROUP BY r.session_id, r.window_id, w.sealed_at, r.input_price_per_million, r.output_price_per_million"
+        ),
+        &[&payer],
     )?;
     let mut windows: Vec<(String, bool, Vec<UsageGroup>)> = Vec::new();
     for r in &rows {
@@ -555,11 +578,11 @@ fn exposure(
             r.try_get::<_, String>(1)?
         );
         let sealed: bool = r.try_get(2)?;
-        let tokens = |i: usize| -> Result<Amount, StoreError> {
+        let tokens = |i: usize| -> Result<i128, StoreError> {
             let t: Option<String> = r.try_get(i)?;
             t.as_deref()
                 .unwrap_or("0")
-                .parse::<Amount>()
+                .parse::<i128>()
                 .map_err(|e| StoreError::new(e.to_string(), None))
         };
         let group = UsageGroup {
@@ -575,7 +598,7 @@ fn exposure(
             None => windows.push((key, sealed, vec![group])),
         }
     }
-    let (mut owed, mut sealed_unpaid) = (0, 0);
+    let (mut owed, mut sealed_unpaid) = (Amount::ZERO, Amount::ZERO);
     for (_, sealed, groups) in &windows {
         let cost = window_cost(groups).map_err(|e| StoreError::new(e.0, None))?;
         owed += cost;
@@ -584,9 +607,11 @@ fn exposure(
         }
     }
     let held = sum_of(&tx.query(
-        "SELECT COALESCE(SUM(amount), 0)::text FROM agents.spend_reservations
-          WHERE user_id = $1::text AND asset_id = $2::text AND status = 'held'",
-        &[&user_id, &asset_id],
+        &format!(
+            "SELECT COALESCE(SUM(amount), 0)::text FROM agents.spend_reservations
+              WHERE session_id IN ({sessions}) AND asset_id = $2::text AND status = 'held'"
+        ),
+        &[&payer, &asset_id],
     )?)?;
     Ok((owed + held, sealed_unpaid))
 }
@@ -791,10 +816,11 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
             return Err(spend_limit(cap, asset_id, "session"));
         }
         if let Some((funds, agent)) = input.funds {
-            let (owed_all, sealed_unpaid) = exposure(tx, input.user_id, asset_id)?;
-            let grace = input.overage_grace.unwrap_or(0);
+            let (owed_all, sealed_unpaid) =
+                exposure(tx, input.user_id, input.session_id, asset_id)?;
+            let grace = input.overage_grace.unwrap_or(Amount::ZERO);
             let owed = owed_all - sealed_unpaid.min(grace);
-            let read = funds.available(pool, input.user_id, asset_id, agent, input.session_id);
+            let read = funds.available(tx, input.user_id, asset_id, agent, input.session_id);
             let worst = format_amount(amount);
             let reading = match read {
                 Err(unread) => {
@@ -1062,6 +1088,7 @@ pub fn release_stale_holds(
              dropped AS (
                DELETE FROM agents.think_claims c USING released_rows rel
                 WHERE c.session_id = rel.session_id AND c.request_id = rel.reservation_key
+                  AND c.outcome_state = 'claimed'
                RETURNING c.session_id
              )
              SELECT count(*)::text FROM released_rows",

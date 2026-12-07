@@ -1,4 +1,4 @@
-import { spotOrderTypes } from '@intafaced/contracts/spot-order-types';
+import { spotOrderTypes, venueSpotOrderTypes, type VenueSpotMarketOrderCapabilities } from '@intafaced/contracts/spot-order-types';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { TradingSchedule, UpcomingMaintenance } from '@intafaced/contracts';
 import { isScheduleKey, isScheduleOpen, nextScheduleTransition, TRADING_SCHEDULES } from '@intafaced/contracts/instruments';
@@ -12,7 +12,7 @@ import { readTradePlanes } from './futures/plane-capabilities.js';
 import { checkMarginModeForFuturesOpen, NAMED_MARGIN_MODES } from './futures/margin-mode.js';
 import { isPremarket } from './futures/premarket.js';
 import { visibleOnPublicBoard } from './futures/futures-reads.js';
-import { badRequest, badSymbol, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
+import { badRequest, badSymbol, logMappedUpstreamError, notSupported, toCcxtError, type CcxtErrorResponse } from './ccxt-errors.js';
 import type { EngineDepth } from './spot/matching-client.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import { fxNamedDegrade, isFxProduct } from './spot/fx-product.js';
@@ -20,12 +20,14 @@ import { percentageOf, type TickerStats24h } from './spot/ticker-stats.js';
 import type { Candle, Market, PublicTapePrint } from './spot/types.js';
 import { publicMarketLifecycle } from './public-market-lifecycle.js';
 import type { MarketMaintenanceBoard } from './market-maintenance-read.js';
-import type { PairHalt, PairRisk, PairRules } from './spot/pair-rules.js';
+import { PAIR_RULE_NOT_SET, type PairHalt, type PairRisk, type PairRules } from './spot/pair-rules.js';
 import { logRefusalSpec } from './refusal-spec-log.js';
 import type { ChartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
 import type { CandleGate } from './admin/chart-feed-controls.js';
 import { publicRead } from './route-inventory.js';
 import { registerMarketAnalyticsRoute } from './spot/market-analytics.js';
+import type { HistoryDatasetsPort } from './spot/history-datasets.js';
+import { registerHistoryRestRoutes } from './spot/history-rest.js';
 
 /**
  * Public CCXT-style REST slice (trade.ccxt-api — market data).
@@ -118,6 +120,12 @@ export interface PublicRestDeps {
   pairRiskForMarkets?(markets: readonly Market[]): Promise<ReadonlyMap<string, PairRisk>>;
   /** Warn sink for a failed pair-rules read (the listing degrades, never fails). Defaults to console.warn. */
   onPairRulesReadError?(err: unknown): void;
+  /**
+   * The venue's listed markets when the user-venue door is on (J-cex-spot-15 #4). Present: `GET /api/v1/order-types`
+   * reads the listed venue spot market's own `orderTypes` and `timeInForce` (optional `?symbol=`, else the first listed
+   * spot market) so a bot reads the same list `VenueSpotDesk.tsx` draws. Absent: serves the own-book `spotOrderTypes()`.
+   */
+  venueSpotMarkets?: () => Promise<readonly VenueSpotMarketOrderCapabilities[]>;
   depth(marketId: string, limit: number): Promise<EngineDepth>;
   /**
    * Recent public prints for a market (no user/order ids). Empty when nothing
@@ -135,9 +143,16 @@ export interface PublicRestDeps {
    * (`spot/ticker-stats.ts`). Optional: a mount without it serves the old
    * top-of-book ticker with null rollups — never invented numbers.
    */
-  tickerStats?(marketIds: readonly string[], nowMs: number): Promise<Map<string, TickerStats24h>>;
+  /** `newestPrintMs`: each market's newest public print, as just read; stats cached before it are read again. */
+  tickerStats?(
+    marketIds: readonly string[],
+    nowMs: number,
+    newestPrintMs?: ReadonlyMap<string, number>,
+  ): Promise<Map<string, TickerStats24h>>;
   /** Injectable clock for tests. */
   now?: () => number;
+  /** Historical tick, book and trade datasets (RC-cex-spot-05; J-cex-spot-15 #10). */
+  history?: HistoryDatasetsPort;
   /**
    * Published funding rate for a futures market. Null → not served (never invent zero).
    * Spot markets never call this.
@@ -206,6 +221,7 @@ function sendCcxt(reply: FastifyReply, res: CcxtErrorResponse): FastifyReply {
 function sendMapped(reply: FastifyReply, err: unknown): FastifyReply {
   const mapped = toCcxtError(err);
   if (!mapped) throw err;
+  logMappedUpstreamError(reply.log, err, mapped);
   return sendCcxt(reply, mapped);
 }
 
@@ -274,7 +290,7 @@ function presentMarketHours(schedule: TradingSchedule):
  * distinct from session-shut `trade.market_closed`. Public market data cannot
  * invent hours for a key outside `TRADING_SCHEDULES`, so sessionOpen=false.
  */
-export function sessionStateForMarket(
+function sessionStateForMarket(
   market: Pick<Market, 'schedule'>,
   atMs: number,
 ): {
@@ -443,8 +459,8 @@ export function presentCcxtMarket(
   const lot = formatAmount(market.lotSize);
   const isSpot = market.kind === 'spot';
   const dated = market.kind === 'futures' && market.futuresContractStyle === 'dated';
-  const listedExpiry =
-    dated && market.futuresExpiryAt instanceof Date && !Number.isNaN(market.futuresExpiryAt.getTime()) ? market.futuresExpiryAt : null;
+  const expiryAt = dated ? market.futuresExpiryAt : market.option?.expiryAt;
+  const listedExpiry = expiryAt instanceof Date && !Number.isNaN(expiryAt.getTime()) ? expiryAt : null;
   const type = dated
     ? ('future' as const)
     : market.kind === 'futures'
@@ -559,11 +575,11 @@ export function presentCcxtMarket(
     pairHalt: flags.pairHalt ?? null,
     taker: flags.feeRates ? bpsToRate(flags.feeRates.takerBps) : (null as string | null),
     maker: flags.feeRates ? bpsToRate(flags.feeRates.makerBps) : (null as string | null),
-    contractSize: isFutures && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
+    contractSize: (isFutures || market.option) && market.contractSize != null ? formatAmount(market.contractSize) : (null as string | null),
     expiry: listedExpiry ? listedExpiry.getTime() : (null as number | null),
     expiryDatetime: listedExpiry ? listedExpiry.toISOString() : (null as string | null),
-    strike: null as string | null,
-    optionType: null as 'call' | 'put' | null,
+    strike: market.option ? formatAmount(market.option.strike) : (null as string | null),
+    optionType: market.option?.type ?? (null as 'call' | 'put' | null),
     precisionMode: 'TICK_SIZE' as const,
     precision: {
       // Round quantity to a multiple of this, not to N decimal places.
@@ -580,7 +596,10 @@ export function presentCcxtMarket(
       // price below it rounds to zero. Max is unbounded and stays null rather
       // than guessing a ceiling a client would clamp against.
       price: { min: tick, max: null as string | null },
-      cost: { min: formatAmount(market.minNotional), max: null as string | null },
+      cost: {
+        min: flags.pairRules?.minNotional === PAIR_RULE_NOT_SET ? null : (flags.pairRules?.minNotional ?? formatAmount(market.minNotional)),
+        max: null as string | null,
+      },
       /**
        * Only an explicit owner/listing cap is publishable. Spot/options and an
        * unconfigured futures listing stay null rather than advertising 10×.
@@ -627,7 +646,7 @@ export function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: numb
  * closes, oldest first, silent hours repeat the previous real close, never null.
  */
 /** Best ask minus best bid, exact: never a rounded or guessed figure, and null when either side is empty. */
-export function spreadOf(bid: readonly [string, string] | null, ask: readonly [string, string] | null): string | null {
+function spreadOf(bid: readonly [string, string] | null, ask: readonly [string, string] | null): string | null {
   if (!bid || !ask) return null;
   return formatAmount(parseAmount(ask[0]) - parseAmount(bid[0]));
 }
@@ -706,7 +725,7 @@ export function presentPublicTrade(symbol: string, print: PublicTapePrint) {
  * every series by one bar, which is invisible until someone backtests against
  * it. Volume is base-asset volume, matching `Ticker.baseVolume`.
  */
-export function presentOhlcv(candle: Candle): [number, string, string, string, string, string] {
+function presentOhlcv(candle: Candle): [number, string, string, string, string, string] {
   return [
     candle.openTimeMs,
     formatAmount(candle.open),
@@ -790,11 +809,46 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
   });
 
   /**
-   * Spot order types (SP-order-entry-01; J-cex-spot-15 #4): every type the spot ticket offers and how `POST
-   * /api/v1/orders` takes it, then each listed type the create door refuses, with its code. The one list in
-   * `@intafaced/contracts/spot-order-types` also draws the ticket's tabs, so a bot reads exactly what the ticket shows.
+   * Spot order types (SP-order-entry-01; J-cex-spot-15 #4): every type the spot ticket offers and how it is sent, then
+   * each listed type that is refused, with its code. When the user-venue door is on (`deps.venueSpotMarkets`), reads the
+   * venue's own spot market capabilities (`?symbol=` or the first listed spot market) so the API matches `VenueSpotDesk`.
+   * Otherwise serves the own-book list from `@intafaced/contracts/spot-order-types`.
    */
-  app.get('/api/v1/order-types', publicRead, async (_req, reply) => reply.code(200).send(spotOrderTypes()));
+  app.get<{ Querystring: { symbol?: string } }>('/api/v1/order-types', publicRead, async (req, reply) => {
+    if (!deps.venueSpotMarkets) return reply.code(200).send(spotOrderTypes());
+    let listed: readonly VenueSpotMarketOrderCapabilities[];
+    try {
+      listed = await deps.venueSpotMarkets();
+    } catch {
+      return sendCcxt(reply, {
+        status: 503,
+        body: {
+          code: 'ExchangeNotAvailable',
+          message: 'The venue’s spot markets could not be read just now',
+          intafacedCode: 'trade.venue.venue_down',
+        },
+      });
+    }
+    const spot = listed.filter((m) => m.kind === 'spot');
+    const wanted = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : '';
+    const market = wanted ? spot.find((m) => m.symbol === wanted) : spot[0];
+    if (!market) {
+      return sendCcxt(
+        reply,
+        wanted
+          ? badRequest(`${wanted} is not a listed venue spot market`, 'trade.venue.unknown_market')
+          : {
+              status: 503,
+              body: {
+                code: 'ExchangeNotAvailable',
+                message: 'No venue spot market is listed right now',
+                intafacedCode: 'trade.venue.not_offered',
+              },
+            },
+      );
+    }
+    return reply.code(200).send(venueSpotOrderTypes(market));
+  });
 
   /**
    * Futures margin modes on our own book (D-portfolio-wallet-05; J-dex-protocol-06 #7): every named mode, whether it is
@@ -1021,12 +1075,11 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     try {
       // Top of book only — ticker is BBO + last, not full depth.
       const ts = now();
-      const [depth, tape, stats] = await Promise.all([
-        deps.depth(market.id, 1),
-        deps.publicTape(market.id, 1),
-        // Stats are best effort: a failed stats query serves null rollups, never a 5xx ticker.
-        deps.tickerStats ? deps.tickerStats([market.id], ts).catch(() => undefined) : Promise.resolve(undefined),
-      ]);
+      const [depth, tape] = await Promise.all([deps.depth(market.id, 1), deps.publicTape(market.id, 1)]);
+      // The stats are read after the last print, so they include it (J-cex-spot-14 #8). They are best effort: a failed
+      // stats query serves null rollups, never a 5xx ticker.
+      const printed = tape[0] ? new Map([[market.id, tape[0].ts.getTime()]]) : undefined;
+      const stats = deps.tickerStats ? await deps.tickerStats([market.id], ts, printed).catch(() => undefined) : undefined;
       return reply.code(200).send(presentTicker(market.symbol, depth, tape[0] ?? null, ts, stats?.get(market.id) ?? null));
     } catch (err) {
       // MatchingNoBookError → 404 trade.no_book. MatchingUnavailable → 502.
@@ -1050,17 +1103,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     }
     const markets = await deps.markets(limit);
     const ts = now();
-    const out: Record<string, ReturnType<typeof presentTicker>> = {};
-    // Stats are best effort: a failed stats query serves null rollups, never a 5xx map.
-    const stats = deps.tickerStats
-      ? await deps
-          .tickerStats(
-            markets.map((m) => m.id),
-            ts,
-          )
-          .catch(() => undefined)
-      : undefined;
-
+    const books: Array<{ market: Market; depth: EngineDepth; last: PublicTapePrint | null }> = [];
     await Promise.all(
       markets.map(async (market) => {
         let depth: EngineDepth;
@@ -1071,9 +1114,29 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
           throw err;
         }
         const tape = await deps.publicTape(market.id, 1);
-        out[market.symbol] = presentTicker(market.symbol, depth, tape[0] ?? null, ts, stats?.get(market.id) ?? null, { sparkline: true });
+        books.push({ market, depth, last: tape[0] ?? null });
       }),
     );
+    // The stats are read after every last print, so each row's volume, high and low include its last price (J-cex-spot-14
+    // #8). They are best effort: a failed stats query serves null rollups, never a 5xx map.
+    const printed = new Map(books.flatMap((b) => (b.last ? [[b.market.id, b.last.ts.getTime()] as const] : [])));
+    const stats = deps.tickerStats
+      ? await deps
+          .tickerStats(
+            markets.map((m) => m.id),
+            ts,
+            printed,
+          )
+          .catch(() => undefined)
+      : undefined;
+
+    const out: Record<string, ReturnType<typeof presentTicker>> = {};
+    const byId = new Map(books.map((b) => [b.market.id, b]));
+    for (const market of markets) {
+      const book = byId.get(market.id);
+      if (book)
+        out[market.symbol] = presentTicker(market.symbol, book.depth, book.last, ts, stats?.get(market.id) ?? null, { sparkline: true });
+    }
 
     return reply.code(200).send(out);
   });
@@ -1240,6 +1303,9 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     publicTape: (marketId, limit, sinceMs) => deps.publicTape(marketId, limit, sinceMs),
     now: () => new Date(now()),
   });
+
+  // Historical tick, book and trade data downloads (RC-cex-spot-05; J-cex-spot-15 #10).
+  registerHistoryRestRoutes(app, deps.history);
 }
 
 /** Test helper — build a minimal Market without a DB. */

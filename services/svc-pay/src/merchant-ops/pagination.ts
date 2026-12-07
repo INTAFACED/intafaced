@@ -1,5 +1,4 @@
 import { MerchantOpsError } from './errors.js';
-import { limitInput, cursorInput } from '@intafaced/contracts/pay-founder-admin-procedures';
 
 export interface Page<T> {
   readonly items: T[];
@@ -45,4 +44,3 @@ export function toPage<R, T>(rows: R[], limit: number, map: (row: R) => T, curso
   const last = kept[kept.length - 1];
   return { items: kept.map(map), nextCursor: hasMore && last ? cursorOf(last) : null };
 }
-export { limitInput, cursorInput };

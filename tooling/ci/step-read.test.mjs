@@ -15,6 +15,7 @@ import {
   secondReason,
   writeReads,
 } from './step-read.mjs';
+import * as stepPictures from './step-pictures.mjs';
 import { STEP_PICTURE, attach, fetchRun, picturesIn, waitOver } from './step-pictures.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -111,6 +112,24 @@ test('a step whose own test changed is read, with its words and its journey file
   assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01\.pw\.mjs\n[^]*toBeTruthy/);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'schema.json'), 'utf8')), READ_SCHEMA);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')).required, ['J-x-01 #2']);
+});
+
+test('a step with tests in two files of a split journey is read from both; its test_file is the one the PR changed (#7905)', async () => {
+  // `-` sorts before `.`, so the sibling J-x-01-blocked.pw.mjs comes first: the read once gave the reader only it.
+  const sibling = JFILE.replace('toBe(1);', "toBe('SIBLING_CHECK');");
+  const src = fakeSrc(DIFF, { [`${RA}/J-x-01-blocked.pw.mjs`]: sibling });
+  const journeys = src.journeys;
+  src.journeys = async () => [...(await journeys()), `${RA}/J-x-01-blocked.pw.mjs`].sort();
+  const dir = tmp();
+  await writeReads(dir, { src, base: BASE, head: HEAD, pr: 7, loadWords: words, runId: RUN });
+  const prompt = readFileSync(join(dir, 'prompt.txt'), 'utf8');
+  assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01\.pw\.mjs\n[^]*toBeTruthy/);
+  assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01-blocked\.pw\.mjs\n[^]*SIBLING_CHECK/);
+  const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
+  assert.deepEqual(
+    meta.read.steps.map((s) => [s.step, s.test_file]),
+    [['J-x-01 #2', `${RA}/J-x-01.pw.mjs`]],
+  );
 });
 
 test("a journey file's own helpers are read with it, and theirs in turn; another journey file and a path outside its folder are not", async () => {
@@ -227,7 +246,10 @@ test('planted WEAK: the read records WEAK, the status fails, and the step words 
   await writeReads(dir, { src: fakeSrc(), base: BASE, head: HEAD, pr: 7, loadWords: words, runId: RUN });
   const leak = 'it never checks that the balance equals the deposit exactly';
   attach(dir, shards({ 'J-x-01 #2 sees': true }));
-  writeFileSync(join(dir, 'answer.json'), answer([{ step: 'J-x-01 #2', verdict: 'WEAK', refusal: false, note: leak, picture: 'SHOWN' }]));
+  writeFileSync(
+    join(dir, 'answer.json'),
+    answer([{ step: 'J-x-01 #2', verdict: 'WEAK', refusal: false, note: leak, picture: 'SHOWN', picture_note: '' }]),
+  );
   const v = cmdRead(dir, env);
   assert.equal(v.ok, true);
   const raw = readFileSync(join(dir, 'read.json'), 'utf8');
@@ -244,7 +266,7 @@ test('planted WEAK: the read records WEAK, the status fails, and the step words 
   // The control: FAITHFUL is a success.
   writeFileSync(
     join(dir, 'answer.json'),
-    answer([{ step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'a.pw.mjs:7 toBe', picture: 'SHOWN' }]),
+    answer([{ step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'a.pw.mjs:7 toBe', picture: 'SHOWN', picture_note: '' }]),
   );
   assert.equal(cmdRead(dir, env).ok, true);
   assert.match(readFileSync(join(dir, 'status.tsv'), 'utf8'), /^success\t1 FAITHFUL/);
@@ -264,14 +286,16 @@ test('fails closed: an unanswered step, a bad verdict, an errored call or a miss
     })(),
   });
   const ok = [
-    { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN' },
-    { step: 'J-wallet-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN' },
+    { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN', picture_note: '' },
+    { step: 'J-wallet-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN', picture_note: '' },
   ];
   for (const [why, text] of [
     ['unanswered', answer(ok.slice(0, 1))],
     ['bad verdict', answer([{ ...ok[0], verdict: 'FINE' }, ok[1]])],
     ['no picture answer', answer([{ ...ok[0], picture: undefined }, ok[1]])],
     ['bad picture answer', answer([{ ...ok[0], picture: 'FINE' }, ok[1]])],
+    ['no picture_note', answer([{ ...ok[0], picture_note: undefined }, ok[1]])],
+    ['bad picture_note', answer([{ ...ok[0], picture_note: 7 }, ok[1]])],
     ['errored', JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true })],
     ['not JSON', 'oops'],
     ['answered twice', answer([ok[0], ok[1], { ...ok[1], step: 'J-wallet-01#1', verdict: 'WEAK' }])],
@@ -376,8 +400,8 @@ test('#2693: each step gets its own end picture from the newest run; a step with
   writeFileSync(
     join(dir, 'answer.json'),
     answer([
-      { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN' },
-      { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN' },
+      { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN', picture_note: '' },
+      { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN', picture_note: '' },
     ]),
   );
   assert.equal(cmdRead(dir, env).ok, true);
@@ -397,8 +421,8 @@ test('#2693 planted: a BROKEN picture caps a FAITHFUL verdict at WEAK; NOT SHOWN
   writeFileSync(
     join(dir, 'answer.json'),
     answer([
-      { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'BROKEN' },
-      { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'NOT SHOWN' },
+      { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'BROKEN', picture_note: '' },
+      { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'NOT SHOWN', picture_note: '' },
     ]),
   );
   assert.equal(cmdRead(dir, env).ok, true);
@@ -420,6 +444,99 @@ test('#2693: the wait ends when every step has its picture or every journeys run
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'in_progress' }] }).over, false);
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'completed', deferred: true }] }).over, false);
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'completed' }] }).over, true);
+});
+
+test("#11343: a head that carries an earlier commit's journeys run takes the step's picture from that run", async () => {
+  // #11342 at 6a23210c07: its own run 46193184529 ran no journey and carried run 46192749893 on fed77818e2, which ran
+  // J-derivatives-25 and held its picture; the wait read only the head's runs and the step read picture NOT READ.
+  const HEAD_SHA = 'a'.repeat(40);
+  const CARRIED = 'b'.repeat(40);
+  const picDir = tmp();
+  const runsOn = {
+    [HEAD_SHA]: [{ id: 46193184529, head_sha: HEAD_SHA, status: 'completed' }],
+    [CARRIED]: [{ id: 46192749893, head_sha: CARRIED, status: 'completed' }],
+  };
+  const fetched = [];
+  const io = {
+    runsOn: async (sha) => runsOn[sha] ?? [],
+    carried: async () => [CARRIED],
+    deferred: async () => false,
+    fetch: async (run) => {
+      fetched.push(run.id);
+      if (run.id === 46192749893) shards({ 'J-derivatives-25 #1 sees': true }, { root: picDir, run: `${run.id}-1` });
+      else mkdirSync(join(picDir, `${run.id}-1`), { recursive: true });
+    },
+  };
+  // Before the fix the wait read only the head's runs, with no poll that reads a carried commit's.
+  const { pollOnce } = stepPictures;
+  assert.equal(typeof pollOnce, 'function', 'the wait has no poll that reads the runs a head carries');
+  const state = {};
+  const v = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #1'], picDir, io, state });
+  assert.deepEqual(fetched.sort(), [46192749893, 46193184529]);
+  assert.equal(v.over, true);
+  assert.equal(v.why, 'every step has its picture');
+  assert.equal(picturesIn(picDir).get('J-derivatives-25#1').run, '46192749893');
+  // A carried run still going holds the wait, as the head's own does.
+  runsOn[CARRIED][0].status = 'in_progress';
+  const going = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #2'], picDir: tmp(), io, state: {} });
+  assert.equal(going.over, false);
+  assert.match(going.why, /46192749893 not finished/);
+});
+
+// project-state#4453: #13559's Proof read (run 47529623195) waited for journeys run 47529623311; at 14:58 UTC the
+// repository's hourly API budget was spent, every poll after failed with "API rate limit exceeded for installation", and
+// at 50 minutes the wait gave up before the reset: all 7 steps read picture NOT READ though the run held their pictures.
+test('#4453 planted: a poll stopped by a spent API budget holds the wait until the reset, then reads the pictures', async () => {
+  const HEAD_SHA = 'c'.repeat(40);
+  const picDir = tmp();
+  const now = Date.parse('2026-12-05T15:35:00Z');
+  const reset = Date.parse('2026-12-05T15:50:00Z') / 1000;
+  let spent = true;
+  const io = {
+    runsOn: async () => {
+      if (spent) {
+        const e = new Error(
+          `Command failed: gh api repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs?head_sha=${HEAD_SHA}&per_page=50`,
+        );
+        e.stderr =
+          'gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID D808';
+        throw e;
+      }
+      return [{ id: 47529623311, head_sha: HEAD_SHA, status: 'completed' }];
+    },
+    carried: async () => [],
+    deferred: async () => false,
+    fetch: async (run) => shards({ 'J-cex-spot-05 #1 sees': true }, { root: picDir, run: `${run.id}-1` }),
+    reset: async () => reset,
+  };
+  const { pollOnce, nextPoll } = stepPictures;
+  let v;
+  await assert.doesNotReject(async () => {
+    v = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  }, 'a spent budget ended the poll as a failure, and the wait gave up at its own minutes');
+  assert.equal(v.over, false);
+  assert.equal(v.resetAt, reset);
+  assert.match(v.why, /budget is spent until 15:50 UTC/);
+  // The wait's own 50 minutes end at 15:35; the reset at 15:50 holds it, and the next poll is the first after the reset.
+  const held = nextPoll(now, v, now);
+  assert.ok(held.until >= reset * 1000, 'the wait ends before the reset');
+  assert.ok(held.sleep >= reset * 1000 - now, 'the next poll comes before the reset');
+  assert.deepEqual(
+    nextPoll(now, { over: false, why: 'journeys run 1 not finished' }, now),
+    { until: now, sleep: 60_000 },
+    'another wait is unchanged',
+  );
+  assert.equal(nextPoll(now, { over: false, resetAt: now / 1000 + 3 * 3600 }, now).until, now, 'a reset hours off holds nothing');
+  // After the reset the same poll fetches the run and the step has its picture.
+  spent = false;
+  const after = await pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir, io, state: {} });
+  assert.equal(after.over, true);
+  assert.equal(picturesIn(picDir).get('J-cex-spot-05#1').run, '47529623311');
+  // Any other failure still throws, as before.
+  io.runsOn = async () => {
+    throw new Error('HTTP 502');
+  };
+  await assert.rejects(pollOnce({ sha: HEAD_SHA, steps: ['J-cex-spot-05 #1'], picDir: tmp(), io, state: {} }), /502/);
 });
 
 test('#2693 review S5 planted: a picture that is a link, or that climbs out of its shard, is no picture', async () => {
@@ -517,4 +634,67 @@ test('a shard that keeps failing, or is refused, still ends the fetch, and no .d
     assert.equal(seen, tries, `HTTP ${code}`);
     assert.ok(!existsSync(join(pic, '5-1', '.done')));
   }
+});
+
+// A BROKEN picture's finding was lost in the one `note` the test verdict also uses: the read now keeps the reader's
+// picture_note as picture.note, so the builder who takes the step knows what to fix. It changes no verdict, cap or status.
+test('a BROKEN or NOT SHOWN picture keeps its picture_note as picture.note; verdicts, caps and a SHOWN read are unchanged', async () => {
+  const dir = tmp();
+  await writeReads(dir, { src: fakeSrc(DOCS), base: BASE, head: HEAD, pr: 7, title: 'svc: J-x-01 #1 #2', loadWords: words, runId: RUN });
+  attach(dir, shards({ 'J-x-01 #1 does': true, 'J-x-01 #2 sees': true }));
+  const read = (one, two) => {
+    writeFileSync(
+      join(dir, 'answer.json'),
+      answer([
+        { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', ...one },
+        { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', ...two },
+      ]),
+    );
+    const v = cmdRead(dir, env);
+    assert.equal(v.ok, true, v.why);
+    return { v, raw: readFileSync(join(dir, 'read.json'), 'utf8'), status: readFileSync(join(dir, 'status.tsv'), 'utf8') };
+  };
+  // An answer without the field is not well-formed, as one without its note is: no read.
+  for (const bad of [
+    { picture: 'BROKEN' },
+    { picture: 'BROKEN', picture_note: 7 },
+    { picture: 'BROKEN', picture_note: '', note: undefined },
+  ]) {
+    writeFileSync(
+      join(dir, 'answer.json'),
+      answer([
+        { step: 'J-x-01 #1', verdict: 'FAITHFUL', refusal: false, note: 'n', ...bad },
+        { step: 'J-x-01 #2', verdict: 'FAITHFUL', refusal: false, note: 'n', picture: 'SHOWN', picture_note: '' },
+      ]),
+    );
+    assert.deepEqual(cmdRead(dir, env), { ok: false, why: 'the reads are not well-formed' }, JSON.stringify(bad));
+  }
+  const chart = 'the price chart is drawn with no height under the order buttons, top of the desk';
+  const before = read({ picture: 'BROKEN', picture_note: '' }, { picture: 'NOT SHOWN', picture_note: '' });
+  const after = read({ picture: 'BROKEN', picture_note: chart }, { picture: 'NOT SHOWN', picture_note: 'a dialog fading out' });
+  const doc = JSON.parse(after.raw);
+  assert.deepEqual(
+    doc.steps.map((s) => [s.readers[0].verdict, s.picture.seen, s.picture.capped, s.picture.note]),
+    [
+      ['WEAK', 'BROKEN', true, chart],
+      ['FAITHFUL', 'NOT SHOWN', false, 'a dialog fading out'],
+    ],
+  );
+  assert.equal(after.status, before.status, 'the status is the same with or without the finding');
+  const strip = (raw) => JSON.parse(raw).steps.map(({ picture: { note: _note, ...p }, ...s }) => ({ ...s, picture: p }));
+  assert.deepEqual(strip(after.raw), strip(before.raw), 'the finding adds picture.note and changes nothing else');
+  // A blank finding is no note, and the run's log says so.
+  assert.equal(JSON.parse(before.raw).steps[0].picture.note, undefined);
+  assert.match(before.v.why, /; 2 BROKEN or NOT SHOWN picture\(s\) without the reader's picture_note$/);
+  assert.doesNotMatch(after.v.why, /without the reader's picture_note/);
+  // A SHOWN read is the same file whatever picture_note says; so is a step with no picture (NOT READ).
+  const shown = read({ picture: 'SHOWN', picture_note: '' }, { picture: 'SHOWN', picture_note: '' });
+  assert.equal(read({ picture: 'SHOWN', picture_note: chart }, { picture: 'SHOWN', picture_note: chart }).raw, shown.raw);
+  assert.deepEqual(Object.keys(JSON.parse(shown.raw).steps[0].picture), ['seen', 'file', 'run', 'capped']);
+  // The finding is public, so step words in it are withheld like a note's.
+  const leak = read(
+    { picture: 'BROKEN', picture_note: 'it never checks that the balance equals the deposit exactly' },
+    { picture: 'SHOWN', picture_note: '' },
+  );
+  assert.match(JSON.parse(leak.raw).steps[0].picture.note, /withheld/);
 });

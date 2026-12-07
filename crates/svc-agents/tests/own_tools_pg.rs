@@ -24,7 +24,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -2175,6 +2175,7 @@ impl World {
                 tool,
                 approved,
                 idempotency_key: key,
+                request_digest: None,
             },
             execute,
         )

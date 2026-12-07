@@ -5,7 +5,8 @@ import {
   type QuantBacktestResult,
   type QuantMetric,
 } from '@intafaced/contracts/quant-algo';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Checkbox } from '@intafaced/ui/lit';
 import { QUANT_BACKTEST_HISTORY, QUANT_BACKTEST_RENAME, QUANT_BACKTEST_RESULT } from '@intafaced/contracts/quant-backtest-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -52,7 +53,11 @@ export function RunHistory({ refresh, onOpen }: { refresh: string; onOpen: (resu
   // The ticked rows themselves, so a pick on another page is kept, and compared newest first as the list orders them.
   const [picked, setPicked] = useState<QuantBacktestHistoryRow[]>([]);
   // A new run is stored at the top of the list, so the list goes back to its first page to show it.
-  useEffect(() => setCursor(null), [refresh]);
+  const [refreshSeen, setRefreshSeen] = useState(refresh);
+  if (refresh !== refreshSeen) {
+    setRefreshSeen(refresh);
+    setCursor(null);
+  }
   const [openFailure, setOpenFailure] = useState<Failed | null>(null);
 
   async function open(runId: string) {
@@ -84,7 +89,7 @@ export function RunHistory({ refresh, onOpen }: { refresh: string; onOpen: (resu
   return (
     <Panel title={t('historyTitle')}>
       <div data-testid="quant-run-history">
-        <p className="muted">{t('historyIntro')}</p>
+        <p className="lt-muted">{t('historyIntro')}</p>
         <Read resource={list.resource} retry={list.reload}>
           {(data) => {
             if (!data.runs.length) return <EmptyState title={t('historyNone')}>{t('historyNoneBody')}</EmptyState>;
@@ -124,7 +129,7 @@ export function RunHistory({ refresh, onOpen }: { refresh: string; onOpen: (resu
                 )}
                 {renameFailure && <Failure result={renameFailure} retry={() => void rename()} />}
                 {openFailure && <Failure result={openFailure} />}
-                {ordered.length === 2 ? <Compare runs={ordered} /> : <p className="muted">{t('compareHint')}</p>}
+                {ordered.length === 2 ? <Compare runs={ordered} /> : <p className="lt-muted">{t('compareHint')}</p>}
               </>
             );
           }}
@@ -161,14 +166,14 @@ function HistoryRow({
   return (
     <tr data-testid="quant-run-row" data-run-id={row.runId} data-started={row.started} data-label={row.label ?? ''}>
       <td>
-        <input
-          type="checkbox"
-          className="quant-run-check"
+        <Checkbox
           checked={picked}
-          onChange={onPick}
+          onCheckedChange={onPick}
           disabled={row.outcome !== 'ok' || (full && !picked)}
           aria-label={t('compareThis', { run: row.label ?? row.runId })}
-        />
+        >
+          <span className="quant-tick-words">{t('compareTick')}</span>
+        </Checkbox>
       </td>
       <td>
         {editing === null ? (
@@ -221,7 +226,7 @@ function Compare({ runs }: { runs: readonly QuantBacktestHistoryRow[] }) {
   return (
     <section aria-label={t('compareTitle')} data-testid="quant-run-compare">
       <h4>{t('compareTitle')}</h4>
-      <p className="muted">{t('compareIntro')}</p>
+      <p className="lt-muted">{t('compareIntro')}</p>
       {read.resource.status === 'loading' && <Loading />}
       {read.resource.status === 'failed' && <Failure result={read.resource.failure} retry={read.reload} />}
       {read.resource.status === 'ready' && (

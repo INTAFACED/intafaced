@@ -18,10 +18,12 @@ use super::{TeamFail, TeamTx, team_error};
 use crate::db;
 use crate::gateway::providers::{ChatMessage, Role};
 use crate::metering::pricing::{ModelPrice, UsageGroup, window_cost};
+use crate::own::test_runs::AGENT_DISABLED;
 use crate::runtime::funds::is_uuid;
 use crate::runtime::guardrails::{Guardrail, SessionState, evaluate_tool_call};
 use crate::runtime::holds::read_own_caps;
 use crate::runtime::{self, Rt, ThinkInput};
+use crate::self_freeze::{OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading};
 
 /// `TEAM_RUN_KEY_PREFIX` (`team/hold.ts`): a team session's holds carry it; only the team run route makes them.
 pub const TEAM_RUN_KEY_PREFIX: &str = "team:";
@@ -140,12 +142,30 @@ impl TeamRuns<'_> {
         })
     }
 
+    /// `assertOwnAgentOn` and `assertNotSelfFrozen`, as `own.session.open` asks them: new work of a quarantined agent,
+    /// or of one whose kind is off, refuses `agents.agent.disabled`; an owner's own freeze, or one that cannot be read,
+    /// refuses as frozen.
+    fn assert_may_run(&self, user_id: &str, agent_id: &str) -> Result<(), TeamFail> {
+        let switch = db::with_client(self.pool(), |c| {
+            crate::ops::fleet::own_agent_switch(c, agent_id)
+        })?;
+        if switch != "active" {
+            return Err(TeamFail::Own(AGENT_DISABLED));
+        }
+        match self.x.rt.self_freeze.as_deref().map(|f| f.read(user_id)) {
+            Some(Ok(Reading::Open)) => Ok(()),
+            Some(Ok(Reading::Frozen { .. })) => Err(TeamFail::Own(OWNER_FROZEN_SELF)),
+            None | Some(Err(_)) => Err(TeamFail::Own(OWNER_FREEZE_UNREAD)),
+        }
+    }
+
     /// `open`: a run session of one of the member's own agents on the business pool. Needs the runner role. Refused,
     /// with no session made, until the agent's own caps are set: nothing runs uncapped.
     pub fn open(&self, user_id: &str, business_id: &str, agent_id: &str) -> Result<Json, TeamFail> {
         let team = self.team(user_id, business_id)?;
         require_role(self.pool(), &team, user_id, "runner")?;
         let agent = self.own(user_id, agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let caps = db::with_client(self.pool(), |c| read_own_caps(c, user_id, &agent.id))?;
         if caps.is_none() {
             return Err(TeamFail::Own("agents.spend.cap_unset"));
@@ -195,6 +215,7 @@ impl TeamRuns<'_> {
         };
         let own_agent_id: String = row.try_get(0)?;
         let agent = self.own(user_id, &own_agent_id)?;
+        self.assert_may_run(user_id, &agent.id)?;
         let messages = [ChatMessage {
             role: Role::User,
             content: ask.to_owned(),
@@ -269,7 +290,7 @@ impl TeamRuns<'_> {
             closed: false,
             action_count: 0,
             tool_calls: Vec::new(),
-            spend: 0,
+            spend: Amount::ZERO,
             approved_tools: Vec::new(),
         };
         match evaluate_tool_call(&guardrail, &empty, tool, None, None) {
@@ -487,8 +508,8 @@ impl TeamRuns<'_> {
                 owed_by_business: r.try_get::<_, Option<String>>(9)?.is_some(),
             });
         }
-        let int = |s: String| -> Result<Amount, TeamFail> {
-            s.parse::<Amount>()
+        let int = |s: String| -> Result<i128, TeamFail> {
+            s.parse::<i128>()
                 .map_err(|e| TeamFail::Thrown(e.to_string()))
         };
         let mut rs = Vec::new();
@@ -508,14 +529,14 @@ impl TeamRuns<'_> {
             });
         }
 
-        let mut business_total: Amount = 0;
+        let mut business_total: Amount = Amount::ZERO;
         let mut members = Vec::new();
         for m in &team.members {
             let mine: Vec<&W> = ws.iter().filter(|w| w.member == m.user_id).collect();
             let sealed_total: Amount = mine.iter().map(|w| w.charged).sum();
             business_total += sealed_total;
             // (task, input, output, cost), in first-seen order, sorted by task at the end.
-            let mut tasks: Vec<(String, Amount, Amount, Amount)> = Vec::new();
+            let mut tasks: Vec<(String, i128, i128, Amount)> = Vec::new();
             for w in &mine {
                 let in_window: Vec<&R> = rs
                     .iter()
@@ -537,7 +558,7 @@ impl TeamRuns<'_> {
                     let idx = match tasks.iter().position(|t| t.0 == task) {
                         Some(i) => i,
                         None => {
-                            tasks.push((task.to_owned(), 0, 0, 0));
+                            tasks.push((task.to_owned(), 0, 0, Amount::ZERO));
                             tasks.len() - 1
                         }
                     };
@@ -551,7 +572,7 @@ impl TeamRuns<'_> {
                 }
             }
             tasks.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            let count = |v: Amount| Json::Number(v as f64);
+            let count = |v: i128| Json::Number(v as f64);
             members.push(Json::obj([
                 ("userId", Json::str(m.user_id.clone())),
                 (
@@ -580,7 +601,7 @@ impl TeamRuns<'_> {
         // A window with nothing billable posts nothing and is owed by no one; it is left out as it charged nothing.
         let windows_view: Vec<Json> = ws
             .iter()
-            .filter(|w| w.charged > 0)
+            .filter(|w| w.charged > Amount::ZERO)
             .map(|w| {
                 Json::obj([
                     ("userId", Json::str(w.member.clone())),

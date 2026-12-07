@@ -3,16 +3,22 @@
  * then loosened. tooling-tests.mjs runs it with every other tooling test.
  */
 import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   DECLARED,
+  UNDECLARED_HINT,
   assertionDeltas,
-  declaredRooms,
   earlierFailures,
   failedInLog,
   gotGreen,
   judge,
-  judgeBaselines,
   sourceFor,
+  restReader,
 } from './test-diff-guard.mjs';
 import { autoRevert } from './exact-revert.mjs';
 
@@ -93,7 +99,7 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
 test("journey step files are the test judge's except a focus; browser tests, harnesses and tolerances stay the guard's", () => {
   // Browser tests and harnesses outside the judged paths (a room's look sweep): the guard still holds them.
   const pw = (c) =>
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
   // A journey step file changed on a pull request the judge runs for is the judge's (judged-paths.mjs leftToJudge).
   const runs = { judgeRuns: true };
   const jf = (c, opts = runs, path = 'apps/customer/tests/real-app/J-x-01.pw.mjs') =>
@@ -169,7 +175,8 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'visible → attached',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }]).length,
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }])
+      .length,
     1,
     'harness deleted',
   );
@@ -198,53 +205,15 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'a new file may set its tolerance',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }])
-      .length,
+    judge([
+      { path: 'apps/customer/src/features/home/screen/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true },
+    ]).length,
     0,
     'helper ignored',
   );
 });
 
-test('check 6: a look baseline needs a Baseline-change line naming its room; assertion deltas are counted', () => {
-  // Baselines.
-  const shot = (path, status = 'M') => ({ path, status });
-  const b = (changes, body) => judgeBaselines(changes, body);
-  eq(b([shot('apps/customer/look-baselines/home/390x844.png')], '').problems.length, 1, 'unnamed baseline change');
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Test-change: the whole home room was redrawn').problems.length,
-    1,
-    'Test-change does not cover a baseline',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'x\nBaseline-change: home — new hero card\n').problems.length,
-    0,
-    'named room',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: home — hero card redrawn').notices.length,
-    1,
-    'named room is a notice',
-  );
-  eq(
-    b([shot('apps/customer/look-baselines/home/390x844.png')], 'Baseline-change: money — chart moved up').problems.length,
-    1,
-    'other room named',
-  );
-  eq(
-    b([shot('packages/ui/look-baselines/kit-buttons/phone/1.png', 'A')], 'Baseline-change: kit-buttons — first pictures').problems.length,
-    0,
-    'new baseline, room named, nested',
-  );
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home').problems.length, 1, 'a bare room name is not enough');
-  eq(b([shot('apps/customer/look-baselines/home/a.png')], 'Baseline-change: home — x').problems.length, 1, 'the reason needs 8 characters');
-  eq(b([shot('apps/customer/look-baselines/trade desk/a.jpeg')], '').problems.length, 1, 'any room folder and format');
-  eq(b([shot('packages/ui/look-baselines/kit-buttons/1.png', 'D')], '').problems.length, 1, 'deleted baseline unnamed');
-  eq(b([shot('apps/customer/src/assets/logo.png')], '').problems.length, 0, 'other image ignored');
-  eq(
-    [...declaredRooms('Baseline-change: home\nBaseline-change: trade-desk — moved the chart\n')].join(','),
-    'trade-desk',
-    'rooms read (a bare name does not count)',
-  );
+test('assertion deltas are counted', () => {
   eq(
     assertionDeltas([
       { path: 'a/J.pw.mjs', status: 'M', removed: ['expect(a).toBe(1)'], added: ['expect(a).toBe(1); expect(b).toBe(2)'] },
@@ -307,7 +276,7 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   const del = (path) => [{ path, status: 'D', removed: [], added: [], sourceExists: true }];
   const fewer = (path) => [{ path, status: 'M', removed: ["  it('x', () => { expect(a).toBe(1); });"], added: [], sourceExists: true }];
   // Planted: a placeholder test deleted, or a case removed, fails as before; its Test-change line names what still guards it.
-  eq(blocking(del('apps/customer/src/screens/home/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
+  eq(blocking(del('apps/customer/src/features/home/screen/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
   eq(blocking(fewer('packages/i18n/src/keys.test.ts')), 1, 'a case removed: fails as before');
   eq(blocking(fewer('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts case removed: fails as today');
   eq(blocking(del('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts file deleted: fails as today');
@@ -355,11 +324,11 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     eq(blocking(fewer(path)), 1, `${path}: fails as today`);
     eq(blocking(del(path)), 1, `${path}: deleted, fails as today`);
   }
-  eq(blocking(fewer('apps/customer/src/screens/home/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
+  eq(blocking(fewer('apps/customer/src/features/home/screen/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
   eq(blocking(fewer('apps/admin/src/lib/operator-access.test.ts')), 1, 'a permissions test by name: fails as today');
   eq(blocking(fewer('apps/admin/src/lib/custody-ops/model.test.ts')), 1, 'a custody test by folder: fails as today');
   eq(blocking(fewer('apps/customer/src/features/protocol/wallet/SessionKeysPanel.test.tsx')), 1, 'camelCase split: SessionKeys');
-  eq(blocking(del('apps/customer/src/screens/home/home.pw.mjs')), 1, 'a harness deleted: fails as today');
+  eq(blocking(del('apps/customer/src/features/home/screen/home.pw.mjs')), 1, 'a harness deleted: fails as today');
   eq(
     blocking([
       {
@@ -444,4 +413,130 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
     },
   ).catch((e) => (refused = e.message));
   eq(refused, 'GitHub 403 Forbidden', 'a refusal is thrown, never read as no failures');
+});
+
+test('an undeclared finding says to re-run the job after adding the Test-change line: an edited description starts no run', () => {
+  eq(/line starting "Test-change:"/.test(UNDECLARED_HINT), true, 'names the line');
+  eq(/then re-run the Rules from main job/.test(UNDECLARED_HINT), true, 'says to re-run');
+});
+
+test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {
+  const reply = (status) => ({
+    ok: status < 400,
+    status,
+    statusText: String(status),
+    headers: new Headers(),
+    json: async () => ({ status }),
+    text: async () => String(status),
+  });
+  const scripted = (statuses) => {
+    const calls = [];
+    return { calls, fetchImpl: async (url) => (calls.push(url), reply(statuses[calls.length - 1])) };
+  };
+  let s = scripted([200]);
+  assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), { status: 200 });
+  // A 5xx that outlasted githubFetch's own tries, a refusal and a limit: each throws at once with its status.
+  for (const status of [504, 403, 429, 404]) {
+    s = scripted([status, 200]);
+    await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), new RegExp(`GitHub ${status} ${status} on /x`));
+    assert.equal(s.calls.length, 1);
+  }
+});
+
+// #13260: on 4 Dec 2026 a spent hourly budget on the earlier-heads read failed the guard at once, as a plain 403 (#12948,
+// #13119). The whole guard runs here on a planted repository that deletes a test; only GitHub's answers and the clock's
+// waits are planted.
+test('check 7: a spent API budget is waited for and then judged; still spent says judge down; any other 403 fails at once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'test-diff-guard-'));
+  try {
+    const repo = join(dir, 'repo');
+    mkdirSync(join(repo, 'services/svc-quant/src'), { recursive: true });
+    const git = (...args) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: repo });
+    git('init', '-q');
+    writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.ts'), 'export const a = 1;\n');
+    writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.test.ts'), 'expect(a).toBe(1);\n');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    git('branch', 'base');
+    git('rm', '-q', 'services/svc-quant/src/edge-trust.test.ts');
+    git('commit', '-qm', 'delete the test');
+
+    // GitHub, and the waits githubFetch asks for: no time passes, each is printed.
+    const preload = join(dir, 'github.mjs');
+    writeFileSync(
+      preload,
+      `const [log, ...answers] = JSON.parse(process.env.PLANTED);
+       const reset = String(Math.floor(Date.now() / 1000) + 33 * 60);
+       const real = globalThis.setTimeout;
+       globalThis.setTimeout = (f, ms) => (console.log('waited ' + Math.round(ms / 60000) + ' min'), real(f, 0));
+       globalThis.fetch = async (url) => {
+         const refusal = answers.shift();
+         if (refusal)
+           return new Response('{}', { status: 403, statusText: 'Forbidden', headers: refusal === 'spent' ? { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset } : { 'x-ratelimit-remaining': '900' } });
+         const path = String(url);
+         if (path.endsWith('/logs')) return new Response(log);
+         if (path.includes('/jobs')) return Response.json({ total_count: 1, jobs: [{ id: 20, name: 'Tests (1/16)', conclusion: 'failure' }] });
+         return Response.json({ workflow_runs: [{ id: 2, head_sha: 'a'.repeat(40), head_repository: { full_name: 'o/r' } }] });
+       };`,
+    );
+    const guard = (log, ...answers) => {
+      const run = spawnSync(
+        process.execPath,
+        ['--import', pathToFileURL(preload).href, fileURLToPath(new URL('./test-diff-guard.mjs', import.meta.url))],
+        {
+          cwd: repo,
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            PLANTED: JSON.stringify([log, ...answers]),
+            GUARD_BASE: 'base',
+            PR_BODY: 'Test-change: still guarded by x.test.ts',
+            PR_HEAD_REF: 'x',
+            PR_HEAD_SHA: 'h'.repeat(40),
+            GITHUB_REPOSITORY: 'o/r',
+            GITHUB_ACTIONS: 'true',
+            GH_TOKEN: 'test-token-not-real',
+            API_BUDGET_WAIT_MIN: '61',
+          },
+        },
+      );
+      return { status: run.status, out: run.stdout + run.stderr };
+    };
+
+    // Spent once: waits for the reset, then judges, both ways.
+    const passed = guard('nothing failed', 'spent');
+    assert.match(passed.out, /waited 33 min/);
+    assert.match(passed.out, /earlier heads read: 0 with a failed Tests job/);
+    assert.equal(passed.status, 0, passed.out);
+    const caught = guard(log, 'spent');
+    assert.match(caught.out, /waited 33 min/);
+    assert.match(caught.out, /title=Test-diff guard::deleted or loosened after it failed on an earlier head/);
+    assert.equal(caught.status, 1);
+
+    // Still spent after the wait: fails closed, as a judge down.
+    const still = guard('nothing failed', 'spent', 'spent');
+    assert.match(
+      still.out,
+      /::error [^\n]*title=judge down: GitHub API budget::[^\n]*judge down: GitHub's hourly API budget is spent until/,
+    );
+    assert.equal(still.status, 1);
+
+    // Any other 403: at once, as a red of its own.
+    const refused = guard('nothing failed', 'refused');
+    assert.doesNotMatch(refused.out, /waited|judge down/);
+    assert.match(refused.out, /title=Test-diff guard::could not read this pull request's earlier heads[^\n]*GitHub 403 Forbidden on /);
+    assert.equal(refused.status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the Test-diff guard's step allows the wait, and its job's time limit holds it", () => {
+  const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = yml.slice(yml.indexOf('\n  rules:'));
+  const step = job.slice(job.indexOf('- name: Test-diff guard'), job.indexOf('- name: Journey baseline guard'));
+  const wait = Number(/\n {10}API_BUDGET_WAIT_MIN: (\d+)/.exec(step)?.[1]);
+  assert.ok(wait >= 60, 'a reset is up to an hour away');
+  assert.ok(Number(/\n {4}timeout-minutes: (\d+)/.exec(job)?.[1]) >= wait + 10);
 });

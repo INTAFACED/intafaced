@@ -8,6 +8,7 @@
 //!   must not invent an empty book for each.
 //! - A session reported dead cancels its resting orders, and every later submit tagged with it is skipped.
 //! - Replay from a snapshot takes only the records after its `journalSeq`, starting from the sessions dead by then.
+//!   The engine's durable snapshot replays its tail with the whole journal's rules ([`replay_after`]).
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -183,6 +184,17 @@ pub fn replay_journal(
     books: &mut impl ReplayBooks,
 ) -> Result<(), ReplayError> {
     walk(records, &mut HashSet::new(), books, Mode::Full)
+}
+
+/// Replay the records after a durable snapshot (#11465) with the rules of a whole-journal replay, the books already
+/// restored from it and the sessions dead by then: what [`replay_journal`] over the whole journal would leave.
+pub fn replay_after(
+    dead_sessions: impl IntoIterator<Item = String>,
+    records: &[JournalRecord],
+    books: &mut impl ReplayBooks,
+) -> Result<(), ReplayError> {
+    let mut dead: HashSet<String> = dead_sessions.into_iter().collect();
+    walk(records, &mut dead, books, Mode::Full)
 }
 
 /// Replay forward from a snapshot (`replayFrom`): the books already restored from it, and the sessions dead at its

@@ -37,7 +37,26 @@ import {
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
+import { asset, amount } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import { merchantSchema, paymentSchema, paymentEventOwnerSchema, paymentEventTeamSchema } from '@intafaced/contracts/customer-pay-schemas';
+export {
+  id,
+  positiveAmount,
+  sendInput,
+  sendOutput,
+  linkSchema,
+  newLinkSchema,
+  resolvedLinkSchema,
+  checkoutSchema,
+  paymentSchema,
+  settlementSchema,
+  mandateSchema,
+  subscriptionSchema,
+  executionSchema,
+  subscriptionPostureSchema,
+  webhookSchema,
+  webhookDeliverySchema,
+} from '@intafaced/contracts/customer-pay-schemas';
 
 /** A list procedure now returns `{ items, nextCursor }`. Callers that still render an array keep the items. */
 export function listed<T>(result: ApiResult<{ items: T[] }>): ApiResult<T[]> {
@@ -46,23 +65,6 @@ export function listed<T>(result: ApiResult<{ items: T[] }>): ApiResult<T[]> {
 
 // Browser projections of the mounted service outputs. No service/server roots are imported.
 // Authorities: svc-bank/router.ts, svc-p2p/router.ts, svc-pay/{router,subscription-router,submerchant-router}.ts.
-export const id = z.string().guid();
-export const asset = z.string().min(1).max(16);
-export const amount = decimalSchema.refine((v) => /^\d+(\.\d{1,18})?$/.test(v));
-export const positiveAmount = amount.refine((v) => /[1-9]/.test(v), 'Enter an amount greater than zero');
-export const sendInput = z.object({
-  transferId: z.string().min(8).max(64),
-  fromSpaceId: id,
-  toUserId: z.string().min(1).max(64),
-  amount: positiveAmount,
-  /** Shown to the recipient as well as the sender. Omitted means no note. */
-  note: z.string().min(1).max(140).optional(),
-  /** The open payment request this send settles; its transfer id is then `request:<requestId>`. */
-  requestId: id.optional(),
-  /** The single-use fresh confirmation for exactly this send, when the bank's money-out rule asks for one. */
-  stepUpApprovalId: z.string().min(1).max(64).optional(),
-});
-export const sendOutput = z.object({ ledgerTxId: z.string().min(1), amount });
 /** One board page (`offers.page`): continue with `nextCursor` under the same filters and sort. */
 export type OfferPage = ProcedureOutput<typeof P2P_OFFERS_PAGE>;
 export type BoardSort = (typeof P2P_BOARD_SORTS)[number];
@@ -100,245 +102,14 @@ export type PostOfferInput = {
   methods: string[];
   terms?: string;
   acceptsNonInstant?: boolean;
+  /** P-ads-merchant-04: what a taker must have; absent asks nothing more. */
+  takerRequirements?: { minKycTier?: 'basic' | 'full' | 'institutional'; minCompletedOrders?: string; minCompletionRatePct?: string };
+  /** P-ads-merchant-04: the greeting sent to a taker; absent is none. */
+  autoReply?: string;
   /** The ad's own id, chosen once per form; the post's key names it too. */
   offerId?: string;
 };
-const merchantSchema = z.object({
-  id,
-  userId: id,
-  mode: z.enum(['gateway', 'psp', 'payfac']),
-  status: z.enum(['pending', 'active', 'suspended', 'closed']),
-  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-  kybRef: z.string().nullable(),
-  feeBps: z.number().nullable(),
-  starterFee: z
-    .object({ bps: z.number().int().min(0).max(10_000), source: z.literal('local_test') })
-    .nullable()
-    .optional(),
-});
-export const linkSchema = z.object({
-  id,
-  prefix: z.string(),
-  label: z.string(),
-  amount: amount.nullable(),
-  currency: z.string().nullable(),
-  active: z.boolean(),
-  expiresAt: z.string().nullable(),
-  maxUses: z.number().int().nullable(),
-  uses: z.number().int(),
-  createdAt: z.string(),
-});
-export const newLinkSchema = z.object({
-  id,
-  token: z.string(),
-  prefix: z.string(),
-  label: z.string(),
-  expiresAt: z.string().datetime({ offset: true }),
-  maxUses: z.number().int().nullable(),
-  /** The service's own checkout address: a path from its public base, or a full web address. Older services omit it. */
-  checkoutUrl: z.string().min(1).max(2048).nullish(),
-});
-export const resolvedLinkSchema = z.object({
-  id,
-  merchantId: id,
-  profileId: id.nullable(),
-  label: z.string(),
-  amount: amount.nullable(),
-  currency: z.string().nullable(),
-  expiresAt: z.string().nullable(),
-  remainingUses: z.number().int().nullable(),
-  checkoutConfig: z.record(z.string(), z.unknown()),
-});
-export const checkoutSchema = z.object({
-  id,
-  status: z.enum(['open', 'completed', 'expired', 'cancelled']),
-  label: z.string(),
-  amount,
-  currency: asset,
-  method: z.string(),
-  expiresAt: z.string().datetime({ offset: true }),
-  instruction: z.object({ reference: z.string(), amount, currency: asset }).nullable(),
-});
-export const paymentSchema = z.object({
-  id,
-  customerRef: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  merchantId: id,
-  profileId: id.nullable(),
-  amount,
-  assetId: asset,
-  method: z.string(),
-  railAdapter: z.string(),
-  railRef: z.string().nullable(),
-  status: z.enum(['created', 'authorized', 'captured', 'settled', 'refunded', 'disputed', 'failed']),
-  capturedAmount: amount,
-  refundedAmount: amount,
-  createdAt: z.string().datetime({ offset: true }),
-});
-/**
- * Event times as Zod 3 read them: any two-digit offset, colon optional. Zod 4's
- * datetime refuses `+24:00` or `+0530`, and one such row would fail the whole
- * history read; the row parses here and the renderer leaves it unresolved.
- */
-const eventTs = z
-  .string()
-  .regex(
-    /^((\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-((0[13578]|1[02])-(0[1-9]|[12]\d|3[01])|(0[469]|11)-(0[1-9]|[12]\d|30)|(02)-(0[1-9]|1\d|2[0-8])))T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|([+-]\d{2}:?\d{2}))$/,
-    'Invalid ISO datetime',
-  );
-const paymentEventOwnerSchema = z.object({
-  id,
-  event: z.string(),
-  payload: z.record(z.string(), z.unknown()),
-  railEventId: z.string().nullable(),
-  ts: eventTs,
-});
-/** Team reads. Amount and a catalog failure. No raw payload. */
-const paymentEventTeamSchema = z
-  .object({
-    id,
-    event: z.string(),
-    ts: eventTs,
-    amount: amount.nullable(),
-    assetId: asset.nullable(),
-    failure: z.object({ code: z.string(), message: z.string() }).strict().nullable(),
-  })
-  .strict();
 export const paymentEventSchema = z.union([paymentEventOwnerSchema, paymentEventTeamSchema]);
-export const settlementSchema = z.object({
-  id,
-  merchantId: id,
-  window: z.string(),
-  assetId: asset,
-  gross: amount,
-  fees: amount,
-  net: amount,
-  payoutMethod: z.string().nullable(),
-  payoutRef: z.string().nullable(),
-  status: z.enum(['pending', 'posted', 'paid_out', 'failed']),
-});
-export const mandateSchema = z.object({
-  id,
-  merchantId: id,
-  customerId: z.string(),
-  assetId: asset,
-  amount,
-  ceiling: amount.nullable(),
-  cadence: z.enum(['daily', 'weekly', 'monthly']),
-  startsAt: z.string(),
-  endsAt: z.string().nullable(),
-  railAdapter: z.string().nullable(),
-  railMandateRef: z.string().nullable(),
-  status: z.enum(['active', 'cancelled', 'expired']),
-  cancelledAt: z.string().nullable(),
-  createdAt: z.string(),
-});
-export const subscriptionSchema = z.object({
-  id,
-  mandateId: id,
-  merchantId: id,
-  customerId: z.string(),
-  nextRunAt: z.string(),
-  status: z.enum(['active', 'paused', 'cancelled', 'completed']),
-  cancelledAt: z.string().nullable(),
-  path: z.string(),
-  createdAt: z.string(),
-  anchorAt: z.string().nullable(),
-  anchorOccurrence: z.number().int(),
-  pausedAt: z.string().nullable(),
-  resumedAt: z.string().nullable(),
-  stalledAt: z.string().nullable(),
-  stallReason: z.enum(['operator_pause', 'runner_outage', 'arrears', 'fee_unpublished', 'window_exhausted', 'due_pass_fault']).nullable(),
-  /** The catalogue price it was started on; absent or null when it was started from a mandate alone. */
-  priceId: id.nullish(),
-});
-export const executionSchema = z.object({
-  id,
-  subscriptionId: id,
-  occurrence: z.number().int(),
-  amount,
-  status: z.enum(['pending', 'invoiced', 'settled', 'rejected', 'skipped']),
-  paymentId: id.nullable(),
-  rejectionCode: z.string().nullable(),
-  attemptedAt: z.string(),
-  settledAt: z.string().nullable(),
-  createdAt: z.string(),
-  notifyStatus: z.enum(['attempted', 'skipped_unwired', 'failed']).nullable(),
-  notifyCode: z.string().nullable(),
-});
-export const subscriptionPostureSchema = z.object({
-  paths: z.array(
-    z.object({
-      path: z.enum(['crypto_invoice', 'card']),
-      charge: z.enum(['open_crypto_invoice', 'refuse']),
-      opensMoney: z.boolean(),
-      posture: z.string(),
-    }),
-  ),
-  preChargeNotify: z.object({ status: z.literal('unwired'), notified: z.literal(false), merchantReadable: z.string() }),
-  card: z.object({ status: z.literal('refuse_closed'), code: z.literal('pay.mandate_rail_absent') }),
-});
-export const submerchantSchema = z.object({
-  id,
-  userId: z.string(),
-  parentMerchantId: id.nullable(),
-  mode: z.enum(['gateway', 'psp', 'payfac']),
-  status: z.enum(['pending', 'active', 'suspended', 'closed']),
-  kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-  settlingParty: z.string(),
-  feeBps: z.number().int().nullable(),
-  depth: z.number().int(),
-  createdAt: z.string(),
-});
-export const permissionEventSchema = z.object({
-  id,
-  seq: z.string(),
-  granteeMerchantId: id,
-  subjectMerchantId: id,
-  area: z.string(),
-  action: z.enum(['grant', 'revoke']),
-  reason: z.string(),
-  actorId: z.string(),
-  actorMerchantId: id,
-  actorScope: z.string(),
-  createdAt: z.string(),
-});
-export const keySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  prefix: z.string(),
-  scopes: z.array(z.string()),
-  lastUsedAt: z.string().nullable(),
-  revoked: z.boolean(),
-  mode: z.enum(['live', 'sandbox']),
-  requireSignature: z.boolean(),
-  requireNonEmptyIpAllowlist: z.boolean(),
-  ipAllowlist: z.array(z.string()),
-});
-export const webhookSchema = z.object({
-  id,
-  merchantId: id,
-  url: z.string(),
-  status: z.enum(['active', 'disabled']),
-  disabledReason: z.string().nullable(),
-  consecutiveFailures: z.number().int(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-});
-export const webhookDeliverySchema = z.object({
-  id,
-  endpointId: id,
-  merchantId: id,
-  eventId: z.string(),
-  eventType: z.string(),
-  status: z.enum(['pending', 'delivered', 'failed', 'dead', 'unknown']),
-  attempts: z.number().int(),
-  nextAttemptAt: z.string(),
-  lastStatusCode: z.number().nullable(),
-  lastError: z.string().nullable(),
-  createdAt: z.string(),
-  deliveredAt: z.string().nullable(),
-});
 export type Offer = ProcedureOutput<typeof P2P_OFFERS_GET>;
 /** P-ads-merchant-06: the person's ad edits today against the daily cap, and when the count starts again. */
 export type OfferEditQuota = ProcedureOutput<typeof P2P_OFFERS_EDIT_QUOTA>;
@@ -399,3 +170,4 @@ export type OfferUpdateInput = {
 
 /** P-ads-merchant-07: a share link to the person's own ad, as svc-p2p lists it (never its token). */
 export type ShareLink = ProcedureOutput<typeof P2P_OFFERS_SHARE_LINKS_LIST>[number];
+export { asset, amount };

@@ -7,8 +7,9 @@ import { useResource } from '../../shared/resource';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-export const keyCallLogCopy = defineCopy('api-key-call-log', {
+const keyCallLogCopy = defineCopy('api-key-call-log', {
   title: 'Call log',
   lead: 'Each call this key made, as the server answered it. A body or a header value is never kept, and neither is the key.',
   colAt: 'Time',
@@ -28,20 +29,20 @@ export const keyCallLogCopy = defineCopy('api-key-call-log', {
 });
 
 /** The most rows one read shows. */
-export const CALL_LOG_LIMIT = 100;
+const CALL_LOG_LIMIT = 100;
 
 /** The statuses the filter offers: the ones the edge and the services answer a key's call with. */
-export const CALL_LOG_STATUSES = [200, 201, 204, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503] as const;
+const CALL_LOG_STATUSES = [200, 201, 204, 400, 401, 403, 404, 409, 422, 429, 500, 502, 503] as const;
 
 type Filter = Pick<ApiKeyCallsInput, 'status' | 'from' | 'to'>;
 
-export const readKeyCalls = (api: ApiClient, keyId: string, filter: Filter, signal: AbortSignal): Promise<ApiResult<ApiKeyCallsOutput>> =>
+const readKeyCalls = (api: ApiClient, keyId: string, filter: Filter, signal: AbortSignal): Promise<ApiResult<ApiKeyCallsOutput>> =>
   api.call(IDENTITY_DEVELOPER_KEYS_CALLS, { keyId, limit: CALL_LOG_LIMIT, ...filter }, { signal });
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The form's filter: a blank or unreadable field narrows nothing. */
-export function filterFromForm(form: HTMLFormElement): Filter {
+function filterFromForm(form: HTMLFormElement): Filter {
   const data = new FormData(form);
   const status = Number(data.get('status'));
   const from = String(data.get('from') ?? '');
@@ -67,7 +68,7 @@ export function KeyCallLog({ keyId }: { keyId: string }) {
     `key-calls:${userId}:${keyId}:${JSON.stringify(filter.value)}:${filter.round}`,
   );
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;

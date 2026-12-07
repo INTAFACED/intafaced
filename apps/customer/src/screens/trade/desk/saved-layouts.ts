@@ -2,7 +2,7 @@
  * Saved desk layouts kept by the account (C-workspace-02, J-charts-desk-07 #3 to #5), read and written through the identity
  * preferences door (`trade.desk.layouts`) with compare-and-set on its version, so a second device shows the same list.
  *
- * - Save names the current desk (its widgets, order and widths) with the symbol and chart interval it is on, and makes it
+ * - Save names the current desk (its widgets, order, widths and panel link groups) with the symbol and chart interval it is on, and makes it
  *   the layout in use; a name already in the list is replaced only after the person says so.
  * - While a layout is in use, each change to the desk is saved into it (autosave), and a device that opens the desk takes
  *   the layout in use from the account: the account's copy wins.
@@ -19,7 +19,12 @@ import {
   type DeskLayoutsValue,
   type SavedDeskLayout,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../../features/preferences/account-record';
+import {
+  useAccountRecord,
+  type AccountRecord,
+  type AccountRecordKind,
+  type RecordWrite,
+} from '../../../features/preferences/account-record';
 import type { DeskLayout } from './workspace';
 
 export type { SavedDeskLayout, DeskLayoutsValue };
@@ -29,7 +34,7 @@ export type SavedLayouts = AccountRecord<DeskLayoutsValue>;
 export type LayoutWrite = RecordWrite;
 
 /** An id from the name and the time: lower-case letters, digits and dashes, unique enough for one person's list. */
-export function layoutId(name: string, now: Date): string {
+function layoutId(name: string, now: Date): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -66,7 +71,8 @@ export function saveAs(
 
 /** The desk as the record keeps it: plain arrays and widths. */
 function deskOf(desk: DeskLayout): SavedDeskLayout['desk'] {
-  return { v: 1, preset: desk.preset, order: [...desk.order], widths: { ...desk.widths } };
+  const kept = { v: 1 as const, preset: desk.preset, order: [...desk.order], widths: { ...desk.widths } };
+  return desk.links ? { ...kept, links: desk.links } : kept;
 }
 
 /** Each change to the desk goes into the layout in use. Nothing is in use: nothing changes. */
@@ -99,6 +105,7 @@ export function deleteLayout(value: DeskLayoutsValue, id: string, now: Date): De
   const layout = value.layouts.find((one) => one.id === id);
   if (!layout) return value;
   return {
+    ...value,
     layouts: value.layouts.filter((one) => one.id !== id),
     active: value.active === id ? null : value.active,
     deleted: [...value.deleted.filter((one) => one.id !== id), { ...layout, deletedAt: now.toISOString() }],
@@ -130,15 +137,18 @@ export function exportFile(layout: SavedDeskLayout): { name: string; text: strin
 
 const storedSchema = deskLayoutsPreferenceSchema.extend({ outcome: z.literal('stored') });
 
+/** The record both desks' layouts are kept in: the spot desk's here, the perp desk's in `perps/layouts-book.ts`. */
+export const DESK_LAYOUTS_RECORD: AccountRecordKind<DeskLayoutsValue> = {
+  namespace: DESK_LAYOUTS_NAMESPACE,
+  schema: deskLayoutsPreferenceSchema,
+  stored: storedSchema,
+  empty: EMPTY_DESK_LAYOUTS,
+  requestId: deskLayoutsRequestId,
+};
+
 /** The signed-in account's saved desk layouts, and the writes on them. */
 export function useSavedLayouts() {
-  const { record, change } = useAccountRecord<DeskLayoutsValue>({
-    namespace: DESK_LAYOUTS_NAMESPACE,
-    schema: deskLayoutsPreferenceSchema,
-    stored: storedSchema,
-    empty: EMPTY_DESK_LAYOUTS,
-    requestId: deskLayoutsRequestId,
-  });
+  const { record, change } = useAccountRecord(DESK_LAYOUTS_RECORD);
   return { layouts: record, change };
 }
 export type SavedLayoutsState = ReturnType<typeof useSavedLayouts>;

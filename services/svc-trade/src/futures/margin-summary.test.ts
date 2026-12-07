@@ -11,6 +11,7 @@ describe('summarizeMargin', () => {
       ],
       available: '10000',
       haircutBps: 0,
+      buyingPower: '3499.5',
     });
     expect(summary.totalInitialMargin).toBe('6500.5');
     expect(summary.totalMaintenanceMargin).toBe('325.25');
@@ -29,6 +30,7 @@ describe('summarizeMargin', () => {
       positions: [{ initialMargin: '5000', maintenanceMargin: '250', collateral: '5125.000000000000000001', unrealizedPnl: '0' }],
       available: '94874.999999999999999999',
       haircutBps: null,
+      buyingPower: null,
       asset: 'USDT',
     });
     expect(summary.asset).toBe('USDT');
@@ -42,6 +44,7 @@ describe('summarizeMargin', () => {
       positions: [{ initialMargin: '1', maintenanceMargin: '1', collateral: null, unrealizedPnl: '0' }],
       available: null,
       haircutBps: null,
+      buyingPower: null,
     });
     expect(summary.available).toBeNull();
     expect(summary.usedMargin).toBeNull();
@@ -55,6 +58,7 @@ describe('summarizeMargin', () => {
       positions: [{ initialMargin: '5000', maintenanceMargin: null, collateral: '5000', unrealizedPnl: '0' }],
       available: '10000',
       haircutBps: 0,
+      buyingPower: null,
     });
     expect(summary.totalInitialMargin).toBe('5000');
     expect(summary.totalMaintenanceMargin).toBeNull();
@@ -63,7 +67,7 @@ describe('summarizeMargin', () => {
   });
 
   it('no positions returns zeros for the sums and null for the ratio', () => {
-    const summary = summarizeMargin({ positions: [], available: '10000', haircutBps: 0 });
+    const summary = summarizeMargin({ positions: [], available: '10000', haircutBps: 0, buyingPower: '10000' });
     expect(summary.totalInitialMargin).toBe('0');
     expect(summary.totalMaintenanceMargin).toBe('0');
     expect(summary.equity).toBe('0');
@@ -77,6 +81,7 @@ describe('summarizeMargin', () => {
       positions: [{ initialMargin: '1', maintenanceMargin: '1', collateral: '1', unrealizedPnl: '0' }],
       available: '10',
       haircutBps: null,
+      buyingPower: '9',
     });
     expect(summary.buyingPower).toBeNull();
     expect(summary.missing).toContainEqual({ field: 'TRADE_COLLATERAL_HAIRCUT_BPS', code: 'haircut_unset' });
@@ -87,6 +92,7 @@ describe('summarizeMargin', () => {
       positions: [{ initialMargin: '100', maintenanceMargin: '5', collateral: '100', unrealizedPnl: '-150' }],
       available: '0',
       haircutBps: null,
+      buyingPower: null,
     });
     expect(summary.equity).toBe('-50');
     expect(summary.deficit).toBe('55');

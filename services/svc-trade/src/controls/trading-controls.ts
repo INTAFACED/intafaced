@@ -37,6 +37,7 @@ export class TradingControlError extends Error {
     readonly code:
       | 'authority.unavailable'
       | 'trade.account_restricted'
+      | 'trade.capability_inactive'
       | 'trade.desk_restricted'
       | 'operation.conflict'
       | 'auth.credential_denied'
@@ -400,6 +401,7 @@ export class TradingControls implements TradingAdmissionPort {
             | 'auth.account_frozen'
             | 'identity.account_frozen_self'
             | 'trade.account_restricted'
+            | 'trade.capability_inactive'
             | 'trade.desk_restricted'
             | 'auth.credential_denied' = 'auth.credential_denied';
           if (decision.status === 'cancelled' && decision.code === 'auth.account_frozen') refusal = 'auth.account_frozen';
@@ -407,6 +409,7 @@ export class TradingControls implements TradingAdmissionPort {
           else if (decision.status === 'cancelled' && decision.code === 'identity.account_frozen_self')
             refusal = 'identity.account_frozen_self';
           else if (decision.status === 'cancelled' && decision.code === 'trade.account_restricted') refusal = 'trade.account_restricted';
+          else if (decision.status === 'cancelled' && decision.code === 'trade.capability_inactive') refusal = 'trade.capability_inactive';
           else if (restricted) refusal = 'trade.desk_restricted';
           return { admission, refusal };
         },

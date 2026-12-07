@@ -3,6 +3,7 @@
  * Provider ids, names and the cap below are TEST fixtures, not an owner directory.
  */
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { OtcError, type OtcErrorCode } from './errors.js';
@@ -147,13 +148,13 @@ describe('selectOtcMakers', () => {
 
 describe('OtcDeskService provider directory', () => {
   it('defaults to the empty state and refuses a pick', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')));
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')));
     expect(svc.listMakers().emptyLabel).toBe('No providers set');
     expect(codeOf(() => svc.selectMakers(['test-lp-a']))).toBe('trade.otc_makers_unset');
   });
 
   it('uses the injected owner directory', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), {
       makerDirectory: parseOtcMakerDirectoryJson(TEST_DIRECTORY_JSON),
     });
     expect(svc.listMakers().makers).toHaveLength(5);
@@ -198,7 +199,7 @@ describe('OtcDeskService.quote in maker mode (CB-otc-01 request path)', () => {
   const principal = { userId: '00000000-0000-4000-8000-000000000001', tier: 'basic' } as import('@intafaced/auth').Principal;
   const req = (makerId: string) => ({ side: 'buy' as const, baseAsset: 'BTC', quoteAsset: 'USDT', qty: '1', makerId });
   const svc = (directoryJson: string) =>
-    new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       law: TEST_MAKER_LAW,
       midSource: createObservedOtcMidSource('BTC/USDT:200', now),
       makerDirectory: parseOtcMakerDirectoryJson(directoryJson),
@@ -241,7 +242,7 @@ describe('OtcDeskService.quote in maker mode (CB-otc-01 request path)', () => {
   it('two providers asked with none named to quote refuses naming the limit of one, before any stake read', async () => {
     let stakeReads = 0;
     const counted = new OtcDeskService(
-      new MemoryLedger(),
+      tradeLedgerOver(new MemoryLedger()),
       {
         stakeOf: async () => {
           stakeReads += 1;
@@ -300,7 +301,7 @@ describe('a desk request names its providers (CB-otc-01, platform counterparty)'
   }
   const desk = (directoryJson: string) => {
     const store = new CountingStore();
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       law: TEST_PLATFORM_LAW,
       midSource: createObservedOtcMidSource('BTC/USDT:200', now),
       makerDirectory: parseOtcMakerDirectoryJson(directoryJson),

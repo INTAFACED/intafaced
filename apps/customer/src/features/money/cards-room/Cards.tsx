@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import { BANK_CARDS_PROGRAMME } from '@intafaced/contracts/bank-cards-procedures';
+import { BANK_CARDS_PROGRAMME, BANK_CARDS_SET_STATUS } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_AUTHORIZATIONS } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_LIST } from '@intafaced/contracts/bank-cards-procedures';
 import { DecisionMerchant, DeclineReason } from './CardBlocks';
@@ -175,7 +176,7 @@ export function CardActions({
         onClick={() =>
           protect({
             title: card.status === 'frozen' ? copyText('rooms.unfreeze.card') : copyText('rooms.freeze.card'),
-            procedure: 'cards.setStatus',
+            record: BANK_CARDS_SET_STATUS,
             facts: [cardFact, [copyText('rooms.funding.asset'), card.assetId]],
             notes: [
               card.simulated
@@ -197,7 +198,7 @@ export function CardActions({
         onClick={() =>
           protect({
             title: copyText('rooms.close.card'),
-            procedure: 'cards.setStatus',
+            record: BANK_CARDS_SET_STATUS,
             facts: [cardFact],
             notes: [card.simulated ? t('simClose') : copyText('rooms.close.this.card.this.action.does.not')],
             input: () => ({ cardId: card.id, status: 'closed' }),
@@ -419,10 +420,8 @@ function CardRead({
   const failure = query.resource.status === 'failed' ? query.resource.failure : null;
   const notFound = failure?.status === 400 && failure.code === 'bank.card_not_found';
   const [previouslyMissing, setPreviouslyMissing] = useState(false);
-  useLayoutEffect(() => {
-    if (notFound) setPreviouslyMissing(true);
-    else if (query.resource.status === 'ready') setPreviouslyMissing(false);
-  }, [notFound, query.resource.status]);
+  if (notFound && !previouslyMissing) setPreviouslyMissing(true);
+  else if (!notFound && query.resource.status === 'ready' && previouslyMissing) setPreviouslyMissing(false);
   const showFacts = !notFound && (!previouslyMissing || query.resource.status === 'ready');
   const retry = () => {
     if (current()) query.reload();
@@ -595,10 +594,10 @@ export function OwnerCards({ open }: { open: (spec: ActionSpec) => void }) {
     element?.focus({ preventScroll: true });
     element?.scrollIntoView({ block: 'start' });
   };
-  useLayoutEffect(() => {
+  useWhenSet(selected?.serial ?? 0, () => {
     if (selected) arrive(heading.current);
     else if (serial.current) arrive(listHeading.current);
-  }, [selected?.serial]);
+  });
   return (
     <div lang={languageFor('records')} dir={directionFor('records')}>
       <div>

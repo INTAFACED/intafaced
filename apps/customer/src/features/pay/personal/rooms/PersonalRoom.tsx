@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Button, StateBlock } from '@intafaced/ui';
+// volt-room: /pay/request/:requestId
+// volt-room: /pay/claim/:token
+// volt-room: /pay/scan
+// volt-room: /pay/l/:linkId
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
+import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../screens/money/time';
+import { stamp } from '../../../../shared/time';
+import { useCameraFrames } from '../../../../shared/camera-frames';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
 import { cameraRefusal, payTarget, readCode, scanImage, ScanError, type ScanRefusal } from '../scan';
@@ -10,28 +16,28 @@ import { decodedSegment, type PersonalRoomMatch } from './rooms';
 import { roomsCopy } from './rooms-copy';
 import { SETTINGS_ROOM_IDS, SettingsRoom } from './SettingsRooms';
 import { isServerRequestId } from '../requests';
-import { ServerRequestRoom } from '../../../../screens/pay/ServerRequests';
-import { PersonalRecordRoom } from '../../../../screens/pay/PersonalRecordRooms';
+import { ServerRequestRoom } from '../../screen/ServerRequests';
+import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
+import '../../pay-rooms.css';
 
-/** The room's layout: headline on the left, one card on the right, the way Send and Receive sit. */
+/** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
-    <div className="if-pay" data-testid="pay-room">
-      <div className="pay-grid">
-        <header data-testid="pay-hero" className="pay-hero">
-          <h1>{title}</h1>
-          <p>{line}</p>
-        </header>
-        <section data-testid="pay-card" className="pay-card" aria-label={title}>
-          <div className="pay-body">
+    <div data-testid="pay-room" data-lit-empty="inline">
+      <FlowTemplate
+        title={title}
+        description={line}
+        state={{ kind: 'ready' }}
+        step={
+          <div className="lt-stack">
             {children}
-            <a className="pay-recent__link" href="/pay" data-testid="pay-room-back">
+            <a className="lt-link" href="/pay" data-testid="pay-room-back">
               {t('back')}
             </a>
           </div>
-        </section>
-      </div>
+        }
+      />
     </div>
   );
 }
@@ -40,25 +46,15 @@ function Frame({ title, line, children }: { title: string; line: string; childre
 function Blocked({ slice, children }: { slice: string; children: ReactNode }) {
   const { t } = roomsCopy.useCopy();
   return (
-    <div className="pay-reason" id="pay-room-reason" role="note" data-testid="pay-reason" data-slice={slice}>
-      <p className="pay-reason__title">{t('blockedTitle')}</p>
-      <p className="pay-reason__body">{children}</p>
+    <div id="pay-room-reason" role="note" data-testid="pay-reason" data-slice={slice}>
+      <StatusNote title={t('blockedTitle')}>{children}</StatusNote>
     </div>
   );
 }
 
 /** Rows of a fact and its value. A value that is not known says so; it is never filled in. */
 function Rows({ rows }: { rows: ReadonlyArray<readonly [string, ReactNode]> }) {
-  return (
-    <dl className="pay-quote">
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <KeyValue rows={rows.map(([label, value]) => ({ label, value }))} />;
 }
 
 function RequestRoom({ id, slice }: { id: string | null; slice: string }) {
@@ -89,13 +85,12 @@ function RequestRoom({ id, slice }: { id: string | null; slice: string }) {
               [t('requestStatus'), t('requestStatusBody')],
             ]}
           />
-          <div className="pay-row-actions">
-            <Button variant="secondary" size={40} nativeButton={false} render={<a href={entry.path} />}>
+          <div className="lt-actions">
+            <a className="lt-button lt-button-secondary" href={entry.path}>
               {t('requestOpen')}
-            </Button>
+            </a>
             <Button
-              variant="ghost"
-              size={40}
+              tone="quiet"
               onClick={() => {
                 if (userId) removeRequest(userId, entry.id);
                 setGone(true);
@@ -106,11 +101,14 @@ function RequestRoom({ id, slice }: { id: string | null; slice: string }) {
           </div>
         </>
       ) : (
-        <StateBlock
-          kind="empty"
+        <EmptyState
           title={gone ? t('requestRemoved') : t('requestMissingTitle')}
           body={t('requestMissingBody')}
-          action={{ label: t('requestOpenRequest'), href: '/pay/request' }}
+          action={
+            <a className="lt-button lt-button-secondary" href="/pay/request">
+              {t('requestOpenRequest')}
+            </a>
+          }
         />
       )}
       <Blocked slice={slice}>{t('requestReason')}</Blocked>
@@ -122,15 +120,18 @@ function ClaimRoom({ slice }: { slice: string }) {
   const { t } = roomsCopy.useCopy();
   return (
     <Frame title={t('claimTitle')} line={t('claimLine')}>
-      <h3 className="pay-section-title">{t('claimStepsTitle')}</h3>
-      <ol className="pay-steps" data-testid="pay-steps">
+      <h3>{t('claimStepsTitle')}</h3>
+      <ol className="lt-steps" data-testid="pay-steps">
         {t('claimSteps')
           .split('|')
           .map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step} className="lt-step">
+              <span className="lt-step-dot" aria-hidden="true" />
+              <span>{step}</span>
+            </li>
           ))}
       </ol>
-      <Button type="button" variant="primary" size={56} fullWidth disabled aria-describedby="pay-room-reason">
+      <Button type="button" tone="primary" size="lg" block disabled aria-describedby="pay-room-reason">
         {t('claimButton')}
       </Button>
       <Blocked slice={slice}>{t('claimReason')}</Blocked>
@@ -147,10 +148,10 @@ function ScanRoom({ slice }: { slice: string }) {
   const [reading, setReading] = useState(false);
   const [camera, setCamera] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  const picked = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
+  const picked = async (file: File | null) => {
+    const input = fileInput.current;
     if (!file) return;
     setCamera(false);
     setRefusal(null);
@@ -162,106 +163,79 @@ function ScanRoom({ slice }: { slice: string }) {
     } finally {
       setReading(false);
       // The same image chosen again after a refusal is read again.
-      input.value = '';
+      if (input) input.value = '';
     }
   };
 
-  useEffect(() => {
-    if (!camera) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    const refuse = (code: ScanRefusal) => {
-      if (stopped) return;
+  const last = useRef('');
+  useCameraFrames(video, camera, {
+    everyMs: FRAME_MS,
+    onFailure: (error) => {
       setCamera(false);
-      setRefusal(code);
-    };
-    void (async () => {
-      if (typeof navigator.mediaDevices?.getUserMedia !== 'function') return refuse('scan.camera_unavailable');
-      let opened: MediaStream;
+      setRefusal(error === 'unavailable' ? 'scan.camera_unavailable' : cameraRefusal(error));
+    },
+    onFrame: async (frame, live) => {
+      const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
+      if (!live()) return true;
+      if (!text || text === last.current) return false;
+      last.current = text;
       try {
-        opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      } catch (err) {
-        return refuse(cameraRefusal(err));
-      }
-      stream = opened;
-      // Stopped while the browser was still asking: release the camera it just gave.
-      if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
-      try {
-        video.current.srcObject = opened;
-        await video.current.play();
+        navigate(payTarget(text, window.location.origin));
+        return true;
       } catch {
-        return refuse('scan.camera_unavailable');
+        // Another code in view: say so and keep looking for a pay code.
+        setRefusal('scan.not_pay_code');
+        return false;
       }
-      let last = '';
-      while (!stopped && video.current) {
-        const frame = video.current;
-        const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
-        if (stopped) return;
-        if (text && text !== last) {
-          last = text;
-          try {
-            return navigate(payTarget(text, window.location.origin));
-          } catch {
-            // Another code in view: say so and keep looking for a pay code.
-            setRefusal('scan.not_pay_code');
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, FRAME_MS));
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [camera]);
+    },
+  });
 
   return (
     <Frame title={t('scanTitle')} line={t('scanLine')}>
-      <div className="pay-row-actions">
+      <div className="lt-actions">
         <Button
           type="button"
-          variant="secondary"
-          size={40}
+          tone="secondary"
           disabled={reading}
           onClick={() => {
             setRefusal(null);
+            last.current = '';
             setCamera((on) => !on);
           }}
         >
           {camera ? t('scanCameraStop') : t('scanCamera')}
         </Button>
-        <Button variant="secondary" size={40} nativeButton={false} render={<a href="/pay/receive" />}>
+        <a className="lt-button lt-button-secondary" href="/pay/receive">
           {t('scanShow')}
-        </Button>
+        </a>
       </div>
       {camera && (
         <>
-          <video ref={video} className="pay-scan-video" muted playsInline aria-label={t('scanCameraLabel')} />
-          <p className="pay-hint" role="status">
+          <video ref={video} muted playsInline aria-label={t('scanCameraLabel')} />
+          <p className="lt-hint" role="status">
             {t('scanLooking')}
           </p>
         </>
       )}
-      <div className="pay-field">
-        <label className="pay-field__label" htmlFor="pay-scan-file">
-          {t('scanFile')}
-        </label>
-        <input
-          id="pay-scan-file"
-          className="pay-text"
-          type="file"
-          accept="image/*"
-          disabled={reading}
-          onChange={(event) => void picked(event)}
-          data-testid="pay-scan-file"
-        />
-      </div>
+      <FileField
+        ref={fileInput}
+        id="pay-scan-file"
+        label={t('scanFile')}
+        accept="image/*"
+        disabled={reading}
+        onChange={(file) => void picked(file)}
+        data-testid="pay-scan-file"
+      />
       {reading && (
-        <p className="pay-hint" role="status">
+        <p className="lt-hint" role="status">
           {t('scanReading')}
         </p>
       )}
-      {refusal && <StateBlock kind="refused" title={t('scanRefusedTitle')} body={t(refusal)} code={refusal} />}
+      {refusal && (
+        <div data-kind="refused">
+          <RefusalBox refusal={{ variant: 'refused', title: t('scanRefusedTitle'), body: t(refusal), reference: refusal }} />
+        </div>
+      )}
       <Blocked slice={slice}>{t('scanReason')}</Blocked>
     </Frame>
   );
@@ -279,7 +253,7 @@ function LinkRoom({ id, slice }: { id: string | null; slice: string }) {
           [t('linkFor'), t('notSet')],
         ]}
       />
-      <Button type="button" variant="primary" size={56} fullWidth disabled aria-describedby="pay-room-reason">
+      <Button type="button" tone="primary" size="lg" block disabled aria-describedby="pay-room-reason">
         {t('linkPay')}
       </Button>
       <Blocked slice={slice}>
@@ -294,18 +268,29 @@ export function PersonalRoom({ match }: { match: PersonalRoomMatch }) {
   const { t } = roomsCopy.useCopy();
   const { session } = useSession();
   // The settings rooms are on their template, and say sign in there themselves.
-  if (SETTINGS_ROOM_IDS.has(match.room.id)) return <SettingsRoom match={match} />;
+  if (SETTINGS_ROOM_IDS.has(match.room.id))
+    return (
+      <div className="pay-personal">
+        <SettingsRoom match={match} />
+      </div>
+    );
   if (!session) {
     const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
     return (
-      <Frame title={t('pay')} line={t('signIn')}>
-        <Button variant="primary" size={56} fullWidth nativeButton={false} render={<a href={loginHref} role="link" />}>
-          {t('signInButton')}
-        </Button>
-      </Frame>
+      <div className="pay-personal">
+        <Frame title={t('pay')} line={t('signIn')}>
+          <a className="lt-button lt-button-primary" href={loginHref}>
+            {t('signInButton')}
+          </a>
+        </Frame>
+      </div>
     );
   }
-  return <RoomBody match={match} />;
+  return (
+    <div className="pay-personal">
+      <RoomBody match={match} />
+    </div>
+  );
 }
 
 function RoomBody({ match }: { match: PersonalRoomMatch }) {

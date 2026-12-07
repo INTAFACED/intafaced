@@ -8,7 +8,8 @@ import { useState, type ReactNode } from 'react';
 import { Button, Field, Segmented } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, RefusalBox, Table, type KeyValueRow, type Notice, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../../shared/resource';
-import type { ApiClient, ApiResult, AppProcedure } from '../../../shared/api';
+import { isVerifyFirst, type ApiClient, type ApiResult, type AppProcedure } from '../../../shared/api';
+import { verifyFirstRefusal } from '../../../shared/verify-first';
 import { useSession } from '../../session';
 import {
   BANK_CREDIT_PREVIEWS_ACT,
@@ -27,7 +28,7 @@ import {
   type CreditPreviewRevolving,
   type CreditPreviewSchedule,
 } from '@intafaced/contracts/bank-credit-preview-procedures';
-import { creditPreviewCopy } from './credit-preview-copy';
+import { creditPreviewCopy, creditPreviewWords } from './credit-preview-copy';
 
 /**
  * The credit previews (J-bank-12), each at its own route on the flow template:
@@ -93,12 +94,16 @@ function PreviewRefusal({ refused }: { refused: Refused | null }) {
       data-engine={refused.engine ?? ''}
     >
       <RefusalBox
-        refusal={{
-          variant: 'refused',
-          title: tk(c, 'refusalTitle', { action: tk(c, `action_${refused.action}`) }),
-          body: isPreview && engineKey ? tk(c, 'refusalBody', { engine: tk(c, engineKey) }) : c.t('refusalOther'),
-          reference: refused.failed.code ?? PREVIEW_CODE,
-        }}
+        refusal={
+          isVerifyFirst(refused.failed)
+            ? verifyFirstRefusal()
+            : {
+                variant: 'refused',
+                title: tk(c, 'refusalTitle', { action: tk(c, `action_${refused.action}`) }),
+                body: isPreview && engineKey ? tk(c, 'refusalBody', { engine: tk(c, engineKey) }) : c.t('refusalOther'),
+                reference: refused.failed.code ?? PREVIEW_CODE,
+              }
+        }
       />
     </div>
   );
@@ -163,8 +168,6 @@ const pct = (c: Copy, rate: string) => tk(c, 'percent', { rate });
 function dataOf<T>(r: { status: string; data?: T }): T | null {
   return r.status === 'ready' ? (r.data as T) : null;
 }
-
-// ---- /bank/loans/overdraft (BK-loan-08: overdraft and credit bureau) ---------------------------------------------
 
 export function OverdraftPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -238,8 +241,6 @@ export function OverdraftPreviewRoom() {
   );
 }
 
-// ---- /bank/loans/personal (BK-loan-08: unsecured personal loan) ---------------------------------------------------
-
 export function PersonalLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -305,8 +306,6 @@ export function PersonalLoanPreviewRoom() {
   );
 }
 
-// ---- /bank/business/loan (BK-loan-08: business term loan) ---------------------------------------------------------
-
 export function BusinessLoanPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_PREVIEWS_OVERVIEW);
@@ -361,8 +360,6 @@ export function BusinessLoanPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/loans/schedule (BK-loan-09: unsecured loan servicing) --------------------------------------------------
 
 export function LoanSchedulePreviewRoom() {
   const c = creditPreviewCopy.useCopy();
@@ -438,8 +435,6 @@ export function LoanSchedulePreviewRoom() {
   );
 }
 
-// ---- /bank/cards/credit-card (BK-loan-10: credit card application and rules) --------------------------------------
-
 export function CreditCardPreviewRoom() {
   const c = creditPreviewCopy.useCopy();
   const { resource } = useBankRecord(BANK_CREDIT_CARD_PREVIEW);
@@ -447,7 +442,11 @@ export function CreditCardPreviewRoom() {
   const [variant, setVariant] = useState<'credit_card' | 'charge_card'>('credit_card');
   const [income, setIncome] = useState('');
   const view = dataOf<CreditCardPreviewView>(resource);
-  const item = (raw: string) => raw.replace(/^(variant|fee|restricted):/, '').replaceAll('_', ' ');
+  // A rule the bank serves is said in words; an item this page has no words for yet reads as the bank's key, spaced.
+  const item = (raw: string) => {
+    const key = `rule_${raw}`;
+    return Object.hasOwn(creditPreviewWords, key) ? tk(c, key) : raw.replace(/^(variant|fee|restricted):/, '').replaceAll('_', ' ');
+  };
   return (
     <FlowTemplate
       title={c.t('cardTitle')}
@@ -515,8 +514,6 @@ export function CreditCardPreviewRoom() {
     />
   );
 }
-
-// ---- /bank/cards/credit (BK-cops-09: revolving card credit) -------------------------------------------------------
 
 export function RevolvingCreditPreviewRoom() {
   const c = creditPreviewCopy.useCopy();

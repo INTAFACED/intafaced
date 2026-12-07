@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeskRequest } from '@/lib/desk';
 import { opsExecute, readAmbassadorAnswer, readCardStatusAnswer, readResidencyAnswer } from './execute';
+import { treasuryToken } from '@/testing/recon-alert-fixtures.test-util';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
+const TREASURY = treasuryToken(FOUNDER);
 const VENDOR = '5a3b9c10-1111-4222-8333-444455556666';
 const USER = '9f8e7d6c-1111-4222-8333-444455556666';
 const ctx = {
@@ -18,6 +20,17 @@ const ctx = {
 };
 const ids = { approvalId: 'appr_1', operationId: 'op_1' };
 const ok = (data: unknown) => Response.json({ result: { data } });
+// svc-academy's whole answer for one ambassador (ACADEMY_FREEZE_AMBASSADOR's output), in the state named.
+const ambassadorRow = (status: 'frozen' | 'active') => ({
+  userId: USER,
+  status,
+  appointedBy: FOUNDER,
+  appointedAt: '2026-01-01T00:00:00.000Z',
+  frozenAt: status === 'frozen' ? '2026-01-02T00:00:00.000Z' : null,
+  frozenBy: status === 'frozen' ? FOUNDER : null,
+  freezeReason: status === 'frozen' ? 'conduct complaint under review' : null,
+  confirmOperatorId: 'x',
+});
 const err = (status: number, message: string, code?: string) =>
   Response.json(
     { error: { message, code: -32603, data: { code: 'X', httpStatus: status, ...(code ? { cause: { code } } : {}) } } },
@@ -132,7 +145,7 @@ describe('academy ambassador freeze and unfreeze', () => {
   const freeze: DeskRequest = { kind: 'academy.ambassador.freeze', userId: USER, reason: 'conduct complaint under review' };
   const unfreeze: DeskRequest = { kind: 'academy.ambassador.unfreeze', userId: USER };
   it('freeze sends the reason and ids and needs the record to say frozen', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ userId: USER, status: 'frozen', confirmOperatorId: 'x' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(ambassadorRow('frozen')));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -140,7 +153,7 @@ describe('academy ambassador freeze and unfreeze', () => {
     expect(JSON.parse(String(init!.body))).toEqual({ userId: USER, reason: 'conduct complaint under review', ...ids });
   });
   it('unfreeze sends no reason and needs the record to say active', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ userId: USER, status: 'active' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(ambassadorRow('active')));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(unfreeze, ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -475,7 +488,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
 
   it('goes on the treasury transport, never the founder session, with the approved fields and a replay key', async () => {
     vi.stubEnv('EDGE_URL', 'http://edge:4000');
-    vi.stubEnv('ADMIN_TREASURY_TOKEN', 'treasury-token');
+    vi.stubEnv('ADMIN_TREASURY_TOKEN', TREASURY);
     const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(answer()));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(fund, ids)).toMatchObject({ ok: true, detail: expect.stringContaining('TEST-card-sim-0123456789abcdef') });
@@ -489,7 +502,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
       ...ids,
       clientRequestId: 'op_1',
     });
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer treasury-token');
+    expect((init!.headers as Record<string, string>).authorization).toBe(`Bearer ${TREASURY}`);
   });
 
   it('without the treasury credential sends nothing and says which setting is missing', async () => {
@@ -505,7 +518,7 @@ describe('card programme funding (J-bank-26 #6)', () => {
 
   it('counts as done only when the recorded instruction is the approved one, answered by the partner', async () => {
     vi.stubEnv('EDGE_URL', 'http://edge:4000');
-    vi.stubEnv('ADMIN_TREASURY_TOKEN', 'treasury-token');
+    vi.stubEnv('ADMIN_TREASURY_TOKEN', TREASURY);
     for (const over of [{ kind: 'defund' }, { amount: '1001' }, { threshold: '5' }, { partnerRef: '' }]) {
       vi.stubGlobal(
         'fetch',

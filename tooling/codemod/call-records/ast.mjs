@@ -4,10 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { parseSync } from 'oxc-parser';
 
 const cache = new Map();
+/** The files `touching` is recording loads for, when it is. */
+let touched;
 
 /** One source file, parsed once per run: its text, its program and the parent of every node. */
 export function load(file) {
   const abs = resolve(file);
+  touched?.add(abs);
   const hit = cache.get(abs);
   if (hit) return hit;
   const src = readFileSync(abs, 'utf8');
@@ -20,8 +23,27 @@ export function load(file) {
   return parsed;
 }
 
-/** Forgets a file, after an edit is written. */
+/** Forgets a file, after an edit is written, or once nothing holds its nodes. */
 export const forget = (file) => cache.delete(resolve(file));
+
+/** The files parsed and held now. */
+export const cachedFiles = () => new Set(cache.keys());
+
+/** A file's text, from its parse when it has one, without parsing it. */
+export const sourceOf = (file) => cache.get(resolve(file))?.src ?? readFileSync(resolve(file), 'utf8');
+
+/** Runs `fn`, returning what it returned and every file it loaded (an outer `touching` sees them too). */
+export function touching(fn) {
+  const outer = touched;
+  const mine = new Set();
+  touched = mine;
+  try {
+    return [fn(), mine];
+  } finally {
+    touched = outer;
+    if (outer) for (const f of mine) outer.add(f);
+  }
+}
 
 /** Every node under `node`, parent first. `visit` returning false skips a node's children. */
 export function walk(node, visit, parent = null) {
@@ -92,6 +114,18 @@ function scopesOf(p, node) {
 
 /** What a name means where it is used: a declaration in an enclosing scope, a parameter, an import, or nothing. */
 export function bindingOf(p, node, name) {
+  // The name in `export { x } from './y'` is y's x: an import, though the file declares nothing of that name.
+  const sp = p.parents.get(node);
+  const reexport = sp?.type === 'ExportSpecifier' && sp.local === node ? p.parents.get(sp) : undefined;
+  if (reexport?.type === 'ExportNamedDeclaration' && reexport.source)
+    return {
+      kind: 'import',
+      from: reexport.source.value,
+      imported: name,
+      statement: reexport,
+      specifier: sp,
+      typeOnly: reexport.exportKind === 'type' || sp.exportKind === 'type',
+    };
   for (const scope of scopesOf(p, node)) {
     const fn = p.parents.get(scope);
     const owner =
@@ -217,4 +251,46 @@ export function statementStart(p, node) {
 export function statementEnd(p, node) {
   const nl = p.src.indexOf('\n', node.end);
   return nl === -1 ? node.end : nl + 1;
+}
+
+/**
+ * The entry `<map>[key]` of a schema map, followed from the file the binding `via` (a name imported or declared in `p`)
+ * comes from, through `<map>`'s own import and the spreads it is composed of: `{ p, node }` of the entry's value, or
+ * undefined. `useBankRead(path)` reads `bankReads` this way, and so does a caller's own `bankReads['x']`.
+ */
+export function keyedEntry(p, via, map, key) {
+  // `./components` may be a .tsx file, which resolveRelative does not try without an extension.
+  const fileOf = (q, b) =>
+    b?.kind === 'import' && b.from.startsWith('.')
+      ? (resolveRelative(q.file, b.from) ?? resolveRelative(q.file, `${b.from}.tsx`))
+      : undefined;
+  const declared = (file, name, seen) => {
+    if (!file || seen.has(`${file}#${name}`)) return undefined;
+    seen.add(`${file}#${name}`);
+    const q = load(file);
+    // A top-level name, asked from the file's first statement (the program itself has no enclosing scope).
+    const d = bindingOf(q, q.program.body[0] ?? q.program, name);
+    if (d.kind === 'import') return declared(fileOf(q, d), d.imported, seen);
+    return d.kind === 'var' && d.declarator.init ? { q, init: d.declarator.init } : undefined;
+  };
+  const inObject = (q, obj, seen) => {
+    while (obj && (obj.type === 'TSAsExpression' || obj.type === 'TSSatisfiesExpression')) obj = obj.expression;
+    if (obj?.type !== 'ObjectExpression') return undefined;
+    let found;
+    for (const prop of obj.properties) {
+      if (prop.type === 'SpreadElement' && prop.argument.type === 'Identifier') {
+        const b = bindingOf(q, prop.argument, prop.argument.name);
+        const d =
+          b.kind === 'import' ? declared(fileOf(q, b), b.imported, seen) : b.kind === 'var' ? { q, init: b.declarator.init } : undefined;
+        const inner = d && inObject(d.q, d.init, seen);
+        if (inner) found = inner;
+      } else if (prop.type === 'Property' && keyOf(prop) === key) found = { p: q, node: prop.value };
+    }
+    return found;
+  };
+  const seen = new Set();
+  const own =
+    via?.kind === 'var' && via.declarator?.init && via.declarator.id?.name === map ? { q: p, init: via.declarator.init } : undefined;
+  const reads = own ?? declared(fileOf(p, via), map, seen);
+  return reads && inObject(reads.q, reads.init, seen);
 }

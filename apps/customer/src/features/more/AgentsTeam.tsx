@@ -1,16 +1,6 @@
 // volt-room: /agents/team
 import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
-import {
-  Children,
-  cloneElement,
-  isValidElement,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactElement,
-  type ReactNode,
-} from 'react';
+import { Children, cloneElement, isValidElement, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import { AGENTS_TEAM_ROLES, type AgentsTeamRole, type AgentsTeamView } from '@intafaced/contracts/agents-team';
 import { AGENTS_OWN_LIST } from '@intafaced/contracts/agents-own-procedures';
 import {
@@ -27,7 +17,9 @@ import {
   AGENTS_TEAM_USAGE,
 } from '@intafaced/contracts/agents-team-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import type { ApiResult, RefusalReason } from '../../shared/api';
+import { isVerifyFirst, type ApiResult, type RefusalReason } from '../../shared/api';
+import { uiCopy } from '../../shared/ui-copy';
+import { verifyFirstRefusal } from '../../shared/verify-first';
 import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
@@ -39,6 +31,11 @@ type Role = AgentsTeamRole;
 type Team = AgentsTeamView;
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+/** A grant change sent and not yet seen in a team read. */
+type PendingGrant = { memberUserId: string; role: Role; allow: boolean; deny: boolean; version: number };
+/** The stored version of one member's grant for one role in a team read; 0 when the read holds none. */
+const grantVersion = (team: Team, memberUserId: string, role: Role) =>
+  team.members.find((m) => m.userId === memberUserId)?.grants.find((g) => g.role === role)?.version ?? 0;
 /** Each refusal the room words itself, by its code (`agents.<key>`, a run's hold refusals as `agents.team.<key>`). */
 const ERR_KEYS = {
   'agents.role_not_member': 'err_role_not_member',
@@ -88,8 +85,18 @@ const refusalCodeOf = (failed: Refusal): string =>
 const ANSWER_UNKNOWN = new Set<RefusalReason>(['unreachable', 'aborted', 'uncertain', 'invalid_response']);
 function RefusalText({ failed }: { failed: Refusal }) {
   const { t } = agentsTeamCopy.useCopy();
+  const shared = uiCopy.useCopy();
   const code = refusalCodeOf(failed);
   const key = Object.hasOwn(ERR_KEYS, code) ? ERR_KEYS[code as keyof typeof ERR_KEYS] : null;
+  if (isVerifyFirst(failed))
+    return (
+      <>
+        {shared.t('verifyFirst')}{' '}
+        <a className="lt-link" href="/verification">
+          {shared.t('verifyNow')}
+        </a>
+      </>
+    );
   return (
     <>
       {key ? t(key) : t('err_other')} <code lang="zxx">{code}</code>
@@ -195,6 +202,8 @@ type T = ReturnType<typeof agentsTeamCopy.useCopy>['t'];
 function refusedState(t: T, failed: Refusal, title: string, action?: { label: string; href: string }): RoomState {
   const code = refusalCodeOf(failed);
   const key = Object.hasOwn(ERR_KEYS, code) ? ERR_KEYS[code as keyof typeof ERR_KEYS] : null;
+  // A person not yet verified reads the app's one ask to verify and its link, never the gate's code.
+  if (isVerifyFirst(failed)) return { kind: 'refused', refusal: verifyFirstRefusal(title) };
   return {
     kind: 'refused',
     refusal: {
@@ -248,10 +257,9 @@ function TeamOf({ businessId, picker }: { businessId: string; picker: ReactNode 
   const team = useResource((signal) => api.call(AGENTS_TEAM_VIEW, { businessId }, { signal }), `agents-team:${userId}:${businessId}`);
   // The last team read stays on screen while it is read again, so a form keeps what was typed.
   const [shown, setShown] = useState<Team | null>(null);
-  useEffect(() => {
-    if (team.resource.status === 'ready') setShown(team.resource.data);
-    if (team.resource.status === 'failed') setShown(null);
-  }, [team.resource]);
+  const answer = team.resource.status === 'ready' ? team.resource.data : null;
+  if (answer && answer !== shown) setShown(answer);
+  if (team.resource.status === 'failed' && shown !== null) setShown(null);
 
   if (team.resource.status === 'failed')
     return (
@@ -288,22 +296,23 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   const asset = team.pool?.assetId ?? '';
   const [busy, setBusy] = useState(false);
   const [rolesNote, setRolesNote] = useState<Note | null>(null);
-  const [override, setOverride] = useState<Record<string, boolean>>({});
-  // A saved tick stays shown, and the boxes stay locked, until the team is read again: the box never flips back to the
-  // old value in between, and the next change is sent on the grant's new version, never the one just used.
-  useEffect(() => {
-    setOverride({});
-    setBusy(false);
-  }, [team]);
+  const [pending, setPending] = useState<PendingGrant | null>(null);
+  // A changed grant stays shown, and the boxes stay locked, until a team read that holds the change (the grant's newer
+  // version) lands: a read sent before the save never flips the box back, and the next change is sent on the grant's
+  // new version, never the one just used.
+  const unseen = pending && grantVersion(team, pending.memberUserId, pending.role) <= pending.version ? pending : null;
+  const shownGrant = (memberUserId: string, g: Team['members'][number]['grants'][number]) =>
+    unseen && unseen.memberUserId === memberUserId && unseen.role === g.role ? unseen : g;
 
   /** Saves one member's allow and deny for one role as that grant's next change. */
   async function saveGrant(memberUserId: string, role: Role, allow: boolean, deny: boolean, version: number) {
     setBusy(true);
+    setPending({ memberUserId, role, allow, deny, version });
     const result = await api.call(AGENTS_TEAM_GRANTS_SET, { businessId, memberUserId, role, allow, deny, revision: version + 1 });
-    if (!result.ok) setBusy(false);
+    setBusy(false);
     setRolesNote(result.ok ? { ok: true, text: t('saved') } : { ok: false, failed: result as Refusal });
-    // A refused change shows the stored value again at once; a saved one keeps its tick until the reload lands.
-    if (!result.ok) setOverride({});
+    // A refused change shows the stored value again at once; a saved one keeps its tick until a read holding it lands.
+    if (!result.ok) setPending(null);
     reload();
     return result.ok;
   }
@@ -364,7 +373,7 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
     reload();
   }
 
-  const locked = busy || !team.canManage;
+  const locked = busy || !!unseen || !team.canManage;
 
   return (
     <>
@@ -390,12 +399,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
               </td>
               <td>{t(`business_${m.businessRole}`)}</td>
               {m.grants.map((g) => {
-                const allow = override[`${m.userId}:${g.role}:allow`] ?? g.allow;
-                const deny = override[`${m.userId}:${g.role}:deny`] ?? g.deny;
-                const toggle = (effect: 'allow' | 'deny', value: boolean) => {
-                  setOverride((o) => ({ ...o, [`${m.userId}:${g.role}:${effect}`]: value }));
+                const { allow, deny } = shownGrant(m.userId, g);
+                const toggle = (effect: 'allow' | 'deny', value: boolean) =>
                   void saveGrant(m.userId, g.role, effect === 'allow' ? value : allow, effect === 'deny' ? value : deny, g.version);
-                };
                 return (
                   <td key={g.role}>
                     <Checkbox

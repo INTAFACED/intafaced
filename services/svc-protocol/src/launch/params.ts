@@ -15,9 +15,7 @@ import type { Address } from 'viem';
  *     INTAFACED. It does not, and must not, stop anyone deploying the same
  *     template themselves — that is what §22 means on this plane.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * NO MONEY IN A `number`
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `totalSupply` arrives as a DECIMAL STRING of whole tokens ("1000000",
  * "21000000.5") and becomes a scaled `bigint` here and nowhere else. It is

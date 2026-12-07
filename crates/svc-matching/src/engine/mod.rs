@@ -12,11 +12,14 @@
 
 pub mod admission;
 pub mod client_ids;
+mod durable;
 pub mod liquidity;
 pub mod reconcile;
 pub mod venue;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -41,8 +44,8 @@ use crate::journal::JournalError;
 use crate::journal::io::EngineJournal;
 use crate::journal::record::{JournalCommand, JournalRecord, js_string};
 use crate::journal::replay::{
-    EngineSnapshot, ReplayBooks, ReplayCancel, SnapshotSink, js_sort_cmp, replay_journal,
-    snapshot_due,
+    EngineSnapshot, ReplayBooks, ReplayCancel, SnapshotSink, js_sort_cmp, replay_after,
+    replay_journal, snapshot_due,
 };
 use crate::rulebook::{self, Draft, Version};
 
@@ -120,7 +123,8 @@ pub struct EngineParts {
     pub clock: fn() -> i64,
     /// `options.clock` was given, so GTD and GTT expire on it (`expiryClock`). Without it they refuse.
     pub expiry_clock: bool,
-    /// `MATCHING_SNAPSHOT_EVERY`: snapshot every this many records; 0 never. The owner sets it; there is no default.
+    /// `MATCHING_SNAPSHOT_EVERY`: snapshot every this many records; 0 never. The owner sets it; there is no default. A
+    /// journal that keeps a durable snapshot (the file journal) is cut there (#11465).
     pub snapshot_every: u64,
     pub sink: Box<dyn SnapshotSink<Json> + Send>,
     /// `MATCHING_ENGINE_ENABLED`.
@@ -512,6 +516,19 @@ pub struct MatchingEngine {
     announcing: bool,
     /// How the startup retry waits (`startupSleep`), in milliseconds.
     startup_sleep: Box<dyn FnMut(u64) + Send>,
+    /// The records a cold start reads beside the books, carried into each durable snapshot ([`durable`]).
+    carry: durable::Carry,
+    /// Set when an event a journalled input owed was not announced, or a book broke an invariant, since the last cold
+    /// start. A durable snapshot would drop the records whose replay announces it again, so none is cut until a cold
+    /// start has replayed them.
+    unannounced: bool,
+    /// Durable snapshot cuts that failed since the start, and the last one's error, for `/health` (#11505). A cut that
+    /// keeps failing (a full disk, a permission error) would otherwise show only as a journal that keeps growing.
+    failed_cuts: u64,
+    last_cut_error: Option<String>,
+    /// The venue halt as the door reads it without the engine's lock (#12973): stored with every switch and replay,
+    /// so `/health` answers it while a slow book write holds the lock. The engine's own refusal still reads `modes`.
+    venue_halt_flag: Arc<AtomicBool>,
 }
 
 impl MatchingEngine {
@@ -538,7 +555,23 @@ impl MatchingEngine {
             hold_halted: BTreeMap::new(),
             announcing: false,
             startup_sleep: Box::new(|ms| std::thread::sleep(std::time::Duration::from_millis(ms))),
+            carry: durable::Carry::default(),
+            unannounced: false,
+            failed_cuts: 0,
+            last_cut_error: None,
+            venue_halt_flag: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The venue halt, readable without the engine's lock: the same value [`is_venue_halted`](Self::is_venue_halted)
+    /// reads, stored each time a switch or a replay sets it.
+    pub fn venue_halt_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.venue_halt_flag)
+    }
+
+    fn store_venue_halt(&self) {
+        self.venue_halt_flag
+            .store(self.modes.venue_halted, Ordering::SeqCst);
     }
 
     // ── spreads ─────────────────────────────────────────────────────────
@@ -921,7 +954,7 @@ impl MatchingEngine {
     pub fn net_position(&self, market_id: &str, account_id: &str) -> Amount {
         self.books
             .get(market_id)
-            .map_or(0, |b| b.net_position(account_id))
+            .map_or(Amount::ZERO, |b| b.net_position(account_id))
     }
 
     /// The engine's snapshot: every book's state at the journal's length, and the dead sessions.
@@ -934,6 +967,112 @@ impl MatchingEngine {
             self.journal.len(),
             self.modes.dead_sessions.iter().cloned(),
         )
+    }
+
+    /// Everything a cold start rebuilds, written in one stable order: the durable snapshot (every book whole, and the
+    /// carried records), the modes, listings, evidence, in-flight marks, rulebook and client order id claims. A start
+    /// from a durable snapshot must leave the same view as a replay of the whole journal (#11465); the tests compare
+    /// the two with it.
+    pub fn cold_view(&self) -> Json {
+        let set = |s: &HashSet<String>| {
+            let mut ids: Vec<&String> = s.iter().collect();
+            ids.sort_by(|a, b| js_sort_cmp(a, b));
+            Json::Array(ids.into_iter().cloned().map(Json::String).collect())
+        };
+        let m = &self.modes;
+        let mut since: Vec<(&String, &Option<String>)> = m.halted_since.iter().collect();
+        since.sort_by(|a, b| js_sort_cmp(a.0, b.0));
+        let mut in_flight: Vec<(&String, &InFlight)> = self.in_flight.iter().collect();
+        in_flight.sort_by(|a, b| js_sort_cmp(a.0, b.0));
+        let mut claims: Vec<&client_ids::ClientIdKey> = self.client_ids.iter().collect();
+        claims.sort();
+        Json::obj([
+            (
+                "snapshot",
+                durable::write(self.journal.len(), &self.books, &self.carry),
+            ),
+            (
+                "modes",
+                Json::obj([
+                    ("halted", set(&m.halted)),
+                    (
+                        "haltedSince",
+                        Json::Array(
+                            since
+                                .into_iter()
+                                .map(|(k, v)| {
+                                    Json::Array(vec![
+                                        Json::str(k.clone()),
+                                        v.clone().map_or(Json::Null, Json::String),
+                                    ])
+                                })
+                                .collect(),
+                        ),
+                    ),
+                    ("maintenance", set(&m.maintenance)),
+                    ("venueHalted", Json::Bool(m.venue_halted)),
+                    (
+                        "venueHaltedAt",
+                        m.venue_halted_at.clone().map_or(Json::Null, Json::String),
+                    ),
+                    ("reduceOnly", set(&m.reduce_only)),
+                    ("postOnly", set(&m.post_only)),
+                    ("prelaunch", set(&m.prelaunch)),
+                    ("listed", set(&m.listed)),
+                    ("expired", set(&m.expired)),
+                    ("delisted", set(&m.delisted)),
+                    ("deadSessions", set(&m.dead_sessions)),
+                    ("splitBrain", Json::Bool(m.split_brain)),
+                ]),
+            ),
+            (
+                "spreads",
+                Json::Array(
+                    self.spread_instruments()
+                        .into_iter()
+                        .map(spread_json)
+                        .collect(),
+                ),
+            ),
+            ("evidence", self.evidence.view()),
+            (
+                "inFlight",
+                Json::Array(
+                    in_flight
+                        .into_iter()
+                        .map(|(id, status)| {
+                            Json::Array(vec![
+                                Json::str(id.clone()),
+                                Json::str(match status {
+                                    InFlight::Open => "open",
+                                    InFlight::Unknown => "unknown",
+                                }),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            ("crashUnknown", set(&self.crash_unknown)),
+            (
+                "rulebook",
+                Json::Array(self.rulebook.iter().map(Version::record).collect()),
+            ),
+            (
+                "clientIds",
+                Json::Array(
+                    claims
+                        .into_iter()
+                        .map(|(a, e, c)| {
+                            Json::Array(vec![
+                                Json::str(a.clone()),
+                                Json::str(e.clone()),
+                                Json::str(c.clone()),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
     }
 
     /// `serializeBooks`: every book's state, sorted by market.
@@ -1045,11 +1184,20 @@ impl MatchingEngine {
     }
 
     fn append(&mut self, record: Json) -> Result<(), EngineError> {
-        self.journal.append(&JournalCommand(record))?;
+        let record = self.journal.append(&JournalCommand(record))?;
+        self.carry.observe(&record);
         Ok(())
     }
 
     fn emit(&mut self, events: Vec<Pending>) -> Result<(), EngineError> {
+        let sent = self.emit_all(events);
+        if sent.is_err() {
+            self.unannounced = true;
+        }
+        sent
+    }
+
+    fn emit_all(&mut self, events: Vec<Pending>) -> Result<(), EngineError> {
         for e in events {
             // Admission refuses spreads without a publisher, so only a journal written by a build that had one reaches
             // here: stop rather than drop a maker's fill.
@@ -1073,11 +1221,28 @@ impl MatchingEngine {
         Ok(())
     }
 
+    /// At the owner's cadence: the snapshot to the sink and, where the journal keeps a durable one, the whole engine
+    /// state beside it and the journal cut there (#11465). A cut that fails leaves the journal whole, and the next
+    /// cadence tries again; a cut whose outcome is unknown stops the journal admitting more. Each failure is counted
+    /// with its error for `/health` ([`failed_cuts`](Self::failed_cuts)).
     fn maybe_snapshot(&mut self) {
-        if snapshot_due(self.journal.len(), self.snapshot_every) {
+        let through = self.journal.len();
+        if snapshot_due(through, self.snapshot_every) {
             let snapshot = self.snapshot();
             self.sink.write(snapshot);
+            if !self.unannounced {
+                let state = durable::write(through, &self.books, &self.carry);
+                if let Err(e) = self.journal.compact(&state, through) {
+                    self.failed_cuts = self.failed_cuts.saturating_add(1);
+                    self.last_cut_error = Some(e.to_string());
+                }
+            }
         }
+    }
+
+    /// Durable snapshot cuts that failed since the start, with the last one's error; `(0, None)` when none has.
+    pub fn failed_cuts(&self) -> (u64, Option<&str>) {
+        (self.failed_cuts, self.last_cut_error.as_deref())
     }
 
     /// `beginInFlight`: an `in_flight` record for a live order before its cancel or amend.
@@ -1226,12 +1391,15 @@ impl MatchingEngine {
         if let Some(r) = self.in_flight_refusal(id) {
             return Ok(SubmitResult::refused(r));
         }
-        let expiry_now = self.expiry_now();
         if let Some(book) = self.books.get_mut(m)
             && book.has_accepted(id)
         {
-            return Ok(book.submit(order, expiry_now));
+            // A retry of an accepted id is refused and never journalled, so it reads no clock: on the clock its submit
+            // would expire due orders and options with no record and no event, and a replay would bring them back
+            // (#10361). They leave at the next journalled input or the expiry sweep.
+            return Ok(book.submit(order, None));
         }
+        let expiry_now = self.expiry_now();
         // Spread admission refuses before the journal: a refused spread leaves no record and no leg.
         if let Some(r) = self.spread_admission_refuse(m, order, expiry_now) {
             return Ok(SubmitResult::refused(r));
@@ -1253,6 +1421,7 @@ impl MatchingEngine {
         ]))?;
         let result = self.book_mut(m).submit(order, expiry_now);
         if let Some(fill) = unpriced_spread_fill(order, &result) {
+            self.unannounced = true;
             return Err(EngineError::Invariant(format!(
                 "spread leg invariant broken on {}",
                 fill.sequence
@@ -1519,10 +1688,10 @@ impl MatchingEngine {
             return Ok(SubmitResult::refused(disabled(order_id)));
         }
         let net = self.net_position(market_id, account_id);
-        if net == 0 {
+        if net == Amount::ZERO {
             return Ok(position_flat());
         }
-        let long = net > 0;
+        let long = net > Amount::ZERO;
         let mut order = EngineOrder::new(
             order_id,
             account_id,
@@ -1583,9 +1752,17 @@ impl MatchingEngine {
             self.append(Json::obj([
                 ("kind", Json::str("mark")),
                 ("marketId", Json::str(market_id)),
-                ("at", Json::str(at)),
+                ("at", Json::str(at.clone())),
                 ("mark", Json::str(mark)),
             ]))?;
+            // Each amend the walk made announces what it caused, as an amend does: a stop that fired is a trade
+            // svc-trade and settlement must hear (#11518).
+            let events: Vec<Pending> = walked
+                .amended
+                .iter()
+                .flat_map(|r| events_for_amend(market_id, r, &at))
+                .collect();
+            self.emit(events)?;
         }
         Ok(MarkResult {
             accepted: true,
@@ -1597,12 +1774,38 @@ impl MatchingEngine {
     // ── cold start ──────────────────────────────────────────────────────
 
     /// Rebuild every book and mode from the journal alone, then announce again what replay printed (the fills, the
-    /// hold cancels and the stops that fired), each under its original key. Stops at a record this port cannot
+    /// cancels and the stops that fired), each under its original key. Stops at a record this port cannot
     /// rebuild, and at state a later slice owns.
     pub fn recover(&mut self) -> Result<Recovered, EngineError> {
-        let records: Vec<JournalRecord> = self.journal.read().to_vec();
+        // Read from disk for this start alone, and dropped when it ends: the journal keeps none in memory (#9577). After
+        // a durable snapshot (#11465) the journal holds only the records after it: the books start from the snapshot,
+        // and every other rebuilder reads the records it carried, then the tail.
+        let records: Vec<JournalRecord> = self.journal.read()?;
+        let mut into = Rebuild::default();
+        let mut carry = durable::Carry::default();
+        let restored = match self.journal.snapshot()? {
+            Some(snapshot) => {
+                let restored = durable::read(&snapshot).map_err(EngineError::Replay)?;
+                if restored.journal_seq + records.len() != self.journal.len() {
+                    return Err(EngineError::Replay(format!(
+                        "the snapshot at {} and {} records after it do not make the journal's {}",
+                        restored.journal_seq,
+                        records.len(),
+                        self.journal.len()
+                    )));
+                }
+                into.books = restored.books;
+                carry = restored.carry;
+                true
+            }
+            None => false,
+        };
+        for r in &records {
+            carry.observe(r);
+        }
+        let control = carry.records();
         let mut spreads: HashMap<String, SpreadInstrument> = HashMap::new();
-        for r in records.iter().filter(|r| r.kind() == Some("spread_list")) {
+        for r in control.iter().filter(|r| r.kind() == Some("spread_list")) {
             let id = js_string(r.field("marketId"));
             if spreads.contains_key(&id) {
                 continue;
@@ -1617,16 +1820,21 @@ impl MatchingEngine {
                 })?;
             spreads.insert(id, instrument);
         }
-        let mut into = Rebuild::default();
-        replay_journal(&records, &mut into).map_err(|e| EngineError::Replay(e.to_string()))?;
+        if restored {
+            replay_after(carry.dead_sessions(), &records, &mut into)
+        } else {
+            replay_journal(&records, &mut into)
+        }
+        .map_err(|e| EngineError::Replay(e.to_string()))?;
         if let Some(e) = into.error {
             let WireError::Malformed(why) = e;
             return Err(EngineError::Replay(why));
         }
         self.books = into.books;
-        self.modes = replay_modes(&records);
+        self.modes = replay_modes(&control);
+        self.store_venue_halt();
         self.spreads = spreads;
-        self.evidence = venue::Evidence::from_journal(&records);
+        self.evidence = venue::Evidence::from_journal(&control);
         for market in self.markets() {
             let cases = self
                 .books
@@ -1635,7 +1843,7 @@ impl MatchingEngine {
                 .unwrap_or_default();
             self.evidence.keep_all(&cases);
         }
-        let open = replay_in_flight(&records);
+        let open = replay_in_flight(&control);
         self.in_flight = open
             .iter()
             .map(|id| (id.clone(), InFlight::Unknown))
@@ -1643,16 +1851,10 @@ impl MatchingEngine {
         // `hydrateFromJournal`: only an order with a durable `inFlight: true` record of its own.
         self.crash_unknown = open
             .into_iter()
-            .filter(|id| {
-                records.iter().any(|r| {
-                    r.kind() == Some("in_flight")
-                        && matches!(r.field("orderId"), Some(Json::String(s)) if s == id)
-                        && matches!(r.field("inFlight"), Some(Json::Bool(true)))
-                })
-            })
+            .filter(|id| carry.in_flight_true(id))
             .collect();
         self.rulebook.clear();
-        for r in records
+        for r in control
             .iter()
             .filter(|r| r.kind() == Some("rulebook_version"))
         {
@@ -1663,7 +1865,9 @@ impl MatchingEngine {
         }
         // `hydrateFromJournal`: every journalled submit's client order id stays claimed. Claimed before the announce, so
         // a recover whose announce fails still refuses a retry.
-        self.client_ids.extend(client_ids::claims_in(&records));
+        self.client_ids.extend(carry.claims().iter().cloned());
+        self.carry = carry;
+        self.unannounced = false;
         self.admission_closed = None;
         self.hold_halted.clear();
         self.announcing = true;
@@ -1671,7 +1875,7 @@ impl MatchingEngine {
         for (market, at, fill) in &into.fills {
             announced.push(fill_event(market, fill, at));
         }
-        for (market, c) in &into.hold_cancels {
+        for (market, c) in into.hold_cancels.iter().chain(&into.cancels) {
             announced.push(cancelled_event(market, c));
         }
         for (market, at, order_id, sequence, t) in &into.triggers {
@@ -1929,6 +2133,9 @@ struct Rebuild {
     books: HashMap<String, OrderBook>,
     fills: Vec<(String, String, Fill)>,
     hold_cancels: Vec<(String, CancelledRef)>,
+    /// The cancels a submit, amend or mark caused (an expired order it cleared, a reduce-only it displaced, a stop's OCO
+    /// sibling), announced again as the live call announced them (#11543).
+    cancels: Vec<(String, CancelledRef)>,
     triggers: Vec<(String, String, String, u64, TriggerFact)>,
     /// The first record that does not rebuild here; replay goes no further once it is set.
     error: Option<WireError>,
@@ -1945,14 +2152,27 @@ impl Rebuild {
         }
     }
 
-    /// `collectFills`: each fill once, in sequence order, and each stop that fired.
+    /// `collectFills`: each fill once, in sequence order, each cancel once, and each stop that fired.
     fn collect(
         &mut self,
         market_id: &str,
         at: &str,
         fills: &[Fill],
+        cancels: &[CancelledRef],
         triggered: &[crate::book::types::TriggerOutcome],
     ) {
+        // An amend that fires its own stop reports that stop's cancels on the result and on its trigger outcome: each
+        // key once, as `events_for_amend` keeps it.
+        let mut seen = HashSet::new();
+        let mut add_cancel = |c: &CancelledRef| {
+            if seen.insert(c.sequence) {
+                self.cancels.push((market_id.to_owned(), c.clone()));
+            }
+        };
+        cancels.iter().for_each(&mut add_cancel);
+        for t in triggered {
+            t.cancellations.iter().for_each(&mut add_cancel);
+        }
         let mut chunk: Vec<Fill> = Vec::new();
         let mut add = |f: &Fill| {
             if !chunk.contains(f) {
@@ -2014,7 +2234,13 @@ impl ReplayBooks for Rebuild {
             return;
         }
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
@@ -2046,12 +2272,18 @@ impl ReplayBooks for Rebuild {
         };
         let result = book.amend(&cmd, clock);
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
-    /// `applyMark(existing, parseAmount(record.mark))`: the walk prints nothing replay collects, as the live mark
-    /// announces nothing.
+    /// `applyMark(existing, parseAmount(record.mark))`: each amend the walk made is collected as `amend` collects it,
+    /// so a stop the mark fired is announced again under its original key, as the live mark announced it (#11518).
     fn mark(&mut self, market_id: &str, record: &JournalRecord) {
         if self.error.is_some() {
             return;
@@ -2069,8 +2301,13 @@ impl ReplayBooks for Rebuild {
                 return;
             }
         };
-        if let Some(book) = self.books.get_mut(market_id) {
-            book.apply_mark(Some(mark));
+        let Some(book) = self.books.get_mut(market_id) else {
+            return;
+        };
+        let walked = book.apply_mark(Some(mark));
+        let at = js_string(record.field("at"));
+        for r in &walked.amended {
+            self.collect(market_id, &at, &r.fills, &r.cancellations, &r.triggered);
         }
     }
 

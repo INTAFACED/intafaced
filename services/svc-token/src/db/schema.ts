@@ -381,6 +381,23 @@ export const yieldWindows = token.table('yield_windows', {
 });
 
 /**
+ * WHAT A YIELD WINDOW SWEPT, per fee module.
+ *
+ * Written with the header, in the same transaction, never revised. A re-run
+ * of the window sweeps and pays from these rows, not from the live pots the
+ * first run already emptied. Windows claimed before this table have no rows.
+ */
+export const yieldWindowSources = token.table(
+  'yield_window_sources',
+  {
+    windowId: text('window_id').notNull(),
+    module: text('module').notNull(),
+    amount: amount('amount').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.windowId, t.module] })],
+);
+
+/**
  * WHO A YIELD WINDOW PAYS — frozen at plan time (0003).
  *
  * Not a balance and not a total: one row is one INSTRUCTION, written once when
@@ -428,5 +445,6 @@ export const schema = {
   governanceFollows,
   governanceProposer,
   yieldWindows,
+  yieldWindowSources,
   yieldPayouts,
 };

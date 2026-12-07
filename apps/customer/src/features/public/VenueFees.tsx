@@ -3,9 +3,10 @@ import { useDataEnv, useSource } from '../../data/hooks';
 import type { Loadable } from '../../data/types';
 import { useResource } from '../../shared/resource';
 import {
+  WalletBar,
   bpsToPercent,
   rateShown,
-  useOwner,
+  useTradingWallet,
   useVenueApi,
   useVenueMode,
   venueApi,
@@ -15,7 +16,7 @@ import {
   type VenuePublicFees,
 } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
-import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame, FeesWalletBar as WalletBar } from './venue-fees-kit';
+import { FeesTestMark as TestMark, FeesVenueFrame as VenueFrame } from './venue-fees-kit';
 
 type T = ReturnType<typeof venueFeesCopy.useCopy>['t'];
 type Rate = VenueFeeRates['makerFeeBps'];
@@ -30,7 +31,7 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
 }
 
 /** The venue's published tiers: each from its volume, with its spot and perpetual maker and taker rates. */
-export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
+function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
   if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
   return (
     <table className="lt-table" data-fees="venue-tiers">
@@ -49,22 +50,22 @@ export function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; 
         {schedule.tiers.map((tier) => (
           <tr key={tier.name} data-tier={tier.name} aria-current={current === tier.name ? 'true' : undefined}>
             <th scope="row">
-              {tier.name}
+              <span className="lt-nowrap">{tier.name}</span>
               {current === tier.name ? ` (${t('yours')})` : ''}
             </th>
-            <td data-align="end" data-cell="from">
+            <td data-align="end" data-cell="from" data-label={t('colFrom', { asset: schedule.volumeAsset })}>
               {tier.fromVolume}
             </td>
-            <td data-cell="spot-maker">
+            <td data-cell="spot-maker" data-label={t('colSpotMaker')}>
               <RateCell rate={tier.spot.makerFeeBps} t={t} />
             </td>
-            <td data-cell="spot-taker">
+            <td data-cell="spot-taker" data-label={t('colSpotTaker')}>
               <RateCell rate={tier.spot.takerFeeBps} t={t} />
             </td>
-            <td data-cell="perp-maker">
+            <td data-cell="perp-maker" data-label={t('colPerpMaker')}>
               <RateCell rate={tier.perpetual.makerFeeBps} t={t} />
             </td>
-            <td data-cell="perp-taker">
+            <td data-cell="perp-taker" data-label={t('colPerpTaker')}>
               <RateCell rate={tier.perpetual.takerFeeBps} t={t} />
             </td>
           </tr>
@@ -114,6 +115,7 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
       <h3>{t('tiersTitle')}</h3>
       <TiersTable schedule={fees.schedule} t={t} />
       <h3>{t('marketsTitle')}</h3>
+      <p>{t('marketsRateNote')}</p>
       <p data-fees="builder-cap">
         {t('capLine', {
           spot: spotCaps.length ? spotCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
@@ -134,13 +136,13 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
           {fees.markets.map((m) => (
             <tr key={m.symbol} data-market={m.symbol}>
               <th scope="row">{m.symbol}</th>
-              <td data-cell="venue-maker">
+              <td data-cell="venue-maker" data-label={t('colVenueMaker')}>
                 <RateCell rate={m.makerFeeBps} t={t} />
               </td>
-              <td data-cell="venue-taker">
+              <td data-cell="venue-taker" data-label={t('colVenueTaker')}>
                 <RateCell rate={m.takerFeeBps} t={t} />
               </td>
-              <td data-cell="builder-fee">
+              <td data-cell="builder-fee" data-label={t('colBuilder')}>
                 {m.builderFeeBps.known ? (
                   <>
                     {t('pct', { pct: bpsToPercent(m.builderFeeBps.value) })}
@@ -150,14 +152,53 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
                   t('notSet')
                 )}
               </td>
-              <td data-cell="builder-cap">
+              <td data-cell="builder-cap" data-label={t('colCap')}>
                 {m.builderFeeCapBps.known ? t('pct', { pct: bpsToPercent(m.builderFeeCapBps.value) }) : t('notSet')}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {fees.withdrawal !== undefined ? <WithdrawalTerms terms={fees.withdrawal} t={t} /> : null}
     </>
+  );
+}
+
+/**
+ * What taking money out costs (J-cex-spot-01 #12), as the venue publishes it before anything is signed: its own
+ * fee, the network fee and the arrival time, each "not published" when it gives none, never shown as free.
+ */
+function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdrawal']; t: T }) {
+  if (!terms) {
+    return (
+      <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
+        <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset: 'USDC' })}</h3>
+        <p data-cell="withdrawal-none">{t('withdrawalNone')}</p>
+        <p>{t('withdrawalNoTradingFee')}</p>
+      </section>
+    );
+  }
+  const { asset } = terms;
+  return (
+    <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
+      <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset })}</h3>
+      <ul>
+        <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
+          {terms.fee.known ? t('withdrawalFee', { amount: terms.fee.value, asset }) : t('withdrawalFeeUnpublished')}
+        </li>
+        <li data-cell="withdrawal-network-fee" data-value={terms.networkFee.known ? terms.networkFee.value : ''}>
+          {terms.networkFee.known
+            ? t('withdrawalNetworkFee', { amount: terms.networkFee.value, asset })
+            : t('withdrawalNetworkFeeUnpublished')}
+        </li>
+        <li data-cell="withdrawal-arrival">
+          {terms.arrivalSeconds === null
+            ? t('withdrawalArrivalUnpublished')
+            : t('withdrawalArrival', { minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))) })}
+        </li>
+      </ul>
+      <p>{t('withdrawalNoTradingFee')}</p>
+    </section>
   );
 }
 
@@ -185,14 +226,28 @@ export function VenueTier() {
   );
 }
 
+/**
+ * The tier is read by address and signs nothing: a connected wallet's address, else the person's made INTAFACED wallet's,
+ * so a made wallet is never asked to connect again just to read its tier.
+ */
 function VenueTierBody() {
   const { t } = venueFeesCopy.useCopy();
-  const owner = useOwner();
+  const trading = useTradingWallet();
+  const owner = trading.address;
   return (
     <section aria-labelledby="tier-venue" data-tier-page="venue">
       <h2 id="tier-venue">{t('tierTitle')}</h2>
       <p>{t('tierLead')}</p>
-      <WalletBar />
+      {trading.source === 'made' ? (
+        <p data-tier-owner="made">
+          {t('tierMadeWallet')}{' '}
+          <span className="lt-mono lt-wrap" data-testid="tier-made-address">
+            {trading.address}
+          </span>
+        </p>
+      ) : (
+        <WalletBar />
+      )}
       {owner ? <OwnerTier owner={owner} /> : null}
     </section>
   );
@@ -246,25 +301,37 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
         </thead>
         <tbody>
           {discount.markets.map((m) => {
+            // A venue market we don't list has no builder fee of ours: it reads "not offered here", never loading.
             const ours = builder?.find((b) => b.symbol === m.symbol)?.builderFeeBps ?? null;
             const bps = (r: Rate) => (r.known ? r.value : '');
             return (
               <tr key={m.symbol} data-market={m.symbol}>
                 <th scope="row">{m.symbol}</th>
-                <td data-cell="maker-before" data-value={bps(m.before.makerFeeBps)}>
+                <td data-cell="maker-before" data-label={t('colVenueMakerBefore')} data-value={bps(m.before.makerFeeBps)}>
                   <RateCell rate={m.before.makerFeeBps} t={t} />
                 </td>
-                <td data-cell="maker-after" data-value={bps(m.after.makerFeeBps)}>
+                <td data-cell="maker-after" data-label={t('colVenueMakerAfter')} data-value={bps(m.after.makerFeeBps)}>
                   <RateCell rate={m.after.makerFeeBps} t={t} />
                 </td>
-                <td data-cell="taker-before" data-value={bps(m.before.takerFeeBps)}>
+                <td data-cell="taker-before" data-label={t('colVenueTakerBefore')} data-value={bps(m.before.takerFeeBps)}>
                   <RateCell rate={m.before.takerFeeBps} t={t} />
                 </td>
-                <td data-cell="taker-after" data-value={bps(m.after.takerFeeBps)}>
+                <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
                   <RateCell rate={m.after.takerFeeBps} t={t} />
                 </td>
-                <td data-cell="builder-fee" data-value={ours?.known ? ours.value : ''}>
-                  {ours === null ? t('loading') : ours.known ? t('pct', { pct: bpsToPercent(ours.value) }) : t('notSet')}
+                {/* No data-value until our fees answer: "loading" is never read as "not set" (J-cex-spot-21 #4). */}
+                <td
+                  data-cell="builder-fee"
+                  data-label={t('colBuilder')}
+                  data-value={builder === null ? undefined : ours?.known ? ours.value : ''}
+                >
+                  {builder === null
+                    ? t('loading')
+                    : ours === null
+                      ? t('notOffered')
+                      : ours.known
+                        ? t('pct', { pct: bpsToPercent(ours.value) })
+                        : t('notSet')}
                 </td>
               </tr>
             );

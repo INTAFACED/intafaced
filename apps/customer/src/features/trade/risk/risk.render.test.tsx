@@ -14,6 +14,7 @@ const world = vi.hoisted(() => ({
   rest: undefined as unknown as (path: string, options: { method?: string; query?: Record<string, unknown> }) => Promise<unknown>,
   positions: { status: 'loading' } as unknown,
   feed: { ok: true } as unknown,
+  mode: { mode: 'off' } as unknown,
 }));
 vi.mock('../../session/session', () => ({
   useSession: () => ({
@@ -21,6 +22,8 @@ vi.mock('../../session/session', () => ({
     api: { rest: (path: string, _schema: unknown, options: never) => world.rest(path, options) },
   }),
 }));
+// The user-venue door is off unless a test says otherwise: the room reads our own book (the venue room is J-home-ia-12's, in the running app).
+vi.mock('../use-venue-mode', () => ({ useVenueMode: () => world.mode }));
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../../../screens/trade/futures/data', async (original) => {
   const real = await original<typeof import('../../../screens/trade/futures/data')>();
@@ -40,6 +43,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   world.userId = 'u1';
+  world.mode = { mode: 'off' };
   world.positions = { status: 'ready', data: [], asOf: Date.now() };
   world.feed = {
     ok: true,
@@ -116,6 +120,14 @@ describe('risk control room', () => {
     expect(deletes[0]).toMatchObject({ path: '/orders' });
     expect(deletes[0]!.query).toBeUndefined();
     expect(document.body.textContent).toContain('3 orders cancelled.');
+  });
+
+  it('keeps cancel-all in reach while an unreachable venue status is retried', async () => {
+    world.mode = { mode: 'checking', retrying: true };
+    world.rest = async () => ({ ok: true, data: open });
+    await show();
+    await wait();
+    expect(button('Cancel all orders')).toBeDefined();
   });
 
   it('never sends a second cancel when the answer is lost, and says the result is unknown', async () => {

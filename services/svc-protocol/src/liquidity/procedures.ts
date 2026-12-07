@@ -40,7 +40,8 @@ import {
 import { mountProtocolRecord } from '../record-mount.js';
 import { chainDown, classifyChainError, isZeroAddress } from '../chain/availability.js';
 import { loadArtifact } from '../chain/artifacts.js';
-import { amountOut, entryOf, floorBy, optimalPair, positionFigures, sharesFor, swapPart } from './maths.js';
+import { MAX_SWAP_SLIPPAGE_BPS } from '../amm/slippage.js';
+import { amountOut, entryOf, floorBy, optimalPair, positionFigures, shareOfPoolAfter, sharesFor, swapPart } from './maths.js';
 
 /**
  * Providing liquidity (D-liquidity-01..04, J-dex-protocol-12), Protocol Plane only. Every procedure reads the chain the
@@ -130,11 +131,12 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
   };
   const slippage = (): number => {
     const bps = deps.slippageBps();
-    if (bps === null)
+    // Blank refuses, and so does anything outside 0–5000: 10_000 bps would make both minimums 0.
+    if (bps === null || !Number.isInteger(bps) || bps < 0 || bps > MAX_SWAP_SLIPPAGE_BPS)
       throw refuse(
         'PRECONDITION_FAILED',
         'protocol.swap_slippage_unset',
-        'PROTOCOL_SWAP_SLIPPAGE_BPS is an owner setting; the minimums of a liquidity call come from it and none is invented.',
+        `PROTOCOL_SWAP_SLIPPAGE_BPS is an owner setting, an integer 0–${MAX_SWAP_SLIPPAGE_BPS}; the minimums of a liquidity call come from it and none is invented.`,
       );
     return bps;
   };
@@ -293,7 +295,7 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
           amount1: pair.amount1.toString(),
           shares: shares.toString(),
           totalSupply: p.supply.toString(),
-          shareOfPoolBps: Number((shares * 10_000n) / (p.supply + shares || 1n)),
+          shareOfPoolBps: shareOfPoolAfter(p.supply, shares),
           blockNumber: p.block.toString(),
           quoteTtlSeconds,
           router: r,

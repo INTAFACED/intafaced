@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createApiClient, type ApiClient, type ApiResult } from '../../shared/api';
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
+import { useRunning } from '../../shared/running';
 
 export { sessionSchema, type Session };
 type SessionContext = {
@@ -10,6 +11,8 @@ type SessionContext = {
   commit: (session: Session) => void;
   clear: () => void;
   logout: () => Promise<ApiResult<{ ok: true }>>;
+  /** Take a new access token now, because the account has just changed (the trading checks cleared it). */
+  renew: () => Promise<void>;
   /** True until the boot refresh has answered. A private room waits; a public room does not. */
   restoring: boolean;
   /** The boot refresh could not reach the service: show Retry, not a sign-in prompt. The cookie is untouched. */
@@ -41,10 +44,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     controller.getState,
   );
   const accessToken = session?.accessToken;
-  useEffect(() => {
-    void controller.start();
-    return () => controller.stop();
-  }, [controller]);
+  useRunning(controller);
   const api = useMemo(
     () =>
       createApiClient({
@@ -67,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         commit: controller.commit,
         clear: controller.clear,
         logout: controller.logout,
+        renew: controller.renew,
         restoring,
         restoreFailed,
         retryRestore: () => void controller.retryRestore(),

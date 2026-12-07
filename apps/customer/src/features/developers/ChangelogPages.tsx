@@ -1,6 +1,7 @@
 // volt-room: /developers/changelog
 // volt-room: /developers/changelog/upcoming
 import { useState } from 'react';
+import { Checkbox, Select } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { liveCopy } from './developers-live-copy';
@@ -28,23 +29,18 @@ export function ChangelogPage() {
         state={{ kind: 'ready' }}
         meta={
           <div className="lt-actions">
-            <label className="lt-field">
-              <span>{t('filterArea')}</span>
-              <select
-                value={area ?? ''}
-                onChange={(event) => setArea(event.target.value === '' ? null : (event.target.value as ChangelogAreaId))}
-              >
-                <option value="">{t('filterAll')}</option>
-                {CHANGELOG_AREA_IDS.map((id) => (
-                  <option key={id} value={id}>
-                    {t(`area_${id}` as const)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="lt-field">
-              <input type="checkbox" checked={breaking} onChange={(event) => setBreaking(event.target.checked)} /> {t('filterBreaking')}
-            </label>
+            <Select
+              label={t('filterArea')}
+              value={area ?? ''}
+              options={[
+                { value: '', label: t('filterAll') },
+                ...CHANGELOG_AREA_IDS.map((id) => ({ value: id, label: t(`area_${id}` as const) })),
+              ]}
+              onChange={(value) => setArea(value === '' ? null : (value as ChangelogAreaId))}
+            />
+            <Checkbox checked={breaking} onCheckedChange={setBreaking}>
+              {t('filterBreaking')}
+            </Checkbox>
             <a className="lt-link lt-link-alone" href="/developers/changelog/upcoming">
               {t('upcomingLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
             </a>
@@ -56,7 +52,7 @@ export function ChangelogPage() {
           ) : read.status === 'failed' ? (
             <ReadFailed title={t('loadFailed')} onRetry={reload} retryLabel={t('tryAgain')} />
           ) : (
-            <ChangelogList entries={read.data} language={requestedLocale} />
+            <ChangelogList entries={read.data} language={requestedLocale} unfiltered={area === null && !breaking} />
           )
         }
         footer={
@@ -86,7 +82,7 @@ export function UpcomingPage() {
           ) : read.status === 'failed' ? (
             <ReadFailed title={t('loadFailed')} onRetry={reload} retryLabel={t('tryAgain')} />
           ) : (
-            <UpcomingView data={read.data} language={requestedLocale} />
+            <UpcomingView data={read.data} language={requestedLocale} first />
           )
         }
         footer={

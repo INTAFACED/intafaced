@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { type AcademyCourseLearnerView, type AcademyOutlineItemKind } from '@intafaced/contracts/academy-courses';
 import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { t as copyText } from './copy';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 import { academyAssignmentHref, academyCourseHref, academyCourseSignInHref } from './academy-lms';
@@ -15,6 +16,7 @@ import { CourseTeamContact } from './AcademyCourseMessages';
 import { ACADEMY_AUTHORED_COURSE } from '@intafaced/contracts/academy-authored-course-procedures';
 import { ACADEMY_PUBLIC_AUTHORED_COURSE } from '@intafaced/contracts/academy-public-authored-course-procedures';
 import { ACADEMY_PUBLIC_COURSE_BY_LINK } from '@intafaced/contracts/academy-public-course-by-link-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Courses staff made on the founder console, on the learner side (AC-catalogue-03, AC-enrolment-01): the catalogue
@@ -33,7 +35,7 @@ const LOCKS = {
 /** An instant in the reader's own time zone and language. */
 const localTime = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }
@@ -80,7 +82,7 @@ function PriceLine({ data }: { data: AcademyCourseLearnerView }) {
 }
 
 /** The course's summary and syllabus, each item with its lock. Pure: the course arrives as props. */
-export function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
+function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
   const { t } = copy.useCopy();
   return (
     <div className="lt-stack">
@@ -167,7 +169,6 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
     `authored-course:${signedIn ? 'in' : 'out'}:${slug}`,
   );
   // A re-read after an enrolment keeps the page (and its enrol block) on screen until the new read lands.
-  const [last, setLast] = useState<AcademyCourseLearnerView | null>(null);
   // A purchase that settles (granted or refunded) changes what Enrol allows: the enrol block reads its terms again.
   const [purchases, setPurchases] = useState(0);
   const settlePurchase = () => {
@@ -175,9 +176,7 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
     course.reload();
   };
   const ready = course.resource.status === 'ready' ? course.resource.data : null;
-  useEffect(() => {
-    if (ready) setLast(ready);
-  }, [ready]);
+  const last = useKept(ready);
   if (course.resource.status === 'failed') return <Failed failure={course.resource.failure} retry={course.reload} />;
   const data = ready ?? last;
   if (!data) return <Waiting />;

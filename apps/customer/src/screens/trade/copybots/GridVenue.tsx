@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Button, KeyValue } from '@intafaced/ui';
+import { Button } from '@intafaced/ui/lit';
 import { add, dec, str } from '../../../data/decimal';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { TestMark, WalletBar, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { TestMark, WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type PreparedAnswer, type VenueUp } from '../../../features/trade/venue-api';
 import type { ApiResult } from '../../../shared/api';
 import type { createRoomApi, GridBot, GridRequest } from './api';
 import { roomCopy } from './copy';
 import type { Failure } from './guard';
+import { KeyValue } from './kit';
 import { InfoNote, RefusalNote } from './parts';
 
 /**
@@ -70,6 +71,7 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   const venue = useVenueApi();
   const owner = useOwner();
   const sign = useSigner();
+  const connected = useWhenConnected(owner ?? '');
   // The draft this wizard's builder approval is asked under (keys.builderApproval).
   const [approvalDraft] = useState(() => draftId());
   const markets = useResource((signal) => venue.markets(signal), 'grid-venue-markets');
@@ -93,31 +95,31 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   async function approveBuilder(): Promise<Failure | null> {
     const builder = status.builder;
     if (!builder || !owner) return failed('trade.bots_grid_builder_fee_unapproved');
-    const prepared = await venue.prepare({
-      owner,
-      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-      actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
-    });
+    const prepared = await connected(() =>
+      venue.prepare({
+        owner,
+        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+        actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
+      }),
+    );
     if (!prepared.ok) return prepared;
     if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
     const signed = await sign(prepared.data.prepared.typedData);
     if (!signed.ok) return signed.failure;
-    const sent = await venue.submit(prepared.data.actionKey, {
-      digest: prepared.data.prepared.digest,
-      signature: signed.signature,
-      signedBy: owner,
-    });
+    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
     if (!sent.ok) return sent;
     return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed('trade.bots_grid_builder_fee_unapproved');
   }
 
   const create = async (input: GridRequest): Promise<ApiResult<GridBot>> => {
     if (!owner) return failed('trade.bots_grid_wallet_required');
-    let made = await api.gridCreate({ ...input, owner });
+    const send = () => connected(() => api.gridCreate({ ...input, owner }));
+    let made = await send();
     if (!made.ok && made.code === 'trade.bots_grid_builder_fee_unapproved') {
       const refused = await approveBuilder();
       if (refused) return refused;
-      made = await api.gridCreate({ ...input, owner });
+      made = await send();
     }
     if (!made.ok) return made;
     return signPermission(api, sign, made.data, owner);
@@ -149,6 +151,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   const { t } = roomCopy.useCopy();
   const owner = useOwner();
   const sign = useSigner();
+  const connected = useWhenConnected(owner ?? '');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const venue = bot.venue;
@@ -156,26 +159,41 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   const signNow = async () => {
     if (!owner || busy) return;
     setBusy(true);
-    const sent = await signPermission(api, sign, bot, owner);
+    const target: ApiResult<GridBot> = bot.next ? { ok: true, data: bot } : await connected(() => api.gridPrepare(bot.botId));
+    const sent = target.ok ? await signPermission(api, sign, target.data, owner) : target;
     setBusy(false);
     if (!sent.ok) return setFailure(sent);
     setFailure(null);
     onDone();
   };
+  const isRevoke = bot.next?.step === 'revoke_agent';
+  const isRenew = !isRevoke && venue.needsRenewal === true;
+  const waits = bot.next !== null || bot.status === 'signing' || (isRenew && bot.status !== 'stopped');
   return (
     <>
       <KeyValue
         items={[
           { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: venue.name, owner: venue.owner }) },
           { label: t('Agent permission'), value: `${venue.agentName} ${venue.agentAddress}` },
+          ...(venue.validUntil ? [{ label: t('Permission expires'), value: venue.validUntil }] : []),
         ]}
       />
       <TestMark test={venue.test} />
-      {bot.status === 'signing' ? (
-        <div className="cb-action-row">
-          <InfoNote>{t('Nothing is placed until your wallet signs the agent permission.')}</InfoNote>
-          <Button onClick={() => void signNow()} disabled={!owner || busy}>
-            {t('Sign the agent permission')}
+      {waits ? (
+        <div className="lt-actions">
+          <InfoNote>
+            {isRevoke
+              ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
+              : isRenew
+                ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
+                : t('Nothing is placed until your wallet signs the agent permission.')}
+          </InfoNote>
+          <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>
+            {isRevoke
+              ? t('Revoke the agent permission on the venue')
+              : isRenew
+                ? t('Renew the agent permission')
+                : t('Sign the agent permission')}
           </Button>
         </div>
       ) : null}
@@ -214,8 +232,8 @@ export function VenueGridWithdraw({ bot, api }: { bot: GridBot; api: RoomApi }) 
   return (
     <section aria-label={t('Withdraw')}>
       <InfoNote>{t('You withdraw from the venue with your own wallet. The bot’s agent permission can’t withdraw.')}</InfoNote>
-      <div className="cb-action-row">
-        <Button variant="secondary" onClick={() => void ask()} disabled={busy}>
+      <div className="lt-actions">
+        <Button onClick={() => void ask()} disabled={busy}>
           {t('Withdraw through the bot')}
         </Button>
       </div>

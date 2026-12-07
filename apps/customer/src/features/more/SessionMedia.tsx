@@ -1,8 +1,10 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi, useSession } from '../session';
-import { Button, Failure } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FailureNote } from './volt-parts';
 import type { ApiResult } from '../../shared/api';
+import { useMediaRoomConnection } from '../../shared/media-room';
 import { ACADEMY_STREAM_CREDENTIAL } from '@intafaced/contracts/academy-stream-credential-procedures';
 type MediaTrack = { kind: string; attach: () => HTMLMediaElement; detach: () => HTMLMediaElement[] };
 type LocalParticipant = {
@@ -57,11 +59,15 @@ function track(value: unknown): MediaTrack | null {
   return typeof t.kind === 'string' && typeof t.attach === 'function' && typeof t.detach === 'function' ? (t as MediaTrack) : null;
 }
 export function SessionMedia({ sessionId, sessionStatus }: { sessionId: string; sessionStatus: string }) {
+  const { userId } = useSession();
+  return <SessionMediaCall key={`${sessionId}:${userId}:${sessionStatus}`} sessionId={sessionId} sessionStatus={sessionStatus} />;
+}
+
+function SessionMediaCall({ sessionId, sessionStatus }: { sessionId: string; sessionStatus: string }) {
   const api = useApi(),
     { userId } = useSession(),
     media = useRef<HTMLDivElement>(null),
-    current = useRef<Room | null>(null),
-    generation = useRef(0),
+    { room: current, generation } = useMediaRoomConnection<Room>(),
     actor = useRef(userId);
   actor.current = userId;
   const [phase, setPhase] = useState('disconnected'),
@@ -77,16 +83,6 @@ export function SessionMedia({ sessionId, sessionStatus }: { sessionId: string; 
     setPhase('disconnected');
     setRevision((v) => v + 1);
   }
-  useEffect(() => {
-    leave();
-    setFailure(null);
-    return () => {
-      generation.current++;
-      const room = current.current;
-      current.current = null;
-      void room?.disconnect(true);
-    };
-  }, [sessionId, userId, sessionStatus]);
   async function connect() {
     if (!userId || connecting || sessionStatus !== 'live') return;
     const actorId = userId,
@@ -224,53 +220,53 @@ export function SessionMedia({ sessionId, sessionStatus }: { sessionId: string; 
   const room = current.current,
     publish = room?.localParticipant.permissions?.canPublish === true;
   return (
-    <section className="more-media" aria-label={copyText('sessionmedia.session.audio.and.video')} data-revision={revision}>
+    <section className="lt-stack" aria-label={copyText('sessionmedia.session.audio.and.video')} data-revision={revision}>
       <p role="status">
         <Text k="sessionmedia.audio.video" />
         {phase}
       </p>
       {phase === 'connected' ? (
-        <div className="actions">
-          <Button variant="secondary" onClick={leave}>
+        <div className="lt-actions">
+          <Button tone="secondary" onClick={leave}>
             <Text k="sessionmedia.disconnect.media" />
           </Button>
           {!room?.canPlaybackAudio && (
-            <Button variant="secondary" onClick={() => void enableAudio()}>
+            <Button tone="secondary" onClick={() => void enableAudio()}>
               <Text k="sessionmedia.enable.session.audio" />
             </Button>
           )}
           {publish ? (
             <>
-              <Button variant="secondary" onClick={() => void toggle('microphone')}>
+              <Button tone="secondary" onClick={() => void toggle('microphone')}>
                 {room?.localParticipant.isMicrophoneEnabled
                   ? copyText('sessionmedia.mute.microphone')
                   : copyText('sessionmedia.enable.microphone')}
               </Button>
-              <Button variant="secondary" onClick={() => void toggle('camera')}>
+              <Button tone="secondary" onClick={() => void toggle('camera')}>
                 {room?.localParticipant.isCameraEnabled ? copyText('sessionmedia.disable.camera') : copyText('sessionmedia.enable.camera')}
               </Button>
-              <Button variant="secondary" onClick={() => void toggle('screen')}>
+              <Button tone="secondary" onClick={() => void toggle('screen')}>
                 {room?.localParticipant.isScreenShareEnabled
                   ? copyText('sessionmedia.stop.screen.share')
                   : copyText('sessionmedia.share.screen')}
               </Button>
             </>
           ) : (
-            <p className="muted">
+            <p className="lt-hint">
               <Text k="sessionmedia.your.service.grant.permits.receiving.media.publishing" />
             </p>
           )}
         </div>
       ) : (
-        <Button variant="secondary" disabled={!userId || connecting || sessionStatus !== 'live'} onClick={() => void connect()}>
+        <Button tone="secondary" disabled={!userId || connecting || sessionStatus !== 'live'} onClick={() => void connect()}>
           <Text k="sessionmedia.connect.audio.video" />
         </Button>
       )}
-      <p className="muted">
+      <p className="lt-hint">
         <Text k="sessionmedia.join.the.session.seat.first.camera.and" />
       </p>
-      {failure && <Failure result={failure} />}
-      <div className="more-media-tracks" ref={media} />
+      {failure && <FailureNote result={failure} />}
+      <div className="lt-stack" ref={media} />
     </section>
   );
 }

@@ -21,12 +21,13 @@ import { periodUnit } from './market-explorer';
 import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import { reviewablePurchase, reviewKey } from './market-listing';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const SCORES = [5, 4, 3, 2, 1] as const;
 /** The most purchases one read returns (svc-market `myPurchases`, which has no cursor). */
 const PURCHASES_READ = 50;
 
-/** `/market/<listingId>`: one listing's own page, with its terms, seller, reviews and performance basis. */
+/** `/market/<listingId>`: one listing's own page, with its terms, seller, reviews, and the seller's track record with its basis. */
 export function MarketListingPage({ listingId }: { listingId: string }) {
   const api = useApi();
   const { t } = marketListingCopy.useCopy();
@@ -83,7 +84,7 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
   const explorer = marketExplorerCopy.useCopy();
   const preferences = usePreferences();
   const { userId } = useSession();
-  const date = (at: string) => new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium' }).format(new Date(at));
+  const date = (at: string) => dateTimeFormatter({ dateStyle: 'medium' }, preferences.language).format(new Date(at));
   const { listing, vendor, terms } = detail;
   // After a review posts, only the summary and the list are read again, so the page and its message stay on screen.
   const [reviews, setReviews] = useState(detail.reviews);
@@ -123,7 +124,9 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
         <section aria-labelledby="market-listing-reviews">
           <h3 id="market-listing-reviews">{t('reviews')}</h3>
           {reviews.count === '0' || reviews.mean === null ? (
-            <p role="status">{t('reviewsNone')}</p>
+            <p role="status" data-testid="market-review-summary">
+              {t('reviewsNone')}
+            </p>
           ) : (
             <>
               <p role="status" data-testid="market-review-summary">
@@ -150,8 +153,25 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
         </section>
         <section aria-labelledby="market-listing-performance">
           <h3 id="market-listing-performance">{t('performance')}</h3>
-          <p>{t('performanceNone')}</p>
-          <p className="lt-hint">{t('performanceBasis')}</p>
+          {detail.performance.reported ? (
+            <>
+              <KeyValue
+                rows={[
+                  { label: t('performanceFills'), value: <span lang="zxx">{detail.performance.fills}</span> },
+                  {
+                    label: t('performanceFirstFill'),
+                    value: detail.performance.firstFillAt ? date(detail.performance.firstFillAt) : t('performanceNoFill'),
+                  },
+                ]}
+              />
+              <p className="lt-hint">{t('performanceBasisFills')}</p>
+            </>
+          ) : (
+            <>
+              <p>{t('performanceNone')}</p>
+              <p className="lt-hint">{t('performanceBasis')}</p>
+            </>
+          )}
         </section>
       </div>
     </Section>
@@ -173,7 +193,7 @@ function ReviewList({ listingId }: { listingId: string }) {
                 <strong>{t('scoreOf', { score: review.score })}</strong>
                 {review.text ? <p lang="und">{review.text}</p> : null}
                 <small className="lt-hint">
-                  {new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium' }).format(new Date(review.createdAt))}
+                  {dateTimeFormatter({ dateStyle: 'medium' }, preferences.language).format(new Date(review.createdAt))}
                 </small>
               </li>
             ))}

@@ -2,9 +2,9 @@
 //! them ([`Wiring`]).
 //!
 //! `testPartner.*` is the person's own TEST partner: off the TEST stack every call refuses `bank.test_partner_off`,
-//! because there is no TEST partner to switch. Three of them stand in for another slice's work once the TEST partner
-//! is on: `settlePayment` records a bank API payment's state change and its webhooks (`bank-api`), and `cardRefund`
-//! gives back a partner-held card capture (`cards`); each answers "not ported" for that slice until it is.
+//! because there is no TEST partner to switch. Two of them are another slice's work: `settlePayment` records a bank API
+//! payment's state change and its webhooks, and the door answers it in slice `bank-api` (`bank_api::router`); `cardRefund`
+//! gives back a partner-held card capture (`card-ops`, whose refund it is) and answers "not ported" until that slice is.
 //! `fundBusiness` and `businessStatement` read the business account's owner here (`bank.business_accounts`).
 
 use service_kit::json::Json;
@@ -126,7 +126,7 @@ fn assert_owner(store: &Store, account_id: &str, user_id: &str) -> Result<String
 }
 
 /// `businessPartnerAccount`.
-fn business_account(account_id: &str, asset_id: &str) -> AccountRef {
+pub fn business_account(account_id: &str, asset_id: &str) -> AccountRef {
     AccountRef::main(&format!("business:{account_id}"), asset_id)
 }
 
@@ -155,6 +155,35 @@ fn balance_out(label: &str, asset_id: &str, b: &super::Balance) -> Result<Json, 
     ]))
 }
 
+/// `testPartner.set`: the person's own switches, changed as `input` says (the call's schema already held it).
+pub(crate) fn set_switches(p: &TestPartner, user: &str, input: &Value) -> Json {
+    let mut state = p.lock();
+    let next = state.board.get(user).with(input);
+    let set = state.board.set(user, next);
+    drop(state);
+    view(&set)
+}
+
+/// `testPartner.fund`: TEST money paid into the person's own main balance, once per `fundId`.
+pub(crate) fn fund_own(
+    p: &TestPartner,
+    user: &str,
+    input: &Value,
+    now: Instant,
+) -> Result<Json, Refusal> {
+    let asset = text(input, "assetId");
+    let funded = p.lock().fund(
+        user,
+        &Funding {
+            fund_id: text(input, "fundId"),
+            asset_id: asset.clone(),
+            amount: amount(input, "amount")?,
+        },
+        now,
+    )?;
+    balance_out(funded.label, &asset, &funded)
+}
+
 /// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     if !ctx.call.path.starts_with("testPartner.") && !ctx.call.path.starts_with("convertCash.") {
@@ -172,32 +201,8 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
             let p = on(w)?;
             Ok(view(&p.switches(user)))
         }
-        "testPartner.set" => {
-            let p = on(w)?;
-            let mut state = p.lock();
-            let next = state.board.get(user).with(input);
-            let set = state.board.set(user, next);
-            drop(state);
-            Ok(view(&set))
-        }
-        "testPartner.settlePayment" => {
-            on(w)?;
-            Err(Refusal::Trpc(not_ported(Slice::BankApi)))
-        }
-        "testPartner.fund" => {
-            let p = on(w)?;
-            let asset = text(input, "assetId");
-            let funded = p.lock().fund(
-                user,
-                &Funding {
-                    fund_id: text(input, "fundId"),
-                    asset_id: asset.clone(),
-                    amount: amount(input, "amount")?,
-                },
-                now,
-            )?;
-            balance_out(funded.label, &asset, &funded)
-        }
+        "testPartner.set" => Ok(set_switches(on(w)?, user, input)),
+        "testPartner.fund" => fund_own(on(w)?, user, input, now),
         "testPartner.fundBusiness" => {
             let p = on(w)?;
             let account_id = text(input, "accountId");
@@ -309,9 +314,10 @@ pub fn answer(w: &Wiring, store: &Store, ctx: &Ctx<'_>) -> Option<Result<Option<
                 ("closedAt", Json::str(closed.closed_at.unwrap_or(now).iso())),
             ]))
         }
+        // With the TEST partner on, the door hands the refund to the card moves (`door::card_moves`) before this slice.
         "testPartner.cardRefund" => {
             on(w)?;
-            Err(Refusal::Trpc(not_ported(Slice::Cards)))
+            Err(Refusal::Trpc(not_ported(Slice::CardOps)))
         }
         "convertCash.offers" => Ok(cash_leg::offers(
             w.cash_legs.as_ref().filter(|_| w.partner.is_some()),

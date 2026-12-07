@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import { Button, DataTable, Loading } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { ScrollTable, Waiting } from '../../more';
 import { usePolled } from '../../protocol';
+import type { ApiResult } from '../../../shared/api';
+import { useFocusOn } from '../../../shared/focus-on';
 import type {
   AsOf,
   VenueAdlDisclosure,
@@ -10,7 +13,10 @@ import type {
   VenueLiquidationAlert,
   VenueLiquidationStatus,
 } from '../venue-api';
-import { AsOfLine, VENUE_POLL_MS, useAsOfText, useVenueApi } from '../venue/VenueKit';
+import { isNotOffered } from '../venue-api';
+import { VENUE_POLL_MS } from '../venue/poll';
+import { useEventTime, useVenueApi } from '../venue/VenueKit';
+import { AsOfLine } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
 
 /**
@@ -24,7 +30,13 @@ interface VenueRef {
   readonly name: string;
 }
 
-type Read<T> = { data: T; failure: null } | { data: null; failure: string };
+/** A read's answer: its data, what failed, or that the venue publishes none of it (never shown as a failure). */
+type Read<T> = { data: T; failure: null; notPublished: false } | { data: null; failure: string | null; notPublished: boolean };
+
+function readOf<T>(r: ApiResult<T>): Read<T> {
+  if (r.ok) return { data: r.data, failure: null, notPublished: false };
+  return isNotOffered(r) ? { data: null, failure: null, notPublished: true } : { data: null, failure: r.message, notPublished: false };
+}
 
 /**
  * One position's liquidation panel (#1): the venue's state for it (none, in progress, done) and its price and fee rules,
@@ -46,20 +58,28 @@ export function LiquidationPanel({
   const read = usePolled<Read<AsOf<VenueLiquidationStatus>>>(
     async (signal) => {
       const r = await api.liquidation(owner, { symbol, venueId: v.id }, signal);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `liquidation:${owner}:${v.id}:${symbol}`,
     VENUE_POLL_MS,
   );
   const now = read.data?.data ?? null;
   const words = { symbol, venue: v.name };
+  const bringIntoView = useFocusOn<HTMLHeadingElement>(`${v.id}:${symbol}`);
   return (
-    <section className="dk-panel form-stack" aria-label={t('liquidationTitle', words)} data-testid="position-liquidation">
-      <h3 className="dk-tab-title">{t('liquidationTitle', words)}</h3>
-      <p className="muted">{t('liquidationLead', words)}</p>
+    <section className="lt-stack" aria-label={t('liquidationTitle', words)} data-testid="position-liquidation">
+      <h3 ref={bringIntoView} tabIndex={-1}>
+        {t('liquidationTitle', words)}
+      </h3>
+      <p className="lt-hint">{t('liquidationLead', words)}</p>
       {read.data?.failure ? (
-        <p className="failure" role="alert">
+        <p className="lt-refusal" role="alert">
           {t('liquidationNotOffered', { venue: v.name, detail: read.data.failure })}
+        </p>
+      ) : null}
+      {read.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
         </p>
       ) : null}
       {now ? (
@@ -81,9 +101,9 @@ export function LiquidationPanel({
           <AsOfLine asOf={now.asOf} />
         </>
       ) : read.data === null ? (
-        <Loading label={t('liquidationTitle', words)} />
+        <Waiting label={t('liquidationTitle', words)} />
       ) : null}
-      <Button variant="secondary" onClick={onClose}>
+      <Button tone="secondary" onClick={onClose}>
         {t('close')}
       </Button>
     </section>
@@ -112,14 +132,14 @@ export function LiquidationAftermath({ owner, venues }: { owner: string; venues:
 function Liquidations({ owner, venues }: { owner: string; venues: readonly VenueRef[] }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<{ venue: VenueRef; read: Read<AsOf<VenueLiquidation[]>> }[]>(
     async (signal) => {
       const data = await Promise.all(
         venues.map(async (v) => {
           const r = await api.liquidations(owner, signal, v.id);
-          return { venue: v, read: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+          return { venue: v, read: readOf(r) };
         }),
       );
       return { ok: true, data };
@@ -129,21 +149,26 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
   );
   const headers = [t('hLiquidation'), t('hMarket'), t('hSide'), t('hState'), t('hPart'), t('hSize'), t('hPrice'), t('hFee'), t('hTime')];
   return (
-    <section className="dk-panel form-stack" aria-label={t('liquidationsTitle')} data-testid="liquidations">
-      <h2 className="dk-tab-title">{t('liquidationsTitle')}</h2>
-      {reads.data === null ? <Loading label={t('liquidationsTitle')} /> : null}
+    <section className="lt-stack" aria-label={t('liquidationsTitle')} data-testid="liquidations">
+      <h2>{t('liquidationsTitle')}</h2>
+      {reads.data === null ? <Waiting label={t('liquidationsTitle')} /> : null}
       {(reads.data ?? []).map(({ venue: v, read }) => (
         <div key={v.id} data-venue={v.id}>
-          <h3 className="dk-tab-title">{t('liquidationsVenue', { venue: v.name })}</h3>
-          <p className="muted">{t('liquidationsLead', { venue: v.name })}</p>
+          <h3>{t('liquidationsVenue', { venue: v.name })}</h3>
+          <p className="lt-hint">{t('liquidationsLead', { venue: v.name })}</p>
           {read.failure ? (
-            <p className="failure" role="alert">
+            <p className="lt-refusal" role="alert">
               {t('liquidationsNotOffered', { venue: v.name, detail: read.failure })}
             </p>
           ) : null}
-          {read.data && read.data.value.length === 0 ? <p className="muted">{t('liquidationsNone', { venue: v.name })}</p> : null}
+          {read.notPublished ? (
+            <p className="lt-hint" data-line="not-published">
+              {t('notPublished')}
+            </p>
+          ) : null}
+          {read.data && read.data.value.length === 0 ? <p className="lt-hint">{t('liquidationsNone', { venue: v.name })}</p> : null}
           {read.data && read.data.value.length > 0 ? (
-            <DataTable label={t('liquidationsVenue', { venue: v.name })} headers={headers}>
+            <ScrollTable label={t('liquidationsVenue', { venue: v.name })} headers={headers}>
               {read.data.value.flatMap((l) =>
                 l.parts.map((p) => (
                   <tr key={p.partId} data-liquidation={l.liquidationId} data-part={p.partId} data-state={l.state}>
@@ -152,20 +177,20 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
                     <td data-cell="side">{t(`side_${l.side}`)}</td>
                     <td data-cell="state">{l.state === 'in_progress' ? t('stateInProgress') : t('stateDone')}</td>
                     <td data-cell="part">{p.partId}</td>
-                    <td className="numeric" data-cell="size">
+                    <td className="lt-mono" data-cell="size">
                       {p.size}
                     </td>
-                    <td className="numeric" data-cell="price">
+                    <td className="lt-mono" data-cell="price">
                       {p.price}
                     </td>
-                    <td className="numeric" data-cell="fee">
+                    <td className="lt-mono" data-cell="fee">
                       {t('feeValue', { fee: p.fee, asset: p.feeAsset })}
                     </td>
                     <td data-cell="time">{time(p.liquidatedAt)}</td>
                   </tr>
                 )),
               )}
-            </DataTable>
+            </ScrollTable>
           ) : null}
           {read.data ? <AsOfLine asOf={read.data.asOf} /> : null}
         </div>
@@ -181,29 +206,29 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
   const read = usePolled<Read<VenueInsuranceFund>>(
     async (signal) => {
       const r = await api.insuranceFund(signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `insurance-fund:${v.id}`,
     VENUE_POLL_MS,
   );
   const fund = read.data?.data ?? null;
   return (
-    <section className="dk-panel form-stack" aria-label={t('fundTitle')} data-testid="insurance-fund" data-venue={v.id}>
-      <h2 className="dk-tab-title">{t('fundTitle')}</h2>
-      <p className="muted">{t('fundLead', { venue: v.name })}</p>
-      {read.data === null ? <Loading label={t('fundTitle')} /> : null}
+    <section className="lt-stack" aria-label={t('fundTitle')} data-testid="insurance-fund" data-venue={v.id}>
+      <h2>{t('fundTitle')}</h2>
+      <p className="lt-hint">{t('fundLead', { venue: v.name })}</p>
+      {read.data === null ? <Waiting label={t('fundTitle')} /> : null}
       {read.data?.failure ? (
-        <p className="failure" role="alert">
+        <p className="lt-refusal" role="alert">
           {t('fundFailed', { venue: v.name, detail: read.data.failure })}
         </p>
       ) : null}
-      {fund && !fund.value.known ? <p data-line="fund-unpublished">{t('fundNotPublished')}</p> : null}
+      {read.data?.notPublished || (fund && !fund.value.known) ? <p data-line="fund-unpublished">{t('notPublished')}</p> : null}
       {fund && fund.value.known ? (
         <dl>
           <dt>{t('fundName')}</dt>
           <dd data-line="fund-name">{fund.value.value.name}</dd>
           <dt>{t('fundBalance')}</dt>
-          <dd className="numeric" data-line="fund-balance">
+          <dd className="lt-mono" data-line="fund-balance">
             {t('feeValue', { fee: fund.value.value.balance, asset: fund.value.value.asset })}
           </dd>
           <dt>{t('fundWhere')}</dt>
@@ -224,13 +249,13 @@ function InsuranceFund({ venue: v }: { venue: VenueRef }) {
 function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const disclosure = usePolled<Read<VenueAdlDisclosure>>(
     async (signal) => {
       const r = await api.adlDisclosure(signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `adl-disclosure:${v.id}`,
     VENUE_POLL_MS,
@@ -238,7 +263,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
   const events = usePolled<Read<AsOf<VenueDeleverage[]>>>(
     async (signal) => {
       const r = await api.deleverages(owner, signal, v.id);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `deleverages:${owner}:${v.id}`,
     VENUE_POLL_MS,
@@ -253,16 +278,16 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
     disclosure.reload();
   }
   return (
-    <section className="dk-panel form-stack" aria-label={t('adlTitle')} data-testid="adl" data-venue={v.id}>
-      <h2 className="dk-tab-title">{t('adlTitle')}</h2>
-      <p className="muted">{t('adlLead', { venue: v.name })}</p>
-      {disclosure.data === null ? <Loading label={t('adlTitle')} /> : null}
+    <section className="lt-stack" aria-label={t('adlTitle')} data-testid="adl" data-venue={v.id}>
+      <h2>{t('adlTitle')}</h2>
+      <p className="lt-hint">{t('adlLead', { venue: v.name })}</p>
+      {disclosure.data === null ? <Waiting label={t('adlTitle')} /> : null}
       {disclosure.data?.failure ? (
-        <p className="failure" role="alert">
+        <p className="lt-refusal" role="alert">
           {t('adlFailed', { venue: v.name, detail: disclosure.data.failure })}
         </p>
       ) : null}
-      {d && !d.rules ? <p data-line="adl-none">{t('adlNone', { venue: v.name })}</p> : null}
+      {disclosure.data?.notPublished || (d && !d.rules) ? <p data-line="adl-none">{t('adlNone', { venue: v.name })}</p> : null}
       {d && d.rules ? (
         <>
           <p data-line="adl-version">{t('adlVersion', { version: d.rules.version })}</p>
@@ -283,18 +308,23 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
         </>
       ) : null}
       {problem ? (
-        <p className="failure" role="alert" data-testid="adl-problem">
+        <p className="lt-refusal" role="alert" data-testid="adl-problem">
           {t('adlAckFailed', { detail: problem })}
         </p>
       ) : null}
-      <h3 className="dk-tab-title">{t('adlEventsTitle')}</h3>
-      <p className="muted">{t('adlPaysNothing', { venue: v.name })}</p>
+      <h3>{t('adlEventsTitle')}</h3>
+      <p className="lt-hint">{t('adlPaysNothing', { venue: v.name })}</p>
       {events.data?.failure ? (
-        <p className="failure" role="alert">
+        <p className="lt-refusal" role="alert">
           {t('adlFailed', { venue: v.name, detail: events.data.failure })}
         </p>
       ) : null}
-      {events.data?.data && events.data.data.value.length === 0 ? <p className="muted">{t('adlEventsNone', { venue: v.name })}</p> : null}
+      {events.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
+        </p>
+      ) : null}
+      {events.data?.data && events.data.data.value.length === 0 ? <p className="lt-hint">{t('adlEventsNone', { venue: v.name })}</p> : null}
       {(events.data?.data?.value ?? []).map((e) => (
         <div key={e.adlId} data-adl={e.adlId}>
           <p data-line="adl-close">
@@ -306,7 +336,7 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
               price: e.price,
               pnl: e.realisedPnl,
             })}{' '}
-            <span className="muted">{time(e.deleveragedAt)}</span>
+            <span className="lt-hint">{time(e.deleveragedAt)}</span>
           </p>
           <p data-line="adl-notice">{e.notice}</p>
         </div>
@@ -319,44 +349,49 @@ function Deleveraging({ owner, venue: v }: { owner: string; venue: VenueRef }) {
 function PublicAlerts({ venue: v }: { venue: VenueRef }) {
   const { t } = positionsCopy.useCopy();
   const api = useVenueApi();
-  const time = useAsOfText();
+  const time = useEventTime();
   const read = usePolled<Read<AsOf<VenueLiquidationAlert[]>>>(
     async (signal) => {
       const r = await api.liquidationAlerts({ limit: 50, venueId: v.id }, signal);
-      return { ok: true, data: r.ok ? { data: r.data, failure: null } : { data: null, failure: r.message } };
+      return { ok: true, data: readOf(r) };
     },
     `liquidation-alerts:${v.id}`,
     VENUE_POLL_MS,
   );
   const alerts = read.data?.data ?? null;
   return (
-    <section className="dk-panel form-stack" aria-label={t('alertsTitle')} data-testid="liquidation-alerts" data-venue={v.id}>
-      <h2 className="dk-tab-title">{t('alertsTitle')}</h2>
-      <p className="muted">{t('alertsLead', { venue: v.name })}</p>
-      {read.data === null ? <Loading label={t('alertsTitle')} /> : null}
+    <section className="lt-stack" aria-label={t('alertsTitle')} data-testid="liquidation-alerts" data-venue={v.id}>
+      <h2>{t('alertsTitle')}</h2>
+      <p className="lt-hint">{t('alertsLead', { venue: v.name })}</p>
+      {read.data === null ? <Waiting label={t('alertsTitle')} /> : null}
       {read.data?.failure ? (
-        <p className="failure" role="alert">
+        <p className="lt-refusal" role="alert">
           {t('alertsFailed', { venue: v.name, detail: read.data.failure })}
         </p>
       ) : null}
-      {alerts && alerts.value.length === 0 ? <p className="muted">{t('alertsNone', { venue: v.name })}</p> : null}
+      {read.data?.notPublished ? (
+        <p className="lt-hint" data-line="not-published">
+          {t('notPublished')}
+        </p>
+      ) : null}
+      {alerts && alerts.value.length === 0 ? <p className="lt-hint">{t('alertsNone', { venue: v.name })}</p> : null}
       {alerts && alerts.value.length > 0 ? (
-        <DataTable label={t('alertsTitle')} headers={[t('hKind'), t('hMarket'), t('hSide'), t('hSize'), t('hPrice'), t('hTime')]}>
+        <ScrollTable label={t('alertsTitle')} headers={[t('hKind'), t('hMarket'), t('hSide'), t('hSize'), t('hPrice'), t('hTime')]}>
           {alerts.value.map((a, i) => (
             <tr key={`${a.alertedAt}:${i}`} data-kind={a.kind} data-symbol={a.symbol}>
               <td data-cell="kind">{a.kind === 'liquidation' ? t('kindLiquidation') : t('kindDeleverage')}</td>
               <td data-cell="symbol">{a.symbol}</td>
               <td data-cell="side">{t(`side_${a.side}`)}</td>
-              <td className="numeric" data-cell="size">
+              <td className="lt-mono" data-cell="size">
                 {a.size}
               </td>
-              <td className="numeric" data-cell="price">
+              <td className="lt-mono" data-cell="price">
                 {a.price}
               </td>
               <td data-cell="time">{time(a.alertedAt)}</td>
             </tr>
           ))}
-        </DataTable>
+        </ScrollTable>
       ) : null}
       {alerts ? <AsOfLine asOf={alerts.asOf} /> : null}
     </section>

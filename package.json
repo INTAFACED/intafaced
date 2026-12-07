@@ -10,12 +10,11 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
-    "postinstall": "test -n \"$CI\" || test ! -f tooling/scripts/tsc-shims.mjs || node tooling/scripts/tsc-shims.mjs",
     "build": "turbo run build",
     "mobile": "pnpm --filter mobile native:stage",
     "dev": "turbo run dev",
     "lint": "oxlint -c .oxlintrc.json",
-    "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
+    "rust:check": "cargo fmt --all --check && cargo clippy ${RUST_SCOPE:---workspace} --all-targets --locked -- -D warnings && cargo test ${RUST_SCOPE:---workspace} --locked",
     "rust:fmt": "cargo fmt --all",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
@@ -37,6 +36,8 @@
     "test:gate-tools": "node tooling/scripts/gate-tools.test.mjs",
     "test:services-map": "node --test tooling/scripts/services-map.test.mjs",
     "pr": "node tooling/scripts/agent-pr.mjs",
+    "shots": "node tooling/shots/shots.mjs",
+    "shots:record": "node tooling/shots/record-demo.mjs",
     "verify": "node tooling/ci/verify.mjs",
     "verify:verdict": "node tooling/ci/infra-verdict.mjs",
     "gate": "node tooling/ci/dod-gate.mjs",
@@ -91,11 +92,12 @@
     "postgres": "^3.4.5",
     "prettier": "^3.10.1",
     "rimraf": "^6.1.4",
-    "tsrs": "7.1.0-beta.tsrs4",
+    "tsrs": "7.1.0-beta.tsrs5",
     "tsx": "^4.23.15",
     "turbo": "^2.11.11",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "yaml": "2.9.1"
   },
   "pnpm": {
     "overrides": {
@@ -115,10 +117,17 @@
       "@nktkas/hyperliquid>valibot": "1.5.0",
       "@grpc/grpc-js@>=1.14.0 <1.14.5": "1.14.7",
       "brace-expansion@>=2.0.0 <2.1.7": "2.1.7",
+      "cross-spawn@>=7.0.0 <7.1.2": "7.1.2",
       "esbuild@<0.25.0": "0.25.12",
-      "glob@>=9.0.0 <14.0.2": "14.0.4",
-      "minimatch@>=7.0.0 <11.0.1": "11.0.6",
-      "tmp@<0.2.6": "0.2.7"
+      "glob@>=9.0.0 <14.0.6": "14.0.6",
+      "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+      "tar@>=7.5.22 <8.0.0": "8.0.4",
+      "tmp@<0.2.6": "0.2.7",
+      "viem>ws": "8.23.0"
+    },
+    "patchedDependencies": {
+      "typescript@7.0.2": "patches/typescript@7.0.2.patch",
+      "typescript@5.9.3": "patches/typescript@5.9.3.patch"
     }
   }
 }

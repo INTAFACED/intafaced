@@ -12,7 +12,9 @@ import { MINING_OPS_SHARES, MINING_OPS_WINDOWS, MINING_OPS_WORKERS, MINING_TERMS
 import { P2P_FIAT_LIST, P2P_HEALTH } from '@intafaced/contracts/p2p-procedures';
 import { PROTOCOL_AUDIT_STATUS, PROTOCOL_CHAIN_STATUS, PROTOCOL_HEALTH } from '@intafaced/contracts/protocol-procedures';
 import { TOKEN_BURNED_SUPPLY, TOKEN_LIST_PROPOSALS } from '@intafaced/contracts/token-procedures';
-import type { Column, DeskPage, DeskReadRecord, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } from './types';
+import { readOf } from '@/lib/desk-read';
+import { BANK_BUSINESS_POLICY } from '@intafaced/contracts/bank-business-procedures';
+import type { Column, DeskPage, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } from './types';
 import { ACADEMY_HEALTH } from '@intafaced/contracts/academy-health-procedures';
 import { ACADEMY_CURRICULUM_INVENTORY } from '@intafaced/contracts/academy-curriculum-inventory-procedures';
 import { ACADEMY_CURRICULUM_DEPTH } from '@intafaced/contracts/academy-curriculum-depth-procedures';
@@ -40,6 +42,8 @@ import {
   BANK_OPS_TRANSFER_HEALTH,
   BANK_OPS_CUSTOMER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
+  BANK_OPS_CARD_PAY_FROM_RECONCILIATION,
+  BANK_OPS_LOAN_BOOK,
 } from '@intafaced/contracts/bank-ops-procedures';
 import { BANK_HEALTH } from '@intafaced/contracts/bank-health-procedures';
 import { BANK_EARN_POOLS } from '@intafaced/contracts/bank-earn-procedures';
@@ -47,9 +51,15 @@ import { BANK_LOANS_PRODUCTS } from '@intafaced/contracts/bank-loans-procedures'
 import { BANK_CARDS_PROGRAMME } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_RAMPS_PROGRAMME, BANK_RAMPS_FIAT_SETTLE } from '@intafaced/contracts/bank-ramps-procedures';
 import { BANK_BILLS_OPS_SUMMARY, BANK_BILLS_OPS_FAILED } from '@intafaced/contracts/bank-bills-procedures';
-
-/** A read whose call has a record: its module and path are the record's, never typed again here. */
-export const readOf = (record: DeskReadRecord) => ({ recordName: record.name, module: record.module, procedure: record.path });
+import {
+  BANK_OPS_CARD_PROGRAMME_FUNDING,
+  BANK_OPS_POOL_TOTALS,
+  BANK_OPS_CARD_PROGRAMME,
+  BANK_OPS_BUSINESS_APPROVALS,
+  BANK_OPS_FAILED_TRANSFERS,
+  BANK_OPS_TRANSFER_DETAIL,
+} from '@intafaced/contracts/bank-ops-2-procedures';
+import { ACADEMY_ADMIN_GRANT_AUDIT, ACADEMY_ADMIN_ENROLMENTS } from '@intafaced/contracts/academy-admin-records';
 
 /**
  * What each module desk reads, and what it admits it cannot read.
@@ -76,8 +86,6 @@ const amount = (key: string, label: string, extra?: Partial<Column>) => col(key,
 const list = (key: string, label: string, extra?: Partial<Column>) => col(key, label, 'list', extra);
 
 const un = (id: string, label: string, reason: string, need: number | null): Unavailable => ({ id, label, reason, need });
-
-// ─── Bank ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const bankHealth: ReadSpec = {
   id: 'bank.health',
@@ -139,9 +147,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.pool-totals',
         title: 'Money held in each pool',
         note: 'What each pool holds now (the ledger balance of every active position, added up) and how many people hold a position. Utilisation is not recorded by svc-bank, so no figure is given. If the ledger cannot be read the pool shows the reason, never zero.',
-        module: 'bank',
         plainName: 'pool balances',
-        procedure: 'ops.poolTotals',
+        ...readOf(BANK_OPS_POOL_TOTALS),
         shape: 'list',
         rowsKey: 'pools',
         idKey: 'poolId',
@@ -202,9 +209,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.loan-book',
         title: 'Loan book',
         note: 'Open loans are active, margin-call and liquidating ones. Each is placed in a band using the levels stored on the loan when it opened. A loan with no usable price is counted as unpriced, never as healthy.',
-        module: 'bank',
         plainName: 'the loan book',
-        procedure: 'ops.loanBook',
+        ...readOf(BANK_OPS_LOAN_BOOK),
         shape: 'record',
         columns: [
           int('openCount', 'Open loans'),
@@ -223,9 +229,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.loans-unpriced',
         title: 'Open loans with no usable price',
         note: 'Loans svc-bank cannot place in a band, and why. An empty list is not a statement that the book is healthy.',
-        module: 'bank',
         plainName: 'the loans without a price',
-        procedure: 'ops.loanBook',
+        ...readOf(BANK_OPS_LOAN_BOOK),
         shape: 'list',
         rowsKey: 'unpriced',
         idKey: 'loanId',
@@ -270,9 +275,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-counts',
         title: 'Cards issued (all time) · authorisations, last 30 days',
         note: 'How many cards exist and in what state, across all owners. "Simulated" is the issuer’s own flag: true means no real card was issued.',
-        module: 'bank',
         plainName: 'card counts',
-        procedure: 'ops.cardProgramme',
+        ...readOf(BANK_OPS_CARD_PROGRAMME),
         windowDays: 30,
         shape: 'record',
         columns: [bool('simulated', 'Simulated issuer'), int('issued', 'Issued'), int('active', 'Active'), int('frozen', 'Frozen')],
@@ -283,9 +287,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-days',
         title: 'Card authorisations by day, last 30 days',
         note: 'Approved volume per asset and declines for each UTC day, from the card authorisations svc-bank decided in the window. A day with nothing shows no volume, not a guess.',
-        module: 'bank',
         plainName: 'card authorisations',
-        procedure: 'ops.cardProgramme',
+        ...readOf(BANK_OPS_CARD_PROGRAMME),
         windowDays: 30,
         shape: 'list',
         rowsKey: 'days',
@@ -328,9 +331,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-funding-offers',
         title: 'What the partner offers',
         note: 'The stablecoin the programme is funded in, and which of fund, defund and auto reload the card partner offers: each as the partner reports it, or "not known".',
-        module: 'bank',
         plainName: 'card programme funding',
-        procedure: 'ops.cardProgrammeFunding',
+        ...readOf(BANK_OPS_CARD_PROGRAMME_FUNDING),
         shape: 'record',
         columns: [
           text('fundingAssetId', 'Funding stablecoin'),
@@ -346,9 +348,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-funding-reconciliation',
         title: 'Settlement reconciliation against the partner’s figures',
         note: 'Per funding asset: this app’s open authorisation holds and settled captures, beside the partner’s own figure for the same. The difference is the partner’s minus the app’s. A figure the partner has not reported is "not known", never 0, and so is its difference. An asset the partner reports that this app has no record of is "missing", a break, never 0. The conversion is one unit in the funding stablecoin from the rate source, and the app’s figure at that rate.',
-        module: 'bank',
         plainName: 'card programme reconciliation',
-        procedure: 'ops.cardProgrammeFunding',
+        ...readOf(BANK_OPS_CARD_PROGRAMME_FUNDING),
         shape: 'list',
         rowsKey: 'rows',
         idKey: 'assetId',
@@ -375,9 +376,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-pay-from-reconciliation',
         title: 'Pay-from reconciliation against the partner’s reports',
         note: 'For each asset a card payment was taken from by a person’s pay-from order: the spend (captured less refunded) and the open holds the card partner reports for those payments, beside what this app recorded from its answers and showed the person. Each line reads "matches" or "break". A payment the partner has no record of, or reports differently, is its own break row below and is not added to these lines.',
-        module: 'bank',
         plainName: 'card pay-from reconciliation',
-        procedure: 'ops.cardPayFromReconciliation',
+        ...readOf(BANK_OPS_CARD_PAY_FROM_RECONCILIATION),
         shape: 'list',
         rowsKey: 'lines',
         anonymousRows: true,
@@ -395,9 +395,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-pay-from-breaks',
         title: 'Pay-from breaks',
         note: 'Each pay-from payment whose figures the card partner does not report as this app recorded them: not reported (the partner has no record of the hold), unreadable (the partner’s read failed, so nothing is known of it) or different. A break is named here once, never folded into a total.',
-        module: 'bank',
         plainName: 'card pay-from breaks',
-        procedure: 'ops.cardPayFromReconciliation',
+        ...readOf(BANK_OPS_CARD_PAY_FROM_RECONCILIATION),
         shape: 'list',
         rowsKey: 'breaks',
         idKey: 'authorizationRef',
@@ -423,9 +422,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-funding-requests',
         title: 'Funding instructions sent to the partner',
         note: 'The last 20 fund, defund and auto reload instructions two founders sent, each with the partner’s reference. A record of what was asked, not a balance.',
-        module: 'bank',
         plainName: 'card programme funding instructions',
-        procedure: 'ops.cardProgrammeFunding',
+        ...readOf(BANK_OPS_CARD_PROGRAMME_FUNDING),
         shape: 'list',
         rowsKey: 'requests',
         idKey: 'clientRequestId',
@@ -507,7 +505,7 @@ const bankSections: readonly DeskSection[] = [
     id: 'customer-balances',
     title: 'Customer balances',
     intro:
-      'One customer’s balance per coin and the entries behind it, for the finance-treasury desk. It needs the treasury permission on your session; a session without it is refused in words. The support view of the same figures waits on the customer consent grant (PF-ops-01) and is not here.',
+      'One customer’s balance per coin and the entries behind it, for the finance-treasury desk. The balances need the operator read permission (admin:read) or the treasury permission; the entries behind them need the treasury permission. A session without them is refused in words.',
     reads: [],
     unavailable: [],
     disabledActions: [],
@@ -591,8 +589,7 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.business-policy',
         title: 'Business approval rules',
         note: 'The standing rules, not a queue: who may approve, and what posts immediately.',
-        module: 'bank',
-        procedure: 'business.policy',
+        ...readOf(BANK_BUSINESS_POLICY),
         shape: 'record',
         columns: [
           bool('dualControlOverThreshold', 'Two people over the threshold'),
@@ -610,9 +607,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.business-approvals',
         title: 'Business transfers waiting for their own checker',
         note: 'Pending transfers across every business, oldest first by the service’s order. Read-only: the business’s own checker approves or rejects, never an operator. A maker the directory cannot name shows the reason.',
-        module: 'bank',
         plainName: 'business approvals',
-        procedure: 'ops.businessApprovals',
+        ...readOf(BANK_OPS_BUSINESS_APPROVALS),
         input: { limit: 50 },
         shape: 'list',
         rowsKey: 'approvals',
@@ -666,8 +662,6 @@ const bankSections: readonly DeskSection[] = [
     ],
   },
 ];
-
-// ─── Personal Pay ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_PAY_READ =
   'svc-bank did not accept your founder session for this read (it needs the operator permission admin:read on an interactive sign-in; a long-lived key is refused).';
@@ -818,9 +812,8 @@ const payFailedStanding: ReadSpec = {
   title: 'Rejected standing-order transfers, last 7 days',
   note: 'Newest first. Rejected executions only: svc-bank records no failed one-off sends, so none are listed (see below). Fifty a page: when svc-bank says more exist, “Next 50” reads the next page; the 7-day figure under Transfer health is the count. A dash in a name column is explained in the column beside it. Open a row to read its full record.',
   cursorKey: 'nextCursor',
-  module: 'bank',
   plainName: 'the rejected standing orders',
-  procedure: 'ops.failedTransfers',
+  ...readOf(BANK_OPS_FAILED_TRANSFERS),
   input: { windowHours: 168, limit: 50 },
   shape: 'list',
   rowsKey: 'items',
@@ -855,9 +848,8 @@ export const PAY_TRANSFER_DETAIL: ReadSpec = {
   id: 'pay.transfer-detail',
   title: 'Transfer record',
   note: 'One standing-order execution or one one-off send. A dash means svc-bank holds no value for that field for this kind of transfer: a one-off send has no schedule, occurrence, rejection code or settle time, and an unsettled transfer has no settle time or ledger transaction.',
-  module: 'bank',
   plainName: 'the transfer record',
-  procedure: 'ops.transferDetail',
+  ...readOf(BANK_OPS_TRANSFER_DETAIL),
   shape: 'record',
   columns: [
     text('kind', 'Kind'),
@@ -880,7 +872,7 @@ export const PAY_TRANSFER_DETAIL: ReadSpec = {
   refusals: TRANSFER_REFUSALS,
 };
 
-export const FORBID_BANK_TREASURY =
+const FORBID_BANK_TREASURY =
   'svc-bank did not accept your founder session for this read (it needs the treasury permission admin:treasury, with a verified second factor).';
 
 const CUSTOMER_BALANCE_REFUSALS: Readonly<Record<string, string>> = {
@@ -916,7 +908,8 @@ export const BANK_CUSTOMER_BALANCES: ReadSpec = {
     amount('collateral', 'Collateral'),
   ],
   emptyText: 'The ledger holds no balance for this customer. That means no coin has ever been posted to them, not that the id is right.',
-  forbiddenText: FORBID_BANK_TREASURY,
+  forbiddenText:
+    'svc-bank did not accept your founder session for this read (it needs the operator permission admin:read or the treasury permission admin:treasury).',
   refusals: CUSTOMER_BALANCE_REFUSALS,
 };
 
@@ -1261,8 +1254,6 @@ const paySections: readonly DeskSection[] = [
   },
 ];
 
-// ─── P2P ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 const FORBID_P2P_MOD =
   'svc-p2p did not accept your founder session for this read. Disputes are for moderators: your account must be on P2P_MODERATOR_USER_IDS or hold admin:compliance.';
 const FORBID_P2P_COMPLIANCE = 'svc-p2p did not accept your founder session for this read (it needs admin:compliance).';
@@ -1533,8 +1524,6 @@ const p2pSections: readonly DeskSection[] = [
     links: [],
   },
 ];
-
-// ─── Academy ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_ACADEMY_READ = 'svc-academy did not accept your founder session for this read (it needs academy:read).';
 const FORBID_ACADEMY_ADMIN = 'svc-academy did not accept your founder session for this read (it needs admin:read).';
@@ -1820,8 +1809,7 @@ const academySections: readonly DeskSection[] = [
         id: 'academy.grant-audit',
         title: 'Grants and revokes',
         note: 'Newest first, at the page size the owner set. Course access granted, revoked, expired or reinstated, and certificates issued or revoked, each with who did it, when and why. This list reads the records: nothing here grants or takes one away.',
-        module: 'academy',
-        procedure: 'admin.grantAudit',
+        ...readOf(ACADEMY_ADMIN_GRANT_AUDIT),
         sendEmptyInput: true,
         shape: 'list',
         rowsKey: 'items',
@@ -1872,8 +1860,7 @@ const academySections: readonly DeskSection[] = [
         id: 'academy.enrolments',
         title: 'Enrolments, last 30 UTC days',
         note: 'New enrolments per course in the window, as svc-academy counts them.',
-        module: 'academy',
-        procedure: 'admin.enrolments',
+        ...readOf(ACADEMY_ADMIN_ENROLMENTS),
         windowDays: 30,
         windowInUtcDays: true,
         shape: 'list',
@@ -1898,8 +1885,6 @@ export const ACADEMY_PAGES: readonly DeskPage[] = [
   { id: 'ambassadors', title: 'Ambassadors', href: '/academy-ops/ambassadors' },
   { id: 'grants', title: 'Grants', href: '/academy-ops/grants' },
 ];
-
-// ─── More ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_TOKEN_READ =
   'Your console session does not have token read permission: svc-token did not accept your founder session for this read (it needs token:read).';
@@ -2083,7 +2068,7 @@ const moreSections: readonly DeskSection[] = [
       un(
         'launch.predict',
         'Predict markets',
-        'Predict stays on Protocol. The P1 GO is recorded, but no INTACORE or svc-predict service runs on this stack, and whether they run is an owner decision. Nothing here reads a chain.',
+        'Predict stays on Protocol. The P1 GO is recorded, but no INTACORE and no prediction service runs on this stack, and whether they run is an owner decision. Nothing here reads a chain.',
         null,
       ),
     ],
@@ -2345,8 +2330,6 @@ const moreSections: readonly DeskSection[] = [
     ],
   },
 ];
-
-// ─── Protocol ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const FORBID_PROTOCOL = 'svc-protocol did not accept your founder session for this read. Nothing is shown rather than a guess.';
 const FORBID_INDEXER = 'svc-indexer did not accept your founder session for this read. Nothing is shown rather than a guess.';

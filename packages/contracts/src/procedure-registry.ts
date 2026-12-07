@@ -87,6 +87,7 @@ import {
   ACADEMY_ADMIN_CONFIRM_MEDIA,
   ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS,
   ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE,
+  ACADEMY_ADMIN_SAVE_COURSE_QUIZ,
   ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS,
   ACADEMY_ADMIN_COURSE_RELEASE,
   ACADEMY_ADMIN_SET_SECTION_RELEASE,
@@ -100,6 +101,25 @@ import {
   ACADEMY_ADMIN_PROPOSE_TEAM_CHANGE,
   ACADEMY_ADMIN_CONFIRM_TEAM_CHANGE,
   ACADEMY_ADMIN_GRANT_CERT_EXCEPTION,
+  ACADEMY_ADMIN_ADD_LEARNER_NOTE,
+  ACADEMY_ADMIN_MARK_COMPLETE_FOR,
+  ACADEMY_ADMIN_VOID_QUIZ_ATTEMPT,
+  ACADEMY_ADMIN_GRANT_LEARNER_EXTENSION,
+  ACADEMY_ADMIN_UNTAG_LEARNER,
+  ACADEMY_ADMIN_GRANT_ACCESS,
+  ACADEMY_ADMIN_REINSTATE_ACCESS,
+  ACADEMY_ADMIN_COURSE_GRADEBOOK,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
+  ACADEMY_ADMIN_GRANT_AUDIT,
+  ACADEMY_ADMIN_SAVE_ASSIGNMENT,
+  ACADEMY_ADMIN_SAVE_REVIEW_STEPS,
+  ACADEMY_ADMIN_GRADE_SUBMISSION,
+  ACADEMY_ADMIN_SET_ITEM_CAPTIONS,
+  ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT,
+  ACADEMY_ADMIN_SAVE_CUSTOM_ROLE,
+  ACADEMY_ADMIN_ENROLMENTS,
+  ACADEMY_ADMIN_REVOKE_CERT,
 } from './academy-admin-records.js';
 
 import { ACADEMY_AMBASSADOR_BADGE } from './academy-ambassador-badge-procedures.js';
@@ -114,7 +134,13 @@ import { ACADEMY_APPOINT_AMBASSADOR } from './academy-appoint-ambassador-procedu
 
 import { ACADEMY_ASSESSMENT_GET, ACADEMY_ASSESSMENT_ATTEMPTS } from './academy-assessment-procedures.js';
 
+import { ACADEMY_ASSIGNMENT } from './academy-assignment-procedures.js';
+
+import { ACADEMY_AUTHORED_COURSE_ENROLMENT } from './academy-authored-course-enrolment-procedures.js';
+
 import { ACADEMY_AUTHORED_COURSE } from './academy-authored-course-procedures.js';
+
+import { ACADEMY_BUY_COURSE } from './academy-buy-course-procedures.js';
 
 import { ACADEMY_CERT_PATHS } from './academy-cert-paths-procedures.js';
 
@@ -123,6 +149,8 @@ import { ACADEMY_CERT_VERIFY } from './academy-cert-verify-procedures.js';
 import { ACADEMY_CERT_XP_PLANE } from './academy-cert-xp-plane-procedures.js';
 
 import { ACADEMY_COURSE_CONVERSATIONS } from './academy-course-conversations-procedures.js';
+
+import { ACADEMY_COURSE_ENROLMENT } from './academy-course-enrolment-procedures.js';
 
 import { ACADEMY_COURSE_OUTLINE } from './academy-course-outline-procedures.js';
 
@@ -135,6 +163,10 @@ import { ACADEMY_CURRICULUM_IMPORT_STATUS } from './academy-curriculum-import-st
 import { ACADEMY_CURRICULUM_INVENTORY } from './academy-curriculum-inventory-procedures.js';
 
 import { ACADEMY_DECIDE_RESIDENCY } from './academy-decide-residency-procedures.js';
+
+import { ACADEMY_ENROL_AUTHORED_COURSE } from './academy-enrol-authored-course-procedures.js';
+
+import { ACADEMY_ENROL_COURSE } from './academy-enrol-course-procedures.js';
 
 import { ACADEMY_FREEZE_AMBASSADOR } from './academy-freeze-ambassador-procedures.js';
 
@@ -151,6 +183,9 @@ import {
   ACADEMY_ROOM,
   ACADEMY_START_SESSION,
   ACADEMY_END_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_DISCUSSION_COURSES,
   ACADEMY_DISCUSSION_TOPICS,
   ACADEMY_DISCUSSION_POSTS,
@@ -184,6 +219,12 @@ import {
   ACADEMY_PLANNER_SEND_GOAL_REMINDER,
 } from './academy-learner-procedures.js';
 
+import { ACADEMY_LEAVE_AUTHORED_COURSE } from './academy-leave-authored-course-procedures.js';
+
+import { ACADEMY_LEAVE_CERT_PATH } from './academy-leave-cert-path-procedures.js';
+
+import { ACADEMY_MARK_FEEDBACK_READ } from './academy-mark-feedback-read-procedures.js';
+
 import { ACADEMY_MY_ACCESS_GRANTS } from './academy-my-access-grants-procedures.js';
 
 import { ACADEMY_MY_CERTS } from './academy-my-certs-procedures.js';
@@ -200,7 +241,7 @@ import { ACADEMY_OPEN_COURSE_CONVERSATION } from './academy-open-course-conversa
 
 import { ACADEMY_OPEN_RESIDENCIES } from './academy-open-residencies-procedures.js';
 
-import { ACADEMY_PAPER_DRILL } from './academy-paper-drill-procedures.js';
+import { ACADEMY_PAPER_DRILL, ACADEMY_PAPER_DRILL_RESULT } from './academy-paper-drill-procedures.js';
 
 import { ACADEMY_PAPER_OPS_STATUS } from './academy-paper-ops-status-procedures.js';
 
@@ -246,7 +287,15 @@ import { ACADEMY_STANDINGS } from './academy-standings-procedures.js';
 
 import { ACADEMY_STREAM_CREDENTIAL } from './academy-stream-credential-procedures.js';
 
+import { ACADEMY_SUBMIT_ASSIGNMENT } from './academy-submit-assignment-procedures.js';
+
+import { ACADEMY_SUBMIT_COURSE_PAYMENT } from './academy-submit-course-payment-procedures.js';
+
+import { ACADEMY_SUBMIT_PEER_REVIEW } from './academy-submit-peer-review-procedures.js';
+
 import { ACADEMY_UNDO_CURRICULUM_COMPLETE } from './academy-undo-curriculum-complete-procedures.js';
+
+import { ACADEMY_UNFREEZE_AMBASSADOR } from './academy-unfreeze-ambassador-procedures.js';
 
 import { ACADEMY_UNPIN_LESSON } from './academy-unpin-lesson-procedures.js';
 
@@ -266,7 +315,7 @@ import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from './agents-agent-procedu
 
 import { AGENTS_ANALYTICS_SUMMARY } from './agents-analytics-procedures.js';
 
-import { AGENTS_COACH_SESSION } from './agents-coach-procedures.js';
+import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION } from './agents-coach-procedures.js';
 
 import {
   AGENTS_FLEET_REGISTRY,
@@ -292,6 +341,7 @@ import {
   AGENTS_NAVIGATOR_ONCHAIN_REVOKE,
   AGENTS_NAVIGATOR_TRADING,
   AGENTS_NAVIGATOR_ORDERS,
+  AGENTS_NAVIGATOR_ONCHAIN_BIND,
 } from './agents-navigator-procedures.js';
 
 import {
@@ -310,6 +360,8 @@ import {
   AGENTS_OPS_LOG_ACTIONS,
   AGENTS_OPS_LOG_EXPORT,
 } from './agents-ops-log-procedures.js';
+
+import { AGENTS_OPS_RECONCILE_SPEND_HOLDS } from './agents-ops-procedures.js';
 
 import {
   AGENTS_OWN_POLICY_GET,
@@ -380,9 +432,23 @@ import {
   AGENTS_OWN_SCHEDULES_LIST,
   AGENTS_OWN_SCHEDULES_CANCEL,
   AGENTS_OWN_TRIGGERS_LIST,
+  AGENTS_OWN_INBOX,
+  AGENTS_OWN_APPROVAL_APPROVE,
+  AGENTS_OWN_APPROVAL_REJECT,
+  AGENTS_OWN_APPROVALS,
+  AGENTS_OWN_APPROVAL_EDIT,
+  AGENTS_OWN_TOOL_TRY,
+  AGENTS_OWN_REVIEW_CHECK,
+  AGENTS_OWN_DRY_RUN,
 } from './agents-own-procedures.js';
 
-import { AGENTS_ROUTES_DESK, AGENTS_ROUTES_PROPOSE, AGENTS_ROUTES_LIST } from './agents-routes-procedures.js';
+import {
+  AGENTS_ROUTES_DESK,
+  AGENTS_ROUTES_PROPOSE,
+  AGENTS_ROUTES_WITHDRAW,
+  AGENTS_ROUTES_CONFIRM,
+  AGENTS_ROUTES_LIST,
+} from './agents-routes-procedures.js';
 
 import {
   AGENTS_RUN_BACKGROUND_GET,
@@ -422,9 +488,17 @@ import { AGENTS_USAGE_CURRENT, AGENTS_USAGE_SUMMARY } from './agents-usage-proce
 
 import { AGENTS_WEBHOOK_REGISTER, AGENTS_WEBHOOK_LIST, AGENTS_WEBHOOK_DELIVERIES } from './agents-webhooks-procedures.js';
 
-import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS } from './bank-activity-procedures.js';
+import { BANK_ACCOUNT_DETAILS_LIST } from './bank-account-details-procedures.js';
 
-import { BANK_ADD_MONEY_REQUEST, BANK_ADD_MONEY_REQUESTS } from './bank-add-money-procedures.js';
+import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from './bank-accounts-procedures.js';
+
+import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
+
+import { BANK_ADD_MONEY_START } from './bank-add-money-2-procedures.js';
+
+import { BANK_ADD_MONEY_REQUEST, BANK_ADD_MONEY_REQUESTS, BANK_ADD_MONEY_METHODS } from './bank-add-money-procedures.js';
+
+import { BANK_ANALYTICS_COMPARE } from './bank-analytics-2-procedures.js';
 
 import {
   BANK_ANALYTICS_BUDGETS,
@@ -436,9 +510,60 @@ import {
 
 import { BANK_ASSETS_LIST } from './bank-assets-procedures.js';
 
-import { BANK_AUTO_INVEST_LIST } from './bank-auto-invest-procedures.js';
+import {
+  BANK_AUTO_INVEST_CREATE_ROUND_UP,
+  BANK_AUTO_INVEST_CREATE_THRESHOLD_SWEEP,
+  BANK_AUTO_INVEST_CREATE_DCA,
+} from './bank-auto-invest-2-procedures.js';
 
-import { BANK_BILLS_OPS_SUMMARY, BANK_BILLS_OPS_FAILED } from './bank-bills-procedures.js';
+import {
+  BANK_AUTO_INVEST_LIST,
+  BANK_AUTO_INVEST_PAUSE,
+  BANK_AUTO_INVEST_RESUME,
+  BANK_AUTO_INVEST_CANCEL,
+  BANK_AUTO_INVEST_POLICY,
+} from './bank-auto-invest-procedures.js';
+
+import { BANK_BANK_ACCOUNT_CLOSURE } from './bank-bank-account-2-procedures.js';
+
+import {
+  BANK_BANK_ACCOUNT_ANSWER_REQUEST,
+  BANK_BANK_ACCOUNT_ANSWER_REVIEW,
+  BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
+  BANK_BANK_ACCOUNT_REOPEN,
+  BANK_BANK_ACCOUNT_REQUEST_DATA,
+  BANK_BANK_ACCOUNT_ONBOARDING,
+  BANK_BANK_ACCOUNT_REQUESTS,
+  BANK_BANK_ACCOUNT_REVIEWS,
+  BANK_BANK_ACCOUNT_DATA_REQUESTS,
+} from './bank-bank-account-procedures.js';
+
+import {
+  BANK_BILLS_OPS_SUMMARY,
+  BANK_BILLS_OPS_FAILED,
+  BANK_BILLS_BILLERS_SEARCH,
+  BANK_BILLS_RECURRING_CREATE,
+  BANK_BILLS_LIST,
+  BANK_BILLS_RECURRING_LIST,
+} from './bank-bills-procedures.js';
+
+import { BANK_BUSINESS_PROPOSE_TRANSFER, BANK_BUSINESS_CREATE, BANK_BUSINESS_RUN_PAYROLL } from './bank-business-2-procedures.js';
+
+import {
+  BANK_BUSINESS_BILLS_LIST,
+  BANK_BUSINESS_BILLS_SETTINGS,
+  BANK_BUSINESS_BILLS_GET,
+  BANK_BUSINESS_BILLS_SET_VENDOR,
+  BANK_BUSINESS_BILLS_SET_LIMITS,
+  BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
+  BANK_BUSINESS_BILLS_REVIEW,
+  BANK_BUSINESS_BILLS_SUBMIT,
+  BANK_BUSINESS_BILLS_APPROVE,
+  BANK_BUSINESS_BILLS_PAY,
+  BANK_BUSINESS_BILLS_CANCEL,
+  BANK_BUSINESS_BILLS_RESEND,
+  BANK_BUSINESS_BILLS_UPLOAD,
+} from './bank-business-bills-procedures.js';
 
 import {
   BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING,
@@ -446,9 +571,44 @@ import {
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 } from './bank-business-books-procedures.js';
 
-import { BANK_BUSINESS_CARDS_RECEIPTS_ZIP } from './bank-business-cards-procedures.js';
+import {
+  BANK_BUSINESS_CARDS_RECEIPTS_ZIP,
+  BANK_BUSINESS_CARDS_OVERVIEW,
+  BANK_BUSINESS_CARDS_ISSUE_CARD,
+  BANK_BUSINESS_CARDS_TEST_PURCHASE,
+  BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST,
+  BANK_BUSINESS_CARDS_SET_POLICY,
+  BANK_BUSINESS_CARDS_APPROVE_AND_PAY,
+  BANK_BUSINESS_CARDS_ATTACH_RECEIPT,
+  BANK_BUSINESS_CARDS_SUBMIT_CLAIM,
+} from './bank-business-cards-procedures.js';
+
+import {
+  BANK_BUSINESS_PAYOUTS_RUNS,
+  BANK_BUSINESS_PAYOUTS_CONTRACTORS,
+  BANK_BUSINESS_PAYOUTS_BATCHES,
+  BANK_BUSINESS_PAYOUTS_WALLET,
+  BANK_BUSINESS_PAYOUTS_PAYROLLS,
+  BANK_BUSINESS_PAYOUTS_INVITE_INFO,
+  BANK_BUSINESS_PAYOUTS_IMPORT_RUN,
+  BANK_BUSINESS_PAYOUTS_CONFIRM_RUN,
+  BANK_BUSINESS_PAYOUTS_APPROVE_RUN,
+  BANK_BUSINESS_PAYOUTS_ADD_INVOICE,
+  BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+  BANK_BUSINESS_PAYOUTS_APPROVE_BATCH,
+  BANK_BUSINESS_PAYOUTS_CREATE_INVITE,
+  BANK_BUSINESS_PAYOUTS_WALLET_OFFER,
+  BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL,
+  BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_CONNECT_WALLET,
+  BANK_BUSINESS_PAYOUTS_PREPARE_RUN,
+  BANK_BUSINESS_PAYOUTS_SIGN_RUN,
+} from './bank-business-payouts-procedures.js';
 
 import {
   BANK_BUSINESS_PENDING,
@@ -456,7 +616,54 @@ import {
   BANK_BUSINESS_LIST,
   BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE,
   BANK_BUSINESS_MEMBERS,
+  BANK_BUSINESS_SET_MEMBER_ROLE,
+  BANK_BUSINESS_REMOVE_MEMBER,
+  BANK_BUSINESS_ADD_MEMBER,
+  BANK_BUSINESS_APPROVE,
+  BANK_BUSINESS_REJECT,
+  BANK_BUSINESS_CANCEL,
+  BANK_BUSINESS_POLICY,
 } from './bank-business-procedures.js';
+
+import {
+  BANK_BUSINESS_TEAM_OVERVIEW,
+  BANK_BUSINESS_TEAM_MEMBERS,
+  BANK_BUSINESS_TEAM_ROLES,
+  BANK_BUSINESS_TEAM_ADVISORS,
+  BANK_BUSINESS_TEAM_INVITES,
+  BANK_BUSINESS_TEAM_RULES,
+  BANK_BUSINESS_TEAM_PAYMENTS,
+  BANK_BUSINESS_TEAM_SPEND,
+  BANK_BUSINESS_TEAM_PAYMENT,
+  BANK_BUSINESS_TEAM_CREATE_ROLE,
+  BANK_BUSINESS_TEAM_ASSIGN_ROLE,
+  BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
+  BANK_BUSINESS_TEAM_ADD_ADVISOR,
+  BANK_BUSINESS_TEAM_INVITE,
+  BANK_BUSINESS_TEAM_RESEND_INVITE,
+  BANK_BUSINESS_TEAM_REVOKE_INVITE,
+  BANK_BUSINESS_TEAM_ADD_RULE,
+  BANK_BUSINESS_TEAM_PROPOSE,
+  BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
+  BANK_BUSINESS_TEAM_SET_DEPARTMENT,
+  BANK_BUSINESS_TEAM_APPROVE,
+  BANK_BUSINESS_TEAM_REJECT,
+  BANK_BUSINESS_TEAM_RESEND,
+  BANK_BUSINESS_TEAM_ACCEPT_INVITE,
+} from './bank-business-team-procedures.js';
+
+import { BANK_CALENDAR_WINDOW } from './bank-calendar-procedures.js';
+
+import { BANK_CARDS_ISSUE, BANK_CARDS_SET_LIMITS, BANK_CARDS_SET_CHANNELS } from './bank-cards-2-procedures.js';
+
+import {
+  BANK_CARDS_DISPUTES_LIST,
+  BANK_CARDS_DISPUTES_FORM,
+  BANK_CARDS_DISPUTES_OPEN,
+  BANK_CARDS_DISPUTES_GET,
+  BANK_CARDS_DISPUTES_EVIDENCE,
+  BANK_CARDS_DISPUTES_WITHDRAW,
+} from './bank-cards-disputes-procedures.js';
 
 import {
   BANK_CARDS_PROGRAMME,
@@ -488,6 +695,7 @@ import {
   BANK_CARDS_WALLET_PROVISION,
   BANK_CARDS_LIST,
   BANK_CARDS_PARTNER_HELD,
+  BANK_CARDS_SET_STATUS,
 } from './bank-cards-procedures.js';
 
 import { BANK_CASH_LEG_OFFERS, BANK_CASH_LEG_CARRY, BANK_CASH_LEG_READ } from './bank-cash-leg-procedures.js';
@@ -505,6 +713,10 @@ import {
   BANK_CREDIT_CARD_APPLICATION,
   BANK_OPS_FRAUD_PREVIEW,
 } from './bank-credit-preview-procedures.js';
+
+import { BANK_CURRENCIES_ADD } from './bank-currencies-2-procedures.js';
+
+import { BANK_CURRENCIES_LIST, BANK_CURRENCIES_REMOVE } from './bank-currencies-procedures.js';
 
 import {
   BANK_DEPOSITS_ASSETS,
@@ -525,6 +737,8 @@ import {
 
 import { BANK_DORMANCY_NOTICES } from './bank-dormancy-procedures.js';
 
+import { BANK_EARN_DEPOSIT, BANK_EARN_WITHDRAW } from './bank-earn-2-procedures.js';
+
 import {
   BANK_EARN_POOLS,
   BANK_EARN_POOL,
@@ -532,6 +746,7 @@ import {
   BANK_EARN_POSITIONS,
   BANK_EARN_RISK_DISCLOSURE,
   BANK_EARN_INTEREST_HISTORY,
+  BANK_EARN_SET_AUTO_RENEW,
 } from './bank-earn-procedures.js';
 
 import { BANK_ELIGIBILITY_GET } from './bank-eligibility-procedures.js';
@@ -562,6 +777,10 @@ import {
   BANK_GLOBAL_OPS_SUMMARY,
   BANK_GLOBAL_OPS_FAILED,
   BANK_GLOBAL_OPS_RECALLS,
+  BANK_GLOBAL_OPS_HOLD,
+  BANK_GLOBAL_OPS_REQUEST_INFO,
+  BANK_GLOBAL_OPS_RELEASE,
+  BANK_GLOBAL_OPS_LINK_REFERENCE,
 } from './bank-global-records.js';
 
 import { BANK_HEALTH } from './bank-health-procedures.js';
@@ -571,12 +790,53 @@ import { BANK_HOLDS_RULE, BANK_HOLDS_SET_RULE, BANK_HOLDS_WAITING, BANK_HOLDS_AC
 import { BANK_LINKED_ACCOUNTS_LIST, BANK_LINKED_ACCOUNTS_LINK, BANK_LINKED_ACCOUNTS_REMOVE } from './bank-linked-accounts-procedures.js';
 
 import {
+  BANK_LOANS_QUOTE,
+  BANK_LOANS_FEES,
+  BANK_LOANS_TERMS,
+  BANK_LOANS_PAYOFF_QUOTE,
+  BANK_LOANS_PROJECTION,
+  BANK_LOANS_INTEREST_ROWS,
+  BANK_LOANS_LEDGER_CHECK,
+  BANK_LOANS_STATEMENT,
+} from './bank-loans-2-procedures.js';
+
+import {
+  BANK_LOANS_OPEN,
+  BANK_LOANS_REPAY,
+  BANK_LOANS_ADD_COLLATERAL,
+  BANK_LOANS_RELEASE_EXCESS,
+  BANK_LOANS_CLOSE,
+} from './bank-loans-3-procedures.js';
+
+import {
   BANK_LOANS_PRODUCTS,
   BANK_LOANS_ELIGIBILITY,
   BANK_LOANS_LIST,
   BANK_LOANS_RELEASABLE,
   BANK_LOANS_HEALTH,
 } from './bank-loans-procedures.js';
+
+import {
+  BANK_OPS_CARD_PROGRAMME_FUNDING,
+  BANK_OPS_POOL_TOTALS,
+  BANK_OPS_CARD_PROGRAMME,
+  BANK_OPS_BUSINESS_APPROVALS,
+  BANK_OPS_FAILED_TRANSFERS,
+  BANK_OPS_TRANSFER_DETAIL,
+  BANK_OPS_CARD_DISPUTE_EVIDENCE,
+  BANK_OPS_CARD_DISPUTE_REPRESENTMENT,
+  BANK_OPS_CARD_DISPUTE_ARBITRATION,
+  BANK_OPS_CARD_DISPUTE_CREDIT,
+  BANK_OPS_CARD_DISPUTE_DECIDE,
+  BANK_OPS_CARD_PROGRAMME_DESK,
+} from './bank-ops-2-procedures.js';
+
+import {
+  BANK_OPS_ACCRUE_INTEREST,
+  BANK_OPS_ABANDON_PENDING_LOAN,
+  BANK_OPS_RECONCILE_LOAN_RESERVE,
+  BANK_OPS_CUSTOMER_CARDS,
+} from './bank-ops-3-procedures.js';
 
 import {
   BANK_OPS_SALARY_RAILS,
@@ -590,12 +850,34 @@ import {
   BANK_OPS_CARD_PARTNER_TERMS,
   BANK_OPS_RAMP_HEALTH,
   BANK_OPS_TRANSFER_HEALTH,
+  BANK_OPS_CUSTOMER_TRANSFERS,
   BANK_OPS_CUSTOMER_BALANCES,
+  BANK_OPS_CUSTOMER_PARTNER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
   BANK_OPS_SET_CARD_STATUS,
+  BANK_OPS_RUN_RISK_SWEEP,
+  BANK_OPS_CARD_PAY_FROM_RECONCILIATION,
+  BANK_OPS_RUN_DUE_TRANSFERS,
+  BANK_OPS_RESUME_PENDING_LOANS,
+  BANK_OPS_LOAN_BOOK,
+  BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_CONFIGURE,
+  BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+  BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  BANK_OPS_CARD_PROGRAMME_EXPORT,
+  BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  BANK_OPS_PARTNER_PAY_IN_RECON,
 } from './bank-ops-procedures.js';
 
-import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from './bank-own-moves-procedures.js';
+import { BANK_OWN_MOVES_TO_WALLET } from './bank-own-moves-2-procedures.js';
+
+import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE, BANK_OWN_MOVES_RECORD_DEPOSIT } from './bank-own-moves-procedures.js';
 
 import { BANK_PARTNER_HOLDS } from './bank-partner-holds-procedures.js';
 
@@ -624,6 +906,8 @@ import {
   BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 } from './bank-portfolio-procedures.js';
 
+import { BANK_RAIL_SENDS_SEND } from './bank-rail-sends-2-procedures.js';
+
 import {
   BANK_RAIL_SENDS_READ_PAYEE_WARNING,
   BANK_RAIL_SENDS_REQUIREMENTS,
@@ -631,7 +915,12 @@ import {
   BANK_RAIL_SENDS_PAYEES,
   BANK_RAIL_SENDS_INVITE_PAYEE,
   BANK_RAIL_SENDS_REMOVE_PAYEE,
+  BANK_RAIL_SENDS_CHECK,
+  BANK_RAIL_SENDS_CHECK_PAYEE,
+  BANK_RAIL_SENDS_ADD_PAYEE,
 } from './bank-rail-sends-procedures.js';
+
+import { BANK_RAMPS_DESTINATIONS_RENAME } from './bank-ramps-destinations-procedures.js';
 
 import {
   BANK_RAMPS_PROGRAMME,
@@ -647,23 +936,52 @@ import {
   BANK_RAMPS_DESTINATIONS_CHECK,
   BANK_RAMPS_DESTINATIONS_SAVE,
   BANK_RAMPS_DESTINATIONS_REMOVE,
+  BANK_RAMPS_OFFRAMP,
+  BANK_RAMPS_ONRAMPS,
+  BANK_RAMPS_OFFRAMPS,
+  BANK_RAMPS_PARTNER_SEND_QUOTE,
+  BANK_RAMPS_PARTNER_SEND_START,
 } from './bank-ramps-procedures.js';
 
-import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES } from './bank-recovery-procedures.js';
+import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES, BANK_RECOVERY_CLAIMS_EXECUTE } from './bank-recovery-procedures.js';
 
 import { BANK_RULES_SET_REMINDER, BANK_RULES_CREATE_MONEY_RULE, BANK_RULES_GET } from './bank-rules-procedures.js';
 
 import { BANK_SAFETY_REGION_NOTICE } from './bank-safety-procedures.js';
 
-import { BANK_SALARY_CREDITS } from './bank-salary-procedures.js';
+import { BANK_SALARY_CREDITS, BANK_SALARY_DETAILS, BANK_SALARY_FORM } from './bank-salary-procedures.js';
 
-import { BANK_SHARED_POTS_LIST, BANK_SHARED_POTS_ACTIVITY } from './bank-shared-pots-procedures.js';
+import {
+  BANK_SHARED_POTS_LIST,
+  BANK_SHARED_POTS_ACTIVITY,
+  BANK_SHARED_POTS_INVITE,
+  BANK_SHARED_POTS_FREEZE_CARD,
+  BANK_SHARED_POTS_ACCEPT,
+  BANK_SHARED_POTS_DECLINE,
+  BANK_SHARED_POTS_LEAVE,
+  BANK_SHARED_POTS_REMOVE,
+  BANK_SHARED_POTS_CANCEL_INVITE,
+  BANK_SHARED_POTS_UNLINK_CARD,
+  BANK_SHARED_POTS_LINK_CARD,
+} from './bank-shared-pots-procedures.js';
+
+import { BANK_SORTER_CREATE, BANK_SORTER_CANCEL } from './bank-sorter-2-procedures.js';
 
 import { BANK_SORTER_LIST, BANK_SORTER_RUNS } from './bank-sorter-procedures.js';
 
+import { BANK_SPACES_SET_GOAL, BANK_SPACES_CREATE } from './bank-spaces-2-procedures.js';
+
 import { BANK_SPACES_LIST } from './bank-spaces-list.js';
 
-import { BANK_SPACES_UNNAMED } from './bank-spaces-procedures.js';
+import {
+  BANK_SPACES_UNNAMED,
+  BANK_SPACES_SET_BILLS_POT,
+  BANK_SPACES_CLEAR_BILLS_POT,
+  BANK_SPACES_SET_LOCK,
+  BANK_SPACES_REQUEST_UNLOCK,
+  BANK_SPACES_CANCEL_UNLOCK,
+  BANK_SPACES_ARCHIVE,
+} from './bank-spaces-procedures.js';
 
 import {
   BANK_STATEMENTS_EXPORT,
@@ -676,11 +994,22 @@ import {
 } from './bank-statements-procedures.js';
 
 import {
+  BANK_TRANSFERS_SCHEDULE,
+  BANK_TRANSFERS_UPDATE_SCHEDULE,
+  BANK_TRANSFERS_CREATE,
+  BANK_TRANSFERS_SCHEDULE_TO_USER,
+} from './bank-transfers-2-procedures.js';
+
+import {
   BANK_TRANSFERS_EXECUTIONS,
   BANK_TRANSFERS_LIST_SCHEDULES,
   BANK_TRANSFERS_QUOTE,
   BANK_TRANSFERS_HELD,
+  BANK_TRANSFERS_SENT,
   BANK_TRANSFERS_TO_USER,
+  BANK_TRANSFERS_CANCEL,
+  BANK_TRANSFERS_RESUME,
+  BANK_TRANSFERS_PAUSE,
 } from './bank-transfers-procedures.js';
 
 import {
@@ -699,9 +1028,24 @@ import {
   BLUEPRINT_ERASE,
 } from './blueprint-procedures.js';
 
+import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from './campaigns-catalogue-procedures.js';
+
 import { CAMPAIGNS_DISTRIBUTION_MINE } from './campaigns-distribution-procedures.js';
 
 import { CAMPAIGNS_DROPS_ROOM, CAMPAIGNS_DROPS_CLAIM } from './campaigns-drops-procedures.js';
+
+import {
+  CAMPAIGNS_OPS_CAMPAIGNS_LIST,
+  CAMPAIGNS_OPS_CAMPAIGNS_GET,
+  CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
+  CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
+  CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
+  CAMPAIGNS_OPS_RULES_TEST,
+  CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
+  CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
+} from './campaigns-ops-procedures.js';
+
+import { CAMPAIGNS_PARTICIPATION_MINE } from './campaigns-participation-procedures.js';
 
 import { CAMPAIGNS_POINTS_PROGRAMME, CAMPAIGNS_POINTS_CONVERT, CAMPAIGNS_POINTS_REDEEM } from './campaigns-points-procedures.js';
 
@@ -762,7 +1106,7 @@ import {
 
 import { EXECUTION_SPINE } from './execution-procedures.js';
 
-import { FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL } from './fix-procedures.js';
+import { IDENTITY_WORK_ITEMS, BANK_WORK_ITEMS, PAY_WORK_ITEMS, TRADE_WORK_ITEMS } from './home-work-items-procedures.js';
 
 import {
   IDENTITY_ACCOUNT_APPEAL_MINE,
@@ -781,9 +1125,30 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_PROPOSALS,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE,
   IDENTITY_ACCOUNT_CONTROLS_TIERS,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS,
+  IDENTITY_ACCOUNT_CONTROLS_GET_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_CHANGE,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 } from './identity-account-controls-procedures.js';
 
-import { IDENTITY_ACCOUNT_DIRECTORY_HANDLES } from './identity-account-directory-procedures.js';
+import { IDENTITY_ACCOUNT_DIRECTORY_HANDLES, IDENTITY_ACCOUNT_DIRECTORY_SEARCH } from './identity-account-directory-procedures.js';
 
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
@@ -791,7 +1156,12 @@ import {
   IDENTITY_ACCOUNT_COMPROMISED_START,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
   IDENTITY_ACCOUNT_SAFETY_READ,
+  IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
+  IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS,
+  IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
 } from './identity-account-procedures.js';
+
+import { IDENTITY_ACCOUNT_STATUS_MINE } from './identity-account-status-procedures.js';
 
 import { IDENTITY_ACTION_APPROVAL_LIST } from './identity-action-approval-procedures.js';
 
@@ -822,11 +1192,17 @@ import {
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 } from './identity-affiliates-procedures.js';
 
 import { IDENTITY_API_KEY_OPS_REVOKE } from './identity-api-key-ops-procedures.js';
 
-import { IDENTITY_API_KEYS_REVOKE, IDENTITY_API_KEYS_CREATE } from './identity-api-keys-procedures.js';
+import { IDENTITY_API_KEYS_REVOKE, IDENTITY_API_KEYS_CREATE, IDENTITY_API_KEYS_LIST } from './identity-api-keys-procedures.js';
+
+import { IDENTITY_API_LIMIT_DESK_QUEUE, IDENTITY_API_LIMIT_DESK_REVIEW } from './identity-api-limit-desk-procedures.js';
+
+import { IDENTITY_API_LIMIT_REQUESTS_LIST_MINE, IDENTITY_API_LIMIT_REQUESTS_CREATE } from './identity-api-limit-requests-procedures.js';
 
 import { IDENTITY_API_RATE_TIERS } from './identity-api-rate-tiers-procedures.js';
 
@@ -834,7 +1210,7 @@ import { IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET } from './identity-a
 
 import { IDENTITY_APPROVAL_POLICY_ROWS, IDENTITY_APPROVAL_POLICY_SET } from './identity-approval-policy-procedures.js';
 
-import { IDENTITY_AUTH_KEYS_STATE } from './identity-auth-keys-procedures.js';
+import { IDENTITY_AUTH_KEYS_STATE, IDENTITY_AUTH_KEYS_ROTATE, IDENTITY_AUTH_KEYS_REMOVE_OLD } from './identity-auth-keys-procedures.js';
 
 import {
   IDENTITY_AUTH_CHALLENGE,
@@ -853,13 +1229,28 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
+  IDENTITY_AUTH_LOGIN,
+  IDENTITY_AUTH_REGISTER,
+  IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  IDENTITY_AUTH_REFRESH,
+  IDENTITY_AUTH_LOGOUT,
+  IDENTITY_AUTH_WALLET_CHALLENGE,
+  IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
 } from './identity-auth-procedures.js';
+
+import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
+
+import { IDENTITY_COMPLIANCE_FREEZE_IDENTITY, IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY } from './identity-compliance-procedures.js';
 
 import {
   IDENTITY_DEVELOPER_KEYS_LIST,
@@ -878,12 +1269,24 @@ import {
 } from './identity-developer-keys-procedures.js';
 
 import {
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+} from './identity-developer-keys-records.js';
+
+import {
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 } from './identity-developer-sandboxes-procedures.js';
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
+
+import { IDENTITY_DEVICE_KEY_VIEW, IDENTITY_DEVICE_KEY_CHALLENGE, IDENTITY_DEVICE_KEY_ADD } from './identity-device-key-procedures.js';
+
+import { IDENTITY_EMBEDDED_WALLET_PROVISION, IDENTITY_EMBEDDED_WALLET_ROUTE } from './identity-embedded-wallet-procedures.js';
 
 import { IDENTITY_FACTOR_STATUS } from './identity-factor-status-procedures.js';
 
@@ -904,6 +1307,7 @@ import {
   IDENTITY_KYC_HISTORY_FOR,
   IDENTITY_KYC_SELFIE_LIST_FOR,
   IDENTITY_KYC_SELFIE_DECIDE,
+  IDENTITY_KYC_APPROVE,
   IDENTITY_KYC_PENDING,
   IDENTITY_KYC_REJECT,
   IDENTITY_KYC_PROOF_OF_ADDRESS_LIST_FOR,
@@ -912,6 +1316,7 @@ import {
   IDENTITY_KYC_SUBMIT,
   IDENTITY_KYC_ATTEMPTS_READ,
   IDENTITY_KYC_CAPABILITIES_GET,
+  IDENTITY_KYC_GATES_READ,
   IDENTITY_KYC_HISTORY,
   IDENTITY_KYC_LEVELS_DESCRIBE,
   IDENTITY_KYC_PROOF_OF_ADDRESS_READ,
@@ -921,6 +1326,11 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_START,
   IDENTITY_KYC_TRADING_CHECKS_READ,
   IDENTITY_KYC_TRADING_CHECKS_RUN,
+  IDENTITY_KYC_LIST_DOCUMENTS,
+  IDENTITY_KYC_GET_DOCUMENT,
+  IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from './identity-kyc-procedures.js';
 
 import {
@@ -929,6 +1339,7 @@ import {
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 } from './identity-kyc-profile-procedures.js';
 
 import { IDENTITY_LEARNER_CARD_LOOKUP } from './identity-learner-card-procedures.js';
@@ -937,7 +1348,25 @@ import { IDENTITY_LINK_PROVIDER_START } from './identity-link-provider-start-pro
 
 import { IDENTITY_LINK_SIGNIN_METHOD } from './identity-link-signin-method-procedures.js';
 
-import { IDENTITY_MFA_RESET_STATUS, IDENTITY_MFA_RESET_CANCEL } from './identity-mfa-reset-procedures.js';
+import {
+  IDENTITY_LIST_ORGS,
+  IDENTITY_LIST_ORG_INVITES,
+  IDENTITY_ACCEPT_ORG_INVITE,
+  IDENTITY_DECLINE_ORG_INVITE,
+} from './identity-list-orgs-procedures.js';
+
+import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
+
+import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
+
+import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
+
+import {
+  IDENTITY_MFA_RESET_STATUS,
+  IDENTITY_MFA_RESET_CANCEL,
+  IDENTITY_MFA_RESET_CONFIRM,
+  IDENTITY_MFA_RESET_START,
+} from './identity-mfa-reset-procedures.js';
 
 import {
   IDENTITY_OAUTH_APPS_REGISTER,
@@ -951,11 +1380,15 @@ import {
   IDENTITY_OAUTH_TOKEN,
 } from './identity-oauth-procedures.js';
 
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from './identity-preferences-procedures.js';
+
 import {
   IDENTITY_PROFILE_GET,
   IDENTITY_PROFILE_ANTI_PHISHING_GET,
   IDENTITY_PROFILE_ANTI_PHISHING_SET,
 } from './identity-profile-procedures.js';
+
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from './identity-rank-procedures.js';
 
 import {
   IDENTITY_RECEIVE_CONTACTS_LIST,
@@ -966,11 +1399,26 @@ import {
 
 import { IDENTITY_RECIPIENTS_LIST, IDENTITY_RECIPIENTS_ADD, IDENTITY_RECIPIENTS_REMOVE } from './identity-recipients-procedures.js';
 
+import {
+  IDENTITY_RECOVERY_KEYS_LIST,
+  IDENTITY_RECOVERY_PLAN_SET,
+  IDENTITY_RECOVERY_KEYS_REVOKE,
+  IDENTITY_RECOVERY_KEYS_ADD,
+} from './identity-recovery-procedures.js';
+
+import { IDENTITY_RENAME_PASSKEY } from './identity-rename-passkey-procedures.js';
+
+import { IDENTITY_REQUEST_SIGNING_POLICY } from './identity-request-signing-policy-procedures.js';
+
 import { IDENTITY_REVOKE_ALL_API_KEYS } from './identity-revoke-all-api-keys-procedures.js';
 
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from './identity-revoke-other-sessions-procedures.js';
 
 import { IDENTITY_REVOKE_SESSION_FAMILY } from './identity-revoke-session-family-procedures.js';
+
+import { IDENTITY_REVOKE_SESSION } from './identity-revoke-session-procedures.js';
+
+import { IDENTITY_ROTATE_SIGNING_SECRET } from './identity-rotate-signing-secret-procedures.js';
 
 import {
   IDENTITY_SECURITY_LOCK_READ,
@@ -980,22 +1428,39 @@ import {
 
 import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from './identity-self-freeze-manage-procedures.js';
 
+import { IDENTITY_SERVER_TIME } from './identity-server-time-procedures.js';
+
 import { IDENTITY_SESSION_SETTINGS } from './identity-session-settings-procedures.js';
+
+import { IDENTITY_SET_API_KEY_REQUEST_SIGNING } from './identity-set-api-key-request-signing-procedures.js';
 
 import { IDENTITY_SET_IDLE_SIGNOUT } from './identity-set-idle-signout-procedures.js';
 
+import { IDENTITY_SET_PASSKEY_PURPOSES } from './identity-set-passkey-purposes-procedures.js';
+
+import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-step-procedures.js';
+
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
-import { IDENTITY_STAFF_ACCEPT_INVITE, IDENTITY_STAFF_INVITATION, IDENTITY_STAFF_LIST } from './identity-staff-procedures.js';
+import {
+  IDENTITY_STAFF_ACCEPT_INVITE,
+  IDENTITY_STAFF_INVITATION,
+  IDENTITY_STAFF_LIST,
+  IDENTITY_STAFF_INVITE,
+} from './identity-staff-procedures.js';
+
+import { IDENTITY_STAFF_TEST_STATUS } from './identity-staff-test-status-procedures.js';
+
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from './identity-step-up-procedures.js';
 
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
   IDENTITY_SUB_ACCOUNTS_DELETE_CHECK,
   IDENTITY_SUB_ACCOUNTS_DELETE,
   IDENTITY_SUB_ACCOUNTS_GET_FEATURES,
   IDENTITY_SUB_ACCOUNTS_ASSETS,
   IDENTITY_SUB_ACCOUNTS_SET_FEATURES,
+  IDENTITY_SUB_ACCOUNTS_LIST,
 } from './identity-sub-accounts-procedures.js';
 
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from './identity-support-recovery-procedures.js';
@@ -1005,9 +1470,12 @@ import {
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from './identity-totp-manage-procedures.js';
 
-import { IDENTITY_TOTP_ENROL } from './identity-totp-procedures.js';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from './identity-totp-procedures.js';
+
+import { IDENTITY_TRADING_RESTRICTION } from './identity-trading-restriction-procedures.js';
 
 import {
   IDENTITY_TRUSTED_DEVICES_LIST,
@@ -1015,6 +1483,8 @@ import {
   IDENTITY_TRUSTED_DEVICES_APPROVE,
   IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 } from './identity-trusted-devices-procedures.js';
+
+import { IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST } from './identity-unbind-api-key-ip-allowlist-procedures.js';
 
 import { IDENTITY_UNLINK_SIGNIN_METHOD } from './identity-unlink-signin-method-procedures.js';
 
@@ -1025,7 +1495,10 @@ import { IDENTITY_WALLET_LINK_CHALLENGE } from './identity-wallet-link-challenge
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
+  IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from './identity-webauthn-procedures.js';
 
 import {
@@ -1165,6 +1638,8 @@ import {
 
 import { NOTIFY_RECONCILIATION_ALERT_FEED_LIST } from './notify-reconciliation-alert-feed-procedures.js';
 
+import { NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD } from './notify-security-page-procedures.js';
+
 import {
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
   NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
@@ -1184,9 +1659,41 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 } from './notify-status-page-procedures.js';
 
-import { OPS_ALERTS_LIST, OPS_ALERTS_PERIODS, OPS_ALERTS_PLATFORM_INCIDENTS, OPS_ALERTS_GET } from './ops-alerts-procedures.js';
+import {
+  NOTIFY_TELEGRAM_STATUS,
+  NOTIFY_TELEGRAM_LINK_CODE,
+  NOTIFY_TELEGRAM_UNLINK,
+  NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
+} from './notify-telegram-procedures.js';
+
+import { OPS_ALERT_RULES_STATES } from './ops-alert-rules-procedures.js';
+
+import {
+  OPS_ALERTS_LIST,
+  OPS_ALERTS_PERIODS,
+  OPS_ALERTS_PLATFORM_INCIDENTS,
+  OPS_ALERTS_GET,
+  OPS_ALERTS_ACKNOWLEDGE,
+  OPS_ALERTS_SNOOZE,
+  OPS_ALERTS_UNSNOOZE,
+} from './ops-alerts-procedures.js';
+
+import {
+  OPS_ANNOUNCEMENTS_ACTIVE,
+  OPS_ANNOUNCEMENTS_LIST,
+  OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
+} from './ops-announcements-procedures.js';
 
 import { OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD } from './ops-capital-procedures.js';
 
@@ -1202,7 +1709,57 @@ import {
 
 import { OPS_CONSOLE_MODE_GET, OPS_CONSOLE_MODE_SET } from './ops-console-mode-procedures.js';
 
-import { OPS_OUTREACH_PRIVACY_RETENTION_STATUS, OPS_OUTREACH_OWNERS, OPS_OUTREACH_LIST_WORKFLOW_AUDIT } from './ops-outreach-procedures.js';
+import {
+  OPS_INCIDENTS_LIST,
+  OPS_INCIDENTS_METRICS,
+  OPS_INCIDENTS_GET,
+  OPS_INCIDENTS_DECLARE,
+  OPS_INCIDENTS_NOTE,
+  OPS_INCIDENTS_INVITE,
+  OPS_INCIDENTS_TASK,
+  OPS_INCIDENTS_RESOLVE,
+} from './ops-incidents-procedures.js';
+
+import {
+  OPS_LEDGER_REVERSALS_REQUEST,
+  OPS_LEDGER_REVERSALS_EXECUTE,
+  OPS_LEDGER_REVERSALS_GET,
+  OPS_LEDGER_REVERSALS_LIST,
+} from './ops-ledger-reversals-procedures.js';
+
+import {
+  OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
+  OPS_OUTREACH_OWNERS,
+  OPS_OUTREACH_LIST_WORKFLOW_AUDIT,
+  OPS_OUTREACH_LIST_CAMPAIGNS,
+  OPS_OUTREACH_LIST_SOURCE_MAPPINGS,
+  OPS_OUTREACH_LIST_TASKS,
+  OPS_OUTREACH_LIST_MESSAGES,
+  OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS,
+  OPS_OUTREACH_UPSERT_CAMPAIGN,
+  OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
+  OPS_OUTREACH_CREATE_TASK,
+  OPS_OUTREACH_TRANSITION_TASK,
+  OPS_OUTREACH_RECORD_INTERACTION,
+  OPS_OUTREACH_QUEUE_MESSAGE,
+  OPS_OUTREACH_ASSIGN,
+  OPS_OUTREACH_UPDATE_NEXT_ACTION,
+  OPS_OUTREACH_ADD_NOTE,
+  OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
+  OPS_OUTREACH_PRIVACY_PREVIEW,
+  OPS_OUTREACH_PRIVACY_STATUS,
+  OPS_OUTREACH_PRIVACY_RETENTION_REVIEW,
+  OPS_OUTREACH_PRIVACY_BEGIN,
+  OPS_OUTREACH_PRIVACY_ADVANCE,
+  OPS_OUTREACH_CHANGE_STAGE,
+  OPS_OUTREACH_GET_OPPORTUNITY,
+  OPS_OUTREACH_GET_CONTACT_PROVENANCE,
+  OPS_OUTREACH_LIST_OPPORTUNITIES,
+  OPS_OUTREACH_METRICS,
+  OPS_OUTREACH_LIST_DUPLICATES,
+  OPS_OUTREACH_MERGE_CONTACTS,
+  OPS_OUTREACH_EXPORT_SUBMISSIONS,
+} from './ops-outreach-procedures.js';
 
 import { OPS_PREFERENCES_GET, OPS_PREFERENCES_SET } from './ops-preferences-procedures.js';
 
@@ -1210,6 +1767,11 @@ import {
   OPS_PROTOCOL_LISTING_POOLS_LIST,
   OPS_PROTOCOL_LISTING_MARKETS_LIST,
   OPS_PROTOCOL_LISTING_REASON_CODES_LIST,
+  OPS_PROTOCOL_LISTING_POOLS_HIDE,
+  OPS_PROTOCOL_LISTING_POOLS_RESTORE,
+  OPS_PROTOCOL_LISTING_MARKETS_DELIST,
+  OPS_PROTOCOL_LISTING_MARKETS_RESTORE,
+  OPS_PROTOCOL_LISTING_REASON_CODES_SET,
 } from './ops-protocol-listing-procedures.js';
 
 import { OPS_HOME_CONFIG, OPS_VALUATION_PRICES, OPS_OUTREACH_PUBLIC_SETTINGS } from './ops-public-procedures.js';
@@ -1217,6 +1779,8 @@ import { OPS_HOME_CONFIG, OPS_VALUATION_PRICES, OPS_OUTREACH_PUBLIC_SETTINGS } f
 import { OPS_RECORD_VENUE_COST } from './ops-record-venue-cost-procedures.js';
 
 import { OPS_RESTORE_WATERMARKS, OPS_RESTORE_BACKUPS, OPS_RESTORE_RUNS, OPS_RESTORE_RUN } from './ops-restore-procedures.js';
+
+import { OPS_SERVICES_GET, OPS_SERVICES_SET } from './ops-services-procedures.js';
 
 import { OPS_STAFF_HOLDS_LIST } from './ops-staff-holds-procedures.js';
 
@@ -1328,6 +1892,12 @@ import {
 } from './p2p-procedures.js';
 
 import {
+  PAY_ACCOUNT_CONTROLS_GET_STATE,
+  PAY_ACCOUNT_CONTROLS_HISTORY,
+  PAY_ACCOUNT_CONTROLS_CHANGE,
+} from './pay-account-controls-procedures.js';
+
+import {
   PAY_ALLOWLIST_MODE,
   PAY_ALLOWLIST_POLICY,
   PAY_ALLOWLIST_SET_MODE,
@@ -1344,6 +1914,10 @@ import {
 } from './pay-allowlist-procedures.js';
 
 import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from './pay-checkout-procedures.js';
+
+import { PAY_CONVERSION_LIST, PAY_CONVERSION_GET, PAY_CONVERSION_QUOTE, PAY_CONVERSION_EXECUTE } from './pay-conversion-procedures.js';
+
+import { PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET, PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE } from './pay-custody-deposit-procedures.js';
 
 import { PAY_DEPOSIT_CREDIT } from './pay-deposit-procedures.js';
 
@@ -1377,10 +1951,27 @@ import {
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_GET,
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE,
   PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
   PAY_FOUNDER_ADMIN_OPS_NOTES_ADD,
   PAY_FOUNDER_ADMIN_OPS_NOTES_RETRACT,
   PAY_FOUNDER_ADMIN_OPS_NOTES_LIST,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
+  PAY_FOUNDER_ADMIN_CHANGES_SUBMIT,
+  PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
+  PAY_FOUNDER_ADMIN_APPROVALS_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 } from './pay-founder-admin-procedures.js';
+
+import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from './pay-founder-admin-registries-procedures.js';
 
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from './pay-fraud-procedures.js';
 
@@ -1391,7 +1982,146 @@ import {
   PAY_KYB_REQUESTS_FILE,
   PAY_KYB_REQUESTS_REVIEW_LIST,
   PAY_KYB_DOCUMENTS_REVIEW_VIEW,
+  PAY_KYB_ENTITY_TYPES_READ,
+  PAY_KYB_APPLICATION_CURRENT,
+  PAY_KYB_APPLICATION_RESTART,
+  PAY_KYB_APPLICATION_SUBMIT,
+  PAY_KYB_DOCUMENTS_CHECKLIST,
+  PAY_KYB_DOCUMENTS_UPLOAD,
+  PAY_KYB_REQUESTS_LIST,
+  PAY_KYB_DOCUMENTS_REVIEW,
+  PAY_KYB_REQUESTS_CREATE,
+  PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
+  PAY_KYB_REQUESTS_ANSWER,
+  PAY_KYB_APPLICATION_SAVE_SECTION,
 } from './pay-kyb-procedures.js';
+
+import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET, PAY_MANDATE_CREATE } from './pay-mandate-procedures.js';
+
+import {
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+} from './pay-merchant-analytics-procedures.js';
+
+import {
+  PAY_MERCHANT_CATALOG_PRODUCTS_GET,
+  PAY_MERCHANT_CATALOG_IMAGES_RULES,
+  PAY_MERCHANT_CATALOG_IMAGES_GET,
+  PAY_MERCHANT_CATALOG_PRICES_LIST,
+  PAY_MERCHANT_CATALOG_PRICES_USAGE,
+  PAY_MERCHANT_CATALOG_PRICES_GET,
+  PAY_MERCHANT_CATALOG_AVAILABILITY_GET,
+  PAY_MERCHANT_CATALOG_PRODUCTS_CREATE,
+  PAY_MERCHANT_CATALOG_IMAGES_UPLOAD,
+  PAY_MERCHANT_CATALOG_PRICES_CREATE,
+  PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT,
+  PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_DELETE,
+  PAY_MERCHANT_CATALOG_PRICES_REPLACE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
+  PAY_MERCHANT_CATALOG_COPY,
+  PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+  PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
+} from './pay-merchant-catalog-procedures.js';
+
+import {
+  PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
+  PAY_MERCHANT_CHECKOUT_METHODS_GET,
+  PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+} from './pay-merchant-checkout-methods-procedures.js';
+
+import { PAY_MERCHANT_CHECKOUT_BRANDING_GET, PAY_MERCHANT_CHECKOUT_BRANDING_SAVE } from './pay-merchant-checkout-procedures.js';
+
+import {
+  PAY_MERCHANT_CONTROL_GET,
+  PAY_MERCHANT_CONTROL_RESERVE,
+  PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS,
+  PAY_MERCHANT_CONTROL_USAGE,
+  PAY_MERCHANT_CONTROL_PRICING_PREVIEW,
+  PAY_MERCHANT_CONTROL_APPROVALS_CANCEL,
+  PAY_MERCHANT_CONTROL_APPROVALS_REQUEST,
+  PAY_MERCHANT_CONTROL_LIMITS_OPEN,
+  PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW,
+  PAY_MERCHANT_CONTROL_PRICING_HISTORY,
+  PAY_MERCHANT_CONTROL_APPROVALS_LIST,
+  PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
+} from './pay-merchant-control-procedures.js';
+
+import {
+  PAY_MERCHANT_METRICS_SNAPSHOT,
+  PAY_MERCHANT_METRICS_SERIES,
+  PAY_MERCHANT_METRICS_PARTNER_TERMS,
+  PAY_MERCHANT_METRICS_SETTLEMENT_ASSETS,
+} from './pay-merchant-metrics-procedures.js';
+
+import {
+  PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
+  PAY_MERCHANT_OPS_ACTIVATION_GET,
+  PAY_MERCHANT_OPS_TEAM_ME,
+  PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE,
+  PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
+  PAY_MERCHANT_OPS_KYB_CURRENT,
+  PAY_MERCHANT_OPS_TEAM_MY_INVITATIONS,
+  PAY_MERCHANT_OPS_TEAM_ACCEPT_INVITE,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_UNREAD_COUNT,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_LIST,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_SET,
+  PAY_MERCHANT_OPS_WEBHOOKS_HEALTH,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS,
+  PAY_MERCHANT_OPS_WEBHOOKS_POLICY,
+  PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
+  PAY_MERCHANT_OPS_ACTIVITY_LIST,
+  PAY_MERCHANT_OPS_TEAM_LIST,
+  PAY_MERCHANT_OPS_KYB_HISTORY,
+  PAY_MERCHANT_OPS_TEAM_HISTORY,
+  PAY_MERCHANT_OPS_EXPORTS_LIST,
+  PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_LIST,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_HISTORY,
+  PAY_MERCHANT_OPS_EXPORTS_CREATE,
+  PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
+  PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE,
+  PAY_MERCHANT_OPS_PAYOUTS_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
+  PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
+  PAY_MERCHANT_OPS_TEAM_INVITE,
+  PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE,
+  PAY_MERCHANT_OPS_TEAM_REMOVE,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_DISPUTES_FUNDS,
+  PAY_MERCHANT_OPS_INVOICES_LIST,
+  PAY_MERCHANT_OPS_INVOICES_GET,
+  PAY_MERCHANT_OPS_INVOICES_CREATE,
+  PAY_MERCHANT_OPS_INVOICES_SEND,
+  PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
+  PAY_MERCHANT_OPS_INVOICES_VOID,
+  PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+  PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
+  PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
+} from './pay-merchant-ops-procedures.js';
 
 import {
   PAY_MERCHANT_STARTER_FEE,
@@ -1400,7 +2130,47 @@ import {
   PAY_MERCHANT_LIST_LINKS,
   PAY_MERCHANT_DEACTIVATE_LINK,
   PAY_MERCHANT_GET_LINK,
+  PAY_MERCHANT_STATEMENT_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
+  PAY_MERCHANT_PROFILE,
+  PAY_MERCHANT_CREATE_LINK,
+  PAY_MERCHANT_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SUBMIT_KYB,
+  PAY_MERCHANT_MY_ACCESS,
+  PAY_MERCHANT_BUSINESS_PROFILE_GET,
+  PAY_MERCHANT_TERMS_ACCEPT,
+  PAY_MERCHANT_ONBOARDING_PROGRESS,
+  PAY_MERCHANT_CATEGORY_GET,
+  PAY_MERCHANT_CATEGORY_CHOOSE,
+  PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
+  PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
+  PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+  PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from './pay-merchant-procedures.js';
+
+import {
+  PAY_MERCHANT_RECEIVING_WALLET_GET,
+  PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
+  PAY_MERCHANT_RECEIVING_WALLET_SAVE,
+  PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING,
+} from './pay-merchant-receiving-wallet-procedures.js';
+
+import {
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
+} from './pay-merchant-stores-procedures.js';
+
+import { PAY_PAY_HALTS_STATUS } from './pay-pay-halts-procedures.js';
 
 import {
   PAY_PAYMENT_GET,
@@ -1408,6 +2178,14 @@ import {
   PAY_PAYMENT_LIST,
   PAY_PAYMENT_AUTHORIZE,
   PAY_PAYMENT_CAPTURE,
+  PAY_PAYMENT_CREATE,
+  PAY_PAYMENT_REFUNDS_GET,
+  PAY_PAYMENT_VIEWS_LIST,
+  PAY_PAYMENT_REFUND,
+  PAY_PAYMENT_VIEWS_DELETE,
+  PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
+  PAY_PAYMENT_REFUNDS_LIST,
 } from './pay-payment-procedures.js';
 
 import { PAY_RAIL_HEALTH } from './pay-rail-health-procedures.js';
@@ -1416,15 +2194,31 @@ import { PAY_RESOLVE_LINK } from './pay-resolve-link-procedures.js';
 
 import { PAY_SANDBOX_FUNDS_BALANCE, PAY_SANDBOX_FUNDS_FUND, PAY_SANDBOX_FUNDS_RESET } from './pay-sandbox-funds-procedures.js';
 
-import { PAY_SETTLEMENT_LIST, PAY_SETTLEMENT_GET, PAY_SETTLEMENT_RELEASE } from './pay-settlement-procedures.js';
+import {
+  PAY_SETTLEMENT_LIST,
+  PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_RELEASE,
+  PAY_SETTLEMENT_LINES,
+  PAY_SETTLEMENT_CLEARING,
+  PAY_SETTLEMENT_LIFECYCLE,
+  PAY_SETTLEMENT_RUN,
+  PAY_SETTLEMENT_PAYOUT,
+} from './pay-settlement-procedures.js';
 
 import {
   PAY_SUBMERCHANT_PERMISSION_AREAS,
   PAY_SUBMERCHANT_PERMISSION_LIST,
   PAY_SUBMERCHANT_PERMISSION_HISTORY,
+  PAY_SUBMERCHANT_PERMISSION_GRANT,
+  PAY_SUBMERCHANT_PERMISSION_REVOKE,
 } from './pay-submerchant-permission-procedures.js';
 
-import { PAY_SUBMERCHANT_LIST, PAY_SUBMERCHANT_GET } from './pay-submerchant-procedures.js';
+import {
+  PAY_SUBMERCHANT_LIST,
+  PAY_SUBMERCHANT_GET,
+  PAY_SUBMERCHANT_CREATE,
+  PAY_SUBMERCHANT_SUMMARY,
+} from './pay-submerchant-procedures.js';
 
 import {
   PAY_SUBSCRIPTION_LIST,
@@ -1435,6 +2229,7 @@ import {
   PAY_SUBSCRIPTION_RESUME,
   PAY_SUBSCRIPTION_CANCEL,
   PAY_SUBSCRIPTION_CREATE,
+  PAY_SUBSCRIPTION_CYCLES,
 } from './pay-subscription-procedures.js';
 
 import {
@@ -1521,6 +2316,18 @@ import {
 } from './protocol-chain-procedures.js';
 
 import {
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+} from './protocol-pq-account-procedures.js';
+
+import {
   PROTOCOL_HEALTH,
   PROTOCOL_AUDIT_STATUS,
   PROTOCOL_AUDIT_PRODUCTS,
@@ -1572,8 +2379,12 @@ import {
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 } from './protocol-wallet-procedures.js';
 
 import { QUANT_ALERT_LIST, QUANT_ALERT_CREATE } from './quant-alert-procedures.js';
@@ -1698,6 +2509,27 @@ import { QUANT_TEMPLATE_LIST, QUANT_TEMPLATE_GET } from './quant-template-proced
 import { QUANT_TIER_LIST } from './quant-tier-procedures.js';
 
 import {
+  IDENTITY_SUPPORT_ACCOUNT_FREEZE,
+  IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS,
+  SUPPORT_REQUEST_ACCOUNT_FREEZE,
+  SUPPORT_ACCOUNT_FREEZE_RECORDS,
+} from './support-account-freeze.js';
+
+import { SUPPORT_AWAITING_MINE } from './support-awaiting-mine-procedures.js';
+
+import { SUPPORT_CHAT_AVAILABILITY } from './support-chat-availability-procedures.js';
+
+import { SUPPORT_CHAT_CLOSE } from './support-chat-close-procedures.js';
+
+import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from './support-chat-continue-by-email-procedures.js';
+
+import { SUPPORT_CHAT_OPEN } from './support-chat-open-procedures.js';
+
+import { SUPPORT_CHAT_POLL } from './support-chat-poll-procedures.js';
+
+import { SUPPORT_CHAT_SEND } from './support-chat-send-procedures.js';
+
+import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
   SUPPORT_LIST_MINE,
@@ -1794,11 +2626,36 @@ import {
   SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
 } from './support-desk-settings-procedures.js';
 
-import { SUPPORT_LIST_QUEUE } from './support-list-queue-procedures.js';
+import { SUPPORT_GUEST_CREATE } from './support-guest-create-procedures.js';
+
+import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
+
+import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
+
+import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
+
+import { SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL } from './support-list-queue-procedures.js';
 
 import { SUPPORT_OFFICIAL_CHANNELS } from './support-official-channels-procedures.js';
 
-import { SUPPORT_SAFETY_MINE, SUPPORT_SAFETY_MULE_POLICY } from './support-safety-procedures.js';
+import {
+  SUPPORT_GRANT_READ,
+  SUPPORT_READ_ACCESS,
+  SUPPORT_CUSTOMER_BALANCE_READ,
+  SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
+  SUPPORT_VENUE_WITHDRAWALS_READ,
+  SUPPORT_VENUE_LINKS_READ,
+} from './support-read-grants.js';
+
+import {
+  SUPPORT_SAFETY_MINE,
+  SUPPORT_SAFETY_MULE_POLICY,
+  SUPPORT_SAFETY_COMPLAIN,
+  SUPPORT_SAFETY_REPORT_BEREAVEMENT,
+  SUPPORT_SAFETY_REPORT_SCAM,
+} from './support-safety-procedures.js';
 
 import { SUPPORT_TICKET_CHARTS_LOOKUP } from './support-ticket-charts-lookup-procedures.js';
 
@@ -1871,10 +2728,19 @@ import {
 } from './token-procedures.js';
 
 import {
+  TRADE_ACCOUNT_CONTROLS_HISTORY,
+  TRADE_ACCOUNT_CONTROLS_GET_STATE,
+  TRADE_ACCOUNT_CONTROLS_CHANGE,
+} from './trade-account-controls-procedures.js';
+
+import {
   TRADE_ADMIN_AGENT_DESK_CONNECTIONS,
   TRADE_ADMIN_AGENT_DESK_AUDIT,
   TRADE_ADMIN_AGENT_DESK_CONNECTION,
   TRADE_ADMIN_AGENT_DESK_QUARANTINE,
+  TRADE_ADMIN_VENUE_ACCOUNTS_GET,
+  TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS,
+  TRADE_ADMIN_CUSTOMER_ORDERS,
 } from './trade-admin-procedures.js';
 
 import {
@@ -1890,6 +2756,8 @@ import {
   TRADE_ALGO_LIST,
 } from './trade-algo-procedures.js';
 
+import { AUTO_TOP_UP_GET, AUTO_TOP_UP_SET, AUTO_TOP_UP_SUBMIT_PERMISSION, AUTO_TOP_UP_OFF } from './trade-auto-top-up-procedures.js';
+
 import {
   TRADE_BOTS_GRID_SETUP,
   TRADE_BOTS_GRID_PRESETS,
@@ -1898,9 +2766,14 @@ import {
   TRADE_BOTS_GRID_TOP_UP,
   TRADE_BOTS_GRID_MODIFY,
   TRADE_BOTS_GRID_WITHDRAW_PROFIT,
+  TRADE_BOTS_GRID_CREATE,
+  TRADE_BOTS_GRID_GET,
+  TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
 import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+
+import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
 import {
   TRADE_CONVERT_PAIRS,
@@ -1934,9 +2807,41 @@ import {
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from './trade-copy-records.js';
 
+import { DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF } from './trade-daily-loss-procedures.js';
+
+import { TRADE_DESK_SNAPSHOT } from './trade-desk-snapshot.js';
+
+import { ENTRY_EXITS_LIST } from './trade-entry-exits-procedures.js';
+
 import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './trade-grid-procedures.js';
+
+import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
+
+import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+
+import {
+  TRADE_OPTIONS_POLICY,
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+} from './trade-options-procedures.js';
+
+import { TRADE_OPTIONS_DAY_VOLUME } from './trade-options-volume-procedures.js';
 
 import {
   TRADE_OTC_MAKERS_LIST,
@@ -1944,7 +2849,10 @@ import {
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
+
+import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
 
 import {
   RECURRING_CREATE,
@@ -1955,9 +2863,17 @@ import {
   RECURRING_TERMINATE,
 } from './trade-recurring-procedures.js';
 
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE } from './trade-rfq-procedures.js';
+import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE, TRADE_RFQ_BOARD } from './trade-rfq-procedures.js';
 
-import { TRADE_SIGNALS_WEBHOOKS_CREATE } from './trade-signals-procedures.js';
+import { RISK_ALERTS_GET, RISK_ALERTS_SET, RISK_ALERTS_OFF, RISK_ALERTS_LIST } from './trade-risk-alerts-procedures.js';
+
+import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from './trade-signals-procedures.js';
+
+import { TRADE_STAFF_ACCESS_MINE } from './trade-staff-access-procedures.js';
+
+import { TRADE_VENUE_DEMO } from './trade-venue-demo-procedures.js';
+
+import { VENUE_ORDER_LABELS_LIST } from './trade-venue-order-labels-procedures.js';
 
 import { WS_SBE_CONSUMERS } from './ws-procedures.js';
 
@@ -2051,6 +2967,7 @@ const part_academy_admin_records: readonly ProcedureRecord[] = [
   ACADEMY_ADMIN_CONFIRM_MEDIA,
   ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS,
   ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE,
+  ACADEMY_ADMIN_SAVE_COURSE_QUIZ,
   ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS,
   ACADEMY_ADMIN_COURSE_RELEASE,
   ACADEMY_ADMIN_SET_SECTION_RELEASE,
@@ -2064,6 +2981,25 @@ const part_academy_admin_records: readonly ProcedureRecord[] = [
   ACADEMY_ADMIN_PROPOSE_TEAM_CHANGE,
   ACADEMY_ADMIN_CONFIRM_TEAM_CHANGE,
   ACADEMY_ADMIN_GRANT_CERT_EXCEPTION,
+  ACADEMY_ADMIN_ADD_LEARNER_NOTE,
+  ACADEMY_ADMIN_MARK_COMPLETE_FOR,
+  ACADEMY_ADMIN_VOID_QUIZ_ATTEMPT,
+  ACADEMY_ADMIN_GRANT_LEARNER_EXTENSION,
+  ACADEMY_ADMIN_UNTAG_LEARNER,
+  ACADEMY_ADMIN_GRANT_ACCESS,
+  ACADEMY_ADMIN_REINSTATE_ACCESS,
+  ACADEMY_ADMIN_COURSE_GRADEBOOK,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
+  ACADEMY_ADMIN_GRANT_AUDIT,
+  ACADEMY_ADMIN_SAVE_ASSIGNMENT,
+  ACADEMY_ADMIN_SAVE_REVIEW_STEPS,
+  ACADEMY_ADMIN_GRADE_SUBMISSION,
+  ACADEMY_ADMIN_SET_ITEM_CAPTIONS,
+  ACADEMY_ADMIN_MEDIA_UPLOAD_INTENT,
+  ACADEMY_ADMIN_SAVE_CUSTOM_ROLE,
+  ACADEMY_ADMIN_ENROLMENTS,
+  ACADEMY_ADMIN_REVOKE_CERT,
 ];
 
 const part_academy_ambassador_badge_procedures: readonly ProcedureRecord[] = [ACADEMY_AMBASSADOR_BADGE];
@@ -2078,7 +3014,13 @@ const part_academy_appoint_ambassador_procedures: readonly ProcedureRecord[] = [
 
 const part_academy_assessment_procedures: readonly ProcedureRecord[] = [ACADEMY_ASSESSMENT_GET, ACADEMY_ASSESSMENT_ATTEMPTS];
 
+const part_academy_assignment_procedures: readonly ProcedureRecord[] = [ACADEMY_ASSIGNMENT];
+
+const part_academy_authored_course_enrolment_procedures: readonly ProcedureRecord[] = [ACADEMY_AUTHORED_COURSE_ENROLMENT];
+
 const part_academy_authored_course_procedures: readonly ProcedureRecord[] = [ACADEMY_AUTHORED_COURSE];
+
+const part_academy_buy_course_procedures: readonly ProcedureRecord[] = [ACADEMY_BUY_COURSE];
 
 const part_academy_cert_paths_procedures: readonly ProcedureRecord[] = [ACADEMY_CERT_PATHS];
 
@@ -2087,6 +3029,8 @@ const part_academy_cert_verify_procedures: readonly ProcedureRecord[] = [ACADEMY
 const part_academy_cert_xp_plane_procedures: readonly ProcedureRecord[] = [ACADEMY_CERT_XP_PLANE];
 
 const part_academy_course_conversations_procedures: readonly ProcedureRecord[] = [ACADEMY_COURSE_CONVERSATIONS];
+
+const part_academy_course_enrolment_procedures: readonly ProcedureRecord[] = [ACADEMY_COURSE_ENROLMENT];
 
 const part_academy_course_outline_procedures: readonly ProcedureRecord[] = [ACADEMY_COURSE_OUTLINE];
 
@@ -2099,6 +3043,10 @@ const part_academy_curriculum_import_status_procedures: readonly ProcedureRecord
 const part_academy_curriculum_inventory_procedures: readonly ProcedureRecord[] = [ACADEMY_CURRICULUM_INVENTORY];
 
 const part_academy_decide_residency_procedures: readonly ProcedureRecord[] = [ACADEMY_DECIDE_RESIDENCY];
+
+const part_academy_enrol_authored_course_procedures: readonly ProcedureRecord[] = [ACADEMY_ENROL_AUTHORED_COURSE];
+
+const part_academy_enrol_course_procedures: readonly ProcedureRecord[] = [ACADEMY_ENROL_COURSE];
 
 const part_academy_freeze_ambassador_procedures: readonly ProcedureRecord[] = [ACADEMY_FREEZE_AMBASSADOR];
 
@@ -2115,6 +3063,9 @@ const part_academy_learner_procedures: readonly ProcedureRecord[] = [
   ACADEMY_ROOM,
   ACADEMY_START_SESSION,
   ACADEMY_END_SESSION,
+  ACADEMY_SCHEDULE_SESSION,
+  ACADEMY_INVITE,
+  ACADEMY_UPDATE_SCENE,
   ACADEMY_DISCUSSION_COURSES,
   ACADEMY_DISCUSSION_TOPICS,
   ACADEMY_DISCUSSION_POSTS,
@@ -2148,6 +3099,12 @@ const part_academy_learner_procedures: readonly ProcedureRecord[] = [
   ACADEMY_PLANNER_SEND_GOAL_REMINDER,
 ];
 
+const part_academy_leave_authored_course_procedures: readonly ProcedureRecord[] = [ACADEMY_LEAVE_AUTHORED_COURSE];
+
+const part_academy_leave_cert_path_procedures: readonly ProcedureRecord[] = [ACADEMY_LEAVE_CERT_PATH];
+
+const part_academy_mark_feedback_read_procedures: readonly ProcedureRecord[] = [ACADEMY_MARK_FEEDBACK_READ];
+
 const part_academy_my_access_grants_procedures: readonly ProcedureRecord[] = [ACADEMY_MY_ACCESS_GRANTS];
 
 const part_academy_my_certs_procedures: readonly ProcedureRecord[] = [ACADEMY_MY_CERTS];
@@ -2164,7 +3121,7 @@ const part_academy_open_course_conversation_procedures: readonly ProcedureRecord
 
 const part_academy_open_residencies_procedures: readonly ProcedureRecord[] = [ACADEMY_OPEN_RESIDENCIES];
 
-const part_academy_paper_drill_procedures: readonly ProcedureRecord[] = [ACADEMY_PAPER_DRILL];
+const part_academy_paper_drill_procedures: readonly ProcedureRecord[] = [ACADEMY_PAPER_DRILL, ACADEMY_PAPER_DRILL_RESULT];
 
 const part_academy_paper_ops_status_procedures: readonly ProcedureRecord[] = [ACADEMY_PAPER_OPS_STATUS];
 
@@ -2210,7 +3167,15 @@ const part_academy_standings_procedures: readonly ProcedureRecord[] = [ACADEMY_S
 
 const part_academy_stream_credential_procedures: readonly ProcedureRecord[] = [ACADEMY_STREAM_CREDENTIAL];
 
+const part_academy_submit_assignment_procedures: readonly ProcedureRecord[] = [ACADEMY_SUBMIT_ASSIGNMENT];
+
+const part_academy_submit_course_payment_procedures: readonly ProcedureRecord[] = [ACADEMY_SUBMIT_COURSE_PAYMENT];
+
+const part_academy_submit_peer_review_procedures: readonly ProcedureRecord[] = [ACADEMY_SUBMIT_PEER_REVIEW];
+
 const part_academy_undo_curriculum_complete_procedures: readonly ProcedureRecord[] = [ACADEMY_UNDO_CURRICULUM_COMPLETE];
+
+const part_academy_unfreeze_ambassador_procedures: readonly ProcedureRecord[] = [ACADEMY_UNFREEZE_AMBASSADOR];
 
 const part_academy_unpin_lesson_procedures: readonly ProcedureRecord[] = [ACADEMY_UNPIN_LESSON];
 
@@ -2230,7 +3195,7 @@ const part_agents_agent_procedures: readonly ProcedureRecord[] = [AGENTS_AGENT_G
 
 const part_agents_analytics_procedures: readonly ProcedureRecord[] = [AGENTS_ANALYTICS_SUMMARY];
 
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION];
+const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION];
 
 const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
   AGENTS_FLEET_REGISTRY,
@@ -2256,6 +3221,7 @@ const part_agents_navigator_procedures: readonly ProcedureRecord[] = [
   AGENTS_NAVIGATOR_ONCHAIN_REVOKE,
   AGENTS_NAVIGATOR_TRADING,
   AGENTS_NAVIGATOR_ORDERS,
+  AGENTS_NAVIGATOR_ONCHAIN_BIND,
 ];
 
 const part_agents_ops_alerts_procedures: readonly ProcedureRecord[] = [
@@ -2274,6 +3240,8 @@ const part_agents_ops_log_procedures: readonly ProcedureRecord[] = [
   AGENTS_OPS_LOG_ACTIONS,
   AGENTS_OPS_LOG_EXPORT,
 ];
+
+const part_agents_ops_procedures: readonly ProcedureRecord[] = [AGENTS_OPS_RECONCILE_SPEND_HOLDS];
 
 const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_POLICY_GET,
@@ -2344,9 +3312,23 @@ const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_SCHEDULES_LIST,
   AGENTS_OWN_SCHEDULES_CANCEL,
   AGENTS_OWN_TRIGGERS_LIST,
+  AGENTS_OWN_INBOX,
+  AGENTS_OWN_APPROVAL_APPROVE,
+  AGENTS_OWN_APPROVAL_REJECT,
+  AGENTS_OWN_APPROVALS,
+  AGENTS_OWN_APPROVAL_EDIT,
+  AGENTS_OWN_TOOL_TRY,
+  AGENTS_OWN_REVIEW_CHECK,
+  AGENTS_OWN_DRY_RUN,
 ];
 
-const part_agents_routes_procedures: readonly ProcedureRecord[] = [AGENTS_ROUTES_DESK, AGENTS_ROUTES_PROPOSE, AGENTS_ROUTES_LIST];
+const part_agents_routes_procedures: readonly ProcedureRecord[] = [
+  AGENTS_ROUTES_DESK,
+  AGENTS_ROUTES_PROPOSE,
+  AGENTS_ROUTES_WITHDRAW,
+  AGENTS_ROUTES_CONFIRM,
+  AGENTS_ROUTES_LIST,
+];
 
 const part_agents_run_procedures: readonly ProcedureRecord[] = [
   AGENTS_RUN_BACKGROUND_GET,
@@ -2390,9 +3372,21 @@ const part_agents_webhooks_procedures: readonly ProcedureRecord[] = [
   AGENTS_WEBHOOK_DELIVERIES,
 ];
 
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS];
+const part_bank_account_details_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNT_DETAILS_LIST];
 
-const part_bank_add_money_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_REQUEST, BANK_ADD_MONEY_REQUESTS];
+const part_bank_accounts_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE];
+
+const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET];
+
+const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_START];
+
+const part_bank_add_money_procedures: readonly ProcedureRecord[] = [
+  BANK_ADD_MONEY_REQUEST,
+  BANK_ADD_MONEY_REQUESTS,
+  BANK_ADD_MONEY_METHODS,
+];
+
+const part_bank_analytics_2_procedures: readonly ProcedureRecord[] = [BANK_ANALYTICS_COMPARE];
 
 const part_bank_analytics_procedures: readonly ProcedureRecord[] = [
   BANK_ANALYTICS_BUDGETS,
@@ -2404,9 +3398,64 @@ const part_bank_analytics_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_assets_procedures: readonly ProcedureRecord[] = [BANK_ASSETS_LIST];
 
-const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [BANK_AUTO_INVEST_LIST];
+const part_bank_auto_invest_2_procedures: readonly ProcedureRecord[] = [
+  BANK_AUTO_INVEST_CREATE_ROUND_UP,
+  BANK_AUTO_INVEST_CREATE_THRESHOLD_SWEEP,
+  BANK_AUTO_INVEST_CREATE_DCA,
+];
 
-const part_bank_bills_procedures: readonly ProcedureRecord[] = [BANK_BILLS_OPS_SUMMARY, BANK_BILLS_OPS_FAILED];
+const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
+  BANK_AUTO_INVEST_LIST,
+  BANK_AUTO_INVEST_PAUSE,
+  BANK_AUTO_INVEST_RESUME,
+  BANK_AUTO_INVEST_CANCEL,
+  BANK_AUTO_INVEST_POLICY,
+];
+
+const part_bank_bank_account_2_procedures: readonly ProcedureRecord[] = [BANK_BANK_ACCOUNT_CLOSURE];
+
+const part_bank_bank_account_procedures: readonly ProcedureRecord[] = [
+  BANK_BANK_ACCOUNT_ANSWER_REQUEST,
+  BANK_BANK_ACCOUNT_ANSWER_REVIEW,
+  BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
+  BANK_BANK_ACCOUNT_REOPEN,
+  BANK_BANK_ACCOUNT_REQUEST_DATA,
+  BANK_BANK_ACCOUNT_ONBOARDING,
+  BANK_BANK_ACCOUNT_REQUESTS,
+  BANK_BANK_ACCOUNT_REVIEWS,
+  BANK_BANK_ACCOUNT_DATA_REQUESTS,
+];
+
+const part_bank_bills_procedures: readonly ProcedureRecord[] = [
+  BANK_BILLS_OPS_SUMMARY,
+  BANK_BILLS_OPS_FAILED,
+  BANK_BILLS_BILLERS_SEARCH,
+  BANK_BILLS_RECURRING_CREATE,
+  BANK_BILLS_LIST,
+  BANK_BILLS_RECURRING_LIST,
+];
+
+const part_bank_business_2_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_PROPOSE_TRANSFER,
+  BANK_BUSINESS_CREATE,
+  BANK_BUSINESS_RUN_PAYROLL,
+];
+
+const part_bank_business_bills_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_BILLS_LIST,
+  BANK_BUSINESS_BILLS_SETTINGS,
+  BANK_BUSINESS_BILLS_GET,
+  BANK_BUSINESS_BILLS_SET_VENDOR,
+  BANK_BUSINESS_BILLS_SET_LIMITS,
+  BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
+  BANK_BUSINESS_BILLS_REVIEW,
+  BANK_BUSINESS_BILLS_SUBMIT,
+  BANK_BUSINESS_BILLS_APPROVE,
+  BANK_BUSINESS_BILLS_PAY,
+  BANK_BUSINESS_BILLS_CANCEL,
+  BANK_BUSINESS_BILLS_RESEND,
+  BANK_BUSINESS_BILLS_UPLOAD,
+];
 
 const part_bank_business_books_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING,
@@ -2414,9 +3463,44 @@ const part_bank_business_books_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 ];
 
-const part_bank_business_cards_procedures: readonly ProcedureRecord[] = [BANK_BUSINESS_CARDS_RECEIPTS_ZIP];
+const part_bank_business_cards_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_CARDS_RECEIPTS_ZIP,
+  BANK_BUSINESS_CARDS_OVERVIEW,
+  BANK_BUSINESS_CARDS_ISSUE_CARD,
+  BANK_BUSINESS_CARDS_TEST_PURCHASE,
+  BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST,
+  BANK_BUSINESS_CARDS_SET_POLICY,
+  BANK_BUSINESS_CARDS_APPROVE_AND_PAY,
+  BANK_BUSINESS_CARDS_ATTACH_RECEIPT,
+  BANK_BUSINESS_CARDS_SUBMIT_CLAIM,
+];
+
+const part_bank_business_payouts_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_PAYOUTS_RUNS,
+  BANK_BUSINESS_PAYOUTS_CONTRACTORS,
+  BANK_BUSINESS_PAYOUTS_BATCHES,
+  BANK_BUSINESS_PAYOUTS_WALLET,
+  BANK_BUSINESS_PAYOUTS_PAYROLLS,
+  BANK_BUSINESS_PAYOUTS_INVITE_INFO,
+  BANK_BUSINESS_PAYOUTS_IMPORT_RUN,
+  BANK_BUSINESS_PAYOUTS_CONFIRM_RUN,
+  BANK_BUSINESS_PAYOUTS_APPROVE_RUN,
+  BANK_BUSINESS_PAYOUTS_ADD_INVOICE,
+  BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+  BANK_BUSINESS_PAYOUTS_APPROVE_BATCH,
+  BANK_BUSINESS_PAYOUTS_CREATE_INVITE,
+  BANK_BUSINESS_PAYOUTS_WALLET_OFFER,
+  BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL,
+  BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_CONNECT_WALLET,
+  BANK_BUSINESS_PAYOUTS_PREPARE_RUN,
+  BANK_BUSINESS_PAYOUTS_SIGN_RUN,
+];
 
 const part_bank_business_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_PENDING,
@@ -2424,6 +3508,53 @@ const part_bank_business_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_LIST,
   BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE,
   BANK_BUSINESS_MEMBERS,
+  BANK_BUSINESS_SET_MEMBER_ROLE,
+  BANK_BUSINESS_REMOVE_MEMBER,
+  BANK_BUSINESS_ADD_MEMBER,
+  BANK_BUSINESS_APPROVE,
+  BANK_BUSINESS_REJECT,
+  BANK_BUSINESS_CANCEL,
+  BANK_BUSINESS_POLICY,
+];
+
+const part_bank_business_team_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_TEAM_OVERVIEW,
+  BANK_BUSINESS_TEAM_MEMBERS,
+  BANK_BUSINESS_TEAM_ROLES,
+  BANK_BUSINESS_TEAM_ADVISORS,
+  BANK_BUSINESS_TEAM_INVITES,
+  BANK_BUSINESS_TEAM_RULES,
+  BANK_BUSINESS_TEAM_PAYMENTS,
+  BANK_BUSINESS_TEAM_SPEND,
+  BANK_BUSINESS_TEAM_PAYMENT,
+  BANK_BUSINESS_TEAM_CREATE_ROLE,
+  BANK_BUSINESS_TEAM_ASSIGN_ROLE,
+  BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
+  BANK_BUSINESS_TEAM_ADD_ADVISOR,
+  BANK_BUSINESS_TEAM_INVITE,
+  BANK_BUSINESS_TEAM_RESEND_INVITE,
+  BANK_BUSINESS_TEAM_REVOKE_INVITE,
+  BANK_BUSINESS_TEAM_ADD_RULE,
+  BANK_BUSINESS_TEAM_PROPOSE,
+  BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
+  BANK_BUSINESS_TEAM_SET_DEPARTMENT,
+  BANK_BUSINESS_TEAM_APPROVE,
+  BANK_BUSINESS_TEAM_REJECT,
+  BANK_BUSINESS_TEAM_RESEND,
+  BANK_BUSINESS_TEAM_ACCEPT_INVITE,
+];
+
+const part_bank_calendar_procedures: readonly ProcedureRecord[] = [BANK_CALENDAR_WINDOW];
+
+const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [BANK_CARDS_ISSUE, BANK_CARDS_SET_LIMITS, BANK_CARDS_SET_CHANNELS];
+
+const part_bank_cards_disputes_procedures: readonly ProcedureRecord[] = [
+  BANK_CARDS_DISPUTES_LIST,
+  BANK_CARDS_DISPUTES_FORM,
+  BANK_CARDS_DISPUTES_OPEN,
+  BANK_CARDS_DISPUTES_GET,
+  BANK_CARDS_DISPUTES_EVIDENCE,
+  BANK_CARDS_DISPUTES_WITHDRAW,
 ];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
@@ -2456,6 +3587,7 @@ const part_bank_cards_procedures: readonly ProcedureRecord[] = [
   BANK_CARDS_WALLET_PROVISION,
   BANK_CARDS_LIST,
   BANK_CARDS_PARTNER_HELD,
+  BANK_CARDS_SET_STATUS,
 ];
 
 const part_bank_cash_leg_procedures: readonly ProcedureRecord[] = [BANK_CASH_LEG_OFFERS, BANK_CASH_LEG_CARRY, BANK_CASH_LEG_READ];
@@ -2479,6 +3611,10 @@ const part_bank_credit_preview_procedures: readonly ProcedureRecord[] = [
   BANK_OPS_FRAUD_PREVIEW,
 ];
 
+const part_bank_currencies_2_procedures: readonly ProcedureRecord[] = [BANK_CURRENCIES_ADD];
+
+const part_bank_currencies_procedures: readonly ProcedureRecord[] = [BANK_CURRENCIES_LIST, BANK_CURRENCIES_REMOVE];
+
 const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   BANK_DEPOSITS_ASSETS,
   BANK_DEPOSITS_ADDRESS,
@@ -2498,6 +3634,8 @@ const part_bank_direct_debits_procedures: readonly ProcedureRecord[] = [
 
 const part_bank_dormancy_procedures: readonly ProcedureRecord[] = [BANK_DORMANCY_NOTICES];
 
+const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [BANK_EARN_DEPOSIT, BANK_EARN_WITHDRAW];
+
 const part_bank_earn_procedures: readonly ProcedureRecord[] = [
   BANK_EARN_POOLS,
   BANK_EARN_POOL,
@@ -2505,6 +3643,7 @@ const part_bank_earn_procedures: readonly ProcedureRecord[] = [
   BANK_EARN_POSITIONS,
   BANK_EARN_RISK_DISCLOSURE,
   BANK_EARN_INTEREST_HISTORY,
+  BANK_EARN_SET_AUTO_RENEW,
 ];
 
 const part_bank_eligibility_procedures: readonly ProcedureRecord[] = [BANK_ELIGIBILITY_GET];
@@ -2535,6 +3674,10 @@ const part_bank_global_records: readonly ProcedureRecord[] = [
   BANK_GLOBAL_OPS_SUMMARY,
   BANK_GLOBAL_OPS_FAILED,
   BANK_GLOBAL_OPS_RECALLS,
+  BANK_GLOBAL_OPS_HOLD,
+  BANK_GLOBAL_OPS_REQUEST_INFO,
+  BANK_GLOBAL_OPS_RELEASE,
+  BANK_GLOBAL_OPS_LINK_REFERENCE,
 ];
 
 const part_bank_health_procedures: readonly ProcedureRecord[] = [BANK_HEALTH];
@@ -2553,12 +3696,53 @@ const part_bank_linked_accounts_procedures: readonly ProcedureRecord[] = [
   BANK_LINKED_ACCOUNTS_REMOVE,
 ];
 
+const part_bank_loans_2_procedures: readonly ProcedureRecord[] = [
+  BANK_LOANS_QUOTE,
+  BANK_LOANS_FEES,
+  BANK_LOANS_TERMS,
+  BANK_LOANS_PAYOFF_QUOTE,
+  BANK_LOANS_PROJECTION,
+  BANK_LOANS_INTEREST_ROWS,
+  BANK_LOANS_LEDGER_CHECK,
+  BANK_LOANS_STATEMENT,
+];
+
+const part_bank_loans_3_procedures: readonly ProcedureRecord[] = [
+  BANK_LOANS_OPEN,
+  BANK_LOANS_REPAY,
+  BANK_LOANS_ADD_COLLATERAL,
+  BANK_LOANS_RELEASE_EXCESS,
+  BANK_LOANS_CLOSE,
+];
+
 const part_bank_loans_procedures: readonly ProcedureRecord[] = [
   BANK_LOANS_PRODUCTS,
   BANK_LOANS_ELIGIBILITY,
   BANK_LOANS_LIST,
   BANK_LOANS_RELEASABLE,
   BANK_LOANS_HEALTH,
+];
+
+const part_bank_ops_2_procedures: readonly ProcedureRecord[] = [
+  BANK_OPS_CARD_PROGRAMME_FUNDING,
+  BANK_OPS_POOL_TOTALS,
+  BANK_OPS_CARD_PROGRAMME,
+  BANK_OPS_BUSINESS_APPROVALS,
+  BANK_OPS_FAILED_TRANSFERS,
+  BANK_OPS_TRANSFER_DETAIL,
+  BANK_OPS_CARD_DISPUTE_EVIDENCE,
+  BANK_OPS_CARD_DISPUTE_REPRESENTMENT,
+  BANK_OPS_CARD_DISPUTE_ARBITRATION,
+  BANK_OPS_CARD_DISPUTE_CREDIT,
+  BANK_OPS_CARD_DISPUTE_DECIDE,
+  BANK_OPS_CARD_PROGRAMME_DESK,
+];
+
+const part_bank_ops_3_procedures: readonly ProcedureRecord[] = [
+  BANK_OPS_ACCRUE_INTEREST,
+  BANK_OPS_ABANDON_PENDING_LOAN,
+  BANK_OPS_RECONCILE_LOAN_RESERVE,
+  BANK_OPS_CUSTOMER_CARDS,
 ];
 
 const part_bank_ops_procedures: readonly ProcedureRecord[] = [
@@ -2573,12 +3757,38 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   BANK_OPS_CARD_PARTNER_TERMS,
   BANK_OPS_RAMP_HEALTH,
   BANK_OPS_TRANSFER_HEALTH,
+  BANK_OPS_CUSTOMER_TRANSFERS,
   BANK_OPS_CUSTOMER_BALANCES,
+  BANK_OPS_CUSTOMER_PARTNER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
   BANK_OPS_SET_CARD_STATUS,
+  BANK_OPS_RUN_RISK_SWEEP,
+  BANK_OPS_CARD_PAY_FROM_RECONCILIATION,
+  BANK_OPS_RUN_DUE_TRANSFERS,
+  BANK_OPS_RESUME_PENDING_LOANS,
+  BANK_OPS_LOAN_BOOK,
+  BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_CONFIGURE,
+  BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+  BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  BANK_OPS_CARD_PROGRAMME_EXPORT,
+  BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
+  BANK_OPS_PARTNER_PAY_IN_RECON,
 ];
 
-const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE];
+const part_bank_own_moves_2_procedures: readonly ProcedureRecord[] = [BANK_OWN_MOVES_TO_WALLET];
+
+const part_bank_own_moves_procedures: readonly ProcedureRecord[] = [
+  BANK_OWN_MOVES_LIST,
+  BANK_OWN_MOVES_MESSAGE,
+  BANK_OWN_MOVES_RECORD_DEPOSIT,
+];
 
 const part_bank_partner_holds_procedures: readonly ProcedureRecord[] = [BANK_PARTNER_HOLDS];
 
@@ -2611,6 +3821,8 @@ const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
   BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 ];
 
+const part_bank_rail_sends_2_procedures: readonly ProcedureRecord[] = [BANK_RAIL_SENDS_SEND];
+
 const part_bank_rail_sends_procedures: readonly ProcedureRecord[] = [
   BANK_RAIL_SENDS_READ_PAYEE_WARNING,
   BANK_RAIL_SENDS_REQUIREMENTS,
@@ -2618,7 +3830,12 @@ const part_bank_rail_sends_procedures: readonly ProcedureRecord[] = [
   BANK_RAIL_SENDS_PAYEES,
   BANK_RAIL_SENDS_INVITE_PAYEE,
   BANK_RAIL_SENDS_REMOVE_PAYEE,
+  BANK_RAIL_SENDS_CHECK,
+  BANK_RAIL_SENDS_CHECK_PAYEE,
+  BANK_RAIL_SENDS_ADD_PAYEE,
 ];
+
+const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [BANK_RAMPS_DESTINATIONS_RENAME];
 
 const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
   BANK_RAMPS_PROGRAMME,
@@ -2634,23 +3851,56 @@ const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
   BANK_RAMPS_DESTINATIONS_CHECK,
   BANK_RAMPS_DESTINATIONS_SAVE,
   BANK_RAMPS_DESTINATIONS_REMOVE,
+  BANK_RAMPS_OFFRAMP,
+  BANK_RAMPS_ONRAMPS,
+  BANK_RAMPS_OFFRAMPS,
+  BANK_RAMPS_PARTNER_SEND_QUOTE,
+  BANK_RAMPS_PARTNER_SEND_START,
 ];
 
-const part_bank_recovery_procedures: readonly ProcedureRecord[] = [BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES];
+const part_bank_recovery_procedures: readonly ProcedureRecord[] = [
+  BANK_RECOVERY_CLAIMS_OPEN,
+  BANK_RECOVERY_ESTATES,
+  BANK_RECOVERY_CLAIMS_EXECUTE,
+];
 
 const part_bank_rules_procedures: readonly ProcedureRecord[] = [BANK_RULES_SET_REMINDER, BANK_RULES_CREATE_MONEY_RULE, BANK_RULES_GET];
 
 const part_bank_safety_procedures: readonly ProcedureRecord[] = [BANK_SAFETY_REGION_NOTICE];
 
-const part_bank_salary_procedures: readonly ProcedureRecord[] = [BANK_SALARY_CREDITS];
+const part_bank_salary_procedures: readonly ProcedureRecord[] = [BANK_SALARY_CREDITS, BANK_SALARY_DETAILS, BANK_SALARY_FORM];
 
-const part_bank_shared_pots_procedures: readonly ProcedureRecord[] = [BANK_SHARED_POTS_LIST, BANK_SHARED_POTS_ACTIVITY];
+const part_bank_shared_pots_procedures: readonly ProcedureRecord[] = [
+  BANK_SHARED_POTS_LIST,
+  BANK_SHARED_POTS_ACTIVITY,
+  BANK_SHARED_POTS_INVITE,
+  BANK_SHARED_POTS_FREEZE_CARD,
+  BANK_SHARED_POTS_ACCEPT,
+  BANK_SHARED_POTS_DECLINE,
+  BANK_SHARED_POTS_LEAVE,
+  BANK_SHARED_POTS_REMOVE,
+  BANK_SHARED_POTS_CANCEL_INVITE,
+  BANK_SHARED_POTS_UNLINK_CARD,
+  BANK_SHARED_POTS_LINK_CARD,
+];
+
+const part_bank_sorter_2_procedures: readonly ProcedureRecord[] = [BANK_SORTER_CREATE, BANK_SORTER_CANCEL];
 
 const part_bank_sorter_procedures: readonly ProcedureRecord[] = [BANK_SORTER_LIST, BANK_SORTER_RUNS];
 
+const part_bank_spaces_2_procedures: readonly ProcedureRecord[] = [BANK_SPACES_SET_GOAL, BANK_SPACES_CREATE];
+
 const part_bank_spaces_list: readonly ProcedureRecord[] = [BANK_SPACES_LIST];
 
-const part_bank_spaces_procedures: readonly ProcedureRecord[] = [BANK_SPACES_UNNAMED];
+const part_bank_spaces_procedures: readonly ProcedureRecord[] = [
+  BANK_SPACES_UNNAMED,
+  BANK_SPACES_SET_BILLS_POT,
+  BANK_SPACES_CLEAR_BILLS_POT,
+  BANK_SPACES_SET_LOCK,
+  BANK_SPACES_REQUEST_UNLOCK,
+  BANK_SPACES_CANCEL_UNLOCK,
+  BANK_SPACES_ARCHIVE,
+];
 
 const part_bank_statements_procedures: readonly ProcedureRecord[] = [
   BANK_STATEMENTS_EXPORT,
@@ -2662,12 +3912,23 @@ const part_bank_statements_procedures: readonly ProcedureRecord[] = [
   BANK_STATEMENTS_TOTALS,
 ];
 
+const part_bank_transfers_2_procedures: readonly ProcedureRecord[] = [
+  BANK_TRANSFERS_SCHEDULE,
+  BANK_TRANSFERS_UPDATE_SCHEDULE,
+  BANK_TRANSFERS_CREATE,
+  BANK_TRANSFERS_SCHEDULE_TO_USER,
+];
+
 const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   BANK_TRANSFERS_EXECUTIONS,
   BANK_TRANSFERS_LIST_SCHEDULES,
   BANK_TRANSFERS_QUOTE,
   BANK_TRANSFERS_HELD,
+  BANK_TRANSFERS_SENT,
   BANK_TRANSFERS_TO_USER,
+  BANK_TRANSFERS_CANCEL,
+  BANK_TRANSFERS_RESUME,
+  BANK_TRANSFERS_PAUSE,
 ];
 
 const part_blueprint_procedures: readonly ProcedureRecord[] = [
@@ -2686,9 +3947,24 @@ const part_blueprint_procedures: readonly ProcedureRecord[] = [
   BLUEPRINT_ERASE,
 ];
 
+const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET];
+
 const part_campaigns_distribution_procedures: readonly ProcedureRecord[] = [CAMPAIGNS_DISTRIBUTION_MINE];
 
 const part_campaigns_drops_procedures: readonly ProcedureRecord[] = [CAMPAIGNS_DROPS_ROOM, CAMPAIGNS_DROPS_CLAIM];
+
+const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
+  CAMPAIGNS_OPS_CAMPAIGNS_LIST,
+  CAMPAIGNS_OPS_CAMPAIGNS_GET,
+  CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
+  CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
+  CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
+  CAMPAIGNS_OPS_RULES_TEST,
+  CAMPAIGNS_OPS_RULES_LIBRARY_SAVE,
+  CAMPAIGNS_OPS_RULES_LIBRARY_LIST,
+];
+
+const part_campaigns_participation_procedures: readonly ProcedureRecord[] = [CAMPAIGNS_PARTICIPATION_MINE];
 
 const part_campaigns_points_procedures: readonly ProcedureRecord[] = [
   CAMPAIGNS_POINTS_PROGRAMME,
@@ -2753,7 +4029,12 @@ const part_dex_procedures: readonly ProcedureRecord[] = [
 
 const part_execution_procedures: readonly ProcedureRecord[] = [EXECUTION_SPINE];
 
-const part_fix_procedures: readonly ProcedureRecord[] = [FIX_ADAPTER_STATUS, FIX_DROP_COPY_FILL];
+const part_home_work_items_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_WORK_ITEMS,
+  BANK_WORK_ITEMS,
+  PAY_WORK_ITEMS,
+  TRADE_WORK_ITEMS,
+];
 
 const part_identity_account_appeal_procedures: readonly ProcedureRecord[] = [
   IDENTITY_ACCOUNT_APPEAL_MINE,
@@ -2772,9 +4053,33 @@ const part_identity_account_controls_procedures: readonly ProcedureRecord[] = [
   IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_PROPOSALS,
   IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE,
   IDENTITY_ACCOUNT_CONTROLS_TIERS,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS,
+  IDENTITY_ACCOUNT_CONTROLS_GET_STATE,
+  IDENTITY_ACCOUNT_CONTROLS_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_CHANGE,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
+  IDENTITY_ACCOUNT_CONTROLS_ARCHIVE,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE,
+  IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
+  IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 ];
 
-const part_identity_account_directory_procedures: readonly ProcedureRecord[] = [IDENTITY_ACCOUNT_DIRECTORY_HANDLES];
+const part_identity_account_directory_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_ACCOUNT_DIRECTORY_HANDLES,
+  IDENTITY_ACCOUNT_DIRECTORY_SEARCH,
+];
 
 const part_identity_account_procedures: readonly ProcedureRecord[] = [
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
@@ -2782,7 +4087,12 @@ const part_identity_account_procedures: readonly ProcedureRecord[] = [
   IDENTITY_ACCOUNT_COMPROMISED_START,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
   IDENTITY_ACCOUNT_SAFETY_READ,
+  IDENTITY_ACCOUNT_SAFETY_SET_EXTRA_CONTROLS,
+  IDENTITY_ACCOUNT_SAFETY_CLEAR_EXTRA_CONTROLS,
+  IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
 ];
+
+const part_identity_account_status_procedures: readonly ProcedureRecord[] = [IDENTITY_ACCOUNT_STATUS_MINE];
 
 const part_identity_action_approval_procedures: readonly ProcedureRecord[] = [IDENTITY_ACTION_APPROVAL_LIST];
 
@@ -2813,11 +4123,24 @@ const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 ];
 
 const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [IDENTITY_API_KEY_OPS_REVOKE];
 
-const part_identity_api_keys_procedures: readonly ProcedureRecord[] = [IDENTITY_API_KEYS_REVOKE, IDENTITY_API_KEYS_CREATE];
+const part_identity_api_keys_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_API_KEYS_REVOKE,
+  IDENTITY_API_KEYS_CREATE,
+  IDENTITY_API_KEYS_LIST,
+];
+
+const part_identity_api_limit_desk_procedures: readonly ProcedureRecord[] = [IDENTITY_API_LIMIT_DESK_QUEUE, IDENTITY_API_LIMIT_DESK_REVIEW];
+
+const part_identity_api_limit_requests_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_API_LIMIT_REQUESTS_LIST_MINE,
+  IDENTITY_API_LIMIT_REQUESTS_CREATE,
+];
 
 const part_identity_api_rate_tiers_procedures: readonly ProcedureRecord[] = [IDENTITY_API_RATE_TIERS];
 
@@ -2825,7 +4148,11 @@ const part_identity_api_version_procedures: readonly ProcedureRecord[] = [IDENTI
 
 const part_identity_approval_policy_procedures: readonly ProcedureRecord[] = [IDENTITY_APPROVAL_POLICY_ROWS, IDENTITY_APPROVAL_POLICY_SET];
 
-const part_identity_auth_keys_procedures: readonly ProcedureRecord[] = [IDENTITY_AUTH_KEYS_STATE];
+const part_identity_auth_keys_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_AUTH_KEYS_STATE,
+  IDENTITY_AUTH_KEYS_ROTATE,
+  IDENTITY_AUTH_KEYS_REMOVE_OLD,
+];
 
 const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_CHALLENGE,
@@ -2844,12 +4171,30 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
+  IDENTITY_AUTH_LOGIN,
+  IDENTITY_AUTH_REGISTER,
+  IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  IDENTITY_AUTH_REFRESH,
+  IDENTITY_AUTH_LOGOUT,
+  IDENTITY_AUTH_WALLET_CHALLENGE,
+  IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
+];
+
+const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
+
+const part_identity_compliance_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_COMPLIANCE_FREEZE_IDENTITY,
+  IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
 ];
 
 const part_identity_developer_keys_procedures: readonly ProcedureRecord[] = [
@@ -2868,15 +4213,34 @@ const part_identity_developer_keys_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_KEYS_HOLD_AGENT_ACTION,
 ];
 
+const part_identity_developer_keys_records: readonly ProcedureRecord[] = [
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+];
+
 const part_identity_developer_sandboxes_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 ];
 
 const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SUPPORT_KEYS,
   IDENTITY_DEVELOPER_SUPPORT_CALLS,
+];
+
+const part_identity_device_key_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_DEVICE_KEY_VIEW,
+  IDENTITY_DEVICE_KEY_CHALLENGE,
+  IDENTITY_DEVICE_KEY_ADD,
+];
+
+const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_EMBEDDED_WALLET_PROVISION,
+  IDENTITY_EMBEDDED_WALLET_ROUTE,
 ];
 
 const part_identity_factor_status_procedures: readonly ProcedureRecord[] = [IDENTITY_FACTOR_STATUS];
@@ -2902,6 +4266,7 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_HISTORY_FOR,
   IDENTITY_KYC_SELFIE_LIST_FOR,
   IDENTITY_KYC_SELFIE_DECIDE,
+  IDENTITY_KYC_APPROVE,
   IDENTITY_KYC_PENDING,
   IDENTITY_KYC_REJECT,
   IDENTITY_KYC_PROOF_OF_ADDRESS_LIST_FOR,
@@ -2910,6 +4275,7 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_SUBMIT,
   IDENTITY_KYC_ATTEMPTS_READ,
   IDENTITY_KYC_CAPABILITIES_GET,
+  IDENTITY_KYC_GATES_READ,
   IDENTITY_KYC_HISTORY,
   IDENTITY_KYC_LEVELS_DESCRIBE,
   IDENTITY_KYC_PROOF_OF_ADDRESS_READ,
@@ -2919,6 +4285,11 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_SELFIE_HANDOFF_START,
   IDENTITY_KYC_TRADING_CHECKS_READ,
   IDENTITY_KYC_TRADING_CHECKS_RUN,
+  IDENTITY_KYC_LIST_DOCUMENTS,
+  IDENTITY_KYC_GET_DOCUMENT,
+  IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 ];
 
 const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
@@ -2927,6 +4298,7 @@ const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_PROFILE_START,
   IDENTITY_KYC_PROFILE_UPLOAD,
   IDENTITY_KYC_PROFILE_SUBMIT,
+  IDENTITY_KYC_PROFILE_GET,
 ];
 
 const part_identity_learner_card_procedures: readonly ProcedureRecord[] = [IDENTITY_LEARNER_CARD_LOOKUP];
@@ -2935,7 +4307,25 @@ const part_identity_link_provider_start_procedures: readonly ProcedureRecord[] =
 
 const part_identity_link_signin_method_procedures: readonly ProcedureRecord[] = [IDENTITY_LINK_SIGNIN_METHOD];
 
-const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [IDENTITY_MFA_RESET_STATUS, IDENTITY_MFA_RESET_CANCEL];
+const part_identity_list_orgs_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_LIST_ORGS,
+  IDENTITY_LIST_ORG_INVITES,
+  IDENTITY_ACCEPT_ORG_INVITE,
+  IDENTITY_DECLINE_ORG_INVITE,
+];
+
+const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_PASSKEYS];
+
+const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
+
+const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
+
+const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_MFA_RESET_STATUS,
+  IDENTITY_MFA_RESET_CANCEL,
+  IDENTITY_MFA_RESET_CONFIRM,
+  IDENTITY_MFA_RESET_START,
+];
 
 const part_identity_oauth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_OAUTH_APPS_REGISTER,
@@ -2949,11 +4339,15 @@ const part_identity_oauth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_OAUTH_TOKEN,
 ];
 
+const part_identity_preferences_procedures: readonly ProcedureRecord[] = [IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET];
+
 const part_identity_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_PROFILE_GET,
   IDENTITY_PROFILE_ANTI_PHISHING_GET,
   IDENTITY_PROFILE_ANTI_PHISHING_SET,
 ];
+
+const part_identity_rank_procedures: readonly ProcedureRecord[] = [IDENTITY_RANK_GET, IDENTITY_RANK_PERKS];
 
 const part_identity_receive_contacts_procedures: readonly ProcedureRecord[] = [
   IDENTITY_RECEIVE_CONTACTS_LIST,
@@ -2968,11 +4362,26 @@ const part_identity_recipients_procedures: readonly ProcedureRecord[] = [
   IDENTITY_RECIPIENTS_REMOVE,
 ];
 
+const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_RECOVERY_KEYS_LIST,
+  IDENTITY_RECOVERY_PLAN_SET,
+  IDENTITY_RECOVERY_KEYS_REVOKE,
+  IDENTITY_RECOVERY_KEYS_ADD,
+];
+
+const part_identity_rename_passkey_procedures: readonly ProcedureRecord[] = [IDENTITY_RENAME_PASSKEY];
+
+const part_identity_request_signing_policy_procedures: readonly ProcedureRecord[] = [IDENTITY_REQUEST_SIGNING_POLICY];
+
 const part_identity_revoke_all_api_keys_procedures: readonly ProcedureRecord[] = [IDENTITY_REVOKE_ALL_API_KEYS];
 
 const part_identity_revoke_other_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_REVOKE_OTHER_SESSIONS];
 
 const part_identity_revoke_session_family_procedures: readonly ProcedureRecord[] = [IDENTITY_REVOKE_SESSION_FAMILY];
+
+const part_identity_revoke_session_procedures: readonly ProcedureRecord[] = [IDENTITY_REVOKE_SESSION];
+
+const part_identity_rotate_signing_secret_procedures: readonly ProcedureRecord[] = [IDENTITY_ROTATE_SIGNING_SECRET];
 
 const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SECURITY_LOCK_READ,
@@ -2982,9 +4391,17 @@ const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
 
 const part_identity_self_freeze_manage_procedures: readonly ProcedureRecord[] = [IDENTITY_SELF_FREEZE_MANAGE_LIFT];
 
+const part_identity_server_time_procedures: readonly ProcedureRecord[] = [IDENTITY_SERVER_TIME];
+
 const part_identity_session_settings_procedures: readonly ProcedureRecord[] = [IDENTITY_SESSION_SETTINGS];
 
+const part_identity_set_api_key_request_signing_procedures: readonly ProcedureRecord[] = [IDENTITY_SET_API_KEY_REQUEST_SIGNING];
+
 const part_identity_set_idle_signout_procedures: readonly ProcedureRecord[] = [IDENTITY_SET_IDLE_SIGNOUT];
+
+const part_identity_set_passkey_purposes_procedures: readonly ProcedureRecord[] = [IDENTITY_SET_PASSKEY_PURPOSES];
+
+const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord[] = [IDENTITY_SET_PASSKEY_SECOND_STEP];
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [IDENTITY_SIGNIN_METHODS];
 
@@ -2992,16 +4409,21 @@ const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
   IDENTITY_STAFF_LIST,
+  IDENTITY_STAFF_INVITE,
 ];
+
+const part_identity_staff_test_status_procedures: readonly ProcedureRecord[] = [IDENTITY_STAFF_TEST_STATUS];
+
+const part_identity_step_up_procedures: readonly ProcedureRecord[] = [IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE];
 
 const part_identity_sub_accounts_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
   IDENTITY_SUB_ACCOUNTS_DELETE_CHECK,
   IDENTITY_SUB_ACCOUNTS_DELETE,
   IDENTITY_SUB_ACCOUNTS_GET_FEATURES,
   IDENTITY_SUB_ACCOUNTS_ASSETS,
   IDENTITY_SUB_ACCOUNTS_SET_FEATURES,
+  IDENTITY_SUB_ACCOUNTS_LIST,
 ];
 
 const part_identity_support_recovery_procedures: readonly ProcedureRecord[] = [IDENTITY_SUPPORT_RECOVERY_REDEEM];
@@ -3011,9 +4433,12 @@ const part_identity_totp_manage_procedures: readonly ProcedureRecord[] = [
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 ];
 
-const part_identity_totp_procedures: readonly ProcedureRecord[] = [IDENTITY_TOTP_ENROL];
+const part_identity_totp_procedures: readonly ProcedureRecord[] = [IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM];
+
+const part_identity_trading_restriction_procedures: readonly ProcedureRecord[] = [IDENTITY_TRADING_RESTRICTION];
 
 const part_identity_trusted_devices_procedures: readonly ProcedureRecord[] = [
   IDENTITY_TRUSTED_DEVICES_LIST,
@@ -3021,6 +4446,8 @@ const part_identity_trusted_devices_procedures: readonly ProcedureRecord[] = [
   IDENTITY_TRUSTED_DEVICES_APPROVE,
   IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 ];
+
+const part_identity_unbind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST];
 
 const part_identity_unlink_signin_method_procedures: readonly ProcedureRecord[] = [IDENTITY_UNLINK_SIGNIN_METHOD];
 
@@ -3035,7 +4462,10 @@ const part_identity_wallet_link_challenge_procedures: readonly ProcedureRecord[]
 const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
+  IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
@@ -3175,6 +4605,8 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [NOTIFY_RECONCILIATION_ALERT_FEED_LIST];
 
+const part_notify_security_page_procedures: readonly ProcedureRecord[] = [NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD];
+
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
   NOTIFY_STATUS_PAGE_TEMPLATES_LIST,
@@ -3194,13 +4626,40 @@ const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 ];
+
+const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
+  NOTIFY_TELEGRAM_STATUS,
+  NOTIFY_TELEGRAM_LINK_CODE,
+  NOTIFY_TELEGRAM_UNLINK,
+  NOTIFY_TELEGRAM_SET_PROFIT_TARGET,
+];
+
+const part_ops_alert_rules_procedures: readonly ProcedureRecord[] = [OPS_ALERT_RULES_STATES];
 
 const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   OPS_ALERTS_LIST,
   OPS_ALERTS_PERIODS,
   OPS_ALERTS_PLATFORM_INCIDENTS,
   OPS_ALERTS_GET,
+  OPS_ALERTS_ACKNOWLEDGE,
+  OPS_ALERTS_SNOOZE,
+  OPS_ALERTS_UNSNOOZE,
+];
+
+const part_ops_announcements_procedures: readonly ProcedureRecord[] = [
+  OPS_ANNOUNCEMENTS_ACTIVE,
+  OPS_ANNOUNCEMENTS_LIST,
+  OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
 ];
 
 const part_ops_capital_procedures: readonly ProcedureRecord[] = [OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD];
@@ -3217,10 +4676,56 @@ const part_ops_compliance_procedures: readonly ProcedureRecord[] = [
 
 const part_ops_console_mode_procedures: readonly ProcedureRecord[] = [OPS_CONSOLE_MODE_GET, OPS_CONSOLE_MODE_SET];
 
+const part_ops_incidents_procedures: readonly ProcedureRecord[] = [
+  OPS_INCIDENTS_LIST,
+  OPS_INCIDENTS_METRICS,
+  OPS_INCIDENTS_GET,
+  OPS_INCIDENTS_DECLARE,
+  OPS_INCIDENTS_NOTE,
+  OPS_INCIDENTS_INVITE,
+  OPS_INCIDENTS_TASK,
+  OPS_INCIDENTS_RESOLVE,
+];
+
+const part_ops_ledger_reversals_procedures: readonly ProcedureRecord[] = [
+  OPS_LEDGER_REVERSALS_REQUEST,
+  OPS_LEDGER_REVERSALS_EXECUTE,
+  OPS_LEDGER_REVERSALS_GET,
+  OPS_LEDGER_REVERSALS_LIST,
+];
+
 const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   OPS_OUTREACH_OWNERS,
   OPS_OUTREACH_LIST_WORKFLOW_AUDIT,
+  OPS_OUTREACH_LIST_CAMPAIGNS,
+  OPS_OUTREACH_LIST_SOURCE_MAPPINGS,
+  OPS_OUTREACH_LIST_TASKS,
+  OPS_OUTREACH_LIST_MESSAGES,
+  OPS_OUTREACH_DOCUMENT_PROVIDER_STATUS,
+  OPS_OUTREACH_UPSERT_CAMPAIGN,
+  OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
+  OPS_OUTREACH_CREATE_TASK,
+  OPS_OUTREACH_TRANSITION_TASK,
+  OPS_OUTREACH_RECORD_INTERACTION,
+  OPS_OUTREACH_QUEUE_MESSAGE,
+  OPS_OUTREACH_ASSIGN,
+  OPS_OUTREACH_UPDATE_NEXT_ACTION,
+  OPS_OUTREACH_ADD_NOTE,
+  OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
+  OPS_OUTREACH_PRIVACY_PREVIEW,
+  OPS_OUTREACH_PRIVACY_STATUS,
+  OPS_OUTREACH_PRIVACY_RETENTION_REVIEW,
+  OPS_OUTREACH_PRIVACY_BEGIN,
+  OPS_OUTREACH_PRIVACY_ADVANCE,
+  OPS_OUTREACH_CHANGE_STAGE,
+  OPS_OUTREACH_GET_OPPORTUNITY,
+  OPS_OUTREACH_GET_CONTACT_PROVENANCE,
+  OPS_OUTREACH_LIST_OPPORTUNITIES,
+  OPS_OUTREACH_METRICS,
+  OPS_OUTREACH_LIST_DUPLICATES,
+  OPS_OUTREACH_MERGE_CONTACTS,
+  OPS_OUTREACH_EXPORT_SUBMISSIONS,
 ];
 
 const part_ops_preferences_procedures: readonly ProcedureRecord[] = [OPS_PREFERENCES_GET, OPS_PREFERENCES_SET];
@@ -3229,6 +4734,11 @@ const part_ops_protocol_listing_procedures: readonly ProcedureRecord[] = [
   OPS_PROTOCOL_LISTING_POOLS_LIST,
   OPS_PROTOCOL_LISTING_MARKETS_LIST,
   OPS_PROTOCOL_LISTING_REASON_CODES_LIST,
+  OPS_PROTOCOL_LISTING_POOLS_HIDE,
+  OPS_PROTOCOL_LISTING_POOLS_RESTORE,
+  OPS_PROTOCOL_LISTING_MARKETS_DELIST,
+  OPS_PROTOCOL_LISTING_MARKETS_RESTORE,
+  OPS_PROTOCOL_LISTING_REASON_CODES_SET,
 ];
 
 const part_ops_public_procedures: readonly ProcedureRecord[] = [OPS_HOME_CONFIG, OPS_VALUATION_PRICES, OPS_OUTREACH_PUBLIC_SETTINGS];
@@ -3241,6 +4751,8 @@ const part_ops_restore_procedures: readonly ProcedureRecord[] = [
   OPS_RESTORE_RUNS,
   OPS_RESTORE_RUN,
 ];
+
+const part_ops_services_procedures: readonly ProcedureRecord[] = [OPS_SERVICES_GET, OPS_SERVICES_SET];
 
 const part_ops_staff_holds_procedures: readonly ProcedureRecord[] = [OPS_STAFF_HOLDS_LIST];
 
@@ -3357,6 +4869,12 @@ const part_p2p_procedures: readonly ProcedureRecord[] = [
   P2P_INSTRUMENTS_ACCESS_LOG,
 ];
 
+const part_pay_account_controls_procedures: readonly ProcedureRecord[] = [
+  PAY_ACCOUNT_CONTROLS_GET_STATE,
+  PAY_ACCOUNT_CONTROLS_HISTORY,
+  PAY_ACCOUNT_CONTROLS_CHANGE,
+];
+
 const part_pay_allowlist_procedures: readonly ProcedureRecord[] = [
   PAY_ALLOWLIST_MODE,
   PAY_ALLOWLIST_POLICY,
@@ -3374,6 +4892,18 @@ const part_pay_allowlist_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_pay_checkout_procedures: readonly ProcedureRecord[] = [PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN];
+
+const part_pay_conversion_procedures: readonly ProcedureRecord[] = [
+  PAY_CONVERSION_LIST,
+  PAY_CONVERSION_GET,
+  PAY_CONVERSION_QUOTE,
+  PAY_CONVERSION_EXECUTE,
+];
+
+const part_pay_custody_deposit_procedures: readonly ProcedureRecord[] = [
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
+];
 
 const part_pay_deposit_procedures: readonly ProcedureRecord[] = [PAY_DEPOSIT_CREDIT];
 
@@ -3407,10 +4937,27 @@ const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_GET,
   PAY_FOUNDER_ADMIN_CONTROL_MERCHANT_USAGE,
   PAY_FOUNDER_ADMIN_CONTROL_PRICING_RULES,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
   PAY_FOUNDER_ADMIN_OPS_NOTES_ADD,
   PAY_FOUNDER_ADMIN_OPS_NOTES_RETRACT,
   PAY_FOUNDER_ADMIN_OPS_NOTES_LIST,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_LIST,
+  PAY_FOUNDER_ADMIN_CHANGES_SUBMIT,
+  PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
+  PAY_FOUNDER_ADMIN_APPROVALS_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 ];
+
+const part_pay_founder_admin_registries_procedures: readonly ProcedureRecord[] = [PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW];
 
 const part_pay_fraud_procedures: readonly ProcedureRecord[] = [PAY_FRAUD_LIST_OPEN_REVIEWS];
 
@@ -3426,6 +4973,148 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   PAY_KYB_REQUESTS_FILE,
   PAY_KYB_REQUESTS_REVIEW_LIST,
   PAY_KYB_DOCUMENTS_REVIEW_VIEW,
+  PAY_KYB_ENTITY_TYPES_READ,
+  PAY_KYB_APPLICATION_CURRENT,
+  PAY_KYB_APPLICATION_RESTART,
+  PAY_KYB_APPLICATION_SUBMIT,
+  PAY_KYB_DOCUMENTS_CHECKLIST,
+  PAY_KYB_DOCUMENTS_UPLOAD,
+  PAY_KYB_REQUESTS_LIST,
+  PAY_KYB_DOCUMENTS_REVIEW,
+  PAY_KYB_REQUESTS_CREATE,
+  PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
+  PAY_KYB_REQUESTS_ANSWER,
+  PAY_KYB_APPLICATION_SAVE_SECTION,
+];
+
+const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET, PAY_MANDATE_CREATE];
+
+const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+];
+
+const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CATALOG_PRODUCTS_GET,
+  PAY_MERCHANT_CATALOG_IMAGES_RULES,
+  PAY_MERCHANT_CATALOG_IMAGES_GET,
+  PAY_MERCHANT_CATALOG_PRICES_LIST,
+  PAY_MERCHANT_CATALOG_PRICES_USAGE,
+  PAY_MERCHANT_CATALOG_PRICES_GET,
+  PAY_MERCHANT_CATALOG_AVAILABILITY_GET,
+  PAY_MERCHANT_CATALOG_PRODUCTS_CREATE,
+  PAY_MERCHANT_CATALOG_IMAGES_UPLOAD,
+  PAY_MERCHANT_CATALOG_PRICES_CREATE,
+  PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT,
+  PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_DELETE,
+  PAY_MERCHANT_CATALOG_PRICES_REPLACE,
+  PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
+  PAY_MERCHANT_CATALOG_COPY,
+  PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+  PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
+];
+
+const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
+  PAY_MERCHANT_CHECKOUT_METHODS_GET,
+  PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+];
+
+const part_pay_merchant_checkout_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CHECKOUT_BRANDING_GET,
+  PAY_MERCHANT_CHECKOUT_BRANDING_SAVE,
+];
+
+const part_pay_merchant_control_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CONTROL_GET,
+  PAY_MERCHANT_CONTROL_RESERVE,
+  PAY_MERCHANT_CONTROL_TOP_UP_OPTIONS,
+  PAY_MERCHANT_CONTROL_USAGE,
+  PAY_MERCHANT_CONTROL_PRICING_PREVIEW,
+  PAY_MERCHANT_CONTROL_APPROVALS_CANCEL,
+  PAY_MERCHANT_CONTROL_APPROVALS_REQUEST,
+  PAY_MERCHANT_CONTROL_LIMITS_OPEN,
+  PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW,
+  PAY_MERCHANT_CONTROL_PRICING_HISTORY,
+  PAY_MERCHANT_CONTROL_APPROVALS_LIST,
+  PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
+];
+
+const part_pay_merchant_metrics_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_METRICS_SNAPSHOT,
+  PAY_MERCHANT_METRICS_SERIES,
+  PAY_MERCHANT_METRICS_PARTNER_TERMS,
+  PAY_MERCHANT_METRICS_SETTLEMENT_ASSETS,
+];
+
+const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
+  PAY_MERCHANT_OPS_ACTIVATION_GET,
+  PAY_MERCHANT_OPS_TEAM_ME,
+  PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE,
+  PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
+  PAY_MERCHANT_OPS_KYB_CURRENT,
+  PAY_MERCHANT_OPS_TEAM_MY_INVITATIONS,
+  PAY_MERCHANT_OPS_TEAM_ACCEPT_INVITE,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_UNREAD_COUNT,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_LIST,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_SET,
+  PAY_MERCHANT_OPS_WEBHOOKS_HEALTH,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_ATTEMPTS,
+  PAY_MERCHANT_OPS_WEBHOOKS_POLICY,
+  PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
+  PAY_MERCHANT_OPS_ACTIVITY_LIST,
+  PAY_MERCHANT_OPS_TEAM_LIST,
+  PAY_MERCHANT_OPS_KYB_HISTORY,
+  PAY_MERCHANT_OPS_TEAM_HISTORY,
+  PAY_MERCHANT_OPS_EXPORTS_LIST,
+  PAY_MERCHANT_OPS_EXPORTS_DOWNLOAD,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_LIST,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_PREFERENCES_HISTORY,
+  PAY_MERCHANT_OPS_EXPORTS_CREATE,
+  PAY_MERCHANT_OPS_EXPORTS_EXPIRE,
+  PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE,
+  PAY_MERCHANT_OPS_PAYOUTS_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_LIST,
+  PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
+  PAY_MERCHANT_OPS_TEAM_INVITE,
+  PAY_MERCHANT_OPS_TEAM_CHANGE_ROLE,
+  PAY_MERCHANT_OPS_TEAM_REMOVE,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
+  PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_DISPUTES_FUNDS,
+  PAY_MERCHANT_OPS_INVOICES_LIST,
+  PAY_MERCHANT_OPS_INVOICES_GET,
+  PAY_MERCHANT_OPS_INVOICES_CREATE,
+  PAY_MERCHANT_OPS_INVOICES_SEND,
+  PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
+  PAY_MERCHANT_OPS_INVOICES_VOID,
+  PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+  PAY_MERCHANT_OPS_PERMISSIONS_CATALOGUE,
+  PAY_MERCHANT_OPS_WEBHOOKS_CREATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_UPDATE,
+  PAY_MERCHANT_OPS_WEBHOOKS_DISABLE,
+  PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
+  PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 ];
 
 const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
@@ -3435,7 +5124,47 @@ const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_LIST_LINKS,
   PAY_MERCHANT_DEACTIVATE_LINK,
   PAY_MERCHANT_GET_LINK,
+  PAY_MERCHANT_STATEMENT_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
+  PAY_MERCHANT_PROFILE,
+  PAY_MERCHANT_CREATE_LINK,
+  PAY_MERCHANT_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SUBMIT_KYB,
+  PAY_MERCHANT_MY_ACCESS,
+  PAY_MERCHANT_BUSINESS_PROFILE_GET,
+  PAY_MERCHANT_TERMS_ACCEPT,
+  PAY_MERCHANT_ONBOARDING_PROGRESS,
+  PAY_MERCHANT_CATEGORY_GET,
+  PAY_MERCHANT_CATEGORY_CHOOSE,
+  PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
+  PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
+  PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+  PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 ];
+
+const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_RECEIVING_WALLET_GET,
+  PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
+  PAY_MERCHANT_RECEIVING_WALLET_SAVE,
+  PAY_MERCHANT_RECEIVING_WALLET_CANCEL_PENDING,
+];
+
+const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
+];
+
+const part_pay_pay_halts_procedures: readonly ProcedureRecord[] = [PAY_PAY_HALTS_STATUS];
 
 const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   PAY_PAYMENT_GET,
@@ -3443,6 +5172,14 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   PAY_PAYMENT_LIST,
   PAY_PAYMENT_AUTHORIZE,
   PAY_PAYMENT_CAPTURE,
+  PAY_PAYMENT_CREATE,
+  PAY_PAYMENT_REFUNDS_GET,
+  PAY_PAYMENT_VIEWS_LIST,
+  PAY_PAYMENT_REFUND,
+  PAY_PAYMENT_VIEWS_DELETE,
+  PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
+  PAY_PAYMENT_REFUNDS_LIST,
 ];
 
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [PAY_RAIL_HEALTH];
@@ -3455,15 +5192,31 @@ const part_pay_sandbox_funds_procedures: readonly ProcedureRecord[] = [
   PAY_SANDBOX_FUNDS_RESET,
 ];
 
-const part_pay_settlement_procedures: readonly ProcedureRecord[] = [PAY_SETTLEMENT_LIST, PAY_SETTLEMENT_GET, PAY_SETTLEMENT_RELEASE];
+const part_pay_settlement_procedures: readonly ProcedureRecord[] = [
+  PAY_SETTLEMENT_LIST,
+  PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_RELEASE,
+  PAY_SETTLEMENT_LINES,
+  PAY_SETTLEMENT_CLEARING,
+  PAY_SETTLEMENT_LIFECYCLE,
+  PAY_SETTLEMENT_RUN,
+  PAY_SETTLEMENT_PAYOUT,
+];
 
 const part_pay_submerchant_permission_procedures: readonly ProcedureRecord[] = [
   PAY_SUBMERCHANT_PERMISSION_AREAS,
   PAY_SUBMERCHANT_PERMISSION_LIST,
   PAY_SUBMERCHANT_PERMISSION_HISTORY,
+  PAY_SUBMERCHANT_PERMISSION_GRANT,
+  PAY_SUBMERCHANT_PERMISSION_REVOKE,
 ];
 
-const part_pay_submerchant_procedures: readonly ProcedureRecord[] = [PAY_SUBMERCHANT_LIST, PAY_SUBMERCHANT_GET];
+const part_pay_submerchant_procedures: readonly ProcedureRecord[] = [
+  PAY_SUBMERCHANT_LIST,
+  PAY_SUBMERCHANT_GET,
+  PAY_SUBMERCHANT_CREATE,
+  PAY_SUBMERCHANT_SUMMARY,
+];
 
 const part_pay_subscription_procedures: readonly ProcedureRecord[] = [
   PAY_SUBSCRIPTION_LIST,
@@ -3474,6 +5227,7 @@ const part_pay_subscription_procedures: readonly ProcedureRecord[] = [
   PAY_SUBSCRIPTION_RESUME,
   PAY_SUBSCRIPTION_CANCEL,
   PAY_SUBSCRIPTION_CREATE,
+  PAY_SUBSCRIPTION_CYCLES,
 ];
 
 const part_pay_withdrawal_approval_procedures: readonly ProcedureRecord[] = [
@@ -3559,6 +5313,18 @@ const part_protocol_chain_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_TX_BUILD_REPLACEMENT,
 ];
 
+const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
+  PROTOCOL_PQ_ACCOUNT_STATUS,
+  PROTOCOL_PQ_ACCOUNT_PREPARE,
+  PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_ACCOUNT_OF,
+  PROTOCOL_PQ_TRADING_KEY_PREPARE,
+  PROTOCOL_PQ_TRADING_KEY_APPROVE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
+  PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+];
+
 const part_protocol_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_HEALTH,
   PROTOCOL_AUDIT_STATUS,
@@ -3611,8 +5377,12 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_DISCONNECT,
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
+  PROTOCOL_VENUE_WALLET_CHECK,
+  PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 ];
 
 const part_quant_alert_procedures: readonly ProcedureRecord[] = [QUANT_ALERT_LIST, QUANT_ALERT_CREATE];
@@ -3736,6 +5506,27 @@ const part_quant_template_procedures: readonly ProcedureRecord[] = [QUANT_TEMPLA
 
 const part_quant_tier_procedures: readonly ProcedureRecord[] = [QUANT_TIER_LIST];
 
+const part_support_account_freeze: readonly ProcedureRecord[] = [
+  IDENTITY_SUPPORT_ACCOUNT_FREEZE,
+  IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS,
+  SUPPORT_REQUEST_ACCOUNT_FREEZE,
+  SUPPORT_ACCOUNT_FREEZE_RECORDS,
+];
+
+const part_support_awaiting_mine_procedures: readonly ProcedureRecord[] = [SUPPORT_AWAITING_MINE];
+
+const part_support_chat_availability_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_AVAILABILITY];
+
+const part_support_chat_close_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_CLOSE];
+
+const part_support_chat_continue_by_email_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_CONTINUE_BY_EMAIL];
+
+const part_support_chat_open_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_OPEN];
+
+const part_support_chat_poll_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_POLL];
+
+const part_support_chat_send_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_SEND];
+
 const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -3833,11 +5624,36 @@ const part_support_desk_settings_procedures: readonly ProcedureRecord[] = [
   SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
 ];
 
-const part_support_list_queue_procedures: readonly ProcedureRecord[] = [SUPPORT_LIST_QUEUE];
+const part_support_guest_create_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_CREATE];
+
+const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_REPLY];
+
+const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
+
+const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
+
+const part_support_list_queue_procedures: readonly ProcedureRecord[] = [SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL];
 
 const part_support_official_channels_procedures: readonly ProcedureRecord[] = [SUPPORT_OFFICIAL_CHANNELS];
 
-const part_support_safety_procedures: readonly ProcedureRecord[] = [SUPPORT_SAFETY_MINE, SUPPORT_SAFETY_MULE_POLICY];
+const part_support_read_grants: readonly ProcedureRecord[] = [
+  SUPPORT_GRANT_READ,
+  SUPPORT_READ_ACCESS,
+  SUPPORT_CUSTOMER_BALANCE_READ,
+  SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
+  SUPPORT_VENUE_WITHDRAWALS_READ,
+  SUPPORT_VENUE_LINKS_READ,
+];
+
+const part_support_safety_procedures: readonly ProcedureRecord[] = [
+  SUPPORT_SAFETY_MINE,
+  SUPPORT_SAFETY_MULE_POLICY,
+  SUPPORT_SAFETY_COMPLAIN,
+  SUPPORT_SAFETY_REPORT_BEREAVEMENT,
+  SUPPORT_SAFETY_REPORT_SCAM,
+];
 
 const part_support_ticket_charts_lookup_procedures: readonly ProcedureRecord[] = [SUPPORT_TICKET_CHARTS_LOOKUP];
 
@@ -3909,11 +5725,20 @@ const part_token_procedures: readonly ProcedureRecord[] = [
   TOKEN_GOVERNANCE_SET_ROLE,
 ];
 
+const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
+  TRADE_ACCOUNT_CONTROLS_HISTORY,
+  TRADE_ACCOUNT_CONTROLS_GET_STATE,
+  TRADE_ACCOUNT_CONTROLS_CHANGE,
+];
+
 const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   TRADE_ADMIN_AGENT_DESK_CONNECTIONS,
   TRADE_ADMIN_AGENT_DESK_AUDIT,
   TRADE_ADMIN_AGENT_DESK_CONNECTION,
   TRADE_ADMIN_AGENT_DESK_QUARANTINE,
+  TRADE_ADMIN_VENUE_ACCOUNTS_GET,
+  TRADE_ADMIN_VENUE_ACCOUNTS_ORDERS,
+  TRADE_ADMIN_CUSTOMER_ORDERS,
 ];
 
 const part_trade_algo_procedures: readonly ProcedureRecord[] = [
@@ -3929,6 +5754,13 @@ const part_trade_algo_procedures: readonly ProcedureRecord[] = [
   TRADE_ALGO_LIST,
 ];
 
+const part_trade_auto_top_up_procedures: readonly ProcedureRecord[] = [
+  AUTO_TOP_UP_GET,
+  AUTO_TOP_UP_SET,
+  AUTO_TOP_UP_SUBMIT_PERMISSION,
+  AUTO_TOP_UP_OFF,
+];
+
 const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_SETUP,
   TRADE_BOTS_GRID_PRESETS,
@@ -3937,9 +5769,14 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_TOP_UP,
   TRADE_BOTS_GRID_MODIFY,
   TRADE_BOTS_GRID_WITHDRAW_PROFIT,
+  TRADE_BOTS_GRID_CREATE,
+  TRADE_BOTS_GRID_GET,
+  TRADE_BOTS_GRID_LIST,
 ];
 
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+
+const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
 const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_PAIRS,
@@ -3973,9 +5810,41 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 ];
 
+const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF];
+
+const part_trade_desk_snapshot: readonly ProcedureRecord[] = [TRADE_DESK_SNAPSHOT];
+
+const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [ENTRY_EXITS_LIST];
+
 const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD];
+
+const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
+
+const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
+
+const part_trade_options_procedures: readonly ProcedureRecord[] = [
+  TRADE_OPTIONS_POLICY,
+  TRADE_OPTIONS_CATALOGUE,
+  TRADE_OPTIONS_PAPER_ACCOUNT,
+  TRADE_OPTIONS_PAPER_POSITIONS,
+];
+
+const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_DAY_VOLUME];
 
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
@@ -3983,7 +5852,10 @@ const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 ];
+
+const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
 
 const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
   RECURRING_CREATE,
@@ -3994,9 +5866,23 @@ const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
   RECURRING_TERMINATE,
 ];
 
-const part_trade_rfq_procedures: readonly ProcedureRecord[] = [TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE];
+const part_trade_rfq_procedures: readonly ProcedureRecord[] = [
+  TRADE_RFQ_GET,
+  TRADE_RFQ_ACCEPT,
+  TRADE_RFQ_EXPIRE,
+  TRADE_RFQ_QUOTE,
+  TRADE_RFQ_BOARD,
+];
 
-const part_trade_signals_procedures: readonly ProcedureRecord[] = [TRADE_SIGNALS_WEBHOOKS_CREATE];
+const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [RISK_ALERTS_GET, RISK_ALERTS_SET, RISK_ALERTS_OFF, RISK_ALERTS_LIST];
+
+const part_trade_signals_procedures: readonly ProcedureRecord[] = [TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST];
+
+const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [TRADE_STAFF_ACCESS_MINE];
+
+const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [TRADE_VENUE_DEMO];
+
+const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [VENUE_ORDER_LABELS_LIST];
 
 const part_ws_procedures: readonly ProcedureRecord[] = [WS_SBE_CONSUMERS];
 
@@ -4011,21 +5897,30 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_academy_apply_residency_procedures,
   ...part_academy_appoint_ambassador_procedures,
   ...part_academy_assessment_procedures,
+  ...part_academy_assignment_procedures,
+  ...part_academy_authored_course_enrolment_procedures,
   ...part_academy_authored_course_procedures,
+  ...part_academy_buy_course_procedures,
   ...part_academy_cert_paths_procedures,
   ...part_academy_cert_verify_procedures,
   ...part_academy_cert_xp_plane_procedures,
   ...part_academy_course_conversations_procedures,
+  ...part_academy_course_enrolment_procedures,
   ...part_academy_course_outline_procedures,
   ...part_academy_course_purchase_procedures,
   ...part_academy_curriculum_depth_procedures,
   ...part_academy_curriculum_import_status_procedures,
   ...part_academy_curriculum_inventory_procedures,
   ...part_academy_decide_residency_procedures,
+  ...part_academy_enrol_authored_course_procedures,
+  ...part_academy_enrol_course_procedures,
   ...part_academy_freeze_ambassador_procedures,
   ...part_academy_health_procedures,
   ...part_academy_item_video_procedures,
   ...part_academy_learner_procedures,
+  ...part_academy_leave_authored_course_procedures,
+  ...part_academy_leave_cert_path_procedures,
+  ...part_academy_mark_feedback_read_procedures,
   ...part_academy_my_access_grants_procedures,
   ...part_academy_my_certs_procedures,
   ...part_academy_my_completions_procedures,
@@ -4057,7 +5952,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_academy_send_course_message_procedures,
   ...part_academy_standings_procedures,
   ...part_academy_stream_credential_procedures,
+  ...part_academy_submit_assignment_procedures,
+  ...part_academy_submit_course_payment_procedures,
+  ...part_academy_submit_peer_review_procedures,
   ...part_academy_undo_curriculum_complete_procedures,
+  ...part_academy_unfreeze_ambassador_procedures,
   ...part_academy_unpin_lesson_procedures,
   ...part_academy_upload_assignment_file_procedures,
   ...part_academy_video_playback_procedures,
@@ -4075,6 +5974,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_navigator_procedures,
   ...part_agents_ops_alerts_procedures,
   ...part_agents_ops_log_procedures,
+  ...part_agents_ops_procedures,
   ...part_agents_own_procedures,
   ...part_agents_routes_procedures,
   ...part_agents_run_procedures,
@@ -4082,22 +5982,39 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_agents_team_procedures,
   ...part_agents_usage_procedures,
   ...part_agents_webhooks_procedures,
+  ...part_bank_account_details_procedures,
+  ...part_bank_accounts_procedures,
   ...part_bank_activity_procedures,
+  ...part_bank_add_money_2_procedures,
   ...part_bank_add_money_procedures,
+  ...part_bank_analytics_2_procedures,
   ...part_bank_analytics_procedures,
   ...part_bank_assets_procedures,
+  ...part_bank_auto_invest_2_procedures,
   ...part_bank_auto_invest_procedures,
+  ...part_bank_bank_account_2_procedures,
+  ...part_bank_bank_account_procedures,
   ...part_bank_bills_procedures,
+  ...part_bank_business_2_procedures,
+  ...part_bank_business_bills_procedures,
   ...part_bank_business_books_procedures,
   ...part_bank_business_cards_procedures,
+  ...part_bank_business_payouts_procedures,
   ...part_bank_business_procedures,
+  ...part_bank_business_team_procedures,
+  ...part_bank_calendar_procedures,
+  ...part_bank_cards_2_procedures,
+  ...part_bank_cards_disputes_procedures,
   ...part_bank_cards_procedures,
   ...part_bank_cash_leg_procedures,
   ...part_bank_cash_out_procedures,
   ...part_bank_credit_preview_procedures,
+  ...part_bank_currencies_2_procedures,
+  ...part_bank_currencies_procedures,
   ...part_bank_deposit_procedures,
   ...part_bank_direct_debits_procedures,
   ...part_bank_dormancy_procedures,
+  ...part_bank_earn_2_procedures,
   ...part_bank_earn_procedures,
   ...part_bank_eligibility_procedures,
   ...part_bank_fees_procedures,
@@ -4106,29 +6023,42 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_health_procedures,
   ...part_bank_holds_procedures,
   ...part_bank_linked_accounts_procedures,
+  ...part_bank_loans_2_procedures,
+  ...part_bank_loans_3_procedures,
   ...part_bank_loans_procedures,
+  ...part_bank_ops_2_procedures,
+  ...part_bank_ops_3_procedures,
   ...part_bank_ops_procedures,
+  ...part_bank_own_moves_2_procedures,
   ...part_bank_own_moves_procedures,
   ...part_bank_partner_holds_procedures,
   ...part_bank_pay_yourself_procedures,
   ...part_bank_personal_request_procedures,
   ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
+  ...part_bank_rail_sends_2_procedures,
   ...part_bank_rail_sends_procedures,
+  ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
   ...part_bank_recovery_procedures,
   ...part_bank_rules_procedures,
   ...part_bank_safety_procedures,
   ...part_bank_salary_procedures,
   ...part_bank_shared_pots_procedures,
+  ...part_bank_sorter_2_procedures,
   ...part_bank_sorter_procedures,
+  ...part_bank_spaces_2_procedures,
   ...part_bank_spaces_list,
   ...part_bank_spaces_procedures,
   ...part_bank_statements_procedures,
+  ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
   ...part_blueprint_procedures,
+  ...part_campaigns_catalogue_procedures,
   ...part_campaigns_distribution_procedures,
   ...part_campaigns_drops_procedures,
+  ...part_campaigns_ops_procedures,
+  ...part_campaigns_participation_procedures,
   ...part_campaigns_points_procedures,
   ...part_campaigns_procedures,
   ...part_campaigns_referral_procedures,
@@ -4137,25 +6067,33 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_tge_procedures,
   ...part_dex_procedures,
   ...part_execution_procedures,
-  ...part_fix_procedures,
+  ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
   ...part_identity_account_controls_procedures,
   ...part_identity_account_directory_procedures,
   ...part_identity_account_procedures,
+  ...part_identity_account_status_procedures,
   ...part_identity_action_approval_procedures,
   ...part_identity_action_approval_records,
   ...part_identity_affiliates_procedures,
   ...part_identity_api_key_ops_procedures,
   ...part_identity_api_keys_procedures,
+  ...part_identity_api_limit_desk_procedures,
+  ...part_identity_api_limit_requests_procedures,
   ...part_identity_api_rate_tiers_procedures,
   ...part_identity_api_version_procedures,
   ...part_identity_approval_policy_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
+  ...part_identity_bind_api_key_ip_allowlist_procedures,
+  ...part_identity_compliance_procedures,
   ...part_identity_developer_keys_procedures,
+  ...part_identity_developer_keys_records,
   ...part_identity_developer_sandboxes_procedures,
   ...part_identity_developer_support_procedures,
+  ...part_identity_device_key_procedures,
+  ...part_identity_embedded_wallet_procedures,
   ...part_identity_factor_status_procedures,
   ...part_identity_freeze_link_procedures,
   ...part_identity_handle_procedures,
@@ -4165,25 +6103,44 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_learner_card_procedures,
   ...part_identity_link_provider_start_procedures,
   ...part_identity_link_signin_method_procedures,
+  ...part_identity_list_orgs_procedures,
+  ...part_identity_list_passkeys_procedures,
+  ...part_identity_list_sessions_procedures,
+  ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
+  ...part_identity_preferences_procedures,
   ...part_identity_profile_procedures,
+  ...part_identity_rank_procedures,
   ...part_identity_receive_contacts_procedures,
   ...part_identity_recipients_procedures,
+  ...part_identity_recovery_procedures,
+  ...part_identity_rename_passkey_procedures,
+  ...part_identity_request_signing_policy_procedures,
   ...part_identity_revoke_all_api_keys_procedures,
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,
+  ...part_identity_revoke_session_procedures,
+  ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
   ...part_identity_self_freeze_manage_procedures,
+  ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,
+  ...part_identity_set_api_key_request_signing_procedures,
   ...part_identity_set_idle_signout_procedures,
+  ...part_identity_set_passkey_purposes_procedures,
+  ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
   ...part_identity_staff_procedures,
+  ...part_identity_staff_test_status_procedures,
+  ...part_identity_step_up_procedures,
   ...part_identity_sub_accounts_procedures,
   ...part_identity_support_recovery_procedures,
   ...part_identity_totp_manage_procedures,
   ...part_identity_totp_procedures,
+  ...part_identity_trading_restriction_procedures,
   ...part_identity_trusted_devices_procedures,
+  ...part_identity_unbind_api_key_ip_allowlist_procedures,
   ...part_identity_unlink_signin_method_procedures,
   ...part_identity_waitlist_procedures,
   ...part_identity_wallet_link_challenge_procedures,
@@ -4197,30 +6154,52 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
+  ...part_notify_telegram_procedures,
+  ...part_ops_alert_rules_procedures,
   ...part_ops_alerts_procedures,
+  ...part_ops_announcements_procedures,
   ...part_ops_capital_procedures,
   ...part_ops_compliance_procedures,
   ...part_ops_console_mode_procedures,
+  ...part_ops_incidents_procedures,
+  ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
   ...part_ops_preferences_procedures,
   ...part_ops_protocol_listing_procedures,
   ...part_ops_public_procedures,
   ...part_ops_record_venue_cost_procedures,
   ...part_ops_restore_procedures,
+  ...part_ops_services_procedures,
   ...part_ops_staff_holds_procedures,
   ...part_ops_venue_economics_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,
   ...part_p2p_procedures,
+  ...part_pay_account_controls_procedures,
   ...part_pay_allowlist_procedures,
   ...part_pay_checkout_procedures,
+  ...part_pay_conversion_procedures,
+  ...part_pay_custody_deposit_procedures,
   ...part_pay_deposit_procedures,
   ...part_pay_founder_admin_procedures,
+  ...part_pay_founder_admin_registries_procedures,
   ...part_pay_fraud_procedures,
   ...part_pay_halt_procedures,
   ...part_pay_kyb_procedures,
+  ...part_pay_mandate_procedures,
+  ...part_pay_merchant_analytics_procedures,
+  ...part_pay_merchant_catalog_procedures,
+  ...part_pay_merchant_checkout_methods_procedures,
+  ...part_pay_merchant_checkout_procedures,
+  ...part_pay_merchant_control_procedures,
+  ...part_pay_merchant_metrics_procedures,
+  ...part_pay_merchant_ops_procedures,
   ...part_pay_merchant_procedures,
+  ...part_pay_merchant_receiving_wallet_procedures,
+  ...part_pay_merchant_stores_procedures,
+  ...part_pay_pay_halts_procedures,
   ...part_pay_payment_procedures,
   ...part_pay_rail_health_procedures,
   ...part_pay_resolve_link_procedures,
@@ -4233,6 +6212,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_withdrawal_procedures,
   ...part_protocol_amm_procedures,
   ...part_protocol_chain_procedures,
+  ...part_protocol_pq_account_procedures,
   ...part_protocol_procedures,
   ...part_protocol_wallet_procedures,
   ...part_quant_alert_procedures,
@@ -4256,11 +6236,25 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_quant_team_procedures,
   ...part_quant_template_procedures,
   ...part_quant_tier_procedures,
+  ...part_support_account_freeze,
+  ...part_support_awaiting_mine_procedures,
+  ...part_support_chat_availability_procedures,
+  ...part_support_chat_close_procedures,
+  ...part_support_chat_continue_by_email_procedures,
+  ...part_support_chat_open_procedures,
+  ...part_support_chat_poll_procedures,
+  ...part_support_chat_send_procedures,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,
   ...part_support_desk_settings_procedures,
+  ...part_support_guest_create_procedures,
+  ...part_support_guest_reply_procedures,
+  ...part_support_guest_thread_procedures,
+  ...part_support_guest_verify_procedures,
+  ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
+  ...part_support_read_grants,
   ...part_support_safety_procedures,
   ...part_support_ticket_charts_lookup_procedures,
   ...part_support_views_list_procedures,
@@ -4271,17 +6265,32 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_token_mint_epoch_procedures,
   ...part_token_next_emission_epoch_procedures,
   ...part_token_procedures,
+  ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_algo_procedures,
+  ...part_trade_auto_top_up_procedures,
   ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
+  ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
+  ...part_trade_daily_loss_procedures,
+  ...part_trade_desk_snapshot,
+  ...part_trade_entry_exits_procedures,
   ...part_trade_grid_procedures,
+  ...part_trade_headlines_procedures,
+  ...part_trade_journal_procedures,
+  ...part_trade_options_procedures,
+  ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
+  ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,
+  ...part_trade_risk_alerts_procedures,
   ...part_trade_signals_procedures,
+  ...part_trade_staff_access_procedures,
+  ...part_trade_venue_demo_procedures,
+  ...part_trade_venue_order_labels_procedures,
   ...part_ws_procedures,
 ];

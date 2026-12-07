@@ -112,6 +112,9 @@ pub struct Settlement {
     pub window_id: String,
     pub charge_key: String,
     pub amount: Amount,
+    /// The asset the window was sealed in, frozen with its amount: every post, event and log line of its charge uses
+    /// it, never the current fee asset (intafaced#10080).
+    pub asset_id: String,
     /// None when nothing was billable, or the post is still owed.
     pub charge_tx_id: Option<String>,
     /// False when the window was already settled: the retry path.
@@ -159,11 +162,11 @@ fn amount_of(text: &str) -> Result<Amount, MeterError> {
 fn groups_of(rows: &[postgres::Row]) -> Result<Vec<UsageGroup>, MeterError> {
     rows.iter()
         .map(|r| {
-            let count = |i: usize| -> Result<Amount, MeterError> {
+            let count = |i: usize| -> Result<i128, MeterError> {
                 // `BigInt(r.input_tokens ?? '0')`: SUM of a bigint column, an integer.
                 let t: Option<String> = r.try_get(i)?;
                 t.map_or(Ok(0), |t| {
-                    t.parse::<Amount>()
+                    t.parse::<i128>()
                         .map_err(|e| MeterError::Pricing(e.to_string()))
                 })
             };
@@ -244,21 +247,65 @@ pub fn record(
 
 /// `claimRequest`: the unique insert is the claim on `(session, request id)` before the provider is called.
 pub fn claim_request(pool: &Pool, session_id: &str, request_id: &str) -> Result<bool, MeterError> {
+    claim_request_with_digest(pool, session_id, request_id, None)
+}
+
+/// `claimRequest` bound to the canonical digest of the request payload.
+pub fn claim_request_with_digest(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+    request_digest: Option<&str>,
+) -> Result<bool, MeterError> {
     Ok(db::with_client(pool, |c| {
-        Ok(!c.query(
-            "INSERT INTO agents.think_claims (session_id, request_id) VALUES ($1::text::uuid, $2::text)
-             ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
-            &[&session_id, &request_id],
-        )?
-        .is_empty())
+        Ok(!c
+            .query(
+                "INSERT INTO agents.think_claims (session_id, request_id, request_digest, outcome_state)
+                 VALUES ($1::text::uuid, $2::text, $3::text, 'claimed')
+                 ON CONFLICT (session_id, request_id) DO NOTHING RETURNING request_id",
+                &[&session_id, &request_id, &request_digest],
+            )?
+            .is_empty())
     })?)
 }
 
-/// `releaseClaim`: the provider never returned a completion.
+/// Marks a claimed request as having an unknown upstream outcome (e.g. lost ACK / transport failure): preserved so a
+/// retry refuses instead of calling the provider twice.
+pub fn mark_claim_unknown(
+    pool: &Pool,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    Ok(db::with_client(pool, |c| {
+        c.execute(
+            "UPDATE agents.think_claims SET outcome_state = 'unknown'
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
+            &[&session_id, &request_id],
+        )?;
+        Ok(())
+    })?)
+}
+
+/// Marks a claimed request completed inside the caller's metering commit transaction.
+pub fn complete_claim_in(
+    tx: &mut impl GenericClient,
+    session_id: &str,
+    request_id: &str,
+) -> Result<(), MeterError> {
+    tx.execute(
+        "UPDATE agents.think_claims SET outcome_state = 'completed'
+          WHERE session_id = $1::text::uuid AND request_id = $2::text",
+        &[&session_id, &request_id],
+    )?;
+    Ok(())
+}
+
+/// `releaseClaim`: the provider established refusal before executing; never deletes an `unknown` or `completed` claim.
 pub fn release_claim(pool: &Pool, session_id: &str, request_id: &str) -> Result<(), MeterError> {
     Ok(db::with_client(pool, |c| {
         c.execute(
-            "DELETE FROM agents.think_claims WHERE session_id = $1::text::uuid AND request_id = $2::text",
+            "DELETE FROM agents.think_claims
+              WHERE session_id = $1::text::uuid AND request_id = $2::text AND outcome_state = 'claimed'",
             &[&session_id, &request_id],
         )?;
         Ok(())
@@ -325,6 +372,8 @@ pub fn session_spend(c: &mut impl GenericClient, session_id: &str) -> Result<Amo
 /// What the seal step found.
 struct Sealed {
     amount: Amount,
+    asset_id: String,
+    charge_key: String,
     charge_tx_id: Option<String>,
     freshly_sealed: bool,
 }
@@ -336,14 +385,15 @@ pub fn settle(
     session_id: &str,
     user_id: &str,
     window_id: &str,
+    now: Instant,
 ) -> Result<Settlement, MeterError> {
-    let charge_key = charge_key_for(session_id, window_id);
+    let default_charge_key = charge_key_for(session_id, window_id);
 
     // Step 1, the seal: the amount frozen under FOR UPDATE. The usage trigger takes the same lock before it trusts
     // sealed_at, so no usage row can commit into a window once this commit lands.
     let sealed = db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let rows = tx.query(
-            "SELECT sealed_at IS NOT NULL, charged_amount::text, charge_tx_id
+            "SELECT sealed_at IS NOT NULL, charged_amount::text, charge_tx_id, charged_asset, charge_key
                FROM agents.usage_windows
               WHERE session_id = $1::text::uuid AND window_id = $2::text
               FOR UPDATE",
@@ -359,8 +409,13 @@ pub fn settle(
         let was_sealed: bool = row.try_get(0)?;
         if was_sealed {
             let charged: Option<String> = row.try_get(1)?;
+            let asset: Option<String> = row.try_get(3)?;
+            let stored_key: Option<String> = row.try_get(4)?;
             return Ok(Sealed {
                 amount: amount_of(charged.as_deref().unwrap_or("0")).map_err(Fail::Meter)?,
+                // A window sealed before 0002 carries no asset; it was charged in the fee asset of its day.
+                asset_id: asset.unwrap_or_else(|| m.fee_asset_id.clone()),
+                charge_key: stored_key.unwrap_or_else(|| default_charge_key.clone()),
                 charge_tx_id: row.try_get(2)?,
                 freshly_sealed: false,
             });
@@ -369,7 +424,7 @@ pub fn settle(
         let amount = pricing::window_cost(&groups).map_err(|e| Fail::Meter(e.into()))?;
         // Nothing billable: sealed and closed now. The ledger refuses a zero entry, and an open zero window could be
         // "settled" twice.
-        let tx_id = (amount <= 0).then(|| NO_CHARGE.to_owned());
+        let tx_id = (amount <= Amount::ZERO).then(|| NO_CHARGE.to_owned());
         tx.execute(
             "UPDATE agents.usage_windows
                 SET sealed_at = now(), charged_amount = $3::text::numeric, charged_asset = $4::text,
@@ -380,12 +435,14 @@ pub fn settle(
                 &window_id,
                 &format_amount(amount),
                 &m.fee_asset_id,
-                &charge_key,
+                &default_charge_key,
                 &tx_id,
             ],
         )?;
         Ok(Sealed {
             amount,
+            asset_id: m.fee_asset_id.clone(),
+            charge_key: default_charge_key.clone(),
             charge_tx_id: tx_id,
             freshly_sealed: true,
         })
@@ -397,12 +454,14 @@ pub fn settle(
         return Ok(Settlement {
             session_id: session_id.to_owned(),
             window_id: window_id.to_owned(),
-            charge_key,
+            charge_key: sealed.charge_key,
             amount: sealed.amount,
+            asset_id: sealed.asset_id,
             charge_tx_id: (tx_id != NO_CHARGE).then_some(tx_id),
             settled: sealed.freshly_sealed,
         });
     }
+    let charge_key = sealed.charge_key;
 
     // Step 2, the charge: sealed but unbilled, by this call or by one that died after its seal. Both resume to the same
     // amount under the same keys. Where the person's money is held decides how (launch money model): on the custodial
@@ -411,7 +470,7 @@ pub fn settle(
     let business = team_business_of(pool, session_id)?;
     let held = m
         .payment
-        .read(user_id, &m.fee_asset_id, business.as_deref())
+        .read(user_id, &sealed.asset_id, business.as_deref())
         .map_err(|_| MeterError::PaymentUnavailable)?;
     if held != HeldBy::Ledger {
         return earn_and_collect(
@@ -422,8 +481,10 @@ pub fn settle(
             window_id,
             &charge_key,
             sealed.amount,
+            &sealed.asset_id,
             &held,
             business.as_deref(),
+            now,
         );
     }
     let tx_id = m
@@ -432,32 +493,81 @@ pub fn settle(
             charge_id: charge_key.clone(),
             user_id: user_id.to_owned(),
             module: m.module.clone(),
-            asset_id: m.fee_asset_id.clone(),
+            asset_id: sealed.asset_id.clone(),
             amount: sealed.amount,
             reason: "agents.usage.metered".to_owned(),
         })
         .map_err(MeterError::Ledger)?;
-    notify_affiliates(m, &charge_key, user_id, sealed.amount);
+    notify_affiliates(m, &charge_key, user_id, sealed.amount, &sealed.asset_id);
 
     // Step 3, the record: of two settles of one unpaid window at once, both post (the ledger key keeps one charge) and
-    // only the one that records the id reports a settlement.
-    let recorded = db::with_client(pool, |c| {
-        Ok(c.query(
-            "UPDATE agents.usage_windows SET charge_tx_id = $3::text, paid_by = 'ledger'
-              WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL
-             RETURNING window_id",
-            &[&session_id, &window_id, &tx_id],
-        )?
-        .len())
-    })?;
-    Ok(Settlement {
+    // only the one that records the id reports a settlement, and writes its `agentUsageSettled` in the same
+    // transaction.
+    let mut settlement = Settlement {
         session_id: session_id.to_owned(),
         window_id: window_id.to_owned(),
         charge_key,
         amount: sealed.amount,
-        charge_tx_id: Some(tx_id),
-        settled: recorded > 0,
-    })
+        asset_id: sealed.asset_id,
+        charge_tx_id: Some(tx_id.clone()),
+        settled: false,
+    };
+    let (recorded, receipt_tx_id) = record_charge(
+        m,
+        pool,
+        &settlement,
+        user_id,
+        now,
+        "UPDATE agents.usage_windows SET charge_tx_id = $3::text, paid_by = 'ledger'
+          WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL
+         RETURNING window_id",
+        &[&session_id, &window_id, &tx_id],
+    )?;
+    settlement.settled = recorded;
+    settlement.charge_tx_id = receipt_tx_id;
+    Ok(settlement)
+}
+
+/// The charge's record and, when this call made it, the settlement's `agentUsageSettled` in the outbox, in one
+/// transaction: a billed settlement is never recorded without its event (intafaced#10084). Returns `(recorded,
+/// charge_tx_id)`: if an earlier settle already stored the immutable receipt, returns `(false, stored_tx_id)` so
+/// ambiguous retries always retain the original receipt.
+fn record_charge(
+    m: &Metering,
+    pool: &Pool,
+    s: &Settlement,
+    user_id: &str,
+    now: Instant,
+    sql: &str,
+    params: &[&(dyn postgres::types::ToSql + Sync)],
+) -> Result<(bool, Option<String>), MeterError> {
+    let envelope = super::settle::usage_settled_envelope(m, s, user_id, now)
+        .map_err(|e| MeterError::Store(StoreError::new(e, None)))?;
+    Ok(db::transaction(
+        pool,
+        IsolationLevel::ReadCommitted,
+        |tx| {
+            let recorded = !tx.query(sql, params)?.is_empty();
+            if recorded {
+                db::OUTBOX.write(tx, &envelope)?;
+                Ok((true, s.charge_tx_id.clone()))
+            } else {
+                let stored: Option<String> = tx
+                    .query_opt(
+                        "SELECT charge_tx_id FROM agents.usage_windows
+                          WHERE session_id = $1::text::uuid AND window_id = $2::text",
+                        &[&s.session_id, &s.window_id],
+                    )?
+                    .and_then(|r| r.get(0));
+                Ok((
+                    false,
+                    stored
+                        .filter(|id| id != NO_CHARGE)
+                        .or_else(|| s.charge_tx_id.clone()),
+                ))
+            }
+        },
+    )?)
 }
 
 /// `earnAndCollect`: earn the window once (`charge:earned:agents:<session>.<window>`), have the partner collect it
@@ -475,8 +585,10 @@ fn earn_and_collect(
     window_id: &str,
     charge_key: &str,
     amount: Amount,
+    asset_id: &str,
     held: &HeldBy,
     business: Option<&str>,
+    now: Instant,
 ) -> Result<Settlement, MeterError> {
     let debtor = business.unwrap_or(user_id);
     m.ledger
@@ -485,7 +597,7 @@ fn earn_and_collect(
             sale_id: format!("{session_id}.{window_id}"),
             user_id: debtor.to_owned(),
             member_user_id: business.map(|_| user_id.to_owned()),
-            asset_id: m.fee_asset_id.clone(),
+            asset_id: asset_id.to_owned(),
             per_unit: amount,
         })
         .map_err(MeterError::Ledger)?;
@@ -504,7 +616,7 @@ fn earn_and_collect(
     }
     let (payment_id, partner_id, label) = match m
         .payment
-        .collect(user_id, &m.fee_asset_id, amount, charge_key, business)
+        .collect(user_id, asset_id, amount, charge_key, business)
         .map_err(|_| MeterError::PaymentUnavailable)?
     {
         Collected::Paid {
@@ -521,40 +633,44 @@ fn earn_and_collect(
             user_id: debtor.to_owned(),
             partner_id,
             payment_id: payment_id.clone(),
-            asset_id: m.fee_asset_id.clone(),
+            asset_id: asset_id.to_owned(),
             amount,
         })
         .map_err(MeterError::Ledger)?;
-    notify_affiliates(m, charge_key, user_id, amount);
-    let recorded = db::with_client(pool, |c| {
-        Ok(c.query(
-            "UPDATE agents.usage_windows
-                SET charge_tx_id = $3::text, paid_by = 'partner', payment_ref = $4::text, payment_label = $5::text
-              WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL
-             RETURNING window_id",
-            &[&session_id, &window_id, &tx_id, &payment_id, &label],
-        )?
-        .len())
-    })?;
-    Ok(Settlement {
+    notify_affiliates(m, charge_key, user_id, amount, asset_id);
+    let mut settlement = Settlement {
         session_id: session_id.to_owned(),
         window_id: window_id.to_owned(),
         charge_key: charge_key.to_owned(),
         amount,
-        charge_tx_id: Some(tx_id),
-        settled: recorded > 0,
-    })
+        asset_id: asset_id.to_owned(),
+        charge_tx_id: Some(tx_id.clone()),
+        settled: false,
+    };
+    let (recorded, receipt_tx_id) = record_charge(
+        m,
+        pool,
+        &settlement,
+        user_id,
+        now,
+        "UPDATE agents.usage_windows
+            SET charge_tx_id = $3::text, paid_by = 'partner', payment_ref = $4::text, payment_label = $5::text
+          WHERE session_id = $1::text::uuid AND window_id = $2::text AND charge_tx_id IS NULL
+         RETURNING window_id",
+        &[&session_id, &window_id, &tx_id, &payment_id, &label],
+    )?;
+    settlement.settled = recorded;
+    settlement.charge_tx_id = receipt_tx_id;
+    Ok(settlement)
 }
 
 /// `fireAffiliateAccrue` then `fireAffiliatePayout`: a zero fee has nothing to share; a failure never unwinds the
 /// charge already posted.
-fn notify_affiliates(m: &Metering, fee_event_id: &str, user_id: &str, fee: Amount) {
-    if fee <= 0 {
+fn notify_affiliates(m: &Metering, fee_event_id: &str, user_id: &str, fee: Amount, asset_id: &str) {
+    if fee <= Amount::ZERO {
         return;
     }
-    let _accrued = m
-        .affiliates
-        .accrue(fee_event_id, user_id, fee, &m.fee_asset_id);
+    let _accrued = m.affiliates.accrue(fee_event_id, user_id, fee, asset_id);
     let _paid = m.affiliates.payout(fee_event_id);
 }
 
@@ -571,7 +687,8 @@ fn team_business_of(pool: &Pool, session_id: &str) -> Result<Option<String>, Met
     })?)
 }
 
-/// `unpaidWindows`: a person's sealed, unpaid windows across their sessions, smallest first.
+/// `unpaidWindows`: a person's sealed, unpaid windows across their own sessions, smallest first. A team session's
+/// window is the business's debt (`team::runs`), never the member's own (#10105).
 pub fn unpaid_windows(
     pool: &Pool,
     user_id: &str,
@@ -583,9 +700,40 @@ pub fn unpaid_windows(
                    FROM agents.usage_windows w
                    JOIN agents.agent_sessions s ON s.id = w.session_id
                   WHERE s.user_id = $1::text AND {UNPAID}
+                    AND NOT EXISTS (SELECT 1 FROM agents.team_sessions t WHERE t.session_id = w.session_id)
                   ORDER BY w.charged_amount, w.sealed_at, w.window_id"
             ),
             &[&user_id],
+        )?)
+    })?;
+    rows.iter()
+        .map(|r| {
+            let amount: String = r.try_get(2)?;
+            Ok((r.try_get(0)?, r.try_get(1)?, amount_of(&amount)?))
+        })
+        .collect()
+}
+
+/// The sealed, unpaid windows owed by whoever pays for this session, smallest first: for a team session, every team
+/// window its business owes, across all its members; else the person's own (\`unpaid_windows\`) (#10105).
+pub fn payer_unpaid_windows(
+    pool: &Pool,
+    user_id: &str,
+    session_id: &str,
+) -> Result<Vec<(String, String, Amount)>, MeterError> {
+    let Some(business) = team_business_of(pool, session_id)? else {
+        return unpaid_windows(pool, user_id);
+    };
+    let rows = db::with_client(pool, |c| {
+        Ok(c.query(
+            &format!(
+                "SELECT w.session_id::text, w.window_id, w.charged_amount::text
+                   FROM agents.usage_windows w
+                   JOIN agents.team_sessions t ON t.session_id = w.session_id
+                  WHERE t.business_id = $1::text::uuid AND {UNPAID}
+                  ORDER BY w.charged_amount, w.sealed_at, w.window_id"
+            ),
+            &[&business],
         )?)
     })?;
     rows.iter()
@@ -717,21 +865,26 @@ pub fn is_sealed(pool: &Pool, session_id: &str, window_id: &str) -> Result<bool,
 /// `openWindows`: every window of a session that still needs settle work: unsealed, or sealed and unpaid (a crash
 /// between seal and post). A zero window seals with no charge and is not returned.
 pub fn open_windows(pool: &Pool, session_id: &str) -> Result<Vec<String>, MeterError> {
-    let rows = db::with_client(pool, |c| {
-        Ok(c.query(
-            &format!(
-                "SELECT w.window_id FROM agents.usage_windows w
-                  WHERE w.session_id = $1::text::uuid AND (w.sealed_at IS NULL OR {UNPAID})
-                  ORDER BY w.window_id ASC"
-            ),
-            &[&session_id],
-        )?)
-    })?;
-    Ok(rows
-        .iter()
-        .map(|r| r.try_get(0))
-        .collect::<Result<_, _>>()
-        .map_err(StoreError::from)?)
+    db::with_client(pool, |c| {
+        open_windows_in(c, session_id).map_err(StoreError::from)
+    })
+    .map_err(MeterError::from)
+}
+
+/// \`openWindows\` read inside the caller's transaction (the session close reads it under the session's lock).
+pub fn open_windows_in(
+    c: &mut impl GenericClient,
+    session_id: &str,
+) -> Result<Vec<String>, postgres::Error> {
+    let rows = c.query(
+        &format!(
+            "SELECT w.window_id FROM agents.usage_windows w
+              WHERE w.session_id = $1::text::uuid AND (w.sealed_at IS NULL OR {UNPAID})
+              ORDER BY w.window_id ASC"
+        ),
+        &[&session_id],
+    )?;
+    rows.iter().map(|r| r.try_get(0)).collect::<Result<_, _>>()
 }
 
 /// A transaction body's failure: the database's (retried when it is a serialization failure or a deadlock) or the

@@ -227,12 +227,16 @@ library SessionKeyLib {
         if (spec.validUntil == 0) revert SessionExpiryRequired();
         if (spec.validUntil <= block.timestamp) revert SessionExpiryInPast();
 
-        uint48 startsAt = spec.validAfter > uint48(block.timestamp) ? spec.validAfter : uint48(block.timestamp);
         // A window that closes before it opens is expiry-in-the-past by another
         // name. Checked explicitly rather than left to underflow, so the caller
         // gets a reason instead of a panic.
-        if (spec.validUntil <= startsAt) revert SessionExpiryInPast();
-        if (spec.validUntil - startsAt > MAX_SESSION_DURATION) revert SessionDurationExceeded();
+        if (spec.validUntil <= spec.validAfter) revert SessionExpiryInPast();
+        // Measured from grant time (`block.timestamp`), never `validAfter`: a
+        // delayed key expiring more than 30 days after grant would become active
+        // outside `listSessions`'s 30-day grant-log window and stay hidden.
+        // `validUntil > block.timestamp` above guarantees no underflow or
+        // uint48 truncation.
+        if (spec.validUntil - uint48(block.timestamp) > MAX_SESSION_DURATION) revert SessionDurationExceeded();
 
         uint256 targetCount = spec.targets.length;
         if (targetCount == 0) revert SessionTargetsRequired();

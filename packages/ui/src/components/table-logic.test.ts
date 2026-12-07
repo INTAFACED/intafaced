@@ -8,6 +8,7 @@ import {
   HEAD_PX,
   nextSort,
   PAGE_STEP,
+  placeColumn,
   ROW_PX,
   rowKeyAction,
   sortRows,
@@ -201,5 +202,19 @@ describe('formatted money in a decimal column is reported, not silently buried',
     sortRows(rows, [{ id: 'quiet-demo', sortType: 'decimal', value: (r) => r.amount }], { columnId: 'quiet-demo', direction: 'asc' });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe('placeColumn: a free column dragged onto another', () => {
+  const keys = ['side', 'size', 'value', 'mark'];
+  it('goes just before the column it is dropped on, or just after it', () => {
+    expect(placeColumn(keys, { key: 'mark', target: 'size', after: false })).toEqual(['side', 'mark', 'size', 'value']);
+    expect(placeColumn(keys, { key: 'side', target: 'value', after: true })).toEqual(['size', 'value', 'side', 'mark']);
+    expect(placeColumn(keys, { key: 'side', target: 'mark', after: true })).toEqual(['size', 'value', 'mark', 'side']);
+  });
+  it('leaves the order as it is when dropped on itself or on a column it lacks', () => {
+    expect(placeColumn(keys, { key: 'size', target: 'size', after: true })).toEqual(keys);
+    expect(placeColumn(keys, { key: 'market', target: 'size', after: false })).toEqual(keys);
+    expect(placeColumn(keys, { key: 'size', target: 'market', after: false })).toEqual(keys);
   });
 });

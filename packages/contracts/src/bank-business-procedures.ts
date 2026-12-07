@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
+import { stepUpApprovalField } from './bank-cards-procedures.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-bank `business.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
@@ -43,6 +44,8 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
     z.object({
       id: z.string(),
       accountId: z.string(),
+      makerUserId: z.string(),
+      checkerUserId: z.string().nullable(),
       makerHandle: z.string().nullable(),
       makerHandleReason: z.enum(['handle_unresolved']).nullable(),
       receiverOwnerHandle: z.string().nullable(),
@@ -166,4 +169,154 @@ export const BANK_BUSINESS_MEMBERS = defineProcedure({
     { verdict: 'accept', input: { accountId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+
+export const BANK_BUSINESS_SET_MEMBER_ROLE = defineProcedure({
+  ...base,
+  name: 'bank.business.setMemberRole',
+  kind: 'mutation',
+  path: 'business.setMemberRole',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({
+    accountId: z.string().guid(),
+    userId: z.string().min(1),
+    role: z.enum(BUSINESS_ROLES),
+    requestId: z.string().guid(),
+    stepUpApprovalId: stepUpApprovalField,
+  }),
+  output: z.object({ accountId: z.string(), userId: z.string(), role: z.enum(BUSINESS_ROLES) }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        accountId: '11111111-1111-4111-8111-111111111111',
+        userId: 'USDC',
+        role: 'admin',
+        requestId: '11111111-1111-4111-8111-111111111111',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_REMOVE_MEMBER = defineProcedure({
+  ...base,
+  name: 'bank.business.removeMember',
+  kind: 'mutation',
+  path: 'business.removeMember',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({
+    accountId: z.string().guid(),
+    userId: z.string().min(1),
+    requestId: z.string().guid(),
+    stepUpApprovalId: stepUpApprovalField,
+  }),
+  output: z.object({ accountId: z.string(), userId: z.string(), removed: z.literal(true) }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { accountId: '11111111-1111-4111-8111-111111111111', userId: 'USDC', requestId: '11111111-1111-4111-8111-111111111111' },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_ADD_MEMBER = defineProcedure({
+  ...base,
+  name: 'bank.business.addMember',
+  kind: 'mutation',
+  path: 'business.addMember',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({
+    accountId: z.string().guid(),
+    userId: z.string().min(1),
+    role: z.enum(BUSINESS_ROLES),
+    stepUpApprovalId: stepUpApprovalField,
+  }),
+  output: z.object({ accountId: z.string(), userId: z.string(), role: z.enum(BUSINESS_ROLES) }),
+  samples: [
+    { verdict: 'accept', input: { accountId: '11111111-1111-4111-8111-111111111111', userId: 'USDC', role: 'admin' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_APPROVE = defineProcedure({
+  ...base,
+  name: 'bank.business.approve',
+  kind: 'mutation',
+  path: 'business.approve',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid(), stepUpApprovalId: stepUpApprovalField }),
+  output: z.object({ transferId: z.string(), ledgerTxId: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_REJECT = defineProcedure({
+  ...base,
+  name: 'bank.business.reject',
+  kind: 'mutation',
+  path: 'business.reject',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const BANK_BUSINESS_CANCEL = defineProcedure({
+  ...base,
+  name: 'bank.business.cancel',
+  kind: 'mutation',
+  path: 'business.cancel',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  refusals: {},
+  input: z.object({ approvalId: z.string().guid() }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { approvalId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * The business bank's standing rules (`describeBusinessPolicy`), as the door answers them (crates/svc-bank/src/business/
+ * policy.rs `describe`): who may approve, what posts at once, and what is never invented. Written by hand: the router
+ * had no `.output()`.
+ */
+export const BANK_BUSINESS_POLICY = defineProcedure({
+  ...base,
+  name: 'bank.business.policy',
+  kind: 'query',
+  path: 'business.policy',
+  access: { caller: 'public' },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.object({
+    roles: z.array(z.string()),
+    dualControlOverThreshold: z.boolean(),
+    holdBeforeCheckerApprove: z.boolean(),
+    makerCannotSelfApprove: z.boolean(),
+    thresholdPerAccountOwnerLaw: z.boolean(),
+    inventsDefaultThreshold: z.boolean(),
+    underThresholdPostsImmediately: z.boolean(),
+    payrollAtomicAllOrNothing: z.boolean(),
+    payrollSameAssetOnly: z.boolean(),
+    inventsPayrollRates: z.boolean(),
+    payrollRateUnsetCode: z.string(),
+    closeNeedsSecondAdmin: z.boolean(),
+    thresholdChangeNeedsSecondAdmin: z.boolean(),
+    memberHandlesFromIdentity: z.boolean(),
+    approvalHistoryUsesHandles: z.boolean(),
+  }),
+  samples: [{ verdict: 'accept' }],
 });

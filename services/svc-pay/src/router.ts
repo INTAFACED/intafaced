@@ -30,37 +30,12 @@ import {
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { AuthError, hasScope, requireMfa } from '@intafaced/auth';
-import {
-  payPageSchema,
-  paySettlementClearingSchema,
-  paySettlementDetailViewSchema,
-  paySettlementLineSchema,
-  paySettlementViewSchema,
-  paySettlementLinesInputSchema,
-} from '@intafaced/contracts/pay-merchant-reads';
-import { payCreateLinkInputSchema, payCreateLinkOutputSchema } from '@intafaced/contracts/pay-payment-links';
-import {
-  payCheckoutSettingsGetInputSchema,
-  payCheckoutSettingsSchema,
-  payPayoutDestinationItemSchema,
-  payDestinationAddOutputSchema,
-  payDestinationCancelHoldInputSchema,
-  payDestinationRemoveOutputSchema,
-  payDestinationCancelHoldOutputSchema,
-  payPayoutDestinationListInputSchema,
-  payPayoutLifecycleInputSchema,
-  payPayoutLifecycleSchema,
-  payRefundGetInputSchema,
-  payRefundItemSchema,
-  payRefundListInputSchema,
-  payStatementListInputSchema,
-  payStatementPageSchema,
-} from '@intafaced/contracts/pay-portal-reads';
+import { paySettlementDetailViewSchema, paySettlementViewSchema } from '@intafaced/contracts/pay-merchant-reads';
 import { router, scopedProcedure, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { merchantPortalExtensions } from './merchant-portal/router.js';
 import type { MerchantTermsConfig } from './merchant-portal/terms.js';
 import { credentialAuthority } from './payment-authority.js';
-import { formatAmount, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import { DualControlError } from './dual-control.js';
 import {
   ActionApprovalConsumeError,
@@ -75,6 +50,7 @@ import { ControlError } from './control/errors.js';
 import { toTrpcError as controlToTrpcError } from './namespaces/control-errors.js';
 import { PayError, type PayService } from './payment-service.js';
 import { openingTxIdFromDetail } from './payment-service/internal.js';
+import { assertSandboxKeyDoesNotLookLive } from './sandbox-key-routing.js';
 import { merchantFeeView, type MerchantStarterFee } from './starter-fee.js';
 import { DestinationKindError } from './payout-destination.js';
 import {
@@ -107,7 +83,6 @@ import { allowMerchantRead, type MerchantReadAudience } from './merchant-read-ac
 import { logPaymentFactsReadFailure } from './payment-facts-log.js';
 import { projectPricingSnapshot, projectTeamHistoryEvent } from './team-read-projection.js';
 import type { MerchantReadPermission, MerchantTeamRead } from './merchant-team-read.js';
-import { merchantNameInputSchema } from './merchant-names.js';
 import { areaForSurface, type PayfacSurface } from './payfac-permissions.js';
 import { assertRoutingInputsPresent, RoutingInputError } from './routing-inputs.js';
 import {
@@ -134,9 +109,8 @@ import {
 import { describeCmsPluginStatus } from './plugins/cms-status.js';
 import { describePluginsPolicy } from './plugins/plugins-policy.js';
 import { PAY_PUBLIC_API_BASE } from './plugins/reference-client.js';
-import { MAX_FEE_BPS } from './fee-bps-bound.js';
 import { ownMerchantRead } from './own-merchant-read.js';
-import { OnboardingDraftStore, onboardingDraftSaveInputSchema, onboardingDraftSchema } from './onboarding-draft.js';
+import { OnboardingDraftStore } from './onboarding-draft.js';
 import { assetIdSchema, amountSchema, paymentView } from '@intafaced/contracts/pay-call-schemas';
 import { PAY_DEPOSIT_CREDIT } from '@intafaced/contracts/pay-deposit-procedures';
 import {
@@ -145,6 +119,10 @@ import {
   PAY_PAYMENT_LIST,
   PAY_PAYMENT_AUTHORIZE,
   PAY_PAYMENT_CAPTURE,
+  PAY_PAYMENT_CREATE,
+  PAY_PAYMENT_REFUNDS_GET,
+  PAY_PAYMENT_REFUND,
+  PAY_PAYMENT_REFUNDS_LIST,
 } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_STARTER_FEE,
@@ -153,10 +131,33 @@ import {
   PAY_MERCHANT_LIST_LINKS,
   PAY_MERCHANT_DEACTIVATE_LINK,
   PAY_MERCHANT_GET_LINK,
+  PAY_MERCHANT_STATEMENT_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
+  PAY_MERCHANT_PROFILE,
+  PAY_MERCHANT_CREATE_LINK,
+  PAY_MERCHANT_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
+  PAY_MERCHANT_SUBMIT_KYB,
+  PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+  PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_RESOLVE_LINK } from '@intafaced/contracts/pay-resolve-link-procedures';
 import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from '@intafaced/contracts/pay-checkout-procedures';
-import { PAY_SETTLEMENT_LIST, PAY_SETTLEMENT_GET, PAY_SETTLEMENT_RELEASE } from '@intafaced/contracts/pay-settlement-procedures';
+import {
+  PAY_SETTLEMENT_LIST,
+  PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_RELEASE,
+  PAY_SETTLEMENT_LINES,
+  PAY_SETTLEMENT_CLEARING,
+  PAY_SETTLEMENT_LIFECYCLE,
+  PAY_SETTLEMENT_PAYOUT,
+  PAY_SETTLEMENT_RUN,
+} from '@intafaced/contracts/pay-settlement-procedures';
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
 
@@ -481,19 +482,9 @@ export function createPayRouter(
        * Door is pay:onboard. Client mode and pricing are ignored: the server
        * starter fee and gateway mode are the only account this door opens.
        */
-      create: scopedProcedure('pay:onboard', { module: 'pay' })
-        .input(
-          z.object({
-            mode: z.enum(['gateway', 'psp', 'payfac']).default('gateway'),
-            pricing: z.object({ feeBps: z.number().int().min(0).max(MAX_FEE_BPS) }),
-            settlementPrefs: z.record(z.string(), z.unknown()).optional(),
-            /** Optional names (0071). Stored once, for the signed-in principal's own merchant only. */
-            displayName: merchantNameInputSchema.optional(),
-            legalName: merchantNameInputSchema.optional(),
-          }),
-        )
-        .output(z.object({ id: z.string().guid(), userId: z.string().guid(), mode: z.string(), feeBps: z.number().nullable() }))
-        .mutation(({ ctx, input }) =>
+      create: mountRecord(
+        PAY_MERCHANT_CREATE,
+        ({ ctx, input }) =>
           wrap(async () => {
             const userId = ctx.principal?.userId;
             if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
@@ -515,7 +506,8 @@ export function createPayRouter(
             if (portalSql) await new OnboardingDraftStore(portalSql).clear(userId).catch(() => undefined);
             return { id: merchant.id, userId: merchant.userId, mode: merchant.mode, feeBps: merchant.pricing.feeBps ?? null };
           }),
-        ),
+        payRefusal,
+      ),
 
       /**
        * Verify (or save and verify) the stored payout destination, or change a
@@ -524,26 +516,11 @@ export function createPayRouter(
        * `activatesAt` (verified + PAY_DESTINATION_HOLD_SECONDS), then active.
        * A change stays pending until the hold passes. Blank hold refuses.
        */
-      setPayoutDestination: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            railId: z.string().min(1),
-            kind: z.string().min(1),
-            ref: z.string().min(1),
-            stepUpApprovalId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            kind: z.string(),
-            ref: z.string(),
-            railId: z.string(),
-            status: z.enum(['held', 'active', 'pending']),
-            activatesAt: z.string().nullable(),
-          }),
-        )
-        .mutation(({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input))),
+      setPayoutDestination: mountRecord(
+        PAY_MERCHANT_SET_PAYOUT_DESTINATION,
+        ({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input)),
+        payRefusal,
+      ),
 
       /** Current merchant for the principal — null when not yet onboarded. */
       me: mountRecord(
@@ -579,50 +556,45 @@ export function createPayRouter(
        * The business step's saved draft for the signed-in person (J-merchant-02 #1), or null. Kept before any account
        * exists, so leaving the page or signing out never drops what was typed. Never another person's: keyed by session.
        */
-      onboardingDraft: ownMerchantRead()
-        .output(onboardingDraftSchema)
-        .query(({ ctx }) =>
+      onboardingDraft: mountRecord(
+        PAY_MERCHANT_ONBOARDING_DRAFT,
+        ({ ctx }) =>
           wrap(async () => {
             const userId = ctx.principal?.userId;
             if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
             if (!portalSql) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'pay.onboarding_draft_unavailable' });
             return new OnboardingDraftStore(portalSql).get(userId);
           }),
-        ),
+        payRefusal,
+      ),
 
       /** Saves the business step's draft for the signed-in person, newest `seq` winning. It opens no account. */
-      saveOnboardingDraft: scopedProcedure('pay:onboard', { module: 'pay' })
-        .input(onboardingDraftSaveInputSchema)
-        .output(onboardingDraftSchema)
-        .mutation(({ ctx, input }) =>
+      saveOnboardingDraft: mountRecord(
+        PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
+        ({ ctx, input }) =>
           wrap(async () => {
             const userId = ctx.principal?.userId;
             if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
             if (!portalSql) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'pay.onboarding_draft_unavailable' });
             return new OnboardingDraftStore(portalSql).save(userId, input.fields, input.seq);
           }),
-        ),
+        payRefusal,
+      ),
 
       /**
        * KYB stub submit — dossier reference only. Does not invent a partner decision.
        * Digital KYB vendors are `pay.psp`.
        */
-      submitKyb: scopedProcedure('pay:onboard', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid(), kybRef: z.string().min(1).max(128) }))
-        .output(
-          z.object({
-            id: z.string().guid(),
-            kybStatus: z.enum(['none', 'pending', 'approved', 'rejected']),
-            kybRef: z.string().nullable(),
-          }),
-        )
-        .mutation(({ ctx, input }) =>
+      submitKyb: mountRecord(
+        PAY_MERCHANT_SUBMIT_KYB,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.submitKyb');
             const merchant = await pay.submitKyb({ ...input, actor: { id: ctx.principal.userId, scope: 'pay:onboard' } });
             return { id: merchant.id, kybStatus: merchant.kybStatus, kybRef: merchant.kybRef };
           }),
-        ),
+        payRefusal,
+      ),
 
       /**
        * Operator digital-KYB decide (`pay.psp`). `admin:compliance` — not merchant `pay:write`.
@@ -710,22 +682,15 @@ export function createPayRouter(
           }),
         ),
 
-      profile: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            checkoutConfig: z.record(z.string(), z.unknown()).optional(),
-            feeRouting: z.record(z.string(), z.unknown()).optional(),
-            domains: z.array(z.string()).optional(),
-          }),
-        )
-        .output(z.object({ id: z.string().guid(), merchantId: z.string().guid() }))
-        .mutation(({ ctx, input }) =>
+      profile: mountRecord(
+        PAY_MERCHANT_PROFILE,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.profile');
             return pay.createProfile(input);
           }),
-        ),
+        payRefusal,
+      ),
 
       /**
        * The checkout profile the write above stored, newest row for this merchant.
@@ -733,10 +698,9 @@ export function createPayRouter(
        * `feeRouting` is null unless the caller sees full pricing. `checkoutConfig` stays.
        */
       checkoutSettings: router({
-        get: ownMerchantRead()
-          .input(payCheckoutSettingsGetInputSchema)
-          .output(payCheckoutSettingsSchema)
-          .query(({ ctx, input }) =>
+        get: mountRecord(
+          PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+          ({ ctx, input }) =>
             wrap(async () => {
               const audience = await assertRead(
                 ctx.principal?.userId,
@@ -744,11 +708,14 @@ export function createPayRouter(
                 'trpc.merchant.checkoutSettings.get',
                 'profile.read',
               );
-              const settings = await pay.getCheckoutSettings(input.merchantId);
-              if (settings.status !== 'configured' || seesFullPricing(audience)) return settings;
+              const stored = await pay.getCheckoutSettings(input.merchantId);
+              if (stored.status !== 'configured') return stored;
+              const settings = { ...stored, checkoutConfig: jsonRecordSchema.parse(stored.checkoutConfig) };
+              if (seesFullPricing(audience)) return { ...settings, feeRouting: jsonRecordSchema.parse(stored.feeRouting) };
               return { ...settings, feeRouting: null };
             }),
-          ),
+          payRefusal,
+        ),
       }),
 
       /**
@@ -756,10 +723,9 @@ export function createPayRouter(
        * Same key and same body returns the original link, including that token.
        * Same key and a different body is `pay.idempotency_conflict`.
        */
-      createLink: scopedProcedure('pay:write', { module: 'pay' })
-        .input(payCreateLinkInputSchema)
-        .output(payCreateLinkOutputSchema)
-        .mutation(({ ctx, input }) =>
+      createLink: mountRecord(
+        PAY_MERCHANT_CREATE_LINK,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.createLink');
             if (input.idempotencyKey !== undefined) {
@@ -787,7 +753,8 @@ export function createPayRouter(
             });
             return { ...link, expiresAt: link.expiresAt.toISOString() };
           }),
-        ),
+        payRefusal,
+      ),
 
       listLinks: mountRecord(
         PAY_MERCHANT_LIST_LINKS,
@@ -883,26 +850,19 @@ export function createPayRouter(
          * one. A verified destination on the rail is refused
          * (`pay.payout_destination_verified_locked`).
          */
-        add: scopedProcedure('pay:write', { module: 'pay' })
-          .input(
-            z.object({
-              merchantId: z.string().guid(),
-              railId: z.string().min(1),
-              kind: z.string().min(1),
-              ref: z.string().min(1),
-            }),
-          )
-          .output(payDestinationAddOutputSchema)
-          .mutation(({ ctx, input }) => wrap(async () => addDestination(ctx.principal, input))),
+        add: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+          ({ ctx, input }) => wrap(async () => addDestination(ctx.principal, input)),
+          payRefusal,
+        ),
         /**
          * The owner sends a held destination back to unverified (J-merchant-02 #5, the lead's ruling of 2026-10-30).
          * Owner only, interactive, never an API key; no step-up, since it only lowers risk. Idempotent: an
          * unverified destination answers `changed: false`. An active one refuses `pay.payout_destination_not_held`.
          */
-        cancelHold: scopedProcedure('pay:write', { module: 'pay' })
-          .input(payDestinationCancelHoldInputSchema)
-          .output(payDestinationCancelHoldOutputSchema)
-          .mutation(({ ctx, input }) =>
+        cancelHold: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
+          ({ ctx, input }) =>
             wrap(async () =>
               destinationChange.cancelHold({
                 caller: destinationCaller(ctx.principal),
@@ -910,34 +870,35 @@ export function createPayRouter(
                 destinationId: input.destinationId,
               }),
             ),
-          ),
-        list: ownMerchantRead()
-          .input(payPayoutDestinationListInputSchema)
-          .output(payPageSchema(payPayoutDestinationItemSchema))
-          .query(({ ctx, input }) =>
+          payRefusal,
+        ),
+        list: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.merchant.payoutDestinations.list', 'settlements.read');
               return pay.listPayoutDestinations(input);
             }),
-          ),
-        setDefault: scopedProcedure('pay:write', { module: 'pay' })
-          .input(z.object({ merchantId: z.string().guid(), destinationId: z.string().guid() }))
-          .output(payPayoutDestinationItemSchema)
-          .mutation(({ ctx, input }) =>
+          payRefusal,
+        ),
+        setDefault: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.payoutDestinations.setDefault');
               return pay.setDefaultPayoutDestination(input);
             }),
-          ),
-        remove: scopedProcedure('pay:write', { module: 'pay' })
-          .input(z.object({ merchantId: z.string().guid(), destinationId: z.string().guid() }))
-          .output(payDestinationRemoveOutputSchema)
-          .mutation(({ ctx, input }) =>
+          payRefusal,
+        ),
+        remove: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.merchant.payoutDestinations.remove');
               return pay.removePayoutDestination(input);
             }),
-          ),
+          payRefusal,
+        ),
       }),
 
       /**
@@ -945,16 +906,16 @@ export function createPayRouter(
        * one page shows captures and payouts. Reserve is `not_booked`.
        */
       statement: router({
-        list: ownMerchantRead()
-          .input(payStatementListInputSchema)
-          .output(payStatementPageSchema)
-          .query(({ ctx, input }) =>
+        list: mountRecord(
+          PAY_MERCHANT_STATEMENT_LIST,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.payment.list', 'payments.read');
               await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.settlement.list', 'settlements.read');
               return pay.listStatement(input);
             }),
-          ),
+          payRefusal,
+        ),
       }),
     }),
 
@@ -962,23 +923,9 @@ export function createPayRouter(
 
     payment: router({
       ...paymentPrivacyProcedures(portalSql, paymentPrivacy),
-      create: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            requestId: z.string().guid().optional(),
-            merchantId: z.string().guid(),
-            profileId: z.string().guid().nullish(),
-            amount: amountSchema,
-            assetId: assetIdSchema,
-            method: z.string().min(1),
-            railAdapter: z.string().min(1),
-            instrument: z.object({ kind: z.string(), token: z.string().optional(), address: z.string().optional() }).optional(),
-            customerRef: z.string().optional(),
-            metadata: z.record(z.string(), z.string()).optional(),
-          }),
-        )
-        .output(paymentView)
-        .mutation(({ ctx, input }) =>
+      create: mountRecord(
+        PAY_PAYMENT_CREATE,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.payment.create');
             return paymentOut(
@@ -993,7 +940,8 @@ export function createPayRouter(
               true,
             );
           }),
-        ),
+        payRefusal,
+      ),
 
       authorize: mountRecord(
         PAY_PAYMENT_AUTHORIZE,
@@ -1001,6 +949,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.authorize');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.authorize(input.paymentId, { identityAuthority: credentialAuthority(ctx.principal) }),
               'owner',
@@ -1016,6 +965,7 @@ export function createPayRouter(
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.capture');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.capture(input.paymentId, {
                 ...(input.amount === undefined ? {} : { amount: parseAmount(input.amount) }),
@@ -1030,36 +980,25 @@ export function createPayRouter(
       ),
 
       /** Its own scope. Refunding is not the same authority as taking payment. */
-      refund: scopedProcedure('pay:refund', { module: 'pay' })
-        // refundId is the caller's idempotency key. Without it the service invented
-        // `${paymentId}:${count + 1}`, so a client retry of a PARTIAL refund that had
-        // already succeeded booked a second refund. A retry must carry the same id.
-        .input(
-          z.object({
-            paymentId: z.string().guid(),
-            amount: amountSchema,
-            refundId: z
-              .string()
-              .min(1)
-              .max(200)
-              .refine((id) => id.trim().length > 0, 'refundId must not be blank'),
-          }),
-        )
-        .output(paymentView)
-        .mutation(({ ctx, input }) =>
+      refund: mountRecord(
+        PAY_PAYMENT_REFUND,
+        ({ ctx, input }) =>
           wrap(async () => {
             const payment = await pay.getPayment(input.paymentId);
             await assertPaymentAccess(ctx.principal?.userId, input.paymentId, payment.merchantId, 'trpc.payment.refund');
+            assertSandboxKeyDoesNotLookLive(ctx.principal?.key_env, payment.railAdapter);
             return paymentOut(
               await pay.refund(input.paymentId, parseAmount(input.amount), {
                 refundId: input.refundId,
+                identityAuthority: credentialAuthority(ctx.principal),
                 ...sandboxKeyEnv(ctx.principal),
               }),
               'owner',
               true,
             );
           }),
-        ),
+        payRefusal,
+      ),
 
       get: mountRecord(
         PAY_PAYMENT_GET,
@@ -1071,6 +1010,7 @@ export function createPayRouter(
             // the caller has the object. Attempts are read only after that.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const [attempts, confirmations] = await Promise.all([
               pay.listPaymentAttempts(input.paymentId),
               payment.status === 'created' ? pay.paymentConfirmations(input.paymentId) : null,
@@ -1087,7 +1027,11 @@ export function createPayRouter(
         ({ ctx, input }) =>
           wrap(async () => {
             const audience = await assertRead(ctx.principal.userId, input.merchantId, 'trpc.payment.list', 'payments.read');
-            const page = await pay.listPayments({ ...input, searchRailRef: seesClearRailRef(audience) });
+            const page = await pay.listPayments({
+              ...input,
+              ...(ctx.principal.key_env === 'sandbox' ? { railMode: 'sandbox' as const } : {}),
+              searchRailRef: seesClearRailRef(audience),
+            });
             // M-adv-payments-core-01: the payer email is masked for every role (`payment.unmask` shows one clear value,
             // audited), and a role that cannot unmask reads the rail reference masked (`railRefFor`).
             const emails = paymentPrivacy
@@ -1126,6 +1070,7 @@ export function createPayRouter(
             // A team role gets the allowlisted projection. The owner keeps the payload.
             const payment = await pay.getPayment(input.paymentId);
             const audience = await assertPaymentRead(ctx.principal.userId, input.paymentId, payment.merchantId);
+            assertSandboxKeyDoesNotLookLive(ctx.principal.key_env, payment.railAdapter);
             const events = await pay.history(input.paymentId, input.limit);
             if (audience === 'owner') {
               return events.map((e) => ({
@@ -1143,20 +1088,19 @@ export function createPayRouter(
 
       /** Account-wide refund projection. The write stays on `payment.refund`. */
       refunds: router({
-        list: ownMerchantRead()
-          .input(payRefundListInputSchema)
-          .output(payPageSchema(payRefundItemSchema))
-          .query(({ ctx, input }) =>
+        list: mountRecord(
+          PAY_PAYMENT_REFUNDS_LIST,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.payment.refunds.list', 'payments.read');
               return pay.listRefunds(input);
             }),
-          ),
+          payRefusal,
+        ),
 
-        get: ownMerchantRead()
-          .input(payRefundGetInputSchema)
-          .output(payRefundItemSchema)
-          .query(({ ctx, input }) =>
+        get: mountRecord(
+          PAY_PAYMENT_REFUNDS_GET,
+          ({ ctx, input }) =>
             wrap(async () => {
               const located = await pay.locateRefund(input.refundEventId);
               await refuseAsMissing(
@@ -1165,32 +1109,26 @@ export function createPayRouter(
               );
               return pay.readRefund(input.refundEventId);
             }),
-          ),
+          payRefusal,
+        ),
       }),
     }),
 
     settlement: router({
-      run: scopedProcedure('pay:write', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid(), window: z.string().min(1), assetId: assetIdSchema }))
-        .output(paySettlementViewSchema)
-        .mutation(({ ctx, input }) =>
+      run: mountRecord(
+        PAY_SETTLEMENT_RUN,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.settlement.run');
             return toSettlementOut(await pay.settleWindow({ ...input, ...sandboxKeyEnv(ctx.principal) }));
           }),
-        ),
+        payRefusal,
+      ),
 
       /** Value leaves the book here, so it carries its own scope. */
-      payout: scopedProcedure('pay:payout', { module: 'pay' })
-        .input(
-          z.object({
-            settlementId: z.string().guid(),
-            railId: z.string().min(1),
-            destination: z.object({ kind: z.string().min(1), ref: z.string().min(1) }).optional(),
-          }),
-        )
-        .output(paySettlementViewSchema)
-        .mutation(({ ctx, input }) =>
+      payout: mountRecord(
+        PAY_SETTLEMENT_PAYOUT,
+        ({ ctx, input }) =>
           wrap(async () => {
             const settlement = await pay.getSettlement(input.settlementId);
             await assertSettlementAccess(ctx.principal?.userId, input.settlementId, settlement.merchantId, 'trpc.settlement.payout');
@@ -1206,7 +1144,8 @@ export function createPayRouter(
               }),
             );
           }),
-        ),
+        payRefusal,
+      ),
 
       get: mountRecord(
         PAY_SETTLEMENT_GET,
@@ -1241,21 +1180,20 @@ export function createPayRouter(
        * RC-merchant-10: captured payments whose funds the rail still holds, so clearing can show what it waits on and
        * the day the rail named. Read-only.
        */
-      clearing: ownMerchantRead()
-        .input(z.object({ merchantId: z.string().guid(), assetId: assetIdSchema.optional() }))
-        .output(paySettlementClearingSchema)
-        .query(({ ctx, input }) =>
+      clearing: mountRecord(
+        PAY_SETTLEMENT_CLEARING,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.settlement.list', 'settlements.read');
             return { held: await pay.heldClearing(input.merchantId, input.assetId) };
           }),
-        ),
+        payRefusal,
+      ),
 
       /** Payments included in one settlement, oldest first. */
-      lines: ownMerchantRead()
-        .input(paySettlementLinesInputSchema)
-        .output(payPageSchema(paySettlementLineSchema))
-        .query(({ ctx, input }) =>
+      lines: mountRecord(
+        PAY_SETTLEMENT_LINES,
+        ({ ctx, input }) =>
           wrap(async () => {
             const settlement = await pay.getSettlement(input.settlementId);
             await assertSettlementRead(ctx.principal.userId, input.settlementId, settlement.merchantId);
@@ -1271,7 +1209,8 @@ export function createPayRouter(
               nextCursor: page.nextCursor,
             };
           }),
-        ),
+        payRefusal,
+      ),
 
       /**
        * G3 — unstick a pending freeze so payments can enter a later window.
@@ -1294,16 +1233,16 @@ export function createPayRouter(
        * synthetic event (`timeKnown: false`) floors that status. The read
        * never reports a status lower than the column.
        */
-      lifecycle: ownMerchantRead()
-        .input(payPayoutLifecycleInputSchema)
-        .output(payPayoutLifecycleSchema)
-        .query(({ ctx, input }) =>
+      lifecycle: mountRecord(
+        PAY_SETTLEMENT_LIFECYCLE,
+        ({ ctx, input }) =>
           wrap(async () => {
             const settlement = await pay.getSettlement(input.settlementId);
             await assertSettlementRead(ctx.principal.userId, input.settlementId, settlement.merchantId);
             return pay.readPayoutLifecycle(input.settlementId);
           }),
-        ),
+        payRefusal,
+      ),
     }),
 
     /**
@@ -1630,6 +1569,8 @@ export function createPayRouter(
               reason: c.reason,
               createdAt: c.createdAt,
               reasons: reviewReasons(c),
+              claimedBy: c.claimedBy,
+              claimedAt: c.claimedAt,
             }));
           } catch (e) {
             if (e instanceof FraudReviewError) {
@@ -1781,9 +1722,11 @@ export function createPayRouter(
                   ...sandboxKeyEnv(ctx.principal),
                 });
               } catch (e) {
-                // The ledger refused for funds (money moved since the plan). A named error, NOT a recorded case: the case
-                // store keeps its first answer, so a recorded refusal would be returned for a later retry that does post.
-                if (e instanceof LedgerError && e.code === 'ledger.insufficient_funds') {
+                // The ledger refused for funds (money moved since the plan), proven on a first, single attempt: only then
+                // may the reply say nothing was booked. A named error, NOT a recorded case: the case store keeps its first
+                // answer, so a recorded refusal would be returned for a later retry that does post. An unproven refusal is
+                // an unknown outcome and is rethrown below.
+                if (refusedWith(e, ['ledger.insufficient_funds'])) {
                   throw new TRPCError({
                     code: 'PRECONDITION_FAILED',
                     message: 'pay.chargeback_uncovered: clearing and available cannot cover the chargeback right now; nothing was booked',
@@ -2329,6 +2272,7 @@ function toPaymentOut(view: Awaited<ReturnType<PayService['getPayment']>>): Omit
     capturedAmount: formatAmount(view.capturedAmount),
     refundedAmount: formatAmount(view.refundedAmount),
     createdAt: view.createdAt.toISOString(),
+    customerRef: view.customerRef,
   };
 }
 
@@ -2525,6 +2469,7 @@ export function toTrpcError(err: unknown): unknown {
        * is wrong, which is the only thing that is actually true.
        */
       case 'pay.link_exhausted':
+      case 'pay.link_payment_waiting':
       case 'pay.payment_not_in_our_custody':
       case 'pay.checkout_session_closed':
       case 'pay.merchant_parent_present':
@@ -2646,6 +2591,8 @@ export function toTrpcError(err: unknown): unknown {
       case 'pay.merchant_forbidden':
       case 'pay.destination_step_up_required':
       case 'pay.destination_api_key_refused':
+      case 'pay.sandbox_key_refused':
+      case 'pay.sandbox_looks_live':
       case 'pay.destination_session_required':
       case 'pay.destination_role_forbidden':
       case 'pay.submerchant_permission_denied':

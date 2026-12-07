@@ -20,6 +20,7 @@ import { recordRailDisputeDeadline } from './dispute-deadlines.js';
 import type { DisputeEvidenceGate, DisputeEvidenceScanner } from './dispute-evidence-policy.js';
 import type { InvoiceLinkPort } from './invoices.js';
 import { createMerchantOpsRouter } from './router.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -150,7 +151,7 @@ describe('merchant portal gaps: dispute deadlines, evidence, invoices', () => {
 
   function payAttempt() {
     const rail = new CardSandboxAdapter({ secret: 'svc-pay-test-secret-at-least-32-characters', toleranceSeconds: 300 });
-    return new PayService(sql, new MemoryLedger(), new RailRegistry([rail]), {
+    return new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([rail]), {
       checkoutRails: [{ railId: 'card-sandbox', method: 'card' }],
       checkoutRiskBand: 'low',
       publicCheckoutMovement: 'allow-sandbox',
@@ -516,6 +517,67 @@ describe('merchant portal gaps: dispute deadlines, evidence, invoices', () => {
     expect(visible.items.map((i) => i.id)).not.toContain(foreignInvoice.id);
   });
 
+  it('refuses a payment that no longer covers the invoice', async () => {
+    const caller = as(owner);
+    const invoice = (await caller.merchantOps.invoices.create({
+      requestId: nid(),
+      assetId: 'USDT',
+      amount: '10',
+    })) as { id: string };
+    const paymentId = await payment('captured', '10');
+    await sql`
+      INSERT INTO pay.payment_events (payment_id, event, payload)
+      VALUES (${paymentId}, 'captured', ${sql.json({ amount: '10' })}),
+             (${paymentId}, 'refunded', ${sql.json({ amount: '4', refundId: 'partial' })})`;
+
+    expect(
+      (
+        await refusal(() =>
+          caller.merchantOps.invoices.markPaidByPayment({
+            requestId: nid(),
+            invoiceId: invoice.id,
+            paymentId,
+          }),
+        )
+      ).cause,
+    ).toBe('pay.invoice_payment_mismatch');
+  });
+
+  it('refuses a payment with a refund in flight, and takes one whose refund was reversed', async () => {
+    const caller = as(owner);
+    const invoice = (await caller.merchantOps.invoices.create({
+      requestId: nid(),
+      assetId: 'USDT',
+      amount: '10',
+    })) as { id: string };
+    const paymentId = await payment('captured', '10');
+    await sql`
+      INSERT INTO pay.payment_events (payment_id, event, payload)
+      VALUES (${paymentId}, 'captured', ${sql.json({ amount: '10' })}),
+             (${paymentId}, 'refund.posted', ${sql.json({ amount: '4', refundId: 'pending' })})`;
+    expect(
+      (
+        await refusal(() =>
+          caller.merchantOps.invoices.markPaidByPayment({
+            requestId: nid(),
+            invoiceId: invoice.id,
+            paymentId,
+          }),
+        )
+      ).cause,
+    ).toBe('pay.invoice_payment_mismatch');
+
+    await sql`
+      INSERT INTO pay.payment_events (payment_id, event, payload)
+      VALUES (${paymentId}, 'refund.reversed', ${sql.json({ amount: '4', refundId: 'pending' })})`;
+    const paid = (await caller.merchantOps.invoices.markPaidByPayment({
+      requestId: nid(),
+      invoiceId: invoice.id,
+      paymentId,
+    })) as { status: string; paymentId: string | null };
+    expect(paid).toMatchObject({ status: 'paid', paymentId });
+  });
+
   it('stores a due date, a customer email and line items whose total is the header amount', async () => {
     const ownerCaller = as(owner);
     const bare = await ownerCaller.merchantOps.invoices.create({
@@ -862,7 +924,7 @@ describe('merchant portal gaps: dispute deadlines, evidence, invoices', () => {
         { account: merchantClearing(merchant, 'USDT'), direction: 'debit', amount: parseAmount('10') },
       ],
     });
-    const pay = new PayService(sql, ledger, new RailRegistry([rail]));
+    const pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([rail]));
     const due = '2026-11-01T15:04:05.000Z';
     const disputeId = `dp-hook-${nid()}`;
     await pay.handleWebhook(

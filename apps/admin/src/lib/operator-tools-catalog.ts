@@ -13,13 +13,29 @@ import {
   IDENTITY_KYC_PROOF_OF_ADDRESS_LIST_FOR,
   IDENTITY_KYC_CAPABILITIES_GET_FOR,
   IDENTITY_KYC_CAPABILITIES_SET,
+  IDENTITY_KYC_APPROVE,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { TOKEN_DISTRIBUTE_REVENUE } from '@intafaced/contracts/token-distribute-revenue-procedures';
 import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedures';
+import {
+  IDENTITY_COMPLIANCE_FREEZE_IDENTITY,
+  IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
+} from '@intafaced/contracts/identity-compliance-procedures';
+import { PAY_ACCOUNT_CONTROLS_HISTORY, PAY_ACCOUNT_CONTROLS_CHANGE } from '@intafaced/contracts/pay-account-controls-procedures';
+import {
+  BANK_OPS_ACCRUE_INTEREST,
+  BANK_OPS_ABANDON_PENDING_LOAN,
+  BANK_OPS_RECONCILE_LOAN_RESERVE,
+} from '@intafaced/contracts/bank-ops-3-procedures';
+import {
+  BANK_OPS_RUN_RISK_SWEEP,
+  BANK_OPS_RUN_DUE_TRANSFERS,
+  BANK_OPS_RESUME_PENDING_LOANS,
+} from '@intafaced/contracts/bank-ops-procedures';
 /**
  * OPERATOR TOOLS ALREADY MOUNTED ON THE EDGE — inventory, not invention.
  *
- * ── Why this file exists ────────────────────────────────────────────────────
+ * ── Why this file exists
  *
  * `apps/admin` only reached kill-switches and ledger freeze. Roughly twenty
  * genuine operator procedures were already mounted behind `/api/*` with admin
@@ -31,7 +47,7 @@ import { TOKEN_MINT_EPOCH } from '@intafaced/contracts/token-mint-epoch-procedur
  * here invents a backend. If a row is wrong, the edge returns a real error —
  * never a local green success for a money or compliance mutation.
  *
- * ── Authority mapping ───────────────────────────────────────────────────────
+ * ── Authority mapping
  *
  *   · `module`   → `ADMIN_OPERATOR_TOKEN`  (admin:write / admin:read / admin:compliance)
  *   · `treasury` → `ADMIN_TREASURY_TOKEN`  (admin:treasury — money plane)
@@ -103,7 +119,6 @@ export const toolOf = <R extends { readonly module: EdgeModule; readonly path: s
 });
 
 export const OPERATOR_TOOLS: readonly OperatorTool[] = [
-  // ── Identity / compliance ─────────────────────────────────────────────────
   {
     id: 'identity.kyc.pending',
     group: 'identity',
@@ -120,9 +135,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'identity',
     label: 'KYC approve',
     summary: 'Approve a pending KYC record — grants custodial access at that tier. Requires MFA on the token.',
-    edgeModule: 'identity',
-    procedure: 'kyc.approve',
-    kind: 'mutation',
+    ...toolOf(IDENTITY_KYC_APPROVE),
     authority: 'module',
     scope: 'admin:compliance',
     consequential: true,
@@ -246,9 +259,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'identity',
     label: 'Freeze identity',
     summary: 'Freeze a user: status frozen, sessions revoked, sub-accounts revoked.',
-    edgeModule: 'identity',
-    procedure: 'compliance.freezeIdentity',
-    kind: 'mutation',
+    ...toolOf(IDENTITY_COMPLIANCE_FREEZE_IDENTITY),
     authority: 'module',
     scope: 'admin:compliance',
     consequential: true,
@@ -259,24 +270,19 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'identity',
     label: 'Unfreeze identity',
     summary: 'Restore a frozen user to active. Does not re-open revoked sub-accounts.',
-    edgeModule: 'identity',
-    procedure: 'compliance.unfreezeIdentity',
-    kind: 'mutation',
+    ...toolOf(IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY),
     authority: 'module',
     scope: 'admin:compliance',
     consequential: true,
     fields: [{ name: 'userId', type: 'uuid', label: 'User id', required: true }],
   },
 
-  // ── Bank ops (admin:treasury) ──────────────────────────────────────────────
   {
     id: 'bank.ops.runDueTransfers',
     group: 'bank',
     label: 'Run due standing transfers',
     summary: 'Sweep schedules that are due. Safe to re-run; stranded claims are counted.',
-    edgeModule: 'bank',
-    procedure: 'ops.runDueTransfers',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RUN_DUE_TRANSFERS),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -287,9 +293,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Accrue earn interest',
     summary: 'Pay daily interest for one pool or every pool. Idempotent per pool/date.',
-    edgeModule: 'bank',
-    procedure: 'ops.accrueInterest',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_ACCRUE_INTEREST),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -303,9 +307,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Loan risk sweep',
     summary: 'Mark loans, call margin, liquidate where the ladder requires. Operator-only.',
-    edgeModule: 'bank',
-    procedure: 'ops.runRiskSweep',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RUN_RISK_SWEEP),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -316,9 +318,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Resume pending loans',
     summary: 'Re-drive loans stuck between collateral lock and draw.',
-    edgeModule: 'bank',
-    procedure: 'ops.resumePendingLoans',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_RESUME_PENDING_LOANS),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -329,9 +329,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Abandon pending loan',
     summary: 'Give up on a pending loan and release collateral back to the borrower.',
-    edgeModule: 'bank',
-    procedure: 'ops.abandonPendingLoan',
-    kind: 'mutation',
+    ...toolOf(BANK_OPS_ABANDON_PENDING_LOAN),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: true,
@@ -342,24 +340,19 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'bank',
     label: 'Reconcile loan reserve',
     summary: 'Read reserve vs outstanding principal for a debt asset — not ledger.reconcile.',
-    edgeModule: 'bank',
-    procedure: 'ops.reconcileLoanReserve',
-    kind: 'query',
+    ...toolOf(BANK_OPS_RECONCILE_LOAN_RESERVE),
     authority: 'treasury',
     scope: 'admin:treasury',
     consequential: false,
     fields: [{ name: 'debtAssetId', type: 'string', label: 'Debt asset id', required: true, placeholder: 'USDT' }],
   },
 
-  // ── Pay ────────────────────────────────────────────────────────────────────
   {
     id: 'pay.merchantState.history',
     group: 'pay',
     label: 'Merchant status history',
     summary: 'Why a merchant is suspended / closed — newest first.',
-    edgeModule: 'pay',
-    procedure: 'merchantState.history',
-    kind: 'query',
+    ...toolOf(PAY_ACCOUNT_CONTROLS_HISTORY),
     authority: 'module',
     scope: 'admin:read',
     consequential: false,
@@ -373,9 +366,7 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     group: 'pay',
     label: 'Set merchant status',
     summary: 'Suspend, reinstate, close, or set pending — with a recorded reason. Actor is the token subject.',
-    edgeModule: 'pay',
-    procedure: 'merchantState.set',
-    kind: 'mutation',
+    ...toolOf(PAY_ACCOUNT_CONTROLS_CHANGE),
     authority: 'module',
     scope: 'admin:write',
     consequential: true,
@@ -409,7 +400,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Token ──────────────────────────────────────────────────────────────────
   {
     id: 'token.mintEpoch',
     group: 'token',
@@ -443,7 +433,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Academy ────────────────────────────────────────────────────────────────
   {
     id: 'academy.ambassadors',
     group: 'academy',

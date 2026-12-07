@@ -1,14 +1,17 @@
+// volt-room: /status/confirm
+// volt-room: /status/unsubscribe
 import { useState } from 'react';
-import { useLinkToken } from './status-link-token';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+} from '@intafaced/contracts/notify-status-page-procedures';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { useLinkToken } from '../../shared/link-token';
 import { useDataEnv } from '../../data/hooks';
-import { writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '../../shared/ui';
-import { statusSubscriptionConfirm, statusUnsubscribe } from './status';
 import { DEAD, ManageSubscription, StatusManageRoom, type View } from './StatusManage';
 import { statusSubscribeCopy } from './status-subscribe-copy';
-import '../../shared/public-pages.css';
-import './status-page.css';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -36,14 +39,14 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
     setBusy(true);
     setRefusal(null);
     if (mode === 'confirm') {
-      const answer = await writeContract(api, statusSubscriptionConfirm, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM, { token });
       if (answer.ok) {
         const { manageToken: next, ...rest } = answer.data;
         setManageToken(next);
         setView(rest);
       } else setRefusal(answer);
     } else {
-      const answer = await writeContract(api, statusUnsubscribe, { token });
+      const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE, { token });
       if (answer.ok) setView(answer.data);
       else setRefusal(answer);
     }
@@ -63,42 +66,53 @@ function StatusLinkPage({ mode }: { mode: 'confirm' | 'unsubscribe' }) {
           ? t('confirmTitle')
           : t('manageTitle');
   return (
-    <div className="pub-page" data-testid={`status-subscription-${mode}`}>
-      <header className="pub-heading">
-        <p className="eyebrow">{t('eyebrow')}</p>
-        <h1>{title}</h1>
-      </header>
-      {dead ? (
-        <div className="pub-notice" role="alert" data-testid="status-subscription-dead">
-          <p>{t('deadBody')}</p>
-          {refusal?.code ? <small lang="zxx">{refusal.code}</small> : null}
-        </div>
-      ) : mode === 'unsubscribe' && view ? (
-        <p role="status" data-testid="status-subscription-left">
-          {t('leftBody')}
-        </p>
-      ) : !view ? (
-        <>
-          <p className="muted">{mode === 'confirm' ? t('confirmIntro') : t('leaveIntro')}</p>
-          <Button variant={mode === 'unsubscribe' ? 'danger' : 'primary'} onClick={() => void act()} disabled={busy}>
-            {mode === 'confirm' ? (busy ? t('confirming') : t('confirm')) : busy ? t('leaving') : t('leave')}
-          </Button>
-          {refusal ? (
-            <p role="alert">
-              {t('failed')} <small lang="zxx">{refusal.code}</small>
+    <FlowTemplate
+      title={title}
+      description={t('eyebrow')}
+      state={{ kind: 'ready' }}
+      step={
+        <div className="lt-stack" data-testid={`status-subscription-${mode}`}>
+          {dead ? (
+            <div className="lt-refusal" role="alert" data-testid="status-subscription-dead">
+              <p className="lt-refusal-body">{t('deadBody')}</p>
+              {refusal?.code ? (
+                <small className="lt-ref" lang="zxx">
+                  {refusal.code}
+                </small>
+              ) : null}
+            </div>
+          ) : mode === 'unsubscribe' && view ? (
+            <p role="status" data-testid="status-subscription-left">
+              {t('leftBody')}
             </p>
-          ) : null}
-        </>
-      ) : view && manageToken ? (
-        <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />
-      ) : (
-        <p role="status">{t('manageLoading')}</p>
-      )}
-      <p>
-        <a className="text-link" href="/status">
-          {t('toStatus')}
-        </a>
-      </p>
-    </div>
+          ) : !view ? (
+            <>
+              <p className="lt-muted">{mode === 'confirm' ? t('confirmIntro') : t('leaveIntro')}</p>
+              <div className="lt-actions">
+                <Button tone="primary" onClick={() => void act()} disabled={busy}>
+                  {mode === 'confirm' ? (busy ? t('confirming') : t('confirm')) : busy ? t('leaving') : t('leave')}
+                </Button>
+              </div>
+              {refusal ? (
+                <p role="alert">
+                  {t('failed')} <small lang="zxx">{refusal.code}</small>
+                </p>
+              ) : null}
+            </>
+          ) : view && manageToken ? (
+            <ManageSubscription token={manageToken} view={view} onChange={setView} t={t} />
+          ) : (
+            <p role="status">{t('manageLoading')}</p>
+          )}
+        </div>
+      }
+      help={
+        <p>
+          <a className="lt-link" href="/status">
+            {t('toStatus')}
+          </a>
+        </p>
+      }
+    />
   );
 }

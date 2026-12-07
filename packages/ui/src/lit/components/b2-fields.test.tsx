@@ -29,6 +29,23 @@ describe('kit fields', () => {
     expect(out).toContain('<option value="de" lang="de" selected="">Deutsch</option>');
   });
 
+  it('SelectField: an option named but refused is shown and cannot be chosen', () => {
+    const out = html(
+      <SelectField
+        id="y"
+        label="Year"
+        value=""
+        onChange={none}
+        options={[
+          { value: '', label: 'Any' },
+          { value: 'tax', label: 'Tax year', disabled: true },
+        ]}
+      />,
+    );
+    expect(out).toContain('<option value="tax" disabled="">Tax year</option>');
+    expect(out).toContain('<option value="" selected="">Any</option>');
+  });
+
   it("TextAreaField: a refusal takes the hint's place, is announced and marks the box invalid", () => {
     const out = html(<TextAreaField id="c" label="Comment" value="" onChange={none} hint="Optional" error="Write a few words" />);
     expect(out).toBe(
@@ -39,7 +56,7 @@ describe('kit fields', () => {
   it('TextField: the hint sits outside the label and describes the input', () => {
     const out = html(<TextField id="n" label="Name" value="x" onChange={none} hint="Your own" />);
     expect(out).toBe(
-      '<div class="lt-field"><label for="n">Name</label><input id="n" aria-describedby="n-hint" value="x"/><small id="n-hint">Your own</small></div>',
+      '<div class="lt-field"><label for="n">Name</label><input id="n" aria-describedby="n-hint" data-slot="input" value="x"/><small id="n-hint">Your own</small></div>',
     );
   });
 

@@ -1,20 +1,6 @@
-import { useMemo, useState } from 'react';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  KeyValue,
-  Page,
-  PageHeader,
-  PageSection,
-  StatusChip,
-  Table,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-} from '@intafaced/ui';
-import type { TableColumn } from '@intafaced/ui';
+import { useId, useMemo, useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { FreshnessChip, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useApi, useSession } from '../../../features/session/session';
 import { createTradeApi } from '../../../features/trade/trade-api';
@@ -31,8 +17,10 @@ import { useWriteGuard } from './guard';
 import { LeadDesk, Leaderboard } from './LeadDesk';
 import { LeaderDirectory } from './LeaderDirectory';
 import { LeaderPage } from './LeaderPage';
+import { Badge, EmptyState, KeyValue, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
+import { localeDate } from '@intafaced/i18n/display';
 
 type TabId = 'leaders' | 'futures' | 'spot' | 'bots' | 'signal' | 'leaderboard' | 'follows' | 'lead' | 'rules';
 const TABS: readonly TabId[] = ['leaders', 'futures', 'spot', 'bots', 'signal', 'leaderboard', 'follows', 'lead', 'rules'];
@@ -46,7 +34,7 @@ const TAB_MODE: Partial<Record<TabId, LeaderMode | null>> = {
 };
 
 /** `/trade/copy/<leaderRef>` is a leader's own page. */
-export function leaderRefOf(pathname: string): string | null {
+function leaderRefOf(pathname: string): string | null {
   const match = /^\/trade\/copy\/([^/]+)\/?$/.exec(pathname);
   if (!match || match[1] === 'following') return null;
   try {
@@ -75,6 +63,7 @@ export function CopyRoom({ path }: { path: string }) {
   const requested = params.get('tab');
   const tab: TabId = TABS.find((id) => id === requested) ?? 'leaders';
   const setTab = (id: string) => navigate(`/trade/copy?tab=${id}`, true);
+  const tabsId = useId();
 
   const desk = useLive((signal) => api.copyDesk(signal), 'copy-desk', 30_000);
   const follows = useLive((signal) => api.follows(signal), `copy-follows:${session ? 'in' : 'out'}`, 15_000);
@@ -147,7 +136,7 @@ export function CopyRoom({ path }: { path: string }) {
   };
 
   const followColumns: TableColumn<Follow>[] = [
-    { id: 'leader', header: t('Leader'), value: (r) => r.leaderRef ?? r.leaderId, sortable: true, pin: 'start', width: 180 },
+    { id: 'leader', header: t('Leader'), value: (r) => r.leaderRef ?? r.leaderId },
     { id: 'markets', header: t('Markets'), value: (r) => r.permittedMarkets.join(', ') },
     {
       id: 'state',
@@ -161,7 +150,6 @@ export function CopyRoom({ path }: { path: string }) {
       header: t('Used'),
       value: (r) => r.currentExposure,
       numeric: true,
-      sortable: true,
       cell: (r) => `${displayAmount(r.currentExposure)} ${quoteAsset(r)}`.trim(),
     },
     {
@@ -169,7 +157,6 @@ export function CopyRoom({ path }: { path: string }) {
       header: t('Left to use'),
       value: (r) => r.remainingExposure,
       numeric: true,
-      sortable: true,
       cell: (r) => `${displayAmount(r.remainingExposure)} ${quoteAsset(r)}`.trim(),
     },
     {
@@ -179,13 +166,12 @@ export function CopyRoom({ path }: { path: string }) {
       numeric: true,
       cell: (r) => `${displayAmount(r.maxAggregateExposure)} ${quoteAsset(r)}`.trim(),
     },
-    { id: 'ends', header: t('Permission ends'), value: (r) => new Date(r.expiresAt).toLocaleDateString() },
+    { id: 'ends', header: t('Permission ends'), value: (r) => localeDate(new Date(r.expiresAt)) },
     {
       id: 'open',
       header: t('Manage'),
-      headerLabel: t('Manage'),
       cell: (r) => (
-        <Button variant="secondary" size={28} onClick={() => setOpenFollowId(r.followId)}>
+        <Button size="sm" onClick={() => setOpenFollowId(r.followId)}>
           {t('Manage')}
         </Button>
       ),
@@ -240,37 +226,49 @@ export function CopyRoom({ path }: { path: string }) {
   }
 
   return (
-    <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav active="copy" />
-      <PageHeader
-        title={t('Copy trading')}
-        description={t(
-          'You choose a leader and your own limits. A leader’s order is only a suggestion: every copied order passes your account’s normal checks.',
-        )}
-        meta={
-          <span className="cb-meta">
-            <AccountBadge paper={false} />
-            {desk.status === 'loading' ? (
-              <StatusChip kind="unknown" reason={t('Waiting for the first read')} />
-            ) : state ? (
-              <StatusChip
-                kind={state.open ? 'live' : 'refused'}
-                labels={{ live: t('Copy desk open'), refused: t('Copy desk closed') }}
-                reason={state.reasons[0]}
-              />
-            ) : (
-              <StatusChip kind="unknown" labels={{ unknown: t('Copy desk unknown') }} reason={t('Could not be read')} />
-            )}
-            <Freshness live={desk} staleAfterMs={90_000} />
-          </span>
-        }
-        actions={
-          <Button onClick={() => setWizard({ open: true, leader: '', listed: null })} disabled={!session}>
-            {t('Follow by leader ID')}
+    <Page
+      section={<ModeNav />}
+      title={t('Copy trading')}
+      description={t(
+        'You choose a leader and your own limits. A leader’s order is only a suggestion: every copied order passes your account’s normal checks.',
+      )}
+      meta={
+        <span className="cb-meta">
+          <AccountBadge paper={false} />
+          {desk.status === 'loading' ? (
+            <FreshnessChip asOf={null} staleAfterMs={90_000} kind="unknown" reason={t('Waiting for the first read')} />
+          ) : state ? (
+            <FreshnessChip
+              asOf={null}
+              staleAfterMs={90_000}
+              kind={state.open ? 'live' : 'refused'}
+              labels={{ live: t('Copy desk open'), refused: t('Copy desk closed') }}
+              reason={state.reasons[0]}
+            />
+          ) : (
+            <FreshnessChip
+              asOf={null}
+              staleAfterMs={90_000}
+              kind="unknown"
+              labels={{ unknown: t('Copy desk unknown') }}
+              reason={t('Could not be read')}
+            />
+          )}
+          <Freshness live={desk} staleAfterMs={90_000} />
+        </span>
+      }
+      actions={
+        <>
+          {/* The directory is the main way in; a leader's code is for someone who was given one. */}
+          <Button tone="primary" onClick={() => setTab('leaders')}>
+            {t('Find a leader')}
           </Button>
-        }
-      />
-
+          <Button onClick={() => setWizard({ open: true, leader: '', listed: null })} disabled={!session}>
+            {t('Follow with a leader’s code')}
+          </Button>
+        </>
+      }
+    >
       <PendingBanner guard={guard} check={() => void check()} checking={checking} verdict={verdict} onDismiss={() => setVerdict(null)} />
 
       {desk.status === 'error' && desk.failure ? <RefusalNote failure={desk.failure} retry={desk.reload} /> : null}
@@ -290,150 +288,155 @@ export function CopyRoom({ path }: { path: string }) {
         </div>
       ) : null}
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList divider aria-label={t('Copy trading sections')}>
-          <TabsTab value="leaders">{t('Leaders')}</TabsTab>
-          <TabsTab value="futures">{t('Futures')}</TabsTab>
-          <TabsTab value="spot">{t('Spot')}</TabsTab>
-          <TabsTab value="bots">{t('Bots')}</TabsTab>
-          <TabsTab value="signal">{t('Signal')}</TabsTab>
-          <TabsTab value="leaderboard">{t('Leaderboard')}</TabsTab>
-          <TabsTab value="follows">{t('My follows')}</TabsTab>
-          <TabsTab value="lead">{t('My lead')}</TabsTab>
-          <TabsTab value="rules">{t('Rules')}</TabsTab>
-        </TabsList>
+      <Tabs
+        id={tabsId}
+        label={t('Copy trading sections')}
+        items={[
+          { value: 'leaders', label: t('Leaders') },
+          { value: 'futures', label: t('Futures') },
+          { value: 'spot', label: t('Spot') },
+          { value: 'bots', label: t('Bots') },
+          { value: 'signal', label: t('Signal') },
+          { value: 'leaderboard', label: t('Leaderboard') },
+          { value: 'follows', label: t('My follows') },
+          { value: 'lead', label: t('My lead') },
+          { value: 'rules', label: t('Rules') },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
-        <TabsPanel value="leaders">
-          <PageSection title={t('Leader directory')} headingLevel={2}>
-            {tab === 'leaders' ? <LeaderDirectory api={api} mode={TAB_MODE.leaders ?? null} onFollow={followListed} /> : null}
-          </PageSection>
-        </TabsPanel>
-        <TabsPanel value="futures">
-          <PageSection title={t('Futures leaders')} headingLevel={2}>
-            {tab === 'futures' ? <LeaderDirectory api={api} mode={TAB_MODE.futures ?? null} onFollow={followListed} /> : null}
-          </PageSection>
-        </TabsPanel>
-        <TabsPanel value="spot">
-          <PageSection title={t('Spot leaders')} headingLevel={2}>
-            {tab === 'spot' ? <LeaderDirectory api={api} mode={TAB_MODE.spot ?? null} onFollow={followListed} /> : null}
-          </PageSection>
-        </TabsPanel>
-        <TabsPanel value="bots">
-          <PageSection title={t('Bot leaders')} headingLevel={2}>
-            {tab === 'bots' ? <LeaderDirectory api={api} mode={TAB_MODE.bots ?? null} onFollow={followListed} /> : null}
-          </PageSection>
-        </TabsPanel>
-        <TabsPanel value="signal">
-          <PageSection title={t('Signal leaders')} headingLevel={2}>
-            {tab === 'signal' ? <LeaderDirectory api={api} mode={TAB_MODE.signal ?? null} onFollow={followListed} /> : null}
-          </PageSection>
-        </TabsPanel>
+      <TabPanel id={tabsId} value="leaders" current={tab}>
+        <PageSection title={t('Leader directory')} headingLevel={2}>
+          {tab === 'leaders' ? <LeaderDirectory api={api} mode={TAB_MODE.leaders ?? null} onFollow={followListed} /> : null}
+        </PageSection>
+      </TabPanel>
+      <TabPanel id={tabsId} value="futures" current={tab}>
+        <PageSection title={t('Futures leaders')} headingLevel={2}>
+          {tab === 'futures' ? <LeaderDirectory api={api} mode={TAB_MODE.futures ?? null} onFollow={followListed} /> : null}
+        </PageSection>
+      </TabPanel>
+      <TabPanel id={tabsId} value="spot" current={tab}>
+        <PageSection title={t('Spot leaders')} headingLevel={2}>
+          {tab === 'spot' ? <LeaderDirectory api={api} mode={TAB_MODE.spot ?? null} onFollow={followListed} /> : null}
+        </PageSection>
+      </TabPanel>
+      <TabPanel id={tabsId} value="bots" current={tab}>
+        <PageSection title={t('Bot leaders')} headingLevel={2}>
+          {tab === 'bots' ? <LeaderDirectory api={api} mode={TAB_MODE.bots ?? null} onFollow={followListed} /> : null}
+        </PageSection>
+      </TabPanel>
+      <TabPanel id={tabsId} value="signal" current={tab}>
+        <PageSection title={t('Signal leaders')} headingLevel={2}>
+          {tab === 'signal' ? <LeaderDirectory api={api} mode={TAB_MODE.signal ?? null} onFollow={followListed} /> : null}
+        </PageSection>
+      </TabPanel>
 
-        <TabsPanel value="follows">
-          <PageSection
-            title={t('Your follows')}
-            headingLevel={2}
-            actions={
-              <span className="cb-meta">
-                <Freshness live={follows} staleAfterMs={45_000} />
-                <Button variant="ghost" size={28} onClick={follows.reload}>
-                  {t('Refresh')}
-                </Button>
-              </span>
-            }
-          >
-            {!session ? (
-              <EmptyState
-                variant="refused"
-                reason={t('Sign in to see the leaders you follow.')}
-                title={t('You are signed out')}
-                action={{ label: t('Sign in'), href: '/login?redirect=%2Ftrade%2Fcopy%3Ftab%3Dfollows' }}
-              />
-            ) : (
-              <Table
-                label={t('My follows')}
-                columns={followColumns}
-                rows={follows.data ?? []}
-                getRowId={(r) => r.followId}
-                status={follows.status === 'loading' ? 'loading' : follows.status === 'error' ? 'error' : 'ready'}
-                refreshing={follows.refreshing && follows.data !== null}
-                onRetry={follows.reload}
-                onRowActivate={(r) => setOpenFollowId(r.followId)}
-                minWidth={900}
-                errorState={follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : undefined}
-                emptyState={
-                  <EmptyState
-                    size="inline"
-                    title={t('You aren’t following anyone')}
-                    reason={t('When you follow a leader, it appears here with its limits, state and controls.')}
-                    action={{ label: t('Find a leader'), onClick: () => setTab('leaders'), variant: 'secondary' }}
-                  />
-                }
-              />
-            )}
-            {follows.status === 'ready' && follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : null}
-            {pausedNotes.length > 0 ? (
-              <InfoNote>
-                {pausedNotes.map((note) => (
-                  <span key={note} className="cb-wrap" style={{ display: 'block' }}>
-                    {note} Open positions stay as they are.
-                  </span>
-                ))}
-              </InfoNote>
-            ) : null}
-            <InfoNote>
-              {t(
-                'Leaving never sells your positions. After a stop, only the leader’s closes close what you copied. Close copied positions is a separate choice.',
-              )}
-            </InfoNote>
-          </PageSection>
-        </TabsPanel>
-
-        <TabsPanel value="leaderboard">{tab === 'leaderboard' ? <Leaderboard api={api} /> : null}</TabsPanel>
-
-        <TabsPanel value="lead">
-          {tab !== 'lead' ? null : !session ? (
+      <TabPanel id={tabsId} value="follows" current={tab}>
+        <PageSection
+          title={t('Your follows')}
+          headingLevel={2}
+          actions={
+            <span className="cb-meta">
+              <Freshness live={follows} staleAfterMs={45_000} />
+              <Button tone="quiet" size="sm" onClick={follows.reload}>
+                {t('Refresh')}
+              </Button>
+            </span>
+          }
+        >
+          {!session ? (
             <EmptyState
               variant="refused"
-              reason={t('Sign in to see what you earn as a leader.')}
+              reason={t('Sign in to see the leaders you follow.')}
               title={t('You are signed out')}
-              action={{ label: t('Sign in'), href: '/login?redirect=%2Ftrade%2Fcopy%3Ftab%3Dlead' }}
+              action={{ label: t('Sign in'), href: '/login?redirect=%2Ftrade%2Fcopy%3Ftab%3Dfollows' }}
             />
           ) : (
-            <LeadDesk api={api} />
-          )}
-        </TabsPanel>
-
-        <TabsPanel value="rules">
-          <PageSection title={t('Rules and fees')} headingLevel={2}>
-            <KeyValue
-              items={[
-                { label: t('How a leader is paid'), value: t('From the trading fee, never from your profit') },
-                {
-                  label: t('Leader’s share of the fee'),
-                  value: desk.data ? (bpsText(desk.data.leaderShareBps) ?? t('Not approved')) : null,
-                },
-                { label: t('Your trading fee'), value: t('The same as trading alone') },
-                { label: t('Ranking'), value: t('Leaders are not ranked by profit') },
-                { label: t('Your limits'), value: t('You set them. A leader can never raise them') },
-                { label: t('Stopping'), value: t('New copies stop; open positions stay yours') },
-                {
-                  label: t('Countries'),
-                  value: desk.data
-                    ? desk.data.jurisdictionPublished
-                      ? t('A country list is published')
-                      : t('Not approved, so new follows are refused')
-                    : null,
-                },
-                {
-                  label: t('Automatic copying'),
-                  value: desk.data?.autoMirrorPlace ? (desk.data.autoMirrorPlace.published ? t('On') : t('Off')) : null,
-                },
-              ]}
+            <Table
+              label={t('My follows')}
+              columns={followColumns}
+              rows={follows.data ?? []}
+              getRowId={(r) => r.followId}
+              status={follows.status === 'loading' ? 'loading' : follows.status === 'error' ? 'error' : 'ready'}
+              refreshing={follows.refreshing && follows.data !== null}
+              onRetry={follows.reload}
+              onRowActivate={(r) => setOpenFollowId(r.followId)}
+              scroll
+              errorState={follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : undefined}
+              emptyState={
+                <EmptyState
+                  title={t('You aren’t following anyone')}
+                  reason={t('When you follow a leader, it appears here with its limits, state and controls.')}
+                  action={{ label: t('Find a leader'), onClick: () => setTab('leaders') }}
+                />
+              }
             />
-          </PageSection>
-        </TabsPanel>
-      </Tabs>
+          )}
+          {follows.status === 'ready' && follows.failure ? <RefusalNote failure={follows.failure} retry={follows.reload} /> : null}
+          {pausedNotes.length > 0 ? (
+            <InfoNote>
+              {pausedNotes.map((note) => (
+                <span key={note} className="cb-wrap" style={{ display: 'block' }}>
+                  {note} Open positions stay as they are.
+                </span>
+              ))}
+            </InfoNote>
+          ) : null}
+          <InfoNote>
+            {t(
+              'Leaving never sells your positions. After a stop, only the leader’s closes close what you copied. Close copied positions is a separate choice.',
+            )}
+          </InfoNote>
+        </PageSection>
+      </TabPanel>
+
+      <TabPanel id={tabsId} value="leaderboard" current={tab}>
+        {tab === 'leaderboard' ? <Leaderboard api={api} /> : null}
+      </TabPanel>
+
+      <TabPanel id={tabsId} value="lead" current={tab}>
+        {tab !== 'lead' ? null : !session ? (
+          <EmptyState
+            variant="refused"
+            reason={t('Sign in to see what you earn as a leader.')}
+            title={t('You are signed out')}
+            action={{ label: t('Sign in'), href: '/login?redirect=%2Ftrade%2Fcopy%3Ftab%3Dlead' }}
+          />
+        ) : (
+          <LeadDesk api={api} />
+        )}
+      </TabPanel>
+
+      <TabPanel id={tabsId} value="rules" current={tab}>
+        <PageSection title={t('Rules and fees')} headingLevel={2}>
+          <KeyValue
+            items={[
+              { label: t('How a leader is paid'), value: t('From the trading fee, never from your profit') },
+              {
+                label: t('Leader’s share of the fee'),
+                value: desk.data ? (bpsText(desk.data.leaderShareBps) ?? t('Not approved')) : null,
+              },
+              { label: t('Your trading fee'), value: t('The same as trading alone') },
+              { label: t('Ranking'), value: t('Leaders are not ranked by profit') },
+              { label: t('Your limits'), value: t('You set them. A leader can never raise them') },
+              { label: t('Stopping'), value: t('New copies stop; open positions stay yours') },
+              {
+                label: t('Countries'),
+                value: desk.data
+                  ? desk.data.jurisdictionPublished
+                    ? t('A country list is published')
+                    : t('Not approved, so new follows are refused')
+                  : null,
+              },
+              {
+                label: t('Automatic copying'),
+                value: desk.data?.autoMirrorPlace ? (desk.data.autoMirrorPlace.published ? t('On') : t('Off')) : null,
+              },
+            ]}
+          />
+        </PageSection>
+      </TabPanel>
 
       {wizardNode}
       <FollowDetail

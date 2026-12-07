@@ -1,8 +1,8 @@
 // volt-room: /bank/business/books
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { z, ZodType } from 'zod';
-import { Button } from '@intafaced/ui';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   BUSINESS_BOOK_FORMATS,
   businessBookLinesSchema,
@@ -23,7 +23,10 @@ import {
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 } from '@intafaced/contracts/bank-business-books-procedures';
+import { callAs, type AppProcedure } from '../../../shared/api';
 
 /**
  * A business keeps its books in order (J-bank-23; BK-bexp-03, BK-bexp-04, BK-bexp-05), on the flow template.
@@ -106,14 +109,14 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 /** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
-function useBank<S>(procedure: string, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
+function useBank<S>(procedure: AppProcedure, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
   const { api, userId } = useSession();
   const read = useResource<S>(
     (signal) =>
       userId && input !== null
-        ? api.query('bank', procedure, input, schema, { signal })
+        ? callAs(api, procedure, input, schema, { signal })
         : Promise.resolve({ ok: false as const, reason: 'unauthorized' as const, message: '' }),
-    `books:${procedure}:${userId ?? 'out'}:${base}:${rev}`,
+    `books:${procedure.path}:${userId ?? 'out'}:${base}:${rev}`,
   );
   const kept = useRef<{ base: string; data: S } | null>(null);
   const keyed = `${userId ?? 'out'}:${base}`;
@@ -151,7 +154,13 @@ export function BusinessBooksRoom() {
   const business = profiles.business;
   const accountId = business?.accountId ?? null;
   const [rev, setRev] = useState(0);
-  const overview = useBank('businessBooks.overview', accountId ? { accountId } : null, businessBooksOverviewSchema, accountId ?? '-', rev);
+  const overview = useBank(
+    BANK_BUSINESS_BOOKS_OVERVIEW,
+    accountId ? { accountId } : null,
+    businessBooksOverviewSchema,
+    accountId ?? '-',
+    rev,
+  );
   let state: RoomState = { kind: 'ready' };
   if (!userId)
     state = {
@@ -196,7 +205,7 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
   const [notice, setNotice] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const p = monthPeriod(month);
-  const lines = useBank('businessBooks.lines', { accountId, ...p }, businessBookLinesSchema, `${accountId}:${month}`, rev);
+  const lines = useBank(BANK_BUSINESS_BOOKS_LINES, { accountId, ...p }, businessBookLinesSchema, `${accountId}:${month}`, rev);
   const items = ready(lines.resource)?.items ?? [];
   const admin = o.permissions.includes('manage_team');
   const bookkeeper = o.permissions.includes('export');
@@ -235,19 +244,17 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
           {t('refusedTitle')}: {failed.message}
         </p>
       ) : null}
-      <label className="field">
-        <span>{t('month')}</span>
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => {
-            if (/^\d{4}-\d{2}$/.test(e.target.value)) {
-              setMonth(e.target.value);
-              setSelected([]);
-            }
-          }}
-        />
-      </label>
+      <TextField
+        label={t('month')}
+        type="month"
+        value={month}
+        onChange={(value) => {
+          if (/^\d{4}-\d{2}$/.test(value)) {
+            setMonth(value);
+            setSelected([]);
+          }
+        }}
+      />
 
       <Section id="accounting" title={t('accountingTitle')}>
         {o.connection ? (
@@ -258,6 +265,7 @@ function Books({ overview: o, reloadTop, t }: { overview: z.infer<typeof busines
         ) : null}
         {admin ? (
           <Button
+            tone="primary"
             type="button"
             disabled={busy}
             onClick={() =>
@@ -379,10 +387,9 @@ function Line({
       data-coded-by={l.codedBy ?? ''}
     >
       {selectable ? (
-        <label className="money-check">
-          <input type="checkbox" aria-label={t('select', { id: l.id })} checked={checked} onChange={(e) => onToggle(e.target.checked)} />
-          <span>{t('pick')}</span>
-        </label>
+        <Checkbox className="money-check" aria-label={t('select', { id: l.id })} checked={checked} onCheckedChange={onToggle}>
+          {t('pick')}
+        </Checkbox>
       ) : null}{' '}
       <span>{l.bookedAt.slice(0, 10)}</span> <span>{l.payee}</span> <span>{`${l.amount} ${asset}`}</span>{' '}
       <span>
@@ -399,6 +406,7 @@ function FeedButton({ accountId, period, busy, act, t }: { accountId: string; pe
   const { api } = useSession();
   return (
     <Button
+      tone="primary"
       type="button"
       disabled={busy}
       onClick={() =>
@@ -460,19 +468,11 @@ function RuleForm({
         );
       }}
     >
-      <label className="field">
-        <span>{t('payeeContains')}</span>
-        <input value={text} onChange={(e) => (setText(e.target.value), setTested(null))} required maxLength={80} />
-      </label>
-      <label className="field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} required maxLength={60} />
-      </label>
-      <label className="field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
+      <TextField label={t('payeeContains')} value={text} onChange={(value) => (setText(value), setTested(null))} required maxLength={80} />
+      <TextField label={t('category')} value={category} onChange={setCategory} required maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
       <Button
+        tone="primary"
         type="button"
         disabled={busy || !text.trim()}
         onClick={() =>
@@ -496,7 +496,7 @@ function RuleForm({
           ))}
         </ul>
       ) : null}
-      <Button type="submit" variant="primary" disabled={busy || !text.trim() || !category.trim()}>
+      <Button type="submit" tone="primary" disabled={busy || !text.trim() || !category.trim()}>
         {t('saveRule')}
       </Button>
     </form>
@@ -545,15 +545,9 @@ function BulkForm({
       }}
     >
       <h3>{t('bulkTitle')}</h3>
-      <label className="field">
-        <span>{t('category')}</span>
-        <input value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
-      </label>
-      <label className="field">
-        <span>{t('glCode')}</span>
-        <input value={gl} onChange={(e) => setGl(e.target.value)} maxLength={32} />
-      </label>
-      <Button type="submit" disabled={busy || selected.length === 0 || (!category.trim() && !gl.trim())}>
+      <TextField label={t('category')} value={category} onChange={setCategory} maxLength={60} />
+      <TextField label={t('glCode')} value={gl} onChange={setGl} maxLength={32} />
+      <Button tone="primary" type="submit" disabled={busy || selected.length === 0 || (!category.trim() && !gl.trim())}>
         {t('bulk', { count: String(selected.length) })}
       </Button>
     </form>
@@ -612,6 +606,7 @@ function Statements({
       <div>
         {BUSINESS_BOOK_FORMATS.map((format) => (
           <Button
+            tone="primary"
             key={format}
             type="button"
             disabled={busy || !confirmed}

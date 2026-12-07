@@ -9,6 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { callsOf } from './door.mjs';
+import { doorRefines, squash } from './door-refine.mjs';
 
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 
@@ -38,9 +40,11 @@ const REFINES = {
   "(rule) => rule.mode === 'delayed' || rule.delayMinutes === null": 'only_delayed_has_delay',
   'v=>!(v.course&&v.certificate)': 'course_or_certificate',
 };
-// A refine's source as tsc emits it may differ from tsx's only in spacing: compare without whitespace.
-const squash = (s) => s.replace(/\s+/g, '');
 const REFINE_BY = new Map(Object.entries(REFINES).map(([src, id]) => [squash(src), id]));
+/** A door's own names for its refines (its recorder's table, door-refine.mjs), read beside the ones named above. */
+export const knowRefines = (names) => {
+  for (const [src, id] of names) REFINE_BY.set(squash(src), id);
+};
 
 const LENGTH_WHEN = 'val.length !== undefined';
 
@@ -49,18 +53,20 @@ function checkOf(c) {
   const d = c._zod.def;
   const msg = d.error ? (typeof d.error({}) === 'string' ? d.error({}) : d.error({})?.message) : undefined;
   const out = (k, extra = {}) => ({ k, ...extra, ...(d.abort ? { abort: true } : {}), ...(msg !== undefined ? { msg } : {}) });
-  if (d.when && !(['min_length', 'max_length'].includes(d.check) && d.when.toString().includes(LENGTH_WHEN)))
+  if (d.when && !(['min_length', 'max_length', 'length_equals'].includes(d.check) && d.when.toString().includes(LENGTH_WHEN)))
     return { k: `?when ${d.check}` };
   switch (d.check) {
     case 'min_length':
       return out('min_length', { n: d.minimum });
     case 'max_length':
       return out('max_length', { n: d.maximum });
+    case 'length_equals':
+      return out('length_equals', { n: d.length });
     case 'string_format':
       if (d.format === 'regex') return out('regex', { src: d.pattern.toString() });
       if (d.format === 'starts_with') return out('starts_with', { prefix: d.prefix });
       if (d.format === 'url') return out('url');
-      if (d.format === 'guid' || d.format === 'datetime') return out('format', { format: d.format, src: d.pattern.toString() });
+      if (['guid', 'uuid', 'datetime'].includes(d.format)) return out('format', { format: d.format, src: d.pattern.toString() });
       return { k: `?format ${d.format}` };
     case 'overwrite': {
       const src = d.tx.toString();
@@ -80,6 +86,11 @@ function checkOf(c) {
       return { k: `?check ${d.check}` };
   }
 }
+
+/** `z.json()` as `treeOf` writes it: a lazy union of the four JSON scalars, an array of itself and a string-keyed record. */
+const JSON_VALUE =
+  '{"in":{"options":[{"t":"string"},{"t":"number"},{"t":"boolean"},{"t":"?null"},{"el":{"again":3},"t":"array"},' +
+  '{"key":{"t":"string"},"t":"record","value":{"again":3}}],"t":"union"},"t":"lazy"}';
 
 /** A zod schema as the door's nested tree (a part met again on its own path is `{ again: depth }`). */
 export function treeOf(s, path = []) {
@@ -121,8 +132,28 @@ export function treeOf(s, path = []) {
         : node({ t: 'union', options: d.options.map(sub) });
     case 'record':
       return node({ t: 'record', key: sub(d.keyType), value: sub(d.valueType) });
-    case 'lazy':
-      return node({ t: 'lazy', in: sub(s._zod.innerType) });
+    case 'lazy': {
+      // zod's `z.json()` (contracts' `jsonValueSchema`) is every value a JSON body can hold, so on the door's JSON wire it
+      // takes exactly what the door's `unknown` takes: it is the record's form of that `unknown`, which the export refuses.
+      const tree = node({ t: 'lazy', in: sub(s._zod.innerType) });
+      return canon(tree) === JSON_VALUE ? { t: 'unknown' } : tree;
+    }
+    case 'pipe': {
+      // As the door's recorder writes one (record-door.mjs `pipe`): a string's trim is the string with `trim` as its one
+      // check; any other transform has no door form; any other pipe is its two parts.
+      const out = d.out._zod.def;
+      if (out.type !== 'transform') return node({ t: 'pipe', in: sub(d.in), out: sub(d.out) });
+      const from = d.in._zod.def;
+      if (
+        !checks.length &&
+        from.type === 'string' &&
+        !from.checks?.length &&
+        !from.coerce &&
+        squash(out.transform.toString()) === 's=>s.trim()'
+      )
+        return { t: 'string', checks: [{ k: 'trim' }] };
+      return { t: '?transform' };
+    }
     default:
       return { t: `?${d.type}` };
   }
@@ -139,6 +170,7 @@ export function doorTree(nodes, id, path = []) {
   if (n.shape) out.shape = n.shape.map(([k, v]) => [k, sub(v)]);
   if (n.el !== undefined) out.el = sub(n.el);
   if (n.in !== undefined) out.in = sub(n.in);
+  if (n.t === 'pipe' && n.out !== undefined) out.out = sub(n.out);
   if (n.options) out.options = n.options.map(sub);
   if (n.key !== undefined) out.key = sub(n.key);
   if (n.value !== undefined && n.t === 'record') out.value = sub(n.value);
@@ -156,6 +188,18 @@ export const canon = (v) =>
           .join(',')}}`
       : JSON.stringify(v);
 
+/**
+ * The records to hold: with files given (run.mjs passes the ones it wrote), each record those files export, read from the
+ * files themselves, so a record written this run is held before the registry is written again; else every registered one.
+ */
+export function recordsToHold(registry, modules) {
+  if (!modules.length) return Object.values(registry);
+  const out = new Map();
+  for (const mod of modules)
+    for (const v of Object.values(mod)) if (v && typeof v === 'object' && typeof v.name === 'string' && v.transport) out.set(v.name, v);
+  return [...out.values()];
+}
+
 function args(argv) {
   const out = { files: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -171,37 +215,29 @@ function args(argv) {
 async function main() {
   const opts = args(process.argv.slice(2));
   const crate = join(REPO, opts.door);
+  knowRefines(doorRefines(opts.door));
   const { nodes, inputs } = JSON.parse(readFileSync(join(crate, 'src/door/schemas.json'), 'utf8'));
-  const calls = readFileSync(join(crate, 'src/door/calls.rs'), 'utf8');
-  const row = (path) => {
-    const m = calls.match(
-      new RegExp(`path: "${path.replace(/\./g, '\\.')}",\\s*kind: Kind::(\\w+),\\s*access: Access::(Public|Scope\\("([^"]+)"\\))`),
-    );
-    return m && { kind: m[1].toLowerCase(), scope: m[3] ?? null };
+  const rows = new Map();
+  const row = (path, module) => {
+    if (!rows.has(module)) rows.set(module, callsOf(crate, module));
+    return rows.get(module).get(path);
   };
   const reg = await import(pathToFileURL(join(REPO, 'packages/contracts/dist/procedure-registry.js')).href);
   const bad = [];
   let held = 0;
-  // Only the records the given files export, when files are given (run.mjs passes the ones it wrote).
-  let only;
-  if (opts.files.length) {
-    only = new Set();
-    for (const f of opts.files) {
-      const mod = await import(pathToFileURL(join(REPO, 'packages/contracts/dist', basename(f).replace(/\.ts$/, '.js'))).href);
-      for (const v of Object.values(mod)) if (v && typeof v === 'object' && v.transport === 'trpc') only.add(v.name);
-    }
-  }
-  for (const r of Object.values(reg.CONTRACT_PROCEDURES)) {
-    if (only && !only.has(r.name)) continue;
+  const modules = [];
+  for (const f of opts.files)
+    modules.push(await import(pathToFileURL(join(REPO, 'packages/contracts/dist', basename(f).replace(/\.ts$/, '.js'))).href));
+  for (const r of recordsToHold(reg.CONTRACT_PROCEDURES, modules)) {
     if (r.service !== opts.service || r.transport !== 'trpc') continue;
-    const door = row(r.path);
+    const door = row(r.path, r.module);
     if (!door) {
       bad.push(`${r.name}: the door serves no ${r.path}`);
       continue;
     }
-    const access = door.scope ? { caller: 'scope', scope: door.scope, module: r.module } : { caller: 'public' };
-    if (door.kind !== r.kind || canon(access) !== canon(r.access)) {
-      bad.push(`${r.name}: the door serves a ${door.kind} to ${canon(access)}, the record names a ${r.kind} to ${canon(r.access)}`);
+    const access = door.access ? canon(door.access) : door.why;
+    if (door.kind !== r.kind || access !== canon(r.access)) {
+      bad.push(`${r.name}: the door serves a ${door.kind} to ${access}, the record names a ${r.kind} to ${canon(r.access)}`);
       continue;
     }
     const none = r.input._zod.def.type === 'undefined';

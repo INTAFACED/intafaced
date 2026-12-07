@@ -1,25 +1,27 @@
 //! The person's own venue accounts in their lot book (`venue-book.ts`, J-cex-spot-01 #11): each
 //! account is a book of its own, built by the same lot engine from the venue's own fills and checked against the venue's
-//! own balances, then listed beside the ledger book. A move into one of the account's own sub-accounts carries the lots
-//! (J-portfolio-04 #2). Nothing is stored and nothing is posted.
+//! own balances, then listed beside the ledger book. Moves between a main account and its own sub-accounts carry the lots
+//! both ways in time order (J-portfolio-04 #2). Nothing is stored and nothing is posted.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::lot_book::{
-    BookChoices, BookInput, BookVenue, CarriedLot, Inflow, LotBook, VenueAccountRef,
-    build_lot_book, is_par,
+    AssembleInput, BookChoices, BookVenue, FeeMeta, Inflow, LotBook, VenueAccountRef,
+    assemble_lot_book, is_par, movements_of,
 };
-use crate::lot_engine::{CarriedFrom, SaleRules};
+use crate::lot_engine::{
+    EngineLot, EngineRun, EngineSale, LotSource, Movement, SaleRules, Side, run_lot_engine,
+};
 use crate::money::{Rounding, mul_rounded, parse_amount};
 use crate::own_moves::OwnMove;
 use crate::ports::{
     EngineMethod, Fill, FillLeg, InflowLine, VenueAccountActivity, VenueActivity, VenueFill,
 };
-use crate::tax::{Amount, Failure};
+use crate::tax::{
+    Amount, Failure, TAX_COST_BASIS_UNAVAILABLE, TAX_LOT_PICK_UNUSABLE, TAX_LOT_UNDERFLOW,
+};
 use crate::time::{Instant, js_date};
 
-pub const TAX_VENUE_UNWIRED: &str = "tax.venue_unwired";
-pub const TAX_VENUE_OFF: &str = "tax.venue_off";
 pub const TAX_VENUE_UNAVAILABLE: &str = "tax.venue_unavailable";
 /// `VENUE_TRANSFER_IN`: the reason a venue transfer in carries into the lot book.
 pub const VENUE_TRANSFER_IN: &str = "venue.transfer_in";
@@ -92,36 +94,40 @@ pub fn venue_arrival_lines(a: &VenueAccountActivity) -> Result<Vec<InflowLine>, 
                 posted_at: when(&x.arrived_at)?,
                 asset_id: x.asset.clone(),
                 amount: amount(&x.amount)?,
-                reason: if x.kind == "deposit" {
-                    "deposit.venue".to_owned()
-                } else {
-                    VENUE_TRANSFER_IN.to_owned()
+                reason: match x.kind.as_str() {
+                    "deposit" => "deposit.venue".to_owned(),
+                    "reward" => "venue.staking.reward".to_owned(),
+                    _ => VENUE_TRANSFER_IN.to_owned(),
                 },
             })
         })
         .collect()
 }
 
-/// `venueOwnMoves`: the moves into a sub-account a main account lists.
+/// `venueOwnMoves`: the moves between a main account and its sub-accounts, in both directions.
 pub fn venue_own_moves(a: &VenueAccountActivity) -> Result<Vec<OwnMove>, Failure> {
+    if a.sub_account.is_some() {
+        return Ok(Vec::new());
+    }
     let account = key_of(a);
     a.transfers
         .as_deref()
         .unwrap_or(&[])
         .iter()
-        .filter(|t| t.into_sub_account)
         .map(|t| {
+            let sub = venue_account_key(&a.venue_id, &a.owner, Some(&t.sub_account));
+            let (from, to) = if t.into_sub_account {
+                (None, Some(sub))
+            } else {
+                (Some(sub), None)
+            };
             Ok(OwnMove {
                 tx_id: format!("{account}:move:{}", t.move_id),
                 posted_at: when(&t.settled_at)?,
                 asset_id: t.asset.clone(),
                 amount: amount(&t.amount)?,
-                from: None,
-                to: Some(venue_account_key(
-                    &a.venue_id,
-                    &a.owner,
-                    Some(&t.sub_account),
-                )),
+                from,
+                to,
             })
         })
         .collect()
@@ -144,142 +150,225 @@ pub struct VenueExtras<'a> {
     pub override_price_per_unit: Option<&'a HashMap<String, Amount>>,
 }
 
-/// The lots a main account's moves put in each of its sub-accounts, by the sub-account's key.
-type CarriedOut = Vec<(String, Vec<CarriedLot>)>;
+struct PreparedAccount {
+    key: String,
+    space: Option<String>,
+    held: HashMap<String, Amount>,
+    meta: FeeMeta,
+    initial_residuals: BTreeSet<&'static str>,
+}
 
-fn venue_account_book(
-    activity: &VenueAccountActivity,
+/// Builds every account in one `(venue_id, owner)` family together in time order so moves into and back out of
+/// sub-accounts carry lots both ways while each account reconciles against its own balances.
+fn venue_group_books(
+    group: &[&VenueAccountActivity],
     shared: &BookShared<'_>,
-    carried_in: &[CarriedLot],
     extras: &VenueExtras<'_>,
-) -> Result<(LotBook, CarriedOut), Failure> {
-    let account = key_of(activity);
-    let mut held: HashMap<String, Amount> = HashMap::new();
-    for b in &activity.balances {
-        let total = amount(&b.total)?;
-        if total > 0 {
-            *held.entry(b.asset.clone()).or_insert(0) += total;
-        }
-    }
-    let moves = venue_own_moves(activity)?;
-    let fills: Vec<Fill> = activity
-        .fills
-        .iter()
-        .map(|f| venue_fill_to_fill(&account, f))
-        .collect::<Result<_, _>>()?;
+) -> Result<Vec<(String, LotBook)>, Failure> {
+    let mut prepared: Vec<PreparedAccount> = Vec::with_capacity(group.len());
+    let mut movements: Vec<Movement> = Vec::new();
     let none: Vec<Inflow> = Vec::new();
-    let inflows: &[Inflow] = if activity.arrivals.is_some() {
-        extras.inflows.get(&account).unwrap_or(&none)
-    } else {
-        &[]
-    };
-    let book = build_lot_book(BookInput {
-        fills: &fills,
-        held: &held,
-        method: shared.method,
-        rules: Some(shared.rules),
-        preview: shared.preview,
-        choices: Some(shared.choices.clone()),
-        truncated: false,
-        outside_inflows: &[],
-        inflows,
-        now: shared.now,
-        override_price_per_unit: extras.override_price_per_unit,
-        moves: &moves,
-        carried_in,
-        spaces: None,
-        space_held: None,
-        withdrawals: &[],
-        include_transfers: shared.include_transfers,
-    });
-    let mut carried_out: CarriedOut = Vec::new();
-    for lot in &book.lots {
-        let Some(space) = &lot.space_id else {
-            continue;
-        };
-        let by_carry = lot
-            .carried_from
-            .as_ref()
-            .and_then(|c| moves.iter().find(|m| m.tx_id == c.tx_id));
-        let mv = by_carry.or_else(|| {
-            moves.iter().find(|m| {
-                m.to.as_deref() == Some(space.as_str())
-                    && m.posted_at == lot.acquired_at
-                    && m.asset_id == lot.asset_id
-            })
-        });
-        let Some(mv) = mv else {
-            continue;
-        };
-        let carried = CarriedLot {
-            lot_id: lot.id.clone(),
-            asset_id: lot.asset_id.clone(),
-            acquired_at: lot.acquired_at,
-            source: lot.source,
-            reason: "moved to your venue sub-account".to_owned(),
-            qty: lot.qty,
-            cost_usd: lot.cost_usd,
-            valued_at: lot.valued_at.clone(),
-            tx_id: mv.tx_id.clone(),
-            moved_at: mv.posted_at,
-            from: lot.carried_from.as_ref().map(|c| CarriedFrom {
-                lot_id: c.lot_id.clone(),
-                tx_id: c.tx_id.clone(),
-                moved_at: c.moved_at,
-            }),
-            customer_entered: lot.customer_entered,
-            price_lot_id: lot.basis_lot_id.clone(),
-        };
-        match carried_out.iter_mut().find(|(k, _)| k == space) {
-            Some((_, list)) => list.push(carried),
-            None => carried_out.push((space.clone(), vec![carried])),
+
+    for activity in group {
+        let key = key_of(activity);
+        let space = activity.sub_account.as_ref().map(|_| key.clone());
+        let mut held: HashMap<String, Amount> = HashMap::new();
+        for b in &activity.balances {
+            let total = amount(&b.total)?;
+            if total > Amount::ZERO {
+                *held.entry(b.asset.clone()).or_insert(Amount::ZERO) += total;
+            }
         }
+        let fills: Vec<Fill> = activity
+            .fills
+            .iter()
+            .map(|f| venue_fill_to_fill(&key, f))
+            .collect::<Result<_, _>>()?;
+        let mut initial_residuals: BTreeSet<&'static str> = BTreeSet::new();
+        movements.extend(movements_of(
+            &fills,
+            space.as_deref(),
+            &mut initial_residuals,
+        ));
+        let meta = FeeMeta::from_fills(&fills);
+        let inflows: &[Inflow] = if activity.arrivals.is_some() {
+            extras.inflows.get(&key).unwrap_or(&none)
+        } else {
+            &[]
+        };
+        for inflow in inflows {
+            if is_par(&inflow.asset_id) {
+                continue;
+            }
+            movements.push(Movement {
+                tx_id: inflow.tx_id.clone(),
+                posted_at: inflow.posted_at,
+                asset_id: inflow.asset_id.clone(),
+                qty: inflow.amount,
+                side: Side::Acquire {
+                    cost_usd: inflow.cost_usd,
+                    source: inflow.source,
+                    reason: inflow.reason.clone(),
+                    valued_at: inflow.valued_at.clone(),
+                    space: space.clone(),
+                    carried: None,
+                },
+            });
+        }
+        if activity.sub_account.is_none() {
+            for mv in venue_own_moves(activity)? {
+                if is_par(&mv.asset_id) {
+                    continue;
+                }
+                movements.push(Movement {
+                    tx_id: mv.tx_id,
+                    posted_at: mv.posted_at,
+                    asset_id: mv.asset_id,
+                    qty: mv.amount,
+                    side: Side::Move {
+                        from: mv.from,
+                        to: mv.to,
+                    },
+                });
+            }
+        }
+        prepared.push(PreparedAccount {
+            key,
+            space,
+            held,
+            meta,
+            initial_residuals,
+        });
     }
-    let mut book = book;
-    book.lots.retain(|l| l.space_id.is_none());
-    for l in &mut book.lots {
-        l.venue_account = Some(account.clone());
+
+    let transfer = |s: LotSource| s.is_transfer();
+    let apart: Option<&dyn Fn(LotSource) -> bool> = if shared.include_transfers {
+        None
+    } else {
+        Some(&transfer)
+    };
+    let run = run_lot_engine(
+        &movements,
+        shared.rules,
+        extras.override_price_per_unit,
+        apart,
+    );
+
+    let present_spaces: HashSet<Option<&str>> =
+        prepared.iter().map(|p| p.space.as_deref()).collect();
+    let unreturned_unknown = run.lots.iter().any(|l| {
+        !present_spaces.contains(&l.space.as_deref())
+            && l.remaining > Amount::ZERO
+            && l.remaining_cost_usd.is_none()
+            && (shared.include_transfers || !l.source.is_transfer())
+    });
+    let group_basis_unknown =
+        shared.include_transfers && run.residuals.contains(&TAX_COST_BASIS_UNAVAILABLE);
+    let carry_owner = prepared.iter().position(|p| p.space.is_none()).unwrap_or(0);
+
+    let mut out = Vec::with_capacity(prepared.len());
+    for (idx, mut acct) in prepared.into_iter().enumerate() {
+        let lots: Vec<EngineLot> = run
+            .lots
+            .iter()
+            .filter(|l| l.space == acct.space)
+            .cloned()
+            .map(|mut l| {
+                l.space = None;
+                l
+            })
+            .collect();
+        let sales: Vec<EngineSale> = run
+            .sales
+            .iter()
+            .filter(|s| s.space == acct.space)
+            .cloned()
+            .map(|mut s| {
+                s.space = None;
+                s
+            })
+            .collect();
+        let mut acct_residuals: Vec<&'static str> = Vec::new();
+        if sales.iter().any(|s| s.unmatched_qty > Amount::ZERO) {
+            acct_residuals.push(TAX_LOT_UNDERFLOW);
+        }
+        if sales.iter().any(|s| {
+            s.rule.lot_id.as_deref().is_some_and(|id| !id.is_empty()) && s.picked_lot_id.is_none()
+        }) {
+            acct_residuals.push(TAX_LOT_PICK_UNUSABLE);
+        }
+        let has_unknown_basis = lots
+            .iter()
+            .any(|l| l.remaining > Amount::ZERO && l.remaining_cost_usd.is_none())
+            || sales
+                .iter()
+                .any(|s| s.matches.iter().any(|m| m.cost_usd.is_none()))
+            || (idx == carry_owner && (unreturned_unknown || group_basis_unknown));
+        if has_unknown_basis {
+            acct_residuals.push(TAX_COST_BASIS_UNAVAILABLE);
+        }
+        if idx == carry_owner && unreturned_unknown && !shared.include_transfers {
+            acct.initial_residuals.insert(TAX_COST_BASIS_UNAVAILABLE);
+        }
+        acct_residuals.sort_unstable();
+        acct_residuals.dedup();
+        let acct_run = EngineRun {
+            lots,
+            sales,
+            residuals: acct_residuals,
+        };
+        let mut book = assemble_lot_book(
+            &acct_run,
+            &acct.meta,
+            acct.initial_residuals,
+            AssembleInput {
+                held: &acct.held,
+                method: shared.method,
+                preview: shared.preview,
+                choices: Some(shared.choices.clone()),
+                truncated: false,
+                outside_inflows: &[],
+                now: shared.now,
+                spaces: None,
+                space_held: None,
+                include_transfers: shared.include_transfers,
+            },
+        );
+        for l in &mut book.lots {
+            l.venue_account = Some(acct.key.clone());
+        }
+        for s in &mut book.sales {
+            s.venue_account = Some(acct.key.clone());
+        }
+        book.assets.retain(|a| !is_par(&a.asset_id));
+        for a in &mut book.assets {
+            a.venue_account = Some(acct.key.clone());
+        }
+        out.push((acct.key, book));
     }
-    for s in &mut book.sales {
-        s.venue_account = Some(account.clone());
-    }
-    book.assets.retain(|a| !is_par(&a.asset_id));
-    for a in &mut book.assets {
-        a.venue_account = Some(account.clone());
-    }
-    Ok((book, carried_out))
+    Ok(out)
 }
 
-/// `buildVenueAccountBook`: one account's book on its own.
-pub fn build_venue_account_book(
-    activity: &VenueAccountActivity,
-    shared: &BookShared<'_>,
-    extras: &VenueExtras<'_>,
-) -> Result<LotBook, Failure> {
-    venue_account_book(activity, shared, &[], extras).map(|(b, _)| b)
-}
-
-/// `venueBooks`: every account's book in the order the accounts came; main accounts first, so their moves reach their
-/// sub-accounts.
+/// `venueBooks`: every account's book in the order the accounts came; each `(venue_id, owner)` family runs together in
+/// time order so moves carry lots both ways between the main account and its sub-accounts.
 pub fn venue_books(
     accounts: &[VenueAccountActivity],
     shared: &BookShared<'_>,
     extras: &VenueExtras<'_>,
 ) -> Result<Vec<LotBook>, Failure> {
-    let mut built: HashMap<String, LotBook> = HashMap::new();
-    let mut carried: HashMap<String, Vec<CarriedLot>> = HashMap::new();
-    for a in accounts.iter().filter(|a| a.sub_account.is_none()) {
-        let (book, out) = venue_account_book(a, shared, &[], extras)?;
-        built.insert(key_of(a), book);
-        for (to, lots) in out {
-            carried.entry(to).or_default().extend(lots);
+    let mut groups: Vec<((&str, &str), Vec<&VenueAccountActivity>)> = Vec::new();
+    for a in accounts {
+        let family = (a.venue_id.as_str(), a.owner.as_str());
+        match groups.iter_mut().find(|(k, _)| *k == family) {
+            Some((_, list)) => list.push(a),
+            None => groups.push((family, vec![a])),
         }
     }
-    for a in accounts.iter().filter(|a| a.sub_account.is_some()) {
-        let key = key_of(a);
-        let lots = carried.get(&key).cloned().unwrap_or_default();
-        let (book, _) = venue_account_book(a, shared, &lots, extras)?;
-        built.insert(key, book);
+    let mut built: HashMap<String, LotBook> = HashMap::new();
+    for (_, group) in groups {
+        for (key, book) in venue_group_books(&group, shared, extras)? {
+            built.insert(key, book);
+        }
     }
     accounts
         .iter()
@@ -294,7 +383,7 @@ pub fn venue_books(
 
 /// `sumOrNull`.
 fn sum_or_null(values: impl Iterator<Item = Option<Amount>>) -> Option<Amount> {
-    let mut total: Amount = 0;
+    let mut total: Amount = Amount::ZERO;
     for v in values {
         total += v?;
     }

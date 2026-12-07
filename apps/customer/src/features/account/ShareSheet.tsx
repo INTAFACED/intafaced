@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button, Loading } from '../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { Loading } from './kit-parts';
 import { useSession } from '../session';
 import { type ShareSurface as Surface } from '../public';
 import { shareSheetCopy as copy } from './share-sheet-copy';
@@ -9,11 +10,10 @@ import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '
 
 // One-tap share (RC-campaigns-06, J-campaigns-05 #2): a signed share tag for the person's live invitation link, one per
 // surface, and the visits each surface counted. The tag never makes a link; the link has its own reviewed request above.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** The address a tag opens: the invitation page, which counts the visit and then shows the invitation. */
-export function shareTagHref(tag: string): string {
+function shareTagHref(tag: string): string {
   return `${location.origin}/invite?tag=${encodeURIComponent(tag)}`;
 }
 
@@ -65,11 +65,11 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
   }
 
   return (
-    <section className="promotions__link" aria-label={t('title')}>
+    <section className="lt-stack" aria-label={t('title')}>
       <h2>
         <Copy k="title" />
       </h2>
-      <p className="muted">
+      <p className="lt-hint">
         <Copy k="body" />
       </p>
       {noLink ? (
@@ -77,18 +77,13 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
           <Copy k="noLink" />
         </p>
       ) : (
-        <div className="promotions__actions">
-          <Button disabled={busy} onClick={() => void share()}>
+        <div className="lt-actions">
+          <Button tone="primary" disabled={busy} onClick={() => void share()}>
             <Copy k="share" />
           </Button>
         </div>
       )}
-      {href && (
-        <label className="field">
-          <span>{t(`link_${surface}`)}</span>
-          <input readOnly value={href} lang="zxx" />
-        </label>
-      )}
+      {href && <Field label={t(`link_${surface}`)} readOnly value={href} lang="zxx" />}
       {done && (
         <p role="status">
           <Copy k={done} />
@@ -114,7 +109,7 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
       ) : resource.status === 'ready' ? (
         <dl aria-label={t('visits')}>
           {resource.data.surfaces.map((row) => (
-            <div className="promotions__visits" key={row.surface} data-testid={`share-visits-${row.surface}`}>
+            <div className="lt-actions" key={row.surface} data-testid={`share-visits-${row.surface}`}>
               <dt>{t(`surface_${row.surface}`)}</dt>
               <dd>
                 <strong lang="zxx">{row.visits}</strong>
@@ -122,12 +117,16 @@ function OwnerShareSheet({ surface }: { surface: Surface }) {
             </div>
           ))}
         </dl>
-      ) : noLink ? null : (
+      ) : noLink ? (
+        <p className="lt-hint" data-testid="share-visits-none">
+          <Copy k="visitsNoLink" />
+        </p>
+      ) : (
         <p role="alert">
           <Copy k="statsFailed" /> {resource.failure.code && <span lang="zxx">{resource.failure.code}</span>}
         </p>
       )}
-      <Button variant="secondary" onClick={reload}>
+      <Button tone="secondary" onClick={reload}>
         <Copy k="refresh" />
       </Button>
     </section>

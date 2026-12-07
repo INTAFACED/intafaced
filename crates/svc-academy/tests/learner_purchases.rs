@@ -18,7 +18,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex};
@@ -1431,5 +1431,159 @@ fn a_refused_reverse_post_is_posted_again_on_the_same_key_after_the_deadline() {
     assert_eq!(
         w.grants(),
         vec![("revoked".to_owned(), "purchase".to_owned())]
+    );
+}
+
+#[test]
+fn reopening_a_failed_purchase_clears_the_previous_failure() {
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.chain.mine(&pay_hash(), &[], true);
+    let failed = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    assert_eq!(s(&failed, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&failed, "purchase.failure").as_deref(),
+        Some("payment_reverted")
+    );
+    let reopened = p.buy(L, "perps-101", WALLET, now()).unwrap();
+    assert_eq!(
+        s(&reopened, "purchase.state").as_deref(),
+        Some("awaiting_signature")
+    );
+    assert_eq!(*at(&reopened, "purchase.failure"), Json::Null);
+    w.pay(&other_hash(), 2_500_000, WALLET, RECEIVER);
+    w.chain.advance(1);
+    let posted = p.submit_payment(L, &key(), &other_hash(), now()).unwrap();
+    assert_eq!(s(&posted, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
+    assert_eq!(*at(&posted, "purchase.failure"), Json::Null);
+}
+
+/// A poster whose ledger call outlives the deadline writes no failure onto a purchase a second poster has since posted.
+#[test]
+fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {
+    struct StallingLedger {
+        state: Mutex<(bool, bool)>,
+        cv: Condvar,
+    }
+    impl Ledger for StallingLedger {
+        fn post_recipe(&self, _: &str, _: &str, _: &Json) -> Result<Json, Refusal> {
+            let mut s = self.state.lock().unwrap();
+            s.0 = true;
+            self.cv.notify_all();
+            while !s.1 {
+                s = self.cv.wait(s).unwrap();
+            }
+            Err(Refusal::Internal {
+                message: "frozen".to_owned(),
+                code: Some("ledger.frozen".to_owned()),
+            })
+        }
+    }
+
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.pay_default();
+    p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    w.chain.advance(1);
+
+    let stalled = StallingLedger {
+        state: Mutex::new((false, false)),
+        cv: Condvar::new(),
+    };
+    let stalled_p = CoursePurchases {
+        pool: &w.store,
+        deps: Deps {
+            ledger: Some(&stalled),
+            ..w.deps(true, true)
+        },
+    };
+
+    std::thread::scope(|sc| {
+        let t1 = sc.spawn(|| stalled_p.reconcile(100, &mut |_, _| {}).unwrap());
+        {
+            let mut s = stalled.state.lock().unwrap();
+            while !s.0 {
+                s = stalled.cv.wait(s).unwrap();
+            }
+        }
+        w.sql("UPDATE academy.course_purchases SET updated_at = now() - interval '31 seconds'");
+        w.reconcile(&p);
+        assert_eq!(w.rows(), vec![row(&key(), "posted", Some(&pay_hash()))]);
+        assert_eq!(
+            w.grants(),
+            vec![("granted".to_owned(), "purchase".to_owned())]
+        );
+        {
+            let mut s = stalled.state.lock().unwrap();
+            s.1 = true;
+            stalled.cv.notify_all();
+        }
+        t1.join().unwrap();
+    });
+
+    let view = p.view(L, "perps-101").unwrap();
+    assert_eq!(s(&view, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(*at(&view, "purchase.failure"), Json::Null);
+}
+
+/// An older, unrecorded transfer mined before the purchase opened (`row.from_block`) is refused and leaves the
+/// purchase unpaid; after reopening (keeping the same `from_block`), a payment mined at `from_block` still counts.
+#[test]
+fn a_transfer_mined_before_the_purchase_opened_is_refused_and_leaves_the_purchase_unpaid() {
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    // Chain head starts at 100, so `from_block` is 100.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    assert_eq!(
+        w.db.texts("SELECT from_block::text FROM academy.course_purchases"),
+        vec!["100"]
+    );
+
+    // A matching transfer from block 50 (before `from_block`) must fail with a typed refusal and grant nothing.
+    w.chain
+        .set_tx(&pay_hash(), 50, &[(WALLET, RECEIVER, 2_500_000)]);
+    let older = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    assert_eq!(s(&older, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&older, "purchase.failure").as_deref(),
+        Some("payment_mismatch")
+    );
+    assert_eq!(*at(&older, "purchase.grant"), Json::Null);
+    assert!(w.ledger.calls().is_empty());
+    assert!(w.grants().is_empty());
+
+    // Reopening keeps `from_block = 100`; block 99 (`from_block - 1`) is still refused.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.chain
+        .set_tx(&other_hash(), 99, &[(WALLET, RECEIVER, 2_500_000)]);
+    let just_before = p.submit_payment(L, &key(), &other_hash(), now()).unwrap();
+    assert_eq!(s(&just_before, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&just_before, "purchase.failure").as_deref(),
+        Some("payment_mismatch")
+    );
+    assert_eq!(*at(&just_before, "purchase.grant"), Json::Null);
+    assert!(w.ledger.calls().is_empty());
+    assert!(w.grants().is_empty());
+
+    // Reopening again and submitting a transfer mined at `from_block` (100) confirms and posts once.
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    let at_open_hash = hash('d');
+    w.chain
+        .set_tx(&at_open_hash, 100, &[(WALLET, RECEIVER, 2_500_000)]);
+    w.chain.advance(1);
+    let posted = p.submit_payment(L, &key(), &at_open_hash, now()).unwrap();
+    assert_eq!(s(&posted, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
+    assert_eq!(w.ledger.calls(), vec![key()]);
+    assert_eq!(
+        w.grants(),
+        vec![("granted".to_owned(), "purchase".to_owned())]
     );
 }

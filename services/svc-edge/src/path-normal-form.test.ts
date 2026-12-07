@@ -1,4 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerKillSwitchGuard } from './control-plane.js';
 import { KillSwitchState, resolvedPathname } from './kill-switch.js';
@@ -135,6 +137,34 @@ describe('a service door is not reachable through the edge by any spelling of it
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ code: 'edge.unresolvable_path' });
     expect(h.reached).toEqual([]);
+  });
+
+  it('a dot segment in the raw path is refused before it is resolved, so it never reaches the service (#12398)', async () => {
+    // Over a real socket: `inject` normalises the URL before the edge sees it, as a browser would; a raw client does not.
+    const h = await stack();
+    await h.edge.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = h.edge.server.address() as AddressInfo;
+    const post = (path: string) =>
+      new Promise<{ status: number; body: string }>((done, fail) => {
+        const r = request({ host: '127.0.0.1', port, method: 'POST', path }, (res) => {
+          let body = '';
+          res.on('data', (c: Buffer) => (body += c.toString('utf8')));
+          res.on('end', () => done({ status: res.statusCode ?? 0, body }));
+        });
+        r.on('error', fail);
+        r.end();
+      });
+    for (const url of [
+      '/api/trade/../trade/trpc/orders.create',
+      '/api/trade/%2e%2e/trade/trpc/orders.create',
+      '/api/trade/./trpc/orders.create',
+    ]) {
+      const res = await post(url);
+      expect(res.status, url).toBe(400);
+      expect(JSON.parse(res.body), url).toMatchObject({ code: 'edge.unresolvable_path' });
+    }
+    expect(h.reached).toEqual([]);
+    expect((await post('/api/trade/trpc/orders.create')).status, 'the plain path still passes').toBe(200);
   });
 
   it('public paths that worked before still reach the service, unchanged', async () => {

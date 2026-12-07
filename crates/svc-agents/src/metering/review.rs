@@ -221,7 +221,7 @@ pub fn analytics_summary(
         total.failed += acc.failed;
         total.test_runs += acc.test_runs;
         for (asset, amount) in &acc.spend {
-            *total.spend.entry(asset.clone()).or_default() += amount;
+            *total.spend.entry(asset.clone()).or_default() += *amount;
         }
         days.push(figures(Some(day), acc, include_test));
     }
@@ -299,7 +299,8 @@ pub fn usage_summary(
                     coalesce(w.charged_amount, 0)::text AS amount, coalesce(w.charged_asset, $2::text) AS asset
                FROM agents.usage_windows w
                JOIN agents.agent_sessions s ON s.id = w.session_id
-               LEFT JOIN agents.own_agents oa ON oa.id::text = s.agent_id AND oa.owner_id = s.user_id
+               -- an own agent's session is own.<agent id> (own::own_session_agent_id)
+               LEFT JOIN agents.own_agents oa ON 'own.' || oa.id::text = s.agent_id AND oa.owner_id = s.user_id
                LEFT JOIN LATERAL (
                  SELECT string_agg(DISTINCT r.task, ', ' ORDER BY r.task) AS tasks
                    FROM agents.usage_records r

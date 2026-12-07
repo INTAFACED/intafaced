@@ -15,7 +15,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 const J = 'J-charts-desk-17';
 const CHART = '/charts/BTC-USDT';
 
-const canvas = (page) => page.getByRole('img', { name: 'Price chart of BTC/USDT' }).first();
+const canvas = (page) => page.getByRole('application', { name: 'Price chart of BTC/USDT' }).first();
 const tools = (page) => page.getByRole('group', { name: 'Compare and share' }).first();
 
 async function openChart(page, path = CHART) {
@@ -45,7 +45,7 @@ async function hasBars(symbol) {
 }
 
 /** The colour tokens the chart gives its compared lines, slot by slot (CompareTools COMPARE_TOKENS). */
-const LINE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'];
+const LINE_TOKENS = ['--lit-study-1', '--lit-study-2', '--lit-study-3'];
 
 /**
  * How many pixels of the drawn chart are in each line token's colour, read from a picture of the chart itself: a compared
@@ -229,7 +229,12 @@ test(`${J} #2 turns percent mode on and every series is rebased to the same star
   await expect(item).toHaveAttribute('data-first-percent', '0.00');
 });
 
-test(`${J} #4 takes a snapshot, copies a share link and prints, with no account detail`, async ({ page, context, stepPicture }) => {
+test(`${J} #4 takes a snapshot, copies a share link and prints, with no account detail`, async ({
+  page,
+  context,
+  browser,
+  stepPicture,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   // Signed in, so there is an account the snapshot and the link could leak.
   const who = await signUp(page, 'cs');
@@ -237,7 +242,10 @@ test(`${J} #4 takes a snapshot, copies a share link and prints, with no account 
   await signOutBrowser(page.context());
   await signIn(page, who);
   await openChart(page, `${CHART}?interval=1h`);
-  const [png] = await Promise.all([page.waitForEvent('download'), tools(page).getByRole('button', { name: 'Snapshot (PNG)' }).click()]);
+  const [png] = await Promise.all([
+    page.waitForEvent('download'),
+    tools(page).getByRole('button', { name: 'Snapshot (PNG)', exact: true }).click(),
+  ]);
   expect(png.suggestedFilename()).toBe('chart-BTC-USDT-1h.png');
   const bytes = readFileSync(await png.path());
   expect(bytes.subarray(1, 4).toString()).toBe('PNG');
@@ -269,11 +277,101 @@ test(`${J} #4 takes a snapshot, copies a share link and prints, with no account 
   for (const detail of details) expect(asText).not.toContain(detail);
   const drawnText = await canvas(page).evaluate((el) => el.textContent ?? '');
   for (const detail of details) expect(drawnText).not.toContain(detail);
+  // Nor is any drawn into the image's pixels: a second account, with its own handle, email and id, snapshots the same
+  // chart at the same moment, and the two decoded images are the same pixel for pixel. Anything of either account drawn
+  // on the image (a watermark, a legend, a label) would make them differ. The pair is taken again until the market
+  // holds still between the two clicks; each image is the snapshot button's own download.
+  const other = await browser.newContext({ viewport: page.viewportSize() });
+  const otherPage = await other.newPage();
+  const second = await signUp(otherPage, 'cs');
+  expect(second.handle).not.toBe(who.handle);
+  await signOutBrowser(other);
+  await signIn(otherPage, second);
+  await openChart(otherPage, `${CHART}?interval=1h`);
+  const snap = async (p) => {
+    const [file] = await Promise.all([
+      p.waitForEvent('download'),
+      tools(p).getByRole('button', { name: 'Snapshot (PNG)', exact: true }).click(),
+    ]);
+    return readFileSync(await file.path()).toString('base64');
+  };
+  // A new bar can open between the two charts' loads (an hour turning): the chart open before it keeps the view it fit and
+  // takes the bar on, the one opened after fits every bar, and the same bars are drawn at two spacings on every try (run
+  // 45314743839: 24447 pixels for 60 s). So a pair that differs is taken again from both charts opened afresh.
+  let retake = false;
+  const differing = async () => {
+    if (retake) await Promise.all([openChart(page, `${CHART}?interval=1h`), openChart(otherPage, `${CHART}?interval=1h`)]);
+    retake = true;
+    const [mine, theirs] = await Promise.all([snap(page), snap(otherPage)]);
+    return page.evaluate(
+      async ([a, b]) => {
+        const pixelsOf = async (b64) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const c = document.createElement('canvas');
+          [c.width, c.height] = [img.width, img.height];
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          return { size: `${img.width}x${img.height}`, data: ctx.getImageData(0, 0, c.width, c.height).data };
+        };
+        const [x, y] = [await pixelsOf(a), await pixelsOf(b)];
+        if (x.size !== y.size) return `sizes ${x.size} and ${y.size}`;
+        let n = 0;
+        for (let i = 0; i < x.data.length; i += 4)
+          if (
+            x.data[i] !== y.data[i] ||
+            x.data[i + 1] !== y.data[i + 1] ||
+            x.data[i + 2] !== y.data[i + 2] ||
+            x.data[i + 3] !== y.data[i + 3]
+          )
+            n += 1;
+        return n;
+      },
+      [mine, theirs],
+    );
+  };
+  // The two views start apart, as a turning hour leaves them: the first chart is zoomed in. The first pair differs, so the
+  // comparison sees a view apart, and the retake brings both back to one picture on every run.
+  // The chart fits its view once it has drawn every loaded bar, which would undo a zoom pressed before it: the keys wait
+  // for every bar drawn and the view held still.
+  const view = () =>
+    canvas(page).evaluate((el) =>
+      [
+        el.getAttribute('data-view-from'),
+        el.getAttribute('data-view-to'),
+        el.getAttribute('data-bars'),
+        el.getAttribute('data-drawn-bars'),
+      ].join(),
+    );
+  const span = () => canvas(page).evaluate((el) => Number(el.getAttribute('data-view-to')) - Number(el.getAttribute('data-view-from')));
+  let seen = null;
+  await expect
+    .poll(
+      async () => {
+        const now = await view();
+        const [from, , bars, drawn] = now.split(',');
+        const held = from !== '' && bars === drawn && now === seen;
+        seen = now;
+        return held;
+      },
+      { message: 'the first chart drawn and its view still', intervals: [300] },
+    )
+    .toBe(true);
+  const wide = await span();
+  await canvas(page).focus();
+  for (let i = 0; i < 2; i += 1) await page.keyboard.press('+');
+  await expect.poll(span, { message: 'the first chart zoomed in' }).toBeLessThan(wide);
+  expect(await differing(), 'two charts at different views differ').toBeGreaterThan(0);
+  await expect
+    .poll(differing, { timeout: 60_000, intervals: [500], message: "pixels differing between the two accounts' snapshots" })
+    .toBe(0);
+  await other.close();
   await tools(page).getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByTestId('compare-note')).toContainText('/charts/BTC-USDT?interval=1h&style=candles');
   // The link is the one on the clipboard, as copied, and the note shows that same link.
   const link = await page.evaluate(() => navigator.clipboard.readText());
-  expect((await page.getByTestId('compare-note').textContent()).replace(/^.*?(http\S+)$/, '$1')).toBe(link);
+  await expect.poll(async () => (await page.getByTestId('compare-note').textContent()).replace(/^.*?(http\S+)$/, '$1')).toBe(link);
   for (const detail of details) expect(link).not.toContain(detail);
   expect(link).not.toMatch(/user|account|email|token|session/i);
   // Nothing of the signed-in account: not its handle, its email or its id.

@@ -2,8 +2,8 @@
 // volt-room: /bank/business/bill
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
-import { Button } from '@intafaced/ui/lit';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
+import { Button, DateInput } from '@intafaced/ui/lit';
+import { FileField, FlowTemplate, TextField, type RoomState } from '@intafaced/ui/lit/templates';
 import {
   businessBillLimitsSchema,
   businessBillSchema,
@@ -18,6 +18,23 @@ import type { ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { useHeldId, type HeldId } from '../business-team/held-id';
+import { BANK_BUSINESS_TEAM_OVERVIEW } from '@intafaced/contracts/bank-business-team-procedures';
+import {
+  BANK_BUSINESS_BILLS_LIST,
+  BANK_BUSINESS_BILLS_SETTINGS,
+  BANK_BUSINESS_BILLS_GET,
+  BANK_BUSINESS_BILLS_UPLOAD,
+  BANK_BUSINESS_BILLS_SET_VENDOR,
+  BANK_BUSINESS_BILLS_SET_LIMITS,
+  BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
+  BANK_BUSINESS_BILLS_REVIEW,
+  BANK_BUSINESS_BILLS_SUBMIT,
+  BANK_BUSINESS_BILLS_APPROVE,
+  BANK_BUSINESS_BILLS_PAY,
+  BANK_BUSINESS_BILLS_CANCEL,
+  BANK_BUSINESS_BILLS_RESEND,
+} from '@intafaced/contracts/bank-business-bills-procedures';
+import { callAs, type AppProcedure } from '../../../shared/api';
 
 /**
  * A business pays its suppliers' bills (J-bank-20; BK-bill-01 to BK-bill-03), on the flow template.
@@ -180,7 +197,7 @@ function signedOutState(t: T, path: string): RoomState {
 
 /** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(
-  procedure: string,
+  procedure: AppProcedure,
   input: unknown,
   schema: ZodType<S>,
   base: string,
@@ -190,9 +207,9 @@ function useBank<S>(
   const read = useResource<S>(
     (signal) =>
       userId && input !== null
-        ? api.query('bank', procedure, input, schema, { signal })
+        ? callAs(api, procedure, input, schema, { signal })
         : Promise.resolve({ ok: false as const, reason: 'unauthorized' as const, message: '' }),
-    `bills:${procedure}:${userId ?? 'out'}:${base}:${rev}`,
+    `bills:${procedure.path}:${userId ?? 'out'}:${base}:${rev}`,
   );
   const kept = useRef<{ base: string; data: S } | null>(null);
   const keyed = `${userId ?? 'out'}:${base}`;
@@ -210,7 +227,7 @@ function useChange(after: () => void) {
   const [failed, setFailed] = useState<Failed | null>(null);
   const [notice, setNotice] = useState('');
   async function run<S>(
-    procedure: string,
+    procedure: AppProcedure,
     body: unknown,
     schema: ZodType<S>,
     done?: (data: S) => string,
@@ -220,7 +237,7 @@ function useChange(after: () => void) {
     setBusy(true);
     setFailed(null);
     setNotice('');
-    const out = await api.mutate('bank', procedure, body, schema);
+    const out = await callAs(api, procedure, body, schema);
     setBusy(false);
     held?.settle(out);
     if (!out.ok) {
@@ -252,7 +269,7 @@ function useBusiness(path: string, t: T) {
   const { userId, profiles } = useSession();
   const business = profiles.business;
   const accountId = business?.accountId ?? null;
-  const overview = useBank('businessTeam.overview', accountId ? { accountId } : null, businessTeamOverviewSchema, accountId ?? '-');
+  const overview = useBank(BANK_BUSINESS_TEAM_OVERVIEW, accountId ? { accountId } : null, businessTeamOverviewSchema, accountId ?? '-');
   let state: RoomState = { kind: 'ready' };
   if (!userId) state = signedOutState(t, path);
   else if (!business) state = { kind: 'refused', refusal: { variant: 'refused', title: t('personalTitle'), body: t('personalBody') } };
@@ -313,8 +330,8 @@ export function BusinessBillsRoom() {
 function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; label: string; reloadTop: () => void; t: T }) {
   const [rev, setRev] = useState(0);
   const input = { accountId };
-  const bills = useBank('businessBills.list', input, z.array(businessBillSchema), accountId, rev);
-  const settings = useBank('businessBills.settings', input, businessBillSettingsSchema, accountId, rev);
+  const bills = useBank(BANK_BUSINESS_BILLS_LIST, input, z.array(businessBillSchema), accountId, rev);
+  const settings = useBank(BANK_BUSINESS_BILLS_SETTINGS, input, businessBillSettingsSchema, accountId, rev);
   const billId = useHeldId();
   const change = useChange(() => {
     setRev((n) => n + 1);
@@ -347,7 +364,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
             if (!file) return;
             void base64Of(file).then((contentBase64) =>
               change.run(
-                'businessBills.upload',
+                BANK_BUSINESS_BILLS_UPLOAD,
                 { accountId, billId: billId.id, fileName: file.name, contentType: file.type || 'application/octet-stream', contentBase64 },
                 businessBillSchema,
                 () => t('uploaded'),
@@ -356,10 +373,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
             );
           }}
         >
-          <label className="lt-field">
-            <span>{t('file')}</span>
-            <input type="file" name="bill" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
+          <FileField label={t('file')} name="bill" onChange={setFile} />
           <Button type="submit" tone="primary" disabled={change.busy || !file}>
             {t('upload')}
           </Button>
@@ -371,7 +385,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
         <ul>
           {list.map((b) => (
             <li key={b.id} data-testid="bill-row" data-id={b.id} data-status={b.status} data-duplicate-of={b.duplicateOf?.id ?? ''}>
-              <a href={`/bank/business/bill?id=${b.id}`}>
+              <a className="lt-link" href={`/bank/business/bill?id=${b.id}`}>
                 <strong>{b.vendor ?? t('noVendor')}</strong>
               </a>{' '}
               · {b.reference ?? ''} · {b.amount ? `${b.amount} ${b.assetId}` : t('noAmount')} ·{' '}
@@ -385,7 +399,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
                   ) : (
                     <>
                       {t('maybeDuplicate')}{' '}
-                      <a href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
+                      <a className="lt-link" href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
                         {b.duplicateOf.vendor ?? t('noVendor')} {b.duplicateOf.reference ?? ''}
                       </a>
                     </>
@@ -412,8 +426,11 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             void change
-              .run('businessBills.setVendor', { accountId, name: vendorName.trim(), cap: vendorCap.trim() }, businessBillVendorSchema, () =>
-                t('vendorSaved'),
+              .run(
+                BANK_BUSINESS_BILLS_SET_VENDOR,
+                { accountId, name: vendorName.trim(), cap: vendorCap.trim() },
+                businessBillVendorSchema,
+                () => t('vendorSaved'),
               )
               .then((v) => {
                 if (v) {
@@ -423,14 +440,8 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
               });
           }}
         >
-          <label className="lt-field">
-            <span>{t('vendorName')}</span>
-            <input name="vendorName" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
-          </label>
-          <label className="lt-field">
-            <span>{t('vendorCap')}</span>
-            <input name="vendorCap" inputMode="decimal" value={vendorCap} onChange={(e) => setVendorCap(e.target.value)} />
-          </label>
+          <TextField label={t('vendorName')} name="vendorName" value={vendorName} onChange={setVendorName} />
+          <TextField label={t('vendorCap')} name="vendorCap" inputMode="decimal" value={vendorCap} onChange={setVendorCap} />
           <Button tone="primary" type="submit" disabled={change.busy || !vendorName.trim() || !vendorCap.trim()}>
             {t('saveVendor')}
           </Button>
@@ -456,7 +467,7 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
             const v = (x: string) => (x.trim() ? x.trim() : null);
             void change
               .run(
-                'businessBills.setLimits',
+                BANK_BUSINESS_BILLS_SET_LIMITS,
                 { accountId, perPayment: v(shownLimits.perPayment), daily: v(shownLimits.daily), monthly: v(shownLimits.monthly) },
                 businessBillLimitsSchema,
                 () => t('limitsSaved'),
@@ -467,15 +478,14 @@ function InboxParts({ accountId, label, reloadTop, t }: { accountId: string; lab
           }}
         >
           {(['perPayment', 'daily', 'monthly'] as const).map((k) => (
-            <label key={k} className="lt-field">
-              <span>{t(k)}</span>
-              <input
-                name={k}
-                inputMode="decimal"
-                value={shownLimits[k]}
-                onChange={(e) => setLimits({ ...shownLimits, [k]: e.target.value })}
-              />
-            </label>
+            <TextField
+              key={k}
+              label={t(k)}
+              name={k}
+              inputMode="decimal"
+              value={shownLimits[k]}
+              onChange={(value) => setLimits({ ...shownLimits, [k]: value })}
+            />
           ))}
           <Button tone="primary" type="submit" disabled={change.busy}>
             {t('saveLimits')}
@@ -493,10 +503,10 @@ export function BusinessBillRoom({ search }: { search: string }) {
   const path = `/bank/business/bill${search}`;
   const { userId } = useSession();
   const [rev, setRev] = useState(0);
-  const bill = useBank('businessBills.get', id ? { billId: id } : null, businessBillSchema, id ?? '-', rev);
+  const bill = useBank(BANK_BUSINESS_BILLS_GET, id ? { billId: id } : null, businessBillSchema, id ?? '-', rev);
   const b = bill.resource.status === 'ready' ? bill.resource.data : null;
   const overview = useBank(
-    'businessTeam.overview',
+    BANK_BUSINESS_TEAM_OVERVIEW,
     b ? { accountId: b.accountId } : null,
     businessTeamOverviewSchema,
     b?.accountId ?? '-',
@@ -520,7 +530,9 @@ export function BusinessBillRoom({ search }: { search: string }) {
           <h2>{t('payTitle')}</h2>
           <p>{t('payBody')}</p>
           <p>
-            <a href="/bank/business/bills">{t('backToInbox')}</a>
+            <a className="lt-link" href="/bank/business/bills">
+              {t('backToInbox')}
+            </a>
           </p>
         </div>
       }
@@ -570,7 +582,7 @@ function BillParts({
         <Section id="duplicate" title={t('duplicateTitle')}>
           <p data-testid="bill-duplicate-of" data-id={b.duplicateOf.id} data-cleared={String(b.duplicateCleared)}>
             {b.duplicateCleared ? t('duplicateCleared') : t('duplicateBody')} {t('maybeDuplicate')}{' '}
-            <a href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
+            <a className="lt-link" href={`/bank/business/bill?id=${b.duplicateOf.id}`}>
               {b.duplicateOf.vendor ?? t('noVendor')} {b.duplicateOf.reference ?? ''} · {b.duplicateOf.amount ?? ''}
             </a>
           </p>
@@ -579,7 +591,7 @@ function BillParts({
               tone="primary"
               type="button"
               disabled={change.busy}
-              onClick={() => void change.run('businessBills.clearDuplicate', { billId: b.id }, businessBillSchema)}
+              onClick={() => void change.run(BANK_BUSINESS_BILLS_CLEAR_DUPLICATE, { billId: b.id }, businessBillSchema)}
             >
               {t('notDuplicate')}
             </Button>
@@ -618,7 +630,7 @@ function BillParts({
             e.preventDefault();
             void change
               .run(
-                'businessBills.review',
+                BANK_BUSINESS_BILLS_REVIEW,
                 {
                   billId: b.id,
                   vendor: v(shown.vendor),
@@ -642,16 +654,15 @@ function BillParts({
               ['dueDate', 'date'],
             ] as const
           ).map(([k, type]) => (
-            <label key={k} className="lt-field">
-              <span>{t(k)}</span>
-              <input
-                name={k}
-                type={type}
-                disabled={b.status !== 'inbox'}
-                value={shown[k]}
-                onChange={(e) => setReview({ ...shown, [k]: e.target.value })}
-              />
-            </label>
+            <TextField
+              key={k}
+              label={t(k)}
+              name={k}
+              type={type}
+              disabled={b.status !== 'inbox'}
+              value={shown[k]}
+              onChange={(value) => setReview({ ...shown, [k]: value })}
+            />
           ))}
           <Button tone="primary" type="submit" disabled={change.busy || b.status !== 'inbox'}>
             {t('saveReview')}
@@ -662,7 +673,7 @@ function BillParts({
             type="button"
             tone="primary"
             disabled={change.busy}
-            onClick={() => void change.run('businessBills.submit', { billId: b.id }, businessBillSchema, () => t('submitted'))}
+            onClick={() => void change.run(BANK_BUSINESS_BILLS_SUBMIT, { billId: b.id }, businessBillSchema, () => t('submitted'))}
           >
             {t('submit')}
           </Button>
@@ -688,7 +699,7 @@ function BillParts({
               type="button"
               tone="primary"
               disabled={change.busy}
-              onClick={() => void change.run('businessBills.approve', { billId: b.id }, businessBillSchema, () => t('approved'))}
+              onClick={() => void change.run(BANK_BUSINESS_BILLS_APPROVE, { billId: b.id }, businessBillSchema, () => t('approved'))}
             >
               {t('approve')}
             </Button>
@@ -706,7 +717,7 @@ function BillParts({
               const scheduledFor = payOn || null;
               void change
                 .run(
-                  'businessBills.pay',
+                  BANK_BUSINESS_BILLS_PAY,
                   {
                     billId: b.id,
                     paymentId: paymentId.id,
@@ -727,27 +738,23 @@ function BillParts({
           >
             <label className="lt-field">
               <span>{t('payOn')}</span>
-              <input name="payOn" type="date" value={payOn} onChange={(e) => setPayOn(e.target.value)} />
+              <DateInput name="payOn" type="date" value={payOn} onChange={(e) => setPayOn(e.target.value)} />
             </label>
             {lines.map((l, i) => (
               <fieldset key={i} data-testid="bill-split-line">
-                <label className="lt-field">
-                  <span>{t('category')}</span>
-                  <input
-                    name={`category-${i}`}
-                    value={l.category}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, category: e.target.value } : x)))}
-                  />
-                </label>
-                <label className="lt-field">
-                  <span>{t('lineAmount')}</span>
-                  <input
-                    name={`lineAmount-${i}`}
-                    inputMode="decimal"
-                    value={l.amount}
-                    onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))}
-                  />
-                </label>
+                <TextField
+                  label={t('category')}
+                  name={`category-${i}`}
+                  value={l.category}
+                  onChange={(value) => setLines(lines.map((x, j) => (j === i ? { ...x, category: value } : x)))}
+                />
+                <TextField
+                  label={t('lineAmount')}
+                  name={`lineAmount-${i}`}
+                  inputMode="decimal"
+                  value={l.amount}
+                  onChange={(value) => setLines(lines.map((x, j) => (j === i ? { ...x, amount: value } : x)))}
+                />
                 <Button tone="primary" type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))}>
                   {t('removeLine')}
                 </Button>
@@ -808,7 +815,7 @@ function BillParts({
                   tone="primary"
                   type="button"
                   disabled={change.busy}
-                  onClick={() => void change.run('businessBills.cancel', { paymentId: p.id }, businessBillSchema, () => t('cancelled'))}
+                  onClick={() => void change.run(BANK_BUSINESS_BILLS_CANCEL, { paymentId: p.id }, businessBillSchema, () => t('cancelled'))}
                 >
                   {t('cancel')}
                 </Button>
@@ -821,7 +828,7 @@ function BillParts({
             tone="primary"
             type="button"
             disabled={change.busy}
-            onClick={() => void change.run('businessBills.resend', { paymentId: sending.id }, businessBillSchema)}
+            onClick={() => void change.run(BANK_BUSINESS_BILLS_RESEND, { paymentId: sending.id }, businessBillSchema)}
           >
             {t('tryAgain')}
           </Button>

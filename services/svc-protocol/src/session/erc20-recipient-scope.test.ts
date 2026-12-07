@@ -349,6 +349,7 @@ describe('every function with an address input in the compiled contracts is clas
     'MockERC20Dec.mint(address,uint256)': 'test token faucet; not a deployed protocol surface',
     'TestToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
     'TestPlainToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
+    'TestResetToken.mint(address,uint256)': 'test token faucet on the LOCAL TEST chain only; not a deployed protocol surface',
     'TestBridgeToken.burn(bytes32,uint256,address,uint256)':
       'TEST bridge token on the LOCAL TEST chains only (D-bridge-chain-03); the recipient is minted on another chain; not a deployed protocol surface',
     'TestBridgeToken.issue(address,uint256)': 'TEST bridge token faucet on the LOCAL TEST chains only; not a deployed protocol surface',
@@ -356,6 +357,14 @@ describe('every function with an address input in the compiled contracts is clas
       'TEST bridge mint on the LOCAL TEST chains only, paid to the attested burn recipient; not a deployed protocol surface',
     'ReenteringBorrowToken.mint(address,uint256)': 'test fixture; not a deployed protocol surface',
     'ReenteringBorrowToken.arm(address,uint256)': 'test fixture; not a deployed protocol surface',
+    'PqAccountFactory.turnOn(address,bytes32,bytes32,uint256,bytes32,bytes32,uint8)':
+      "makes the signed owner's own account from that owner's signature; no asset of the calling account moves",
+    'PqAccount.approveTradingKey(address,string,uint256,bool,bytes)':
+      "approves a trading key on the post-quantum account's own venue account, only under one of its two post-quantum keys' signature; moves no asset",
+    'PqAccount.addWithdrawalAddress(address,uint256,bool,bytes)':
+      "adds an address the post-quantum account may later send to, usable only after its wait, only under one of its two post-quantum keys' signature; moves no asset",
+    'PqAccount.cancelWithdrawalAddress(address,uint256,bool,bytes)':
+      "takes an address off the post-quantum account's list, only under one of its two post-quantum keys' signature; moves no asset",
     'PoolFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
     'LiquidityFactory.createPool(address,address,uint16)': 'permissionless pool creation; no asset of the calling account moves',
     'RwaRegistry.register(address,bytes32)': 'registry entry keyed by msg.sender as issuer; moves no asset',

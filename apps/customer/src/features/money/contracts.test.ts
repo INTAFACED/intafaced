@@ -1,6 +1,9 @@
+import { replyAccepted } from '@intafaced/contracts/procedure';
+import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { describe, expect, it } from 'vitest';
-import { BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
-import { bankWrites, cardSchema, myRoleSchema, pendingApprovalsSchema, teamSchema } from './contracts';
+import { BANK_BUSINESS_PENDING, BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
+import { BANK_CARDS_ISSUE, BANK_CARDS_SET_CHANNELS, BANK_CARDS_SET_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
+import { cardSchema, myRoleSchema, pendingApprovalsSchema, teamSchema } from './contracts';
 
 const card = {
   id: '7d0a2cd4-6a46-4f6b-9d8f-0d5f27ec7b11',
@@ -36,8 +39,10 @@ describe('what the card service returns', () => {
     expect(cardSchema.safeParse({ ...card, dailyLimit: 1000 }).success).toBe(false);
   });
   it('uses the same card shape for an order, a limits change and a channels change', () => {
-    for (const procedure of ['cards.issue', 'cards.setLimits', 'cards.setChannels'] as const)
-      expect(bankWrites[procedure].safeParse(card).success, procedure).toBe(true);
+    // The bank's answer carries these beside the app's card view.
+    const answer = { ...card, usesAllowed: null, designId: null, deliverySpeed: null, replacesCardId: null, replacedByCardId: null };
+    for (const record of [BANK_CARDS_ISSUE, BANK_CARDS_SET_LIMITS, BANK_CARDS_SET_CHANNELS])
+      expect(record.output.safeParse(answer).success, record.path).toBe(true);
   });
 });
 
@@ -83,6 +88,32 @@ describe('what the team reads return', () => {
       makerHandleReason: 'handle_unresolved',
     });
   });
+  it("keeps who made and who decided a waiting payment through the record, so the room can tell yours from a teammate's (#9792)", () => {
+    const waiting = {
+      id: 'a',
+      accountId: 'b',
+      makerUserId: 'u1',
+      checkerUserId: null,
+      fromSpaceId: 'f',
+      toSpaceId: 't',
+      assetId: 'USDT',
+      amount: '12.5',
+      status: 'pending',
+      transferId: null,
+      holdLedgerTxId: null,
+      ledgerTxId: null,
+      createdAt: '2026-10-18T00:00:00Z',
+      makerHandle: 'max',
+      makerHandleReason: null,
+      receiverOwnerHandle: 'zed',
+      receiverOwnerHandleReason: null,
+      receiverOwnerName: 'Zed Z',
+    };
+    // `api.call` reads the reply through the record first, then through the room's own schema.
+    const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
+    expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
+    expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
+  });
   it('reads a role as one of the three the bank has', () => {
     expect(myRoleSchema.parse({ role: 'maker' })).toEqual({ role: 'maker' });
     expect(myRoleSchema.safeParse({ role: 'owner' }).success).toBe(false);
@@ -90,7 +121,12 @@ describe('what the team reads return', () => {
 });
 
 describe('what a move into a space returns (transfers.create)', () => {
-  const reply = bankWrites['transfers.create'];
+  // The record's schema and its own `accept` checks, as `api.call` runs them for every caller.
+  const reply = {
+    safeParse: (data: unknown) => ({
+      success: BANK_TRANSFERS_CREATE.output.safeParse(data).success && replyAccepted(BANK_TRANSFERS_CREATE, data),
+    }),
+  };
   const move = { id: 'test-partner-move-1', label: 'TEST partner bank', movedAt: '2026-11-15T00:00:00.000Z' };
 
   it('is confirmed by the ledger’s transaction, or by the partner bank’s one move with no ledger transaction', () => {

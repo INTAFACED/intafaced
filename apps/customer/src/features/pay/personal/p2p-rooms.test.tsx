@@ -10,7 +10,7 @@ import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } fro
 import { OfferForm } from './OfferForm';
 import { DisputeProgress, EscrowPath, OfferTabs, OrderFilterTabs, TakeOfferPanel } from './P2PDepth';
 import { TakeAvailable, TakeFailureNote, TakeQuoteDetails, TakeReviewDetails } from './TakeOffer';
-import { CounterpartyMetrics, CounterpartyName } from '../P2PCounterparty';
+import { CounterpartyMetrics, CounterpartyName } from '../p2p-counterparty/CounterpartyRoom';
 import { TraderName, TraderSummary } from './Trader';
 
 const BUYER = 'b0000000-0000-4000-8000-000000000001';
@@ -40,6 +40,8 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
   ...over,
 });
 const offer: Offer = {
+  takerRequirements: null,
+  autoReply: '',
   id: 'o1',
   makerId: SELLER,
   side: 'sell',
@@ -270,7 +272,7 @@ it('shows the whole create form, with review off until it is complete', () => {
     'Minimum per order',
     'Maximum per order',
     'Payment methods',
-    'Terms (optional)',
+    'Notes and terms (optional)',
   ])
     expect(out).toContain(label);
   expect(out).toContain('Finish the form to review');

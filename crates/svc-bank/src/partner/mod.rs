@@ -24,6 +24,7 @@ pub mod pay_in;
 pub mod record;
 pub mod router;
 pub mod switches;
+pub mod tool_door;
 pub mod usage_payment;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -43,9 +44,14 @@ pub const LABEL: &str = "TEST partner bank";
 pub const MAX_MOVES: usize = 200_000;
 /// How old the TEST partner says its figure may be before it is stale (`TEST_PARTNER_STALE_AFTER_MS`).
 pub const STALE_AFTER_MS: i64 = 60_000;
-/// The TEST partner's send limit and fee (`TEST_PARTNER_DAILY_SEND`, `TEST_PARTNER_SEND_FEE`). TEST values.
+/// The TEST partner's send limit and fee (`TEST_PARTNER_DAILY_SEND`, `TEST_PARTNER_SEND_FEE`). TEST values. The fee is
+/// what its move for a send to another person takes, which is nothing, as a move between a person's own accounts takes
+/// nothing: a stated fee its move did not take would be a figure nobody pays (J-pay-01 #3).
 pub const DAILY_SEND: &str = "1000";
-pub const SEND_FEE: &str = "0.5";
+pub const SEND_FEE: &str = "0";
+/// The TEST partner's fee for a send out to an outside address, taken on top of the amount (TEST value). With the
+/// person's `fee: 'unknown'` switch the partner does not say it, and nothing is sent.
+pub const SEND_OUT_FEE: &str = "1";
 /// The stand-in merchant a TEST payment goes to (`TEST_PARTNER_MERCHANT`).
 pub const MERCHANT: &str = "partner:test-merchant";
 /// The TEST partner's statement rules (`TEST_PARTNER_HISTORY_DAYS`, `TEST_PARTNER_SCA_AFTER_DAYS`).
@@ -57,6 +63,14 @@ pub const QUOTE_MS: i64 = 60_000;
 pub const PAYOUTS_OWNER: &str = "partner:outbound-payments";
 pub const PAY_INS_OWNER: &str = "partner:incoming-payments";
 pub const FEES_OWNER: &str = "partner:fees";
+/// The partner's own card accounts in one currency (`partner-bank.ts`): a card hold leaves the person's main balance into
+/// the card holds account, a release or a hold time running out comes back from it, a capture goes on from it to the
+/// card network account, and a refund comes back from that into the main balance, each one move under the card
+/// instruction's key. They are the partner's, never a person's, so they are on no person's list of balances; `moves`
+/// never lists a card move, because the card's own list of payments is where a person reads it, but the account's
+/// statement counts it.
+pub const CARD_HOLDS_OWNER: &str = "partner:card-holds";
+pub const CARD_NETWORK_OWNER: &str = "partner:card-network";
 /// The operator's id for the TEST partner in `bank.partner_stops` (`TEST_PARTNER_ID`).
 pub const PARTNER_ID: &str = "test-partner";
 /// The key prefix of a closure's payout (`CLOSURE_PAYOUT_KEY`): the only move a closing account still makes.
@@ -108,6 +122,31 @@ pub fn fees_account(asset_id: &str) -> AccountRef {
     AccountRef::main(FEES_OWNER, asset_id)
 }
 
+/// `partnerCardHoldsAccount`.
+pub fn card_holds_account(asset_id: &str) -> AccountRef {
+    AccountRef::main(CARD_HOLDS_OWNER, asset_id)
+}
+
+/// `partnerCardNetworkAccount`.
+pub fn card_network_account(asset_id: &str) -> AccountRef {
+    AccountRef::main(CARD_NETWORK_OWNER, asset_id)
+}
+
+/// `isPartnerCardMove`: a move between a person's account and the partner's card accounts.
+pub fn is_card_move(from: &AccountRef, to: &AccountRef) -> bool {
+    let card = |owner: &str| owner == CARD_HOLDS_OWNER || owner == CARD_NETWORK_OWNER;
+    card(&from.user_id) || card(&to.user_id)
+}
+
+/// One step of a card payment at the partner, as the TEST card partner instructs it (`TestPartnerCardStep`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardStep {
+    Hold,
+    Release,
+    Capture,
+    Refund,
+}
+
 /// One recipient of a payout (`PartnerPayee`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payee {
@@ -138,6 +177,26 @@ pub struct Move {
     pub moved_at: Instant,
     pub label: &'static str,
     pub payees: Option<Vec<Payee>>,
+    /// For a send out of the partner to an outside address: where the partner sent it. `None` for every other move.
+    pub sent_to: Option<SentTo>,
+}
+
+/// Where a send out of the partner went: the network and the outside address, as the person gave them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentTo {
+    pub network_id: String,
+    pub address: String,
+}
+
+/// What a send out of the partner to an outside address asks of it: the amount that arrives, and the partner's fee on
+/// top, under one key (the fee's move under `<key>:fee`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendOutRequest {
+    pub key: String,
+    pub from: AccountRef,
+    pub amount: Amount,
+    pub fee: Amount,
+    pub sent_to: SentTo,
 }
 
 /// A figure the partner gives for one account (`PartnerBalance`). An amount it has not given is `None`: "not known".
@@ -291,7 +350,7 @@ fn sub(a: Amount, b: Amount) -> Result<Amount, Refusal> {
 
 /// The `TEST_PARTNER_*` values as amounts.
 fn fixed(text: &str) -> Amount {
-    parse_amount(text).unwrap_or(0)
+    parse_amount(text).unwrap_or(Amount::ZERO)
 }
 
 /// The TEST partner's book (`test-partner-book.ts`): the one owner of what it holds. Every account, every move and
@@ -323,7 +382,15 @@ impl Book {
         self.at
             .get(&account.key())
             .and_then(|i| self.held.get(*i))
-            .map_or(0, |(_, a)| *a)
+            .map_or(Amount::ZERO, |(_, a)| *a)
+    }
+
+    /// What an account holds now, or `None` when the book holds no such account.
+    pub fn holding(&self, account: &AccountRef) -> Option<Amount> {
+        self.at
+            .get(&account.key())
+            .and_then(|i| self.held.get(*i))
+            .map(|(_, a)| *a)
     }
 
     /// Adds `delta` (negative to take) to an account, in one step.
@@ -373,6 +440,20 @@ impl Book {
         self.by_key.get(key)
     }
 
+    /// Every move on the book whose key starts with `prefix` and whose `moved_at` falls in `[from, to)`. Read-only.
+    pub fn moves_with_prefix_in_period(
+        &self,
+        prefix: &str,
+        from: Instant,
+        to: Instant,
+    ) -> Vec<Move> {
+        self.by_key
+            .values()
+            .filter(|m| m.key.starts_with(prefix) && m.moved_at >= from && m.moved_at < to)
+            .cloned()
+            .collect()
+    }
+
     /// How many instructed moves the book holds.
     pub fn moves_held(&self) -> usize {
         self.by_key.len()
@@ -406,8 +487,12 @@ impl Book {
             moved_at: now,
             label: LABEL,
             payees: None,
+            sent_to: None,
         };
-        self.add(from, amount.checked_neg().unwrap_or(0))?;
+        self.add(
+            from,
+            Amount::ZERO.checked_sub(amount).unwrap_or(Amount::ZERO),
+        )?;
         self.add(to, amount)?;
         self.remember(m.clone());
         Ok(m)
@@ -434,6 +519,7 @@ impl Book {
                 moved_at: now,
                 label: LABEL,
                 payees: None,
+                sent_to: None,
             },
         );
         Ok(id)
@@ -458,6 +544,8 @@ pub struct State {
     pub purchases: PurchaseDesk,
     pub debits: DirectDebitDesk,
     pub compliance: Compliance,
+    /// The send fee this partner states (`SEND_FEE`, or a test's own TEST figure through `with_send_fee`).
+    send_fee: Amount,
 }
 
 /// The TEST partner bank and ramp (`testPartner()`), on a dev or test stack only.
@@ -480,7 +568,10 @@ fn payees_key(p: Option<&Vec<Payee>>) -> String {
             .map(|p| {
                 format!(
                     "{}\u{0}{}\u{0}{}\u{0}{:?}",
-                    p.name, p.iban, p.amount, p.reference
+                    p.name,
+                    p.iban,
+                    p.amount.scaled(),
+                    p.reference
                 )
             })
             .collect::<Vec<_>>()
@@ -488,7 +579,36 @@ fn payees_key(p: Option<&Vec<Payee>>) -> String {
     })
 }
 
+/// The TEST partner's own billers (`TEST_BILLERS`): the bill-payment directory it offers on a test stack, each named TEST
+/// so no one takes it for a real biller. (id, name, country, category.)
+pub const TEST_BILLERS: [(&str, &str, &str, &str); 3] = [
+    ("test-biller-water", "TEST Water", "GB", "utilities"),
+    ("test-biller-energy", "TEST Energy", "GB", "utilities"),
+    ("test-biller-phone", "TEST Phone", "GB", "telecom"),
+];
+
 impl State {
+    /// The billers the partner pays for this person whose names hold `query` (every one for a blank query), once the
+    /// person's bank rail is on (`bankRail: 'test'`); else the rail's own refusal, as `pay` gives it.
+    pub fn billers(
+        &self,
+        user_id: &str,
+        query: &str,
+    ) -> Result<Vec<(&'static str, &'static str, &'static str, &'static str)>, Refusal> {
+        if self.board.read(user_id, |s| s.bank_rail != "test") {
+            return Err(refuse(
+                "rail.bank",
+                "A bill payment needs rail.bank. It is switched off in this build.",
+            ));
+        }
+        let q = query.trim().to_lowercase();
+        Ok(TEST_BILLERS
+            .iter()
+            .filter(|b| q.is_empty() || b.1.to_lowercase().contains(&q))
+            .copied()
+            .collect())
+    }
+
     fn new(boot: String) -> State {
         State {
             board: Board::default(),
@@ -502,10 +622,11 @@ impl State {
             purchases: PurchaseDesk::default(),
             debits: DirectDebitDesk::default(),
             compliance: Compliance::default(),
+            send_fee: fixed(SEND_FEE),
         }
     }
 
-    fn down(&self, user_id: &str) -> bool {
+    pub(crate) fn down(&self, user_id: &str) -> bool {
         self.board.read(user_id, |s| s.down)
     }
 
@@ -598,15 +719,18 @@ impl State {
         if self.book.moves_held() >= MAX_MOVES {
             return Err(partner_down());
         }
-        if req.amount <= 0 {
+        if req.amount <= Amount::ZERO {
             return Err(amount_invalid("A partner move needs an amount above zero."));
         }
         if let Some(payees) = &req.payees {
-            let mut sum: Amount = 0;
+            let mut sum: Amount = Amount::ZERO;
             for p in payees {
                 sum = add(sum, p.amount)?;
             }
-            if payees.is_empty() || payees.iter().any(|p| p.amount <= 0) || sum != req.amount {
+            if payees.is_empty()
+                || payees.iter().any(|p| p.amount <= Amount::ZERO)
+                || sum != req.amount
+            {
                 return Err(amount_invalid(
                     "A payout’s recipients must add up to its amount exactly. Nothing was moved.",
                 ));
@@ -640,7 +764,7 @@ impl State {
         // What the partner still holds back of a purchase stays where it is until its release time.
         let back = self.held_back(&req.from, now);
         let free = sub(has, back)?;
-        if back > 0 && free < req.amount {
+        if back > Amount::ZERO && free < req.amount {
             self.debits.refused_for_funds(req, now);
             return Err(refuse(
                 "bank.partner_insufficient_funds",
@@ -664,10 +788,122 @@ impl State {
             moved_at: now,
             label: LABEL,
             payees: req.payees.clone(),
+            sent_to: None,
         };
         self.book.add(&req.from, -req.amount)?;
         self.book.add(&req.to, req.amount)?;
         self.book.remember(m.clone());
+        if self.board.read(&person, |s| s.next_reply == "lost") {
+            let mut sw = self.board.get(&person);
+            "answered".clone_into(&mut sw.next_reply);
+            self.board.set(&person, sw);
+            return Err(refuse(
+                "bank.partner_reply_lost",
+                "The partner bank did not answer, so whether this move was made is not known. Try again with the same request: it is made at most once.",
+            ));
+        }
+        Ok(m)
+    }
+
+    /// The partner's fee for a send out of `user_id`'s account to an outside address, or `None` while it does not say.
+    pub fn send_out_fee(&self, user_id: &str) -> Option<Amount> {
+        self.board
+            .read(user_id, |s| s.fee == "known")
+            .then(|| fixed(SEND_OUT_FEE))
+    }
+
+    /// What the partner lets go of `account` now: what it holds less what it holds back of a purchase.
+    pub fn free_now(&mut self, account: &AccountRef, now: Instant) -> Result<Amount, Refusal> {
+        let has = self.book.amount(account);
+        let back = self.held_back(account, now);
+        Ok(if has > back {
+            sub(has, back)?
+        } else {
+            Amount::ZERO
+        })
+    }
+
+    /// `sendOut`, after the guards: the amount out to the partner's outbound payments with where it went, and the
+    /// partner's fee into its fees account, in one step under one key. A retry under the key answers the move it made;
+    /// the same key on other terms is a conflict. Both moves are checked before either is made.
+    pub fn send_out(&mut self, req: &SendOutRequest, now: Instant) -> Result<Move, Refusal> {
+        let to = payouts_account(&req.from.asset_id);
+        let fee_key = format!("{}:fee", req.key);
+        if let Some(prior) = self.book.by_key(&req.key) {
+            let fee_same = self.book.by_key(&fee_key).map(|f| f.amount) == Some(req.fee)
+                || (req.fee == Amount::ZERO && self.book.by_key(&fee_key).is_none());
+            if prior.from != req.from
+                || prior.to != to
+                || prior.amount != req.amount
+                || prior.sent_to.as_ref() != Some(&req.sent_to)
+                || !fee_same
+            {
+                return Err(move_conflict(&req.key));
+            }
+            return Ok(prior.clone());
+        }
+        let person = req.from.user_id.clone();
+        if self.down(&person) {
+            return Err(partner_down());
+        }
+        if self.restricted.contains(&person) {
+            return Err(refuse(
+                "bank.account_restricted",
+                "This bank account is closing or closed, so the partner bank makes no move in or out of it. Nothing was moved.",
+            ));
+        }
+        if self.book.moves_held().saturating_add(2) > MAX_MOVES {
+            return Err(partner_down());
+        }
+        if req.amount <= Amount::ZERO || req.fee < Amount::ZERO {
+            return Err(amount_invalid("A partner move needs an amount above zero."));
+        }
+        let total = add(req.amount, req.fee)?;
+        let free = self.free_now(&req.from, now)?;
+        if free < total {
+            return Err(refuse(
+                "bank.partner_insufficient_funds",
+                format!(
+                    "The partner lets {} {} go now, less than {} with its fee. Nothing was moved.",
+                    format_amount(free),
+                    req.from.asset_id,
+                    format_amount(total)
+                ),
+            ));
+        }
+        let fees = fees_account(&req.from.asset_id);
+        add(self.book.amount(&to), req.amount)?;
+        add(self.book.amount(&fees), req.fee)?;
+        let m = Move {
+            id: self.book.next_id("move"),
+            key: req.key.clone(),
+            from: req.from.clone(),
+            to: to.clone(),
+            amount: req.amount,
+            moved_at: now,
+            label: LABEL,
+            payees: None,
+            sent_to: Some(req.sent_to.clone()),
+        };
+        self.book.add(&req.from, -req.amount)?;
+        self.book.add(&to, req.amount)?;
+        self.book.remember(m.clone());
+        if req.fee > Amount::ZERO {
+            let f = Move {
+                id: self.book.next_id("move"),
+                key: fee_key,
+                from: req.from.clone(),
+                to: fees.clone(),
+                amount: req.fee,
+                moved_at: now,
+                label: LABEL,
+                payees: None,
+                sent_to: None,
+            };
+            self.book.add(&req.from, -req.fee)?;
+            self.book.add(&fees, req.fee)?;
+            self.book.remember(f);
+        }
         if self.board.read(&person, |s| s.next_reply == "lost") {
             let mut sw = self.board.get(&person);
             "answered".clone_into(&mut sw.next_reply);
@@ -706,6 +942,10 @@ impl State {
             if pay_in && !q.pay_ins {
                 continue;
             }
+            // A card payment is read on the card's own list, never as a bank move (its statement still counts it).
+            if is_card_move(&m.from, &m.to) {
+                continue;
+            }
             if q.asset_id.as_ref().is_none_or(|a| *a == m.from.asset_id) {
                 out.push(m.clone());
             }
@@ -725,7 +965,7 @@ impl State {
             return Err(partner_down());
         }
         let mut closing = self.book.amount(account);
-        let mut net: Amount = 0;
+        let mut net: Amount = Amount::ZERO;
         let mut lines: u64 = 0;
         for m in self.book.person(&account.user_id) {
             let into = m.to == *account;
@@ -734,8 +974,8 @@ impl State {
                 continue;
             }
             let signed = sub(
-                if into { m.amount } else { 0 },
-                if out_of { m.amount } else { 0 },
+                if into { m.amount } else { Amount::ZERO },
+                if out_of { m.amount } else { Amount::ZERO },
             )?;
             if m.moved_at.0 >= to.0 {
                 closing = sub(closing, signed)?;
@@ -754,6 +994,22 @@ impl State {
             as_of: now,
             label: LABEL,
         })
+    }
+
+    /// `openCurrency`: opens the person's main account in one currency, once however often asked (an account it already
+    /// holds is the same account: adding 0 changes no figure), and answers its figure. Refused while the partner is down.
+    pub fn open_currency(
+        &mut self,
+        user_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Result<Balance, Refusal> {
+        if self.down(user_id) {
+            return Err(partner_down());
+        }
+        let account = AccountRef::main(user_id, asset_id);
+        self.book.add(&account, Amount::ZERO)?;
+        Ok(self.report(&account, now))
     }
 
     /// `openOrders`.
@@ -778,10 +1034,12 @@ impl State {
         now: Instant,
     ) -> Result<SendLimits, Refusal> {
         let day_start = now.0.div_euclid(86_400_000).saturating_mul(86_400_000);
-        let mut used: Amount = 0;
+        let mut used: Amount = Amount::ZERO;
         for m in self.book.person(user_id) {
+            // Money that left them, not a move between their own spaces, nor a card payment.
             if m.from.user_id == user_id
                 && m.to.user_id != user_id
+                && !is_card_move(&m.from, &m.to)
                 && m.from.asset_id == asset_id
                 && m.moved_at.0 >= day_start
             {
@@ -795,7 +1053,7 @@ impl State {
             send_fee: self
                 .board
                 .read(user_id, |s| s.fee == "known")
-                .then(|| fixed(SEND_FEE)),
+                .then_some(self.send_fee),
             as_of: now,
             label: LABEL,
         })
@@ -813,7 +1071,7 @@ impl State {
         if self.down(&from.user_id) {
             return Err(partner_down());
         }
-        if amount <= 0 {
+        if amount <= Amount::ZERO {
             return Err(amount_invalid("A partner move needs an amount above zero."));
         }
         if from.asset_id != to.asset_id {
@@ -832,7 +1090,7 @@ impl State {
         let fee = self
             .board
             .read(&from.user_id, |s| s.fee == "known")
-            .then_some(0);
+            .then_some(Amount::ZERO);
         Ok(MoveQuote {
             quote_id,
             from: from.clone(),
@@ -858,9 +1116,13 @@ impl State {
             }
             return Ok(prior.clone());
         }
-        if self
-            .board
-            .read(&req.from.user_id, |s| s.bank_rail != "test")
+        // A debit already booked under this key (its reply was lost) is recovered below whatever the rail's switch
+        // says now: a paused rail refuses only a payment not yet made (#10264).
+        let booked = self.book.by_key(&req.key).is_some();
+        if !booked
+            && self
+                .board
+                .read(&req.from.user_id, |s| s.bank_rail != "test")
         {
             let rail = if req.method == "ach" {
                 "ACH"
@@ -964,7 +1226,7 @@ impl State {
         if self.book.moves_held() >= MAX_MOVES {
             return Err(partner_down());
         }
-        if amount <= 0 {
+        if amount <= Amount::ZERO {
             return Err(amount_invalid("A payment in needs an amount above zero."));
         }
         let m = Move {
@@ -976,6 +1238,7 @@ impl State {
             moved_at: now,
             label: LABEL,
             payees: None,
+            sent_to: None,
         };
         self.book.add(account, amount)?;
         self.book.remember(m.clone());
@@ -1001,7 +1264,7 @@ impl State {
                 "This bank account is closing or closed, so the partner bank takes no payment into it.",
             ));
         }
-        if f.amount <= 0 {
+        if f.amount <= Amount::ZERO {
             return Err(amount_invalid("TEST funding needs an amount above zero."));
         }
         self.book
@@ -1033,6 +1296,39 @@ impl State {
                 .collect(),
             moves: self.book.person(user_id).to_vec(),
         }
+    }
+
+    /// `cardFunds.available`: what the person's main account in `asset_id` holds now, or `None` when the partner holds
+    /// no such account for them. The TEST card draws on it (`TestPartnerCardFunds`).
+    pub fn card_available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
+        self.book.holding(&AccountRef::main(user_id, asset_id))
+    }
+
+    /// `cardFunds.move`: one card step as one move on the partner's book under `key`: a hold from the main balance into
+    /// the partner's card holds account, a release back, a capture on to its card network account, a refund back into
+    /// the main balance. Nothing when the amount is not above zero or the book already holds the key.
+    pub fn card_move(
+        &mut self,
+        key: &str,
+        step: CardStep,
+        user_id: &str,
+        asset_id: &str,
+        amount: Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        if amount <= Amount::ZERO || self.book.by_key(key).is_some() {
+            return Ok(());
+        }
+        let main = AccountRef::main(user_id, asset_id);
+        let holds = card_holds_account(asset_id);
+        let network = card_network_account(asset_id);
+        let (from, to) = match step {
+            CardStep::Hold => (&main, &holds),
+            CardStep::Release => (&holds, &main),
+            CardStep::Capture => (&holds, &network),
+            CardStep::Refund => (&network, &main),
+        };
+        self.book.transfer(key, from, to, amount, now).map(|_| ())
     }
 
     /// Marks a person's account closing or closed (`restrict`), or open again.
@@ -1070,6 +1366,14 @@ impl TestPartner {
         Ok(TestPartner {
             state: Mutex::new(State::new(boot)),
         })
+    }
+
+    /// The same partner stating another TEST send fee, for a test that must tell the partner's stated figure apart from
+    /// our own book's "0".
+    #[must_use]
+    pub fn with_send_fee(self, fee: Amount) -> TestPartner {
+        self.lock().send_fee = fee;
+        self
     }
 
     /// `testPartnerFor`: `off` is no partner; `test` is the partner only in an explicit dev or test process.
@@ -1204,5 +1508,195 @@ mod tests {
         );
         assert!(TestPartner::for_setting("test", None, None).is_err());
         assert!(TestPartner::for_setting("test", Some("dev"), Some("production")).is_err());
+    }
+
+    // A send out of the partner to an outside address (`ramps.partnerSend.start`): the amount out to the partner's
+    // outbound payments with where it went, the partner's fee into its fees account, once per key, all or nothing.
+    #[test]
+    fn a_send_out_moves_the_amount_and_the_fee_once_per_key_and_nothing_when_refused() {
+        let amt = |s: &str| parse_amount(s).unwrap();
+        let t = Instant(1_700_000_000_000);
+        let p = TestPartner::new().unwrap();
+        let mut s = p.lock();
+        s.fund(
+            "ada",
+            &Funding {
+                fund_id: "f-100".to_owned(),
+                asset_id: "USDT".to_owned(),
+                amount: amt("100"),
+            },
+            t,
+        )
+        .unwrap();
+        let main = AccountRef::main("ada", "USDT");
+        assert_eq!(s.send_out_fee("ada"), Some(amt(SEND_OUT_FEE)));
+        let to = SentTo {
+            network_id: "base".to_owned(),
+            address: "0x00000000000000000000000000000000000000aa".to_owned(),
+        };
+        let req = |key: &str, amount: &str| SendOutRequest {
+            key: key.to_owned(),
+            from: main.clone(),
+            amount: amt(amount),
+            fee: amt("1"),
+            sent_to: to.clone(),
+        };
+
+        // More than the partner lets go with its fee: refused, nothing moved.
+        let over = s
+            .send_out(&req("bank.partner-send:ada:r0", "100"), t)
+            .unwrap_err();
+        assert!(format!("{over:?}").contains("bank.partner_insufficient_funds"));
+        assert_eq!(s.book.amount(&main), amt("100"));
+        assert!(s.book.by_key("bank.partner-send:ada:r0").is_none());
+
+        // The send: 25 out to the address, 1 to the partner's fees, 26 off the balance.
+        let m = s
+            .send_out(&req("bank.partner-send:ada:r1", "25"), t)
+            .unwrap();
+        assert_eq!(
+            (m.to.clone(), m.amount),
+            (payouts_account("USDT"), amt("25"))
+        );
+        assert_eq!(m.sent_to.as_ref(), Some(&to));
+        let fee = s
+            .book
+            .by_key("bank.partner-send:ada:r1:fee")
+            .unwrap()
+            .clone();
+        assert_eq!(
+            (fee.to.clone(), fee.amount, fee.sent_to.clone()),
+            (fees_account("USDT"), amt("1"), None)
+        );
+        assert_eq!(s.book.amount(&main), amt("74"));
+        assert_eq!(s.book.amount(&payouts_account("USDT")), amt("25"));
+        assert_eq!(s.book.amount(&fees_account("USDT")), amt("1"));
+
+        // A retry under the key answers the same move and moves nothing more; other terms under it are a conflict.
+        assert_eq!(
+            s.send_out(&req("bank.partner-send:ada:r1", "25"), t)
+                .unwrap(),
+            m
+        );
+        assert_eq!(s.book.amount(&main), amt("74"));
+        let other = s
+            .send_out(&req("bank.partner-send:ada:r1", "24"), t)
+            .unwrap_err();
+        assert!(format!("{other:?}").contains("bank.partner_move_conflict"));
+        assert_eq!(s.book.amount(&main), amt("74"));
+
+        // A lost answer: the send is made once, and its retry answers it.
+        let mut sw = s.board.get("ada");
+        "lost".clone_into(&mut sw.next_reply);
+        s.board.set("ada", sw);
+        let lost = s
+            .send_out(&req("bank.partner-send:ada:r2", "10"), t)
+            .unwrap_err();
+        assert!(format!("{lost:?}").contains("bank.partner_reply_lost"));
+        assert_eq!(s.book.amount(&main), amt("63"));
+        let again = s
+            .send_out(&req("bank.partner-send:ada:r2", "10"), t)
+            .unwrap();
+        assert_eq!(again.amount, amt("10"));
+        assert_eq!(s.book.amount(&main), amt("63"));
+
+        // Down: refused, nothing moved. A partner that does not say its fee gives none.
+        let mut sw = s.board.get("ada");
+        sw.down = true;
+        "unknown".clone_into(&mut sw.fee);
+        s.board.set("ada", sw);
+        let down = s
+            .send_out(&req("bank.partner-send:ada:r3", "1"), t)
+            .unwrap_err();
+        assert!(format!("{down:?}").contains("bank.partner_unavailable"));
+        assert_eq!(s.book.amount(&main), amt("63"));
+        assert_eq!(s.send_out_fee("ada"), None);
+    }
+
+    // test-partner.ts `cardFunds`, and partner-card-holds.test.ts "a card payment lowers the partner balance the person
+    // reads, once per key, and the statement counts it".
+    #[test]
+    fn a_card_step_is_one_partner_move_once_per_key_read_on_the_card_never_as_a_bank_move() {
+        let amt = |s: &str| parse_amount(s).unwrap();
+        let t = Instant(1_700_000_000_000);
+        let p = TestPartner::new().unwrap();
+        let mut s = p.lock();
+        assert_eq!(s.card_available("ada", "USDC"), None);
+        s.fund(
+            "ada",
+            &Funding {
+                fund_id: "f-400".to_owned(),
+                asset_id: "USDC".to_owned(),
+                amount: amt("400"),
+            },
+            t,
+        )
+        .unwrap();
+        assert_eq!(s.card_available("ada", "USDC"), Some(amt("400")));
+        let steps = [
+            ("card.partner.hold:a", CardStep::Hold, "20", "380"),
+            ("card.partner.hold:a", CardStep::Hold, "20", "380"),
+            ("card.partner.capture:a", CardStep::Capture, "20", "380"),
+            ("card.partner.capture:a", CardStep::Capture, "20", "380"),
+            ("card.partner.refund:a", CardStep::Refund, "5", "385"),
+            ("card.partner.refund:a", CardStep::Refund, "5", "385"),
+            ("card.partner.hold:b", CardStep::Hold, "0", "385"),
+            ("card.partner.hold:c", CardStep::Hold, "10", "375"),
+            ("card.partner.release:c", CardStep::Release, "10", "385"),
+            ("card.partner.release:c", CardStep::Release, "10", "385"),
+        ];
+        for (key, step, amount, main) in steps {
+            s.card_move(key, step, "ada", "USDC", amt(amount), t)
+                .unwrap();
+            assert_eq!(s.card_available("ada", "USDC"), Some(amt(main)), "{key}");
+        }
+        assert_eq!(s.book.amount(&card_holds_account("USDC")), Amount::ZERO);
+        assert_eq!(s.book.amount(&card_network_account("USDC")), amt("15"));
+        let hold = s.book.by_key("card.partner.hold:a").unwrap();
+        assert_eq!(
+            (hold.from.clone(), hold.to.clone(), hold.amount),
+            (
+                AccountRef::main("ada", "USDC"),
+                card_holds_account("USDC"),
+                amt("20")
+            )
+        );
+        assert!(s.book.by_key("card.partner.hold:b").is_none());
+        // The card's own list is where a payment is read: no card move is a bank move, and none counts as a send.
+        let q = MovesQuery {
+            limit: 50,
+            before: None,
+            asset_id: None,
+            pay_ins: false,
+        };
+        assert_eq!(s.moves("ada", &q), Vec::<Move>::new());
+        assert_eq!(s.limits("ada", "USDC", t).unwrap().used_today, Amount::ZERO);
+        // The partner's statement of the account still adds up: 400 paid in, 30 held, 5 refunded, 10 released.
+        let st = s
+            .statement(
+                &AccountRef::main("ada", "USDC"),
+                Instant(0),
+                Instant(t.0 + 1),
+                t,
+            )
+            .unwrap();
+        assert_eq!(
+            (st.opening, st.closing, st.lines),
+            (Amount::ZERO, amt("385"), 5)
+        );
+        // The partner's own record lists the card moves, and only the person's own account.
+        let record = s.record("ada");
+        assert_eq!(
+            record.accounts,
+            vec![(AccountRef::main("ada", "USDC"), amt("385"))]
+        );
+        assert_eq!(
+            record
+                .moves
+                .iter()
+                .filter(|m| m.key.starts_with("card.partner."))
+                .count(),
+            4
+        );
     }
 }

@@ -1,12 +1,12 @@
 // volt-room: /bank/safety/scam
 import { useState, type FormEvent } from 'react';
-import { Button } from '@intafaced/ui';
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import type { SupportScamContact, SupportScamReportInput, SupportScamWhen } from '@intafaced/contracts/support-safety';
+import type { SupportScamContact, SupportScamWhen } from '@intafaced/contracts/support-safety';
 import { useSession } from '../../session';
 import { safetyCopy, type SafetyCopyKey } from '../safety-copy';
-import { Acknowledgement, EarlierAcknowledgements, safetyState, useMyAcknowledgements, useSafetySend } from '../safety-ack';
+import { Acknowledgement, EarlierAcknowledgements, safetyState, useMyAcknowledgements, useSafetySend, sendScamReport } from '../safety-ack';
 
 /**
  * Report a scam (BK-safe-02, J-bank-18 #3), on the flow template. `support.safety.reportScam` checks with the bank that
@@ -45,7 +45,7 @@ export function ScamReportRoom() {
   const [transferId, setTransferId] = useState(transferFromUrl);
   const [contactedBy, setContactedBy] = useState<SupportScamContact>('phone_call');
   const [details, setDetails] = useState('');
-  const { send, busy, sent, refusal } = useSafetySend<SupportScamReportInput>('scam', 'safety.reportScam');
+  const { send, busy, sent, refusal } = useSafetySend('scam', sendScamReport);
   const earlier = useMyAcknowledgements('scam', sent?.id ?? null);
   const asset = assetId.trim().toUpperCase();
   const sentMoney = when === 'after_sending';
@@ -78,53 +78,43 @@ export function ScamReportRoom() {
         <div>
           {sent ? <Acknowledgement ack={sent} title={t('scamReceived')} live /> : null}
           <form aria-label={t('scamTitle')} onSubmit={(e) => void submit(e)}>
-            <label className="field">
-              <span>{t('scamWhenLabel')}</span>
-              <select name="when" value={when} onChange={(e) => setWhen(e.target.value as SupportScamWhen)}>
-                {WHEN.map(([value, key]) => (
-                  <option key={value} value={value}>
-                    {t(key)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t('scamAmountLabel')}</span>
-              <input name="amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </label>
-            <label className="field">
-              <span>{t('scamAssetLabel')}</span>
-              <input name="asset" autoComplete="off" maxLength={16} value={assetId} onChange={(e) => setAssetId(e.target.value)} />
-            </label>
+            <SelectField
+              label={t('scamWhenLabel')}
+              name="when"
+              value={when}
+              onChange={(value) => setWhen(value as SupportScamWhen)}
+              options={WHEN.map(([value, key]) => ({ value, label: t(key) }))}
+            />
+            <TextField
+              label={t('scamAmountLabel')}
+              name="amount"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={setAmount}
+            />
+            <TextField label={t('scamAssetLabel')} name="asset" autoComplete="off" maxLength={16} value={assetId} onChange={setAssetId} />
             {sentMoney ? (
-              <label className="field">
-                <span>{t('scamTransferLabel')}</span>
-                <input
-                  name="transfer"
-                  autoComplete="off"
-                  maxLength={64}
-                  value={transferId}
-                  onChange={(e) => setTransferId(e.target.value)}
-                  aria-describedby="scam-transfer-hint"
-                />
-                <small id="scam-transfer-hint">{t('scamTransferHint')}</small>
-              </label>
+              <TextField
+                id="scam-transfer"
+                label={t('scamTransferLabel')}
+                hint={t('scamTransferHint')}
+                name="transfer"
+                autoComplete="off"
+                maxLength={64}
+                value={transferId}
+                onChange={setTransferId}
+              />
             ) : null}
-            <label className="field">
-              <span>{t('scamContactLabel')}</span>
-              <select name="contactedBy" value={contactedBy} onChange={(e) => setContactedBy(e.target.value as SupportScamContact)}>
-                {CONTACT.map(([value, key]) => (
-                  <option key={value} value={value}>
-                    {t(key)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t('scamDetailsLabel')}</span>
-              <textarea name="details" value={details} maxLength={5000} rows={5} onChange={(e) => setDetails(e.target.value)} />
-            </label>
-            <Button type="submit" variant="primary" loading={busy} disabled={busy || !ready}>
+            <SelectField
+              label={t('scamContactLabel')}
+              name="contactedBy"
+              value={contactedBy}
+              onChange={(value) => setContactedBy(value as SupportScamContact)}
+              options={CONTACT.map(([value, key]) => ({ value, label: t(key) }))}
+            />
+            <TextAreaField label={t('scamDetailsLabel')} name="details" value={details} maxLength={5000} rows={5} onChange={setDetails} />
+            <Button type="submit" tone="primary" aria-busy={busy || undefined} disabled={busy || !ready}>
               {t('sendScamReport')}
             </Button>
           </form>
@@ -137,7 +127,7 @@ export function ScamReportRoom() {
           <p>{t('scamSummaryNever')}</p>
           <p>{t('scamSummaryOnce')}</p>
           <p>
-            <a className="text-link" href="/help/mule-policy">
+            <a className="lt-link" href="/help/mule-policy">
               {t('mulePolicyLink')}
             </a>
           </p>

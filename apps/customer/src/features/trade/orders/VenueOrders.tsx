@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { compare, dec, ratio, str, sub, times, toFixedString } from '../../../data/decimal';
 import type { ApiResult } from '../../../shared/api';
@@ -9,22 +9,54 @@ import { Button, DataTable, EmptyState, Failure, Loading, Page } from '../../../
 import { useSession } from '../../session';
 import { zoneName } from '../../../screens/trade/desk/time';
 import { useVenueMode } from '../use-venue-mode';
-import type { VenueFill, VenueHistoryPage, VenueHistoryQuery, VenueOrder, VenueOrderRecord } from '../venue-api';
-import { AsOfLine, TestMark, VenueFrame, WalletBar, useOwner, useVenueApi, word } from '../venue/VenueKit';
+import {
+  keys,
+  type VenueFill,
+  type VenueHistoryPage,
+  type VenueHistoryQuery,
+  type VenueLiquidation,
+  type VenueOrder,
+  type VenueOrderOrigin,
+  type VenueOrderRecord,
+  type VenueUp,
+} from '../venue-api';
+import {
+  AsOfLine,
+  OutcomeLine,
+  TestMark,
+  VENUE_POLL_MS,
+  heldKeys,
+  useVenueActions,
+  useVenueApi,
+  word,
+  type ActionResult,
+} from '../venue/VenueKit';
+import { useVenueRead } from '../venue/shared-read';
 import { venueCopy } from '../venue/venue-copy';
 import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
+import { ordersCopy } from './orders-copy';
+import { AssistantOrders } from './AssistantOrders';
 import './orders.css';
+import { ButtonLink, DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
+type VenueOrdersView = 'open' | 'history' | 'executions';
+const VENUE_VIEWS: readonly VenueOrdersView[] = ['open', 'history', 'executions'];
+const VENUE_ORIGINS: readonly VenueOrderOrigin[] = ['user', 'stop', 'take_profit', 'liquidation', 'adl'];
+const ORDER_LABEL = /^[A-Za-z0-9._:-]{1,36}$/;
 
 /** A venue client order id (`0x` and 32 hex): the address `/trade/orders/<id>` of a venue order, never an engine order id. */
 export const VENUE_ORDER_ID = /^0x[0-9a-f]{32}$/i;
 
-/** The venue history's filters, as the address holds them (`/trade/orders?product=venue&side=sell&status=filled`). */
+/** The venue orders room's query params (`/trade/orders?product=venue&view=history&side=sell&status=filled`). */
 export interface VenueHistoryParams {
+  readonly view: VenueOrdersView;
   readonly side: string;
   readonly status: string;
+  readonly origin: string;
+  readonly label: string;
   /** Local calendar days, `YYYY-MM-DD`. */
   readonly from: string;
   readonly to: string;
@@ -33,9 +65,13 @@ export interface VenueHistoryParams {
 
 export function readVenueParams(search: string): VenueHistoryParams {
   const p = new URLSearchParams(search);
+  const rawView = p.get('view');
   return {
+    view: VENUE_VIEWS.includes(rawView as VenueOrdersView) ? (rawView as VenueOrdersView) : 'history',
     side: p.get('side') ?? '',
     status: p.get('status') ?? '',
+    origin: p.get('origin') ?? '',
+    label: p.get('label') ?? '',
     from: p.get('from') ?? '',
     to: p.get('to') ?? '',
     size: p.get('size') ?? '',
@@ -44,7 +80,8 @@ export function readVenueParams(search: string): VenueHistoryParams {
 
 function writeVenueParams(params: VenueHistoryParams): string {
   const out = new URLSearchParams({ product: 'venue' });
-  for (const key of ['side', 'status', 'from', 'to', 'size'] as const) if (params[key] !== '') out.set(key, params[key]);
+  if (params.view !== 'history') out.set('view', params.view);
+  for (const key of ['side', 'status', 'origin', 'label', 'from', 'to', 'size'] as const) if (params[key] !== '') out.set(key, params[key]);
   return `?${out.toString()}`;
 }
 
@@ -61,6 +98,8 @@ export function historyQuery(params: VenueHistoryParams, before: string | null):
   const q: Record<string, string> = {};
   if (params.side) q.side = params.side;
   if (params.status) q.status = params.status;
+  if (params.origin) q.origin = params.origin;
+  if (params.label) q.label = params.label;
   if (params.from) q.from = dayStart(params.from, 0);
   if (params.to) q.to = dayStart(params.to, 1);
   if (params.size) q.limit = params.size;
@@ -68,44 +107,59 @@ export function historyQuery(params: VenueHistoryParams, before: string | null):
   return q;
 }
 
+function orderOrigin(o: Pick<VenueOrder, 'origin' | 'trigger'>): VenueOrderOrigin {
+  if (o.origin) return o.origin;
+  if (o.trigger) return o.trigger.role === 'take_profit' ? 'take_profit' : 'stop';
+  return 'user';
+}
+
+function originWord(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], origin: VenueOrderOrigin): string {
+  return t(`origin_${origin}` as 'origin_user');
+}
+
 function useDayTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return (iso: string) => {
     try {
-      return new Intl.DateTimeFormat('en-GB', {
-        timeZone: zoneName(timeZone),
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }).format(new Date(iso));
+      return dateTimeFormatter(
+        {
+          timeZone: zoneName(timeZone),
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        },
+        'en-GB',
+      ).format(new Date(iso));
     } catch {
       return iso;
     }
   };
 }
 
-/** Venue mode, the wallet and the TEST label around a venue orders page; the body gets the connected owner. */
-function VenueOrdersFrame({
-  title,
-  actions,
-  children,
-}: {
-  title: ReactNode;
-  actions?: ReactNode;
-  children: (owner: string, test: boolean) => ReactNode;
-}) {
+interface VenueRoomContext {
+  readonly owner: string;
+  readonly test: boolean;
+  readonly venueName: string;
+  readonly cancelsPerAction: number;
+}
+
+/**
+ * What `/trade/orders` and a venue order's address say while the desk can't open: signed out, the venue door still being
+ * read, or connected-wallet trading off. With the door on, the desk's Orders panel holds the orders instead.
+ */
+export function VenueOrdersRefusal() {
   const { t } = venueOrdersCopy.useCopy();
   const mode = useVenueMode();
   const { userId } = useSession();
   if (!userId)
     return (
-      <Page eyebrow={t('eyebrow')} title={title}>
+      <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
         <EmptyState
           title={t('signedOutTitle')}
           action={
-            <a className="button button--primary" href={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>
+            <a className="lt-button lt-button-primary" href={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`}>
               {t('signIn')}
             </a>
           }
@@ -116,63 +170,204 @@ function VenueOrdersFrame({
     );
   if (mode.mode === 'checking')
     return (
-      <Page eyebrow={t('eyebrow')} title={title}>
+      <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
         <Loading label={t('historyTitle')} />
       </Page>
     );
-  if (mode.mode === 'off')
-    return (
-      <Page eyebrow={t('eyebrow')} title={title} actions={actions}>
-        <EmptyState title={t('historyTitle')}>{t('venueOff')}</EmptyState>
-      </Page>
-    );
-  const test = mode.status.available ? mode.status.test : false;
   return (
-    <VenueFrame mode={mode}>
-      <Page eyebrow={t('eyebrow')} title={title} actions={actions}>
-        <TestMark test={test} />
-        <WalletBar />
-        <Owned>{(owner) => children(owner, test)}</Owned>
-      </Page>
-    </VenueFrame>
+    <Page eyebrow={t('eyebrow')} title={t('historyTitle')}>
+      <EmptyState title={t('historyTitle')}>{t('venueOff')}</EmptyState>
+    </Page>
   );
 }
 
-function Owned({ children }: { children: (owner: string) => ReactNode }) {
+/** The desk's title on the orders address: the view shown, as the orders page's own title was. */
+export function useVenueOrdersTitle(path: string): string {
   const { t } = venueOrdersCopy.useCopy();
-  const owner = useOwner();
-  if (!owner) return <p className="muted">{t('connectFirst')}</p>;
-  return <>{children(owner)}</>;
+  const view = readVenueParams(new URL(path, location.origin).search).view;
+  return view === 'open' ? t('viewOpen') : view === 'executions' ? t('viewExecutions') : t('historyTitle');
 }
 
 type HistoryState =
   | { status: 'loading' }
   | { status: 'refused'; words: string }
   | { status: 'failed'; failure: Refusal }
-  | { status: 'ready'; rows: VenueHistoryPage['orders']; next: string | null; asOf: string; loadingMore: boolean };
+  | { status: 'ready'; rows: VenueHistoryPage['orders']; next: string | null; asOf: string; venueName?: string; loadingMore: boolean };
 
 /**
- * The venue order history (`/trade/orders?product=venue`, J-cex-spot-06 #1 #7): every order on the person's own venue
- * account as the venue keeps it, filtered by side, state and the day placed, a page at a time with no order twice. A
- * filter the service can't use is refused in its words. Each row opens the order's own page.
+ * The desk's Orders panel where the address is `/trade/orders` (J-cex-spot-06 #1 #7; J-derivatives-04 #1 #2): open
+ * orders, order history and trades & executions on the person's own venue account, naming each order's venue, origin and
+ * label, with the same status words as the trading desks; the history filtered by side, state, origin, label and dates.
+ * Defaults to Order history when `?view` is absent. A row's link opens the order's side sheet (`VenueOrderSheet`). The
+ * wallet, its connect and the trading session are the desk's own. The plain address also lists the assistant's orders.
  */
-export function VenueOrdersRoom({ path }: { path: string }) {
+export function VenueOrdersPanel({
+  path,
+  owner,
+  status,
+  order = null,
+}: {
+  path: string;
+  owner: string | null;
+  status: VenueUp;
+  order?: string | null;
+}) {
   const { t } = venueOrdersCopy.useCopy();
-  return (
-    <VenueOrdersFrame
-      title={t('historyTitle')}
-      actions={
-        <a className="text-link" href="/trade/spot/BTC-USDC">
-          {t('deskLink')}
-        </a>
-      }
-    >
-      {(owner, test) => <VenueHistory path={path} owner={owner} test={test} />}
-    </VenueOrdersFrame>
+  const o = ordersCopy.useCopy().t;
+  const url = new URL(path, location.origin);
+  const params = useMemo(() => readVenueParams(url.search), [url.search]);
+  const plain = !url.searchParams.has('product');
+  const ctx: VenueRoomContext | null = owner
+    ? { owner, test: status.test, venueName: status.venue.displayName, cancelsPerAction: status.cancelsPerAction ?? 0 }
+    : null;
+  const panel = (
+    <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
+      <ProductSwitch product="venue" />
+      {ctx ? (
+        <>
+          <Segmented
+            options={[
+              { value: 'open', label: t('viewOpen') },
+              { value: 'history', label: t('viewHistory') },
+              { value: 'executions', label: t('viewExecutions') },
+            ]}
+            value={params.view}
+            label={t('viewLabel')}
+            onChange={(view) => navigate(`/trade/orders${writeVenueParams({ ...params, view: view as VenueOrdersView })}`, true)}
+          />
+          {params.view === 'open' ? (
+            <VenueOpenOrders ctx={ctx} />
+          ) : params.view === 'executions' ? (
+            <VenueExecutions ctx={ctx} />
+          ) : (
+            <VenueHistory path={path} ctx={ctx} />
+          )}
+        </>
+      ) : (
+        // Before a wallet is connected there is no venue order of this person's to list: the panel says so in one plain
+        // line, and the desk's own Connect is beside it.
+        <EmptyState title={t('noneYet')}>{t('connectFirst')}</EmptyState>
+      )}
+      {plain ? <AssistantOrders t={o} revision={0} /> : null}
+    </div>
+  );
+  return order === null ? (
+    panel
+  ) : (
+    <VenueOrderSheet key={order.toLowerCase()} clientOrderId={order} owner={owner} status={status} list={panel} />
   );
 }
 
-function VenueHistory({ path, owner, test }: { path: string; owner: string; test: boolean }) {
+function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
+  const { owner, test, venueName, cancelsPerAction } = ctx;
+  const { t } = venueOrdersCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const api = useVenueApi();
+  const { run } = useVenueActions(owner);
+  const keysHeld = useMemo(() => heldKeys(owner), [owner]);
+  const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
+  const read = useVenueRead((signal) => api.openOrders(owner, signal), `o:${owner}`, VENUE_POLL_MS);
+
+  function cancelOrder(o: VenueOrder) {
+    const id = o.venueClientOrderId;
+    if (!id) return;
+    const key = keysHeld.get(id);
+    const done = (r: ActionResult) => {
+      setCancelResult(r);
+      read.reload();
+    };
+    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
+    else if (cancelsPerAction >= 1)
+      void run(
+        { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
+        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
+      ).then(done);
+  }
+
+  return (
+    <section data-testid="venue-open-orders">
+      <p className="lt-muted">{t('openLead')}</p>
+      <OutcomeLine result={cancelResult} owner={owner} />
+      {read.data === null && read.failure === null ? <Loading label={t('viewOpen')} /> : null}
+      {read.failure !== null ? <Failure result={read.failure} retry={read.reload} /> : null}
+      {read.data !== null ? (
+        read.data.value.length === 0 ? (
+          <p className="lt-muted">{t('noneOpen')}</p>
+        ) : (
+          <>
+            <TestMark test={test} />
+            <DataTable
+              label={t('viewOpen')}
+              headers={[
+                v('Venue'),
+                v('Market'),
+                v('Side'),
+                v('Type'),
+                v('Price'),
+                v('Amount'),
+                v('Filled'),
+                v('Locked'),
+                t('origin'),
+                v('Status'),
+                '',
+              ]}
+            >
+              {read.data.value.map((o) => {
+                const origin = orderOrigin(o);
+                const id = o.venueClientOrderId;
+                const canCancel =
+                  Boolean(id) &&
+                  (o.status === 'open' || o.status === 'partially_filled') &&
+                  origin !== 'liquidation' &&
+                  Boolean((id && keysHeld.get(id)) || cancelsPerAction >= 1);
+                return (
+                  <tr key={id ?? o.venueOrderId ?? `${o.symbol}:${o.price}`} data-client-order-id={id ?? ''}>
+                    <td data-cell="venue">{venueName || read.data?.venueId}</td>
+                    <td>{o.symbol}</td>
+                    <td>{word(v, 'side', o.side)}</td>
+                    <td>{word(v, 'type', o.type)}</td>
+                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(o.amount)}</td>
+                    <td className="lt-num">{displayAmount(o.filled)}</td>
+                    <td className="lt-num">{`${displayAmount(o.locked)} ${o.lockedAsset}`}</td>
+                    <td data-cell="origin" data-origin={origin}>
+                      {originWord(t, origin)}
+                      {o.label ? (
+                        <>
+                          {' '}
+                          <span data-cell="label">{o.label}</span>
+                        </>
+                      ) : null}
+                    </td>
+                    <td data-cell="status">{word(v, 'status', o.status)}</td>
+                    <td>
+                      <span className="lt-actions">
+                        {id ? (
+                          <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${id}`}>
+                            {t('open')}
+                          </a>
+                        ) : null}
+                        {canCancel ? (
+                          <Button variant="secondary" onClick={() => cancelOrder(o)}>
+                            {v('Cancel')}
+                          </Button>
+                        ) : null}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+            <AsOfLine of={read.data} />
+          </>
+        )
+      ) : null}
+    </section>
+  );
+}
+
+function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
+  const { owner, test, venueName } = ctx;
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
@@ -181,11 +376,14 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
   const params = useMemo(() => readVenueParams(search), [search]);
   // `round` is the Refresh count: a new round, or new filters, reads the first page again and drops the older pages read.
   const [round, setRound] = useState(0);
+  const [draft, setDraft] = useState<{ base: string; value: string }>({ base: params.label, value: params.label });
+  const labelDraft = draft.base === params.label ? draft.value : params.label;
+  const labelBad = labelDraft.trim() !== '' && !ORDER_LABEL.test(labelDraft.trim());
   const key = `venue-history:${owner}:${search}:${round}`;
   const { resource } = useResource((signal) => api.orderHistory(owner, historyQuery(params, null), signal), key);
   const [more, setMore] = useState<{ key: string; state: HistoryState } | null>(null);
   const refused = (failure: Refusal): HistoryState =>
-    failure.code === 'trade.invalid_filter'
+    failure.code === 'trade.invalid_filter' || failure.code === 'trade.order_label_invalid'
       ? { status: 'refused', words: failure.message }
       : failure.code === 'trade.invalid_cursor'
         ? { status: 'refused', words: t('refusedCursor') }
@@ -195,7 +393,14 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
       ? { status: 'loading' }
       : resource.status === 'failed'
         ? refused(resource.failure)
-        : { status: 'ready', rows: resource.data.orders, next: resource.data.next, asOf: resource.data.asOf, loadingMore: false };
+        : {
+            status: 'ready',
+            rows: resource.data.orders,
+            next: resource.data.next,
+            asOf: resource.data.asOf,
+            venueName: resource.data.venueName,
+            loadingMore: false,
+          };
   const state = more && more.key === key && resource.status === 'ready' ? more.state : first;
   const setState = (next: HistoryState) => setMore({ key, state: next });
   const set = (next: Partial<VenueHistoryParams>) => navigate(`/trade/orders${writeVenueParams({ ...params, ...next })}`, true);
@@ -210,11 +415,18 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
     }
     const seen = new Set(state.rows.map((r) => r.order.venueClientOrderId));
     const added = result.data.orders.filter((r) => !seen.has(r.order.venueClientOrderId));
-    setState({ status: 'ready', rows: [...state.rows, ...added], next: result.data.next, asOf: result.data.asOf, loadingMore: false });
+    setState({
+      status: 'ready',
+      rows: [...state.rows, ...added],
+      next: result.data.next,
+      asOf: result.data.asOf,
+      venueName: result.data.venueName ?? state.venueName,
+      loadingMore: false,
+    });
   }
 
   const select = (label: string, value: string, options: [string, string][], onChange: (value: string) => void) => (
-    <label className="field">
+    <label className="lt-field">
       <span>{label}</span>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([key, text]) => (
@@ -226,10 +438,10 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
     </label>
   );
   const states = ['open', 'partially_filled', 'filled', 'canceled', 'rejected'];
+  const shownVenue = (state.status === 'ready' ? state.venueName : undefined) || venueName;
   return (
     <section data-testid="venue-history">
-      <ProductSwitch product="venue" />
-      <p className="muted">{t('historyLead')}</p>
+      <p className="lt-muted">{t('historyLead')}</p>
       <div className="orders-filters" role="group" aria-label={t('historyTitle')}>
         {select(
           v('Side'),
@@ -247,13 +459,19 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
           [['', t('allStates')], ...states.map((s): [string, string] => [s, word(v, 'status', s)])],
           (status) => set({ status }),
         )}
-        <label className="field">
+        {select(
+          t('origin'),
+          params.origin,
+          [['', t('allStates')], ...VENUE_ORIGINS.map((o): [string, string] => [o, originWord(t, o)])],
+          (origin) => set({ origin }),
+        )}
+        <label className="lt-field">
           <span>{t('from')}</span>
-          <input type="date" aria-label={t('from')} value={params.from} onChange={(e) => set({ from: e.target.value })} />
+          <DateInput type="date" aria-label={t('from')} value={params.from} onChange={(e) => set({ from: e.target.value })} />
         </label>
-        <label className="field">
+        <label className="lt-field">
           <span>{t('to')}</span>
-          <input type="date" aria-label={t('to')} value={params.to} onChange={(e) => set({ to: e.target.value })} />
+          <DateInput type="date" aria-label={t('to')} value={params.to} onChange={(e) => set({ to: e.target.value })} />
         </label>
         {select(
           t('perPage'),
@@ -265,10 +483,21 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
           ],
           (size) => set({ size }),
         )}
+        <Field
+          label={t('label')}
+          value={labelDraft}
+          maxLength={36}
+          hint={labelBad ? undefined : t('labelHint')}
+          error={labelBad ? t('refusedLabel') : undefined}
+          onChange={(e) => setDraft({ base: params.label, value: e.target.value })}
+        />
+        <Button variant="secondary" disabled={labelBad} onClick={() => !labelBad && set({ label: labelDraft.trim() })}>
+          {t('apply')}
+        </Button>
       </div>
       {state.status === 'loading' ? <Loading label={t('historyTitle')} /> : null}
       {state.status === 'refused' ? (
-        <div role="alert" className="failure">
+        <div role="alert" className="lt-refusal">
           <strong>{t('refusedTitle')}</strong>
           <p>{state.words}</p>
         </div>
@@ -276,33 +505,58 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
       {state.status === 'failed' ? <Failure result={state.failure} retry={() => setRound((n) => n + 1)} /> : null}
       {state.status === 'ready' ? (
         state.rows.length === 0 ? (
-          <p className="muted">{t('none')}</p>
+          <p className="lt-muted">{t('none')}</p>
         ) : (
           <>
             <TestMark test={test} />
             <DataTable
               label={t('historyTitle')}
-              headers={[t('placed'), v('Market'), v('Side'), v('Type'), v('Price'), v('Amount'), v('Filled'), v('Status'), '']}
+              headers={[
+                t('placed'),
+                v('Venue'),
+                v('Market'),
+                v('Side'),
+                v('Type'),
+                v('Price'),
+                v('Amount'),
+                v('Filled'),
+                t('origin'),
+                v('Status'),
+                '',
+              ]}
             >
-              {state.rows.map(({ order: o, placedAt }) => (
-                <tr key={o.venueClientOrderId ?? o.venueOrderId ?? placedAt} data-client-order-id={o.venueClientOrderId ?? ''}>
-                  <td>{time(placedAt)}</td>
-                  <td>{o.symbol}</td>
-                  <td>{word(v, 'side', o.side)}</td>
-                  <td>{word(v, 'type', o.type)}</td>
-                  <td className="numeric">{displayAmount(o.price)}</td>
-                  <td className="numeric">{displayAmount(o.amount)}</td>
-                  <td className="numeric">{displayAmount(o.filled)}</td>
-                  <td data-cell="status">{word(v, 'status', o.status)}</td>
-                  <td>
-                    {o.venueClientOrderId ? (
-                      <a className="text-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
-                        {t('open')}
-                      </a>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
+              {state.rows.map(({ order: o, placedAt }) => {
+                const origin = orderOrigin(o);
+                return (
+                  <tr key={o.venueClientOrderId ?? o.venueOrderId ?? placedAt} data-client-order-id={o.venueClientOrderId ?? ''}>
+                    <td>{time(placedAt)}</td>
+                    <td data-cell="venue">{shownVenue}</td>
+                    <td>{o.symbol}</td>
+                    <td>{word(v, 'side', o.side)}</td>
+                    <td>{word(v, 'type', o.type)}</td>
+                    <td className="lt-num">{displayAmount(o.price)}</td>
+                    <td className="lt-num">{displayAmount(o.amount)}</td>
+                    <td className="lt-num">{displayAmount(o.filled)}</td>
+                    <td data-cell="origin" data-origin={origin}>
+                      {originWord(t, origin)}
+                      {o.label ? (
+                        <>
+                          {' '}
+                          <span data-cell="label">{o.label}</span>
+                        </>
+                      ) : null}
+                    </td>
+                    <td data-cell="status">{word(v, 'status', o.status)}</td>
+                    <td>
+                      {o.venueClientOrderId ? (
+                        <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
+                          {t('open')}
+                        </a>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
             </DataTable>
             <p>{t('shownCount', { count: state.rows.length })}</p>
             {state.next ? (
@@ -310,9 +564,123 @@ function VenueHistory({ path, owner, test }: { path: string; owner: string; test
                 {t('older')}
               </Button>
             ) : (
-              <p className="muted">{t('end')}</p>
+              <p className="lt-muted">{t('end')}</p>
             )}
             <AsOfLine asOf={state.asOf} />
+          </>
+        )
+      ) : null}
+    </section>
+  );
+}
+
+type ExecutionRow =
+  | { kind: 'trade'; at: string; fill: VenueFill }
+  | { kind: 'liquidation'; at: string; symbol: string; side: 'buy' | 'sell'; part: VenueLiquidation['parts'][number] };
+
+function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
+  const { owner, test, venueName } = ctx;
+  const { t } = venueOrdersCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const api = useVenueApi();
+  const time = useDayTime();
+  const [round, setRound] = useState(0);
+  const { resource } = useResource(async (signal) => {
+    const [fills, liqs] = await Promise.all([api.fills(owner, new Date(0).toISOString(), signal), api.liquidations(owner, signal)]);
+    if (!fills.ok) return fills;
+    const rows: ExecutionRow[] = fills.data.value.map((fill) => ({ kind: 'trade', at: fill.filledAt, fill }));
+    if (liqs.ok) {
+      for (const l of liqs.data.value) {
+        const side = l.side === 'long' ? 'sell' : 'buy';
+        for (const part of l.parts) rows.push({ kind: 'liquidation', at: part.liquidatedAt, symbol: l.symbol, side, part });
+      }
+    }
+    rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return { ok: true as const, data: { venueId: fills.data.venueId, asOf: fills.data.asOf, rows } };
+  }, `venue-executions:${owner}:${round}`);
+
+  return (
+    <section data-testid="venue-executions">
+      <p className="lt-muted">{t('executionsLead')}</p>
+      {resource.status === 'loading' ? <Loading label={t('viewExecutions')} /> : null}
+      {resource.status === 'failed' ? <Failure result={resource.failure} retry={() => setRound((n) => n + 1)} /> : null}
+      {resource.status === 'ready' ? (
+        resource.data.rows.length === 0 ? (
+          <p className="lt-muted">{t('noneExecutions')}</p>
+        ) : (
+          <>
+            <TestMark test={test} />
+            <DataTable
+              label={t('viewExecutions')}
+              headers={[
+                v('Time'),
+                v('Venue'),
+                v('Market'),
+                t('kind'),
+                v('Side'),
+                v('Price'),
+                v('Amount'),
+                v('Role'),
+                v('Venue fee'),
+                v('Our builder fee'),
+                v('Realised result'),
+                t('order'),
+              ]}
+            >
+              {resource.data.rows.map((row) =>
+                row.kind === 'trade' ? (
+                  <tr key={`fill:${row.fill.fillId}`} data-fill={row.fill.fillId} data-client-order-id={row.fill.venueClientOrderId ?? ''}>
+                    <td>{time(row.at)}</td>
+                    <td data-cell="venue">{venueName || resource.data.venueId}</td>
+                    <td>{row.fill.symbol}</td>
+                    <td data-cell="kind">{t('kindTrade')}</td>
+                    <td>{word(v, 'side', row.fill.side)}</td>
+                    <td className="lt-num" data-cell="price">
+                      {displayAmount(row.fill.price)}
+                    </td>
+                    <td className="lt-num" data-cell="amount">
+                      {displayAmount(row.fill.amount)}
+                    </td>
+                    <td data-cell="role">{word(v, 'role', row.fill.role)}</td>
+                    <td className="lt-num" data-cell="venue-fee">{`${row.fill.venueFee} ${row.fill.feeAsset}`}</td>
+                    <td className="lt-num" data-cell="builder-fee">{`${row.fill.builderFee} ${row.fill.feeAsset}`}</td>
+                    <td className="lt-num" data-cell="realised">
+                      {row.fill.realisedPnl ?? '—'}
+                    </td>
+                    <td>
+                      {row.fill.venueClientOrderId ? (
+                        <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${row.fill.venueClientOrderId}`}>
+                          {t('open')}
+                        </a>
+                      ) : null}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={`liq:${row.part.partId}`} data-part={row.part.partId}>
+                    <td>{time(row.at)}</td>
+                    <td data-cell="venue">{venueName || resource.data.venueId}</td>
+                    <td>{row.symbol}</td>
+                    <td data-cell="kind">{t('kindLiquidation')}</td>
+                    <td>{word(v, 'side', row.side)}</td>
+                    <td className="lt-num" data-cell="price">
+                      {displayAmount(row.part.price)}
+                    </td>
+                    <td className="lt-num" data-cell="amount">
+                      {displayAmount(row.part.size)}
+                    </td>
+                    <td data-cell="role">{t('kindLiquidation')}</td>
+                    <td className="lt-num" data-cell="venue-fee">{`${row.part.fee} ${row.part.feeAsset}`}</td>
+                    <td className="lt-num" data-cell="builder-fee">{`0 ${row.part.feeAsset}`}</td>
+                    <td className="lt-num" data-cell="realised">
+                      {v('Not known')}
+                    </td>
+                    <td />
+                  </tr>
+                ),
+              )}
+            </DataTable>
+            <p>{t('executionsCount', { count: resource.data.rows.length })}</p>
+            <AsOfLine asOf={resource.data.asOf} />
           </>
         )
       ) : null}
@@ -329,30 +697,69 @@ function percentOf(a: string, b: string): string | null {
 }
 
 /**
- * One venue order (`/trade/orders/<venue client order id>`, J-cex-spot-06 #2 #4 #5 #6 #9 #10): its state, its fills with
- * each fill's price, size, role, the venue's fee and our builder fee as separate lines, the fee asset and any rank discount
- * on our fee; why a trigger order fired, its trigger price against its execution price and the slippage between them; and
- * every amendment the venue accepted, with its time. Every figure is the venue's, as it reports it now: an amendment still
- * waiting for the venue's answer leaves the old amount here. An order the venue has no record of on this account (another
- * person's, or none) reads "Order not found", the same either way.
+ * One venue order, in a side sheet over the desk's Orders panel (`/trade/orders/<venue client order id>`, J-cex-spot-06
+ * #2 #4 #5 #6 #9 #10; J-derivatives-04 #2): its venue, origin (you, stop, take profit, liquidation) and any label, its state, its fills with each fill's price,
+ * size, role, the venue's fee and our builder fee as separate lines, the fee asset and any rank discount on our fee;
+ * why a trigger order fired, its trigger price against its execution price and the slippage between them; and every
+ * amendment the venue accepted, with its time. Every figure is the venue's, as it reports it now: an amendment still
+ * waiting for the venue's answer leaves the old amount here. An order the venue has no record of on this account
+ * (another person's, or none) reads "Order not found", the same either way. The sheet sits beside the desk, never over
+ * the order ticket and its wallet, and its Close goes back to the order list.
  */
-export function VenueOrderDetail({ clientOrderId }: { clientOrderId: string }) {
+function VenueOrderSheet({
+  clientOrderId,
+  owner,
+  status,
+  list,
+}: {
+  clientOrderId: string;
+  owner: string | null;
+  status: VenueUp;
+  list: ReactNode;
+}) {
   const { t } = venueOrdersCopy.useCopy();
+  const titleId = useId();
+  const sheet = (body: ReactNode) => (
+    <>
+      {list}
+      <section className="orders-sheet" role="dialog" aria-labelledby={titleId} data-testid="venue-order-sheet">
+        <header className="orders-sheet-head">
+          <h2 id={titleId} className="orders-sheet-title">
+            {t('detailTitle')}
+          </h2>
+          <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-sheet-close">
+            {t('detailClose')}
+          </ButtonLink>
+        </header>
+        <div className="orders-sheet-body">{body}</div>
+      </section>
+    </>
+  );
+  if (!owner) return sheet(<p className="lt-muted">{t('connectFirst')}</p>);
   return (
-    <VenueOrdersFrame
-      title={t('historyTitle')}
-      actions={
-        <a className="text-link" href="/trade/orders?product=venue">
-          {t('historyTitle')}
-        </a>
-      }
-    >
-      {(owner, test) => <VenueOrderBody owner={owner} clientOrderId={clientOrderId.toLowerCase()} test={test} />}
-    </VenueOrdersFrame>
+    <VenueOrderBody
+      owner={owner}
+      clientOrderId={clientOrderId.toLowerCase()}
+      test={status.test}
+      venueName={status.venue.displayName}
+      sheet={sheet}
+    />
   );
 }
 
-function VenueOrderBody({ owner, clientOrderId, test }: { owner: string; clientOrderId: string; test: boolean }) {
+function VenueOrderBody({
+  owner,
+  clientOrderId,
+  test,
+  venueName,
+  sheet,
+}: {
+  owner: string;
+  clientOrderId: string;
+  test: boolean;
+  venueName: string;
+  sheet: (body: ReactNode) => ReactNode;
+}) {
   const { t } = venueOrdersCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const api = useVenueApi();
@@ -374,35 +781,56 @@ function VenueOrderBody({ owner, clientOrderId, test }: { owner: string; clientO
   const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`).resource;
   const retry = () => setRound((n) => n + 1);
   const missing = (
-    <EmptyState title={t('notFoundTitle')}>
-      <p>{t('notFoundBody')}</p>
-    </EmptyState>
+    <div className="lt-stack orders-panel" data-testid="venue-orders-panel">
+      <EmptyState title={t('notFoundTitle')}>
+        <p>{t('notFoundBody')}</p>
+        <ButtonLink tone="quiet" size="sm" href="/trade/orders?product=venue" data-testid="venue-order-history-link">
+          {t('historyTitle')}
+        </ButtonLink>
+      </EmptyState>
+    </div>
   );
-  if (order.status === 'loading' || record.status === 'loading') return <Loading label={t('historyTitle')} />;
-  if (order.status === 'failed') return <Failure result={order.failure} retry={retry} />;
+  if (order.status === 'loading' || record.status === 'loading') return sheet(<Loading label={t('historyTitle')} />);
+  if (order.status === 'failed') return sheet(<Failure result={order.failure} retry={retry} />);
   if (!order.data.value || (record.status === 'failed' && record.failure.code === 'trade.venue_order_not_found')) return missing;
-  if (record.status === 'failed') return <Failure result={record.failure} retry={retry} />;
+  if (record.status === 'failed') return sheet(<Failure result={record.failure} retry={retry} />);
   const o = order.data.value;
   const { ours, fills } = record.data;
   const market = markets.status === 'ready' ? markets.data.value.find((m) => m.symbol === o.symbol) : undefined;
   const quote = market ? market.quoteAsset : '';
   const base = o.symbol.split('-')[0] ?? '';
   const ended = o.status === 'canceled' || o.status === 'rejected' || o.status === 'expired';
+  const origin = o.origin ?? ours.origin ?? orderOrigin(o);
+  const originRef = o.originRef ?? ours.originRef ?? null;
+  const label = o.label ?? ours.label ?? null;
+  const shownVenue = ours.venueName || venueName || order.data.venueId;
   const reason =
     o.cancelReason === 'position_closed'
       ? t('reasonPositionClosed')
       : o.cancelReason === 'linked'
         ? t('reasonLinked')
-        : o.status === 'rejected' && o.trigger?.failure
-          ? t('reasonRejected', { failure: o.trigger.failure })
-          : t('reasonNotRecorded');
-  return (
+        : o.cancelReason === 'self_trade'
+          ? t('reasonSelfTrade')
+          : o.cancelReason === 'margin'
+            ? t('reasonMargin')
+            : o.status === 'rejected' && o.trigger?.failure
+              ? t('reasonRejected', { failure: o.trigger.failure })
+              : t('reasonNotRecorded');
+  return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
         {t('detailHeading', { side: word(v, 'side', o.side), symbol: o.symbol })}{' '}
         <span data-cell="status">{word(v, 'status', o.status)}</span> <TestMark test={test} />
       </h2>
       <dl className="orders-list" data-testid="venue-order-facts">
+        <Row label={v('Venue')}>{shownVenue}</Row>
+        <Row label={t('origin')}>{originWord(t, origin)}</Row>
+        {originRef ? (
+          <Row label={t('originRef')}>
+            {origin === 'liquidation' ? t('originRefLiquidation', { ref: originRef }) : t('originRefOther', { ref: originRef })}
+          </Row>
+        ) : null}
+        <Row label={t('label')}>{label ?? t('labelNone')}</Row>
         <Row label={t('orderId')}>{o.venueClientOrderId}</Row>
         {ours.placedAt ? <Row label={t('placed')}>{time(ours.placedAt)}</Row> : null}
         <Row label={v('Type')}>{word(v, 'type', o.type)}</Row>
@@ -420,7 +848,7 @@ function VenueOrderBody({ owner, clientOrderId, test }: { owner: string; clientO
       {fills.status === 'failed' ? <Failure result={fills.failure} retry={retry} /> : null}
       {fills.status === 'ready' ? (
         fills.data.length === 0 ? (
-          <p className="muted">{t('noFills')}</p>
+          <p className="lt-muted">{t('noFills')}</p>
         ) : (
           <ul className="orders-fills">
             {fills.data.map((f) => (
@@ -451,7 +879,7 @@ function VenueOrderBody({ owner, clientOrderId, test }: { owner: string; clientO
       ) : null}
       <h3>{t('changes')}</h3>
       {ours.amendments.length === 0 ? (
-        <p className="muted">{t('noChanges')}</p>
+        <p className="lt-muted">{t('noChanges')}</p>
       ) : (
         <ol data-testid="venue-order-changes">
           {ours.amendments.map((a) => (
@@ -463,7 +891,7 @@ function VenueOrderBody({ owner, clientOrderId, test }: { owner: string; clientO
       <Button variant="secondary" onClick={retry}>
         {t('refresh')}
       </Button>
-    </article>
+    </article>,
   );
 }
 

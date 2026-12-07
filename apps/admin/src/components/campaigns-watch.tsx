@@ -18,6 +18,7 @@ import {
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import type { RuleAnswer } from '@/lib/campaigns-ops/builder-browser';
 import { codesOfCsv, saveFile, watchChange, watchDownload, watchRead } from '@/lib/campaigns-ops/watch-browser';
+import { useHydrated } from '@/lib/use-hydrated';
 import { StateChip } from './campaigns-desk';
 import './desk.css';
 
@@ -74,8 +75,6 @@ function Budget({ budget, label }: { budget: BudgetSplit; label: string }) {
     </dl>
   );
 }
-
-// ── The overview ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const KPI_LABEL: [keyof WatchOverview['kpis'], string][] = [
   ['running', 'Campaigns that went live'],
@@ -227,8 +226,6 @@ function OverviewScreen({ view, reload }: { view: WatchOverview; reload: () => P
     </>
   );
 }
-
-// ── One campaign ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 function Batches({ view, reload }: { view: WatchCampaign; reload: () => Promise<void> }) {
   const [reference, setReference] = useState('');
@@ -646,6 +643,7 @@ export type WatchInitial =
 export function CampaignsWatch({ initial }: { initial: WatchInitial }) {
   const [answer, setAnswer] = useState<RuleAnswer<WatchOverview | WatchCampaign>>(initial.answer);
   const [loading, setLoading] = useState(false);
+  const hydrated = useHydrated();
   const query = initial.kind === 'campaign' ? `?id=${encodeURIComponent(initial.id)}` : '';
   const reload = useCallback(async () => {
     setLoading(true);
@@ -664,17 +662,20 @@ export function CampaignsWatch({ initial }: { initial: WatchInitial }) {
           </p>
         </div>
       </div>
-      <div className="dk-row">
-        <a href="/more-ops/campaigns">Campaigns desk</a>
-        {initial.kind === 'campaign' && <a href="/more-ops/campaigns/watch">Every running campaign</a>}
-        <button type="button" className="adm-btn" onClick={() => void reload()} disabled={loading}>
-          {loading ? 'Reading…' : 'Refresh'}
-        </button>
-        {answer.ok && <span className="dk-asof">As of {formatAsOf(answer.data.asOf)} (when svc-campaigns counted)</span>}
-      </div>
-      {!answer.ok && <Refused refusal={answer} testId="watch-unavailable" />}
-      {answer.ok && initial.kind === 'overview' && <OverviewScreen view={answer.data as WatchOverview} reload={reload} />}
-      {answer.ok && initial.kind === 'campaign' && <CampaignScreen view={answer.data as WatchCampaign} reload={reload} />}
+      {/* Every control waits for React: a click on the served HTML would do nothing (intafaced#10477). */}
+      <fieldset className="dk dk-fieldset" disabled={!hydrated} data-testid="watch-controls">
+        <div className="dk-row">
+          <a href="/more-ops/campaigns">Campaigns desk</a>
+          {initial.kind === 'campaign' && <a href="/more-ops/campaigns/watch">Every running campaign</a>}
+          <button type="button" className="adm-btn" onClick={() => void reload()} disabled={loading}>
+            {loading ? 'Reading…' : 'Refresh'}
+          </button>
+          {answer.ok && <span className="dk-asof">As of {formatAsOf(answer.data.asOf)} (when svc-campaigns counted)</span>}
+        </div>
+        {!answer.ok && <Refused refusal={answer} testId="watch-unavailable" />}
+        {answer.ok && initial.kind === 'overview' && <OverviewScreen view={answer.data as WatchOverview} reload={reload} />}
+        {answer.ok && initial.kind === 'campaign' && <CampaignScreen view={answer.data as WatchCampaign} reload={reload} />}
+      </fieldset>
     </div>
   );
 }

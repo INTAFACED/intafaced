@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
-import { DataTable, Tabs } from '../../../shared/ui';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useBalance, useDeskView } from './desk-view';
+import { Segmented } from '@intafaced/ui/lit';
+import { usePreferences } from '../../../shared/preferences';
+import { stamp } from '../../../shared/time';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
+import { isNotOffered } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { bpsToPercent, rateShown } from '../../../features/trade/venue/fee-rates';
 import { VenueTierView } from '../../../features/public/VenueFees';
@@ -41,28 +45,28 @@ export function VenueAccount({ status, owner }: { status: VenueUp; owner: string
   const { t } = venueAccountCopy.useCopy();
   const [tab, setTab] = useState<Tab>('fees');
   const venues = venuesOf(status);
+  const tabWords: Record<Tab, string> = {
+    fees: t('Tab fees'),
+    vip: t('Tab vip'),
+    account: t('Tab account'),
+    bills: t('Tab bills'),
+    eligible: t('Tab eligible'),
+  };
   return (
-    <section className="dk-panel" aria-label={t('Account title')} data-testid="venue-account">
-      <h2 className="dk-tab-title">
+    <section className="lt-panel" aria-label={t('Account title')} data-testid="venue-account">
+      <h2 className="lt-panel-title">
         {t('Account title')} <TestMark test={status.test} />
       </h2>
-      <p className="muted">{t('Account note')}</p>
-      <Tabs
-        items={TABS}
+      <p className="lt-quiet">{t('Account note')}</p>
+      <Segmented
+        options={TABS.map((x) => ({ value: x, label: tabWords[x] }))}
         value={tab}
-        onChange={(x) => setTab(x as Tab)}
+        onChange={(x) => setTab(x)}
         label={t('Account title')}
-        labels={{
-          fees: t('Tab fees'),
-          vip: t('Tab vip'),
-          account: t('Tab account'),
-          bills: t('Tab bills'),
-          eligible: t('Tab eligible'),
-        }}
       />
       {venues.map((v) => (
         <section key={`${tab}:${v.id}`} aria-label={t('Venue heading', { venue: v.name })} data-venue={v.id} data-tab={tab}>
-          <h3 className="dk-tab-title">
+          <h3 className="lt-panel-title">
             {t('Venue heading', { venue: v.name })} <TestMark test={v.test} />
           </h3>
           {tab === 'fees' ? <FeesPanel venue={v} owner={owner} /> : null}
@@ -88,12 +92,12 @@ function Rate({ bps, t }: { bps: VenueFeeRates['makerFeeBps']; t: T }) {
 function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const fees = usePolled((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, ACCOUNT_POLL_MS);
-  const tier = usePolled((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const fees = useVenueRead((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, ACCOUNT_POLL_MS);
+  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
   const markets = fees.data?.value.markets ?? null;
   const own = tier.data?.value.account ?? null;
   return (
-    <div className="form-stack" data-testid="venue-my-fees">
+    <div className="lt-stack" data-testid="venue-my-fees">
       <ReadProblem failure={fees.failure ?? tier.failure} venueName={venue.name} />
       {markets !== null && markets.length === 0 ? <p>{t('No markets')}</p> : null}
       {markets !== null
@@ -120,11 +124,23 @@ function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
                     t('Your rates per market', { family: label })
                   )}
                 </p>
-                <DataTable label={label} headers={[t('Col market'), t('Col maker'), t('Col taker'), t('Col builder')]}>
-                  {rows.map((m) => (
-                    <FeeRow key={m.symbol} m={m} t={t} />
-                  ))}
-                </DataTable>
+                <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={label}>
+                  <table className="lt-table lt-table-dense">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('Col market')}</th>
+                        <th scope="col">{t('Col maker')}</th>
+                        <th scope="col">{t('Col taker')}</th>
+                        <th scope="col">{t('Col builder')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((m) => (
+                        <FeeRow key={m.symbol} m={m} t={t} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
           })
@@ -137,13 +153,13 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
   return (
     <tr data-market={m.symbol} data-family={m.kind}>
       <th scope="row">{m.symbol}</th>
-      <td className="numeric" data-cell="maker" data-value={m.makerFeeBps.known ? m.makerFeeBps.value : ''}>
+      <td className="lt-num" data-cell="maker" data-value={m.makerFeeBps.known ? m.makerFeeBps.value : ''}>
         <Rate bps={m.makerFeeBps} t={t} />
       </td>
-      <td className="numeric" data-cell="taker" data-value={m.takerFeeBps.known ? m.takerFeeBps.value : ''}>
+      <td className="lt-num" data-cell="taker" data-value={m.takerFeeBps.known ? m.takerFeeBps.value : ''}>
         <Rate bps={m.takerFeeBps} t={t} />
       </td>
-      <td className="numeric" data-cell="builder" data-value={m.builderFeeBps.known ? m.builderFeeBps.value : ''}>
+      <td className="lt-num" data-cell="builder" data-value={m.builderFeeBps.known ? m.builderFeeBps.value : ''}>
         {m.builderFeeBps.known
           ? m.kind === 'spot'
             ? t('On sells', { pct: bpsToPercent(m.builderFeeBps.value) })
@@ -159,23 +175,35 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
 function VipPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const tier = usePolled((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
   const other = tier.data?.value.otherFees ?? null;
   return (
-    <div className="form-stack" data-testid="venue-vip">
+    <div className="lt-stack" data-testid="venue-vip">
       <ReadProblem failure={tier.failure} venueName={venue.name} />
       {tier.data ? <VenueTierView tier={tier.data} /> : null}
       {tier.data ? (
         <section aria-label={t('Other fees title')} data-testid="venue-other-fees">
-          <h4 className="dk-tab-title">{t('Other fees title')}</h4>
+          <h4 className="lt-panel-title">{t('Other fees title')}</h4>
           {other === null ? (
             <p data-testid="venue-other-fees-unpublished">{t('Other fees unpublished')}</p>
           ) : (
-            <DataTable label={t('Other fees title')} headers={[t('Col fee'), t('Col applies'), t('Col rate'), t('Col rule')]}>
-              {other.map((f) => (
-                <OtherFeeRow key={`${f.kind}:${f.symbol ?? '*'}`} f={f} t={t} />
-              ))}
-            </DataTable>
+            <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Other fees title')}>
+              <table className="lt-table lt-table-dense">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('Col fee')}</th>
+                    <th scope="col">{t('Col applies')}</th>
+                    <th scope="col">{t('Col rate')}</th>
+                    <th scope="col">{t('Col rule')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {other.map((f) => (
+                    <OtherFeeRow key={`${f.kind}:${f.symbol ?? '*'}`} f={f} t={t} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       ) : null}
@@ -190,7 +218,7 @@ function OtherFeeRow({ f, t }: { f: VenueOtherFee; t: T }) {
         {t(`kind_${f.kind}`)}: {f.name}
       </th>
       <td data-cell="applies">{f.symbol ?? t('Every market')}</td>
-      <td className="numeric" data-cell="rate" data-value={f.feeBps}>
+      <td className="lt-num" data-cell="rate" data-value={f.feeBps}>
         {t('Pct', { pct: bpsToPercent(f.feeBps) })}
       </td>
       <td data-cell="rule">{f.rule}</td>
@@ -203,68 +231,99 @@ function OtherFeeRow({ f, t }: { f: VenueOtherFee; t: T }) {
 function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const balances = usePolled(
+  const balances = useVenueRead(
     (signal) => api.balances(owner, signal, undefined, venue.id),
     `acct-bal:${venue.id}:${owner}`,
     ACCOUNT_POLL_MS,
   );
-  const summary = usePolled((signal) => api.accountSummary(owner, signal, venue.id), `acct-sum:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
-  const markets = usePolled((signal) => api.markets(signal, venue.id), `acct-mkts:${venue.id}`, ACCOUNT_POLL_MS * 6);
+  const summary = useVenueRead((signal) => api.accountSummary(owner, signal, venue.id), `acct-sum:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const markets = useVenueRead((signal) => api.markets(signal, venue.id), `acct-mkts:${venue.id}`, ACCOUNT_POLL_MS * 6);
+  const shown = useBalance();
   const rows = balances.data?.value ?? null;
   const s = summary.data?.value ?? null;
   const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
   return (
-    <div className="form-stack" data-testid="venue-account-summary">
+    <div className="lt-stack" data-testid="venue-account-summary">
       <ReadProblem failure={balances.failure ?? markets.failure} venueName={venue.name} />
-      <h4 className="dk-tab-title">{t('Balances title')}</h4>
+      <h4 className="lt-panel-title">{t('Balances title')}</h4>
       {rows !== null && rows.length === 0 ? <p>{t('No balances')}</p> : null}
       {rows !== null && rows.length > 0 ? (
-        <DataTable label={t('Balances title')} headers={[t('Col asset'), t('Col free'), t('Col locked'), t('Col total')]}>
-          {rows.map((b) => (
-            <tr key={b.asset} data-asset={b.asset}>
-              <th scope="row">{b.asset}</th>
-              <td className="numeric" data-cell="free">
-                {b.free}
-              </td>
-              <td className="numeric" data-cell="locked">
-                {b.locked}
-              </td>
-              <td className="numeric" data-cell="total">
-                {b.total}
-              </td>
-            </tr>
-          ))}
-        </DataTable>
+        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Balances title')}>
+          <table className="lt-table lt-table-dense">
+            <thead>
+              <tr>
+                <th scope="col">{t('Col asset')}</th>
+                <th scope="col">{t('Col free')}</th>
+                <th scope="col">{t('Col locked')}</th>
+                <th scope="col">{t('Col total')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((b) => (
+                <tr key={b.asset} data-asset={b.asset}>
+                  <th scope="row">{b.asset}</th>
+                  <td className="lt-num" data-cell="free">
+                    {shown(b.free)}
+                  </td>
+                  <td className="lt-num" data-cell="locked">
+                    {shown(b.locked)}
+                  </td>
+                  <td className="lt-num" data-cell="total">
+                    {shown(b.total)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
-      <h4 className="dk-tab-title">{t('Summary title')}</h4>
+      <h4 className="lt-panel-title">{t('Summary title')}</h4>
       {summary.failure ? <p data-testid="venue-summary-unread">{t('Not reported')}</p> : null}
       {s ? (
-        <dl className="protocol-facts" data-testid="venue-summary" data-asset={s.asset}>
+        <dl className="lt-kv" data-testid="venue-summary" data-asset={s.asset}>
           <SummaryLine name="equity" label={t('Equity')} value={`${s.equity} ${s.asset}`} />
           <SummaryLine name="free" label={t('Summary free')} value={`${s.free} ${s.asset}`} />
           <SummaryLine name="used" label={t('Used margin')} value={`${s.usedMargin} ${s.asset}`} />
           <SummaryLine name="maintenance" label={t('Maintenance margin')} value={`${s.maintenanceMargin} ${s.asset}`} />
-          <SummaryLine name="ratio" label={t('Margin ratio')} value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')} />
+          <SummaryLine
+            name="ratio"
+            balance={false}
+            label={t('Margin ratio')}
+            value={s.marginRatio.known ? `${percentOf(s.marginRatio.value)}%` : t('Not reported')}
+          />
         </dl>
       ) : null}
-      <h4 className="dk-tab-title">{t('Config title')}</h4>
+      <h4 className="lt-panel-title">{t('Config title')}</h4>
       {perps.length > 0 ? (
-        <DataTable label={t('Config title')} headers={[t('Col market'), t('Col margin mode'), t('Col leverage'), t('Col collateral')]}>
-          {perps.map((m) => (
-            <ConfigRow key={m.symbol} market={m} venue={venue} owner={owner} />
-          ))}
-        </DataTable>
+        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Config title')}>
+          <table className="lt-table lt-table-dense">
+            <thead>
+              <tr>
+                <th scope="col">{t('Col market')}</th>
+                <th scope="col">{t('Col margin mode')}</th>
+                <th scope="col">{t('Col leverage')}</th>
+                <th scope="col">{t('Col collateral')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {perps.map((m) => (
+                <ConfigRow key={m.symbol} market={m} venue={venue} owner={owner} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </div>
   );
 }
 
-function SummaryLine({ name, label, value }: { name: string; label: string; value: string }) {
+function SummaryLine({ name, label, value, balance = true }: { name: string; label: string; value: string; balance?: boolean }) {
+  const shown = useBalance();
   return (
     <div>
       <dt>{label}</dt>
-      <dd className="numeric" data-line={name}>
-        {value}
+      <dd className="lt-num" data-line={name}>
+        {balance ? shown(value) : value}
       </dd>
     </div>
   );
@@ -274,7 +333,7 @@ function SummaryLine({ name, label, value }: { name: string; label: string; valu
 function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const lev = usePolled(
+  const lev = useVenueRead(
     (signal) => api.leverage(owner, market.symbol, signal, venue.id),
     `acct-lev:${venue.id}:${owner}:${market.symbol}`,
     ACCOUNT_POLL_MS * 2,
@@ -285,7 +344,7 @@ function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: Venue
     <tr data-market={market.symbol} data-margin-mode={set?.marginMode ?? ''}>
       <th scope="row">{market.symbol}</th>
       <td data-cell="margin-mode">{lev.data ? (set ? t(`mode_${set.marginMode}`) : t('Not set on venue')) : null}</td>
-      <td className="numeric" data-cell="leverage" data-value={set ? String(set.leverageBps) : ''}>
+      <td className="lt-num" data-cell="leverage" data-value={set ? String(set.leverageBps) : ''}>
         {set ? t('Leverage value', { times: String(set.leverageBps / 10_000) }) : null}
       </td>
       <td data-cell="collateral">
@@ -310,55 +369,80 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const api = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - BILLS_WINDOW_MS).toISOString(), []);
   const key = `${venue.id}:${owner}`;
-  const funding = usePolled((signal) => api.fundingPayments(owner, since, signal, venue.id), `bills-fund:${key}`, ACCOUNT_POLL_MS);
-  const fills = usePolled((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
-  const liquidations = usePolled((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
-  const ours = usePolled((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
-  const ready = funding.data && fills.data && liquidations.data && ours.data;
-  const bills = ready
-    ? billsOf({
-        funding: funding.data!.value,
-        fills: fills.data!.value,
-        liquidations: liquidations.data!.value,
-        builderFees: ours.data!.value,
-      })
-    : null;
-  const failure = funding.failure ?? fills.failure ?? liquidations.failure ?? ours.failure;
+  const funding = useVenueRead((signal) => api.fundingPayments(owner, since, signal, venue.id), `bills-fund:${key}`, ACCOUNT_POLL_MS);
+  const fills = useVenueRead((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
+  const liquidations = useVenueRead((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
+  const ours = useVenueRead((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
+  // A kind the venue publishes none of adds no line and is named as not published; it never blanks the others.
+  const reads = { funding, fills, liquidations, builderFees: ours };
+  const unpublished = (Object.keys(reads) as (keyof typeof reads)[]).filter((k) => !reads[k].data && isNotOffered(reads[k].failure));
+  const lines = <V,>(r: { data: { value: V[] } | null; failure: { code?: string } | null }): V[] | null =>
+    r.data ? r.data.value : isNotOffered(r.failure) ? [] : null;
+  const parts = {
+    funding: lines(funding),
+    fills: lines(fills),
+    liquidations: lines(liquidations),
+    builderFees: lines(ours),
+  };
+  const bills =
+    parts.funding && parts.fills && parts.liquidations && parts.builderFees
+      ? billsOf({ funding: parts.funding, fills: parts.fills, liquidations: parts.liquidations, builderFees: parts.builderFees })
+      : null;
+  const failure = [funding, fills, liquidations, ours].map((r) => r.failure).find((f) => f && !isNotOffered(f)) ?? null;
   return (
-    <div className="form-stack" data-testid="venue-bills">
+    <div className="lt-stack" data-testid="venue-bills">
       <ReadProblem failure={failure} venueName={venue.name} />
-      <p className="muted">{t('Bills note')}</p>
+      <p className="lt-quiet">{t('Bills note')}</p>
+      {unpublished.map((k) => (
+        <p key={k} className="lt-quiet" data-line="bills-not-published" data-kind={k}>
+          {t(`Bills unpublished ${k}`)}
+        </p>
+      ))}
       {bills !== null && bills.length === 0 ? <p data-testid="venue-bills-none">{t('Bills none')}</p> : null}
       {bills !== null && bills.length > 0 ? (
-        <DataTable
-          label={t('Tab bills')}
-          headers={[t('Col time'), t('Col type'), t('Col market'), t('Col amount'), t('Col venue id'), t('Col ledger')]}
-        >
-          {bills.map((b) => (
-            <BillRow key={`${b.kind}:${b.venueRef}`} b={b} t={t} />
-          ))}
-        </DataTable>
+        <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tab bills')}>
+          <table className="lt-table lt-table-dense">
+            <thead>
+              <tr>
+                <th scope="col">{t('Col time')}</th>
+                <th scope="col">{t('Col type')}</th>
+                <th scope="col">{t('Col market')}</th>
+                <th scope="col">{t('Col amount')}</th>
+                <th scope="col">{t('Col venue id')}</th>
+                <th scope="col">{t('Col ledger')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bills.map((b) => (
+                <BillRow key={`${b.kind}:${b.venueRef}`} b={b} t={t} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </div>
   );
 }
 
 function BillRow({ b, t }: { b: VenueBill; t: T }) {
+  const { timeZone } = usePreferences();
+  const shown = useBalance();
+  const { hideBalances } = useDeskView();
   return (
     <tr
       data-bill={b.kind}
       data-venue-ref={b.venueRef}
-      data-amount={b.amount}
+      data-amount={hideBalances ? undefined : b.amount}
       data-ledger-tx={b.kind === 'builder_fee' ? (b.ledgerTxId ?? '') : undefined}
       data-liquidation={b.kind === 'liquidation' ? b.liquidationId : undefined}
     >
       <td data-cell="time">
-        <time dateTime={b.at}>{b.at}</time>
+        <time dateTime={b.at}>{stamp(b.at, timeZone)}</time>
       </td>
       <td data-cell="type">{t(`bill_${b.kind}`)}</td>
       <td data-cell="market">{b.symbol}</td>
-      <td className="numeric" data-cell="amount">
-        {t('Amount value', { amount: b.amount, asset: b.asset })}
+      <td className="lt-num" data-cell="amount">
+        {t('Amount value', { amount: shown(b.amount), asset: b.asset })}
       </td>
       <td data-cell="venue-id">{b.venueRef}</td>
       <td data-cell="ledger">
@@ -381,13 +465,13 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
 function EligiblePanel({ venue }: { venue: VenueRef }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const read = usePolled((signal) => api.eligibleInstruments(signal, venue.id), `acct-eligible:${venue.id}`, ACCOUNT_POLL_MS);
+  const read = useVenueRead((signal) => api.eligibleInstruments(signal, venue.id), `acct-eligible:${venue.id}`, ACCOUNT_POLL_MS);
   const e = read.data?.value ?? null;
   const settle = e ? [...new Set(e.instruments.map((i) => i.settleAsset))] : [];
   return (
-    <div className="form-stack" data-testid="venue-eligible">
+    <div className="lt-stack" data-testid="venue-eligible">
       <ReadProblem failure={read.failure} venueName={venue.name} />
-      <p className="muted">{t('Eligible note')}</p>
+      <p className="lt-quiet">{t('Eligible note')}</p>
       {e && e.instruments.length === 0 ? (
         <p data-testid="venue-eligible-none" data-code={e.reason?.code ?? ''}>
           {t('Eligible none')} {e.reason?.message ?? ''}
@@ -396,17 +480,28 @@ function EligiblePanel({ venue }: { venue: VenueRef }) {
       {e && e.instruments.length > 0 ? (
         <>
           <p data-testid="venue-settle-currency">{t('Settle line', { assets: settle.join(', ') })}</p>
-          <DataTable label={t('Tab eligible')} headers={[t('Col market'), t('Col settle'), t('Col max leverage')]}>
-            {e.instruments.map((i) => (
-              <tr key={i.symbol} data-instrument={i.symbol}>
-                <th scope="row">{i.symbol}</th>
-                <td data-cell="settle">{i.settleAsset}</td>
-                <td className="numeric" data-cell="max-leverage">
-                  {i.maxLeverageBps === null ? t('No limit') : t('Leverage value', { times: String(i.maxLeverageBps / 10_000) })}
-                </td>
-              </tr>
-            ))}
-          </DataTable>
+          <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tab eligible')}>
+            <table className="lt-table lt-table-dense">
+              <thead>
+                <tr>
+                  <th scope="col">{t('Col market')}</th>
+                  <th scope="col">{t('Col settle')}</th>
+                  <th scope="col">{t('Col max leverage')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {e.instruments.map((i) => (
+                  <tr key={i.symbol} data-instrument={i.symbol}>
+                    <th scope="row">{i.symbol}</th>
+                    <td data-cell="settle">{i.settleAsset}</td>
+                    <td className="lt-num" data-cell="max-leverage">
+                      {i.maxLeverageBps === null ? t('No limit') : t('Leverage value', { times: String(i.maxLeverageBps / 10_000) })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       ) : null}
     </div>

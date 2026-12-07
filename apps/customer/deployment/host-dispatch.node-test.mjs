@@ -434,3 +434,25 @@ test('LOCAL TEST: the command checks loopback sites with the real fetch and exit
     assert.equal(JSON.parse(readFileSync(receiptFile, 'utf8')).test, true);
   });
 });
+
+test('behind Cloudflare Access, the service token goes with every request to the named hosts, and never into the receipt', async () => {
+  const sent = [];
+  const id = 'test-client-id.access';
+  const secret = 'test-client-secret';
+  await withRun(healthy, { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret }, async ({ stub, run, receiptFile }) => {
+    const fetchImpl = (url, init) => (sent.push([new URL(url).hostname, init.headers]), stub.fetchImpl(url, init));
+    const result = await run({ fetchImpl });
+    assert.equal(result.ok, true);
+    assert.equal(sent.length, 5);
+    for (const [host, headers] of sent) {
+      assert.ok(['apex.test', 'app.test', 'join.test'].includes(host), host);
+      assert.equal(headers['cf-access-client-id'], id);
+      assert.equal(headers['cf-access-client-secret'], secret);
+    }
+    assert.ok(!readFileSync(receiptFile, 'utf8').includes(secret));
+  });
+  // One of the two alone, or LOCAL TEST mode, sends neither.
+  const { accessHeaders } = await import('./host-dispatch.mjs');
+  assert.deepEqual(accessHeaders({ CF_ACCESS_CLIENT_ID: id }, false), {});
+  assert.deepEqual(accessHeaders({ CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret }, true), {});
+});

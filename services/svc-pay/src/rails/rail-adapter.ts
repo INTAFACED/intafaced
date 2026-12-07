@@ -82,10 +82,31 @@ export interface PaymentIntent {
  * What a rail status query may answer about one original payout key.
  * `amount` and `assetId` are null when the rail can prove a send but does
  * not echo the instruction. A disagreeing amount is not a send of this payout.
+ * `reverted` is a send the chain mined and reverted: it left, and it moved nothing. `final` is true once the revert is as
+ * deep as the rail's own finality depth (a reorg below it could still drop the revert); never a reason to settle the hold.
  */
 export type PayoutRailStatus =
   | { readonly status: 'sent'; readonly railRef: string; readonly amount: Amount | null; readonly assetId: string | null }
+  | { readonly status: 'reverted'; readonly railRef: string; readonly depth: number; readonly final: boolean }
   | { readonly status: 'not_sent' }
+  | { readonly status: 'unknown' };
+
+/**
+ * What a rail status query may answer about one authorization's capture.
+ * `captured` reports the rail reference, captured amount, asset and capture instant;
+ * `not_captured` means the rail has not captured it (still authorized, voided, or unknown reference);
+ * `unknown` means the rail cannot say right now.
+ */
+export type CaptureRailStatus =
+  | {
+      readonly status: 'captured';
+      readonly railRef: string;
+      readonly amount: Amount;
+      readonly assetId: string;
+      readonly at: Date;
+      readonly funds?: RailResult['funds'];
+    }
+  | { readonly status: 'not_captured' }
   | { readonly status: 'unknown' };
 
 /** §6.1: `payout(s: SettlementInstruction)`. */
@@ -420,10 +441,15 @@ export interface RailRefundOptions {
    * Live crypto rails MUST use this in the chain send idempotency key when set.
    */
   readonly refundId?: string;
+  /** The payment's asset, so a resumed refund answered from the broadcast journal echoes it. */
+  readonly assetId?: string;
+  /**
+   * The transfer hashes recorded when the payment was captured, so a chain rail binds the refund destination to the
+   * exact transfers captured rather than unrelated earlier or later transfers at the same address.
+   */
+  readonly capturedTxHashes?: readonly string[];
 }
 
-// ── THE WIDENED OPERATIONS ───────────────────────────────────────────────────
-//
 // Everything below is OPTIONAL on the interface and additive to the file. An
 // adapter written before any of it existed still satisfies `RailAdapter`, which
 // is the property the ADR required: "crypto-native and card-sandbox must keep
@@ -649,7 +675,7 @@ export interface RailFxQuote {
 /**
  * THE RAIL CANNOT DO THIS, AND SAYS SO BY NAME.
  *
- * ── WHY A THROW AND NOT A `RailResult` WITH `ok: false` ──────────────────────
+ * ── WHY A THROW AND NOT A `RailResult` WITH `ok: false`
  *
  * This is the single most important decision in the widening, and it is settled
  * by `packages/venue-contracts/src/errors.ts`, which met the same fork and wrote
@@ -722,8 +748,6 @@ export function requireRailOperation(adapter: RailAdapter, operation: RailCapabi
   }
 }
 
-// ── THE CALL SITES ───────────────────────────────────────────────────────────
-//
 // The core calls these rather than the optional methods directly. That is not
 // ceremony: `adapter.capturePartial?.(…)` is valid TypeScript, compiles, and
 // evaluates to `undefined` for a rail that cannot do it — which is the silent
@@ -834,6 +858,12 @@ export interface RailAdapter {
    * never on the payment's method string, so no method name skips the check.
    */
   readonly checksPayerName?: boolean;
+  /**
+   * True on a chain rail that receives into an address of the business's own wallet (`PaymentIntent.receiveAt`) when
+   * `LEDGER_CUSTODY_LAYER` is off. Keyed on the rail, never on the caller's `method` string, so no method spelling can
+   * send a payer to a platform address or allocate a wallet address for a partner rail.
+   */
+  readonly usesMerchantReceivingWallet?: boolean;
 
   /**
    * `live`, `sandbox` or `absent`. See `RailMode`.
@@ -859,6 +889,18 @@ export interface RailAdapter {
   payout(s: SettlementInstruction): Promise<RailResult>;
 
   /**
+   * Provider idempotency key `refund` will use for `(railRef, refundId)`.
+   */
+  refundIdempotencyKey?(railRef: string, refundId: string): string;
+
+  /**
+   * Whether the ORIGINAL refund key was sent. Before reversing a resumed refund on a not-ok answer, the core asks this:
+   * only `not_sent` proves nothing left under that key (and closes the key on rails that support closing). Absent or
+   * any other status leaves the refund in flight.
+   */
+  queryRefund?(idempotencyKey: string): Promise<PayoutRailStatus>;
+
+  /**
    * Provider idempotency key `payout` will use for this instruction.
    * Absent means the core must not call `payout`: it cannot journal the key
    * a reconciler would have to ask later.
@@ -871,6 +913,14 @@ export interface RailAdapter {
    * `unknown` is the same fact at call time (the rail cannot say).
    */
   queryPayout?(idempotencyKey: string): Promise<PayoutRailStatus>;
+
+  /**
+   * Whether the rail has already captured this authorization. Absent means the rail has no capture
+   * status query (or cannot distinguish an uncaptured authorization from a captured one), so the
+   * capture reconciler leaves a zero-fee outside-custody payment authorized unless a recorded
+   * `rail.capture` event proves it. `unknown` is the same fact at call time.
+   */
+  queryCapture?(railRef: string): Promise<CaptureRailStatus>;
 
   /**
    * W-withdraw-06: on a rail whose payout is final only at a depth (a chain), how deep the send of this instruction is now.
@@ -902,8 +952,6 @@ export interface RailAdapter {
    */
   partnerTerms?(merchantId: string): AcquirerPartnerTerms;
 
-  // ── OPTIONAL: THE CARD-SHAPED OPERATIONS ───────────────────────────────────
-  //
   // Every method below is optional, and that is what makes this widening
   // additive: `crypto-native` and `card-sandbox` implement none of them, satisfy
   // `RailAdapter` unchanged, and their tests pass without modification.

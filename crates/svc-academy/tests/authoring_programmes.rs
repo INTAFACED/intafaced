@@ -13,7 +13,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod authoring_kit;
+use crate::authoring_kit;
 
 use authoring_kit::{TestDb, at, code, equals, matches, s, same, store, v};
 use service_kit::json::Json;
@@ -245,6 +245,45 @@ fn counts_completed_enrolled_and_not_enrolled_as_the_learner_goes_and_issues_the
     );
 }
 
+/// Two programme reads at once for a learner who has just finished it (#8907): both issue, one insert wins, and the
+/// other must read the winner's grant, never fail with `23505` on `cert_grants_idempotency_uq`.
+/// It is the one guard of this race (#9157): it replaced `reads_at_once_issue_one_certificate`, which let a read fail.
+#[test]
+fn reads_racing_to_issue_the_programme_certificate_all_answer_the_one_grant() {
+    let Some((db, st)) = store() else { return };
+    save(&st, Some(4), &[], t0()).unwrap();
+    const READS: usize = 8;
+    for round in 0..25_u32 {
+        let user = format!("{round:08x}-0000-4000-8000-000000000907");
+        for path in ["markets", "builder", "sovereign"] {
+            finish(&db, path, &user);
+        }
+        let gate = std::sync::Barrier::new(READS);
+        let answers: Vec<Result<Json, String>> = std::thread::scope(|scope| {
+            let reads: Vec<_> = (0..READS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let own = Store::Pool(db.pool());
+                        gate.wait();
+                        programmes::programme(&own, &user, "trader-path", t0())
+                            .map_err(|e| format!("{e:?}"))
+                    })
+                })
+                .collect();
+            reads.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let held = db.texts(&format!(
+            "SELECT public_id::text FROM academy.cert_grants WHERE user_id = '{user}' AND cert_id = '{CERT}'"
+        ));
+        assert_eq!(held.len(), 1, "round {round}: one grant row");
+        for a in answers {
+            let done = a.unwrap_or_else(|e| panic!("round {round}: {e}"));
+            assert_eq!(s(&done, "certificate.state"), "earned", "round {round}");
+            assert_eq!(s(&done, "certificate.publicId"), held[0], "round {round}");
+        }
+    }
+}
+
 #[test]
 fn issues_on_the_next_read_when_the_completion_could_not_and_an_undo_after_the_issue_keeps_the_certificate()
  {
@@ -392,52 +431,6 @@ fn leaves_video_metadata_null_until_the_owner_sets_it() {
 }
 
 // ── the certificate a read issues: failure branches ─────────────────────────────────────────────────────────────────
-
-#[test]
-fn reads_at_once_issue_one_certificate() {
-    let Some((db, st)) = store() else { return };
-    for course in ["markets", "builder", "sovereign"] {
-        finish(&db, course, USER);
-    }
-    save(&st, Some(4), &[], t0()).unwrap();
-    let url = db.url.clone();
-    let reads: Vec<_> = (0..4)
-        .map(|_| {
-            let url = url.clone();
-            std::thread::spawn(move || {
-                let st = Store::Pool(service_kit::pg::Pool::new(&url, 2));
-                programmes::programme(&st, USER, "trader-path", t0())
-                    .map(|j| s(&j, "certificate.publicId"))
-            })
-        })
-        .collect();
-    // The TypeScript's insert arbitrates on (user_id, cert_id) only, so a read that loses the race on the other unique
-    // key (idempotency_key) refuses with 23505, as the same statement does there. Every read that answers names the
-    // one grant, and the next read answers it too.
-    let mut ids: Vec<String> = Vec::new();
-    for h in reads {
-        match h.join().unwrap() {
-            Ok(id) => ids.push(id),
-            Err(Refusal::Internal { code, .. }) => assert_eq!(code.as_deref(), Some("23505")),
-            Err(other) => panic!("{other:?}"),
-        }
-    }
-    assert!(ids.iter().all(|i| *i == ids[0]), "{ids:?}");
-    assert_eq!(
-        db.texts(&format!(
-            "SELECT cert_id FROM academy.cert_grants WHERE user_id = '{USER}'"
-        )),
-        [CERT]
-    );
-    let after = s(&read(&st, USER), "certificate.publicId");
-    assert!(ids.is_empty() || ids[0] == after);
-    assert_eq!(
-        db.texts(&format!(
-            "SELECT public_id::text FROM academy.cert_grants WHERE user_id = '{USER}'"
-        )),
-        [after]
-    );
-}
 
 #[test]
 fn a_store_that_fails_mid_read_issues_nothing_and_the_next_read_issues_once() {

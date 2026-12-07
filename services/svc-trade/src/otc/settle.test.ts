@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
+import { otcSettleIdsFor } from '../spot/ids.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { formatAmount, marketMaker, MemoryLedger, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { planOtcSettle, postOtcSettle } from './settle.js';
 import { acceptOtcQuote, buildOtcQuote } from './rfq.js';
@@ -87,7 +90,7 @@ describe('planOtcSettle / postOtcSettle', () => {
   });
 
   it('posts hold + mm hold + fill via ledger-client only at bound quoted notional', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'otc-fund' }));
 
@@ -97,14 +100,13 @@ describe('planOtcSettle / postOtcSettle', () => {
     const plan = planOtcSettle({
       law: published,
       bound,
-      takerOrderId: 'taker-otc-1',
-      makerOrderId: 'maker-otc-1',
-      fillId: 'fill-otc-1',
+      // The ids the desk derives for a quote (`otcSettleIdsFor`): the door takes the house's own UUIDs.
+      ...otcSettleIdsFor('otc-1'),
     });
 
-    expect(plan.fill.reason).toBe('trade.fill.mm_maker');
-    expect(plan.fill.meta?.takerFeeBps).toBe(0);
-    expect(plan.fill.meta?.makerFeeBps).toBe(0);
+    expect(postRecipeRequest(plan.fill).request.reason).toBe('trade.fill.mm_maker');
+    expect(postRecipeRequest(plan.fill).request.meta?.takerFeeBps).toBe(0);
+    expect(postRecipeRequest(plan.fill).request.meta?.makerFeeBps).toBe(0);
 
     await postOtcSettle(ledger, plan);
 
@@ -114,7 +116,7 @@ describe('planOtcSettle / postOtcSettle', () => {
   });
 
   it('sell-side settle moves base from taker and quote from house via recipes only', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: parseAmount('1000'), seedId: 'otc-usdt' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'BTC', amount: parseAmount('2'), rail: 'test', railRef: 'otc-btc-u' }));
 
@@ -125,9 +127,8 @@ describe('planOtcSettle / postOtcSettle', () => {
     const plan = planOtcSettle({
       law: published,
       bound,
-      takerOrderId: 'taker-otc-sell',
-      makerOrderId: 'maker-otc-sell',
-      fillId: 'fill-otc-sell',
+      // The ids the desk derives for a quote (`otcSettleIdsFor`): the door takes the house's own UUIDs.
+      ...otcSettleIdsFor('otc-sell'),
     });
 
     await postOtcSettle(ledger, plan);
@@ -142,7 +143,7 @@ describe('planOtcSettle / postOtcSettle', () => {
    * mmHold is first on purpose — see settle.ts header.
    */
   it('inventory shortfall refuses with customer USDT untouched', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     // No BTC seed for the house — buy settle needs mmHold(BTC) first.
     await ledger.post(
       recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'otc-fund-short' }),
@@ -155,9 +156,8 @@ describe('planOtcSettle / postOtcSettle', () => {
     const plan = planOtcSettle({
       law: published,
       bound,
-      takerOrderId: 'taker-short',
-      makerOrderId: 'maker-short',
-      fillId: 'fill-short',
+      // The ids the desk derives for a quote (`otcSettleIdsFor`): the door takes the house's own UUIDs.
+      ...otcSettleIdsFor('short'),
     });
 
     await expect(postOtcSettle(ledger, plan)).rejects.toBeTruthy();

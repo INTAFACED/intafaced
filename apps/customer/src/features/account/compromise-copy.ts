@@ -15,7 +15,7 @@ const messages = {
   working: 'Working…',
   securedTitle: 'Your account is secured',
   securedBody: 'Every sign-in and API key has ended, and the account is frozen. Sign in again to work through your checklist.',
-  refusedPassword: 'That password is not right. Nothing was changed.',
+  refusedPassword: 'That password or passkey is not right. Nothing was changed.',
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot do this.',
   caseTitle: 'Your case',
   caseOpened: 'Opened on {date}. {sessions} sign-ins and {keys} API keys were ended.',
@@ -39,6 +39,7 @@ const messages = {
   addressesWhy: 'Remove any address you did not add, then say you reviewed them.',
   addressesLink: 'Your addresses',
   addressesReviewed: 'I reviewed my addresses',
+  notInBeta: 'This page is not in this beta, so this item cannot be done here.',
   doneOn: 'Done on {date}',
   stolenTitle: 'Report stolen funds',
   stolenBody: 'This report is a note on your case. It moves no money and does not promise any back.',
@@ -52,7 +53,6 @@ const messages = {
   notesNone: 'No reports yet.',
   scamLinks: 'Official channels and scam guides',
   reportScam: 'Report a scam message',
-  sectionsLabel: 'Compromised account sections',
   explain:
     'Securing your account ends every sign-in and API key, freezes the account and opens one case, in one step. Pressing again returns the same case. A stolen-funds report is a note on that case: it moves no money and does not promise any back.',
 } as const;

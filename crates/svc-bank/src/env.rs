@@ -77,6 +77,30 @@ const BILL_READER: [&str; 2] = ["off", "test-lines"];
 const GLOBAL: [&str; 2] = ["none", "global-sim"];
 const DD_SCHEME: [&str; 2] = ["none", "dd-sim"];
 
+/// `BANK_STEP_UP_MONEY_OUT`: `"off"` is allowed only in explicit `APP_ENV=dev` or `test` (where unset defaults to
+/// `"off"`). Everywhere else — including `staging`, `prod`, and an unset `APP_ENV` — `"required"` is the only value
+/// that boots, matching `PAY_MERCHANT_CONTROLS` (`services/svc-pay/src/control/mode.ts`).
+fn step_up_money_out(raw: Option<&str>, raw_app_env: Option<&str>) -> Result<String, String> {
+    let dev_or_test = matches!(raw_app_env, Some("dev" | "test"));
+    match raw {
+        Some(v) => {
+            let mode = one_of(v, &STEP_UP)?;
+            if mode == "off" && !dev_or_test {
+                return Err(
+                    "BANK_STEP_UP_MONEY_OUT=off is only allowed when APP_ENV is \"dev\" or \"test\"; set BANK_STEP_UP_MONEY_OUT=required"
+                        .to_owned(),
+                );
+            }
+            Ok(mode)
+        }
+        None if dev_or_test => Ok("off".to_owned()),
+        None => Err(
+            "BANK_STEP_UP_MONEY_OUT must be \"required\" outside APP_ENV \"dev\" or \"test\"; unset is not allowed"
+                .to_owned(),
+        ),
+    }
+}
+
 /// `integerInRange` (`recovery-jobs.ts`) and `optionalInteger` (`statement-jobs.ts`): trimmed ASCII digits whose number
 /// is in range.
 fn digits_in_range(raw: &str, min: u64, max: u64) -> Option<u64> {
@@ -231,6 +255,7 @@ fn infinity(raw: Option<&str>) -> impl FnOnce(String) -> String {
 /// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
+    service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
     // svc-bank's own SERVICE_NAME replaces the base one in its place: any string, default svc-bank.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-bank"));
@@ -363,7 +388,9 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     ] {
         o.opt_string(k);
     }
-    o.choice("BANK_STEP_UP_MONEY_OUT", &STEP_UP, "off");
+    let raw_app_env = source.get("APP_ENV").map(String::as_str);
+    let step_up = step_up_money_out(o.f.get("BANK_STEP_UP_MONEY_OUT"), raw_app_env);
+    o.checked("BANK_STEP_UP_MONEY_OUT", step_up.map(Json::String));
     o.opt_string("BANK_PERSONAL_SEND_REVIEW_JSON");
     o.opt_string("BANK_REQUEST_REMIND_POLICY_JSON");
     // `readStrangerHoldDays` only checks it: the raw value is kept, blank included.
@@ -509,4 +536,161 @@ pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
         source.insert((*k).to_owned(), (*v).to_owned());
     }
     load(&source).map_err(|e| e.message).unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test")]
+    use super::*;
+    use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
+
+    /// A clean production-posture env (no dev placeholders or published DB passwords, body-bind required).
+    fn prod_source(extra: &[(&str, &str)]) -> BTreeMap<String, String> {
+        let mut source: BTreeMap<String, String> = [
+            (
+                "EDGE_PRINCIPAL_SECRET",
+                "a-non-placeholder-prod-edge-principal-secret-0123456789",
+            ),
+            (
+                "INTERNAL_SERVICE_SECRET",
+                "a-non-placeholder-prod-internal-service-secret-0123456789",
+            ),
+            ("INTERNAL_SERVICE_BODY_BIND", "require"),
+            (
+                "DATABASE_URL",
+                "postgres://svc_bank:u9K2mP7xQ4vL8nR1zW6cJ3fB5hT0yD@db.internal:5432/intafaced",
+            ),
+            ("DATABASE_POOL_MAX", "4"),
+            ("TRANSFER_BATCH_SIZE", "200"),
+            ("LOAN_QUOTE_ASSET_ID", "USDC"),
+            ("LOAN_SWEEP_BATCH_SIZE", "100"),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+        for (k, v) in extra {
+            source.insert((*k).to_owned(), (*v).to_owned());
+        }
+        source
+    }
+
+    #[test]
+    fn step_up_money_out_is_never_silently_off_outside_explicit_dev_or_test() {
+        for app_env in [
+            None,
+            Some("prod"),
+            Some("staging"),
+            Some(""),
+            Some(" "),
+            Some("production"),
+            Some("DEV"),
+            Some("Test"),
+            Some("development"),
+            Some("local"),
+        ] {
+            for mode in [None, Some("off")] {
+                let mut env = prod_source(&[]);
+                if let Some(a) = app_env {
+                    env.insert("APP_ENV".to_owned(), a.to_owned());
+                }
+                if let Some(m) = mode {
+                    env.insert("BANK_STEP_UP_MONEY_OUT".to_owned(), m.to_owned());
+                }
+                let err = load(&env).expect_err(&format!(
+                    "expected boot refusal for APP_ENV={app_env:?}, BANK_STEP_UP_MONEY_OUT={mode:?}"
+                ));
+                assert!(
+                    err.message.contains("BANK_STEP_UP_MONEY_OUT"),
+                    "unexpected error for APP_ENV={app_env:?}, mode={mode:?}: {}",
+                    err.message
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn step_up_money_out_required_boots_in_every_environment() {
+        for (app_env, node_env) in [
+            (None, None),
+            (Some("prod"), Some("production")),
+            (Some("staging"), Some("production")),
+            (Some("dev"), None),
+            (Some("test"), Some("test")),
+            (Some("dev"), Some("production")),
+        ] {
+            let mut env = prod_source(&[("BANK_STEP_UP_MONEY_OUT", "required")]);
+            if let Some(a) = app_env {
+                env.insert("APP_ENV".to_owned(), a.to_owned());
+            }
+            if let Some(n) = node_env {
+                env.insert("NODE_ENV".to_owned(), n.to_owned());
+            }
+            let loaded = load(&env).unwrap_or_else(|e| {
+                panic!(
+                    "expected boot for APP_ENV={app_env:?}, NODE_ENV={node_env:?}: {}",
+                    e.message
+                )
+            });
+            assert_eq!(loaded.str("BANK_STEP_UP_MONEY_OUT"), Some("required"));
+        }
+    }
+
+    #[test]
+    fn step_up_money_out_allows_unset_or_off_only_in_explicit_dev_or_test() {
+        for (app_env, node_env) in [
+            ("dev", None),
+            ("test", Some("test")),
+            // Compose sets NODE_ENV=production even for APP_ENV=dev; APP_ENV picks the policy.
+            ("dev", Some("production")),
+        ] {
+            let mut unset_env = prod_source(&[("APP_ENV", app_env)]);
+            if let Some(n) = node_env {
+                unset_env.insert("NODE_ENV".to_owned(), n.to_owned());
+            }
+            let unset = load(&unset_env).unwrap();
+            assert_eq!(unset.str("BANK_STEP_UP_MONEY_OUT"), Some("off"));
+            unset_env.insert("BANK_STEP_UP_MONEY_OUT".to_owned(), "off".to_owned());
+            let off = load(&unset_env).unwrap();
+            assert_eq!(off.str("BANK_STEP_UP_MONEY_OUT"), Some("off"));
+        }
+    }
+
+    #[test]
+    fn step_up_money_out_refuses_invalid_values_everywhere() {
+        for app_env in [None, Some("production"), Some("dev"), Some("test")] {
+            for bad in ["", "on", "Required", "OFF", " off"] {
+                let mut env = prod_source(&[("BANK_STEP_UP_MONEY_OUT", bad)]);
+                if let Some(a) = app_env {
+                    env.insert("APP_ENV".to_owned(), a.to_owned());
+                }
+                let err = load(&env).expect_err(&format!(
+                    "expected invalid-option refusal for APP_ENV={app_env:?}, bad={bad:?}"
+                ));
+                assert!(
+                    err.message
+                        .contains("BANK_STEP_UP_MONEY_OUT: Invalid option"),
+                    "unexpected error: {}",
+                    err.message
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_local_test_fixtures_for_staging_prod_unset_and_empty_app_env() {
+        for app_env in [Some("staging"), Some("prod"), None, Some("")] {
+            for stand_in in [
+                ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
+                ("INTAFACED_SANCTIONS_REGIONS", "ZZ:local-test-stand-in"),
+            ] {
+                let mut m = BTreeMap::new();
+                if let Some(v) = app_env {
+                    m.insert("APP_ENV".to_owned(), v.to_owned());
+                }
+                m.insert(stand_in.0.to_owned(), stand_in.1.to_owned());
+                let err = load(&m).unwrap_err();
+                assert!(err.message.contains(LOCAL_TEST_FIXTURE_REFUSE_CODE));
+            }
+        }
+    }
 }

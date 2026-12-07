@@ -8,7 +8,7 @@ import {
   fmtPrice,
   Pct,
   refusalCopy,
-  Skeleton,
+  Bone,
   StateBlock,
   useFavorites,
   useTickers,
@@ -21,6 +21,7 @@ import { isUsdQuote, turnoverText } from './text';
 import { partialWindowStart, sinceLabel } from '../markets/window';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../../features/session/session';
+import { Button, SearchField } from '@intafaced/ui/lit';
 
 type Chip = 'favorites' | 'all' | string;
 type SortKey = 'volume' | 'change';
@@ -83,9 +84,9 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
   let list: React.ReactNode;
   if (markets.status === 'loading' || markets.status === 'empty') {
     list = (
-      <div className="dk-mk-skeleton" role="status" aria-busy="true" aria-label={t('Markets')}>
+      <div className="lt-stack-tight lt-tight" role="status" aria-busy="true" aria-label={t('Markets')}>
         {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} height={60} className="bg-field" />
+          <Bone key={i} size="row" />
         ))}
       </div>
     );
@@ -107,17 +108,23 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
     );
   } else {
     list = (
-      <ul data-testid="dk-mk-list" className="dk-mk-list">
+      <ul data-testid="dk-mk-list" className="lt-list lt-tight lt-list-rule">
         {rows.map((market) => {
           const ticker = tickerMap?.[market.symbol];
           const favorite = isFavorite(market.symbol);
           const volume = ticker?.quoteVolume24h ?? null;
           const start = partialWindowStart(ticker, Date.now());
           return (
-            <li key={market.symbol} data-testid="dk-mk-row" className="dk-mk-row" data-selected={market.symbol === selected || undefined}>
-              <button
+            <li
+              key={market.symbol}
+              data-testid="dk-mk-row"
+              className="lt-row lt-row-nowrap"
+              data-selected={market.symbol === selected || undefined}
+            >
+              <Button
+                tone="bare"
                 type="button"
-                className="dk-icon-btn dk-mk-star"
+                className="lt-icon-button"
                 aria-pressed={favorite}
                 aria-label={
                   favorite ? t('Pair favourite remove', { pair: market.symbol }) : t('Pair favourite add', { pair: market.symbol })
@@ -125,34 +132,34 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
                 onClick={() => toggle(market.symbol)}
               >
                 <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-              </button>
+              </Button>
               <a
-                className="dk-mk-link"
+                className="lt-row-link lt-row lt-row-between lt-row-nowrap lt-grow"
                 href={hrefFor ? hrefFor(market) : `/trade/spot/${pairOf(market.symbol)}`}
                 aria-current={market.symbol === selected ? 'true' : undefined}
                 onClick={onChoose}
               >
-                <span data-testid="dk-mk-name" className="dk-mk-name">
-                  <span data-testid="dk-mk-pair" className="dk-mk-pair">
+                <span data-testid="dk-mk-name" className="lt-stack-tight lt-tight">
+                  <span data-testid="dk-mk-pair" className="lt-strong">
                     {market.symbol}
                   </span>
                   {volume !== null && isUsdQuote(market.quote) ? (
-                    <span data-testid="dk-mk-sub" className="dk-mk-sub if-num">
+                    <span data-testid="dk-mk-sub" className="lt-num lt-note">
                       {t('Volume short', { value: turnoverText(volume, market.quote) })}
                     </span>
                   ) : null}
                 </span>
-                <span data-testid="dk-mk-figures" className="dk-mk-figures">
-                  <span data-testid="dk-mk-price" className="dk-mk-price if-num">
+                <span data-testid="dk-mk-figures" className="lt-stack-tight lt-tight lt-end">
+                  <span data-testid="dk-mk-price" className="lt-num">
                     {fmtPrice(ticker?.last ?? null, market.tickSize)}
                   </span>
                   <Pct
                     value={ticker?.changePct24h == null ? null : fmtPct(ticker.changePct24h)}
                     data-testid="dk-mk-change"
-                    className="dk-mk-change"
+                    className="lt-small"
                   />
                   {start !== null ? (
-                    <span data-testid="dk-mk-sub" className="dk-mk-sub">
+                    <span data-testid="dk-mk-sub" className="lt-note">
                       {t('Since time', { time: sinceLabel(start, timeZone) })}
                     </span>
                   ) : null}
@@ -166,35 +173,33 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
   }
 
   return (
-    <div className={compact ? 'dk-mk dk-mk--compact' : 'dk-mk'}>
-      <div className="dk-mk-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('Search markets')}
-          aria-label={t('Search markets')}
-        />
-      </div>
-      <div className="dk-mk-chips" role="group" aria-label={t('Markets')}>
+    <div className="lt-stack" data-compact={compact || undefined}>
+      <SearchField
+        label={t('Search markets')}
+        icon={<Search size={16} aria-hidden="true" />}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={t('Search markets')}
+        aria-label={t('Search markets')}
+      />
+      <div className="lt-chips" role="group" aria-label={t('Markets')}>
         {(['favorites', 'all', ...quotes] as Chip[]).map((id) => (
-          <button key={id} type="button" aria-pressed={chip === id} onClick={() => setChip(id)}>
+          <Button tone="bare" key={id} type="button" aria-pressed={chip === id} onClick={() => setChip(id)}>
             {id === 'favorites' ? t('Favorites') : id === 'all' ? t('All') : id}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="dk-mk-head">
-        <button type="button" onClick={() => cycle('volume')} aria-label={t('Sort by volume')}>
+      <div className="lt-row lt-row-between lt-note">
+        <Button tone="bare" type="button" onClick={() => cycle('volume')} aria-label={t('Sort by volume')}>
           {t('Name and volume')}
           {arrow('volume')}
-        </button>
-        <button type="button" onClick={() => cycle('change')} aria-label={t('Sort by change')}>
+        </Button>
+        <Button tone="bare" type="button" onClick={() => cycle('change')} aria-label={t('Sort by change')}>
           {t('Price and change')}
           {arrow('change')}
-        </button>
+        </Button>
       </div>
-      <div className="dk-mk-body">{list}</div>
+      {compact ? <div className="lt-scroll">{list}</div> : <div className="lt-scroll-tall">{list}</div>}
     </div>
   );
 });

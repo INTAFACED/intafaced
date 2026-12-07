@@ -138,6 +138,7 @@ describe('UserVenueDoor sends a signed action once', () => {
       listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
       ordersPageMax: 50,
       slippageCapBps: null,
+      closeSlippageBps: 1000,
     });
     if (!plant) return d;
     const submit = d.submit.bind(d);
@@ -173,6 +174,129 @@ describe('UserVenueDoor sends a signed action once', () => {
       mode = 'ok';
     }
     expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
+  });
+
+  function deferred(): { promise: Promise<void>; resolve: () => void } {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  /**
+   * Interleaves two concurrent submits of the same key so both read the prepared row before either sends, the first
+   * takes `claimSend`, sends and releases it, and the second takes `claimSend` right after the first releases it.
+   */
+  class InterleavedStore extends InMemoryPreparedActionStore {
+    private armed = false;
+    private findCount = 0;
+    private claimCount = 0;
+    private releaseCount = 0;
+    private readonly bothFound = deferred();
+    private readonly firstReleased = deferred();
+
+    constructor(private readonly onFirstRelease?: () => void) {
+      super();
+    }
+
+    arm() {
+      this.armed = true;
+    }
+
+    override async find(userId: string, businessKey: string) {
+      const row = await super.find(userId, businessKey);
+      if (this.armed) {
+        this.findCount += 1;
+        if (this.findCount === 2) this.bothFound.resolve();
+      }
+      return row;
+    }
+
+    override async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+      if (this.armed) {
+        const n = ++this.claimCount;
+        if (n === 1) await this.bothFound.promise;
+        else if (n === 2) await this.firstReleased.promise;
+      }
+      return super.claimSend(userId, businessKey, at, until);
+    }
+
+    override async releaseSend(userId: string, businessKey: string) {
+      await super.releaseSend(userId, businessKey);
+      if (this.armed) {
+        this.releaseCount += 1;
+        if (this.releaseCount === 1) {
+          this.onFirstRelease?.();
+          this.firstReleased.resolve();
+        }
+      }
+    }
+  }
+
+  it('concurrent submits: second takes claimSend right after first settles; venue.submit runs once and second answers as a replay (#12386)', async () => {
+    mode = 'ok';
+    const store = new InterleavedStore();
+    const d = door(store);
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-12386:order:concurrent-accept' });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    const [first, second] = await Promise.all([
+      d.submit(principal, prepared.actionKey, signature),
+      d.submit(principal, prepared.actionKey, signature),
+    ]);
+    expect(first).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: true } });
+    expect(second).toMatchObject({ replayed: true, readBack: null });
+    expect(second.outcome).toEqual(first.outcome);
+    expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
+    expect(await store.claimSend(USER, prepared.actionKey, new Date(), new Date(Date.now() + 30_000))).toBe(true);
+  });
+
+  it('concurrent submits: a definite refusal recorded by the first is replayed by the second without sending again (#12386)', async () => {
+    mode = 'ok';
+    const store = new InterleavedStore();
+    const d = door(store);
+    const prepared = await d.prepare(principal, {
+      owner,
+      signer,
+      intent: { ...buy(), amount: a('1000') },
+      idempotencyKey: 'bot-12386:order:concurrent-refusal',
+    });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    const [first, second] = await Promise.all([
+      d.submit(principal, prepared.actionKey, signature),
+      d.submit(principal, prepared.actionKey, signature),
+    ]);
+    expect(first).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: false } });
+    expect(second).toMatchObject({ replayed: true, readBack: null });
+    expect(second.outcome).toEqual(first.outcome);
+    expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+    expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(0);
+  });
+
+  it('concurrent submits: when the first signed and timed out, the second reads back from the venue instead of sending again (#12386)', async () => {
+    mode = 'late';
+    const store = new InterleavedStore(() => {
+      mode = 'ok';
+    });
+    const d = door(store);
+    const prepared = await d.prepare(principal, { owner, signer, intent: buy(), idempotencyKey: 'bot-12386:order:concurrent-late' });
+    const signature = await sign(prepared.prepared);
+    store.arm();
+    try {
+      const [first, second] = await Promise.all([
+        d.submit(principal, prepared.actionKey, signature),
+        d.submit(principal, prepared.actionKey, signature),
+      ]);
+      expect(first).toMatchObject({ replayed: false, outcome: { definite: false, reason: 'timeout' } });
+      expect(second).toMatchObject({ replayed: false, readBack: null, outcome: { definite: true, accepted: true } });
+      expect(wire.filter((n) => n === prepared.prepared.nonce)).toHaveLength(1);
+      expect(await onVenue(prepared.prepared.venueClientOrderId!)).toBe(1);
+    } finally {
+      mode = 'ok';
+    }
   });
 
   it('the store never replaces a definite accept, not even with a definite refusal', async () => {

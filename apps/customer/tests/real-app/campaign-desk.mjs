@@ -1,10 +1,10 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { chosePro, signIn, signUp } from './desk.mjs';
+import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
-import { api, tool } from './stack.mjs';
+import { api } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
-import { testVenue } from './venue.mjs';
+import { testVenue, venueRecord } from './venue.mjs';
 import { sheet } from './venue-room.mjs';
 
 // What the campaigns journeys share: the two TEST operators' campaign desk, the person's own rewards and vouchers, and
@@ -126,17 +126,6 @@ export function usdUnits(amount) {
   return BigInt(w + f.padEnd(6, '0').slice(0, 6));
 }
 
-/** Basic verification through the verification room, granted by the stack's TEST reviewer. */
-export async function verifyBasic(page) {
-  await page.goto('/verification');
-  await page.getByLabel('Level to request').selectOption({ label: 'Basic' });
-  await page.getByLabel('Country code').fill('DE');
-  await page.getByRole('button', { name: 'Review request' }).click();
-  await page.getByRole('button', { name: 'Submit this request' }).click();
-  await expect(page.getByText('Your reviewed request')).toBeVisible();
-  tool('local-test-gates.mjs', 'verify');
-}
-
 /** Connects the person's TEST wallet to their account on Wallet's Venue account tab, as svc-protocol records it. */
 export async function connectWallet(page, who, privateKey) {
   await installTestWallet(page, { chainId: CHAIN_ID, privateKey, rpcUrl: testChain().gateUrl });
@@ -152,16 +141,16 @@ export async function connectWallet(page, who, privateKey) {
 
 /**
  * A new Pro person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
- * connected to their venue account: `{ who, key, wallet }`. A file that verifies or connects its own way passes its own.
+ * connected to their venue account: `{ who, key, wallet }`. A file that connects its own way passes its own.
  */
 export function traderOf(walletKeyOf, ways = {}) {
-  const { verifyBasic: verify = verifyBasic, connectWallet: connect = connectWallet } = ways;
+  const { connectWallet: connect = connectWallet } = ways;
   return async function trader(browser, prefix) {
     const context = await browser.newContext();
     const page = await context.newPage();
     await chosePro(page);
     const who = await signUp(page, prefix);
-    await verify(page);
+    await verifyBasic(who);
     const key = walletKeyOf(who);
     const wallet = privateKeyToAccount(key).address.toLowerCase();
     fundOnTestChain(wallet, 'venue');
@@ -208,4 +197,19 @@ export function signsThroughUs(J, RUN) {
       `approve-builder:${p.wallet}:${J}:${RUN}`,
     );
   };
+}
+
+/** The TEST venue's own fills of the person's wallet since `since`, of orders placed through INTAFACED (our builder fee above zero). */
+export async function ourVenueFills(p, since) {
+  const body = await venueRecord(p.wallet, '/fills', { since });
+  return body.value.filter((f) => !/^-?0(\.0+)?$/.test(f.builderFee) && !f.builderFee.startsWith('-'));
+}
+
+/** A venue fill's notional, price x amount, as an exact decimal string. */
+export function fillNotional(f) {
+  const [pw, pf = ''] = f.price.split('.');
+  const [aw, af = ''] = f.amount.split('.');
+  const n = ((BigInt(pw + pf.padEnd(18, '0')) * BigInt(aw + af.padEnd(18, '0'))) / 10n ** 18n).toString().padStart(19, '0');
+  const frac = n.slice(-18).replace(/0+$/, '');
+  return frac ? `${n.slice(0, -18)}.${frac}` : n.slice(0, -18);
 }

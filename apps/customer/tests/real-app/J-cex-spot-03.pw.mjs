@@ -1,21 +1,9 @@
 // World: book, market, gates, restart, stack
 import { randomBytes } from 'node:crypto';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { ORIGIN, api, bestPrices, fromUnits, fund, journeyState, restartWith, toUnits, tool } from './stack.mjs';
-import {
-  awayBid as engineAwayBid,
-  confirm,
-  deskPath,
-  fundedTrader,
-  held,
-  openDesk,
-  openOrders as engineOpenOrders,
-  placements,
-  previewed,
-  reviewSheet,
-  signUp,
-  verify,
-} from './desk.mjs';
+import { api, fromUnits, journeyState, restartWith, toUnits } from './stack.mjs';
+import { confirm, deskPath, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
@@ -28,62 +16,22 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { otherVenueTrader, venueBook, VENUE_SPOT } from './venue-reads.mjs';
-import { minuteStart } from './clock.mjs';
+import { localMinuteField, minuteStart } from './clock.mjs';
+import { cancelLeftovers } from './leftovers.mjs';
 
 // J-cex-spot-03 on the person's own venue account (B1, project-state #1789), in the running app against the stack's TEST
 // venue simulator. One test per step, titled "J-cex-spot-03 #<n>", run in order on one TEST account: #1 makes the verified
 // account, connects its TEST wallet and puts TEST USDC (and a little TEST BTC) in its venue account, the Starts line;
 // the TEST market maker's sells rest on the venue's book. Every balance, lock, order and fill is read from the venue
 // itself (venue.mjs, on loopback), never from our ledger or engine; the ledger is read only to show it posts nothing.
-// Every figure is TEST. The user-venue door is on for this file only.
+// Every figure is TEST. The user-venue door is on for this file only, and it runs custody off, as launch does. Our own
+// engine's fill-or-kill and good-till-date, which need custody on, are checked in J-cex-spot-03-custodial.pw.mjs.
 const J = 'J-cex-spot-03';
 const DESK = deskPath('BTC/USDC');
 const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 /** The journey stack's owner market price protection: TEST 50 bps (tooling/scripts/local-stack-services/trade.mjs). */
 const PROTECTION_BPS = 50n;
 const ONE = toUnits('1');
-
-// Our own engine's fill-or-kill and good-till-date (BTC/USDT, TEST USDT on the ledger), as main proved them before this
-// file moved to the venue: #5 and #7 keep that proof unchanged. The venue offers neither: #5 shows fill-or-kill refused
-// there, and #7 shows good-till-date run on the venue by INTAFACED, which cancels the order at its expiry.
-// #5's words now say fill-or-kill is listed as not offered by this venue (Nino's decision, project-state #2260).
-const ENGINE_FUNDED = '60000';
-const engineTab = (page, name) => page.locator('[role=tab]', { hasText: new RegExp(`^${name}$`) });
-async function enginePickTif(page, label) {
-  await page.getByRole('combobox', { name: 'Time in force' }).click();
-  await page.getByRole('option', { name: label, exact: true }).click();
-}
-/** A local "date and time" field value for `ms`, as the person would type it. */
-function localField(ms) {
-  const at = new Date(ms);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
-}
-/** A limit buy on our engine's desk with the picked time in force, reviewed and confirmed. Returns the order body sent. */
-async function engineLimitBuy(page, { tif, price, amount }) {
-  const sent = placements(page);
-  await engineTab(page, 'Limit').click();
-  await enginePickTif(page, tif);
-  await buyForm(page).getByRole('textbox', { name: 'Price' }).fill(price);
-  await previewed(page, () => buyForm(page).getByRole('textbox', { name: 'Amount' }).fill(amount));
-  await buyForm(page).getByRole('button', { name: 'Buy BTC' }).click();
-  await expect(reviewSheet(page)).toContainText(tif);
-  await confirm(page, 'buy');
-  await expect.poll(() => sent.length).toBe(1);
-  return sent[0];
-}
-/** The TEST USDT trader on our engine, in its own browser context: made once in this run, then signed in again. */
-async function engineDesk(browser) {
-  const context = await browser.newContext({ baseURL: ORIGIN });
-  const page = await context.newPage();
-  let who = run.read().engine;
-  if (!who) {
-    who = await fundedTrader(page, 'js3e', ENGINE_FUNDED);
-    run.write({ engine: who });
-  }
-  await openDesk(page, who);
-  return { page, who, context };
-}
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -95,13 +43,56 @@ function state() {
 }
 async function desk(page) {
   const s = state();
+  await startFromNothingResting(s);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-account')).toBeVisible();
   return { ...s, wallet, owner: wallet.address.toLowerCase() };
 }
 
+/**
+ * The step starts with none of the person's orders resting on the venue: one an earlier, failed try left is cancelled
+ * from the person's own TEST wallet, straight on the venue as another device would, and named on the step's report.
+ * A step that rests an order still cancels it in the app and checks that at its own end.
+ */
+async function startFromNothingResting(s) {
+  const key = privateKeyToAccount(s.walletKey);
+  const owner = key.address.toLowerCase();
+  const left = await cancelLeftovers({
+    read: () => openOrders(owner),
+    cancel: async (orders) => {
+      const account = await venueAccount(owner);
+      const intent = {
+        kind: 'cancel_orders',
+        orders: orders.map((o) => ({ symbol: VENUE_SPOT, venueClientOrderId: o.venueClientOrderId })),
+      };
+      const prepared = await testVenue('/prepare', { account, signer: { role: 'owner', address: owner }, intent });
+      expect(prepared.status, JSON.stringify(prepared.body)).toBe(200);
+      const t = prepared.body.typedData;
+      const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      const sent = await testVenue('/submit', {
+        prepared: prepared.body,
+        signature: { digest: prepared.body.digest, signature, signedBy: owner },
+      });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+      return sent.body.legs.every((l) => l.accepted);
+    },
+  });
+  if (left.length > 0)
+    test.info().annotations.push({
+      type: 'leftover',
+      description: `an earlier try left ${left.map((o) => o.venueClientOrderId).join(', ')} resting; cancelled before this step`,
+    });
+}
+
 const buyForm = (page) => page.locator('form[data-testid="dk-form"][data-side="buy"]');
 const sellForm = (page) => page.locator('form[data-testid="dk-form"][data-side="sell"]');
+/** The ticket shows one side at a time, as the perps desk does: choose it first. */
+const pickSide = (page, side) =>
+  page
+    .getByTestId('dk-order')
+    .getByRole('group', { name: 'Buy or sell', exact: true })
+    .getByRole('button', { name: side === 'buy' ? 'Buy' : 'Sell', exact: true })
+    .click();
 const orderTab = (page, name) => page.getByTestId('dk-order').locator('[role=tab]', { hasText: new RegExp(`^${name}$`) });
 const line = (scope, name) => scope.locator(`[data-line="${name}"]`);
 const tifTrigger = (page) => page.getByTestId('venue-tif').getByRole('combobox');
@@ -172,7 +163,8 @@ async function notOfferedSignsNothing(page, wallet) {
   for (const x of missingTypes) {
     const button = types.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true });
     await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    // Pressed on itself, never a forced click on a screen point: the strip may sit outside the viewport or move.
+    await button.dispatchEvent('click');
   }
   const TIF_NAMES = { FOK: 'Fill or kill', GTD: 'Good till date' };
   const missingTifs = Object.keys(TIF_NAMES).filter((x) => !m.timeInForce.includes(x));
@@ -191,7 +183,8 @@ async function notOfferedSignsNothing(page, wallet) {
     }
     const option = page.getByRole('option', { name: `${TIF_NAMES[x]} · not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    // Pressed on itself, never a forced click on a point of a desk that may still move.
+    await option.dispatchEvent('click');
   }
   await page.keyboard.press('Escape');
   await expect(tifTrigger(page)).toHaveText(before);
@@ -212,10 +205,11 @@ async function pickTif(page, name) {
 /** A limit on one side's form, reviewed (the venue previews it first). Returns the review sheet. */
 async function reviewLimit(page, side, price, amount) {
   const form = side === 'buy' ? buyForm(page) : sellForm(page);
+  await pickSide(page, side);
   await orderTab(page, 'Limit').click();
-  await form.getByRole('textbox', { name: 'Price' }).fill(price);
+  await form.getByRole('textbox', { name: /Price/i }).fill(price);
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
-  await form.getByRole('textbox', { name: 'Amount' }).fill(amount);
+  await form.getByRole('textbox', { name: /Amount/i }).fill(amount);
   expect((await answer).status()).toBe(200);
   await form.getByRole('button', { name: side === 'buy' ? 'Buy BTC' : 'Sell BTC' }).click();
   await expect(reviewSheet(page)).toBeVisible();
@@ -227,13 +221,13 @@ async function confirmAndSign(page, wallet, side) {
   const sheet = reviewSheet(page);
   // A spot sell carries our builder fee: until the wallet has approved it, the review asks for that approval first and
   // Confirm sell waits (J-cex-spot-01 #11). The approval is one signature of its own.
-  const approve = sheet.getByRole('button', { name: 'Approve our builder fee in your wallet' });
+  const approve = sheet.getByRole('button', { name: /Approve our builder fee in your wallet/i });
   if (side === 'sell' && (await approve.count()) > 0) {
     const before = wallet.requests.length;
     await approve.click();
     await continueInWallet(page);
     await expect.poll(() => wallet.requests.length, { timeout: 20_000 }).toBe(before + 1);
-    await expect(sheet.getByRole('button', { name: 'Confirm sell' })).toBeEnabled({ timeout: 20_000 });
+    await expect(sheet.getByRole('button', { name: /Confirm sell/i })).toBeEnabled({ timeout: 20_000 });
   }
   const prepared = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST');
   const asked = wallet.requests.length;
@@ -244,6 +238,49 @@ async function confirmAndSign(page, wallet, side) {
   const body = await (await prepared).json();
   expect(body.prepared.venueClientOrderId, 'the door prepared the order under a client id').toBeTruthy();
   return body.prepared.venueClientOrderId;
+}
+
+/**
+ * The step's picture with the desk table it reads drawn whole. At the order column's preset quarter of the window, the
+ * open orders and the trade history scroll sideways inside their panel, so a picture of the desk as it opens cuts the
+ * table off: its side, price and time in force (#6) or its amount and tag (#9) lost. The person widens the column with
+ * its own border, a grid step per arrow key, until the table fits or the chart keeps its least width; the table is
+ * brought into view from its start, pictured, and the border's double click puts the preset's width back, so the next
+ * step starts on the desk as it was.
+ */
+async function pictureWhole(page, stepPicture, table) {
+  const border = page.getByRole('separator', { name: 'Resize the order column', exact: true });
+  // Whether the table is drawn whole: no box it sits in clips it sideways.
+  const clipped = () =>
+    table.evaluate((el) => {
+      for (let box = el; box && box !== document.body; box = box.parentElement) {
+        const x = getComputedStyle(box).overflowX;
+        if (x !== 'visible' && box.scrollWidth > box.clientWidth + 1) return true;
+      }
+      return false;
+    });
+  // Readying the picture never fails the step (as journey.mjs's own picture): what it couldn't do, the picture shows.
+  try {
+    await border.focus({ timeout: 5_000 });
+    for (let step = 0; step < 24 && (await clipped()); step += 1) {
+      const at = await border.getAttribute('aria-valuenow');
+      await border.press('ArrowLeft');
+      // The desk settles the move; at the chart's least width the border stays where it is.
+      const moved = await expect(border)
+        .not.toHaveAttribute('aria-valuenow', at, { timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!moved) break;
+    }
+    await table.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' });
+      for (let box = el; box && box !== document.body; box = box.parentElement) box.scrollLeft = 0;
+    });
+  } catch {
+    /* the picture is taken as the desk stands */
+  }
+  await stepPicture(page);
+  await border.dblclick({ timeout: 5_000 }).catch(() => {});
 }
 
 /** A price far below the venue's best bid, on the tick: a buy there rests and meets nothing. */
@@ -281,13 +318,15 @@ async function marketOffWithoutProtection(earlier, side, setting = PRICE_PROTECT
     const sent = writes(page);
     const asked = wallet.requests.length;
     const form = side === 'buy' ? buyForm(page) : sellForm(page);
+    await pickSide(page, side);
+    await pickSide(page, side);
     await orderTab(page, 'Market').click();
-    await form.getByRole('textbox', { name: 'Amount' }).fill('0.001');
+    await form.getByRole('textbox', { name: /Amount/i }).fill('0.001');
     const note = form.locator(`[data-code="${setting.code}"]`);
     await expect(note).toContainText('protection not set', { timeout: 30_000 });
     const button = form.getByRole('button', { name: side === 'buy' ? 'Buy BTC' : 'Sell BTC' });
     await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    await button.dispatchEvent('click');
     await expect(reviewSheet(page)).toHaveCount(0);
     // The door refuses it too: a market preview with the protection blank is refused by that code, before any venue call.
     const client = await api(account);
@@ -398,9 +437,9 @@ test(`${J} #2 reviews the market buy: the fee and the price protection show befo
   expect(shown, protectionText).not.toBeNull();
   const worst = toUnits(shown[1].replace(/,/g, ''));
   expect(worst <= bound, `${fromUnits(worst)} within ${fromUnits(bound)}`).toBe(true);
-  expect(shownUnits(await line(review, 'worst').innerText())).toBe(worst);
+  await expect.poll(async () => shownUnits(await line(review, 'worst').innerText())).toBe(worst);
   expect(preview.value.venueFee.known).toBe(true);
-  expect(shownUnits(await line(review, 'venue-fee').innerText())).toBe(toUnits(preview.value.venueFee.value.amount));
+  await expect.poll(async () => shownUnits(await line(review, 'venue-fee').innerText())).toBe(toUnits(preview.value.venueFee.value.amount));
   await confirmAndSign(page, wallet, 'buy');
   const filled = async () => (await fillsSince(owner, since)).reduce((s, f) => s + toUnits(f.amount), 0n);
   await expect.poll(filled, { timeout: 20_000 }).toBeGreaterThan(0n);
@@ -441,6 +480,7 @@ test(`${J} #3 asks for a market sell: offered where the protection is published,
   const bound = await protectionBound('sell');
   await orderTab(page, 'Market').click();
   const form = sellForm(page);
+  await pickSide(page, 'sell');
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
   await form.getByRole('textbox', { name: 'Amount' }).fill(amount);
   expect((await answer).status()).toBe(200);
@@ -503,53 +543,10 @@ test(`${J} #4 sends an immediate-or-cancel buy with nothing to match: it ends wi
   await notOfferedSignsNothing(page, wallet);
 });
 
-test(`${J} #5 picks fill-or-kill for a buy bigger than the book: the venue can fill part of an order, so fill-or-kill is listed disabled with "not offered by this venue" and nothing is signed or sent (the owner's choice, project-state #2260); our own engine's fill-or-kill still fills nothing`, async ({
+test(`${J} #5 picks fill-or-kill for a buy bigger than the book: the venue can fill part of an order, so fill-or-kill is listed disabled with "not offered by this venue" and nothing is signed or sent (the owner's choice, project-state #2260)`, async ({
   page,
-  browser,
 }) => {
   test.setTimeout(240_000);
-  // On our engine, as main proved it: a fill-or-kill bigger than the book fills nothing and the resting sells stay.
-  {
-    const { page: enginePage, who, context } = await engineDesk(browser);
-    const { ask, body } = await bestPrices();
-    // Every sell at or under the best ask's price, plus every sell the depth read returns (the TEST ladder is a few levels
-    // a side), and one lot more. The TEST market maker places its new ladder before it cancels the old one, so for a
-    // moment both rest and the new one can put a whole ladder at or under this ask; even then the book cannot fill this.
-    const atAsk = body.asks.filter(([p]) => toUnits(p) <= toUnits(ask)).reduce((sum, [, size]) => sum + toUnits(size), 0n);
-    const allAsks = body.asks.reduce((sum, [, size]) => sum + toUnits(size), 0n);
-    const amount = fromUnits(atAsk + allAsks + toUnits('0.001'));
-    // The hold must fit, or the order is refused for funds and never reaches the fill-or-kill rule this step is about.
-    const cost = (toUnits(ask) * toUnits(amount)) / toUnits('1');
-    const freeUsdt = toUnits((await (await api(who)).balances()).USDT.free);
-    if (cost > freeUsdt) fund(who.email, 'USDT', fromUnits(((cost - freeUsdt) / toUnits('1')) * toUnits('1') + toUnits('100')));
-    const before = await (await api(who)).balances();
-    await openDesk(enginePage, who);
-    // The TEST maker's quotes held where they rest (local-test-market.mjs hold), so the resting sells can be compared level
-    // for level after the order; released however the step ends.
-    tool('local-test-market.mjs', 'hold', 'BTC/USDT');
-    let asksBefore;
-    let asksAfter;
-    let sent;
-    try {
-      asksBefore = (await bestPrices()).body.asks;
-      sent = await engineLimitBuy(enginePage, { tif: 'Fill or kill', price: ask, amount });
-      await expect(buyForm(enginePage)).toContainText('Fill-or-kill order not placed');
-      asksAfter = (await bestPrices()).body.asks;
-    } finally {
-      tool('local-test-market.mjs', 'release', 'BTC/USDT');
-    }
-    expect(asksAfter, 'the resting sells stay, level for level').toEqual(asksBefore);
-    expect(sent).toMatchObject({ type: 'limit', timeInForce: 'FOK', postOnly: false });
-    await expect(buyForm(enginePage)).toContainText('Fill-or-kill order not placed');
-    await expect(buyForm(enginePage)).toContainText('nothing was traded');
-    const after = await (await api(who)).balances();
-    expect(after.USDT.total).toBe(before.USDT.total);
-    expect(after.BTC?.total).toBe(before.BTC?.total);
-    expect(held(after, 'USDT')).toBe(0n);
-    expect((await bestPrices()).body.asks.length).toBeGreaterThan(0);
-    await context.close();
-  }
-
   // On the venue: it offers no fill-or-kill, so it is listed disabled, nothing is signed, nothing fills and the venue's
   // resting sells are untouched, level for level.
   const { wallet, owner } = await desk(page);
@@ -567,6 +564,7 @@ test(`${J} #5 picks fill-or-kill for a buy bigger than the book: the venue can f
 
 test(`${J} #6 sends a post-only buy that would cross, then one that rests: the first is refused in words and never placed, the second rests; types the venue doesn't offer sign nothing`, async ({
   page,
+  stepPicture,
 }) => {
   const { wallet, owner } = await desk(page);
   const before = await venueBalance(owner, 'USDC');
@@ -599,6 +597,8 @@ test(`${J} #6 sends a post-only buy that would cross, then one that rests: the f
   const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
   await expect(row.locator('[data-cell="tif"]')).toHaveText('Post only');
   await expect(row.locator('[data-cell="status"]')).toHaveText('Open');
+  // The step's picture: the resting post-only buy's whole row, open on the venue.
+  await pictureWhole(page, stepPicture, row.locator('xpath=ancestor::table[1]'));
   await notOfferedSignsNothing(page, wallet);
   // Cancelled again so the next steps start with nothing resting.
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -609,52 +609,8 @@ test(`${J} #6 sends a post-only buy that would cross, then one that rests: the f
 
 test(`${J} #7 picks good-till-date with an expiry, then a past time: the review shows the expiry, a past time sends nothing, and at the expiry the unfilled order shows expired and the venue's lock is released; types the venue doesn't offer are disabled and sign nothing`, async ({
   page,
-  browser,
 }) => {
   test.setTimeout(480_000);
-  // On our engine, as main proved it.
-  {
-    const { page: enginePage, who, context } = await engineDesk(browser);
-    const sent = placements(enginePage);
-    await engineTab(enginePage, 'Limit').click();
-    await enginePickTif(enginePage, 'Good till date');
-    const price = await engineAwayBid(90);
-    await buyForm(enginePage).getByRole('textbox', { name: 'Price' }).fill(price);
-    await buyForm(enginePage).getByRole('textbox', { name: 'Amount' }).fill('0.001');
-    const expires = enginePage.getByLabel('Expires');
-    await expires.fill(localField(Date.now() - 3600_000));
-    await expect(enginePage.getByText('Pick a time in the future.')).toBeVisible();
-    await expect(buyForm(enginePage).getByRole('button', { name: 'Buy BTC' })).toBeDisabled();
-
-    // The next whole minute at least 60 seconds away: the field is to the minute.
-    const at = Math.ceil((Date.now() + 60_000) / 60_000) * 60_000;
-    await previewed(enginePage, () => expires.fill(localField(at)));
-    await buyForm(enginePage).getByRole('button', { name: 'Buy BTC' }).click();
-    const review = reviewSheet(enginePage);
-    await expect(review).toContainText('Good till date');
-    // The review's Expires row is the time that was picked, as this browser writes it.
-    const picked = await enginePage.evaluate((ms) => new Date(ms).toLocaleString(), at);
-    await expect(review.locator('div', { has: enginePage.locator('dt', { hasText: /^Expires$/ }) }).locator('dd')).toHaveText(picked);
-    await confirm(enginePage, 'buy');
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ timeInForce: 'GTD', expireAt: new Date(at).toISOString() });
-    const orders = await engineOpenOrders(who);
-    expect(orders).toHaveLength(1);
-    expect(held(await (await api(who)).balances(), 'USDT')).toBe((toUnits(price) * toUnits('0.001')) / toUnits('1'));
-
-    // At the expiry the order leaves the book on its own and the hold is released, once.
-    await expect.poll(async () => (await engineOpenOrders(who)).length, { timeout: 150_000, intervals: [2000] }).toBe(0);
-    expect(Date.now()).toBeGreaterThanOrEqual(at);
-    await expect.poll(async () => held(await (await api(who)).balances(), 'USDT'), { timeout: 20_000 }).toBe(0n);
-    const { status, body } = await (await api(who)).get(`/api/v1/orders/${orders[0].id}?symbol=BTC%2FUSDT`);
-    expect(status).toBe(200);
-    expect(body.status).toBe('expired');
-    await enginePage.reload();
-    await engineTab(enginePage, 'Order history').click();
-    await expect(enginePage.getByTestId('dk-bottom-body').locator('table tbody tr').first()).toContainText(/Expired/i);
-    await context.close();
-  }
-
   // On the venue, which offers no good-till-date: the order rests there as the person's own good-till-cancelled limit, and
   // INTAFACED's engine cancels it at the expiry under the agent permission the person approves (the owner's choice).
   const { wallet, owner } = await desk(page);
@@ -675,17 +631,17 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/spot-orders') kept.push(r.postDataJSON());
   });
   const asked = wallet.requests.length;
-  await expires.fill(localField(Date.now() - 3600_000));
+  await expires.fill(localMinuteField(Date.now() - 3600_000));
   await expect(page.getByText('Pick a time in the future.', { exact: true })).toBeVisible();
   const buy = form.getByRole('button', { name: 'Buy BTC', exact: true });
   await expect(buy).toBeDisabled();
-  await buy.click({ force: true });
+  await buy.dispatchEvent('click');
   await expect(reviewSheet(page)).toHaveCount(0);
 
   // A whole minute at least 60 seconds away (the field is to the minute): the review shows that expiry.
   const at = minuteStart(Date.now() + 120_000);
   const atIso = new Date(at).toISOString();
-  await expires.fill(localField(at));
+  await expires.fill(localMinuteField(at));
   await expect(page.getByText('Pick a time in the future.', { exact: true })).toHaveCount(0);
   const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
   await form.getByRole('textbox', { name: 'Amount', exact: true }).fill('0.002');
@@ -746,6 +702,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   // and the venue's lock is released, once.
   await expect.poll(async () => (await openOrders(owner)).length, { timeout: 180_000, intervals: [2000] }).toBe(0);
   expect(Date.now(), 'it left the venue no earlier than its expiry').toBeGreaterThanOrEqual(at);
+  await expect.poll(async () => (await orderOf(owner, order.venueClientOrderId))?.status, { timeout: 20_000 }).toBe('canceled');
   const ended = await orderOf(owner, order.venueClientOrderId);
   expect(ended).toMatchObject({ status: 'canceled' });
   expect(toUnits(ended.filled)).toBe(0n);
@@ -775,7 +732,8 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
   for (const name of ['Cancel the new order', 'Cancel both']) {
     const option = page.getByRole('option', { name: `${name} · not offered by this venue`, exact: true });
     await expect(option).toHaveAttribute('aria-disabled', 'true');
-    await option.click({ force: true });
+    // Pressed on itself, never a forced click on a point of a desk that may still move.
+    await option.dispatchEvent('click');
   }
   await page.keyboard.press('Escape');
   await expect(stpTrigger(page)).toHaveText('Cancel my resting order');
@@ -822,6 +780,7 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
 
 test(`${J} #9 adds a client tag and types the order in value: the tag shows on the order and in history, the unit flag decides the typed field`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const { wallet, owner } = await desk(page);
@@ -840,7 +799,9 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   await expect(form.getByRole('textbox', { name: 'Amount' })).toBeEditable();
   await expect(form.getByRole('textbox', { name: 'Total' })).not.toBeEditable();
   await form.getByRole('textbox', { name: 'Amount' }).fill('0.001');
-  expect(toUnits(await form.getByRole('textbox', { name: 'Total' }).inputValue())).toBe(mul(toUnits(price), toUnits('0.001')));
+  await expect
+    .poll(async () => toUnits(await form.getByRole('textbox', { name: 'Total' }).inputValue()))
+    .toBe(mul(toUnits(price), toUnits('0.001')));
   // On USDC: Total is the typed field and the amount is the whole lots it buys at the price.
   await form.getByTestId('venue-unit').getByRole('button', { name: 'USDC', exact: true }).click();
   await expect(form.getByRole('textbox', { name: 'Total' })).toBeEditable();
@@ -852,7 +813,7 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   expect(amount % lot).toBe(0n);
   expect(mul(amount, toUnits(price)) <= toUnits('50')).toBe(true);
   expect(mul(amount + lot, toUnits(price)) > toUnits('50')).toBe(true);
-  expect(toUnits(await form.getByRole('textbox', { name: 'Amount' }).inputValue())).toBe(amount);
+  await expect.poll(async () => toUnits(await form.getByRole('textbox', { name: 'Amount' }).inputValue())).toBe(amount);
   // The tag, shown in the review and kept with the order.
   const tag = `js3-${randomBytes(3).toString('hex')}`;
   await form.getByRole('textbox', { name: 'Tag (optional)' }).fill(tag);
@@ -880,4 +841,6 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   await page.locator('[role=tab]', { hasText: /^Trade history$/ }).click();
   const fill = page.getByTestId('venue-fills').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`).first();
   await expect(fill.locator('[data-cell="tag"]')).toHaveText(tag, { timeout: 20_000 });
+  // The step's picture: the fill's whole row in Trade history, its tag in it.
+  await pictureWhole(page, stepPicture, fill.locator('xpath=ancestor::table[1]'));
 });

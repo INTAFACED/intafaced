@@ -232,16 +232,21 @@ pub fn append(
         &[&entry.session_id],
     )?;
     let tip = tx.query(
-        "SELECT sequence, hash FROM agents.agent_actions WHERE session_id = $1::text::uuid
+        "SELECT sequence, hash, floor(extract(epoch FROM occurred_at) * 1000)::bigint
+           FROM agents.agent_actions WHERE session_id = $1::text::uuid
           ORDER BY sequence DESC LIMIT 1",
         &[&entry.session_id],
     )?;
-    let (sequence, prev_hash) = match tip.first() {
-        Some(r) => (
-            i64::from(r.try_get::<_, i32>(0)?) + 1,
-            Some(r.try_get::<_, String>(1)?),
-        ),
-        None => (0, None),
+    let (sequence, prev_hash, occurred_at) = match tip.first() {
+        Some(r) => {
+            let prev_at: i64 = r.try_get(2)?;
+            (
+                i64::from(r.try_get::<_, i32>(0)?) + 1,
+                Some(r.try_get::<_, String>(1)?),
+                Instant(occurred_at.0.max(prev_at)),
+            )
+        }
+        None => (0, None, occurred_at),
     };
     let hash = hash_action(
         &Hashable {
@@ -391,7 +396,7 @@ pub fn for_user(
             &format!(
                 "SELECT {ACTION_COLUMNS} FROM agents.agent_actions
                   WHERE user_id = $1::text AND ($2::text IS NULL OR status = $2::text::agents.action_status)
-                  ORDER BY occurred_at DESC, sequence DESC
+                  ORDER BY occurred_at DESC, session_id DESC, sequence DESC
                   LIMIT $3::text::bigint"
             ),
             &[&user_id, &status, &page.to_string()],
@@ -473,11 +478,20 @@ pub enum Chain {
 pub fn verify_chain(pool: &Pool, session_id: &str) -> Result<Chain, StoreError> {
     let actions = for_session_chain(pool, session_id)?;
     let mut previous: Option<String> = None;
+    let mut previous_at: Option<i64> = None;
     for (index, a) in actions.iter().enumerate() {
         if usize::try_from(a.sequence).ok() != Some(index) {
             return Ok(Chain::Broken {
                 at_sequence: a.sequence,
                 reason: "sequence is not dense — an action is missing",
+            });
+        }
+        if let Some(prev_at) = previous_at
+            && a.occurred_at.0 < prev_at
+        {
+            return Ok(Chain::Broken {
+                at_sequence: a.sequence,
+                reason: "occurred_at moves backwards relative to the preceding action",
             });
         }
         if a.prev_hash != previous {
@@ -521,6 +535,7 @@ pub fn verify_chain(pool: &Pool, session_id: &str) -> Result<Chain, StoreError> 
             });
         }
         previous = Some(a.hash.clone());
+        previous_at = Some(a.occurred_at.0);
     }
     Ok(Chain::Ok)
 }

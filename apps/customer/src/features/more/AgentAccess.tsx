@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Failure, Field, Panel } from '../../shared/ui';
-import { useVenueMode, venueApi, VenueFrame, WalletBar, useOwner } from '../trade';
-import { Read, Select } from './common';
+import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
+import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
 import type { Failed } from './AgentGuardrails';
 import {
@@ -27,6 +27,7 @@ import {
   AGENTS_OWN_POLICY_REQUIRE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Access page (AG-spend-02, J-agents-08 #1 #2): the person's allow and deny rules by action and account,
@@ -79,15 +80,15 @@ function AccountAccess({ agent }: { agent: OwnAgent }) {
   return (
     <section role="region" aria-label={t('accountAccessTitle')}>
       <h3>{t('accountAccessTitle')}</h3>
-      <p className="muted">{t('accountAccessIntro')}</p>
+      <p className="lt-muted">{t('accountAccessIntro')}</p>
       {mode.mode === 'on' ? (
         <VenueFrame mode={mode}>
           <AccountAccessGrant agent={agent} venueId={mode.status.available ? mode.status.venue.id : null} />
         </VenueFrame>
       ) : mode.mode === 'checking' ? (
-        <p className="muted">{t('accountAccessChecking')}</p>
+        <p className="lt-muted">{t('accountAccessChecking')}</p>
       ) : (
-        <p className="muted">{t('accountAccessOff')}</p>
+        <p className="lt-muted">{t('accountAccessOff')}</p>
       )}
     </section>
   );
@@ -97,7 +98,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const api = useApi();
   const { t } = agentAccessCopy.useCopy();
   const venue = useMemo(() => venueApi(api), [api]);
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const subs = useResource(
     (signal) => (owner ? venue.subAccounts(owner, signal) : Promise.resolve({ ok: true as const, data: null })),
     `venue-subs:${owner ?? 'none'}`,
@@ -139,11 +140,11 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
     <>
       <WalletBar />
       {!owner ? (
-        <p className="muted">{t('connectFirst')}</p>
+        <p className="lt-muted">{t('connectFirst')}</p>
       ) : subs.resource.status === 'failed' ? (
         <p role="alert">{t('subAccountsRefused')}</p>
       ) : listed && listed.value.length === 0 ? (
-        <p className="muted">{t('noSubAccounts')}</p>
+        <p className="lt-muted">{t('noSubAccounts')}</p>
       ) : listed ? (
         <form
           aria-label={t('accountAccessTitle')}
@@ -153,20 +154,19 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
           }}
         >
           {listed.value.map((sub) => (
-            <label key={sub.subAccount} className="agent-surface-choice">
-              <input
-                type="checkbox"
-                checked={chosen.has(sub.subAccount)}
-                disabled={busy}
-                onChange={(event) => {
-                  const next = new Set(chosen);
-                  if (event.target.checked) next.add(sub.subAccount);
-                  else next.delete(sub.subAccount);
-                  setChosen(next);
-                }}
-              />
-              <span>{sub.name}</span>
-            </label>
+            <Checkbox
+              key={sub.subAccount}
+              checked={chosen.has(sub.subAccount)}
+              disabled={busy}
+              onCheckedChange={(checked) => {
+                const next = new Set(chosen);
+                if (checked) next.add(sub.subAccount);
+                else next.delete(sub.subAccount);
+                setChosen(next);
+              }}
+            >
+              {sub.name}
+            </Checkbox>
           ))}
           <Field
             label={t('endsIn')}
@@ -176,7 +176,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             disabled={busy}
             onChange={(event) => setEndsIn(event.target.value)}
           />
-          <Button type="submit" disabled={busy}>
+          <Button tone="primary" type="submit" disabled={busy}>
             {t('grantAccess')}
           </Button>
           {refused ? <Refused failed={refused} /> : null}
@@ -188,13 +188,13 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             <tr key={g.id}>
               <td>{g.name}</td>
               <td data-testid="access-ends">
-                <time dateTime={g.endsAt}>{new Date(g.endsAt).toLocaleString()}</time>
+                <time dateTime={g.endsAt}>{localeDateTime(new Date(g.endsAt))}</time>
               </td>
             </tr>
           ))}
         </DataTable>
       ) : shown ? (
-        <p className="muted">{t('noGrants')}</p>
+        <p className="lt-muted">{t('noGrants')}</p>
       ) : null}
     </>
   );
@@ -232,7 +232,7 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
   }
   return (
     <>
-      <p className="muted">{t('accessIntro')}</p>
+      <p className="lt-muted">{t('accessIntro')}</p>
       <form
         aria-label={t('newRule')}
         onSubmit={(event) => {
@@ -258,7 +258,7 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
           onChange={(value) => setScope(value as OwnAgentPolicyScope)}
           options={OWN_AGENT_POLICY_SCOPES.map((value) => ({ value, label: t(`scope_${value}`) }))}
         />
-        <Button type="submit" disabled={busy}>
+        <Button tone="primary" type="submit" disabled={busy}>
           {t('addRule')}
         </Button>
       </form>
@@ -271,7 +271,12 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
               <td>{t(`action_${rule.action}`)}</td>
               <td>{t(`scope_${rule.scope}`)}</td>
               <td>
-                <Button type="button" disabled={busy} onClick={() => void send(AGENTS_OWN_POLICY_REMOVE, { ruleId: rule.id })}>
+                <Button
+                  tone="primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void send(AGENTS_OWN_POLICY_REMOVE, { ruleId: rule.id })}
+                >
                   {t('remove')}
                 </Button>
               </td>
@@ -279,24 +284,22 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
           ))}
         </DataTable>
       ) : (
-        <p className="muted">{t('noRules')}</p>
+        <p className="lt-muted">{t('noRules')}</p>
       )}
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="agent-surface-choice" htmlFor={requiredId}>
-        <input
-          id={requiredId}
-          type="checkbox"
-          checked={required}
-          disabled={busy}
-          aria-describedby={`${requiredId}-hint`}
-          onChange={(event) => {
-            setRequired(event.target.checked);
-            void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: event.target.checked });
-          }}
-        />
-        <span>{t('required')}</span>
-      </label>
-      <p className="muted" id={`${requiredId}-hint`}>
+      {/* The kit's tick box: the page's reset gives a bare checkbox no size, its lt-field one a person can tick. */}
+      <Checkbox
+        id={requiredId}
+        checked={required}
+        disabled={busy}
+        aria-describedby={`${requiredId}-hint`}
+        onCheckedChange={(checked) => {
+          setRequired(checked);
+          void send(AGENTS_OWN_POLICY_REQUIRE, { rulesRequired: checked });
+        }}
+      >
+        {t('required')}
+      </Checkbox>
+      <p className="lt-muted" id={`${requiredId}-hint`}>
         {t('requiredHint')}
       </p>
       <DataTable label={t('decisionsTable')} headers={[t('colAction'), t('colOutcome')]}>

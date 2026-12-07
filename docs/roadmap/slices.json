@@ -4581,7 +4581,7 @@
     "outside": "",
     "size": "L",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-cex-spot-07",
@@ -4596,7 +4596,7 @@
     "outside": "",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-cex-spot-08",
@@ -4611,7 +4611,7 @@
     "outside": "",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-cex-spot-09",
@@ -4626,7 +4626,7 @@
     "outside": "",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-cex-spot-10",
@@ -4746,7 +4746,7 @@
     "outside": "`feed.market` while mid source is `venue` and no outside venue feed is configured.",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "SP-conditional-algo-01",
@@ -5276,7 +5276,7 @@
     "outside": "",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "SP-order-03",
@@ -7898,7 +7898,7 @@
     "outside": "`vendor.kyc` (named: identity verification) where the level needs it",
     "size": "L",
     "families": 3,
-    "order": 1
+    "order": 0
   },
   {
     "id": "D-account-08",
@@ -8033,7 +8033,7 @@
     "outside": "",
     "size": "M",
     "families": 5,
-    "order": 2
+    "order": 0
   },
   {
     "id": "D-data-02",
@@ -8048,7 +8048,7 @@
     "outside": "",
     "size": "M",
     "families": 5,
-    "order": 2
+    "order": 0
   },
   {
     "id": "D-data-03",
@@ -8093,7 +8093,7 @@
     "outside": "",
     "size": "L",
     "families": 5,
-    "order": 2
+    "order": 0
   },
   {
     "id": "D-data-06",
@@ -8108,7 +8108,7 @@
     "outside": "",
     "size": "S",
     "families": 2,
-    "order": 2
+    "order": 4
   },
   {
     "id": "D-funded-01",
@@ -8458,7 +8458,7 @@
     "outside": "`owner.decision`",
     "size": "M",
     "families": 2,
-    "order": 3
+    "order": 0
   },
   {
     "id": "D-margin-12",
@@ -8638,7 +8638,7 @@
     "outside": "`owner.decision` (named: RFQ allocation and block settlement law)",
     "size": "L",
     "families": 3,
-    "order": 2
+    "order": 4
   },
   {
     "id": "D-ops-08",
@@ -8653,7 +8653,7 @@
     "outside": "",
     "size": "L",
     "families": 1,
-    "order": 1
+    "order": 0
   },
   {
     "id": "D-orders-01",
@@ -9165,7 +9165,7 @@
     "outside": "",
     "size": "L",
     "families": 3,
-    "order": 4
+    "order": 0
   },
   {
     "id": "DV-keys-01",
@@ -9616,7 +9616,7 @@
     "outside": "",
     "size": "M",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-developer-02",
@@ -9631,7 +9631,7 @@
     "outside": "",
     "size": "L",
     "families": 0,
-    "order": 4
+    "order": 0
   },
   {
     "id": "RC-developer-03",

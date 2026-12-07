@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { githubFetch, parseIncluded } from './github-fetch.mjs';
+import { SERVER_ERROR_WAITS_MS, githubFetch, parseIncluded } from './github-fetch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -75,7 +75,6 @@ const NOT_YET = new Set([
   'judge-down.mjs',
   'main-trust.mjs',
   'post-merge-trust.mjs',
-  'test-diff-guard.mjs',
   'test-judge.mjs',
 ]);
 
@@ -97,4 +96,62 @@ test("#3160 replayed: main's journey-seal.mjs, before the move, fails the check"
   const before = 'const poster = (token) => async (path) => {\n  const res = await fetch(`https://api.github.com${path}`, {';
   assert.equal(callsGithubWithFetch(before), true);
   assert.equal(callsGithubWithFetch(before.replace('await fetch(', 'await githubFetch(')), false);
+});
+
+/** Runs `fn` with a token in the env and fetch answering `statuses` in turn; returns what was asked and slept. */
+async function withAnswers(statuses, fn) {
+  const real = globalThis.fetch;
+  const env = { ...process.env };
+  const asked = [];
+  const slept = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    const status = statuses.shift();
+    return new Response(status === 200 ? '{"ok":true}' : '{\n  "message": "Server Error"\n}', { status });
+  };
+  process.env.GH_TOKEN = 'test-token-not-real';
+  try {
+    await fn({ asked, slept, sleep: async (ms) => void slept.push(ms) });
+  } finally {
+    globalThis.fetch = real;
+    process.env = env;
+  }
+}
+
+// The past mistake (project-state#2548, 30 Nov 2026): the merge seal's one read of a run's jobs got GitHub's 502 and the
+// seal went red on #11847 (run 46448791755) and #11848 (run 46454204163), so neither could merge. Before this, only
+// test-diff-guard asked a 5xx again (#10474), in a loop of its own; now every tooling/ci reader does, here.
+const JOBS = 'https://api.github.com/repos/INTAFACED/intafaced/actions/runs/46449685146/jobs?filter=latest&per_page=30&page=1';
+
+test('#2548: a read that GitHub answers 502 is asked again after a wait, replayed on the seal of run 46454204163', async () => {
+  await withAnswers([502, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch(JOBS, {}, { sleep });
+    assert.equal(res.status, 200);
+    assert.equal(asked.length, 2);
+    assert.deepEqual(slept, [SERVER_ERROR_WAITS_MS[0]]);
+  });
+  // An outage that outlasts every wait: the last answer stands, so the caller still fails closed with its status.
+  await withAnswers([502, 503, 504, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch(JOBS, { method: 'GET' }, { sleep });
+    assert.equal(res.status, 504);
+    assert.equal(asked.length, 1 + SERVER_ERROR_WAITS_MS.length);
+    assert.deepEqual(slept, SERVER_ERROR_WAITS_MS);
+  });
+});
+
+test('#2548: a write, a refusal and a not-found are never asked twice', async () => {
+  // A POST's 5xx may have landed (a job re-run started): asking again could start it twice.
+  await withAnswers([502, 200], async ({ asked, slept, sleep }) => {
+    const res = await githubFetch('https://api.github.com/repos/o/r/actions/jobs/1/rerun', { method: 'POST' }, { sleep });
+    assert.equal(res.status, 502);
+    assert.deepEqual(asked, ['POST https://api.github.com/repos/o/r/actions/jobs/1/rerun']);
+    assert.deepEqual(slept, []);
+  });
+  for (const status of [401, 403, 404, 422]) {
+    await withAnswers([status, 200], async ({ asked, slept, sleep }) => {
+      assert.equal((await githubFetch(JOBS, {}, { sleep })).status, status);
+      assert.equal(asked.length, 1);
+      assert.deepEqual(slept, []);
+    });
+  }
 });

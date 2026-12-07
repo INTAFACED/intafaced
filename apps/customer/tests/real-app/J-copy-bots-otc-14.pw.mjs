@@ -707,6 +707,21 @@ test(`${J} #6 opens Metrics after two closed level pairs: grid profit is their s
     (b) => b.orders.some((o) => o.side === 'sell' && o.status === 'open' && o.levelIndex === 8),
     'sell its level 8 buy',
   );
+  // The bot writes each order as open before the venue holds it, so both sells must rest on the venue before the price
+  // moves up: a sell that reaches the venue after the new bids would cross them as a taker, at the bid's price, not its
+  // level's.
+  const placed = await gridBot(s.who, botId);
+  const sellsUp = placed.orders.filter((o) => o.side === 'sell' && o.status === 'open' && (o.levelIndex === 9 || o.levelIndex === 8));
+  expect(sellsUp).toHaveLength(2);
+  await expect
+    .poll(
+      async () => {
+        const resting = await venueOpen(s.owner);
+        return sellsUp.every((o) => resting.some((v) => v.side === 'sell' && sameDecimal(v.price, o.price)));
+      },
+      { timeout: 30_000, intervals: [250], message: `the venue rests the sells at ${sellsUp.map((o) => o.price).join(' and ')}` },
+    )
+    .toBe(true);
   await bookAt('60100');
   const bot = await untilBot(s.who, botId, (b) => b.closedPairs === 2, 'close two pairs', 90_000);
 

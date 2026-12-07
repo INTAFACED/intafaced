@@ -10,6 +10,9 @@
  * `YIELD_DISTRIBUTION_CRON_HOURS` is the same code — `168` is a live weekly
  * magnitude, never a git default. Zero pots is `token.nothing_to_distribute`
  * — that is a real empty reading, not an invented zero.
+ *
+ * A window already claimed is re-run from the sources it recorded at claim,
+ * never from the pots again: that is how a crash mid-payout resumes.
  */
 import { houseFees, type Amount, type LedgerClient } from '@intafaced/ledger-client';
 import { TokenError, type YieldRunResult } from './token-service.js';
@@ -29,11 +32,17 @@ export interface YieldJobDeps {
    */
   readonly yieldDistributionCronHours: number | undefined;
   readonly assetId: string;
-  readonly ledger: LedgerClient;
+  readonly ledger: Pick<LedgerClient, 'balance'>;
   readonly distributeRevenue: (input: {
     windowId: string;
     sources: ReadonlyArray<{ module: string; amount: Amount }>;
   }) => Promise<YieldRunResult>;
+  /**
+   * The sources a window recorded at its first claim, or null. A claimed
+   * window is resumed from these: the first run already swept the live pots,
+   * so reading them again finds nothing and strands the missed payouts.
+   */
+  readonly claimedSources: (windowId: string) => Promise<ReadonlyArray<{ module: string; amount: Amount }> | null>;
 }
 
 /**
@@ -66,6 +75,11 @@ export async function runYieldWindow(deps: YieldJobDeps, input: YieldWindowInput
   }
   if (deps.yieldDistributionCronHours === undefined) {
     throw new TokenError('YIELD_DISTRIBUTION_CRON_HOURS is unset — refusing to invent a weekly cadence', 'token.yield_job_unset');
+  }
+
+  const claimed = await deps.claimedSources(input.windowId);
+  if (claimed !== null) {
+    return deps.distributeRevenue({ windowId: input.windowId, sources: claimed });
   }
 
   const sources: Array<{ module: string; amount: Amount }> = [];

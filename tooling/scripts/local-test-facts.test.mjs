@@ -55,19 +55,19 @@ assert.deepEqual(stray(factsImports), [], 'local-test-facts.mjs imports node bui
 // Every script that kept a name hands out the facts' own value.
 const facts = await import('./local-test-facts.mjs');
 const kept = {
-  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestDeviceCookie', 'localTestAdminDeviceCookie'],
+  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestAdminDeviceCookie'],
   './local-test-state.mjs': ['localStackState'],
   './local-test-founders.mjs': ['FOUNDER_VAULT_NAME'],
   './local-test-entry.mjs': ['OUTBOX_NAME'],
   './local-test-chain.mjs': ['TEST_CHAIN_ID', 'CHAIN_PORTS', 'GATE_URL', 'chainRecordPath'],
   './local-test-home.mjs': [
-    'HOME_ASSET',
-    'HOME_NETWORK',
-    'HOME_DEPOSIT_AMOUNT',
-    'HOME_DEPOSIT_CONFIRMATIONS',
-    'HOME_DEPOSIT_LABEL',
+    'HOME_PARTNER_ASSET',
+    'HOME_PARTNER_AMOUNT',
+    'HOME_SENDER_AMOUNT',
+    'HOME_TRANSFER_AMOUNT',
+    'HOME_VENUE_ASSET',
+    'HOME_VENUE_AMOUNT',
     'HOME_NOTICE_TITLE',
-    'HOME_NOTICE_BODY',
     'HOME_NOTICE_DAYS',
   ],
   './local-stack-services/bank.mjs': ['LOCAL_TEST_SANCTIONED_ADDRESS'],
@@ -97,7 +97,7 @@ console.log('local-test-facts: node built-ins only, and every script hands out t
   other(0, process.pid);
   assert.match(
     facts.anotherCheckoutsStack({}, home),
-    /refusing: this checkout has no stack of its own, and slot 0 is \/elsewhere's .*1, 2, 3 free now/,
+    /refusing: this checkout has no stack of its own, and slot 0 is \/elsewhere's .*\(1 free now\)/,
     "a checkout with no claim never acts on slot 0 when it is another checkout's live stack",
   );
   assert.equal(facts.anotherCheckoutsStack({ LOCAL_STACK_SLOT: '0' }, home), null, 'LOCAL_STACK_SLOT names one by hand');

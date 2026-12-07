@@ -16,9 +16,7 @@ import { describeError, recordInfraProbe } from '@intafaced/db';
  * file the service cannot reach. svc-protocol draws the same line in
  * `scripts/dev-chain.ts` for the same reason.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE MNEMONIC BELOW IS PUBLIC. IT IS SUPPOSED TO BE.
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `test test test test test test test test test test test junk` is the phrase
  * Foundry, Hardhat and Ganache all print to the terminal on every start. Anyone
@@ -263,8 +261,6 @@ export function scaled(decimalString: string): bigint {
   return sign === '-' ? -value : value;
 }
 
-// ── anvil's own controls ────────────────────────────────────────────────────
-//
 // Everything below drives the NODE, not a contract. It is how a test forks a
 // chain on demand — the one thing a real chain will never do when asked, and
 // the reason every reorg assertion in this service was previously made against

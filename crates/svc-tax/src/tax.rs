@@ -77,7 +77,6 @@ pub const TAX_LOT_PICK_UNUSABLE: &str = "tax.lot_pick_unusable";
 pub const TAX_LOT_PICK_INVALID: &str = "tax.lot_pick_invalid";
 pub const TAX_CHOICES_UNAVAILABLE: &str = "tax.choices_unavailable";
 pub const TAX_OWN_SPACES_UNAVAILABLE: &str = "tax.own_spaces_unavailable";
-pub const TAX_OWN_SPACES_UNWIRED: &str = "tax.own_spaces_unwired";
 pub const TAX_DEPOSIT_BASIS_POLICY_UNSET: &str = "tax.deposit_basis_policy_unset";
 pub const TAX_PRICE_AT_TIME_UNAVAILABLE: &str = "tax.price_at_time_unavailable";
 pub const TAX_PNL_PRICES_UNAVAILABLE: &str = "tax.pnl_prices_unavailable";
@@ -235,6 +234,7 @@ pub struct TaxDeps {
     pub now: Box<dyn Fn() -> Instant + Send + Sync>,
     pub deposit_basis: Option<DepositBasisPolicy>,
     pub prices: Option<Arc<dyn PriceAtTime>>,
+    pub venue_prices: Option<Arc<dyn PriceAtTime>>,
     pub closes: Option<Arc<dyn CloseSeriesSource>>,
     pub basis: Option<Arc<dyn BasisStore>>,
     pub choices: Option<Arc<dyn ChoiceStore>>,
@@ -259,6 +259,7 @@ impl TaxDeps {
             now,
             deposit_basis: None,
             prices: None,
+            venue_prices: None,
             closes: None,
             basis: None,
             choices: None,
@@ -277,6 +278,7 @@ pub struct TaxService {
     now: Box<dyn Fn() -> Instant + Send + Sync>,
     deposit_basis: Option<DepositBasisPolicy>,
     prices: Option<Arc<dyn PriceAtTime>>,
+    venue_prices: Option<Arc<dyn PriceAtTime>>,
     closes: Option<Arc<dyn CloseSeriesSource>>,
     basis: Option<Arc<dyn BasisStore>>,
     choices: Option<Arc<dyn ChoiceStore>>,
@@ -437,6 +439,7 @@ impl TaxService {
             now: deps.now,
             deposit_basis: deps.deposit_basis,
             prices: deps.prices,
+            venue_prices: deps.venue_prices,
             closes: deps.closes,
             basis: deps.basis,
             choices: deps.choices,
@@ -485,7 +488,18 @@ impl TaxService {
         } else {
             self.book_choices(&saved)
         };
-        let main = self.book_with(user_id, preview, &saved, choices.clone())?;
+        self.book_for(user_id, preview, &saved, choices, with_venue_accounts)
+    }
+
+    fn book_for(
+        &self,
+        user_id: &str,
+        preview: Option<EngineMethod>,
+        saved: &CostBasisChoices,
+        choices: BookChoices,
+        with_venue_accounts: bool,
+    ) -> Result<LotBook, Failure> {
+        let (main, override_prices) = self.book_with(user_id, preview, saved, choices.clone())?;
         if !with_venue_accounts {
             return Ok(main);
         }
@@ -497,26 +511,24 @@ impl TaxService {
             _ => Vec::new(),
         };
         let mut residuals: Vec<&'static str> = Vec::new();
-        let mut extras = VenueExtras::default();
-        let override_prices;
-        if !arrived.is_empty() {
-            let active = self.active_basis(user_id)?;
-            for a in &arrived {
-                let lines = venue_arrival_lines(a)?;
-                let arrivals: Vec<Arrival<'_>> = lines
-                    .iter()
-                    .map(|line| Arrival {
-                        line,
-                        space_id: None,
-                    })
-                    .collect();
-                let valued = self.value_inflows(&arrivals, &mut residuals);
-                extras.inflows.insert(crate::venue_book::key_of(a), valued);
-            }
-            override_prices = prices_of(&active)?;
-            extras.override_price_per_unit = override_prices.as_ref();
+        let mut extras = VenueExtras {
+            override_price_per_unit: override_prices.as_ref(),
+            ..VenueExtras::default()
+        };
+        let venue_prices = self.venue_prices.as_deref().or(self.prices.as_deref());
+        for a in &arrived {
+            let lines = venue_arrival_lines(a)?;
+            let arrivals: Vec<Arrival<'_>> = lines
+                .iter()
+                .map(|line| Arrival {
+                    line,
+                    space_id: None,
+                })
+                .collect();
+            let valued = self.value_inflows(&arrivals, venue_prices, &mut residuals);
+            extras.inflows.insert(crate::venue_book::key_of(a), valued);
         }
-        let rules_fn = sale_rules(&saved, DEFAULT_LOT_BOOK_METHOD, preview);
+        let rules_fn = sale_rules(saved, DEFAULT_LOT_BOOK_METHOD, preview);
         let rules = SaleRules::By(&rules_fn);
         let shared = BookShared {
             method: main.method,
@@ -558,14 +570,14 @@ impl TaxService {
         }
     }
 
-    /// `bookWith`: the ledger's own book.
+    /// `bookWith`: the ledger's own book, and the parsed per-lot cost overrides it loaded.
     fn book_with(
         &self,
         user_id: &str,
         preview: Option<EngineMethod>,
         saved: &CostBasisChoices,
         choices: BookChoices,
-    ) -> Result<LotBook, Failure> {
+    ) -> Result<(LotBook, Option<HashMap<String, Amount>>), Failure> {
         let method = preview
             .or(saved.account_method)
             .unwrap_or(DEFAULT_LOT_BOOK_METHOD);
@@ -592,8 +604,10 @@ impl TaxService {
             {
                 continue;
             }
-            if row.amount > 0 {
-                *held.entry(row.account.asset_id.clone()).or_insert(0) += row.amount;
+            if row.amount > Amount::ZERO {
+                *held
+                    .entry(row.account.asset_id.clone())
+                    .or_insert(Amount::ZERO) += row.amount;
             }
         }
         let override_prices = prices_of(&active)?;
@@ -618,7 +632,7 @@ impl TaxService {
                 withdrawals: &[],
                 include_transfers,
             });
-            return with_manual(book, &active);
+            return Ok((with_manual(book, &active)?, override_prices));
         };
         let mut extra: Vec<&'static str> = Vec::new();
         let own = self.own_moves(
@@ -639,7 +653,7 @@ impl TaxService {
                 space_id: Some(&s.space_id),
             }))
             .collect();
-        let inflows = self.value_inflows(&arrivals, &mut extra);
+        let inflows = self.value_inflows(&arrivals, self.prices.as_deref(), &mut extra);
         let out = outside_withdrawals(filled.withdrawal_holds.as_deref().unwrap_or(&[]));
         let mut dropped: Vec<&'static str> = Vec::new();
         let withdrawals = self.value_withdrawals(
@@ -672,7 +686,7 @@ impl TaxService {
         book.residuals.extend(extra);
         book.residuals.sort_unstable();
         book.residuals.dedup();
-        with_manual(book, &active)
+        Ok((with_manual(book, &active)?, override_prices))
     }
 
     /// `ownSpaces`.
@@ -760,6 +774,7 @@ impl TaxService {
     fn value_inflows(
         &self,
         lines: &[Arrival<'_>],
+        prices: Option<&dyn PriceAtTime>,
         residuals: &mut Vec<&'static str>,
     ) -> Vec<Inflow> {
         if self.deposit_basis.is_none() && lines.iter().any(|a| !is_par(&a.line.asset_id)) {
@@ -769,7 +784,7 @@ impl TaxService {
         let mut out = Vec::new();
         for a in lines.iter().filter(|a| !is_par(&a.line.asset_id)) {
             let line = a.line;
-            let price = match &self.prices {
+            let price = match prices {
                 None => None,
                 Some(prices) => {
                     let key = format!("{}|{}", line.asset_id, line.posted_at.0.div_euclid(60_000));
@@ -990,7 +1005,7 @@ impl TaxService {
                 asset_id: input.asset_id.clone(),
                 lot_id: lot_id.clone(),
             });
-            let book = self.book_with(user_id, None, &with_pick, self.book_choices(&saved))?;
+            let book = self.book_for(user_id, None, &with_pick, self.book_choices(&saved), true)?;
             let sale = book
                 .sales
                 .iter()
@@ -1267,7 +1282,7 @@ fn sub_account_year(
             .then_with(|| locale_compare(&a.id, &b.id))
     });
     let missing = kept.iter().any(|l| l.cost_basis.is_none());
-    let mut sum: Amount = 0;
+    let mut sum: Amount = Amount::ZERO;
     let mut any = false;
     let mut lines = Vec::new();
     for l in &kept {

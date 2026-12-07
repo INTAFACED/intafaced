@@ -61,7 +61,7 @@ use svc_matching::journal::{decode_all, encode};
 
 // ═══ harness ═════════════════════════════════════════════════════════════════════════════════════════════════════
 
-const SCALE: Amount = 1_000_000_000_000_000_000;
+const SCALE: Amount = Amount::ONE;
 
 /// Calendar: buying the spread sells the near leg and buys the far leg. Spread = far - near. Near is the anchor.
 const CAL: &str = "BTC-CAL-MAR-JUN";
@@ -172,12 +172,12 @@ fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     for r in records {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
-    assert_eq!(journal.read(), records);
+    assert_eq!(journal.read().unwrap(), records);
     journal
 }
 
 fn records(engine: &MatchingEngine) -> Vec<JournalRecord> {
-    engine.journal().read().to_vec()
+    engine.journal().read().unwrap().to_vec()
 }
 
 fn journal_len(engine: &MatchingEngine) -> usize {
@@ -329,7 +329,7 @@ fn place(engine: &mut MatchingEngine, spread_id: &str, s: &Spec) -> SubmitResult
     submit_spread(engine, spread_id, &s.input())
 }
 
-fn sign(side: Side) -> Amount {
+fn sign(side: Side) -> i128 {
     match side {
         Side::Buy => 1,
         Side::Sell => -1,
@@ -340,14 +340,14 @@ fn sign(side: Side) -> Amount {
 fn expect_whole_spread(fill: &Fill, instrument: &SpreadInstrument) {
     let legs = fill.legs.as_ref().expect("a spread fill carries its legs");
     assert_eq!(legs.len(), instrument.legs.len());
-    let mut spread: Amount = 0;
+    let mut spread = Amount::ZERO;
     for (leg, printed) in instrument.legs.iter().zip(legs) {
         assert_eq!(printed.symbol, leg.symbol);
         assert_eq!(
-            printed.qty.checked_mul(SCALE).unwrap(),
-            fill.qty.checked_mul(leg.ratio).unwrap()
+            printed.qty.scaled().checked_mul(SCALE.scaled()).unwrap(),
+            fill.qty.scaled().checked_mul(leg.ratio.scaled()).unwrap()
         );
-        assert!(printed.price > 0);
+        assert!(printed.price > Amount::ZERO);
         let taker_side = if fill.taker_side == Side::Buy {
             leg.side
         } else {
@@ -1590,6 +1590,8 @@ mod property {
             for (market, fill) in &replayed.fills {
                 expect_whole_spread(fill, &instruments[market.as_str()]);
             }
+            // #11465: so does a cold start from a durable snapshot after any record, then the records after it.
+            crate::snapshot_oracle::holds(&built.engine, fixed_clock);
         }
     }
 }

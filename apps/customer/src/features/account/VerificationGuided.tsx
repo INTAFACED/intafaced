@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import {
   KYC_PROFILE_STEPS,
   kycProfileDraftExactSchema,
@@ -19,8 +20,12 @@ import type { ApiResult } from '../../shared/api';
 import { base64Of, kib } from '../../shared/file-base64';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Failure, Field, Loading } from '../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
+import { Failure, Loading } from './kit-parts';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';
+import { callAs } from '../../shared/api';
+import { IDENTITY_KYC_PROFILE_SAVE_STEP } from '@intafaced/contracts/identity-kyc-procedures';
 
 type Tier = KycProfileDraft['tier'];
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -109,7 +114,7 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
     const open = draft && !draft.recordId ? draft : null;
     if (!open)
       return (
-        <div className="stack">
+        <div className="lt-stack">
           {draft?.recordId && sent && (
             <p role="status" data-testid="verification__guided-sent">
               <Copy k="sent" />
@@ -121,14 +126,15 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
             </p>
           )}
           {documentCheck === 'not_connected' && (
-            <p className="muted" data-testid="verification__guided-manual">
+            <p className="lt-muted" data-testid="verification__guided-manual">
               <Copy k="manualReview" />
             </p>
           )}
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="startLevel" params={{ level: t(tier) }} />
           </p>
           <Button
+            tone="primary"
             disabled={disabled || busy}
             onClick={() => {
               setSent(false);
@@ -142,20 +148,21 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
     const shown = Math.min(view ?? open.step, open.step);
     const name = (n: number) => t(KYC_PROFILE_STEPS[n - 1]!);
     return (
-      <div className="stack">
-        <p className="muted" data-testid="verification__guided-level" data-level={open.tier}>
+      <div className="lt-stack">
+        <p className="lt-muted" data-testid="verification__guided-level" data-level={open.tier}>
           <Copy k="startLevel" params={{ level: t(open.tier) }} />
           {open.tier !== tier && (
             <>
               {' '}
-              <button
+              <Button
+                tone="bare"
                 type="button"
-                className="text-link"
+                className="lt-link"
                 disabled={busy || disabled}
                 onClick={() => void run(() => api.call(IDENTITY_KYC_PROFILE_START, { tier }), uploadCaps)}
               >
                 <Copy k="switchLevel" params={{ level: t(tier) }} />
-              </button>
+              </Button>
             </>
           )}
         </p>
@@ -164,15 +171,15 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
             <Copy k="resume" params={{ step: String(open.step), name: name(open.step) }} />
           </p>
         )}
-        <ol className="verification__guided-steps" data-testid="verification__guided-steps" aria-label={t('stepsLabel')}>
+        <ol className="lt-list" data-testid="verification__guided-steps" aria-label={t('stepsLabel')}>
           {KYC_PROFILE_STEPS.map((step, i) => (
             <li key={step} data-step={step} aria-current={i + 1 === shown ? 'step' : undefined}>
               {i + 1 <= open.step ? (
-                <button type="button" className="text-link" disabled={busy} onClick={() => setView(i + 1)}>
+                <Button tone="bare" type="button" className="lt-link" disabled={busy} onClick={() => setView(i + 1)}>
                   {i + 1}. <Copy k={step} />
-                </button>
+                </Button>
               ) : (
-                <span className="muted">
+                <span className="lt-muted">
                   {i + 1}. <Copy k={step} />
                 </span>
               )}
@@ -191,7 +198,7 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
           onProblem={setProblem}
           onSave={(step, fields) =>
             void run(
-              () => api.mutate('identity', 'kyc.profile.saveStep', { step, version: open.version, fields }, kycProfileDraftExactSchema),
+              () => callAs(api, IDENTITY_KYC_PROFILE_SAVE_STEP, { step, version: open.version, fields }, kycProfileDraftExactSchema),
               uploadCaps,
             )
           }
@@ -222,11 +229,11 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
   };
 
   return (
-    <section className="verification__cases" aria-labelledby="verification-guided-title" data-testid="verification__guided">
+    <section className="lt-stack" aria-labelledby="verification-guided-title" data-testid="verification__guided">
       <h2 id="verification-guided-title">
         <Copy k="title" />
       </h2>
-      <p className="muted">
+      <p className="lt-muted">
         <Copy k="intro" />
       </p>
       {body()}
@@ -254,7 +261,7 @@ function GuidedStep({
   caps: KycProfileUploadCaps | null;
   busy: boolean;
   onProblem: (problem: Problem | null) => void;
-  onSave: (step: KycProfileFieldStep, fields: Record<string, unknown>) => void;
+  onSave: (step: KycProfileFieldStep, fields: Record<string, JsonValue>) => void;
   onUpload: (file: File) => void;
   onSend: () => void;
 }) {
@@ -285,12 +292,12 @@ function GuidedStep({
   );
   const trimmed = (key: string) => (values[key] ?? '').trim();
   const optional = (key: string) => trimmed(key) || null;
-  const submit = (event: FormEvent, fields: Record<string, unknown>) => {
+  const submit = (event: FormEvent, fields: Record<string, JsonValue>) => {
     event.preventDefault();
     onSave(step as KycProfileFieldStep, fields);
   };
   const saveButton = (
-    <Button type="submit" disabled={busy}>
+    <Button tone="primary" type="submit" disabled={busy}>
       <Copy k={busy ? 'saving' : 'save'} />
     </Button>
   );
@@ -298,7 +305,7 @@ function GuidedStep({
   if (step === 'residence')
     return (
       <form
-        className="form-stack"
+        className="lt-stack"
         onSubmit={(e) => submit(e, { residence: trimmed('residence').toUpperCase(), nationality: trimmed('nationality').toUpperCase() })}
       >
         {field('residence', t('residenceField'), { required: true, maxLength: 2, pattern: '[a-zA-Z]{2}', hint: t('countryHint') })}
@@ -309,7 +316,7 @@ function GuidedStep({
   if (step === 'identity')
     return (
       <form
-        className="form-stack"
+        className="lt-stack"
         onSubmit={(e) =>
           submit(e, { legalName: trimmed('legalName'), localName: optional('localName'), dateOfBirth: trimmed('dateOfBirth') })
         }
@@ -332,31 +339,21 @@ function GuidedStep({
     const chosen = types.data.types.find((row) => row.type === values.documentType) ?? null;
     return (
       <form
-        className="form-stack"
+        className="lt-stack"
         data-testid="verification__guided-doc-types"
         data-published="true"
         onSubmit={(e) => submit(e, { documentType: trimmed('documentType'), documentNumber: trimmed('documentNumber') })}
       >
-        <label className="field">
-          <span>
-            <Copy k="documentTypeField" />
-          </span>
-          <select
-            required
-            value={values.documentType ?? ''}
-            disabled={busy}
-            onChange={(event) => setValues((v) => ({ ...v, documentType: event.target.value }))}
-          >
-            <option value="" disabled />
-            {types.data.types.map((row) => (
-              <option key={row.type} value={row.type}>
-                {row.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label={<Copy k="documentTypeField" />}
+          required
+          value={values.documentType ?? ''}
+          disabled={busy}
+          onChange={(documentType) => setValues((v) => ({ ...v, documentType }))}
+          options={[{ value: '', label: '', disabled: true }, ...types.data.types.map((row) => ({ value: row.type, label: row.label }))]}
+        />
         {chosen?.originalRequired && (
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="originalRequired" />
           </p>
         )}
@@ -368,7 +365,7 @@ function GuidedStep({
   if (step === 'address')
     return (
       <form
-        className="form-stack"
+        className="lt-stack"
         onSubmit={(e) => submit(e, { addressLine: trimmed('addressLine'), city: trimmed('city'), postalCode: trimmed('postalCode') })}
       >
         {field('addressLine', t('addressLineField'), { required: true, maxLength: 200 })}
@@ -386,7 +383,7 @@ function GuidedStep({
       );
     return (
       <form
-        className="form-stack"
+        className="lt-stack"
         onSubmit={(event) => {
           event.preventDefault();
           if (!file) return;
@@ -403,7 +400,7 @@ function GuidedStep({
         }}
       >
         {f.documentId && (
-          <p className="muted">
+          <p className="lt-muted">
             <Copy k="fileStored" />
           </p>
         )}
@@ -422,7 +419,7 @@ function GuidedStep({
             setFile(event.target.files?.[0] ?? null);
           }}
         />
-        <Button type="submit" disabled={busy || !file}>
+        <Button tone="primary" type="submit" disabled={busy || !file}>
           <Copy k="uploadButton" />
         </Button>
       </form>
@@ -445,7 +442,7 @@ function GuidedStep({
     [t('postalCodeField'), f.postalCode],
   ];
   return (
-    <div className="stack" data-testid="verification__guided-review">
+    <div className="lt-stack" data-testid="verification__guided-review">
       <dl>
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -454,8 +451,8 @@ function GuidedStep({
           </div>
         ))}
       </dl>
-      <p className="muted">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
-      <Button disabled={busy} onClick={onSend}>
+      <p className="lt-muted">{f.documentId ? <Copy k="fileStored" /> : <Copy k="notEntered" />}</p>
+      <Button tone="primary" disabled={busy} onClick={onSend}>
         <Copy k="send" />
       </Button>
     </div>

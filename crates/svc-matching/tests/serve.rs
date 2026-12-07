@@ -29,7 +29,7 @@ use std::time::Duration;
 
 use service_kit::json::{self, Json};
 use service_kit::metrics::{DURATION_BUCKETS, PROMETHEUS_CONTENT_TYPE};
-use service_kit::money::{format_amount, parse_amount};
+use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s_verify::BodyBind;
 use service_kit::server::{App, Door, Request};
 use svc_matching::book::types::{EngineOrder, OrderType, Side, Tif};
@@ -111,7 +111,7 @@ fn order(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineO
 
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -188,6 +188,7 @@ fn journal_kinds(engine: &MatchingEngine, kind: &str) -> Vec<Json> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some(kind))
         .map(|r| r.0.clone())
@@ -326,6 +327,71 @@ fn health_bodies_edge_reads_are_the_fixtures_it_reads() {
     engine.recover().unwrap();
     let halted = door_over(engine, ticking);
     assert_eq!(body_of(&halted), fixture("health-venue-halted.json"));
+}
+
+/// #12973: every book write holds the engine's lock through its journal sync and its bus publish, and svc-edge reads
+/// `/health` before every new trade request with a 5 s limit, refusing it 503 `edge.venue_halt_unavailable` when the
+/// read fails. While a write holds the lock, `/health` still answers the venue halt, open and then halted by a live
+/// switch, from the engine's own flag and within the edge's limit; once the lock is free the full body is back.
+#[test]
+fn health_answers_the_venue_halt_while_a_book_write_holds_the_engine() {
+    use svc_matching::door::HEALTH_LOCK_WAIT;
+    use svc_matching::engine::venue::{Switch, SwitchCmd};
+
+    let door = Arc::new(door_over(engine_on(MemoryJournal::new()), ticking));
+    let while_held = |door: &Arc<MatchingDoor>| {
+        let engine = door.engine();
+        let (sent, answered) = std::sync::mpsc::channel();
+        let reader = Arc::clone(door);
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let answer = get(&reader, "/health");
+            let _ = sent.send((started.elapsed(), answer));
+        });
+        // Past the edge's 5 s read, the edge has already refused the request.
+        let (elapsed, (status, body)) = answered.recv_timeout(Duration::from_secs(5)).expect(
+            "/health answers within the edge's 5 s read while a book write holds the engine",
+        );
+        drop(engine);
+        assert_eq!(status, 200);
+        assert!(
+            elapsed >= HEALTH_LOCK_WAIT,
+            "it waited for the lock first: {elapsed:?}"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "inside the edge's 5 s read: {elapsed:?}"
+        );
+        body
+    };
+
+    let open = while_held(&door);
+    assert_eq!(
+        open.compact(),
+        r#"{"ok":true,"service":"svc-matching","venueHalted":false,"engineBusy":true}"#
+    );
+
+    let halted = door.engine().switch(
+        Switch::HaltAll,
+        "",
+        &SwitchCmd {
+            operator_id: Some("ops-1".to_owned()),
+            confirm_operator_id: Some("ops-2".to_owned()),
+            evidence: Some("incident-42".to_owned()),
+            ..SwitchCmd::default()
+        },
+    );
+    assert!(halted.unwrap().accepted);
+    assert_eq!(
+        while_held(&door).compact(),
+        r#"{"ok":true,"service":"svc-matching","venueHalted":true,"engineBusy":true}"#
+    );
+
+    // The lock free again: the full body, read from the engine, with no busy mark.
+    let (_, full) = get(&door, "/health");
+    assert_eq!(path(&full, &["venueHalted"]).compact(), "true");
+    assert!(full.get("engineBusy").is_none(), "{}", full.compact());
+    assert!(matches!(path(&full, &["restingOrders"]), Json::Number(_)));
 }
 
 // ── operation-latency.test.ts ─────────────────────────────────────────────────────────────────────────────────────
@@ -678,7 +744,7 @@ fn opens_an_unchanged_book_when_every_resting_hold_covers_the_remaining_size() {
 
 fn copy_journal_of(journal: &MemoryJournal) -> MemoryJournal {
     let mut copy = MemoryJournal::new();
-    for r in journal.read() {
+    for r in journal.read().unwrap() {
         copy.append(&JournalCommand(r.0.clone())).unwrap();
     }
     copy
@@ -851,7 +917,7 @@ fn sizes_a_buy_hold_as_ceil_price_times_remaining_and_a_sell_hold_as_remaining()
     // Ceil, not half-up: the smallest unit over is still a unit.
     assert_eq!(
         required_hold_amount(&subject(Side::Buy, "0.000000000000000001", Some("0.5"))),
-        Some(1)
+        Some(Amount::UNIT)
     );
 }
 

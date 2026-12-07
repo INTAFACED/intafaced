@@ -1,15 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from '../session';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { codesHelpCopy as copy } from './codes-help-copy';
-import {
-  DRIFT_LIMIT_SECONDS,
-  SERVER_TIME_PROCEDURE,
-  clockDriftSeconds,
-  clockVerdict,
-  serverTimeSchema,
-  type ClockVerdict,
-} from './codes-help';
+import { DRIFT_LIMIT_SECONDS, clockDriftSeconds, clockVerdict, type ClockVerdict } from './codes-help';
+import { IDENTITY_SERVER_TIME } from '@intafaced/contracts/identity-server-time-procedures';
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'done'; verdict: ClockVerdict };
 
@@ -21,36 +16,21 @@ type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'done'; verdict
 export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClose: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api } = useSession();
-  const [check, setCheck] = useState<Check>({ kind: 'checking' });
-  const mounted = useRef(true);
   // The check runs when the panel opens and on "Check again", not when the session's client changes (a token refresh);
   // only the newest run may show its answer.
-  const apiRef = useRef(api);
-  apiRef.current = api;
-  const latest = useRef(0);
-
-  const run = useCallback(async () => {
-    const mine = ++latest.current;
-    setCheck({ kind: 'checking' });
+  const { resource, reload: run } = useResource(async (): Promise<ApiResult<Check>> => {
     const sentAt = Date.now();
-    const answer = await apiRef.current.query('identity', SERVER_TIME_PROCEDURE, undefined, serverTimeSchema);
+    const answer = await api.call(IDENTITY_SERVER_TIME, undefined);
     const receivedAt = Date.now();
-    if (!mounted.current || mine !== latest.current) return;
-    if (!answer.ok) return setCheck({ kind: 'failed' });
+    if (!answer.ok) return { ok: true, data: { kind: 'failed' } };
     try {
-      setCheck({ kind: 'done', verdict: clockVerdict(clockDriftSeconds(answer.data.now, sentAt, receivedAt)) });
+      return { ok: true, data: { kind: 'done', verdict: clockVerdict(clockDriftSeconds(answer.data.now, sentAt, receivedAt)) } };
     } catch {
-      setCheck({ kind: 'failed' });
+      return { ok: true, data: { kind: 'failed' } };
     }
-  }, []);
-
-  useEffect(() => {
-    mounted.current = true;
-    void run();
-    return () => {
-      mounted.current = false;
-    };
-  }, [run]);
+  }, 'codes-help');
+  const check: Check =
+    resource.status === 'ready' ? resource.data : resource.status === 'failed' ? { kind: 'failed' } : { kind: 'checking' };
 
   return (
     <section aria-label={t('title')} lang={languageFor('title')}>
@@ -61,7 +41,7 @@ export function CodesHelp({ onReplace, onClose }: { onReplace: () => void; onClo
         <div>
           <p role="alert">{t('checkFailed')}</p>
           <div className="lt-actions">
-            <Button tone="secondary" onClick={() => void run()}>
+            <Button tone="secondary" onClick={() => run()}>
               {t('checkAgain')}
             </Button>
           </div>

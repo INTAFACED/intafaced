@@ -8,7 +8,8 @@ import {
   QUANT_TEAM_SET,
   QUANT_TEAM_UNLOCK,
 } from '@intafaced/contracts/quant-team-procedures';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../shared/kept';
 import type { ApiResult } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
 import { EmptyNote, FailureNote, KitRead, ScrollTable, Waiting } from '../more';
@@ -30,11 +31,7 @@ export const lockedUntil = (result: Failed) => /until (\d{4}-\d\d-\d\dT[\d:.]+Z)
  * starts. Before the first read it is null and the caller shows the loading state.
  */
 export function useLastReady<T>(resource: Resource<T>): T | null {
-  const [kept, setKept] = useState<T | null>(null);
-  useEffect(() => {
-    if (resource.status === 'ready') setKept(resource.data);
-  }, [resource]);
-  return resource.status === 'ready' ? resource.data : kept;
+  return useKept(resource.status === 'ready' ? resource.data : null);
 }
 
 /** The edit lock, as anyone who may edit reads it, with Take and Let go. */

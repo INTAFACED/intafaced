@@ -11,7 +11,7 @@ import { createProtocolApi } from '../api';
 import { ADDRESS_SHAPE } from '../routes';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { compareDecimal as compareDecimals } from '../../../data/decimal';
-import { clockTime, stamp } from '../../../screens/money/time';
+import { clockTime, stamp } from '../../../shared/time';
 import { protocolCopy } from '../copy';
 import { ImportWatchlist } from './ImportWatchlist';
 import { TabList } from './TabList';
@@ -183,8 +183,8 @@ function TokenList({
           <p>
             <a href="#how-trending">{t('howTrending')}</a>
           </p>
-          <section id="how-trending" aria-label={t('howTrending')}>
-            <h3>{t('howTrending')}</h3>
+          <section id="how-trending" aria-label={t('howTrendingTitle')}>
+            <h3>{t('howTrendingTitle')}</h3>
             <p data-testid="trending-formula">{t('howTrendingBody')}</p>
           </section>
         </>

@@ -13,7 +13,7 @@ import { ruleRefusal, signalRulesFilled, trimSignalRules } from './signal-rules'
 import { fingerprint, saveKey, type StudioLink, type StudioRules } from './studio-save';
 
 /** Whether the form holds everything a save needs; the service still checks each rule and refuses by name. */
-export function savable(rules: StudioRules): boolean {
+function savable(rules: StudioRules): boolean {
   return Boolean(
     rules.name.trim() &&
     signedDecimalSchema.safeParse(rules.cash.trim()).success &&
@@ -27,7 +27,7 @@ export function savable(rules: StudioRules): boolean {
 }
 
 /** The signal-rule inputs a save still needs, in the order the builder shows them. Blocks and the rest stay general. */
-export function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
+function missingRuleInputs(rules: StudioRules): ('symbol' | 'signal.fast' | 'signal.slow' | 'sizing.value')[] {
   if (!rules.modules) return [];
   const m = rules.modules;
   return (
@@ -123,7 +123,7 @@ export function StudioSave({
       <Button type="button" onClick={() => void save()} disabled={busy || unchanged} data-testid="quant-save-library">
         {t('save')}
       </Button>
-      <p className="muted" role="status" data-testid="quant-save-state">
+      <p className="lt-muted" role="status" data-testid="quant-save-state">
         {unchanged && link.version
           ? t('savedAs', { version: link.version })
           : !ready

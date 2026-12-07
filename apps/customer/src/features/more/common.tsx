@@ -5,6 +5,7 @@ import type { ApiResult } from '../../shared/api';
 import type { Resource } from '../../shared/resource';
 import { Button, Dialog, EmptyState, Failure, Loading } from '../../shared/ui';
 import { renderAuthoredCopy } from '../../shared/i18n';
+import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import { uiDirection } from '../../shared/locale';
 
 export { actionFailurePresentation, presentActionFailure } from './action-state';
@@ -13,11 +14,14 @@ export function Read<T>({
   resource,
   retry,
   empty,
+  first,
   children,
 }: {
   resource: Resource<T>;
   retry: () => void;
   empty?: string;
+  /** With `empty`: the room's first state (what it is for and one action) in place of the bare line. */
+  first?: Omit<FirstStateProps, 'title'>;
   children: (data: T) => ReactNode;
 }) {
   if (resource.status === 'loading') return <Loading />;
@@ -28,7 +32,7 @@ export function Read<T>({
       </div>
     );
   if (empty && (resource.data === null || (Array.isArray(resource.data) && resource.data.length === 0)))
-    return <EmptyState title={empty} />;
+    return first ? <FirstState title={empty} {...first} /> : <EmptyState title={empty} />;
   return <>{children(resource.data)}</>;
 }
 export function Select({
@@ -43,7 +47,7 @@ export function Select({
   options: readonly (string | { value: string; label: string })[];
 }) {
   return (
-    <label className="field">
+    <label className="lt-field">
       <span>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map((o) => (
@@ -67,13 +71,14 @@ export function TextArea({
   maxLength?: number;
 }) {
   return (
-    <label className="field">
+    <label className="lt-field">
       <span>{label}</span>
       <textarea value={value} onChange={(e) => onChange(e.target.value)} maxLength={maxLength} rows={5} />
     </label>
   );
 }
 export function Limit({ count, limit, cap, onChange }: { count: number; limit: number; cap: number; onChange: (limit: number) => void }) {
+  if (count < limit) return null;
   return (
     <div className="more-continuation">
       <small>
@@ -121,7 +126,6 @@ export type ActionControls = Pick<ReturnType<typeof useAction>, 'stage' | 'disab
 export function useAction(room: string, recovery?: { recover: (reference: string) => Promise<ApiResult<unknown>>; done?: () => void }) {
   const action = useActionState(room, recovery);
   const {
-    userId,
     language,
     running,
     failure,
@@ -165,7 +169,7 @@ export function useAction(room: string, recovery?: { recover: (reference: string
         </p>
       ) : null}
       {known && !running ? (
-        <div data-testid="failure" className="failure" role="alert">
+        <div data-testid="failure" className="lt-refusal" role="alert">
           <p lang={copy.languageFor('cleanup')}>{copy.t('cleanup')}</p>
           <code lang="zxx" style={{ overflowWrap: 'anywhere' }}>
             {JSON.parse(known.raw).reference ?? JSON.parse(known.raw).id}
@@ -175,7 +179,7 @@ export function useAction(room: string, recovery?: { recover: (reference: string
           </Button>
         </div>
       ) : saved.status === 'unreadable' && !running ? (
-        <div data-testid="failure" className="failure" role="alert">
+        <div data-testid="failure" className="lt-refusal" role="alert">
           <h3 lang={copy.languageFor('storageTitle')}>{copy.t('storageTitle')}</h3>
           <p lang={copy.languageFor('storageBody')}>{copy.t('storageBody')}</p>
           <Button variant="secondary" lang={copy.languageFor('retryStorage')} onClick={redraw}>
@@ -183,7 +187,7 @@ export function useAction(room: string, recovery?: { recover: (reference: string
           </Button>
         </div>
       ) : saved.status === 'present' && !running ? (
-        <div data-testid="failure" className="failure" role="alert">
+        <div data-testid="failure" className="lt-refusal" role="alert">
           {!action.result && (
             <h3>
               <Text k="common.outcome.not.confirmed" />
@@ -216,12 +220,7 @@ export function useAction(room: string, recovery?: { recover: (reference: string
   const dialog = request ? (
     <Dialog title={<PresentedCopy value={request.title} />} onClose={() => dismiss(request)}>
       <PresentedCopy value={request.content} />
-      <p className="muted">
-        <Text k="common.acting.as.account" />
-        <code lang="zxx">{userId}</code>
-        <Text k="common.the.service.enforces.your.scope.and.jurisdiction" />
-      </p>
-      <div className="actions">
+      <div className="lt-actions">
         <Button variant="secondary" onClick={() => dismiss(request)}>
           <Text k="common.back" />
         </Button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, Input, Switch } from '@intafaced/ui';
+import { Button, Field, Select, Switch } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import type { createRoomApi, GridBot } from './api';
 import { roomCopy } from './copy';
@@ -63,39 +64,36 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
-        {t('Top up')}
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) reset();
-        }}
-      >
-        <DialogContent className="cb-dialog">
-          <DialogHeader>
-            <DialogTitle>{t('Top up this grid')}</DialogTitle>
-            <DialogDescription>
+      <Button onClick={() => setOpen(true)}>{t('Top up')}</Button>
+      {open ? (
+        <Dialog
+          title={t('Top up this grid')}
+          closeLabel={t('Close')}
+          onClose={() => {
+            setOpen(false);
+            reset();
+          }}
+        >
+          <div className="lt-stack">
+            <p className="lt-hint">
               {t(
                 'The bot may use more of your free {asset}: its investment rises by the amount and its levels are planned again. Nothing is moved.',
                 {
                   asset: bot.quoteAsset,
                 },
               )}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="cb-form">
-            <label className="cb-selectfield">
-              <span className="cb-label">{t('Asset')}</span>
-              <select value={asset} onChange={(e) => setAsset(e.target.value)} disabled={busy}>
-                <option value={bot.quoteAsset}>{bot.quoteAsset}</option>
-                <option value={bot.baseAsset}>{bot.baseAsset}</option>
-              </select>
-            </label>
-            <Field label={t('Amount')}>
-              <Input kind="decimal" value={amount} onValueChange={setAmount} precision={8} trailing={asset} disabled={busy} />
-            </Field>
+            </p>
+            <Select
+              label={t('Asset')}
+              value={asset}
+              onChange={setAsset}
+              disabled={busy}
+              options={[
+                { value: bot.quoteAsset, label: bot.quoteAsset },
+                { value: bot.baseAsset, label: bot.baseAsset },
+              ]}
+            />
+            <DecimalInput label={t('Amount')} value={amount} onValueChange={setAmount} precision={8} unit={asset} disabled={busy} />
             <p className="cb-note-body">
               {t('Investment now: {amount} {asset}', { amount: displayAmount(bot.investment), asset: bot.quoteAsset })}
             </p>
@@ -104,7 +102,7 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
                 ? t('Free to add: Checking')
                 : t('Free to add: {amount} {asset}', { amount: displayAmount(free), asset: bot.quoteAsset })}
             </p>
-            <Button disabled={busy} onClick={() => void send()}>
+            <Button tone="primary" disabled={busy} onClick={() => void send()}>
               {t('Top up')}
             </Button>
             {done ? (
@@ -123,8 +121,8 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
               </p>
             ) : null}
           </div>
-        </DialogContent>
-      </Dialog>
+        </Dialog>
+      ) : null}
     </>
   );
 }
@@ -163,30 +161,22 @@ export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeo
   }
 
   if (!editing) {
-    return (
-      <Button variant="secondary" onClick={() => setEditing(true)}>
-        {t('Change')}
-      </Button>
-    );
+    return <Button onClick={() => setEditing(true)}>{t('Change')}</Button>;
   }
   return (
-    <section aria-label={t('Grid settings')} className="cb-form">
+    <section aria-label={t('Grid settings')} className="lt-stack">
       <label className="cb-selectfield">
         <span className="cb-label">{t('Trailing')}</span>
-        <Switch checked={trailing} onCheckedChange={setTrailing} aria-label={t('Trailing')} disabled={busy} />
+        <Switch checked={trailing} onChange={setTrailing} label={t('Trailing')} disabled={busy} />
       </label>
-      <Field label={t('Shift limit, %')}>
-        <Input kind="decimal" value={shiftLimit} onValueChange={setShiftLimit} precision={2} disabled={busy} />
-      </Field>
-      <Field label={t('Minimum grid count')}>
-        <Input value={minCount} onValueChange={setMinCount} disabled={busy} />
-      </Field>
-      <p className="cb-note-body">{t('This grid has {count} grids.', { count: String(bot.gridCount) })}</p>
-      <div className="cb-action-row">
-        <Button disabled={busy} onClick={() => void save()}>
+      <DecimalInput label={t('Shift limit, %')} value={shiftLimit} onValueChange={setShiftLimit} precision={2} disabled={busy} />
+      <Field label={t('Minimum grid count')} value={minCount} onChange={(e) => setMinCount(e.target.value)} disabled={busy} />
+      <p className="cb-note-body">{t('Grid count note', { count: String(bot.gridCount) })}</p>
+      <div className="lt-actions">
+        <Button tone="primary" disabled={busy} onClick={() => void save()}>
           {t('Save')}
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
+        <Button disabled={busy} onClick={() => setEditing(false)}>
           {t('Cancel')}
         </Button>
       </div>
@@ -225,29 +215,33 @@ export function GridExits({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   }
 
   if (!editing) {
-    return (
-      <Button variant="secondary" onClick={() => setEditing(true)}>
-        {t('Exits')}
-      </Button>
-    );
+    return <Button onClick={() => setEditing(true)}>{t('Exits')}</Button>;
   }
   return (
-    <section aria-label={t('Exits')} className="cb-form">
-      <Field label={t('Stop when the price falls to')}>
-        <Input kind="decimal" value={below} onValueChange={setBelow} precision={8} trailing={bot.quoteAsset} disabled={busy} />
-      </Field>
-      <Field label={t('Stop when the price rises to')}>
-        <Input kind="decimal" value={above} onValueChange={setAbove} precision={8} trailing={bot.quoteAsset} disabled={busy} />
-      </Field>
-      <Field label={t('RSI exit')}>
-        <Input value={t('Not set')} onValueChange={() => {}} disabled />
-      </Field>
+    <section aria-label={t('Exits')} className="lt-stack">
+      <DecimalInput
+        label={t('Stop when the price falls to')}
+        value={below}
+        onValueChange={setBelow}
+        precision={8}
+        unit={bot.quoteAsset}
+        disabled={busy}
+      />
+      <DecimalInput
+        label={t('Stop when the price rises to')}
+        value={above}
+        onValueChange={setAbove}
+        precision={8}
+        unit={bot.quoteAsset}
+        disabled={busy}
+      />
+      <Field label={t('RSI exit')} value={t('Not set')} readOnly disabled />
       <InfoNote>{t('No RSI source is connected, so an RSI exit can’t be saved.')}</InfoNote>
-      <div className="cb-action-row">
-        <Button disabled={busy} onClick={() => void save()}>
+      <div className="lt-actions">
+        <Button tone="primary" disabled={busy} onClick={() => void save()}>
           {t('Save exits')}
         </Button>
-        <Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
+        <Button disabled={busy} onClick={() => setEditing(false)}>
           {t('Close')}
         </Button>
       </div>
@@ -280,15 +274,10 @@ export function GridIdleYield({ bot, api }: { bot: GridBot; api: ReturnType<type
   }
 
   return (
-    <section aria-label={t('Idle funds')} className="cb-form">
+    <section aria-label={t('Idle funds')} className="lt-stack">
       <label className="cb-selectfield">
         <span className="cb-label">{t('Earn on idle funds')}</span>
-        <Switch
-          checked={false}
-          onCheckedChange={(next) => (next ? void turnOn() : undefined)}
-          aria-label={t('Earn on idle funds')}
-          disabled={busy}
-        />
+        <Switch checked={false} onChange={(next) => (next ? void turnOn() : undefined)} label={t('Earn on idle funds')} disabled={busy} />
       </label>
       {failure ? <RefusalNote failure={failure} /> : null}
     </section>

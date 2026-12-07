@@ -41,6 +41,8 @@ import {
   type SizedWidget,
   type WidgetId,
 } from './workspace';
+import { Button, Radio } from '@intafaced/ui/lit';
+import { TextField } from '@intafaced/ui/lit/templates';
 
 const DRAG_TYPE = 'text/x-intafaced-desk-widget';
 const KEY_PREFIX = 'intafaced.desk.layout.v1';
@@ -259,26 +261,21 @@ export function DeskLayoutMenu({
         }
       }}
     >
-      <PopoverTrigger className="dk-layouts-btn">{t('Layouts')}</PopoverTrigger>
+      <PopoverTrigger className="lt-button lt-button-secondary">{t('Layouts')}</PopoverTrigger>
       {/* A portal above the page, so the ticker strip never clips it. */}
-      <PopoverContent align="end" aria-label={t('Desk layout')} className="dk-layouts-pop">
-        <fieldset className="dk-layouts-presets">
+      <PopoverContent align="end" size="wide" aria-label={t('Desk layout')} className="lt-stack">
+        <fieldset className="lt-stack-tight lt-tight">
           <legend>{t('Desk preset')}</legend>
           {(['classic', 'advanced'] as const).map((preset) => (
-            <label key={preset} className="dk-layouts-preset">
-              <input
-                type="radio"
-                name={`${id}-preset`}
-                checked={desk.layout.preset === preset}
-                onChange={() => desk.choosePreset(preset)}
-              />
+            <Radio key={preset} name={`${id}-preset`} checked={desk.layout.preset === preset} onSelect={() => desk.choosePreset(preset)}>
               {presetName(preset)}
-            </label>
+            </Radio>
           ))}
         </fieldset>
-        {isUntouched(desk.layout) ? null : <p className="dk-layouts-note">{t('Arranged on this device')}</p>}
-        <div className="dk-layouts-actions">
-          <button
+        {isUntouched(desk.layout) ? null : <p className="lt-note">{t('Arranged on this device')}</p>}
+        <div className="lt-row">
+          <Button
+            tone="bare"
             type="button"
             onClick={() => {
               desk.setArranging(true);
@@ -286,20 +283,21 @@ export function DeskLayoutMenu({
             }}
           >
             {t('Arrange widgets')}
-          </button>
-          <button type="button" onClick={() => setConfirming(true)}>
+          </Button>
+          <Button tone="bare" type="button" onClick={() => setConfirming(true)}>
             {t('Reset desk')}
-          </button>
+          </Button>
         </div>
         {confirming ? (
-          <div role="alertdialog" aria-label={t('Reset the desk?')} className="dk-layouts-confirm">
+          <div role="alertdialog" aria-label={t('Reset the desk?')} className="lt-callout">
             <p>
               {t('Reset the desk to the {preset} preset? The arrangement on this device is replaced.', {
                 preset: presetName(desk.layout.preset),
               })}
             </p>
-            <div className="dk-layouts-actions">
-              <button
+            <div className="lt-row">
+              <Button
+                tone="bare"
                 type="button"
                 onClick={() => {
                   desk.reset();
@@ -309,42 +307,43 @@ export function DeskLayoutMenu({
                 }}
               >
                 {t('Reset')}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)}>
+              </Button>
+              <Button tone="bare" type="button" onClick={() => setConfirming(false)}>
                 {t('Cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
 
-        <section className="dk-saved" aria-labelledby={`${id}-saved`}>
-          <h3 id={`${id}-saved`} className="dk-saved-title">
+        <section className="lt-stack" aria-labelledby={`${id}-saved`}>
+          <h3 id={`${id}-saved`} className="lt-panel-title">
             {l('My layouts')}
           </h3>
           {saved.status === 'signed-out' ? (
-            <p className="dk-layouts-note">{l('Layouts signed out')}</p>
+            <p className="lt-note">{l('Layouts signed out')}</p>
           ) : saved.status === 'loading' ? (
-            <p className="dk-layouts-note">{l('Layouts loading')}</p>
+            <p className="lt-note">{l('Layouts loading')}</p>
           ) : saved.status === 'failed' ? (
-            <p className="dk-layouts-note">
+            <p className="lt-note">
               {l('Layouts failed')}{' '}
-              <button type="button" className="dk-saved-link" onClick={saved.reload}>
+              <Button tone="bare" type="button" className="lt-link" onClick={saved.reload}>
                 {l('Try again')}
-              </button>
+              </Button>
             </p>
           ) : (
             <>
               {saved.value.layouts.length === 0 ? (
-                <p className="dk-layouts-note">{l('No layouts')}</p>
+                <p className="lt-note">{l('No layouts')}</p>
               ) : (
-                <ul className="dk-saved-list">
+                <ul className="lt-list lt-tight lt-list-rule">
                   {saved.value.layouts.map((layout) => (
-                    <li key={layout.id} className="dk-saved-row" data-layout-id={layout.id}>
-                      <span className="dk-saved-name">{layout.name}</span>{' '}
-                      {layout.id === saved.value.active ? <span className="dk-saved-tag">{l('In use')}</span> : null}{' '}
-                      <span className="dk-saved-facts">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
-                      <span className="dk-saved-actions">
-                        <button
+                    <li key={layout.id} className="lt-row" data-layout-id={layout.id}>
+                      <span className="lt-strong">{layout.name}</span>{' '}
+                      {layout.id === saved.value.active ? <span className="lt-label">{l('In use')}</span> : null}{' '}
+                      <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
+                      <span className="lt-row">
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Open name', { name: layout.name })}
@@ -357,105 +356,107 @@ export function DeskLayoutMenu({
                           }
                         >
                           {l('Open')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Copy name', { name: layout.name })}
                           onClick={() => void act(() => desk.copy(layout.id))}
                         >
                           {l('Copy')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           aria-label={l('Export name', { name: layout.name })}
                           onClick={(event) => download(event.currentTarget, exportFile(layout))}
                         >
                           {l('Export')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Delete name', { name: layout.name })}
                           onClick={() => void act(() => desk.remove(layout.id))}
                         >
                           {l('Delete')}
-                        </button>
+                        </Button>
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
               {form ? (
-                <div role="dialog" aria-label={l('Save layout')} className="dk-saved-form">
+                <div role="dialog" aria-label={l('Save layout')} className="lt-stack">
                   {form.replacing ? (
-                    <div role="alertdialog" aria-label={l('Replace title', { name: form.name.trim() })} className="dk-layouts-confirm">
+                    <div role="alertdialog" aria-label={l('Replace title', { name: form.name.trim() })} className="lt-callout">
                       <p>{l('Replace body', { name: form.name.trim() })}</p>
-                      <div className="dk-layouts-actions">
-                        <button type="button" disabled={busy} onClick={() => void submit(true)}>
+                      <div className="lt-row">
+                        <Button tone="bare" type="button" disabled={busy} onClick={() => void submit(true)}>
                           {l('Replace')}
-                        </button>
-                        <button type="button" onClick={() => setForm({ ...form, replacing: false })}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm({ ...form, replacing: false })}>
                           {l('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <form onSubmit={onSubmit} className="dk-saved-fields">
-                      <label className="dk-saved-field">
-                        {l('Layout name')}
-                        <input
-                          value={form.name}
-                          maxLength={NAME_MAX}
-                          autoFocus
-                          onChange={(event) => setForm({ ...form, name: event.target.value, problem: null })}
-                        />
-                      </label>
-                      <div className="dk-layouts-actions">
-                        <button type="submit" disabled={busy}>
+                    <form onSubmit={onSubmit} className="lt-stack">
+                      <TextField
+                        label={l('Layout name')}
+                        value={form.name}
+                        maxLength={NAME_MAX}
+                        autoFocus
+                        onChange={(name) => setForm({ ...form, name, problem: null })}
+                      />
+                      <div className="lt-row">
+                        <Button tone="bare" type="submit" disabled={busy}>
                           {l('Save')}
-                        </button>
-                        <button type="button" onClick={() => setForm(null)}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm(null)}>
                           {l('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   )}
                   {form.problem ? (
-                    <p role="alert" className="dk-saved-problem">
+                    <p role="alert" className="lt-note lt-note-bad">
                       {form.problem}
                     </p>
                   ) : null}
                 </div>
               ) : null}
-              <div className="dk-layouts-actions">
+              <div className="lt-row">
                 {form ? null : (
-                  <button type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
+                  <Button tone="bare" type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
                     {l('Save layout')}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" aria-expanded={showDeleted} onClick={() => setShowDeleted((shown) => !shown)}>
+                <Button tone="bare" type="button" aria-expanded={showDeleted} onClick={() => setShowDeleted((shown) => !shown)}>
                   {l('Recently deleted')}
-                </button>
+                </Button>
               </div>
               {showDeleted ? (
                 saved.value.deleted.length === 0 ? (
-                  <p className="dk-layouts-note">{l('Nothing deleted')}</p>
+                  <p className="lt-note">{l('Nothing deleted')}</p>
                 ) : (
-                  <ul className="dk-saved-list" aria-label={l('Recently deleted')}>
+                  <ul className="lt-list lt-tight lt-list-rule" aria-label={l('Recently deleted')}>
                     {saved.value.deleted.map((layout) => (
-                      <li key={layout.id} className="dk-saved-row" data-deleted-id={layout.id}>
-                        <span className="dk-saved-name">{layout.name}</span>{' '}
-                        <span className="dk-saved-facts">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
-                        <span className="dk-saved-actions">
-                          <button
+                      <li key={layout.id} className="lt-row" data-deleted-id={layout.id}>
+                        <span className="lt-strong">{layout.name}</span>{' '}
+                        <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
+                        <span className="lt-row">
+                          <Button
+                            tone="bare"
                             type="button"
                             disabled={busy}
                             aria-label={l('Restore name', { name: layout.name })}
                             onClick={() => void act(() => desk.restore(layout.id))}
                           >
                             {l('Restore')}
-                          </button>
+                          </Button>
                         </span>
                       </li>
                     ))}
@@ -465,12 +466,12 @@ export function DeskLayoutMenu({
             </>
           )}
           {problem ? (
-            <p role="alert" className="dk-saved-problem">
+            <p role="alert" className="lt-note lt-note-bad">
               {problem}
             </p>
           ) : null}
           {noteText ? (
-            <p role="status" className="dk-layouts-note">
+            <p role="status" className="lt-note">
               {noteText}
             </p>
           ) : null}
@@ -540,7 +541,7 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
       <div
         role="button"
         tabIndex={0}
-        className="dk-arrange-move"
+        className="lt-icon-button"
         draggable
         aria-label={t('Move {widget}', { widget: name })}
         onDragStart={(event) => {
@@ -558,7 +559,7 @@ export function ArrangeChrome({ desk, id, name }: { desk: DeskLayoutState; id: W
           aria-orientation="vertical"
           aria-label={t('Resize {widget}', { widget: name })}
           aria-valuenow={width}
-          className="dk-arrange-edge"
+          className="lt-icon-button"
           onPointerDown={onEdgeDown}
           onPointerMove={onEdgeMove}
           onPointerUp={onEdgeUp}
@@ -580,11 +581,11 @@ export function ArrangeBar({ desk }: { desk: DeskLayoutState }) {
   const { t } = deskCopy.useCopy();
   if (!desk.arranging) return null;
   return (
-    <div className="dk-arrange-bar" role="status">
+    <div className="lt-callout lt-row lt-row-between" role="status">
       <span>{t('Drag a widget onto another to swap them, or drag an edge to resize it.')}</span>
-      <button type="button" onClick={() => desk.setArranging(false)}>
+      <Button tone="bare" type="button" onClick={() => desk.setArranging(false)}>
         {t('Done')}
-      </button>
+      </Button>
     </div>
   );
 }

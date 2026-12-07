@@ -11,7 +11,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../data/types';
 import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useFreshAsOf, useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
@@ -21,11 +21,12 @@ import { OrderFlowView, type LadderPick } from './OrderFlow';
 import { RowCancelView, type CancelOutcome } from './OneClick';
 import type { DomSetting, FlowMarket, TapePrint } from './order-flow';
 import { placesOf } from './text';
+import { useBalance, useDeskView } from '../futures/desk-view';
 import { flowMarketOf, printsReach, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 /** The levels a side the DOM reads (the door's most), and the prints the tape and the queue estimate read (its most). */
-export const DOM_BOOK_DEPTH = 50;
-export const DOM_TAPE_LIMIT = 500;
+const DOM_BOOK_DEPTH = 50;
+const DOM_TAPE_LIMIT = 500;
 
 /** A polled read as the DOM's loadable: the data once read, a typed refusal by its code, else an error to try again. */
 function loadableOf<T, U>(
@@ -82,21 +83,19 @@ export function VenueOrderFlow({
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
-  const bookRead = usePolled(
+  const bookRead = useVenueRead(
     (signal) => venue.book(market.symbol, DOM_BOOK_DEPTH, signal),
     `venue-dom-book:${market.symbol}`,
     VENUE_POLL_MS,
   );
-  const tapeRead = usePolled(
+  const tapeRead = useVenueRead(
     (signal) => venue.trades(market.symbol, DOM_TAPE_LIMIT, signal),
     `venue-dom-tape:${market.symbol}`,
     VENUE_POLL_MS,
   );
-  const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead.data, bookRead.failure]); // eslint-disable-line react-hooks/exhaustive-deps -- the poll returns a new wrapper each render; only its data and failure change the book
-  const tape = useMemo<Loadable<readonly TapePrint[]>>(
-    () => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)),
-    [tapeRead.data, tapeRead.failure], // eslint-disable-line react-hooks/exhaustive-deps -- the poll returns a new wrapper each render; only its data and failure change the tape
-  );
+  const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead]);
+  const tape = useMemo<Loadable<readonly TapePrint[]>>(() => loadableOf(tapeRead, (read) => venuePrintsAsTape(read.value)), [tapeRead]);
+  const tapeAt = useFreshAsOf(tapeRead.data);
   const mine = useMemo<VenueRow[]>(
     () =>
       (openOrders ?? [])
@@ -107,7 +106,7 @@ export function VenueOrderFlow({
   const renderCancel = (orders: VenueRow[]) => (
     <RowCancelView market={flow} orders={orders} instant={instant} onDone={onCancelled} cancelOne={(row) => cancelOne(row.order)} />
   );
-  const tapeAsOf = tapeRead.data ? Date.parse(tapeRead.data.asOf) : null;
+  const tapeAsOf = tapeAt ? Date.parse(tapeAt) : null;
   return (
     <OrderFlowView
       market={flow}
@@ -155,12 +154,12 @@ function VenueQueue({
   const fillWindow = ownerValue(owner, 'queueFillWindowSeconds');
   const resting = mine.filter((row) => row.order.type === 'limit');
   return (
-    <section className="of-section" aria-label={t('My queue')} data-testid="of-queue">
-      <h3 className="of-title">{t('My queue')}</h3>
+    <section className="lt-stack-tight lt-tight" aria-label={t('My queue')} data-testid="of-queue">
+      <h3 className="lt-label">{t('My queue')}</h3>
       {resting.length === 0 ? (
-        <p className="of-note">{t('My queue none')}</p>
+        <p className="lt-note">{t('My queue none')}</p>
       ) : (
-        <ul className="of-queue">
+        <ul className="lt-list lt-tight lt-list-rule">
           {resting.map((row) => (
             <VenueQueueRow
               key={row.id}
@@ -196,17 +195,20 @@ function VenueQueueRow({
   const { t } = flowCopy.useCopy();
   const amountPlaces = placesOf(market.lotSize);
   const size = (value: string) => fmtAmount(value, { places: amountPlaces });
+  const balance = useBalance();
+  const { hideBalances } = useDeskView();
+  const mine = (value: string | undefined) => (hideBalances ? undefined : value);
   const head = t('My queue order', {
     side: row.side === 'buy' ? t('My queue side buy') : t('My queue side sell'),
-    amount: size(row.remaining),
+    amount: balance(size(row.remaining)),
     asset: market.base,
-    price: fmtPrice(row.price, market.tickSize),
+    price: balance(fmtPrice(row.price, market.tickSize)),
   });
   if (!book || !prints || tapeAsOfMs === null || (!fillWindow.ok && fillWindow.why === 'loading'))
     return (
-      <li className="of-queue-row" data-testid="of-queue-row" data-order-id={row.id} data-state="loading">
-        <span className="of-queue-head">{head}</span>
-        <span className="of-note">{t('My queue loading')}</span>
+      <li className="lt-stack-tight lt-tight" data-testid="of-queue-row" data-order-id={row.id} data-state="loading">
+        <span className="lt-strong">{head}</span>
+        <span className="lt-note">{t('My queue loading')}</span>
       </li>
     );
   const windowSeconds = fillWindow.ok ? fillWindow.value : null;
@@ -223,9 +225,9 @@ function VenueQueueRow({
   });
   if (q.kind === 'not_in_book')
     return (
-      <li className="of-queue-row" data-testid="of-queue-row" data-order-id={row.id} data-state="not-in-book">
-        <span className="of-queue-head">{head}</span>
-        <span className="of-note" role="status">
+      <li className="lt-stack-tight lt-tight" data-testid="of-queue-row" data-order-id={row.id} data-state="not-in-book">
+        <span className="lt-strong">{head}</span>
+        <span className="lt-note" role="status">
           {t('My queue venue past book')}
         </span>
       </li>
@@ -234,14 +236,14 @@ function VenueQueueRow({
   const ahead = q.sizeAheadAtMost === '0' ? null : q.sizeAheadAtMost;
   return (
     <li
-      className="of-queue-row"
+      className="lt-stack-tight lt-tight"
       data-testid="of-queue-row"
       data-state="ready"
       data-order-id={row.id}
       data-side={row.side}
-      data-price={row.price}
+      data-price={mine(row.price)}
       data-level-total={q.levelTotal}
-      data-remaining={q.remaining}
+      data-remaining={mine(q.remaining)}
       data-size-ahead={q.sizeAheadAtMost}
       data-as-of={book.datetime}
       data-tape-as-of={new Date(tapeAsOfMs).toISOString()}
@@ -250,23 +252,23 @@ function VenueQueueRow({
       data-window={chance?.windowSeconds ?? ''}
       data-window-start={chance ? new Date(chance.windowStartMs).toISOString() : ''}
       data-traded={chance?.tradedThrough ?? ''}
-      data-to-fill={chance?.sizeToFill ?? ''}
+      data-to-fill={mine(chance?.sizeToFill ?? '')}
       data-complete={chance ? String(chance.complete) : ''}
     >
-      <span className="of-queue-head">{head}</span>
+      <span className="lt-strong">{head}</span>
       <span data-testid="of-queue-ahead">
         {ahead === null ? t('My queue venue first') : t('My queue venue ahead', { size: size(ahead), asset: market.base })}
       </span>
       <span data-testid="of-queue-chance">
         {chance ? t('My queue chance', { pct: fmtPct(chance.ratio, { signed: false }) }) : t('My queue chance unset')}
       </span>
-      <span className="of-note" data-testid="of-queue-basis">
+      <span className="lt-note" data-testid="of-queue-basis">
         {chance
           ? t('My queue venue basis', {
               traded: size(chance.tradedThrough),
               asset: market.base,
-              seconds: chance.windowSeconds,
-              toFill: size(chance.sizeToFill),
+              count: chance.windowSeconds,
+              toFill: balance(size(chance.sizeToFill)),
             })
           : !fillWindow.ok && fillWindow.why === 'unavailable'
             ? t('My queue venue window unread')

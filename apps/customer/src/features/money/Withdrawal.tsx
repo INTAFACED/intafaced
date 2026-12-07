@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useCommitted } from '../../shared/committed';
+import { useMounted } from '../../shared/outside';
 import { navigate } from '../../app/location';
 import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -6,6 +8,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
 import { useSession } from '../session';
 import { amount, date, Section } from './components';
+import { Select } from '@intafaced/ui/lit';
 import { WithdrawForm } from './WithdrawForm';
 import { PartnerHolds } from './PartnerHolds';
 import { asksForWallet } from './withdraw-to-wallet';
@@ -56,7 +59,7 @@ function ReadResult<T>({ resource, retry, children }: { resource: Resource<T>; r
   const result = resource.failure;
   if (result.status === 404 && result.code === 'pay.withdrawal_not_found')
     return (
-      <div data-testid="failure" className="failure" role="status">
+      <div data-testid="failure" className="lt-refusal" role="status">
         <h3>{t('notFound')}</h3>
         <p>{t('notFoundNote')}</p>
         <Button variant="secondary" onClick={retry}>
@@ -129,10 +132,7 @@ function List({ current }: { current: () => boolean }) {
   const { resource, reload } = useResource((signal) => createWithdrawalReads(api, userId, current).history(filter, null, signal), key);
   const [older, setOlder] = useState<Older | null>(null);
   // The filter and first page the older pages belong to: a page that comes back after either changed is dropped.
-  const shown = useRef({ key, resource });
-  useLayoutEffect(() => {
-    shown.current = { key, resource };
-  });
+  const shown = useCommitted({ key, resource });
   const first = resource.status === 'ready' ? resource.data : null;
   const extra = older && older.key === key && first ? older : null;
   const items = first ? [...first.items, ...(extra?.items ?? [])] : [];
@@ -181,41 +181,32 @@ function List({ current }: { current: () => boolean }) {
         }
       >
         <div className="withdrawal-filters" data-testid="withdrawal-filters">
-          <label className="field">
-            <span>{t('filterCoin')}</span>
-            <select
-              name="withdrawal-coin"
-              value={filter.assetId ?? ''}
-              onChange={(event) => choose({ assetId: event.target.value || null })}
-              aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
-            >
-              <option value="">{t('allCoins')}</option>
-              {[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => (
-                <option key={coin} value={coin} lang="und">
-                  {coin}
-                </option>
-              ))}
-            </select>
-            {assets.resource.status === 'failed' && <small id="withdrawal-coins-unread">{t('coinsUnread')}</small>}
-          </label>
-          <label className="field">
-            <span>{t('status')}</span>
-            <select
-              name="withdrawal-status"
-              value={filter.status ?? ''}
-              onChange={(event) => {
-                const value = WITHDRAWAL_SHOWN.find((status) => status === event.target.value) ?? null;
-                choose({ status: value });
-              }}
-            >
-              <option value="">{t('allStatuses')}</option>
-              {WITHDRAWAL_SHOWN.map((status) => (
-                <option key={status} value={status}>
-                  {t(`s_${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('filterCoin')}
+            name="withdrawal-coin"
+            value={filter.assetId ?? ''}
+            onChange={(value) => choose({ assetId: value || null })}
+            aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
+            options={[
+              { value: '', label: t('allCoins') },
+              ...[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => ({
+                value: coin,
+                label: coin,
+                lang: 'und',
+              })),
+            ]}
+            hint={assets.resource.status === 'failed' ? <span id="withdrawal-coins-unread">{t('coinsUnread')}</span> : undefined}
+          />
+          <Select
+            label={t('status')}
+            name="withdrawal-status"
+            value={filter.status ?? ''}
+            onChange={(value) => choose({ status: WITHDRAWAL_SHOWN.find((status) => status === value) ?? null })}
+            options={[
+              { value: '', label: t('allStatuses') },
+              ...WITHDRAWAL_SHOWN.map((status) => ({ value: status, label: t(`s_${status}`) })),
+            ]}
+          />
         </div>
         <ReadResult resource={resource} retry={refresh}>
           {() => (
@@ -233,7 +224,7 @@ function List({ current }: { current: () => boolean }) {
                     {items.map((item) => (
                       <li data-testid="withdrawal-row" className="withdrawal-row" key={item.id} data-withdrawal-id={item.id}>
                         <div className="withdrawal-row-main">
-                          <strong className="numeric" lang="und" data-withdrawal-amount>
+                          <strong className="lt-num" lang="und" data-withdrawal-amount>
                             {hideBalances ? `•••• ${item.assetId}` : amount(item.amount, item.assetId)}
                           </strong>
                           <span
@@ -248,7 +239,7 @@ function List({ current }: { current: () => boolean }) {
                           <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
                         </div>
                         <a
-                          className="button button--secondary withdrawal-open"
+                          className="lt-button lt-button-secondary withdrawal-open"
                           href={href(item.id)}
                           aria-label={t('detailFor', { id: item.id })}
                           onClick={(event) => {
@@ -321,7 +312,7 @@ function ReturnedPart({ record, current }: { record: WithdrawalRecord; current: 
   if (resource.status === 'loading') return null;
   if (resource.status === 'failed')
     return (
-      <p className="muted" role="status" data-testid="withdrawal-returned-unread">
+      <p className="lt-muted" role="status" data-testid="withdrawal-returned-unread">
         {t('returnedReadFailed')}
       </p>
     );
@@ -391,7 +382,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             : t('heldUnknownNote');
     return (
       <div className="withdrawal-cancel" data-testid="withdrawal-cancel" data-cancellable={may}>
-        <p className="muted" id={`withdrawal-cancel-note-${record.id}`}>
+        <p className="lt-muted" id={`withdrawal-cancel-note-${record.id}`}>
           {note}
         </p>
         <Button
@@ -462,14 +453,14 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         {(record) => (
           <div className="withdrawal-detail">
             <div className="withdrawal-detail-value">
-              <strong className="numeric" lang="und" data-withdrawal-amount>
+              <strong className="lt-num" lang="und" data-withdrawal-amount>
                 {hideBalances ? `•••• ${record.assetId}` : amount(record.amount, record.assetId)}
               </strong>
               <span className={inMotion(record) ? 'accent' : undefined} data-testid="withdrawal-status" data-status={record.customerStatus}>
                 {t(statusKey(record))}
               </span>
             </div>
-            <p className="muted">{t('statusNote')}</p>
+            <p className="lt-muted">{t('statusNote')}</p>
             {canceled && (
               <p role="status" data-testid="withdrawal-canceled">
                 {canceled.holdReleased === true
@@ -486,7 +477,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             )}
             {cancelPart(record)}
             {record.status === 'sent' && <ReturnedPart key={record.id} record={record} current={current} />}
-            {inMotion(record) && <p className="muted">{t('irreversible')}</p>}
+            {inMotion(record) && <p className="lt-muted">{t('irreversible')}</p>}
             <dl data-testid="withdrawal-facts" className="withdrawal-facts">
               {facts(record).map(([label, value]) => (
                 <div key={label}>
@@ -502,7 +493,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
         )}
       </ReadResult>
       <a
-        className="button button--secondary withdrawal-return"
+        className="lt-button lt-button-secondary withdrawal-return"
         href="/uc/withdraw"
         onClick={(event) => {
           if (!active()) event.preventDefault();
@@ -516,13 +507,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 
 export function Withdrawal({ context, search }: { context: WithdrawalReadContext; search: string }) {
   const { t } = withdrawalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedWithdrawal(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
@@ -550,7 +535,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
           <List current={current} />
         )}
         {listing && (
-          <p>
+          <p className="money-withdraw-links">
             <a className="text-link" href="/uc/withdraw/approvals">
               {approvalCopy.t('title')} ↗
             </a>{' '}
@@ -558,7 +543,7 @@ export function Withdrawal({ context, search }: { context: WithdrawalReadContext
               {allowlistCopy.t('title')} ↗
             </a>{' '}
             <a className="text-link" href="/uc/assets">
-              {supportedAssetsCopy.t('linkLabel')} ↗
+              {supportedAssetsCopy.t('linkLabel')} <span aria-hidden="true">↗</span>
             </a>
           </p>
         )}

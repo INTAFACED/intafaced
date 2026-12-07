@@ -3,7 +3,7 @@ import { Button, Tag } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';
@@ -11,16 +11,9 @@ import { EmptyNote, KitLimit, KitRead } from './volt-parts';
 import { SupportEvents } from './SupportEvents';
 import { supportEventsCopy } from './support-events-copy';
 import { deskCopy } from './support-desk-copy';
-import {
-  canFollowUp,
-  canReply,
-  customerStatus,
-  replyReopens,
-  SUPPORT_TICKETS_HREF,
-  ticketReference,
-  type TicketStatus,
-} from './support-desk';
+import { canFollowUp, canReply, customerStatus, replyReopens, SUPPORT_TICKETS_HREF, ticketReference } from './support-desk';
 import { SupportRequestActions } from './SupportRequestActions';
+import { SupportReadAccess } from './SupportReadAccess';
 import { type MyTicketProperties, type Ticket } from './support-schemas';
 import {
   SUPPORT_COMMENT,
@@ -45,20 +38,8 @@ const STATUS_HELP_KEY = {
   closed: 'statusClosedHelp',
 } as const;
 
-/** The desk's own status tone: open waits on the desk, pending and on hold wait on someone, resolved and closed are done. */
-const STATUS_TONE = { open: 'neutral', pending: 'accent', on_hold: 'accent', resolved: 'up', closed: 'neutral' } as const;
-
-export function StatusBadge({ status }: { status: TicketStatus }) {
-  const copy = deskCopy.useCopy();
-  return (
-    <Tag tone={STATUS_TONE[status]} data-testid="support-status" data-status={status}>
-      {copy.t(STATUS_KEY[status])}
-    </Tag>
-  );
-}
-
 /** The service's answer for a request that is not the caller's or does not exist: the same answer for both. */
-export function isTicketNotFound(failure: { code?: string; status?: number }): boolean {
+function isTicketNotFound(failure: { code?: string; status?: number }): boolean {
   return failure.code === 'support.not_found' || (failure.status === 404 && failure.code === 'NOT_FOUND');
 }
 
@@ -242,6 +223,7 @@ export function SupportRequest({
                 )}
               </KitRead>
               <SupportEvents ticketId={ticket.id} ticketUpdatedAt={ticket.updatedAt} />
+              <SupportReadAccess ticket={ticket} action={action} />
               {canReply(ticket.status) ? (
                 <div className="lt-stack">
                   <TextAreaField

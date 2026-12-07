@@ -68,9 +68,12 @@ export async function confirmLocalFounderEmails({ STATE, marker, edgeUrl, say })
  *   refusal stays on, so sign-up's and sign-in's "the list is not set" can be seen (J-identity-01 #9, J-identity-22 #1).
  * - `rows`: the TEST copy of Hyperliquid's restricted list, the unsigned config rows (`SANCTIONED_LIST_ROWS`, read on a
  *   dev stack only) (J-identity-22 #2).
+ * - `only`: the caller's own list alone, without the unsigned rows a dev stack otherwise adds to it, as a list
+ *   was before a row was added (J-identity-22 #2).
  */
 function screeningSwitch(env) {
   const mode = process.env.LOCAL_STACK_IDENTITY_SCREENING;
+  if (mode === 'only') return { ...env, INTAFACED_UNSIGNED_SANCTIONS_ROWS: 'off' };
   if (mode !== 'unset' && mode !== 'rows') return env;
   const out = { ...env };
   delete out.INTAFACED_SANCTIONS_REGIONS;
@@ -80,7 +83,7 @@ function screeningSwitch(env) {
   return out;
 }
 
-const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_ORIGIN, identityFounderEnv }) => ({
+const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN, vendorKeys, identityFounderEnv }) => ({
   name: 'identity',
   env: () => ({
     ...c('svc-identity', PORTS.identity),
@@ -89,12 +92,36 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     // `LOCAL_STACK_IDENTITY_REGISTRATION=closed` on a start or restart publishes sign-up as closed, so its refusal can be
     // seen too (J-identity-01 #1).
     REGISTRATION_OPEN: process.env.LOCAL_STACK_IDENTITY_REGISTRATION === 'closed' ? 'false' : 'true',
+    // `LOCAL_STACK_IDENTITY_INVITED=<email,...>` on a start or restart is the invited list a closed sign-up opens to, as a
+    // founder sets it on a host for an invite-only beta (J-identity-01 #1; docs/runbooks/beta-founders.md).
+    ...(process.env.LOCAL_STACK_IDENTITY_INVITED ? { REGISTRATION_EMAIL_ALLOWLIST: process.env.LOCAL_STACK_IDENTITY_INVITED } : {}),
     // LOCAL TEST ONLY: passkeys on. Relying-party ID must be a hostname, so use localhost and open
-    // http://localhost:3210 for passkeys. Not the production relying party.
+    // http://localhost:3210 for passkeys; on a stack opened on a public https name (LOCAL_STACK_PUBLIC_ORIGIN, the
+    // hosted beta), that name instead. Not the production relying party.
     WEBAUTHN_ENABLED: 'true',
-    WEBAUTHN_RP_ID: 'localhost',
+    WEBAUTHN_RP_ID: PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).hostname : 'localhost',
     WEBAUTHN_RP_NAME: 'INTAFACED (LOCAL TEST)',
-    WEBAUTHN_ORIGIN: CUSTOMER_LOCALHOST_ORIGIN,
+    WEBAUTHN_ORIGIN: PUBLIC_ORIGIN ?? CUSTOMER_LOCALHOST_ORIGIN,
+    // The owner's wallet provider (J-wallet-22), only with `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey` on a start, and
+    // only from the box's sealed keys file (vendorKeys): svc-protocol then asks svc-identity for each person's wallet.
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
+      ? vendorKeys(
+          ['TURNKEY_ORGANIZATION_ID', 'TURNKEY_API_PUBLIC_KEY', 'TURNKEY_API_PRIVATE_KEY'],
+          undefined,
+          'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey',
+        )
+      : {}),
+    // With the owner's provider on, an account whose email starts with `LOCAL_STACK_EMBEDDED_WALLET_WALKERS` (the
+    // automated walkers' sign-up prefix) gets its new wallet at the TEST provider; `LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK`
+    // names the one walker account opted in to the owner's provider (#11567).
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS
+      ? {
+          IDENTITY_EMBEDDED_WALLET_WALKERS: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS}`,
+          ...(process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK
+            ? { IDENTITY_EMBEDDED_WALLET_OWNER_WALK: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK}` }
+            : {}),
+        }
+      : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
     // Owner pay-scope grant. Identity asks pay at login. Unset leaves sessions without pay:*.
@@ -125,26 +152,28 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : { IDENTITY_MAIL_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_MAIL_OUTBOX: path.join(STATE, 'email-outbox.log') }),
     // LOCAL TEST ONLY: texted codes (a phone to sign in with, J-identity-02 #1) go to a LOCAL-TEST outbox file beside the
     // mail one, never to a phone; refused at boot outside APP_ENV dev or test. No SMS provider is connected.
-    IDENTITY_SMS_TRANSPORT: 'local-outbox',
-    IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log'),
+    // `LOCAL_STACK_IDENTITY_SMS=off` on a start or restart leaves the text transport out, as a build with no SMS provider
+    // runs, so Security's "texted codes need a provider" notice can be seen (J-identity-01 #7).
+    ...(process.env.LOCAL_STACK_IDENTITY_SMS === 'off'
+      ? {}
+      : { IDENTITY_SMS_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log') }),
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
     IDENTITY_EMAIL_CONFIRM_RATE_MAX: '5',
     IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS: '3600',
+    IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX: testValue('IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX'),
     // LOCAL TEST ONLY, not owner decisions: another confirmation mail after 10 s (short, so a journey can see the early
     // refusal and still send five in an hour), and five wrong codes inside the hour hold the codes (J-identity-01 #7).
     IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: '10',
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes one person's confirmation requests older, so
+    // the interval between two mails passes without being waited out (J-identity-01 #6 #7b). svc-identity refuses to
+    // start with it outside APP_ENV dev/test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
     // LOCAL TEST ONLY. Sign-up refuses until the owner publishes its numbers (I-signin-sessions-18,
-    // I-kyc-compliance-06). These are for this stack, not owner decisions: a code lives 10 minutes, five wrong
-    // codes lock it, a new code after 30 seconds, ten sign-ups per address an hour. AQ is closed so the
+    // I-kyc-compliance-06). These are for this stack, not owner decisions. AQ is closed so the
     // journey can show the per-country switch refusing; it says nothing about any real country.
     IDENTITY_FLOW_SUBJECT_KEY: secrets.identityFlowSubject,
     IDENTITY_SIGNUP_MIN_AGE_YEARS: '18',
-    IDENTITY_SIGNUP_CODE_TTL_SECONDS: '600',
-    IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS: '5',
-    IDENTITY_SIGNUP_RESEND_SECONDS: '30',
-    IDENTITY_SIGNUP_REQUEST_MAX: '10',
-    IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS: '3600',
     IDENTITY_SIGNUP_CLOSED_COUNTRIES: 'AQ',
     // Sign-in by a mailed code (J-identity-02 #3): TEST values from the profile file, not owner decisions.
     IDENTITY_LOGIN_CODE_TTL_SECONDS: testValue('IDENTITY_LOGIN_CODE_TTL_SECONDS'),
@@ -152,6 +181,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_LOGIN_CODE_RESEND_SECONDS: testValue('IDENTITY_LOGIN_CODE_RESEND_SECONDS'),
     IDENTITY_LOGIN_CODE_REQUEST_MAX: testValue('IDENTITY_LOGIN_CODE_REQUEST_MAX'),
     IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS: testValue('IDENTITY_LOGIN_CODE_REQUEST_WINDOW_SECONDS'),
+    IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX: testValue('IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX'),
     // Handle change cap (J-pay-03 #2): a TEST value from the profile file, not an owner decision.
     IDENTITY_HANDLE_CHANGE_MAX: testValue('IDENTITY_HANDLE_CHANGE_MAX'),
     // Receive by email or phone (J-pay-03 #6): TEST values from the profile file, not owner decisions. No text sender is
@@ -169,6 +199,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS: testValue('IDENTITY_PASSWORD_RESET_MAX_ATTEMPTS'),
     IDENTITY_PASSWORD_RESET_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_REQUEST_MAX'),
     IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS: testValue('IDENTITY_PASSWORD_RESET_REQUEST_WINDOW_SECONDS'),
+    IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: testValue('IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX'),
     IDENTITY_NEW_DEVICE_CHECK: testValue('IDENTITY_NEW_DEVICE_CHECK'),
     IDENTITY_NEW_DEVICE_TTL_SECONDS: testValue('IDENTITY_NEW_DEVICE_TTL_SECONDS'),
     IDENTITY_NEW_DEVICE_MAX_ATTEMPTS: testValue('IDENTITY_NEW_DEVICE_MAX_ATTEMPTS'),
@@ -184,7 +215,11 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     IDENTITY_KYC_REQUIREMENTS_BY_LEVEL: testValue('IDENTITY_KYC_REQUIREMENTS_BY_LEVEL'),
     IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL: testValue('IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL'),
     IDENTITY_KYC_REJECT_REASONS: testValue('IDENTITY_KYC_REJECT_REASONS'),
-    IDENTITY_KYC_CAPABILITIES_BY_LEVEL: testValue('IDENTITY_KYC_CAPABILITIES_BY_LEVEL'),
+    // `LOCAL_STACK_IDENTITY_KYC_CAPABILITIES=unset` on a start or restart leaves the level-to-capability mapping blank, as a
+    // build is before the owner publishes one, so an approval granting nothing can be seen (J-identity-20 #6).
+    ...(process.env.LOCAL_STACK_IDENTITY_KYC_CAPABILITIES === 'unset'
+      ? {}
+      : { IDENTITY_KYC_CAPABILITIES_BY_LEVEL: testValue('IDENTITY_KYC_CAPABILITIES_BY_LEVEL') }),
     IDENTITY_KYC_CAPABILITY_REASONS: testValue('IDENTITY_KYC_CAPABILITY_REASONS'),
     IDENTITY_TRADING_RESTRICTION_REASONS: testValue('IDENTITY_TRADING_RESTRICTION_REASONS'),
     IDENTITY_APPEAL_WINDOW_DAYS: testValue('IDENTITY_APPEAL_WINDOW_DAYS'),
@@ -378,8 +413,11 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     ...(process.env.LOCAL_STACK_IDENTITY_PARTNER_DEPTH === 'off'
       ? {}
       : { IDENTITY_PARTNER_PROGRAMME_DEPTH: testValue('IDENTITY_PARTNER_PROGRAMME_DEPTH') }),
-    // LOCAL TEST waitlist wave size (J-campaigns-20 #3), same profile. Blank refuses every release (drop.wave_unset).
-    IDENTITY_WAITLIST_WAVE_SIZE: testValue('IDENTITY_WAITLIST_WAVE_SIZE'),
+    // LOCAL TEST waitlist wave size (J-campaigns-20 #3), same profile. Blank refuses every release (drop.wave_unset):
+    // `LOCAL_STACK_IDENTITY_WAVE_SIZE=off` on a restart leaves it blank, so #3 can see that; a plain restart puts it back.
+    ...(process.env.LOCAL_STACK_IDENTITY_WAVE_SIZE === 'off'
+      ? {}
+      : { IDENTITY_WAITLIST_WAVE_SIZE: testValue('IDENTITY_WAITLIST_WAVE_SIZE') }),
     // LOCAL TEST founder pair only: local_test_founder_a / local_test_founder_b from
     // <state>/founders.json. Absent until that vault exists. Never the Docker vault.
     ...identityFounderEnv(),

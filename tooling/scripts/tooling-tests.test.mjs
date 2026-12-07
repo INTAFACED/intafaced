@@ -11,7 +11,8 @@ import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { failedTests, failureSummary, runFiles, runsAlone } from './tooling-tests.mjs';
+import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
+import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsAlone, runsFirst, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -217,10 +218,53 @@ test("past the whole run's limit, the files not started are not run, and say so"
   try {
     const [slow, later] = await runFiles(['slow.test.mjs', 'later.test.mjs'], { cwd: dir, env, alone: [], atOnce: 1, timeoutMs: 1000 });
     assert.equal(slow.timedOut, true, 'the running file is stopped at the run limit');
+    assert.equal(slow.runLimit, true, "it is named as stopped by the whole run's limit, not its own (#14528)");
     assert.equal(later.notRun, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// #14528: Doctrine gates on bcb69da393 (CI run 47800417750) cut local-test-stack.test.mjs at 25 s and called it the
+// file's own limit; the whole run had reached its 300 s, the slowest file having started about 230th of 285.
+test('a file marked first starts before the unmarked files, in place of name order', async () => {
+  const dir = plant({ 'a.test.mjs': logged('a', 50), 'b.test.mjs': logged('b', 50), 'c.test.mjs': logged('c', 50) });
+  try {
+    const rs = await runFiles(['a.test.mjs', 'b.test.mjs', 'c.test.mjs'], { cwd: dir, env, first: ['c.test.mjs'], atOnce: 1 });
+    assert.deepEqual(
+      rs.map((r) => r.file),
+      ['a.test.mjs', 'b.test.mjs', 'c.test.mjs'],
+      'results keep the order of files',
+    );
+    const starts = readFileSync(join(dir, 'log'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((l) => l.startsWith('start'));
+    assert.deepEqual(starts, ['start c', 'start a', 'start b']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file stopped at its own limit is not named as stopped by the run', async () => {
+  const dir = plant({ 'slow.test.mjs': logged('slow', 3000) });
+  try {
+    const [slow] = await runFiles(['slow.test.mjs'], { cwd: dir, env, atOnce: 1, fileTimeoutMs: 500, timeoutMs: 60_000 });
+    assert.equal(slow.timedOut, true);
+    assert.equal(slow.runLimit, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a file starts first only by its own mark in its first lines; the slowest files carry it', () => {
+  const mark = ['// tooling-tests', 'first. It takes about 95 s.'].join(': ');
+  assert.equal(runsFirst(`${mark}\nimport test from 'node:test';\n`), true);
+  assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
+  assert.equal(runsFirst(`const s = '${mark}';\n`), false);
+  const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  for (const f of ['tooling/scripts/local-test-market.test.mjs', 'tooling/ci/look-gate/look-gate.test.mjs'])
+    assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
 });
 
 test('end to end: a planted hang turns the gate red and names the file', () => {
@@ -243,10 +287,82 @@ test('end to end: a planted hang turns the gate red and names the file', () => {
   }
 });
 
+test("end to end: no test file sees the run's branch or event, so a beta/ pull request's run judges like main's", () => {
+  // The replay of CI run 45564726213 (beta/simple-rim): the run's context as GitHub sets it on a beta pull request.
+  const run = {
+    GITHUB_EVENT_NAME: 'pull_request',
+    GITHUB_EVENT_PATH: '/home/runner/work/_temp/_github_workflow/event.json',
+    GITHUB_HEAD_REF: 'beta/simple-rim',
+    GITHUB_BASE_REF: 'main',
+    GITHUB_REF: 'refs/pull/10927/merge',
+    GITHUB_REF_NAME: '10927/merge',
+    GITHUB_REF_TYPE: 'branch',
+    GITHUB_REF_PROTECTED: 'false',
+    GITHUB_SHA: '968c3554fb6d82be7ec25b85e3ea72db9e0794fb',
+    JOURNEYS_TARGET: 'J-a-01.pw.mjs',
+  };
+  assert.deepEqual(Object.keys(run).sort(), [...RUN_CONTEXT].sort(), 'the replay sets every key the runner withholds');
+  const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
+  try {
+    mkdirSync(join(dir, 'tooling', 'scripts'), { recursive: true });
+    writeFileSync(
+      join(dir, 'tooling', 'scripts', 'context.test.mjs'),
+      "import test from 'node:test';\nimport assert from 'node:assert/strict';\n" +
+        `test('no run context', () => { for (const k of ${JSON.stringify(RUN_CONTEXT)}) assert.equal(process.env[k], undefined, k); });\n` +
+        "test('the rest of the env', () => assert.equal(process.env.KEPT_BY_THE_RUNNER, 'yes'));\n",
+    );
+    const r = spawnSync(process.execPath, [SCRIPT], { cwd: dir, encoding: 'utf8', env: { ...env, ...run, KEPT_BY_THE_RUNNER: 'yes' } });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /tooling tests: 2 passed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a file is run alone only by its own mark in its first lines, never by a mention further down', () => {
   const mark = ['// tooling-tests', 'alone. It takes the checkout index.lock.'].join(': ');
   assert.equal(runsAlone(`${mark}\nimport test from 'node:test';\n`), true);
   assert.equal(runsAlone(`// a header\n${mark}\n`), true);
   assert.equal(runsAlone(`${'\n'.repeat(20)}${mark}\n`), false);
   assert.equal(runsAlone(`const s = '${mark}';\n`), false);
+});
+
+// CI's build job runs a NEEDS_BUILD file only when its output was built (.github/workflows/ci.yml, "Tooling tests that
+// need the build"), so a change that can move what the file checks must build that output, or the file never runs on it.
+// The product side is turbo's: a change to the app, or to a package it imports, builds the app (its dependents and ^build).
+// This holds the tooling side: the file, the tooling it imports, and the list deep-entries checks.
+const localImports = (file, seen = new Set()) => {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  for (const [, spec] of readFileSync(join(ROOT, file), 'utf8').matchAll(/(?:from|import\()\s*'(\.{1,2}\/[^']+\.m?js)'/g))
+    localImports(
+      relative(ROOT, join(ROOT, dirname(file), spec))
+        .split('\\')
+        .join('/'),
+      seen,
+    );
+  return seen;
+};
+
+test('each NEEDS_BUILD file names a built output, and a change to it or what it reads builds that output', () => {
+  const files = Object.keys(NEEDS_BUILD);
+  assert.ok(files.length > 0);
+  assert.ok(
+    files.every((f) => !testFiles().includes(f)),
+    'a NEEDS_BUILD file also runs unbuilt in the Doctrine gates',
+  );
+  const read = { 'tooling/lint/deep-entries.test.mjs': ['tooling/lint/oxlint-plugin-garden/deep-entries.json'] };
+  for (const [file, out] of Object.entries(NEEDS_BUILD)) {
+    // A misspelt output never exists: its file would never run, so it must be a workspace's dist, from its own build.
+    const ws = /^((?:apps|packages|services)\/[^/]+)\/dist\/[^/]/.exec(out)?.[1];
+    assert.ok(ws, `${file}: ${out} is not inside a workspace's dist/`);
+    assert.ok(JSON.parse(readFileSync(join(ROOT, ws, 'package.json'), 'utf8')).scripts?.build, `${ws} has no build script`);
+    const inputs = [...localImports(file), ...(read[file] ?? [])];
+    assert.ok(inputs.length > 1, `${file} imports none of its own tooling`);
+    for (const changed of inputs) {
+      const flags = classify([changed]);
+      const builds = flags.full || (flags.affected && buildFilters([changed], readEdges([changed]), 'BASE').includes(`./${ws}`));
+      assert.ok(builds, `a change to ${changed} does not build ${ws}, so CI never runs ${file} on it`);
+    }
+  }
 });

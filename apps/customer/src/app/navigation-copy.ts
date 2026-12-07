@@ -29,6 +29,9 @@ export const sharedNavigationCopy = {
     Sandbox: 'Sandbox',
     Quant: 'Quant',
     'Research and strategy sandbox': 'Research and strategy sandbox',
+    // The market data files: the Developers room and its old address under Trade (issue 14349).
+    'Data downloads': 'Data downloads',
+    'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
   },
   es: {
     Home: 'Inicio',

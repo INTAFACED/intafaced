@@ -7,18 +7,21 @@
 //! The engine never invents a strike, an expiry or a mark: each missing one refuses with its own code.
 //!
 //! What the TypeScript keeps in a `WeakMap` beside each book is the book's own [`OptionState`] here. Like the
-//! TypeScript's, it is not part of the book's durable state: a copy made from that state has none.
+//! TypeScript's, it is not part of the book's `to_state`: a copy made from that state has none. The engine's durable
+//! snapshot holds it (`OptionState::to_durable`).
 
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::v8_date_parse;
 
-use super::{OrderBook, due};
+use super::{OrderBook, StateError, due};
+use crate::book::durable::{self, D};
 use crate::book::rules::{bind_peg_relative, is_self_trade, peg_intent_refuse};
 use crate::book::types::{
     AmendResult, CancelReason, CancelledRef, EngineAmend, EngineOrder, Fill, Opt, OrderType,
     Reject, RestKind, Side, SubmitResult,
 };
 use crate::journal::replay::js_sort_cmp;
+use service_kit::json::Json;
 
 pub const STRIKE_MISSING: &str = "missing_strike";
 pub const EXPIRY_MISSING: &str = "missing_expiry";
@@ -70,6 +73,99 @@ impl OptionState {
     }
 }
 
+/// The durable form of the option rows (#11465): each list in the order it was kept.
+impl OptionState {
+    pub(super) fn to_durable(&self) -> Json {
+        let OptionState {
+            rest,
+            open,
+            assigned,
+        } = self;
+        let contracts = |c: &Contracts| {
+            durable::list(c, |(key, lots)| {
+                durable::pair(
+                    durable::text(key),
+                    durable::list(lots, |(account, lots)| {
+                        durable::pair(
+                            durable::text(account),
+                            durable::list(lots, |lot| {
+                                let Lot {
+                                    qty,
+                                    order_id,
+                                    sequence,
+                                } = lot;
+                                Json::obj([
+                                    ("qty", durable::amt(*qty)),
+                                    ("orderId", durable::text(order_id)),
+                                    ("sequence", durable::num(*sequence)),
+                                ])
+                            }),
+                        )
+                    }),
+                )
+            })
+        };
+        Json::obj([
+            (
+                "rest",
+                durable::list(rest, |(id, (strike, expiry))| {
+                    durable::pair(
+                        durable::text(id),
+                        durable::pair(durable::amt(*strike), durable::text(expiry)),
+                    )
+                }),
+            ),
+            ("open", contracts(open)),
+            ("assigned", contracts(assigned)),
+        ])
+    }
+
+    pub(super) fn from_durable(d: D<'_>) -> Result<OptionState, StateError> {
+        let contracts = |d: D<'_>| -> Result<Contracts, StateError> {
+            d.items()?
+                .into_iter()
+                .map(|c| {
+                    let (key, lots) = c.pair()?;
+                    let lots = lots
+                        .items()?
+                        .into_iter()
+                        .map(|a| {
+                            let (account, lots) = a.pair()?;
+                            let lots = lots
+                                .items()?
+                                .into_iter()
+                                .map(|l| {
+                                    Ok(Lot {
+                                        qty: l.at("qty")?.amt()?,
+                                        order_id: l.at("orderId")?.text()?,
+                                        sequence: l.at("sequence")?.num()?,
+                                    })
+                                })
+                                .collect::<Result<Vec<Lot>, StateError>>()?;
+                            Ok((account.text()?, lots))
+                        })
+                        .collect::<Result<Lots, StateError>>()?;
+                    Ok((key.text()?, lots))
+                })
+                .collect()
+        };
+        Ok(OptionState {
+            rest: d
+                .at("rest")?
+                .items()?
+                .into_iter()
+                .map(|r| {
+                    let (id, terms) = r.pair()?;
+                    let (strike, expiry) = terms.pair()?;
+                    Ok((id.text()?, (strike.amt()?, expiry.text()?)))
+                })
+                .collect::<Result<_, StateError>>()?,
+            open: contracts(d.at("open")?)?,
+            assigned: contracts(d.at("assigned")?)?,
+        })
+    }
+}
+
 fn lots_of<'a>(contracts: &'a Contracts, key: &str) -> Option<&'a Lots> {
     contracts.iter().find(|(k, _)| k == key).map(|(_, l)| l)
 }
@@ -95,7 +191,7 @@ fn bump(
     delta: Amount,
     sequence: u64,
 ) {
-    if delta == 0 {
+    if delta == Amount::ZERO {
         return;
     }
     if !contracts.iter().any(|(k, _)| k == key) {
@@ -111,15 +207,15 @@ fn bump(
         .unwrap_or_default();
     let mut next: Vec<Lot> = Vec::new();
     // The quantity left to place, and whether it opens long (+) or short (-).
-    let opening_short = delta < 0;
+    let opening_short = delta < Amount::ZERO;
     let mut left = delta.saturating_abs();
     for lot in prev {
         let against = if opening_short {
-            lot.qty > 0
+            lot.qty > Amount::ZERO
         } else {
-            lot.qty < 0
+            lot.qty < Amount::ZERO
         };
-        if left == 0 || !against {
+        if left == Amount::ZERO || !against {
             next.push(lot);
             continue;
         }
@@ -131,12 +227,12 @@ fn bump(
                 lot.qty + left
             };
             next.push(Lot { qty, ..lot });
-            left = 0;
+            left = Amount::ZERO;
         } else {
             left -= avail;
         }
     }
-    if left > 0 {
+    if left > Amount::ZERO {
         next.push(Lot {
             qty: if opening_short { -left } else { left },
             order_id: order_id.to_owned(),
@@ -180,7 +276,7 @@ fn apply_fills(contracts: &mut Contracts, fills: &[Fill], strike: Amount, expiry
 
 /// Caller strike: null or not positive is missing, never invented from last, mid, best or mark.
 fn read_strike(strike: &Opt<Amount>) -> Option<Amount> {
-    strike.get().filter(|s| *s > 0)
+    strike.get().filter(|s| *s > Amount::ZERO)
 }
 
 /// Caller expiry: null or blank is missing, never invented.
@@ -255,8 +351,8 @@ struct SweepFill {
 /// Qty a reduce-only maker can print: a sell reduces a long, a buy a short.
 fn open_qty(net: Amount, side: Side) -> Amount {
     match side {
-        Side::Sell => net.max(0),
-        Side::Buy => (-net).max(0),
+        Side::Sell => net.max(Amount::ZERO),
+        Side::Buy => (-net).max(Amount::ZERO),
     }
 }
 
@@ -292,7 +388,7 @@ impl OrderBook {
             return SubmitResult::refused(expiry_refuse());
         };
         let price = match order.price {
-            Some(p) if p > 0 => p,
+            Some(p) if p > Amount::ZERO => p,
             _ => {
                 return refused(
                     "invalid_price",
@@ -301,7 +397,7 @@ impl OrderBook {
             }
         };
         if let Some(n) = now
-            && order.qty > 0
+            && order.qty > Amount::ZERO
             && due_at(&expiry, n)
         {
             return self.expire_incoming_due(order, n);
@@ -337,7 +433,7 @@ impl OrderBook {
             Ok(t) => t,
             Err(r) => return SubmitResult::refused(r),
         };
-        if order.qty <= 0 {
+        if order.qty <= Amount::ZERO {
             return refused(
                 "invalid_qty",
                 "an option cover requires a qty; the engine does not invent a mark",
@@ -359,8 +455,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: order.account_id.clone(),
                 taker_order_id: order.order_id.clone(),
@@ -396,7 +494,7 @@ impl OrderBook {
             Ok(t) => t,
             Err(r) => return SubmitResult::refused(r),
         };
-        if order.qty <= 0 {
+        if order.qty <= Amount::ZERO {
             return refused(
                 "invalid_qty",
                 "an option exercise requires a qty; the engine does not invent a mark",
@@ -404,9 +502,10 @@ impl OrderBook {
         }
         let key = contract_key(strike, &expiry);
         let lots = lots_of(&self.option.open, &key);
-        let long: Amount = account_lots(lots, &order.account_id)
-            .map_or(0, |l| l.iter().fold(0, |t, lot| t + lot.qty));
-        if long <= 0 || long < order.qty {
+        let long: Amount = account_lots(lots, &order.account_id).map_or(Amount::ZERO, |l| {
+            l.iter().fold(Amount::ZERO, |t, lot| t + lot.qty)
+        });
+        if long <= Amount::ZERO || long < order.qty {
             return refused(
                 "position_flat",
                 "exercise is a long option; the engine does not invent a mark",
@@ -422,8 +521,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: clip.account_id.clone(),
                 taker_order_id: order.order_id.clone(),
@@ -533,7 +634,7 @@ impl OrderBook {
             };
             if let Some((side, quote)) = self.resting_quote(&cmd.order_id) {
                 let price = cmd.price.unwrap_or(quote);
-                if price > 0
+                if price > Amount::ZERO
                     && let Some(d) = self.take_disagrees(side, price, rec.0, &rec.1)
                 {
                     return AmendResult::refused(&cmd.order_id, d);
@@ -604,12 +705,12 @@ impl OrderBook {
 
     /// `crossingLimit`: the limit a non-option would match at now.
     fn crossing_limit(&self, order: &EngineOrder) -> CrossingLimit {
-        if order.qty <= 0 {
+        if order.qty <= Amount::ZERO {
             return None;
         }
         match order.order_type {
             OrderType::Limit => match (order.price, order.stop_price) {
-                (Some(p), None) if p > 0 => Some(Some(p)),
+                (Some(p), None) if p > Amount::ZERO => Some(Some(p)),
                 _ => None,
             },
             OrderType::Market => match (order.price, order.stop_price) {
@@ -617,11 +718,13 @@ impl OrderBook {
                 _ => None,
             },
             OrderType::Stop | OrderType::StopLimit => {
-                let stop = order.stop_price.filter(|s| *s > 0)?;
+                let stop = order.stop_price.filter(|s| *s > Amount::ZERO)?;
                 if order.order_type == OrderType::Stop && order.price.is_some() {
                     return None;
                 }
-                if order.order_type == OrderType::StopLimit && !order.price.is_some_and(|p| p > 0) {
+                if order.order_type == OrderType::StopLimit
+                    && !order.price.is_some_and(|p| p > Amount::ZERO)
+                {
                     return None;
                 }
                 let last = self.last_trade_price?;
@@ -658,7 +761,7 @@ impl OrderBook {
         let mut pulled: Vec<String> = Vec::new();
         let mut sweep: Vec<SweepFill> = Vec::new();
         for level in self.levels(maker_side) {
-            if need <= 0 {
+            if need <= Amount::ZERO {
                 return false;
             }
             if let Some(l) = limit
@@ -667,7 +770,7 @@ impl OrderBook {
                 break;
             }
             for rest in &level.orders {
-                if need <= 0 {
+                if need <= Amount::ZERO {
                     return false;
                 }
                 if pulled.contains(&rest.order_id) {
@@ -677,7 +780,7 @@ impl OrderBook {
                     continue;
                 }
                 let visible = rest.display_remaining.unwrap_or(rest.remaining);
-                if visible <= 0 {
+                if visible <= Amount::ZERO {
                     continue;
                 }
                 let is_option = self.option.rest_of(&rest.order_id).is_some();
@@ -691,18 +794,22 @@ impl OrderBook {
                 if rest.reduce_only {
                     let net = self.net_after_sweep(&sweep, &rest.account_id);
                     let open = open_qty(net, maker_side);
-                    if open <= 0 {
+                    if open <= Amount::ZERO {
                         continue;
                     }
                     print = print.min(open);
                 }
-                if print <= 0 {
+                if print <= Amount::ZERO {
                     continue;
                 }
                 if is_option {
                     return true;
                 }
-                need = if need > print { need - print } else { 0 };
+                need = if need > print {
+                    need - print
+                } else {
+                    Amount::ZERO
+                };
                 sweep.push(SweepFill {
                     taker: order.account_id.clone(),
                     maker: rest.account_id.clone(),
@@ -722,7 +829,7 @@ impl OrderBook {
 
     /// The account's fill net after the fills this sweep already counted.
     fn net_after_sweep(&self, sweep: &[SweepFill], account: &str) -> Amount {
-        let mut net = self.positions.get(account).copied().unwrap_or(0);
+        let mut net = self.positions.get(account).copied().unwrap_or(Amount::ZERO);
         for f in sweep {
             let signed = if f.taker_side == Side::Buy {
                 f.qty
@@ -857,20 +964,6 @@ impl OrderBook {
             ..SubmitResult::default()
         }
     }
-
-    /// Whether this book holds a resting option under this id.
-    pub fn option_rest_seen(&self, order_id: &str) -> bool {
-        self.option.rest_of(order_id).is_some()
-    }
-
-    /// The account's net option position on one contract, from its lots.
-    pub fn option_position(&self, account_id: &str, strike: Amount, expiry: &str) -> Amount {
-        account_lots(
-            lots_of(&self.option.open, &contract_key(strike, expiry)),
-            account_id,
-        )
-        .map_or(0, |l| l.iter().fold(0, |t, lot| t + lot.qty))
-    }
 }
 
 fn strike_disagrees_take() -> Reject {
@@ -894,7 +987,7 @@ fn option_amend_patch(
         let r = expiry_refuse();
         return Err(amend_refused(id, &r.code, &r.message));
     };
-    if cmd.price.is_some_and(|p| p <= 0) {
+    if cmd.price.is_some_and(|p| p <= Amount::ZERO) {
         return Err(amend_refused(
             id,
             PRICE_MISSING,
@@ -903,7 +996,7 @@ fn option_amend_patch(
     }
     let qty_bad = match (cmd.price, cmd.qty) {
         (None, None) => true,
-        (_, Some(q)) => q <= 0,
+        (_, Some(q)) => q <= Amount::ZERO,
         (Some(_), None) => false,
     };
     if qty_bad {
@@ -930,6 +1023,7 @@ fn option_amend_patch(
     Ok(EngineAmend {
         order_id: cmd.order_id.clone(),
         expected_version: cmd.expected_version,
+        expected_remaining: cmd.expected_remaining,
         qty: cmd.qty,
         price: cmd.price,
         stop_price: None,
@@ -950,12 +1044,12 @@ struct Clip {
 /// Positive lots, earliest first; none when there is not enough, never an invented order id.
 fn clip_positive(account: &str, lots: Option<&[Lot]>, qty: Amount) -> Option<Vec<Clip>> {
     let lots = lots?;
-    if qty <= 0 {
+    if qty <= Amount::ZERO {
         return None;
     }
     let mut need = qty;
     let mut clips = Vec::new();
-    for lot in lots.iter().filter(|l| l.qty > 0) {
+    for lot in lots.iter().filter(|l| l.qty > Amount::ZERO) {
         let clip = lot.qty.min(need);
         clips.push(Clip {
             account_id: account.to_owned(),
@@ -963,7 +1057,7 @@ fn clip_positive(account: &str, lots: Option<&[Lot]>, qty: Amount) -> Option<Vec
             qty: clip,
         });
         need -= clip;
-        if need == 0 {
+        if need == Amount::ZERO {
             return Some(clips);
         }
     }
@@ -973,7 +1067,7 @@ fn clip_positive(account: &str, lots: Option<&[Lot]>, qty: Amount) -> Option<Vec
 /// Earliest short fill first, each clip under that fill's order id; none when there is not enough short.
 fn assign_shorts(lots: Option<&Lots>, holder: &str, qty: Amount) -> Option<Vec<Clip>> {
     let lots = lots?;
-    if qty <= 0 {
+    if qty <= Amount::ZERO {
         return None;
     }
     let mut shorts: Vec<(&str, &Lot)> = lots
@@ -981,7 +1075,7 @@ fn assign_shorts(lots: Option<&Lots>, holder: &str, qty: Amount) -> Option<Vec<C
         .filter(|(a, _)| a != holder)
         .flat_map(|(a, l)| {
             l.iter()
-                .filter(|lot| lot.qty < 0)
+                .filter(|lot| lot.qty < Amount::ZERO)
                 .map(move |lot| (a.as_str(), lot))
         })
         .collect();
@@ -996,7 +1090,7 @@ fn assign_shorts(lots: Option<&Lots>, holder: &str, qty: Amount) -> Option<Vec<C
             qty: clip,
         });
         need -= clip;
-        if need == 0 {
+        if need == Amount::ZERO {
             return Some(clips);
         }
     }
@@ -1010,16 +1104,22 @@ mod tests {
     #[test]
     fn a_reduction_consumes_the_earliest_lot_and_a_flip_opens_under_the_new_id() {
         let mut c: Contracts = Vec::new();
-        bump(&mut c, "k", "a", "o1", -5, 1);
-        bump(&mut c, "k", "a", "o2", -3, 2);
-        bump(&mut c, "k", "a", "o3", 6, 3);
+        bump(&mut c, "k", "a", "o1", -Amount::from_scaled(5), 1);
+        bump(&mut c, "k", "a", "o2", -Amount::from_scaled(3), 2);
+        bump(&mut c, "k", "a", "o3", Amount::from_scaled(6), 3);
         let lots = account_lots(lots_of(&c, "k"), "a").unwrap();
         assert_eq!(lots.len(), 1);
-        assert_eq!((lots[0].qty, lots[0].order_id.as_str()), (-2, "o2"));
-        bump(&mut c, "k", "a", "o4", 5, 4);
+        assert_eq!(
+            (lots[0].qty, lots[0].order_id.as_str()),
+            (-Amount::from_scaled(2), "o2")
+        );
+        bump(&mut c, "k", "a", "o4", Amount::from_scaled(5), 4);
         let lots = account_lots(lots_of(&c, "k"), "a").unwrap();
-        assert_eq!((lots[0].qty, lots[0].order_id.as_str()), (3, "o4"));
-        bump(&mut c, "k", "a", "o5", -3, 5);
+        assert_eq!(
+            (lots[0].qty, lots[0].order_id.as_str()),
+            (Amount::from_scaled(3), "o4")
+        );
+        bump(&mut c, "k", "a", "o5", -Amount::from_scaled(3), 5);
         assert!(lots_of(&c, "k").is_none());
     }
 }

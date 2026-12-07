@@ -17,6 +17,7 @@ import { toCcxtError } from '../ccxt-errors.js';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -83,7 +84,7 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
     matching = new StubMatching();
     matching.asks = [['100', '5']];
     matching.bids = [['99', '5']];
-    trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -382,7 +383,7 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
   });
 
   it('the production default: a pair with no band or cap published refuses with the missing rule named, before any hold', async () => {
-    const strict = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const strict = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -403,8 +404,8 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
     await expect(place('pub-1')).rejects.toMatchObject({ code: 'trade.price_band_unset', data: { rule: 'price band' } });
     await db.sql`
       INSERT INTO trade.operator_risk_limits
-        (id, market_id, version, collar, fat_finger, slippage_cap, throttle, circuit_breaker, operator_id, approver_id, reason, approval_id)
-      VALUES (gen_random_uuid(), ${btc.id}, 1, '0.1', NULL, NULL, NULL, NULL, 'op', 'ap', 'test', gen_random_uuid())`;
+        (id, market_id, version, collar, fat_finger, slippage_cap, throttle, circuit_breaker, min_notional, operator_id, approver_id, reason, approval_id)
+      VALUES (gen_random_uuid(), ${btc.id}, 1, '0.1', NULL, NULL, NULL, NULL, '1', 'op', 'ap', 'test', gen_random_uuid())`;
     const caught = await place('pub-2').catch((e: unknown) => e);
     expect(caught).toMatchObject({ code: 'trade.open_orders_cap_unset', data: { rule: 'open-order cap' } });
     expect(toCcxtError(caught)?.status).toBe(503);
@@ -414,8 +415,15 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
     await place('pub-ioc', { tif: 'IOC' });
     await db.sql`
       INSERT INTO trade.operator_risk_limits
-        (id, market_id, version, collar, fat_finger, slippage_cap, throttle, circuit_breaker, operator_id, approver_id, reason, approval_id)
-      VALUES (gen_random_uuid(), ${btc.id}, 2, '0.1', NULL, NULL, '20', NULL, 'op', 'ap', 'test', gen_random_uuid())`;
+        (id, market_id, version, collar, fat_finger, slippage_cap, throttle, circuit_breaker, min_notional, operator_id, approver_id, reason, approval_id)
+      VALUES (gen_random_uuid(), ${btc.id}, 2, '0.1', NULL, NULL, '20', NULL, NULL, 'op', 'ap', 'test', gen_random_uuid())`;
+    const noMin = await place('pub-min').catch((e: unknown) => e);
+    expect(noMin).toMatchObject({ code: 'trade.min_notional_unset', data: { rule: 'minimum order value' } });
+    expect(toCcxtError(noMin)?.status).toBe(503);
+    await db.sql`
+      INSERT INTO trade.operator_risk_limits
+        (id, market_id, version, collar, fat_finger, slippage_cap, throttle, circuit_breaker, min_notional, operator_id, approver_id, reason, approval_id)
+      VALUES (gen_random_uuid(), ${btc.id}, 3, '0.1', NULL, NULL, '20', NULL, '1', 'op', 'ap', 'test', gen_random_uuid())`;
     await place('pub-3');
   });
 });

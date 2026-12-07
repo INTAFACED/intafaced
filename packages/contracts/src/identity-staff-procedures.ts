@@ -5,7 +5,9 @@ import {
   staffInvitationInputSchema,
   staffInvitationSchema,
   staffListSchema,
+  staffInviteResultSchema,
 } from './identity-staff.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `staff.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -52,4 +54,17 @@ export const IDENTITY_STAFF_LIST = defineProcedure({
   input: NO_INPUT,
   output: staffListSchema,
   samples: [{ verdict: 'accept' }],
+});
+
+/** The invite's fields are checked by identity itself (`readStaffInvite`), so an open link is refused by name. */
+export const IDENTITY_STAFF_INVITE = defineProcedure({
+  ...base,
+  name: 'identity.staff.invite',
+  kind: 'mutation',
+  path: 'staff.invite',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: jsonValueSchema,
+  output: staffInviteResultSchema,
+  samples: [{ verdict: 'accept', input: 'USDC' }, { verdict: 'refuse' }],
 });

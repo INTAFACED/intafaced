@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { held, useResource } from '../shared/resource';
 import type { ApiClient } from '../shared/api';
 import { useApi } from '../features/session/session';
 import { type Payment } from '../features/pay/schemas';
@@ -44,17 +44,13 @@ export async function findPayment(api: Pick<ApiClient, 'call'>, id: string, sign
  */
 export function usePaymentSearch(query: string, scope: string | null): PaymentState {
   const api = useApi();
-  const [answer, setAnswer] = useState<{ key: string; state: PaymentState } | null>(null);
   const id = scope ? paymentId(query) : null;
   const key = id ? `${scope}:${id}` : null;
-  useEffect(() => {
-    if (!id || !key) return;
-    const controller = new AbortController();
-    findPayment(api, id, controller.signal)
-      .then((state) => !controller.signal.aborted && setAnswer({ key, state }))
-      .catch(() => !controller.signal.aborted && setAnswer({ key, state: { status: 'failed' } }));
-    return () => controller.abort();
-  }, [api, id, key]);
+  const { resource } = useResource<PaymentState>(
+    (signal) => (id ? findPayment(api, id, signal).then((state) => ({ ok: true as const, data: state })) : held<PaymentState>()),
+    key ? `search-payment:${key}` : 'search-payment:idle',
+  );
   if (!key) return { status: 'idle' };
-  return answer?.key === key ? answer.state : { status: 'loading' };
+  if (resource.status === 'loading') return { status: 'loading' };
+  return resource.status === 'ready' ? resource.data : { status: 'failed' };
 }

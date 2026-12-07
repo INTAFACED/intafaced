@@ -22,8 +22,8 @@
  *     over the changed files), build (`turbo run build <build filters>`), typecheck (`turbo run typecheck <filters>`),
  *     tests (`vitest related --run` in each package CI's test job selects that holds a changed file: the test files
  *     whose imports reach one of that package's changed files, plus every test of the package that walks the source
- *     tree, which nothing imports). Each package's own `test` script runs as CI's `pnpm test` runs it (svc-fix's Maven
- *     tests, sbe-codec's jar, a tsc first), its `vitest run` narrowed to those files.
+ *     tree, which nothing imports). Each package's own `test` script runs as CI's `pnpm test` runs it (sbe-codec's
+ *     Maven jar, a tsc first), its `vitest run` narrowed to those files.
  *     The packages that only depend on a changed one are built and typechecked here, and their tests are left to CI:
  *     one change to packages/contracts reached 34 packages, run one after another, 41 to 48 minutes of tests on a
  *     loaded Mac against CI's 7 to 18 split across its runners (J-agents-21 #11's four pushes, 13 Nov).
@@ -133,7 +133,8 @@ export function ciNode(
       };
 }
 
-const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+const git = (args) =>
+  execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
 
 function changedFiles(mergeBase) {
   const tracked = git(['diff', '--name-only', '--no-renames', mergeBase]);
@@ -206,18 +207,31 @@ export function bootstrapScript(text, db) {
 /** Tests that need CI's EVM chain (CI starts anvil on 8545 and 8546): they fail by design with no chain. */
 export const NEEDS_CHAIN = /\b(REQUIRE_EVM_CHAIN|PROTOCOL_RPC_URL|INDEXER_RPC_URL|INDEXER_REORG_RPC_URL)\b|127\.0\.0\.1:854[56]/;
 
+const RUN_ALL_CONFIG = /config\.[cm]?[jt]s$/;
+
 /**
- * A package's own `test` script, as CI's `pnpm test` runs it (svc-fix's Maven tests, sbe-codec's jar, a tsc first), with
+ * A package's own `test` script, as CI's `pnpm test` runs it (sbe-codec's Maven jar, a tsc first), with
  * its `vitest run` narrowed to `vitest related --run` over targets and the left-out files excluded. A script with no
  * `vitest run` runs whole. Returns the shell command.
  */
 export function packageTestCommand(script, targets, exclude = []) {
   const q = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
   const narrowed = `vitest related --run --passWithNoTests --maxWorkers=2 ${exclude.map((f) => `--exclude ${q(f)}`).join(' ')} ${targets.map(q).join(' ')}`;
-  if (!/(^|&&\s*)vitest run\b/.test(script)) return script;
+  // tooling/vitest/run-all.mjs runs one `vitest run --config <c>` per config it names: narrowed, each is its own related run.
+  const runAll = (part) => /^node\s+\S*tooling\/vitest\/run-all\.mjs\s/.test(part);
+  if (!/(^|&&\s*)vitest run\b/.test(script) && !script.split(/\s*&&\s*/).some(runAll)) return script;
   return script
     .split(/\s*&&\s*/)
-    .map((part) => (/^vitest run\b/.test(part) ? `${narrowed} ${part.slice('vitest run'.length).trim()}`.trim() : part))
+    .map((part) => {
+      if (/^vitest run\b/.test(part)) return `${narrowed} ${part.slice('vitest run'.length).trim()}`.trim();
+      if (!runAll(part)) return part;
+      const args = part.split(/\s+/).slice(2);
+      const rest = args.filter((a) => !RUN_ALL_CONFIG.test(a)).join(' ');
+      return args
+        .filter((a) => RUN_ALL_CONFIG.test(a))
+        .map((c) => `${narrowed} --config ${c} ${rest}`.trim())
+        .join(' && ');
+    })
     .join(' && ');
 }
 
@@ -442,7 +456,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     notChecked.push(gates.notChecked);
     log(`  ~ gates: ${gates.notChecked}`);
   } else step('gates', gates.ok, 'a doctrine gate (above)');
-  // CI's gates job also runs Look drift with main's rules (ci.yml "Look drift (rules from main)"), which needs only git.
+  // CI's Rules from main job also runs Look drift (ci.yml "Look drift (rules from main)"), which needs only git.
   // Its other guards (test-diff, journey baseline, journey list, the reach map) read the pull request or a token: CI's.
   let drift = null;
   try {
@@ -457,7 +471,7 @@ export async function runCiChecks({ base = 'origin/main', list = false, log = co
     : join(ROOT, 'tooling/ci/look-drift.mjs');
   if (drift) writeFileSync(driftScript, drift);
   const look = existsSync(driftScript) ? run('node', [driftScript], { env: { ...baseEnv, GUARD_BASE: mergeBase } }) : { status: 0 };
-  step('look drift', look.status === 0, 'a look baseline changed (above)');
+  step('look drift', look.status === 0, 'a raw look value or physical side on a changed line (above)');
 
   const pattern = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts['format:check']?.match(/\{([^}]+)\}/);
   if (!pattern) step('format', false, "package.json's format:check changed shape: run `pnpm format:check`");

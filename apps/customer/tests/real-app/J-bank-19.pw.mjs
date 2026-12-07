@@ -19,7 +19,7 @@ import { venueBalance, venueRecord } from './venue.mjs';
 // The team: a Bookkeeper (view and export), an office manager (view and manage the team, not approve), two approvers
 // (the built-in checker role), an advisor, and a newcomer invited by an email no account has yet. Invites last the bank
 // profile's TEST 2 minutes (BANK_BUSINESS_INVITE_MINUTES in tooling/profiles/test-owner-values/bank.json); blank, every
-// invite refuses bank.business_invite_lifetime_unset (services/svc-bank/src/business/business-team.db.test.ts).
+// invite refuses bank.business_invite_lifetime_unset (crates/svc-bank/tests/business_team_db.rs).
 const J = 'J-bank-19';
 const RUN = Date.now().toString(36);
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
@@ -721,7 +721,7 @@ test(`${J} #7 opens team spend and departments: by-member totals equal the partn
   const ownerTotal = await ownerRow.getAttribute('data-partner');
   // The owner's partner total grew by exactly what left the business's account at the partner, in one more line.
   expect(units(ownerTotal) - units(ownerBefore.partnerTotal)).toBe(units(partnerBefore) - units(partnerAfter));
-  expect(Number(await ownerRow.getAttribute('data-lines'))).toBe(ownerBefore.partnerLines + 1);
+  await expect.poll(async () => Number(await ownerRow.getAttribute('data-lines'))).toBe(ownerBefore.partnerLines + 1);
   await expect(dep).toHaveAttribute('data-spent', ownerTotal);
   const spend = ok(await own.query('businessTeam.spend', { accountId: w.accountId }));
   expect(spend).toMatchObject({ scope: 'team', partnerLabel: PARTNER_BANK });

@@ -1,7 +1,6 @@
 import 'server-only';
 import { custodyApproverViewSchema, custodyTaskViewSchema } from '@intafaced/contracts/custody-approval-tasks';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -20,6 +19,9 @@ import {
   PAY_FOUNDER_ADMIN_CUSTODY_APPROVERS_LIST,
   PAY_FOUNDER_ADMIN_DEPOSIT_OPEN_ITEMS_LIST,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_GET,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
+  PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
 } from '@intafaced/contracts/pay-founder-admin-procedures';
 
 /**
@@ -74,12 +76,13 @@ export async function loadTask(ctx: FounderCallContext, taskId: string): Promise
 }
 
 /** One decision. Approve and reject name the fingerprint the approver read; cancel is the initiator's own. */
-export async function decideTask(
-  ctx: FounderCallContext,
-  decision: Decision,
-  taskId: string,
-  payloadHash: string | null,
-): Promise<FounderCallResult<CustodyTask>> {
-  const input = decision === 'cancel' ? { taskId } : { taskId, payloadHash };
-  return founderCall(ctx, 'pay', `founderAdmin.custody.tasks.${decision}`, 'POST', input, parseWith(custodyTaskViewSchema));
+export type DecisionAsk = { decision: Extract<Decision, 'cancel'> } | { decision: Exclude<Decision, 'cancel'>; payloadHash: string };
+
+export async function decideTask(ctx: FounderCallContext, ask: DecisionAsk, taskId: string): Promise<FounderCallResult<CustodyTask>> {
+  const read = parseWith(custodyTaskViewSchema);
+  if (ask.decision === 'cancel') return founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL, { taskId }, read);
+  const choice: 'approve' | 'reject' = ask.decision;
+  return choice === 'approve'
+    ? founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE, { taskId, payloadHash: ask.payloadHash }, read)
+    : founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT, { taskId, payloadHash: ask.payloadHash }, read);
 }

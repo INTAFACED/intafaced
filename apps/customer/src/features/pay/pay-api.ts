@@ -77,13 +77,14 @@ import {
   P2P_TRADES_VALIDATE_PAYMENT,
 } from '@intafaced/contracts/p2p-procedures';
 import { payRefusal } from './copy';
-import { z, type ZodType } from 'zod';
+import { z } from 'zod';
 import type { ApiClient, ApiResult, AppProcedure } from '../../shared/api';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { parseAmount } from '../../shared/money';
 import { createMoneyClient } from '../money';
 import { createMerchantRefundApi } from './merchant-refund-api';
 import * as s from './schemas';
+import { checkoutOpenInputSchema, webhookDisabledSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { shareCopy } from './personal/p2p-share-copy';
 import {
   isOwnOffer,
@@ -105,8 +106,12 @@ import { P2P_DISPUTES_GET, P2P_DISPUTES_OPEN, P2P_DISPUTES_APPEND_EVIDENCE } fro
 import { PAY_MERCHANT_ME } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_RESOLVE_LINK } from '@intafaced/contracts/pay-resolve-link-procedures';
 import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from '@intafaced/contracts/pay-checkout-procedures';
-import { IDENTITY_API_KEYS_REVOKE, IDENTITY_API_KEYS_CREATE } from '@intafaced/contracts/identity-api-keys-procedures';
-import { BANK_TRANSFERS_QUOTE, BANK_TRANSFERS_TO_USER } from '@intafaced/contracts/bank-transfers-procedures';
+import {
+  IDENTITY_API_KEYS_REVOKE,
+  IDENTITY_API_KEYS_CREATE,
+  IDENTITY_API_KEYS_LIST,
+} from '@intafaced/contracts/identity-api-keys-procedures';
+import { BANK_TRANSFERS_QUOTE, BANK_TRANSFERS_SENT, BANK_TRANSFERS_TO_USER } from '@intafaced/contracts/bank-transfers-procedures';
 import { callAs } from '../../shared/api';
 
 /** Future session integration seam, not a claim inferred from a JWT mode or merchant KYB.
@@ -129,7 +134,7 @@ export type PayBusinessAuthority = {
 };
 
 /** A record the Business API sends to svc-pay. */
-type PayRecord = AppProcedure & { readonly module: 'pay' };
+export type PayRecord = AppProcedure & { readonly module: 'pay' };
 type PayScope = 'pay:write' | 'pay:refund' | 'pay:payout';
 
 type PayOriginal = { status: 'uncertain'; reference?: string; path?: string; priceId?: string };
@@ -408,7 +413,7 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
 }
 export type PayMutationGuard = ReturnType<typeof createPayMutationGuard>;
 let browserGuard: PayMutationGuard | undefined;
-export function payMutationGuard() {
+function payMutationGuard() {
   if (!browserGuard)
     browserGuard = createPayMutationGuard(undefined, true, {
       durable: () => globalThis.localStorage,
@@ -467,7 +472,7 @@ function shareLinkRefusal<T>(result: ApiResult<T>): ApiResult<T> {
 }
 
 /** P-ads-merchant-08: how many to-do items the console reads at once (svc-p2p's most is 200). */
-export const TODOS_SHOWN = 100;
+const TODOS_SHOWN = 100;
 /** P-ads-merchant-06: closed ads My Ads lists, most recently closed first. */
 export const CLOSED_OFFERS_SHOWN = 50;
 
@@ -543,15 +548,18 @@ export function createPersonalPayApi(
     if (denied) return denied;
     const result = await api.call(BANK_SPACES_LIST, { limit: 200 }, { signal });
     if (!result.ok) return result;
-    // A space the partner bank holds has no ledger account, so Pay cannot draw on it: it is not offered as a source.
-    const payable = result.data.flatMap((space) => (space.ledgerAccount ? [{ ...space, ledgerAccount: space.ledgerAccount }] : []));
+    // A space is paid from on the book that holds it: the ledger's account for it, or the partner bank's account when
+    // the partner holds the money (`heldAt`; the bank's send is then the partner's one move, J-pay-01). A space with
+    // neither is not offered, and a ledger account that is not this space's own refuses the whole read.
+    const payable = result.data.filter((space) => space.ledgerAccount !== null || space.heldAt !== null);
     if (
       payable.some(
         (space) =>
-          space.ledgerAccount.assetId !== space.assetId ||
-          (space.kind === 'primary'
-            ? space.ledgerAccount.ownerType !== 'user' || space.ledgerAccount.ownerId !== userId
-            : space.ledgerAccount.ownerType !== 'subaccount' || space.ledgerAccount.ownerId !== space.id),
+          space.ledgerAccount !== null &&
+          (space.ledgerAccount.assetId !== space.assetId ||
+            (space.kind === 'primary'
+              ? space.ledgerAccount.ownerType !== 'user' || space.ledgerAccount.ownerId !== userId
+              : space.ledgerAccount.ownerType !== 'subaccount' || space.ledgerAccount.ownerId !== space.id)),
       )
     )
       return payRefusal('theSourceAccountProjectionDoesNotMatch', { code: 'pay.source_projection_invalid', reason: 'invalid_response' });
@@ -601,6 +609,25 @@ export function createPersonalPayApi(
         recoveryCurrent,
       );
     },
+    /** The send this device is still confirming (its transfer id), or null when none is unsettled. */
+    unsettledSend: () => guard.reference(`${userId}:send`),
+    /**
+     * Settles the send this device is still confirming by the bank's own answer about that exact send: only Completed
+     * clears it; Confirming, a refusal or a failed read leaves Send waiting. Nothing is ever sent again from here.
+     */
+    settleSend: (isCurrent: () => boolean) =>
+      guard.checkOriginal(
+        `${userId}:send`,
+        async (original) => {
+          const unresolved = () =>
+            payRefusal('theOriginalActionHasNotBeenConfirmed', { code: 'pay.operation_unresolved', reason: 'uncertain' });
+          if (!original.reference) return unresolved();
+          const read = await api.call(BANK_TRANSFERS_SENT, { transferId: original.reference });
+          if (!read.ok) return read;
+          return read.data.status === 'completed' ? read : unresolved();
+        },
+        isCurrent,
+      ),
     offers: (input: { asset?: string; fiatCurrency?: string; side?: 'buy' | 'sell'; limit: number }, signal?: AbortSignal) =>
       signedIn() ? Promise.resolve(signedIn()!) : api.call(P2P_OFFERS_LIST, input, { signal }),
     /** One board page, filtered and sorted by the service; `cursor` continues the previous page under the same query. */
@@ -1449,16 +1476,18 @@ export function createBusinessPayApi(
     }
     return result;
   }
-  function query<T>(procedure: string, input: unknown, schema: ZodType<T>, signal?: AbortSignal): Promise<ApiResult<T>> {
-    return ownRead(() => api.query('pay', procedure, input, schema, { signal }), signal);
-  }
-  /** `query` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
+  /** A read by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
   function queryRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, signal?: AbortSignal) {
     return ownRead(() => api.call(record, input, { signal }), signal);
   }
   /** An outcome that names a merchant must name this one. */
   const ownOutcome = (data: unknown) =>
     !data || typeof data !== 'object' || !('merchantId' in data) || data.merchantId === authority!.merchantId;
+  /** A change by the call's written record: its path, input type and answer come from the record svc-pay mounts. An outcome naming another merchant is refused. */
+  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
+    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
+    return ownMutation(record.path, send, input, scope, operation, reference);
+  }
   /**
    * `subscription.create` and `merchant.createLink` take `idempotencyKey` on the procedure input.
    * `api.mutate` has no header slot, so this is not an Idempotency-Key header.
@@ -1469,22 +1498,6 @@ export function createBusinessPayApi(
    * on that mandate uses a fresh attempt id. An uncertain or aborted replay
    * keeps the stored id and original path.
    */
-  function mutate<T>(
-    procedure: string,
-    input: unknown,
-    schema: ZodType<T>,
-    scope: PayScope,
-    operation: string,
-    reference?: string,
-  ): Promise<ApiResult<T>> {
-    const outcome = schema.refine(ownOutcome, 'The mutation outcome belongs to another merchant.');
-    return ownMutation(procedure, (body) => api.mutate('pay', procedure, body, outcome), input, scope, operation, reference);
-  }
-  /** `mutate` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
-  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
-    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
-    return ownMutation(record.path, send, input, scope, operation, reference);
-  }
   async function ownMutation<T>(
     procedure: string,
     send: (body: unknown) => Promise<ApiResult<T>>,
@@ -1562,9 +1575,7 @@ export function createBusinessPayApi(
   }
   return {
     merchant,
-    query,
     queryRecord,
-    mutate,
     mutateRecord,
     refund: createMerchantRefundApi({ api, userId, authority, access, merchant, ports: refundPorts }),
     access,
@@ -1573,7 +1584,7 @@ export function createBusinessPayApi(
     async keys(signal?: AbortSignal) {
       const checked = await merchant(signal);
       if (!checked.ok) return checked;
-      return api.query('identity', 'apiKeys.list', { limit: 200 }, z.array(s.keySchema), { signal });
+      return api.call(IDENTITY_API_KEYS_LIST, { limit: 200 }, { signal });
     },
     async createSandboxKey(name: string, scopes: string[]) {
       const denied = access('pay:read');
@@ -1639,7 +1650,7 @@ export function createBusinessPayApi(
       if (!checked.ok) return checked;
       return action === 'disable'
         ? guard.run(`${userId}:webhook:${endpointId}`, () =>
-            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, z.object({ disabled: z.boolean() }), {
+            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, webhookDisabledSchema, {
               method: 'DELETE',
               query: { merchantId: authority!.merchantId },
             }),
@@ -1665,21 +1676,13 @@ export function createCheckoutApi(api: ApiClient, guard = payMutationGuard()) {
       token: string,
       input: { geoCountry: string; method: string; amount?: string; assetId?: string },
     ) {
-      const parsed = z
-        .object({
-          token: z.string().min(8).max(200),
-          geoCountry: z.string().length(2),
-          method: z.enum(['card', 'crypto']),
-          amount: s.positiveAmount.optional(),
-          assetId: s.asset.optional(),
-        })
-        .safeParse({
-          token,
-          geoCountry: input.geoCountry,
-          method: input.method,
-          ...(link.amount === null ? { amount: input.amount } : {}),
-          ...(link.currency === null ? { assetId: input.assetId } : {}),
-        });
+      const parsed = checkoutOpenInputSchema.safeParse({
+        token,
+        geoCountry: input.geoCountry,
+        method: input.method,
+        ...(link.amount === null ? { amount: input.amount } : {}),
+        ...(link.currency === null ? { assetId: input.assetId } : {}),
+      });
       if (!parsed.success || (link.amount === null && !parsed.data?.amount) || (link.currency === null && !parsed.data?.assetId))
         return payRefusal('enterTheRequiredCountryPaymentMethodAmount', { code: 'pay.checkout_input_invalid', reason: 'error' });
       return guard.run('checkout:open', () => api.call(PAY_CHECKOUT_OPEN, parsed.data));

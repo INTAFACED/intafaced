@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
+import { useState } from 'react';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
+import {
+  BANK_BUSINESS_LIST,
+  BANK_BUSINESS_APPROVE,
+  BANK_BUSINESS_REJECT,
+  BANK_BUSINESS_CANCEL,
+} from '@intafaced/contracts/bank-business-procedures';
 import { BANK_BUSINESS_MY_ROLE } from '@intafaced/contracts/bank-business-procedures';
 import { BANK_BUSINESS_PENDING } from '@intafaced/contracts/bank-business-procedures';
 import type { z } from 'zod';
@@ -36,6 +43,7 @@ import {
 import { myRoleSchema, pendingApprovalsSchema, type businessSchema, type pendingApprovalSchema } from '../contracts';
 import { assetSelectField, useHoldings } from '../holdings';
 import { t as copyText } from '../copy';
+import { BANK_BUSINESS_PROPOSE_TRANSFER, BANK_BUSINESS_CREATE } from '@intafaced/contracts/bank-business-2-procedures';
 
 type Business = z.infer<typeof businessSchema>;
 type Approval = z.infer<typeof pendingApprovalSchema>;
@@ -84,7 +92,7 @@ export function ApprovalRow({
   const act = (action: ApprovalAction) =>
     open({
       title: action === 'approve' ? t('approveTitle') : action === 'reject' ? t('rejectTitle') : t('cancelTitle'),
-      procedure: action === 'approve' ? 'business.approve' : action === 'reject' ? 'business.reject' : 'business.cancel',
+      record: action === 'approve' ? BANK_BUSINESS_APPROVE : action === 'reject' ? BANK_BUSINESS_REJECT : BANK_BUSINESS_CANCEL,
       facts: [
         // The decision is about this exact figure, so the confirmation never masks it.
         [t('amountLabel'), exactAmount(approval.amount, approval.assetId)],
@@ -174,14 +182,11 @@ function Approvals({
 }) {
   const { t } = businessCopy.useCopy();
   const { api, userId } = useSession();
-  const [myHandle, setMyHandle] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (!controller.signal.aborted && me.kind === 'ok') setMyHandle(me.handle);
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const me = useResource<string | null>(
+    (signal) => fetchMe(api, signal).then((read) => ({ ok: true as const, data: read.kind === 'ok' ? read.handle : null })),
+    `business-me:${userId}`,
+  );
+  const myHandle = useKept(me.resource.status === 'ready' ? me.resource.data : null);
   const [limit, setLimit] = usePageLimit();
   const query = useBankRecordAs(BANK_BUSINESS_PENDING, { accountId, limit }, pendingApprovalsSchema);
   return (
@@ -224,7 +229,7 @@ function AccountCard({ account, spaces, open }: { account: Business; spaces: rea
   const send = () =>
     open({
       title: t('sendMoney'),
-      procedure: 'business.proposeTransfer',
+      record: BANK_BUSINESS_PROPOSE_TRANSFER,
       fields: [
         {
           name: 'fromSpaceId',
@@ -319,7 +324,7 @@ export function BusinessSections({ open }: { open: (spec: ActionSpec) => void })
   const create = () =>
     open({
       title: t('openTitle'),
-      procedure: 'business.create',
+      record: BANK_BUSINESS_CREATE,
       fields: [
         {
           name: 'name',

@@ -11,14 +11,17 @@ import {
   unbuiltSteps,
   STALE_RUNS,
   buildMap,
+  fileReach,
   builtMap,
   mapBuild,
+  mapBuilds,
   newerMap,
   candidates,
   dependentPackages,
   harnessImports,
   customerImporters,
   importTargets,
+  isTest,
   moduleKeys,
   pathReach,
   headWanted,
@@ -231,6 +234,43 @@ test('the map: built from the newest three whole runs, each journey reaching its
   assert.equal(serviceDir('postgres', SERVICES), null);
   assert.deepEqual(sourceOwner('packages/ui/dist/a.js'), { package: 'packages/ui' });
   assert.equal(sourceOwner('node_modules/x.js'), null);
+});
+
+test('serviceFiles: each service source file a journey ran, from the records’ code, read by fileReach; a map built without code keeps its bytes', () => {
+  const code = {
+    [TAX]: ['services/svc-tax/src/rates.ts', 'services/svc-tax/src/index.ts'],
+    [BANK]: ['services/svc-bank/src/loans.ts', 'services/svc-bank/dist/loans.js', 'apps/customer/src/x.ts'],
+    [BOTH]: ['services/svc-bank/src/loans.ts'],
+    [POPUP]: ['services/svc-edge/src/a.ts'],
+  };
+  const recs = () => records().map((r) => ({ ...r, codeServices: ['tax', 'bank', 'edge'], code: code[r.file] }));
+  const map = build([
+    run(3, '2026-11-08T15:00:00Z', recs()),
+    run(2, '2026-11-08T14:00:00Z', recs()),
+    run(1, '2026-11-08T13:00:00Z', recs()),
+  ]);
+  assert.deepEqual(reachOf(map, 'serviceFiles', 'services/svc-tax/src/rates.ts'), [TAX]);
+  assert.deepEqual(reachOf(map, 'serviceFiles', 'services/svc-bank/src/loans.ts'), [BANK, BOTH]);
+  // Only a service's own source paths; a journey the map reads as full (POPUP's record is incomplete) adds none.
+  assert.deepEqual(Object.keys(map.serviceFiles), [
+    'services/svc-bank/src/loans.ts',
+    'services/svc-tax/src/index.ts',
+    'services/svc-tax/src/rates.ts',
+  ]);
+  const names = (p) =>
+    fileReach(map, p)
+      .map((i) => map.journeys[i])
+      .sort();
+  assert.deepEqual(names('services/svc-bank/src/loans.ts'), [BANK, BOTH]);
+  assert.deepEqual(names('apps/customer/src/features/tax/TaxRoom.tsx'), [TAX], 'a customer file reads its own record');
+  for (const p of ['services/svc-bank/src/new.ts', 'services/svc-bank', 'packages/ui/src/button.ts', 'crates/svc-bank/src/a.rs'])
+    assert.deepEqual(fileReach(map, p), [], p);
+  assert.deepEqual(fileReach(null, 'services/svc-bank/src/loans.ts'), []);
+  // Everything else is the map it was: the per-service reach still holds what the service logs say.
+  for (const k of ['journeys', 'full', 'services', 'packages', 'customer']) assert.deepEqual(map[k], MAP[k], k);
+  // Runs whose records carry no code (before the service recorder) build the map byte for byte as before.
+  assert.equal(Object.hasOwn(MAP, 'serviceFiles'), false);
+  assert.equal(mapText(build()), mapText(MAP));
 });
 
 test('planted: a one-service change selects that service’s journeys and no others, plus the journeys the map can’t speak for', () => {
@@ -820,6 +860,110 @@ test('planted: where the map cannot know who loads a customer file, it is full',
   assert.match(sel.why, /nothing but tests/);
 });
 
+test('planted: a screen no journey opened takes none from the registry that loads it only when it opens (#12739)', () => {
+  // The perp desk as customerImporters reads it here: every journey runs screens.ts, none opened the desk.
+  const desk = `${SRC}/screens/trade/perps`;
+  const real = customerImporters();
+  const own = (f) => f.startsWith(`${desk}/`);
+  // /trade/futures opens the desk (#11379; /trade/perps forwards there since #13518) and the venue Spot page opens it
+  // since #12918; planted here is the desk as it was, loaded by the registry alone.
+  const opener = `${SRC}/screens/trade/futures/index.tsx`;
+  const spotGate = `${SRC}/screens/trade/desk/VenueSpotGate.tsx`;
+  const every = LOADERS.journeys.map((_, i) => i);
+  const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
+  const perps = {
+    ...LOADERS,
+    customer: {
+      ...LOADERS.customer,
+      ...Object.fromEntries(
+        Object.values(real.importers)
+          .flat()
+          .filter((f) => f.startsWith(`${SRC}/`) && !own(f))
+          .map((f) => [f, [bank]]),
+      ),
+      [`${SRC}/app/screens.ts`]: every,
+      [`${SRC}/app/rooms/trade.ts`]: every,
+    },
+    importers: Object.fromEntries(
+      Object.entries(real.importers)
+        .filter(([f]) => own(f))
+        .map(([f, by]) => [f, by.filter((one) => one !== spotGate).map((one) => (one === opener ? `${SRC}/app/screens.ts` : one))]),
+    ),
+    screens: [`${desk}/index.tsx`],
+  };
+  const ask = (path, texts = [], based = [], map = perps) => pathReach(map, path, false, at(texts, { based, map }));
+  // What #12713 and #12714 changed of the desk: no journey, so the pull request runs its bounded set (pullPick).
+  for (const f of ['DeskChartSettings.tsx', 'PerpsChart.tsx', 'settings-copy.ts', 'DeskSettings.tsx', 'desk-sounds.ts', 'index.tsx'])
+    assert.match(ask(`${desk}/${f}`, [[`${desk}/${f}`, "'/trade/perps'"]]).full ?? '', /^no journey was recorded running/, f);
+  const wide = (why, r) => assert.deepEqual(r.journeys, every, why);
+  const frame = `${desk}/PerpsFrame.tsx`;
+  const home = `${SRC}/features/home/Home.tsx`;
+  wide('a map built before screens were told apart', ask(frame, [], [], { ...perps, screens: undefined }));
+  wide('the registry changed', ask(frame, [[`${SRC}/app/screens.ts`, '']]));
+  wide('a room changed: the cutover points /trade/futures at the desk (#11379)', ask(frame, [[`${SRC}/app/rooms/trade.ts`, '']]));
+  wide('the cutover’s own room line', ask(`${SRC}/app/rooms/trade.ts`));
+  wide('main added a link to it since the map', ask(frame, [[home, 'go(`/trade/perps?symbol=BTC`)']], [home]));
+  wide('a screen newer than the map’s', ask(frame, [], [], { ...perps, screens: [] }));
+  assert.ok(
+    ask(frame, [[home, "import { x } from '../../screens/trade/perps/copy';"]], [home]).full,
+    'an import of its copy opens nothing',
+  );
+  // Loaded the ordinary way by a file a journey ran: that file's journeys.
+  const also = { ...perps, importers: { ...perps.importers, [frame]: [...perps.importers[frame], `${SRC}/features/bank/Cards.tsx`] } };
+  assert.deepEqual(ask(frame, [], [], also).journeys, [bank]);
+});
+
+test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
+  assert.ok(
+    customerImporters().screens?.includes(`${SRC}/screens/trade/futures/index.tsx`),
+    'screens.ts loads the desk only when it opens',
+  );
+  const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    const lazy = ['a', 'b', 'c'].map((n) => `  ${n}: () => import('../screens/${n}'),\n`).join('');
+    put('app/screens.ts', `import B from '../screens/b';\nconst loaders = {\n${lazy}};\n`);
+    put('screens/a/index.tsx', 'export default function Screen() {}\n');
+    put('screens/b/index.tsx', 'export default function Screen() {}\n');
+    put('screens/c/index.tsx', "export { default } from './C';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    assert.deepEqual(customerImporters(dir).screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('planted (#13162): a .testkit. set-up file that imports a screen is a test and changes no file’s reach', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reach-testkit-'));
+  const put = (f, text) => {
+    mkdirSync(join(dir, SRC, posix.dirname(f)), { recursive: true });
+    writeFileSync(join(dir, SRC, f), text);
+  };
+  try {
+    put('app/screens.ts', "const loaders = {\n  a: () => import('../screens/a'),\n};\n");
+    put('screens/a/index.tsx', "import { a } from './copy';\nexport default function Screen() { return a; }\n");
+    put('screens/a/copy.ts', "export const a = 'A';\n");
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const before = customerImporters(dir);
+    // As #13114's desk.testkit.tsx did: a set-up file beside the screen imports it.
+    put('screens/a/a.testkit.tsx', "import Screen from './index';\nimport { a } from './copy';\nexport const kit = [Screen, a];\n");
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const after = customerImporters(dir);
+    assert.deepEqual(after, before, 'the planted .testkit. file loads nothing and is no target');
+    assert.ok(!Object.hasOwn(after.importers, `${SRC}/screens/a/a.testkit.tsx`));
+    assert.deepEqual(after.screens, [`${SRC}/screens/a/index.tsx`]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  for (const f of [`${SRC}/shared/record.testkit.ts`, 'services/svc-identity/src/boot.testkit.ts', `${SRC}/x/desk.testkit.tsx`])
+    assert.ok(isTest(f), f);
+});
+
 test('headWanted, the seal and the touch job: the head is read only for a customer file the map has no record of', async () => {
   const fresh = `${SRC}/features/tax/New.tsx`;
   const index = `${SRC}/features/tax/index.ts`;
@@ -1062,9 +1206,9 @@ test('customerImporters on this repository: who loads a style sheet, the build�
     }
   }
   assert.deepEqual(
-    importers[`${SRC}/app/room-templates.ts`],
-    [`${SRC}/app/volt-count.ts`],
-    'the Volt count imports it; its unit test and the scaffold that reads it as text load nothing',
+    importers[`${SRC}/app/menus.ts`],
+    [`${SRC}/app/TopBar.tsx`],
+    'the top bar imports it; its unit tests (menus, feature-registry, beta-volt) load nothing',
   );
   for (const f of computed) assert.match(f, /^apps\/customer\/src\//);
   assert.equal(importers[`${SRC}/features/pay/portal/w3c2.pw.mjs`], undefined, 'a Playwright file in the source is a test');
@@ -1267,7 +1411,6 @@ test('the harness: what tooling/scripts and the real-app files run in Node, foll
     'packages/contracts',
     'apps/customer/src/app/path-match.ts', // ../../src/app/path-match.ts from a real-app file
     'apps/customer/deployment/host-dispatch.mjs', // from tooling/scripts/local-test-stack.mjs
-    'services/svc-fix/scripts/ensure-toolchain.mjs',
   ])
     assert.ok(h.includes(p), `${p} is part of the harness`);
   assert.equal(h.includes('services/svc-tax'), false, 'a service the harness does not import is not the harness');
@@ -1329,6 +1472,7 @@ test('planted: verify reads the workspace inputs from the checkout it is given, 
     const files = execFileSync('git', ['ls-tree', '--name-only', `${head}:apps/customer/tests/real-app`], {
       cwd: ROOT_DIR,
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
     })
       .split('\n')
       .filter((f) => /^J-.*\.pw\.mjs$/.test(f));
@@ -1430,6 +1574,94 @@ test('mapBuild: the newest verified build from main, created no later than the j
   assert.equal(mapBuild(runs, { before: Date.parse('2026-11-09T22:30:00Z'), repo: REPO })?.id, 2);
   assert.equal(mapBuild(runs, { before: Date.parse('2026-11-09T14:00:00Z'), repo: REPO }), null);
   assert.equal(mapBuild(null), null);
+  // Main trust's dispatch (its workflow token) counts, newest first; a person's or an agent's dispatch never does.
+  const bot = { event: 'workflow_dispatch', actor: { login: 'github-actions[bot]' } };
+  const started = [
+    ...runs,
+    mapRun(9, '2026-11-09T23:40:00Z', bot),
+    mapRun(11, '2026-11-09T23:45:00Z', { ...bot, conclusion: 'failure' }),
+    mapRun(12, '2026-11-09T23:50:00Z', { ...bot, head_branch: 'u4/x' }),
+    mapRun(13, '2026-11-09T23:55:00Z', { event: 'workflow_dispatch', actor: { login: 'ZenYoda3' } }),
+    // Re-runs change triggering_actor, never actor: a person's re-run of the bot's build still counts, the bot's re-run of a person's never.
+    mapRun(14, '2026-11-09T23:35:00Z', { ...bot, triggering_actor: { login: 'ZenYoda3' } }),
+    mapRun(15, '2026-11-09T23:58:00Z', {
+      event: 'workflow_dispatch',
+      actor: { login: 'ZenYoda3' },
+      triggering_actor: { login: 'github-actions[bot]' },
+    }),
+  ];
+  assert.deepEqual(
+    mapBuilds(started, { repo: REPO }).map((r) => r.id),
+    [9, 14, 3, 2, 1],
+  );
+});
+
+test('builtMap: a dispatched build counts only when its commit is in main history (a tag called main reads as main)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'built-map-dispatch-'));
+  try {
+    writeFileSync(join(dir, 'journey-reach-map.json'), mapText(MAP));
+    execFileSync('zip', ['-q', 'a.zip', 'journey-reach-map.json'], { cwd: dir });
+    const zip = readFileSync(join(dir, 'a.zip'));
+    const bot = { event: 'workflow_dispatch', actor: { login: 'github-actions[bot]' } };
+    const OURS = 'a'.repeat(40);
+    const TAG = 'b'.repeat(40);
+    const runs = [
+      mapRun(5, '2026-11-20T12:00:00Z', { ...bot, head_sha: TAG }),
+      mapRun(4, '2026-11-20T11:00:00Z', { ...bot, head_sha: OURS }),
+      mapRun(3, '2026-11-20T10:00:00Z'),
+    ];
+    const status = { [OURS]: 'ahead', [TAG]: 'diverged' };
+    const asked = [];
+    const get = async (path) => {
+      asked.push(path);
+      if (path.includes('/workflows/journey-reach-map.yml/runs')) return { workflow_runs: runs };
+      const cmp = /\/compare\/([0-9a-f]{40})\.\.\.refs\/heads\/main\?per_page=1$/.exec(path);
+      if (cmp) return { status: status[cmp[1]] };
+      const art = /\/runs\/(\d+)\/artifacts\?name=journey-reach-map$/.exec(path);
+      if (art) return { artifacts: [{ id: 70 + Number(art[1]), name: 'journey-reach-map', expired: false }] };
+      throw new Error(`unexpected ${path}`);
+    };
+    const zips = (want) => async (path) => (path.endsWith(`/artifacts/${want}/zip`) ? zip : null);
+    // Run 5's commit is not main's (a tag called main): run 4, whose commit is, speaks.
+    assert.deepEqual(await builtMap({ get, raw: zips(74), repo: REPO }), MAP);
+    assert.ok(
+      asked.some((p) => p.endsWith(`/compare/${TAG}...refs/heads/main?per_page=1`)) &&
+        asked.some((p) => p.endsWith(`/compare/${OURS}...refs/heads/main?per_page=1`)),
+    );
+    assert.ok(!asked.some((p) => p.includes('/runs/5/artifacts')), "the tag's build is never read");
+    // Planted: were the tag's commit main's, its build would speak.
+    status[TAG] = 'identical';
+    assert.deepEqual(await builtMap({ get, raw: zips(75), repo: REPO }), MAP);
+    // A compare GitHub can't answer: null, so the committed map stands (never a guess).
+    const down = async (path) => (path.includes('/compare/') ? Promise.reject(new Error('HTTP 502')) : get(path));
+    assert.equal(await builtMap({ get: down, raw: zips(74), repo: REPO }), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the map is built by a dispatch Main trust starts after a green journeys run on main, never by a run that skips', () => {
+  const map = readFileSync(join(ROOT_DIR, '.github/workflows/journey-reach-map.yml'), 'utf8');
+  const on = map.slice(map.indexOf('\non:\n'), map.indexOf('\npermissions:'));
+  assert.match(on, /^\non:\n {2}workflow_dispatch:\n$/, 'a dispatch alone');
+  assert.doesNotMatch(map.slice(map.indexOf('\njobs:')), /\n {4}if:/, 'its job never skips');
+  assert.match(
+    map,
+    /group: journey-reach-map-\$\{\{ github\.ref \}\}-\$\{\{ github\.actor == 'github-actions\[bot\]' && 'main-trust' \|\| github\.run_id \}\}/,
+    "a person's dispatch never cancels Main trust's build",
+  );
+  const trust = readFileSync(join(ROOT_DIR, '.github/workflows/main-trust.yml'), 'utf8');
+  const job = trust.slice(trust.indexOf('\n  map:\n'));
+  assert.ok(trust.indexOf('\n  map:\n') > 0, 'a map job');
+  for (const term of [
+    "github.event.workflow_run.name == 'Real-app journeys'",
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.head_branch == 'main'",
+    'github.event.workflow_run.head_repository.full_name == github.repository',
+  ])
+    assert.ok(job.includes(term), term);
+  assert.match(job, /gh workflow run journey-reach-map\.yml --repo "\$REPO" --ref main/);
+  assert.match(job, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/, 'the workflow token: its dispatch is the one that counts');
 });
 
 test('newerMap: the built map when it is usable and newer than the committed one, else the committed one', () => {

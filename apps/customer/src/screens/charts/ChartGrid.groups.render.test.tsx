@@ -85,6 +85,10 @@ vi.mock('./history', async (original) => ({
   ...(await original<typeof import('./history')>()),
   useChartHistory: () => ({ state: { status: 'idle' }, load: async () => ({ status: 'idle' }), oldestReachable: 0 }),
 }));
+vi.mock('./venue-charts', async (original) => ({
+  ...(await original<typeof import('./venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'off' }),
+}));
 import ChartsScreen from './index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,8 +107,8 @@ function stubHost() {
   return {
     lib: { LineSeries: 'LineSeries', HistogramSeries: 'HistogramSeries' },
     chart,
-    // The price series: the chart's trading overlay asks which pane it is in.
-    main: { getPane: () => ({ paneIndex: () => 0 }) },
+    // The price series: the chart's trading overlay asks which pane it is in and where its price scale sits.
+    main: { getPane: () => ({ paneIndex: () => 0 }), coordinateToPrice: () => null },
     element: document.createElement('div'),
     tickSize: '0.01',
     symbol: 'BTC/USDT',
@@ -157,7 +161,7 @@ async function addFrom(i: number, search: string, name: string, toGroup: boolean
       .dispatchEvent(new MouseEvent('click', { bubbles: true })),
   );
   await act(async () => {
-    const input = document.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = document.querySelector('.st-search input[role="searchbox"]') as HTMLInputElement;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, search);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });

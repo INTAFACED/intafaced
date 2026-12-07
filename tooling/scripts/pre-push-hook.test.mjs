@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...a) =>
+  execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 // CI and GITHUB_ACTIONS are unset, so each push here runs as on a builder's machine, even when this file runs inside CI
 // (under GITHUB_ACTIONS the lint ratchet would fetch the real repository's main, which a planted repository shares nothing with).
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
@@ -129,6 +130,28 @@ test('a push that only deletes a branch runs no checks', () => {
   }
 });
 
+// CI's Test-diff guard passes or fails on the pull request's description, which a push doesn't carry: the hook says what
+// the guard will ask for while the description can still be written (project-state#3953), and never refuses for it.
+test("a push CI's Test-diff guard will fail goes through, with the guard's findings and what to write in the description", () => {
+  const guard = (code) => ({
+    'tooling/ci/test-diff-guard.mjs': `console.log('assertions x: 0');\nconsole.error('✖ test-diff-guard FAILED: planted finding');\nprocess.exit(${code});\n`,
+  });
+  for (const [code, says] of [
+    [1, true],
+    [0, false],
+  ]) {
+    const p = plant({ prettier: 'exit 0', base: guard(code) });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, r.out);
+      assert.equal(/Test-diff guard will fail this push unless the pull request's description says why/.test(r.out), says, r.out);
+      assert.equal(/planted finding/.test(r.out), says, r.out);
+    } finally {
+      p.done();
+    }
+  }
+});
+
 // A planted tooling test with the hook's marker line, red or green, and a journey file to push beside it.
 const MARK = '// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).';
 const scan = (ok) => ({
@@ -180,19 +203,28 @@ test('the tooling tests that read every journey file carry the marker, and each 
   const marked = execFileSync('git', ['grep', '-l', '-E', `^${MARK.replace(/[.()]/g, '\\$&')}`, '--', 'tooling/*.test.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
     .sort();
   // journey-navigation.test.mjs, the rule two journey builds broke on 14 Nov, is now the lint garden/no-stale-read, which
   // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
-  // 7d8e66a1 the same day.
-  assert.deepEqual(marked, [
+  // 7d8e66a1 the same day; volt-keep-ids.test.mjs (a journey test's element ids still rendered) the one J-p2p-21 and
+  // J-wallet-01-partner-withdraw broke on 28 Nov, two PR runs red (#11485).
+  // journey-lists.test.mjs, test-judge.test.mjs and launch-custody.test.mjs: the lost pushes of project-state#3684 and
+  // #3987. Held as the files that must carry it, never the exact list: a marked test is one more that runs, under the limit.
+  for (const f of [
+    'tooling/ci/journey-lists.test.mjs',
+    'tooling/ci/test-judge.test.mjs',
+    'tooling/design/volt-keep-ids.test.mjs',
     'tooling/scripts/journey-freeze-guard.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
+    'tooling/scripts/launch-custody.test.mjs',
     'tooling/scripts/local-test-market-history.test.mjs',
     'tooling/scripts/real-app-navigation.test.mjs',
-  ]);
+  ])
+    assert.ok(marked.includes(f), `${f} carries the marker`);
   const started = Date.now();
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...marked], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
@@ -207,6 +239,7 @@ const RATCHET = Object.fromEntries(
   execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
@@ -377,7 +410,7 @@ test('a red wire replay refuses the push, named; a green one lets it through (pr
 // lint ratchet; its second push, for the secret scan; its third, for the CI review's size count: three pushes for three
 // refusals the first run could have named. Replayed: the real lint ratchet on a real rise, and the size count planted
 // with the refusal that head got; the one push names both and lists them at the end. (The secret scan is a Doctrine gate,
-// CI's alone since 22 Nov: its Fast gates job names it about two minutes after the push.)
+// CI's alone since 22 Nov.)
 test('every check runs and every refusal is named in one run, listed at the end (fix/ps-3343-curriculum 09d41f0f86, replayed)', () => {
   const file = 'crates/svc-academy/scripts/record-curriculum.mjs';
   const p = plant({
@@ -561,5 +594,54 @@ test('a push to main is refused though it brings nothing new (main moved back to
     assert.doesNotMatch(r.out, SKIPPED);
   } finally {
     p.done();
+  }
+});
+
+// The CI-running notice, planted: it prints the shas the hook hands it, then exits as told (its own tests hold the real
+// one's reads of gh: tooling/scripts/pre-push-ci-running.test.mjs).
+const notice = (code) => ({
+  'tooling/scripts/pre-push-ci-running.mjs': `console.log('notice for ' + process.argv.slice(2).join(' ')); process.exit(${code});\n`,
+});
+
+test('the CI-running notice gets the head each push replaces and prints at the end; it never refuses (project-state#3754)', () => {
+  for (const code of [0, 1]) {
+    const p = plant({ change: notice(code) });
+    try {
+      assert.equal(p.push().code, 0);
+      const before = git(p.work, 'rev-parse', 'HEAD').trim();
+      writeFileSync(join(p.work, 'src', 'a.ts'), 'export const a = 2;\n');
+      git(p.work, 'commit', '-qam', 'again');
+      const r = p.push();
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, new RegExp(`^notice for ${before}$`, 'm'), 'its line names the replaced head');
+    } finally {
+      p.done();
+    }
+  }
+});
+
+// Workflows may not write commit statuses or checks (tooling/ci/workflow-writes.mjs, the real script): a pushed workflow
+// a branch can run that is granted `statuses: write` is refused, named; one that only reads goes through.
+test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
+  const workflow = (perm) =>
+    `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;
+  for (const [perm, code] of [
+    ['statuses: write', 1],
+    ['statuses: read', 0],
+  ]) {
+    const p = plant({ prettier: 'exit 0', change: { '.github/workflows/w.yml': workflow(perm) } });
+    try {
+      mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
+      copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
+      // The parser from this checkout's install, as a worktree's own node_modules holds it.
+      const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
+      assert.equal(r.code, code, r.out);
+      if (code) {
+        assert.match(r.out, /workflows may not write commit statuses or checks/);
+        assert.match(r.out, /- workflow writes/);
+      }
+    } finally {
+      p.done();
+    }
   }
 });
