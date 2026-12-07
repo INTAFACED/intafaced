@@ -37,7 +37,7 @@ export const REFERRAL_GRAPH_LOCK_OBJ = 1;
 
 /** Blank / non-integer / out of 1..500 affiliates.members window. Never invent 100. */
 export const IDENTITY_AFFILIATE_MEMBERS_LIMIT_UNSET = 'identity.affiliate_members_limit_unset' as const;
-const AFFILIATE_MEMBERS_LIMIT_MAX = 500;
+export const AFFILIATE_MEMBERS_LIMIT_MAX = 500;
 
 export class AffiliateMembersLimitUnsetError extends Error {
   constructor(
@@ -50,7 +50,7 @@ export class AffiliateMembersLimitUnsetError extends Error {
 }
 
 /** Owner-published member roster window. Missing / null / non-int / out of 1..max refuses. Never invent 100. */
-function publishedAffiliateMembersLimit(value: number | undefined | null): number {
+export function publishedAffiliateMembersLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > AFFILIATE_MEMBERS_LIMIT_MAX) {
     throw new AffiliateMembersLimitUnsetError(
       'Affiliate members limit is unset — refuse to invent 100',

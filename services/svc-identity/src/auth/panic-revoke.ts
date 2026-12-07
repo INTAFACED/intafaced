@@ -17,7 +17,7 @@ export class PanicRevokeError extends Error {
   }
 }
 
-function requirePanicUserId(value: string | null | undefined): string {
+export function requirePanicUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {
@@ -37,3 +37,5 @@ export async function panicRevoke(
   const sessions = await revokeAllSessions(sql, principal, named);
   return { userId: named, keysRevoked: keys.revoked, sessionsRevoked: sessions.revoked };
 }
+
+export const revokeAllAccess = panicRevoke;

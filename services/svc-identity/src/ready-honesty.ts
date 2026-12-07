@@ -14,10 +14,10 @@
  */
 import { parseFlagEnv } from '@intafaced/config';
 
-const KYC_VAULT_UNWIRED = 'kyc_doc.unwired' as const;
-const KYC_VAULT_UNPROBED = 'kyc_doc.unprobed' as const;
-const LEDGER_PAYOUT_UNWIRED = 'affiliate.payout.ledger_unwired' as const;
-const LEDGER_PAYOUT_UNPROBED = 'affiliate.payout.ledger_unprobed' as const;
+export const KYC_VAULT_UNWIRED = 'kyc_doc.unwired' as const;
+export const KYC_VAULT_UNPROBED = 'kyc_doc.unprobed' as const;
+export const LEDGER_PAYOUT_UNWIRED = 'affiliate.payout.ledger_unwired' as const;
+export const LEDGER_PAYOUT_UNPROBED = 'affiliate.payout.ledger_unprobed' as const;
 
 function materialPresent(value: string | undefined | null): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -30,13 +30,13 @@ export type KycVaultHonesty = IdentityPlaneHonesty<typeof KYC_VAULT_UNWIRED, typ
 export type LedgerPayoutHonesty = IdentityPlaneHonesty<typeof LEDGER_PAYOUT_UNWIRED, typeof LEDGER_PAYOUT_UNPROBED>;
 
 /** Key presence only. /ready never opens the vault. */
-function kycVaultHonesty(keyMaterial: string | undefined | null): KycVaultHonesty {
+export function kycVaultHonesty(keyMaterial: string | undefined | null): KycVaultHonesty {
   if (!materialPresent(keyMaterial)) return { status: 'absent', code: KYC_VAULT_UNWIRED };
   return { status: 'configured', code: KYC_VAULT_UNPROBED };
 }
 
 /** URL presence only. /ready never posts payout or pings svc-ledger. */
-function ledgerPayoutHonesty(ledgerUrl: string | undefined | null): LedgerPayoutHonesty {
+export function ledgerPayoutHonesty(ledgerUrl: string | undefined | null): LedgerPayoutHonesty {
   if (!materialPresent(ledgerUrl)) return { status: 'absent', code: LEDGER_PAYOUT_UNWIRED };
   return { status: 'configured', code: LEDGER_PAYOUT_UNPROBED };
 }
@@ -49,7 +49,7 @@ export type IdentityLaunchDrop = '0' | 'I' | 'II' | 'III' | 'IV' | 'V';
  * Unset, null, and blank → null (follow the drop clock). Explicit off → false.
  * Same tokens as `parseFlagEnv`. A blank compose default is not a pin-off.
  */
-function flagEnvPin(raw: string | undefined | null): boolean | null {
+export function flagEnvPin(raw: string | undefined | null): boolean | null {
   const pin = parseFlagEnv(raw);
   return pin === undefined ? null : pin;
 }

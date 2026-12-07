@@ -35,7 +35,7 @@ export class ListSessionsError extends Error {
 
 /** Blank / non-integer / out of 1..200 live-seats window. Never invent a page size. */
 export const IDENTITY_SESSIONS_LIST_LIMIT_UNSET = 'identity.sessions_list_limit_unset' as const;
-const SESSIONS_LIST_LIMIT_MAX = 200;
+export const SESSIONS_LIST_LIMIT_MAX = 200;
 
 export class SessionsListLimitUnsetError extends Error {
   constructor(
@@ -48,14 +48,14 @@ export class SessionsListLimitUnsetError extends Error {
 }
 
 /** Owner-published live-seats window. Missing / null / non-int / out of 1..max refuses. */
-function publishedSessionsListLimit(value: number | undefined | null): number {
+export function publishedSessionsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > SESSIONS_LIST_LIMIT_MAX) {
     throw new SessionsListLimitUnsetError('Sessions list limit is unset — refuse to dump live seats', IDENTITY_SESSIONS_LIST_LIMIT_UNSET);
   }
   return value;
 }
 
-function requireListSessionsUserId(value: string | null | undefined): string {
+export function requireListSessionsUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {

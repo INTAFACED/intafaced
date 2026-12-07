@@ -20,7 +20,7 @@ import { productionPostureIssues } from '@intafaced/config/production-posture';
  */
 export const BOOT_TIMEOUT_MS = 120_000;
 
-const BOOT_SECRET = 'b'.repeat(32);
+export const BOOT_SECRET = 'b'.repeat(32);
 export const BOOT_INTERNAL_SECRET = 'i'.repeat(32);
 const BOOT_JWT_SECRET = 'j'.repeat(32);
 
@@ -77,7 +77,7 @@ const isListener = (a: unknown): a is (...args: unknown[]) => void => typeof a =
  * the same stand-in. `unsafe(text, values)` is a query of its own when awaited; written into another query it is a
  * fragment: its text takes its place there, and it is not recorded as a statement.
  */
-function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknown; queries: SqlCall[] } {
+export function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknown; queries: SqlCall[] } {
   const queries: SqlCall[] = [];
   const fragments = new WeakMap<object, { call: SqlCall; text: string }>();
   const record = (text: string, values: unknown[]) => {
@@ -217,8 +217,15 @@ export async function bootIdentity(
   }
 }
 
+/** env.ts as the start loads it, from the base variables and `env` (a key set to undefined is unset). */
+export async function loadIdentityEnv(env: Record<string, string | undefined> = {}): Promise<(typeof import('./env.js'))['env']> {
+  vi.resetModules();
+  stubIdentityEnv(env);
+  return (await import('./env.js')).env;
+}
+
 /** A signed-in person's principal with these scopes, as the router reads it. */
-async function principalWith(
+export async function principalWith(
   scopes: readonly string[],
   opts: { userId?: string; mfa?: boolean; apiKeyId?: string } = {},
 ): Promise<Principal> {

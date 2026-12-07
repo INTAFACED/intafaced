@@ -322,7 +322,7 @@ export type SubAccountKind = (typeof SUB_ACCOUNT_KINDS)[number];
 /** 5 to 20 letters or digits. */
 export const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
 export const IDENTITY_KYC_PENDING_LIMIT_UNSET = 'identity.kyc_pending_limit_unset' as const;
-const KYC_PENDING_LIMIT_MAX = 200;
+export const KYC_PENDING_LIMIT_MAX = 200;
 
 export class KycPendingLimitUnsetError extends Error {
   constructor(
@@ -335,7 +335,7 @@ export class KycPendingLimitUnsetError extends Error {
 }
 
 /** Owner-published KYC queue window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-function publishedKycPendingLimit(value: number | undefined | null): number {
+export function publishedKycPendingLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_PENDING_LIMIT_MAX) {
     throw new KycPendingLimitUnsetError('KYC pending limit is unset — refuse to invent 50', IDENTITY_KYC_PENDING_LIMIT_UNSET);
   }
@@ -366,7 +366,7 @@ export function publishedApiKeysListLimit(value: number | undefined | null): num
 
 /** Blank / non-integer / out of 1..200 sub-account list window. Never invent 50. */
 export const IDENTITY_SUB_ACCOUNTS_LIST_LIMIT_UNSET = 'identity.sub_accounts_list_limit_unset' as const;
-const SUB_ACCOUNTS_LIST_LIMIT_MAX = 200;
+export const SUB_ACCOUNTS_LIST_LIMIT_MAX = 200;
 
 export class SubAccountsListLimitUnsetError extends Error {
   constructor(
@@ -391,7 +391,7 @@ export function publishedSubAccountsListLimit(value: number | undefined | null):
 
 /** Blank / non-integer / out of 1..200 KYC status-records window. Never invent 50. */
 export const IDENTITY_KYC_RECORDS_LIST_LIMIT_UNSET = 'identity.kyc_records_list_limit_unset' as const;
-const KYC_RECORDS_LIST_LIMIT_MAX = 200;
+export const KYC_RECORDS_LIST_LIMIT_MAX = 200;
 
 export class KycRecordsListLimitUnsetError extends Error {
   constructor(
@@ -404,7 +404,7 @@ export class KycRecordsListLimitUnsetError extends Error {
 }
 
 /** Owner-published KYC status-records window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-function publishedKycRecordsListLimit(value: number | undefined | null): number {
+export function publishedKycRecordsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_RECORDS_LIST_LIMIT_MAX) {
     throw new KycRecordsListLimitUnsetError('KYC records list limit is unset — refuse to invent 50', IDENTITY_KYC_RECORDS_LIST_LIMIT_UNSET);
   }
@@ -413,7 +413,7 @@ function publishedKycRecordsListLimit(value: number | undefined | null): number 
 
 /** Blank / non-integer / out of 1..200 WebAuthn credential list window. Never invent 50. */
 export const IDENTITY_WEBAUTHN_LIST_LIMIT_UNSET = 'identity.webauthn_list_limit_unset' as const;
-const WEBAUTHN_LIST_LIMIT_MAX = 200;
+export const WEBAUTHN_LIST_LIMIT_MAX = 200;
 
 export class WebauthnListLimitUnsetError extends Error {
   constructor(
@@ -426,7 +426,7 @@ export class WebauthnListLimitUnsetError extends Error {
 }
 
 /** Owner-published WebAuthn list window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-function publishedWebauthnListLimit(value: number | undefined | null): number {
+export function publishedWebauthnListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > WEBAUTHN_LIST_LIMIT_MAX) {
     throw new WebauthnListLimitUnsetError('WebAuthn list limit is unset — refuse to invent 50', IDENTITY_WEBAUTHN_LIST_LIMIT_UNSET);
   }
@@ -786,7 +786,7 @@ function recoveryWindowMs(seconds: number | undefined): number {
  * stays on `sessions_user_idx` (`user_id`, `revoked`) instead of scanning
  * every session row. `clearPredecessorSeal` and the plan test share this text.
  */
-function predecessorSealCleanup(userId: string, sessionId: string): { text: string; values: string[] } {
+export function predecessorSealCleanup(userId: string, sessionId: string): { text: string; values: string[] } {
   return {
     text: 'UPDATE sessions SET successor_refresh = NULL WHERE user_id = $1 AND revoked = true AND successor_id = $2 AND successor_refresh IS NOT NULL',
     values: [userId, sessionId],

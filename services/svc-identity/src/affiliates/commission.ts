@@ -211,18 +211,3 @@ export function decimalAdd(a: string, b: string, dp = 18): string {
   const f = str.slice(str.length - dp).replace(/0+$/, '');
   return f.length ? `${w}.${f}` : w;
 }
-
-/** L3 — commission summary board card (dry-run only). */
-function commissionSummaryBoardCard(summary: CommissionSummary): {
-  readonly rowCount: number;
-  readonly total: string;
-  readonly asset: string;
-  readonly beneficiaryCount: number;
-} {
-  return {
-    rowCount: summary.rowCount,
-    total: summary.totalCommission,
-    asset: summary.asset ?? '-',
-    beneficiaryCount: Object.keys(summary.byBeneficiary).length,
-  };
-}
