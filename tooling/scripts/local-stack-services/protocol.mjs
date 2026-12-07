@@ -61,6 +61,14 @@ function swapPaymaster() {
   return JSON.parse(readFileSync(file, 'utf8')).swapPaymaster ?? null;
 }
 
+/** The stack's TEST venue connection lifetime: one minute (the journeys'), or the whole seconds a start names. */
+export function venueConnectionTtl(raw) {
+  const value = raw?.trim() ?? '';
+  if (!value) return 'TEST:60';
+  if (!/^\d+$/.test(value)) throw new Error(`LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS must be whole seconds, got "${raw}"`);
+  return `TEST:${value}`;
+}
+
 export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
   name: 'protocol',
   env: () => {
@@ -106,8 +114,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // expiry step waits a minute, and a wallet sanctions list of one TEST address the journey derives from a TEST seed.
       // Production stays blank and connecting refuses protocol.venue_connection_ttl_unset / protocol.wallet_sanctions_unset.
       // `LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS=off` on a start or restart leaves the list blank instead, so the blank-list
-      // refusal can be seen too (J-wallet-09 #1).
-      PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: 'TEST:60',
+      // refusal can be seen too (J-wallet-09 #1). `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=<whole seconds>` on a start or
+      // restart sets another TEST lifetime: the beta's testers would otherwise see a connection expire the minute they
+      // sign it (#14305).
+      PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: venueConnectionTtl(process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS),
       // LOCAL TEST only: `LOCAL_STACK_TEST_REGION_SERVED=off` on a restart adds a TEST business block for the TEST region
       // AA (a user-assigned ISO code, no country; packages/config jurisdiction.ts testBusinessBlocksFromEnv), and edge.mjs
       // then stamps every request from AA, so the venue wallet's jurisdiction guard refuses denied.region_blocked with its
