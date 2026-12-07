@@ -545,7 +545,7 @@ pub fn cardholders(c: &mut impl GenericClient, query: Option<&str>) -> Result<Js
                 "SELECT {} FROM bank.card_cardholders h \
                   WHERE h.name ILIKE $1 OR h.email ILIKE $1 \
                      OR (h.user_id IS NOT NULL AND EXISTS ( \
-                           SELECT 1 FROM bank.cards k WHERE k.user_id = h.user_id AND k.pan_tail LIKE $1)) \
+                           SELECT 1 FROM bank.cards k WHERE k.user_id = h.user_id AND k.pan_tail = $1)) \
                   ORDER BY h.created_at DESC LIMIT $2",
                 holder_cols()
             ),
