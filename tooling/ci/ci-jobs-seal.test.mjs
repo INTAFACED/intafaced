@@ -151,7 +151,8 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, 'Rust']), files: full }).ok, true);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all.slice(1), 'Rust']), files: full }).ok, false, 'one shard short');
   // A pull request that splits the suite wider than main's count passes on its own whole matrix, never on a narrower one.
-  const wider = Array.from({ length: 20 }, (_, i) => `Tests (${i + 1}/20)`);
+  const width = SHARD_COUNT + 4;
+  const wider = Array.from({ length: width }, (_, i) => `Tests (${i + 1}/${width})`);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider, 'Rust']), files: full }).ok, true, 'a whole wider matrix');
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
   const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);

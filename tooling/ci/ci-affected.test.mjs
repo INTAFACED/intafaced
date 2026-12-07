@@ -13,6 +13,7 @@ import {
   reachesLook,
   runsEverything,
   sealNeeded,
+  SHARD_COUNT,
   shardMatrix,
   testedPackages,
 } from './ci-affected.mjs';
@@ -265,8 +266,8 @@ test('reachesLook: a change a Customer room or the kit draws, or the gate itself
 });
 
 test('shards: how many test jobs a run takes', () => {
-  const all = Array.from({ length: 20 }, (_, i) => `${i + 1}/20`);
-  assert(same(shardMatrix({ full: true }), all), 'a full run is split twenty ways');
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `${i + 1}/${SHARD_COUNT}`);
+  assert(same(shardMatrix({ full: true }), all), 'a full run is split SHARD_COUNT ways');
   assert(same(shardMatrix({ full: false, affected: true }), ['changed']), 'an affected run is one job');
   const narrow = ['@intafaced/mobile', '@intafaced/svc-edge', '@intafaced/ui'];
   assert(same(shardMatrix({ full: false, affected: true }, narrow), ['changed']), 'a narrow affected run stays one job');

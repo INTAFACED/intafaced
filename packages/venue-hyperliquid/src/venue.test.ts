@@ -46,6 +46,7 @@ import {
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
+import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -1974,6 +1975,70 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
     // The venue's signed position before each fill, which the trade journal pairs from.
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
+  });
+
+  it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
+    const fake = fakeVenue();
+    const fill = (over: Record<string, unknown>) => ({
+      coin: 'ETH',
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time: NOW,
+      dir: 'Close Long',
+      startPosition: '0.5',
+      closedPnl: '-40.0',
+      oid: 77,
+      crossed: true,
+      fee: '0.18',
+      tid: 501,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      fill({ time: NOW + 5, px: '1795', sz: '0.3', startPosition: '0.3', fee: '0.27', tid: 502 }),
+      fill({}),
+      // Not a liquidation: an ordinary close.
+      fill({ oid: 78, tid: 503, time: NOW + 9, liquidation: undefined }),
+      // This account took the other side of someone else's liquidation.
+      fill({
+        oid: 79,
+        tid: 504,
+        side: 'B',
+        dir: 'Open Long',
+        startPosition: '0.0',
+        liquidation: { liquidatedUser: '0x00000000000000000000000000000000000000b2', markPx: '1801', method: 'market' },
+      }),
+      // A short liquidated by the venue's backstop, named by no user.
+      fill({
+        coin: 'BTC',
+        oid: 80,
+        tid: 505,
+        time: NOW + 20,
+        side: 'B',
+        dir: 'Close Short',
+        startPosition: '-0.01',
+        px: '70000',
+        sz: '0.01',
+        fee: '0',
+        liquidation: { markPx: '70010', method: 'backstop' },
+      }),
+    ];
+    const liquidations = (await venueWith(fake).liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol, l.side, l.state, l.startedAt.getTime()])).toEqual([
+      ['77', 'ETH-PERP', 'long', 'done', NOW],
+      ['80', 'BTC-PERP', 'short', 'done', NOW + 20],
+    ]);
+    expect(liquidations[0]!.parts).toEqual([
+      { partId: `${NOW}:ETH:501`, size: a('0.2'), price: a('1800'), fee: a('0.18'), feeAsset: 'USDC', liquidatedAt: new Date(NOW) },
+      { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
+    ]);
+    expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+  });
+
+  it('liquidations is offered: the simulator in the beta venue mode answers it too (#14473)', () => {
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
   });
 
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
