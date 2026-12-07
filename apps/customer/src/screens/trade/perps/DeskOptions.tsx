@@ -336,6 +336,9 @@ function Chain({
               keep({ day: next });
             }}
           />
+          <span className="lo-select-size" aria-hidden="true">
+            {expiry === null ? '' : expiryLabel(expiry)}
+          </span>
           <span className="lo-select-chev">
             <DeskIcon name="chevron" />
           </span>
