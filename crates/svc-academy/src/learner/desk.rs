@@ -379,7 +379,7 @@ impl Desk<'_> {
             exec(
                 tx,
                 "INSERT INTO academy.access_grant_events (grant_id, n, kind, key, reason, actor_id, expires_at, at) \
-                 VALUES ($1::text::uuid, $2, 'reinstated', $3, $4, $5::text::uuid, $6::text::timestamptz, \
+                 VALUES ($1::text::uuid, $2, 'granted', $3, $4, $5::text::uuid, $6::text::timestamptz, \
                    $7::text::timestamptz)",
                 &[&id, &next, &key, &reason, &actor_id, &expires, &at],
             )?;
