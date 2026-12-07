@@ -173,14 +173,15 @@ for (const { width, height } of [
     expect(ask.height).toBeGreaterThanOrEqual(32);
     expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
     inPanel(ask, 'ask');
-    // The price line: a 40 row, a 2px dotted rule, its pill 26 tall and at least 66 wide, 700. The demo world's venue
+    // The price line: a 40 row, a 2px dotted rule, its pill a key 32 tall (the reference's, issue 13829) and at least 66
+    // wide, 700. The demo world's venue
     // publishes no mark for the chain's market, so the chain draws no line of its own: one is put among its rows as the
     // chain draws it (DeskOptions.tsx, the chain-atm row), to be measured under the desk's own styles.
     if ((await chain.locator('.chain-atm').count()) === 0)
       await contract.evaluate((row) =>
         row.insertAdjacentHTML(
           'afterend',
-          '<div class="chain-atm" role="row"><span class="chain-atm-price lt-num" role="cell">58,847.0</span></div>',
+          '<div class="chain-atm" role="row"><span role="cell"><button type="button" class="chain-atm-price lt-num">58,847.0</button></span></div>',
         ),
       );
     const atm = await chain.locator('.chain-atm').evaluate((el) => {
@@ -189,7 +190,7 @@ for (const { width, height } of [
     });
     expect(atm).toEqual({ height: 40, rule: ['2px', 'dotted'] });
     const pill = await look(chain.locator('.chain-atm-price'));
-    expect(pill.height).toBe(26);
+    expect(pill.height).toBe(32);
     expect(pill.width).toBeGreaterThanOrEqual(66);
     expect([pill.weight, pill.cut]).toEqual(['700', false]);
     // The controls row: 48 tall; each switch a 32-tall track with 4 inside, its chosen half 24 tall in text-1 700, not green.

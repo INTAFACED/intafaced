@@ -373,8 +373,15 @@ function Chain({
         {rows.slice(0, at).map(line)}
         {mark === null ? null : (
           <div className="chain-atm" role="row">
-            <span className="chain-atm-price lt-num" role="cell">
-              {fmtPrice(mark, under.tickSize)}
+            <span role="cell">
+              <Button
+                tone="bare"
+                className="chain-atm-price lt-num"
+                aria-label={t('Underlying price', { price: fmtPrice(mark, under.tickSize) })}
+                onClick={(event) => centreOnPrice(event.currentTarget)}
+              >
+                {fmtPrice(mark, under.tickSize)}
+              </Button>
             </span>
           </div>
         )}
@@ -383,6 +390,28 @@ function Chain({
       </div>
     </>
   );
+}
+
+/**
+ * Scrolls the chain so the strikes either side of the underlying's price sit in its middle. The price row sticks to the
+ * chain's edge while those strikes are scrolled away, so where it stands now is not where it belongs: its place is the
+ * line between the row before it and the row after it.
+ */
+function centreOnPrice(key: HTMLElement) {
+  const row = key.closest('.chain-atm');
+  const table = row?.closest('.chain-table');
+  if (!row || !table) return;
+  const after = row.nextElementSibling;
+  const before = row.previousElementSibling;
+  const line = after?.classList.contains('chain-row') ? after.getBoundingClientRect().top : before?.getBoundingClientRect().bottom;
+  if (line === undefined) return;
+  // A phone's chain grows with its strikes and the page scrolls instead: the row after the price comes to the middle.
+  if (table.scrollHeight <= table.clientHeight + 1) {
+    after?.scrollIntoView({ block: 'center' });
+    return;
+  }
+  const top = table.getBoundingClientRect().top;
+  table.scrollTo({ top: table.scrollTop + line - top - table.clientHeight / 2 });
 }
 
 /**
