@@ -8,6 +8,7 @@ import {
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
+  type VenueBuilderAccountMode,
   type UserVenueAgent,
   type UserVenueAccountSummary,
   type UserVenueAccountHistory,
@@ -26,9 +27,11 @@ import {
   type UserVenuePosition,
   type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
@@ -101,6 +104,9 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
  */
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
+/** The venue's own name for the chain its linked spot tokens and HYPE reach the testnet account from (`depositRoutes`). */
+const HYPEREVM_NETWORK = 'HyperEVM testnet';
+
 /**
  * The venue publishes a perpetual's mark (`markPx`) and oracle (`oraclePx`) only as they are now, in its asset contexts,
  * and no history of either. The adapter keeps what it read, one sample a coin in each `PRICE_SAMPLE_GAP_MS` (the newest
@@ -125,6 +131,13 @@ const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   unifiedAccount: 'unified',
   portfolioMargin: 'portfolio_margin',
 };
+
+/**
+ * The mode the venue requires of a builder address for it to accrue builder fees, as the venue publishes it in its
+ * builder codes documentation: "Builder code addresses must be in standard mode to accrue builder fees". No `info` read
+ * answers it, so it is the venue's published word, held here.
+ */
+const BUILDER_REQUIRED_MODE: VenueAccountMode = 'standard';
 
 /** How many intervals one read of an older candle page covers at least. */
 const OLDER_CANDLES_SPAN = 720;
@@ -746,6 +759,24 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
+  /**
+   * Our builder address's account mode as the venue's `userAbstraction` reports it, beside the mode the venue requires
+   * for it to accrue builder fees (J-ops-console-28). Read fresh: the builder's mode moves only by the builder's own
+   * switch, which this adapter never signs, so a kept answer could hide the move. A mode the venue names that we don't
+   * know is not known, never standard.
+   */
+  async builderAccountMode(builder: string): Promise<AsOf<VenueBuilderAccountMode>> {
+    const b = builder.toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(b)) throw refusal(this.venue.id, 'venue_rejected', 'builder must be a 0x address');
+    const reported = await this.info({ type: 'userAbstraction', user: b }, { fresh: true });
+    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    return this.asOf({
+      builder: b,
+      mode: mode === null ? { known: false } : { known: true, value: mode },
+      required: { known: true, value: BUILDER_REQUIRED_MODE },
+    });
+  }
+
   /** The account's spot balances, and its perp account's USDC (named `USDC`; listed at zero while it holds nothing). */
   private async spotAndPerps(user: string): Promise<{ spot: UserVenueBalance[]; perps: UserVenueBalance[]; time: number | undefined }> {
     const [perp, spotState] = await Promise.all([
@@ -1335,6 +1366,23 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
+   * What taking USDC out to the person's own wallet costs, before anything is signed (J-cex-spot-10 #2, J-cex-spot-01
+   * #12). `withdraw3` draws only on the perpetual account's USDC, asked for as `USDC` or `USDC-PERP`; any other asset is
+   * refused as `prepare` refuses its withdrawal. The venue's info API publishes no withdrawal fee, no separate network
+   * fee and no arrival time, so each is not known, never 0: the page says so, and each withdrawal's own ledger entry
+   * (`withdrawal`) names the fee the venue took.
+   */
+  async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
+    if (asset !== PERP_QUOTE && asset !== PERP_COLLATERAL_ASSET)
+      throw refusal(
+        this.venue.id,
+        'not_offered',
+        `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
+      );
+    return this.asOf({ asset, fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null });
+  }
+
+  /**
    * The bridge deposits the venue credited to this account, newest first (J-wallet-24 #4, J-portfolio-06 #3): each
    * `deposit` entry of `userNonFundingLedgerUpdates`. The entry's `hash` is the person's Arbitrum Sepolia transfer to the
    * bridge (read on the live test network 6 Dec 2026: the ledger's hash and the transfer's are the same), so the app finds
@@ -1458,6 +1506,32 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           }
         : null,
     });
+  }
+
+  /**
+   * `UserVenue.depositRoutes` (J-wallet-24 #5 #6) from `spotMeta`: one row per token of a spot market the venue lists. A
+   * token linked to a HyperEVM contract (`evmContract`), and HYPE, the HyperEVM's own coin, reach the account on the
+   * venue by Hyperliquid's own route: sent on the HyperEVM to the token's system address, credited to the same address.
+   * The venue names that route and publishes no words of its own for it, so `how` is null. Every other token has no
+   * route the venue publishes (`network` null): not offered. Its USDC bridge is `UserVenueDepositRoute`, not this list.
+   */
+  async depositRoutes(): Promise<AsOf<readonly UserVenueAssetRoute[]>> {
+    const meta = obj(await this.info({ type: 'spotMeta' }), 'spotMeta');
+    const tokens = new Map<number, { name: string; linked: boolean }>();
+    for (const t of arr(meta.tokens, 'spotMeta.tokens')) {
+      const token = obj(t, 'token');
+      tokens.set(int(token.index, 'token index'), { name: str(token.name, 'token name'), linked: token.evmContract != null });
+    }
+    const routes = new Map<string, UserVenueAssetRoute>();
+    for (const m of arr(meta.universe, 'spotMeta.universe')) {
+      for (const index of arr(obj(m, 'spot market').tokens, 'spot market tokens')) {
+        const token = tokens.get(int(index, 'spot market token'));
+        if (token === undefined) throw new Error(`venue answer: spot market token ${String(index)} is not in spotMeta`);
+        const byEvm = token.linked || token.name === 'HYPE';
+        routes.set(token.name, { asset: token.name, network: byEvm ? HYPEREVM_NETWORK : null, how: null });
+      }
+    }
+    return this.asOf([...routes.values()].sort((x, y) => x.asset.localeCompare(y.asset)));
   }
 
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
