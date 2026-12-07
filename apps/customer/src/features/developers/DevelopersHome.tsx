@@ -94,7 +94,7 @@ export function DevelopersHome() {
             <section aria-labelledby="dev-downloads">
               <h2 id="dev-downloads">{t('downloadsTitle')}</h2>
               <p>{t('downloadsBody')}</p>
-              <a className="lt-link lt-link-alone" href="/trade/markets/downloads">
+              <a className="lt-link lt-link-alone" href="/developers/downloads">
                 {t('downloadsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
               </a>
             </section>

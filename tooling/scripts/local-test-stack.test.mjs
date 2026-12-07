@@ -2882,7 +2882,9 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
     if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
-    if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
+    // The old Trade address forwards to the room under Developers (issue 14349).
+    if (routePath === '/developers/downloads' || routePath === '/trade/markets/downloads')
+      return at('features/developers/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
       return at(
         'features/trade/orders/OrderHistoryRoom.tsx',

@@ -347,7 +347,7 @@ describe('the perp chart panel', () => {
     const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
     expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short', 'perps-book-long-limit']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
-    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60035', size: '0.02' });
     // A half-typed size steps from nothing, to one lot, and never throws.
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size(), '0.');
@@ -578,16 +578,19 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-pnl').textContent).toBe('Connect a wallet to see your P&L here.');
   });
 
-  it('zooms the book in to fewer levels and back out to the ten the desk reads', () => {
+  it('opens the book one step in, five levels a side with Zoom out live, and zooms out to the ten the desk reads and in to three', () => {
     draw(layers());
     const rows = () => host.querySelectorAll('[data-testid="perps-book-row"]').length;
-    expect(rows()).toBe(20);
-    expect((byId('perps-book-zoom-out') as HTMLButtonElement).disabled).toBe(true);
-    press(byId('perps-book-zoom-in'));
+    const disabled = (id: string) => (byId(id) as HTMLButtonElement).disabled;
     expect(rows()).toBe(10);
+    expect([disabled('perps-book-zoom-out'), disabled('perps-book-zoom-in')]).toEqual([false, false]);
+    press(byId('perps-book-zoom-out'));
+    expect(rows()).toBe(20);
+    expect(disabled('perps-book-zoom-out')).toBe(true);
+    press(byId('perps-book-zoom-in'));
     press(byId('perps-book-zoom-in'));
     expect(rows()).toBe(6);
-    expect((byId('perps-book-zoom-in') as HTMLButtonElement).disabled).toBe(true);
+    expect(disabled('perps-book-zoom-in')).toBe(true);
     press(byId('perps-book-zoom-out'));
     expect(rows()).toBe(10);
   });
@@ -783,7 +786,7 @@ describe('the perp chart panel', () => {
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
     // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
     draw(layers());
-    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(20);
+    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(10);
   });
 
   it('keeps the chart source on the venue before chart-markets load, so a listed perp never queries engine owner values (#12599)', () => {
@@ -945,7 +948,7 @@ describe('the spot desk’s chart (#12919)', () => {
     for (const id of ['venue-ticker', 'venue-last', 'venue-best-bid', 'venue-book-row', 'perps-chart-spot', 'perps-chart-below'])
       expect([id, count(id)]).toEqual([id, 0]);
     expect(host.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(0);
-    expect(count('perps-book-row')).toBe(20);
+    expect(count('perps-book-row')).toBe(10);
     expect(count('perps-chart-position')).toBe(1);
     expect(count('perps-book-pnl')).toBe(1);
     expect(byId('perps-chart-long').textContent).toBe('Long');

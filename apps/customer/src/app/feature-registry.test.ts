@@ -208,7 +208,6 @@ describe('top-bar menus link rooms that open', () => {
       'Positions',
       'Journal',
       'Risk rules',
-      'Data downloads',
       'Margin',
       'Options',
       'Copy',

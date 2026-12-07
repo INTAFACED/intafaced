@@ -832,11 +832,11 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
     await restartService('trade', { [HISTORY_BOOK_SWITCH]: null });
   }
 
-  // ── Data downloads under Markets shows this market's published windows, checksums and download links ────────────────
+  // ── Data downloads under Developers shows this market's published windows, checksums and download links ─────────────
   await signIn(page, s.who);
-  await page.goto('/more');
-  await page.getByRole('main').getByRole('link', { name: 'Data downloads', exact: true }).click();
-  await expect(page).toHaveURL(/\/trade\/markets\/downloads$/);
+  await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
+  await expect(page).toHaveURL(/\/developers\/downloads$/);
   await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();

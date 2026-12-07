@@ -80,7 +80,6 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
       ['/trade/positions'],
       ['/trade/journal'],
       ['/trade/risk/rules', true],
-      ['/trade/markets/downloads', true],
       ['/trade/margin', true],
       ['/trade/options', true],
       ['/trade/copy', true],
