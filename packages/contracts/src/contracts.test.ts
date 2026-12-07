@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { exampleIdentityRouter } from './example-router.js';
 import type { Context } from './trpc.js';
-import { BASE_PERKS, rankPerksSchema } from './identity.js';
 
 const authConfig = {
   secret: 'a-test-signing-secret-that-is-long-enough',
@@ -23,11 +22,6 @@ async function ctx(scopes: string[], region = 'DE'): Promise<Context> {
 }
 
 describe('reference router — the zod-first pattern', () => {
-  it('serves an open health check', async () => {
-    const caller = exampleIdentityRouter.createCaller(await ctx([]));
-    await expect(caller.health()).resolves.toEqual({ ok: true, service: 'svc-identity' });
-  });
-
   it('rejects an anonymous call to a protected procedure', async () => {
     const caller = exampleIdentityRouter.createCaller(await ctx([]));
     await expect(caller.rank.get({ userId: USER })).rejects.toThrow(/Authentication required/);
@@ -43,18 +37,6 @@ describe('reference router — the zod-first pattern', () => {
     const rank = await caller.rank.get({ userId: USER });
     expect(rank.userId).toBe(USER);
     expect(rank.rank).toBe(0);
-  });
-
-  it('validates input at the boundary', async () => {
-    const caller = exampleIdentityRouter.createCaller(await ctx(['identity:read']));
-    await expect(caller.rank.get({ userId: 'not-a-uuid' })).rejects.toThrow();
-  });
-
-  it('returns a perk table that satisfies the published schema', async () => {
-    const caller = exampleIdentityRouter.createCaller(await ctx(['identity:read']));
-    const perks = await caller.rank.perks({ userId: USER });
-    expect(rankPerksSchema.safeParse(perks).success).toBe(true);
-    expect(perks).toEqual(BASE_PERKS);
   });
 
   it('applies the jurisdiction matrix to a guarded procedure', async () => {

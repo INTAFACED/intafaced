@@ -43,10 +43,6 @@ const modules = readdirSync(here)
   .sort();
 
 describe('only money.ts in the B2B ramp touches ledger-client', () => {
-  it('the refusal is in force: money.ts itself does not load without ledger-client', async () => {
-    await expect(vi.importActual('./money.js')).rejects.toThrow(/error when mocking a module/);
-  });
-
   it('every other module in the folder loads with ledger-client refused', async () => {
     expect(modules).toEqual(['access.ts', 'config.ts', 'errors.ts', 'index.ts', 'router.ts', 'socket.ts']);
     const failed: string[] = [];

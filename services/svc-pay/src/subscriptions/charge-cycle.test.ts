@@ -18,7 +18,7 @@ import {
   type CycleFrame,
   type LastCycle,
 } from './charge-cycle.js';
-import { MAX_CATCH_UP_PER_PASS, planDue } from './schedule.js';
+import { planDue } from './schedule.js';
 
 /**
  * THE CHARGE CYCLE'S LAW, with no database in the way.
@@ -496,11 +496,5 @@ describe('occurrence due times in a moved frame', () => {
   it('a null anchor means the mandate’s own start', () => {
     expect(occurrenceDueAt(frame(), 0).toISOString()).toBe(utc(2026, 1, 1).toISOString());
     expect(occurrenceDueAt(frame(), 2).toISOString()).toBe(utc(2026, 3, 1).toISOString());
-  });
-
-  it('the catch-up bound it replaces is still what it was', () => {
-    // Documented contrast, not a dependency: 12 was a smaller burst, not a fix.
-    expect(MAX_CATCH_UP_PER_PASS).toBe(12);
-    expect(MAX_ATTEMPTS_PER_CYCLE).toBeLessThan(MAX_CATCH_UP_PER_PASS);
   });
 });

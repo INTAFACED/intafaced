@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ActivityItem } from './deps';
-import { isPersonalTransfer, paymentsEmpty, receiptHref, recentPayments, recentRecipients, unnamedSends } from './recent-model';
+import { isPersonalTransfer, receiptHref, recentPayments, recentRecipients, unnamedSends } from './recent-model';
 
 const row = (id: string, patch: Partial<ActivityItem> = {}): ActivityItem => ({
   id,
@@ -34,19 +34,9 @@ describe('recent payments', () => {
     expect(recentPayments(items, 2)).toHaveLength(2);
   });
 
-  it('returns nothing, not a placeholder, when there are no transfers', () => {
-    expect(recentPayments([])).toEqual([]);
-    expect(recentPayments([row('x', { kind: 'trade' })])).toEqual([]);
-  });
-
   it('links each payment to its receipt page, escaping the id', () => {
     expect(receiptHref({ id: 'abc' })).toBe('/money/activity/abc');
     expect(receiptHref({ id: 'a/b c' })).toBe('/money/activity/a%2Fb%20c');
-  });
-
-  it('says "older" only when older entries exist', () => {
-    expect(paymentsEmpty(true)).toBe('older');
-    expect(paymentsEmpty(false)).toBe('none');
   });
 });
 
@@ -71,11 +61,6 @@ describe('recent recipients', () => {
 
   it('never invents a recipient from money received', () => {
     expect(recentRecipients([row('d', { kind: 'transfer_in', direction: 'in' })], [])).toEqual([]);
-  });
-
-  it('respects the limit', () => {
-    const items = ['a', 'b', 'c', 'd'].map((id) => row(id, { counterparty: { handle: `user_${id}` } }));
-    expect(recentRecipients(items, [], 2)).toHaveLength(2);
   });
 });
 

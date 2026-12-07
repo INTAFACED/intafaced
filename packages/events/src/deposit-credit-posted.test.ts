@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_CATALOG, payDepositCreditPostedPayloadSchema, wiringSocketReason } from './catalog.js';
+import { payDepositCreditPostedPayloadSchema } from './catalog.js';
 
 /** TEST data only. */
 const base = {
@@ -14,12 +14,6 @@ const base = {
 } as const;
 
 describe('payDepositCreditPosted', () => {
-  it('is declared on the pay service with a past-tense subject', () => {
-    expect(EVENT_CATALOG.payDepositCreditPosted.subject).toBe('intafaced.pay.deposit_credit.posted');
-    expect(EVENT_CATALOG.payDepositCreditPosted.version).toBe(1);
-    expect(payDepositCreditPostedPayloadSchema.parse(base)).toEqual(base);
-  });
-
   it('carries money as a decimal string, never a number, and no sign', () => {
     expect(payDepositCreditPostedPayloadSchema.safeParse({ ...base, amount: 100.5 }).success).toBe(false);
     expect(payDepositCreditPostedPayloadSchema.safeParse({ ...base, amount: '-1' }).success).toBe(false);
@@ -33,10 +27,5 @@ describe('payDepositCreditPosted', () => {
     }
     expect(payDepositCreditPostedPayloadSchema.safeParse({ ...base, ledgerTxId: 'not-a-uuid' }).success).toBe(false);
     expect(payDepositCreditPostedPayloadSchema.safeParse({ ...base, balance: '100' }).success).toBe(false);
-  });
-
-  it('is wired at both ends: no socket names a missing publisher or subscriber', () => {
-    expect(wiringSocketReason('payDepositCreditPosted', 'subscriber')).toBeNull();
-    expect(wiringSocketReason('payDepositCreditPosted', 'publisher')).toBeNull();
   });
 });

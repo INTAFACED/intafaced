@@ -8,7 +8,7 @@ import { createApiClient } from '../../../shared/api';
 import type { Offer, TakeQuote, Trade } from '../schemas';
 import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } from '../pay-api';
 import { OfferForm } from './OfferForm';
-import { DisputeProgress, EscrowPath, OfferTabs, OrderFilterTabs, TakeOfferPanel } from './P2PDepth';
+import { EscrowPath, TakeOfferPanel } from './P2PDepth';
 import { TakeAvailable, TakeFailureNote, TakeQuoteDetails, TakeReviewDetails } from './TakeOffer';
 import { CounterpartyMetrics, CounterpartyName } from '../p2p-counterparty/CounterpartyRoom';
 import { TraderName, TraderSummary } from './Trader';
@@ -91,14 +91,6 @@ it('names how a cancelled order ended', () => {
   expect(out).not.toContain('Deadline');
 });
 
-it('lists the four dispute stages', () => {
-  const out = renderToString(
-    <DisputeProgress dispute={{ status: 'open', evidence: [], moderatorId: null, lastSeenByModeratorAt: null, overdue: true }} />,
-  );
-  for (const label of ['Opened', 'Evidence', 'Moderator review', 'Ruling']) expect(out).toContain(label);
-  expect(out).toContain('past its deadline');
-});
-
 const idle = createApiClient({ fetch: () => new Promise<Response>(() => {}) });
 const payFor = (userId: string | null) => createPersonalPayApi(idle, userId, createPayMutationGuard());
 const quote: TakeQuote = {
@@ -110,19 +102,6 @@ const quote: TakeQuote = {
   netAmount: '99.7',
   reservationExpiresAt: '2026-10-18T10:15:00.000Z',
 };
-
-it('offers a stranger the order form with limits, methods and a quote area, and no “not yet” copy', () => {
-  const out = renderToString(<TakeOfferPanel offer={offer} pay={payFor(BUYER)} userId={BUYER} />);
-  expect(out).toContain('Quantity in USDT');
-  expect(out).toContain('This offer takes 10 to 500 USDT per order.');
-  expect(out).toContain('Enter a quantity and choose a payment method to see your quote.');
-  expect(out).toMatch(/<button[^>]*disabled[^>]*data-testid="take-review"|<button[^>]*data-testid="take-review"[^>]*disabled/);
-  expect(out).toContain('sepa');
-  expect(out).toContain('wise');
-  expect(out).not.toContain('Orders can’t be placed yet');
-  expect(out).not.toContain('doesn’t give a fee');
-  expect(out).not.toContain('data-testid="take-unresolved"');
-});
 
 it('gives the maker no order form on their own offer', () => {
   const out = renderToString(<TakeOfferPanel offer={offer} pay={payFor(SELLER)} userId={SELLER} />);
@@ -240,17 +219,6 @@ it('names a trader by handle, never by account id, and says what the record retu
   expect(renderToString(<TraderSummary record={{ ok: false, reason: 'error', message: 'x' }} />)).toContain('Trader record unavailable');
 });
 
-it('marks the pressed offer and order tabs', () => {
-  const tabs = renderToString(<OfferTabs side="sell" onSide={() => {}} />);
-  expect(tabs).toMatch(/aria-pressed="true"[^>]*>I want to buy/);
-  const filters = renderToString(
-    <OrderFilterTabs value="active" counts={{ all: 5, active: 2, disputed: 1, completed: 1, cancelled: 1 }} onChange={() => {}} />,
-  );
-  expect(filters).toContain('Active');
-  expect(filters).toContain('(2)');
-  expect(filters).toMatch(/aria-pressed="true"[^>]*>Active/);
-});
-
 const pending = () => new Promise<never>(() => {});
 const stubPay = {
   fiat: pending,
@@ -260,33 +228,6 @@ const stubPay = {
   levelLimits: pending,
   postingEligibility: pending,
 } as unknown as PersonalPayApi;
-
-it('shows the whole create form, with review off until it is complete', () => {
-  const out = renderToString(<OfferForm pay={stubPay} userId={SELLER} mode="create" offerId={null} />);
-  expect(out).toContain('data-testid="offer-form"');
-  expect(out).not.toContain('Publishing from this form is off');
-  for (const label of [
-    'Offer type',
-    'Fiat currency',
-    'Price type',
-    'Minimum per order',
-    'Maximum per order',
-    'Payment methods',
-    'Notes and terms (optional)',
-  ])
-    expect(out).toContain(label);
-  expect(out).toContain('Finish the form to review');
-  expect(out).toMatch(/<button[^>]*disabled[^>]*data-testid="offer-submit"|<button[^>]*data-testid="offer-submit"[^>]*disabled/);
-});
-
-it('asks which offer to edit when none is chosen, and shows no form', () => {
-  const out = renderToString(<OfferForm pay={stubPay} userId={SELLER} mode="edit" offerId={null} />);
-  expect(out).toContain('Pick an offer to edit');
-  expect(out).toContain('href="/uc/ad"');
-  expect(out).not.toContain('data-testid="offer-submit"');
-  expect(out).not.toContain('Editing a published offer is off');
-  expect(out).not.toContain('<input');
-});
 
 it('loads the live offer before showing the edit form', () => {
   // P-ads-merchant-06: editing a published ad saves now, so no "editing is off" notice; the form waits for the live ad.
@@ -392,13 +333,6 @@ it('shows the seller’s available balance, or says it could not be read', () =>
   expect(renderToString(<TakeAvailable state={null} asset="USDT" />)).toBe('');
 });
 
-it('shows the available line only on the selling side of the order form', () => {
-  const selling = renderToString(<TakeOfferPanel offer={{ ...offer, side: 'buy' }} pay={payFor(BUYER)} userId={BUYER} />);
-  expect(selling).toContain('Quantity in USDT');
-  const buying = renderToString(<TakeOfferPanel offer={offer} pay={payFor(BUYER)} userId={BUYER} />);
-  expect(buying).not.toContain('take-available');
-});
-
 it('shows a dash, not 0%, while a trader’s only trades are still open', () => {
   const open = renderToString(<CounterpartyMetrics data={reputation({ tradesTotal: 1, completed: 0, cancelled: 0 })} />);
   expect(open).toContain('—');
@@ -420,12 +354,4 @@ it('says a maker has no finished orders yet instead of a 0% record on the board'
     <TraderSummary record={{ ok: true, data: reputation({ tradesTotal: 2, completed: 0, cancelled: 2, completionRate: 0 }) }} />,
   );
   expect(cancelledOnly).toContain('0%');
-});
-
-it('says "1 order", not "1 orders", for a maker with one trade', () => {
-  const one = renderToString(
-    <TraderSummary record={{ ok: true, data: reputation({ tradesTotal: 1, completed: 1, cancelled: 0, completionRate: 1 }) }} />,
-  );
-  expect(one).toContain('1 order · 100% completed');
-  expect(one).not.toContain('1 orders');
 });

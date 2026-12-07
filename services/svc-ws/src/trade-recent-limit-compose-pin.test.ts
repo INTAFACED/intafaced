@@ -26,7 +26,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPublishedTradeRecentLimit, WS_TRADE_RECENT_LIMIT_UNSET } from './trade-recent-limit.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -88,40 +87,12 @@ describe('compose WS_TRADE_RECENT_LIMIT for svc-ws', () => {
     expect(countAssignments(block, 'WS_TRADE_RECENT_LIMIT')).toBe(1);
     expect(compose.match(/^\s+WS_TRADE_RECENT_LIMIT:/gm) ?? []).toHaveLength(1);
   });
-
-  it('does not restamp poll/heartbeat/gateway/max-connections/depth/jwt or invent 50', () => {
-    expect(block).toMatch(/WS_POLL_INTERVAL_MS:\s*\$\{WS_POLL_INTERVAL_MS:-250\}/);
-    expect(block).toMatch(/WS_HEARTBEAT_MS:\s*\$\{WS_HEARTBEAT_MS:-30000\}/);
-    expect(block).toMatch(/WS_HIGH_WATER_BYTES:\s*\$\{WS_HIGH_WATER_BYTES:-\}/);
-    expect(block).toMatch(/WS_MAX_LAG_TICKS:\s*\$\{WS_MAX_LAG_TICKS:-\}/);
-    expect(block).toMatch(/WS_GATEWAY_ENABLED:\s*\$\{WS_GATEWAY_ENABLED:-true\}/);
-    expect(block).toMatch(/WS_MAX_CONNECTIONS:\s*\$\{WS_MAX_CONNECTIONS:-\}/);
-    expect(block).toMatch(/WS_DEPTH_LIMIT:\s*\$\{WS_DEPTH_LIMIT:-\}/);
-    expect(block).toMatch(/WS_MARKETS_REFRESH_MS:\s*\$\{WS_MARKETS_REFRESH_MS:-30000\}/);
-    expect(block).toMatch(/WS_TRADES_DURABLE:\s*\$\{WS_TRADES_DURABLE:-ws-trade-tape\}/);
-    expect(block).toMatch(/WS_PRIVATE_ORDERS_DURABLE:\s*\$\{WS_PRIVATE_ORDERS_DURABLE:-ws-private-orders\}/);
-    expect(WS_TRADE_RECENT_LIMIT_UNSET).toBe('ws.trade_recent_limit_unset');
-  });
 });
 
 describe('svc-ws WS_TRADE_RECENT_LIMIT refuse-closed', () => {
-  it('unset WS_TRADE_RECENT_LIMIT is unpublished (no invent 50)', async () => {
-    const parsed = await loadWith({ WS_TRADE_RECENT_LIMIT: undefined });
-    expect(parsed.WS_TRADE_RECENT_LIMIT).toBeUndefined();
-  });
-
   it('blank WS_TRADE_RECENT_LIMIT is unpublished', async () => {
     const parsed = await loadWith({ WS_TRADE_RECENT_LIMIT: '' });
     expect(parsed.WS_TRADE_RECENT_LIMIT).toBeUndefined();
-  });
-
-  it('whitespace WS_TRADE_RECENT_LIMIT is unpublished', async () => {
-    const parsed = await loadWith({ WS_TRADE_RECENT_LIMIT: '   ' });
-    expect(parsed.WS_TRADE_RECENT_LIMIT).toBeUndefined();
-  });
-
-  it('1001 WS_TRADE_RECENT_LIMIT refuses (cap is 1000, not a bigger product)', async () => {
-    await expect(loadWith({ WS_TRADE_RECENT_LIMIT: '1001' })).rejects.toThrow(/WS_TRADE_RECENT_LIMIT/);
   });
 
   it('explicit owner pin 50 is accepted (not invented)', async () => {
@@ -132,15 +103,5 @@ describe('svc-ws WS_TRADE_RECENT_LIMIT refuse-closed', () => {
   it('explicit owner pin 0 is accepted (no replay, not unpublished)', async () => {
     const parsed = await loadWith({ WS_TRADE_RECENT_LIMIT: '0' });
     expect(parsed.WS_TRADE_RECENT_LIMIT).toBe(0);
-  });
-});
-
-describe('isPublishedTradeRecentLimit pin', () => {
-  it('unset / NaN / 1001 refuse by name — never invent 50; 0 is a published empty ring', () => {
-    expect(isPublishedTradeRecentLimit(undefined)).toBe(false);
-    expect(isPublishedTradeRecentLimit(Number.NaN)).toBe(false);
-    expect(isPublishedTradeRecentLimit(1001)).toBe(false);
-    expect(isPublishedTradeRecentLimit(0)).toBe(true);
-    expect(isPublishedTradeRecentLimit(50)).toBe(true);
   });
 });

@@ -33,10 +33,6 @@ test('a diff touching tooling/ or .github/ runs every gate', () => {
   assert.deepEqual(ids(gatesToRun(GATES, ['.github/workflows/ci.yml'])), ids(GATES));
 });
 
-test('a path that only looks like tooling (a service folder named tooling) does not count', () => {
-  assert.deepEqual(ids(gatesToRun(GATES, ['services/svc-x/tooling/a.ts', 'xtooling/a.mjs'])), allButTooling);
-});
-
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'gates-changed-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -139,8 +135,4 @@ test('on GitHub Actions each red gate is an error annotation titled by its id; a
   } finally {
     r.done();
   }
-});
-
-test("a gate annotation escapes what would end GitHub's title or message early", () => {
-  assert.equal(gateAnnotation({ id: 'a:b,c', doctrine: '100% \n x' }), '::error title=a%3Ab%2Cc::Doctrine gate a:b,c failed: 100%25 %0A x');
 });

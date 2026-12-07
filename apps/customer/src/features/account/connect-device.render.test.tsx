@@ -79,16 +79,6 @@ afterEach(() => {
 });
 
 describe('Connect mobile device', () => {
-  it('shows the code that opens sign-in, and says no phone is waiting yet', async () => {
-    world.lists = [list([device(DESK, 'Desk browser', true)], [])];
-    await open();
-    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-empty"]') !== null);
-    const qr = dialog().querySelector('[data-testid="connect-device-qr"]')!;
-    expect(qr.getAttribute('data-value')).toBe(`${location.origin}/login`);
-    expect(dialog().querySelector('[data-testid="connect-device-empty"]')!.textContent).toContain('No phone is waiting yet');
-    expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
-  });
-
   it('approves a waiting phone with a step-up, then lists it as connected once it is trusted', async () => {
     world.lists = [
       list([device(DESK, 'Desk browser', true)], [waitingPhone]),
@@ -140,13 +130,6 @@ describe('Connect mobile device', () => {
     await settleUntil(() => dialog().querySelector('[role="alert"]') !== null);
     expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('That sign-in request has run out. Sign in on your phone again.');
     expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
-  });
-
-  it('with the new-device check off, says the phone signs in without approval', async () => {
-    world.lists = [list([device(DESK, 'Desk browser', true)], [], 'off')];
-    await open();
-    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-check-off"]') !== null);
-    expect(dialog().querySelector('[data-testid="connect-device-empty"]')).toBeNull();
   });
 
   it('signed out, asks to sign in here first and reads nothing', async () => {

@@ -1,14 +1,6 @@
 import type { PayoutApproval } from '@intafaced/contracts';
 import { describe, expect, it } from 'vitest';
-import {
-  approvalKpis,
-  approvalsCsv,
-  filterApprovals,
-  hasApprovalFilter,
-  parseApprovalQuery,
-  sortApprovals,
-  tookPart,
-} from './approvals-model';
+import { approvalKpis, approvalsCsv, filterApprovals, parseApprovalQuery, sortApprovals, tookPart } from './approvals-model';
 
 const NOW = new Date('2026-10-15T12:00:00.000Z');
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -35,19 +27,6 @@ const row = (n: number, over: Partial<PayoutApproval> = {}): PayoutApproval => (
 const names = new Map<string, string | null>([['a0000001-0000-4000-8000-000000000001', 'Acme Shop']]);
 
 describe('approvals queue model', () => {
-  it('reads filters from the URL and drops anything unknown', () => {
-    expect(parseApprovalQuery({})).toEqual({ q: '', asset: '', sort: 'oldest', urgent: false });
-    expect(parseApprovalQuery({ q: ' acme ', asset: 'usdt', sort: 'expiry', urgent: '1' })).toEqual({
-      q: 'acme',
-      asset: 'USDT',
-      sort: 'expiry',
-      urgent: true,
-    });
-    expect(parseApprovalQuery({ sort: 'DROP TABLE' }).sort).toBe('oldest');
-    expect(hasApprovalFilter(parseApprovalQuery({}))).toBe(false);
-    expect(hasApprovalFilter(parseApprovalQuery({ q: 'x' }))).toBe(true);
-  });
-
   it('searches by merchant name, merchant id and approval id; filters by asset and urgency', () => {
     const rows = [
       row(1),

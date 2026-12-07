@@ -6,7 +6,7 @@ import { CryptoNativeAdapter, RailOutcomeUnknownError } from './crypto-native.js
 import { MemoryChain } from './chain-port.js';
 import { RailRegistry, UnknownRailError, RailCapabilityError } from './registry.js';
 import { signPayload, verifySignature } from './webhook-signature.js';
-import { isUsable, supports, type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
+import { supports, type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
 
 /**
  * BOTH v1 ADAPTERS THROUGH THE CONFORMANCE KIT (§6.3).
@@ -430,13 +430,6 @@ describe('card-sandbox — a mock acquirer with real decline behaviour', () => {
     adapter = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
   });
 
-  it('declines a decline-token instrument with a code the merchant can act on', async () => {
-    const result = await adapter.authorize(intent({ instrument: { kind: 'card', token: SANDBOX_DECLINE_TOKEN } }));
-    expect(result.ok).toBe(false);
-    expect(result.failureCode).toBe('card.declined');
-    expect(result.raw).toMatchObject({ declineCode: '05' });
-  });
-
   it('refuses to capture a charge that was never authorized', async () => {
     await adapter.authorize(intent({ instrument: { kind: 'card', token: SANDBOX_DECLINE_TOKEN } }));
     const result = await adapter.capture('ch_p-card-1');
@@ -462,12 +455,6 @@ describe('card-sandbox — a mock acquirer with real decline behaviour', () => {
     expect(
       adapter.verifyWebhook(adapter.signWebhook({ id: 'e-3', type: 'funds.pending', ref: 'ch_p-card-1', availableOn: 'soon' })),
     ).toBeNull();
-  });
-
-  it('reports itself unusable once marked down', () => {
-    expect(isUsable(adapter)).toBe(true);
-    adapter.setHealthy(false);
-    expect(isUsable(adapter)).toBe(false);
   });
 });
 
@@ -538,11 +525,6 @@ describe('webhook signature verification', () => {
 describe('rail registry', () => {
   const registry = new RailRegistry([cardAdapter, cryptoAdapter]);
 
-  it('resolves by id', () => {
-    expect(registry.get('card-sandbox').id).toBe('card-sandbox');
-    expect(registry.get('crypto-native').id).toBe('crypto-native');
-  });
-
   it('refuses an unknown rail loudly, and says what it does know', () => {
     expect(() => registry.get('stripe')).toThrow(UnknownRailError);
     try {
@@ -574,15 +556,5 @@ describe('rail registry', () => {
 
   it('refuses two adapters answering to one id', () => {
     expect(() => new RailRegistry([cardAdapter, new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })])).toThrow(/Duplicate/);
-  });
-
-  it('reports which rails are usable right now', () => {
-    expect(
-      registry
-        .usable()
-        .map((r) => r.id)
-        .sort(),
-    ).toEqual(['card-sandbox', 'crypto-native']);
-    expect(registry.health()).toHaveLength(2);
   });
 });

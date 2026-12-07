@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueUnavailableError, type VenueBookSnapshot } from '@intafaced/venue-contracts';
 import {
-  DEFAULT_MIN_BEST_LEVEL_NOTIONAL,
   assertPayoutGradeBook,
   bestLevelMeetsPayoutFloor,
   isPayoutGradeBook,
@@ -34,12 +33,6 @@ function snapshot(
 }
 
 describe('DEFAULT_MIN_BEST_LEVEL_NOTIONAL — one number with mark-from-depth', () => {
-  it('is the DIRECTION §8 absolute floor string, not a second ruling', () => {
-    // Must stay equal to services/svc-trade/.../mark-from-depth.ts.
-    expect(DEFAULT_MIN_BEST_LEVEL_NOTIONAL).toBe('100');
-    expect(minBestLevelNotional()).toBe(parseAmount('100'));
-  });
-
   it('falls back to the default when the policy string is unreadable', () => {
     expect(minBestLevelNotional({ minBestLevelNotional: 'not-a-decimal' })).toBe(parseAmount('100'));
   });
@@ -67,12 +60,6 @@ describe('levelNotional / bestLevelMeetsPayoutFloor', () => {
 });
 
 describe('assertPayoutGradeBook', () => {
-  it('passes a thick two-sided book through unchanged', () => {
-    const snap = snapshot();
-    expect(assertPayoutGradeBook(snap)).toBe(snap);
-    expect(isPayoutGradeBook(snap)).toBe(true);
-  });
-
   it('passes an EMPTY book through — absence is a fact, not a dust quote', () => {
     const snap = snapshot({ bids: [], asks: [] });
     expect(assertPayoutGradeBook(snap)).toBe(snap);

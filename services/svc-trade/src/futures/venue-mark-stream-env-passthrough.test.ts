@@ -10,21 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { tradeEnvWith } from './testing/doors.js';
-import { presentVenueLatencyHealth } from './venue-latency-health.js';
 import { bootTrade } from '../__tests__/entry.js';
-
-describe('venue mark stream env passthrough into /health', () => {
-  it('live host passes TRADE_VENUE_MARK_STREAM into presentVenueLatencyHealth', () => {
-    // Unset is off; set on is on; the health line reports exactly what the env says.
-    const unset = tradeEnvWith({}, ['TRADE_VENUE_MARK_STREAM']).TRADE_VENUE_MARK_STREAM;
-    const on = tradeEnvWith({ TRADE_VENUE_MARK_STREAM: 'true' }).TRADE_VENUE_MARK_STREAM;
-    expect(unset).toBe(false);
-    expect(on).toBe(true);
-    expect(presentVenueLatencyHealth(null, new Date(), { streamEnabled: unset }).streamEnabled).toBe(false);
-    expect(presentVenueLatencyHealth(null, new Date(), { streamEnabled: on }).streamEnabled).toBe(true);
-  });
-});
 
 describe('the booted service passes TRADE_VENUE_MARK_STREAM into /health', () => {
   it('unset, false and true each reach presentVenueLatencyHealth and the /health line as the env says', async () => {

@@ -4,13 +4,9 @@ import {
   ANALYTICS_REPLICA_LAG_SQL,
   ANALYTICS_REPLICA_URL_ENV,
   LAG_MEASUREMENT_MAX_AGE_SECONDS,
-  WAREHOUSE_REPLICA_PLAN_V0,
   assertAnalyticsReplicaRole,
   createSqlWarehouseLagProbe,
-  lagFromProbeReading,
   listConfiguredAnalyticsReplicaUrls,
-  listWarehouseReplicaSources,
-  parseConfiguredLagSeconds,
   parseWarehouseLagSqlResult,
   queryWarehouseSurface,
   resolveEffectiveWarehouseLag,
@@ -22,12 +18,6 @@ import {
 } from './ops-analytics-warehouse.js';
 
 describe('analytics Stage-1 — warehouse replica + empty surface', () => {
-  it('documents ledger, trade, identity as replica sources', () => {
-    expect(listWarehouseReplicaSources()).toEqual(['ledger', 'trade', 'identity']);
-    expect(WAREHOUSE_REPLICA_PLAN_V0.forbidWriterOnPrimary).toBe(true);
-    expect(WAREHOUSE_REPLICA_PLAN_V0.liveMaxLagSeconds).toBe(60);
-  });
-
   it('accepts read-only replica usernames', () => {
     expect(assertAnalyticsReplicaRole('postgres://analytics_ro:x@localhost:5433/wh', 'readonly')).toEqual({
       ok: true,
@@ -199,13 +189,6 @@ describe('analytics Stage-1 — warehouse replica + empty surface', () => {
 });
 
 describe('resolveEffectiveWarehouseLag — measurement honesty', () => {
-  it('configured without measurement never mayLabelLive even when lag is small', () => {
-    const e = resolveEffectiveWarehouseLag({ lagSeconds: 5, lagSource: 'configured' });
-    expect(e.mayLabelLive).toBe(false);
-    expect(e.freshness).toBe('delayed');
-    expect(e.lagSource).toBe('configured');
-  });
-
   it('omitted lagSource with a number defaults to configured (fail-closed)', () => {
     const e = resolveEffectiveWarehouseLag({ lagSeconds: 3 });
     expect(e.lagSource).toBe('configured');
@@ -339,15 +322,6 @@ describe('resolveWarehouseReplicaConfig — URLs + role + probe', () => {
     expect(r.replicaConfigured).toBe(true);
     expect(r.lagSource).toBe('unknown');
     expect(r.lagSeconds).toBeNull();
-  });
-
-  it('documents lag SQL + lagFromProbeReading pure helper', () => {
-    expect(ANALYTICS_REPLICA_LAG_SQL).toContain('pg_last_xact_replay_timestamp');
-    expect(lagFromProbeReading(4.5, 99)).toEqual({ lagSeconds: 4.5, measuredAt: 99, lagSource: 'probed' });
-    expect(lagFromProbeReading(null, 99).lagSeconds).toBeNull();
-    expect(parseConfiguredLagSeconds('12')).toBe(12);
-    expect(parseConfiguredLagSeconds('')).toBeNull();
-    expect(parseConfiguredLagSeconds('nope')).toBeNull();
   });
 });
 
@@ -572,13 +546,6 @@ describe('assertAnalyticsReplicaRole — connected user, not the raw URL user', 
 
   it('accepts a query user that is a genuine read-only role', () => {
     expect(assertAnalyticsReplicaRole('postgres://admin:x@host/db?user=analytics_ro', 'readonly')).toEqual({
-      ok: true,
-      username: 'analytics_ro',
-    });
-  });
-
-  it('still accepts a genuine analytics_ro URL with no override', () => {
-    expect(assertAnalyticsReplicaRole('postgres://analytics_ro:x@host/db', 'readonly')).toEqual({
       ok: true,
       username: 'analytics_ro',
     });

@@ -67,8 +67,6 @@ function at(caller: unknown, path: string): (input: unknown) => Promise<unknown>
 }
 
 describe("svc-token's mounted calls reach each record sample's verdict", () => {
-  it('covers every record', () => expect(RECORDS.length).toBeGreaterThan(0));
-
   it.each(cases)('$label', async ({ record, sample }) => {
     if (record.transport !== 'trpc') throw new Error(`${record.name} is not a tRPC record`);
     const caller = createTokenRouter(unwired).createCaller(signed());

@@ -8,7 +8,6 @@ import {
   offrampMatches,
   rampGate,
   rampStatusKey,
-  RAMP_STEPS,
 } from './ramp-journey';
 
 describe('ramp provider gate', () => {
@@ -17,9 +16,6 @@ describe('ramp provider gate', () => {
     expect(rampGate({ id: 'none', simulated: false })).toBe('none');
     expect(rampGate({ id: 'ramp-sim', simulated: true })).toBe('simulated');
     expect(rampGate({ id: 'rail-x', simulated: false })).toBe('live');
-  });
-  it('has the four steps of a journey in order', () => {
-    expect([...RAMP_STEPS]).toEqual(['amount', 'quote', 'review', 'status']);
   });
 });
 

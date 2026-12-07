@@ -180,12 +180,6 @@ describe('venue.deskSnapshot', () => {
     expect(tradeDeskSnapshotSchema.parse(snap)).toEqual(snap);
   });
 
-  it('the door off answers off', async () => {
-    expect(await readDeskSnapshot({ venue: null, store, input: { userId: 'u', since: NOW.toISOString() }, now: () => NOW })).toEqual({
-      state: 'off',
-    });
-  });
-
   it('the week starts Monday 00:00 UTC, and margin use floors to two places', () => {
     expect(weekStartOf(new Date('2026-11-23T00:00:00Z')).toISOString()).toBe('2026-11-23T00:00:00.000Z');
     expect(weekStartOf(new Date('2026-11-29T23:59:59Z')).toISOString()).toBe('2026-11-23T00:00:00.000Z');

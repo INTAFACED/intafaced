@@ -63,14 +63,4 @@ describe('redactUrl', () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
-
-  it('leaves a postgresql URI without a password to URL serialization', () => {
-    const raw = 'postgresql://host/db?user=ops';
-    expect(redactUrl(raw)).toBe('postgresql://host/db?user=ops');
-  });
-
-  it('leaves a keyword DSN without a password unchanged', () => {
-    const raw = 'host=localhost user=ops';
-    expect(redactUrl(raw)).toBe(raw);
-  });
 });

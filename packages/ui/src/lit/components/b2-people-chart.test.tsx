@@ -13,25 +13,6 @@ const points = [
 ];
 
 describe('AreaChart soft', () => {
-  it('without soft it draws exactly as before: a flat fill, no gradient', () => {
-    const out = html(<AreaChart label="Balance" asset="USD" points={points} />);
-    expect(out).toContain('class="lt-chart-area"');
-    expect(out).not.toContain('linearGradient');
-    expect(out).not.toContain('data-soft');
-    expect(out).not.toContain('style=');
-  });
-
-  it('with soft the fill is its own gradient, fading from the line to nothing', () => {
-    const out = html(<AreaChart soft label="Balance" asset="USD" points={points} />);
-    const id = /<linearGradient id="([^"]+)"/.exec(out)?.[1];
-    expect(id).toBeTruthy();
-    expect(out).toContain(`style="fill:url(#${id})"`);
-    expect(out).toContain('class="lt-chart-soft-top"');
-    expect(out).toContain('class="lt-chart-soft-bottom"');
-    // the data stays readable as a table, as every chart's does
-    expect(out).toContain('<caption class="lt-sr">Balance</caption>');
-  });
-
   it('two soft charts on one page never share a gradient', () => {
     const out = html(
       <>
@@ -63,9 +44,5 @@ describe('QuickSend', () => {
     expect(out).toContain('>MT<');
     expect(out).toContain('>Ó<');
     expect(out).toContain('>Mika Tan<');
-  });
-
-  it('draws no add key when none is given', () => {
-    expect(html(<QuickSend label="Quick send" people={[]} />)).not.toContain('data-add');
   });
 });

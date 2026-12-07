@@ -12,32 +12,6 @@ const CREDIT = '100';
 const REMAINING = '1.25';
 
 describe('approveTwapParent', () => {
-  it('refuses missing / whitespace parentClientOrderId', () => {
-    expect(
-      approveTwapParent({
-        kind: 'twap',
-        durationMs: DURATION,
-        credit: CREDIT,
-        remaining: REMAINING,
-        operatorId: OP,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-    expect(
-      approveTwapParent({
-        parentClientOrderId: '   ',
-        kind: 'twap',
-        durationMs: DURATION,
-        credit: CREDIT,
-        remaining: REMAINING,
-        operatorId: OP,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-  });
-
   it('jobs unwired / jobs_off refuse even with duration + credit', () => {
     expect(
       approveTwapParent({

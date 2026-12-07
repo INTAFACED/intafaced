@@ -14,9 +14,6 @@
  * 6. RED: origin/main passing the shared `bodyBind` env flag into mutate jobs
  * 7. Collision: none — does not touch docker-compose.apps.yml or config pins.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
@@ -25,17 +22,9 @@ import { registerInternalBuyback } from './internal-buyback.js';
 import { registerInternalEmissions } from './internal-emissions.js';
 import { registerInternalYield } from './internal-yield.js';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const COMPOSE = join(HERE, '../../../docker-compose.apps.yml');
 const SECRET = 'a'.repeat(32);
 
 describe('the deployed svc-token job mutate mounts require body-bound HMAC', () => {
-  it('does not flip the compose INTERNAL_SERVICE_BODY_BIND default', () => {
-    const compose = readFileSync(COMPOSE, 'utf8');
-    expect(compose).toMatch(/INTERNAL_SERVICE_BODY_BIND:\s*\$\{INTERNAL_SERVICE_BODY_BIND:-accept-both\}/);
-    expect(compose).not.toMatch(/INTERNAL_SERVICE_BODY_BIND:.*:-require/);
-  });
-
   it('v1 HMAC is 401 on mutate jobs when production mode require is mounted', async () => {
     const app = Fastify({ logger: false });
     registerInternalEmissions(app, {

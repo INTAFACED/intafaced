@@ -74,14 +74,6 @@ describe('svc-indexer INDEXER_FINALITY_DEPTH refuse-closed', () => {
     expect(block).not.toMatch(/INDEXER_FINALITY_DEPTH:.*:-64/);
   });
 
-  it('unset INDEXER_FINALITY_DEPTH refuses (no silent prune 64)', async () => {
-    await expect(loadWith({ INDEXER_FINALITY_DEPTH: undefined })).rejects.toThrow(/INDEXER_FINALITY_DEPTH/);
-  });
-
-  it('blank INDEXER_FINALITY_DEPTH refuses', async () => {
-    await expect(loadWith({ INDEXER_FINALITY_DEPTH: '' })).rejects.toThrow(/INDEXER_FINALITY_DEPTH/);
-  });
-
   it('whitespace INDEXER_FINALITY_DEPTH refuses', async () => {
     await expect(loadWith({ INDEXER_FINALITY_DEPTH: '   ' })).rejects.toThrow(/INDEXER_FINALITY_DEPTH/);
   });

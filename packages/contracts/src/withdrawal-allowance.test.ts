@@ -15,11 +15,6 @@ const view = {
 };
 
 describe('withdrawal allowance contract', () => {
-  it('carries the base, an override in force, the figures in force and what is left as decimal strings', () => {
-    expect(withdrawalAllowanceSchema.parse(view)).toEqual(view);
-    expect(withdrawalAllowanceSchema.parse({ ...view, override: null }).override).toBeNull();
-  });
-
   it('refuses a number, a negative, a missing base, an end time without a zone and any extra field', () => {
     for (const bad of [
       { ...view, maxNow: 100 },

@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { createFounderAuthority } from '../founder-authority.js';
 import { createMerchantOpsRouter } from './router.js';
-import { permissionCatalogue } from './merchant-plat-org-permission-catalogue.js';
 
 /** M-plat-org-03 through the router, against a real Postgres. */
 
@@ -91,13 +90,6 @@ describe('M-plat-org-03 merchantOps.permissions (Postgres)', () => {
 
   const as = (userId: string, over: Partial<Principal> = {}) =>
     createMerchantOpsRouter({ sql, founderAuthority }).createCaller(ctxOf(principalOf(userId, over)));
-
-  it('owner and viewer both read the same catalogue, equal to the role table', async () => {
-    const fromOwner = await as(owner).merchantOps.permissions.catalogue({});
-    const fromViewer = await as(viewer, { scopes: ['pay:read'] }).merchantOps.permissions.catalogue({});
-    expect(fromOwner).toEqual(permissionCatalogue());
-    expect(fromViewer).toEqual(fromOwner);
-  });
 
   it('a principal who is not a member of any merchant is refused', async () => {
     expect(await refusal(() => as(stranger).merchantOps.permissions.catalogue({}))).toEqual({

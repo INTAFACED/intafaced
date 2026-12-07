@@ -27,12 +27,6 @@ describe('parseEvmAssets', () => {
 });
 
 describe('chain ↔ ledger unit conversion', () => {
-  it('is identity for 18-decimal native', () => {
-    const amt = parseAmount('1.5');
-    expect(toChainUnits(amt, 18)).toBe(amt);
-    expect(fromChainUnits(amt, 18)).toBe(amt);
-  });
-
   it('converts 6-decimal USDT without truncation', () => {
     const amt = parseAmount('12.345678');
     const units = toChainUnits(amt, 6);

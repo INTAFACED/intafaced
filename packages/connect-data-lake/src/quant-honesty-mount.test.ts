@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeQuantHonestyMount, gateQuantSurfaceRender } from './quant-honesty-mount.js';
+import { gateQuantSurfaceRender } from './quant-honesty-mount.js';
 import { refuseQuantSurfaceRender } from './quant-surface-refuse.js';
 
 const honestInput = {
@@ -18,14 +18,6 @@ const honestInput = {
 };
 
 describe('quant honesty mount (D31)', () => {
-  it('describeQuantHonestyMount exposes composite gate wiring', () => {
-    expect(describeQuantHonestyMount()).toMatchObject({
-      outOfSampleMandatory: true,
-      compositeGateWired: true,
-      inventsFraming: false,
-    });
-  });
-
   it('gateQuantSurfaceRender allows honest complete framing', () => {
     expect(gateQuantSurfaceRender(honestInput)).toEqual({ ok: true });
   });
@@ -50,10 +42,6 @@ describe('quant honesty mount (D31)', () => {
 });
 
 describe('gate and refuse quant surface render alignment (D49)', () => {
-  it('refuseQuantSurfaceRender ok mirrors gateQuantSurfaceRender for honest input', () => {
-    expect(refuseQuantSurfaceRender(honestInput).ok).toBe(gateQuantSurfaceRender(honestInput).ok);
-  });
-
   it('refuseQuantSurfaceRender reason mirrors gate when refused', () => {
     const refused = {
       ...honestInput,

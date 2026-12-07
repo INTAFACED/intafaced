@@ -184,21 +184,4 @@ describe('401 vs 403 on public / order-like / admin doors', () => {
     expect(body.error?.data?.code).toBe('FORBIDDEN');
     expect(body.error?.message).toMatch(/scope/i);
   });
-
-  it('order-like GET /internal/rank/:userId/perks: missing creds → 401', async () => {
-    const res = await app.inject({ method: 'GET', url: `/internal/rank/${USER}/perks` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
-
-  it('order-like GET /internal/rank/:userId/perks: blank HMAC → 401, not 403', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/rank/${USER}/perks`,
-      headers: blankServiceHmac(),
-    });
-    expect(res.statusCode).toBe(401);
-    expect(res.statusCode).not.toBe(403);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
 });

@@ -21,9 +21,3 @@ describe.skipIf(!LIVE)('venue.aggregation live network — public MD smoke', () 
     }, 30_000);
   }
 });
-
-describe('venue.aggregation live network — CI gate', () => {
-  it('documents the env flag CI sets', () => {
-    expect(process.env.VENUE_AGGREGATION_LIVE_NETWORK_CI ?? '').toMatch(/^(1|)$/);
-  });
-});

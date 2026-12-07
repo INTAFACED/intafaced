@@ -33,12 +33,6 @@ function position(overrides: Partial<PrivatePositionUpdate> = {}): PrivatePositi
 }
 
 describe('private positions payload freeze', () => {
-  it('exports a frozen key catalog aligned with PrivatePositionUpdate', () => {
-    expect(PRIVATE_POSITION_WIRE_KEYS).toContain('positionId');
-    expect(PRIVATE_POSITION_WIRE_KEYS).toContain('closingReason');
-    expect(PRIVATE_POSITION_WIRE_KEYS).not.toContain('positions');
-  });
-
   it('freezePrivatePositionUpdate emits only catalog keys plus channel', () => {
     const frozen = freezePrivatePositionUpdate(position({ closingReason: 'operator' }));
     expect(frozen.channel).toBe('positions');

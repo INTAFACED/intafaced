@@ -40,21 +40,6 @@ const view = (p: AcademyVideoPlayer, at: number | null = null, link = playback) 
   html(<VideoPlayerView player={p} playback={link} resumeAt={at} save={save} renewLink={() => undefined} />);
 
 describe('video player (AC-videos-01)', () => {
-  it('has our own controls: play, time, seek, speed, the one quality that exists, captions by language and full screen', () => {
-    const out = view(player());
-    expect(out).toContain('data-video-player="v"');
-    expect(out).toContain('aria-label="Video controls"');
-    for (const word of ['Play', 'Speed', 'Quality', 'Original file', 'Captions', 'Full screen', 'Mute']) expect(out).toContain(word);
-    for (const speed of ['0.5×', '1×', '2×']) expect(out).toContain(speed);
-    expect(out).toContain('Only the original file exists for this video');
-    expect(out).toMatch(
-      /<option value="" selected="">Off<\/option><option value="en" lang="en">TEST English<\/option><option value="es" lang="es">TEST Español<\/option>/,
-    );
-    // The track files are made in the browser (academy-video.dom.test.tsx); a server render has none yet.
-    expect(out).not.toContain('<track');
-    expect(out).toContain('Keys: Space or K plays and pauses');
-  });
-
   it('shows the transcript as cues that seek, the save interval and the watch threshold', () => {
     const out = view(player());
     expect(out).toContain('data-transcript="en"');

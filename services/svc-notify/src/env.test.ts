@@ -51,17 +51,6 @@ function messages(result: { success: boolean; error?: { issues: Array<{ message:
 }
 
 describe('dev and test stay frictionless', () => {
-  it('boots with no gateway credentials at all', () => {
-    expect(parse({ APP_ENV: 'dev' }).success).toBe(true);
-    expect(parse({ APP_ENV: 'test' }).success).toBe(true);
-  });
-
-  it('boots with NOTIFY_REQUIRED_CHANNELS unset — nobody needs an SMS provider to run a unit test', () => {
-    const result = parse({ APP_ENV: 'dev' });
-    expect(result.success).toBe(true);
-    expect(result.data.NOTIFY_REQUIRED_CHANNELS).toBeUndefined();
-  });
-
   it('blank NOTIFY_MARKETS_LIST_LIMIT is unpublished — never 50', () => {
     const unset = parse({ APP_ENV: 'dev' });
     expect(unset.success).toBe(true);

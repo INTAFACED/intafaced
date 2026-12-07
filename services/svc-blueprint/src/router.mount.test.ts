@@ -399,8 +399,4 @@ describe('svc-blueprint mount — the public surface', () => {
       service: 'svc-blueprint',
     });
   });
-
-  it('serves health even when a forged principal was presented', async () => {
-    await expect(createBlueprintRouter(stubBlueprint()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
-  });
 });

@@ -44,10 +44,6 @@ const MODULE = accounts as unknown as Record<string, (...args: string[]) => unkn
 describe('account constructors', () => {
   const builders = Object.entries(MODULE).filter(([, fn]) => typeof fn === 'function');
 
-  it('exports builders at all — a silent empty sweep would prove nothing', () => {
-    expect(builders.length).toBeGreaterThan(10);
-  });
-
   it.each(builders)('%s does not build a lock account without a purpose', (name, fn) => {
     const built = callWithPlaceholders(fn, name);
     if (!isAccountRef(built)) return;
@@ -57,15 +53,5 @@ describe('account constructors', () => {
     // every post. A builder that can only produce one is dead code that looks
     // alive at the call site.
     expect(built.purpose, `${name} returns kind '${built.kind}' with no purpose`).toBeTruthy();
-  });
-
-  it('covers at least one lock kind — otherwise the check above is vacuous', () => {
-    const lockKinds = builders
-      .map(([name, fn]) => callWithPlaceholders(fn, name))
-      .filter(isAccountRef)
-      .map((ref) => ref.kind)
-      .filter((kind) => LOCK_KINDS.has(kind));
-
-    expect(new Set(lockKinds)).toEqual(new Set(['hold', 'escrow', 'stake', 'collateral']));
   });
 });

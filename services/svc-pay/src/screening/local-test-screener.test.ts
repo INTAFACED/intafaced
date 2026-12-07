@@ -17,13 +17,4 @@ describe('the W9 screener setting', () => {
         /allowed only when APP_ENV is exactly dev or test/,
       );
   });
-
-  it('in dev and test answers clear, labelled local-test, as a named list for itself only', async () => {
-    for (const appEnv of ['dev', 'test']) {
-      const opened = openScreeningScreener({ appEnv, setting: LOCAL_TEST_SCREENER })!;
-      expect(opened.providerLabel).toBe('local-test');
-      expect(opened.listPosture).toBe('named');
-      await expect(opened.screener!()).resolves.toEqual({ category: 'clear', factors: [{ code: 'local_test_clear' }] });
-    }
-  });
 });

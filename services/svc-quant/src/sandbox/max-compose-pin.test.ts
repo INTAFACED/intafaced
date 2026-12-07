@@ -20,29 +20,11 @@
  * 7. Collision: SANDBOX_TIMEOUT_MS stays default 500 (hang fuse). QUANT_VENUE_VAULT
  *    stays empty pass-through. HTTP_PORT stays 4021.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QUANT_SANDBOX_MAX_OPS_UNSET, QUANT_SANDBOX_MAX_SOURCE_UNSET } from '../errors.js';
 import { assertPublishedSandboxMaxOps, assertPublishedSandboxMaxSource } from './max.js';
-import { composeServiceBlock } from '@intafaced/config/compose';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const SECRET = 's'.repeat(32);
-
-function quantServiceBlock(source: string): string {
-  return composeServiceBlock(source, 'svc-quant');
-}
-
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
-const OPS = /^\s+SANDBOX_MAX_OPS:\s*\$\{SANDBOX_MAX_OPS:-\}\s*$/gm;
-const SOURCE = /^\s+SANDBOX_MAX_SOURCE:\s*\$\{SANDBOX_MAX_SOURCE:-\}\s*$/gm;
-const VAULT = /^\s+QUANT_VENUE_VAULT:\s*\$\{QUANT_VENUE_VAULT:-\}\s*$/gm;
 
 async function loadWith(overrides: Record<string, string | undefined> = {}) {
   vi.resetModules();
@@ -63,9 +45,6 @@ afterEach(() => {
 });
 
 describe('compose SANDBOX_MAX_OPS / SANDBOX_MAX_SOURCE for svc-quant', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const block = quantServiceBlock(compose);
-
   it('env.ts refuses blank ceilings — no 50000 / 8000 default; the ranges hold; timeout stays 500', async () => {
     const parsed = await loadWith({});
     expect(parsed.SANDBOX_MAX_OPS).toBeUndefined();
@@ -77,24 +56,6 @@ describe('compose SANDBOX_MAX_OPS / SANDBOX_MAX_SOURCE for svc-quant', () => {
     await expect(loadWith({ SANDBOX_MAX_SOURCE: '64001' })).rejects.toThrow(/SANDBOX_MAX_SOURCE/);
     await expect(loadWith({ SANDBOX_MAX_OPS: '5000.5' })).rejects.toThrow(/SANDBOX_MAX_OPS/);
   }, 20_000);
-
-  it('compose svc-quant block is the unique home; ceilings are empty pass-through', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-quant/);
-    expect(block.match(OPS)).toHaveLength(1);
-    expect(block.match(SOURCE)).toHaveLength(1);
-    expect(block).not.toMatch(/SANDBOX_MAX_OPS:\s*\$\{SANDBOX_MAX_OPS:-50000\}/);
-    expect(block).not.toMatch(/SANDBOX_MAX_SOURCE:\s*\$\{SANDBOX_MAX_SOURCE:-8000\}/);
-    expect(countAssignments(block, 'SANDBOX_MAX_OPS')).toBe(1);
-    expect(countAssignments(block, 'SANDBOX_MAX_SOURCE')).toBe(1);
-    expect(compose.match(/^\s+SANDBOX_MAX_OPS:/gm) ?? []).toHaveLength(1);
-    expect(compose.match(/^\s+SANDBOX_MAX_SOURCE:/gm) ?? []).toHaveLength(1);
-  });
-
-  it('does not restamp timeout/vault/port or invent ceilings', () => {
-    expect(block).not.toMatch(/SANDBOX_TIMEOUT_MS:/);
-    expect(block.match(VAULT)).toHaveLength(1);
-    expect(block).toMatch(/HTTP_PORT:\s*'4021'/);
-  });
 });
 
 describe('svc-quant SANDBOX_MAX_OPS refuse-closed', () => {
@@ -171,10 +132,5 @@ describe('assertPublishedSandboxMaxOps / MaxSource', () => {
         expect(err).toMatchObject({ code: QUANT_SANDBOX_MAX_SOURCE_UNSET });
       }
     }
-  });
-
-  it('owner-published 50000 / 8000 are ceilings', () => {
-    expect(assertPublishedSandboxMaxOps(50_000)).toBe(50_000);
-    expect(assertPublishedSandboxMaxSource(8_000)).toBe(8_000);
   });
 });

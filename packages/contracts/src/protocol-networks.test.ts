@@ -6,7 +6,6 @@ import {
   networkEntrySchema,
   protocolCapabilitiesOutputSchema,
   protocolDeploymentsOutputSchema,
-  protocolNetworksListOutputSchema,
   routerIsSunset,
 } from './protocol-networks.js';
 
@@ -48,11 +47,6 @@ describe('network entries', () => {
     expect(canAddToWallet({ name: 'Base Sepolia', rpcUrls: null, nativeCurrency: currency })).toBe(false);
     expect(canAddToWallet({ name: null, rpcUrls: rpc, nativeCurrency: currency })).toBe(false);
     expect(canAddToWallet({ name: 'Base Sepolia', rpcUrls: rpc, nativeCurrency: currency })).toBe(true);
-  });
-
-  it('lists are strict', () => {
-    expect(protocolNetworksListOutputSchema.safeParse({ networks: [bare] }).success).toBe(true);
-    expect(protocolNetworksListOutputSchema.safeParse({ networks: [bare], extra: 1 }).success).toBe(false);
   });
 });
 

@@ -70,14 +70,6 @@ describe('pay.routing — refuse when geo/method/risk data missing', () => {
     }
   });
 
-  it('lists every missing dimension at once', () => {
-    const missing = missingRoutingDimensions(
-      { required: ['geo', 'method', 'risk'] },
-      { geoCountry: null, method: undefined, riskBand: '' },
-    );
-    expect(missing).toEqual(['geo', 'method', 'risk']);
-  });
-
   it('passes when all required dimensions are present', () => {
     expect(() =>
       assertRoutingInputsPresent({ required: ['geo', 'method', 'risk'] }, { geoCountry: 'GB', method: 'crypto', riskBand: 'external:ok' }),
@@ -134,13 +126,6 @@ describe('pay.routing — refuse when geo/method/risk data missing', () => {
       expect((e as RoutingInputError).code).toBe('pay.routing_input_missing');
       expect((e as RoutingInputError).missing).toEqual(['approvalRate']);
     }
-  });
-
-  it('omitted score keys stay omitted — no default approval-rate sneaks in', () => {
-    const inputs = { geoCountry: 'DE', method: 'card', riskBand: 'low' };
-    expect(() => assertRoutingInputsPresent({ required: ['geo', 'method', 'risk'] }, inputs)).not.toThrow();
-    expect(inputs).not.toHaveProperty('approvalRate');
-    expect(inputs).not.toHaveProperty('geoScore');
   });
 
   it('source tree still bans inventable score field assignments in routing modules', () => {

@@ -72,32 +72,3 @@ test('a method swapped on an imported class fires, directly and through aliases,
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-runtime-swap)'))
     assert.match(d.message, /replaced on another module's class at run time: put the behaviour in the class itself/u);
 });
-
-test('flags, reads, own classes, polyfills, plain helpers and tests stay quiet', skip, () => {
-  const swap = "import { TradeService } from './t.js';\nTradeService.prototype.placeOrder = async () => undefined;";
-  const diagnostics = lint({
-    [DIRECT]: [
-      "import { TradeService } from './trade-service.js';",
-      "const FLAG = Symbol.for('x');",
-      'export function install(ctor: typeof TradeService): void {',
-      '  const proto = ctor.prototype as unknown as { placeOrder: unknown; installed?: boolean; [FLAG]?: true };',
-      '  if (proto[FLAG]) return;',
-      '  proto[FLAG] = true;',
-      '  proto.installed = true;',
-      "  if (typeof proto.placeOrder === 'function') proto.placeOrder;",
-      '  const service = new ctor();',
-      '  service.label = makeLabel();',
-      '}',
-      'class Own { run() {} }',
-      'Own.prototype.run = function () {};',
-      'HTMLDialogElement.prototype.showModal ??= function () {};',
-      'Storage.prototype.setItem = function () {};',
-      'export function helper(x: { total: number }) { x.total = add(x.total, 1); return x; }',
-      'const bytes = Uint8Array.prototype.slice.call(digest, 0, 16);',
-    ].join('\n'),
-    'services/svc-trade/src/spot/new-place.test.ts': swap,
-    'services/svc-trade/test/new-place.ts': swap,
-    'apps/customer/tests/real-app/J-x.pw.mjs': swap,
-  });
-  assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
-});

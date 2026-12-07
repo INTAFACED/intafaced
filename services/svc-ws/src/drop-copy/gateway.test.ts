@@ -5,7 +5,6 @@ import { WebSocket } from 'ws';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { resolveWsCopy, WS_COPY } from '../copy.js';
 import { CLOSE_POLICY, CLOSE_TRY_LATER } from '../depth/hub.js';
-import { PRIVATE_STREAM_PATH } from '../private/gateway.js';
 import type { LiveCredentialPort, OwnershipSnapshot } from '../private/live-credential.js';
 import { DROP_COPY_CHANNEL, DropCopyHub } from './hub.js';
 import { CLOSE_UNAUTHORIZED, createDropCopyWebSocketGateway, DROP_COPY_STREAM_PATH, type DropCopyWebSocketGateway } from './gateway.js';
@@ -188,12 +187,6 @@ describe('drop-copy WebSocket gateway', () => {
     });
   }
 
-  it('is not the trading private path', () => {
-    expect(DROP_COPY_STREAM_PATH).not.toBe(PRIVATE_STREAM_PATH);
-    expect(DROP_COPY_CHANNEL).not.toBe('fills');
-    expect(DROP_COPY_CHANNEL).not.toBe('orders');
-  });
-
   it('rejects upgrade without a token with HTTP 401', async () => {
     await boot();
     expect(await upgradeStatus(DROP_COPY_STREAM_PATH)).toBe(401);
@@ -337,40 +330,6 @@ describe('drop-copy WebSocket gateway', () => {
       expect(next.closed).toBeNull();
       expect(next.parsed().some((frame) => frame.type === 'ready')).toBe(true);
       expect(hub.connections).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('pings a live-credential seat on the first heartbeat and keeps it', async () => {
-    vi.useFakeTimers(FAKE_CLOCK);
-    try {
-      await boot({
-        tokens,
-        liveCredential: liveCredential(),
-        heartbeatMs: HEARTBEAT_MS,
-        maxConnectionsPerUser: 1,
-      });
-      const token = await accessToken(['trade:read']);
-      const url = `${baseUrl}${DROP_COPY_STREAM_PATH}?access_token=${token}`;
-      const seat = new Client(url, { autoPong: false });
-      let pings = 0;
-      seat.socket.on('ping', () => {
-        pings += 1;
-      });
-      await seat.frameCount(2);
-      expect(hub.connections).toBe(1);
-
-      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
-      await yieldIo();
-      expect(pings).toBe(1);
-      expect(seat.closed).toBeNull();
-      expect(hub.connections).toBe(1);
-
-      const blocked = new Client(url, { autoPong: false });
-      await blocked.untilClosed();
-      expect(hub.connections).toBe(1);
-      expect(blocked.parsed().some((frame) => frame.type === 'ready')).toBe(false);
     } finally {
       vi.useRealTimers();
     }

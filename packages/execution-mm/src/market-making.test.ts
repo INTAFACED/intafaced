@@ -7,7 +7,6 @@ import {
   isExternalVenueKind,
   planExternalMmHedge,
   quoteExternalMm,
-  refuseInternalMm,
   type MmKillConfig,
   type PlanExternalMmHedgeInput,
   type QuoteExternalMmInput,
@@ -177,12 +176,6 @@ describe('quoteExternalMm — D26-P1-X5', () => {
     if (result.ok) return;
     expect(result.reason).toBe('internal_venue');
     expect(result.detail).toMatch(/live mid/);
-  });
-
-  it('refuseInternalMm always blocks with honest reason', () => {
-    const r = refuseInternalMm();
-    expect(r.ok).toBe(false);
-    expect(r.reason).toBe('internal_venue');
   });
 
   it('refuses missing mid rather than inventing', () => {

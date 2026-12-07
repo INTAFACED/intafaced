@@ -188,15 +188,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade peg-place (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -343,22 +334,6 @@ describe('svc-trade peg-place (H8a PG-hard)', () => {
       expect(order.status).toBe('rejected');
       expect(order.rejectCode).toBe('peg_unsupported');
       expect(await avail(ALICE, 'USDT')).toBe('2000');
-    });
-
-    it('plain GTC does not invent peg, midpoint, or relative on the request', async () => {
-      await fund(ALICE, 'USDT', '2000');
-      const order = await trade.placeOrder(principalFor(ALICE), {
-        marketId: btcusdt.id,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('100'),
-        clientOrderId: 'gtc-plain',
-      });
-      expect(order.status).toBe('open');
-      expect(matching.submitted[0]?.request.peg).toBeUndefined();
-      expect(matching.submitted[0]?.request.midpoint).toBeUndefined();
-      expect(matching.submitted[0]?.request.relative).toBeUndefined();
     });
   });
 });

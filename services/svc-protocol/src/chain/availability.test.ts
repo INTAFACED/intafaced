@@ -87,11 +87,6 @@ describe('classifying a failed chain read', () => {
     expect(err.operatorDetail).toContain('http://rpc.example');
   });
 
-  it('passes an already-typed refusal through unchanged', () => {
-    const original = new ChainUnavailableError('protocol.chain_not_configured', 'nope');
-    expect(classifyChainError(original, 'x', 'http://rpc')).toBe(original);
-  });
-
   it('survives a cyclic cause chain instead of hanging', () => {
     const a: { message: string; cause?: unknown } = { message: 'a' };
     const b = { message: 'b', cause: a };

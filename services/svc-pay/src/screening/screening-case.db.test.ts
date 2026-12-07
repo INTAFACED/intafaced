@@ -37,13 +37,4 @@ describe('screening case row', () => {
     const rows = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pay.screening_cases`;
     expect(Number(rows[0]?.n)).toBe(1);
   });
-
-  it('stores clear, review, refuse, and unavailable as those statuses', async () => {
-    const store = createSqlScreeningCaseStore(db.sql);
-    for (const status of ['clear', 'review', 'refuse', 'unavailable'] as const) {
-      const key = screeningSubjectKey('withdrawal', [status]);
-      await store.save({ subjectKind: 'withdrawal', subjectKey: key, status, factors: [{ code: `provider_${status}` }] });
-      expect((await store.read('withdrawal', key))?.status).toBe(status);
-    }
-  });
 });

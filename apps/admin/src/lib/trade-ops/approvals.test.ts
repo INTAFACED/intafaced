@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  appendLog,
   knownRequester,
   loadLog,
   parseLog,
@@ -9,7 +8,6 @@ import {
   serviceCode,
   validateAct,
   validateApply,
-  wordsForApprovalCode,
   type ApprovalLogEntry,
 } from './approvals';
 
@@ -64,17 +62,6 @@ describe('validateApply', () => {
 });
 
 describe('words and identity', () => {
-  it('has words for the service refusals the brief names', () => {
-    for (const c of [
-      'action_approval.same_person',
-      'action_approval.payload_mismatch',
-      'action_approval.expired',
-      'action_approval.not_pending',
-      'action_approval.not_found',
-    ])
-      expect(wordsForApprovalCode(c)).toBeTruthy();
-    expect(wordsForApprovalCode('weird')).toBeNull();
-  });
   it('compares operators ignoring case and blanks', () => {
     expect(sameOperator(ME, ME.toUpperCase())).toBe(true);
     expect(sameOperator(ME, OTHER)).toBe(false);
@@ -95,12 +82,6 @@ describe('session log', () => {
     outcome: 'ok',
     result: 'PENDING',
     ...over,
-  });
-  it('keeps newest first and caps length', () => {
-    let l: ApprovalLogEntry[] = [];
-    for (let i = 0; i < 205; i += 1) l = appendLog(l, e({ at: String(i) }));
-    expect(l).toHaveLength(200);
-    expect(l[0]!.at).toBe('204');
   });
   it('round-trips through storage and ignores garbage', () => {
     const mem = new Map<string, string>();

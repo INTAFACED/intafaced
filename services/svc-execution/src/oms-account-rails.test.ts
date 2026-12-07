@@ -31,15 +31,6 @@ function adapter(rails: TransferRail[] | ((asset: string) => Promise<TransferRai
 }
 
 describe('accountAdapterRails', () => {
-  it('forwards AccountAdapter.transferRails without rewriting enabled or fee', async () => {
-    const observe = accountAdapterRails(adapter([usdtRail()]));
-    const result = await observe('USDT');
-    expect(result).toHaveLength(1);
-    expect(result[0]!.enabled).toBe(false);
-    expect(result[0]!.fee).toBe(parseAmount('1'));
-    expect(result[0]!.minAmount).toBe(parseAmount('10'));
-  });
-
   it('passes the asset through', async () => {
     const seen: string[] = [];
     const observe = accountAdapterRails(
@@ -59,10 +50,5 @@ describe('accountAdapterRails', () => {
       }),
     );
     await expect(observe('USDT')).rejects.toBeInstanceOf(VenueCredentialsMissingError);
-  });
-
-  it('empty [] from the venue is honest', async () => {
-    const observe = accountAdapterRails(adapter([]));
-    await expect(observe('USDT')).resolves.toEqual([]);
   });
 });

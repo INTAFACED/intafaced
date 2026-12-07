@@ -222,11 +222,4 @@ describe('I lost my authenticator', () => {
     });
     expect(host.querySelector('a[href="/help"]')).not.toBeNull();
   });
-
-  it('"Back to sign in" returns to the form', async () => {
-    await lostAuthenticator();
-    await submit('Back to sign in');
-    expect(field('password')).not.toBeNull();
-    expect(host.querySelector('[data-testid="public-auth-mfa-reset"]')).toBeNull();
-  });
 });

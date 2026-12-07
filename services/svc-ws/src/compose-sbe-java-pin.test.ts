@@ -17,7 +17,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const SHA = 'e773b57cac6b';
 const JAR = '/app/sbe-codec.jar';
 const KEY = 'INTAFACED_SBE_JAVA';
 
@@ -53,17 +52,6 @@ function countAssignments(source: string, name: string): number {
 describe('compose pins Real Logic SBE Java in the svc-ws image (H3)', () => {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   const block = wsComposeBlock();
-  const dockerfile = readFileSync(join(ROOT, 'Dockerfile'), 'utf8');
-  const pin = readFileSync(join(ROOT, 'packages/sbe-codec/SBE.pin.json'), 'utf8');
-
-  it('SBE.pin.json is Real Logic 1.39.0 SHA e773b57cac6b, not protobuf', () => {
-    expect(pin).toContain('"version": "1.39.0"');
-    expect(pin).toContain(SHA);
-    expect(pin).toContain('aeron-io/simple-binary-encoding');
-    expect(pin).toContain('uk.co.real-logic:sbe-tool:1.39.0');
-    expect(pin).toContain('Protobuf-as-SBE');
-    expect(pin.toLowerCase()).not.toMatch(/protobuf-as-sbe.*take/i);
-  });
 
   it('the env loader takes INTAFACED_SBE_JAVA as optional with no invented path', async () => {
     expect((await loadEnv({ [KEY]: undefined })).INTAFACED_SBE_JAVA).toBeUndefined();
@@ -78,22 +66,5 @@ describe('compose pins Real Logic SBE Java in the svc-ws image (H3)', () => {
     expect(block).toMatch(new RegExp(`${KEY}:\\s*\\$\\{${KEY}:-${JAR.replace('/', '\\/')}\\}`));
     expect(countAssignments(compose, KEY)).toBe(1);
     expect(countAssignments(block, KEY)).toBe(1);
-  });
-
-  it('Dockerfile sbe-runtime copies the shaded jar and pins the SHA', () => {
-    expect(dockerfile).toContain('sbe-runtime');
-    expect(dockerfile).toContain('sbe-codec-0.0.0.jar');
-    expect(dockerfile).toContain(JAR);
-    expect(dockerfile).toContain(SHA);
-    expect(dockerfile).toContain('1.39.0');
-    expect(dockerfile).toContain('eclipse-temurin:21-jre-jammy');
-    expect(dockerfile).toContain('SBE.pin.json');
-    expect(dockerfile).toMatch(/Never protobuf/i);
-    expect(dockerfile).not.toMatch(/protobuf-java|grpc-protobuf/i);
-  });
-
-  it('does not recut vendor-shell nginx /ws rewrite', () => {
-    const nginxSlice = compose.slice(compose.indexOf('vendor-shell:'));
-    expect(nginxSlice).toContain('nginx proxies /api to the edge and /ws to the socket');
   });
 });

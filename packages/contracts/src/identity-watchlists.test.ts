@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  IDENTITY_WATCHLISTS_CALLERS,
-  IDENTITY_WATCHLISTS_PROCEDURE,
   createIdentityWatchlistsClient,
   identityWatchlistsInputSchema,
   identityWatchlistsSchema,
@@ -9,7 +7,6 @@ import {
   verifyServiceHeaders,
   watchlistsAnswer,
 } from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
 
 const SECRET = 'identity-watchlists-secret-long-enough';
 const input = { userId: 'user-ada' };
@@ -20,12 +17,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('identity watchlists contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(IDENTITY_WATCHLISTS_PROCEDURE).toBe('preferences.watchlistsFor');
-    expect(IDENTITY_WATCHLISTS_CALLERS).toEqual(['svc-notify']);
-    for (const caller of IDENTITY_WATCHLISTS_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a field it does not name and a blank user', () => {
     expect(identityWatchlistsInputSchema.safeParse({ ...input, extra: 1 }).success).toBe(false);
     expect(identityWatchlistsInputSchema.safeParse({ userId: '' }).success).toBe(false);

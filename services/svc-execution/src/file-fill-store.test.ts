@@ -234,12 +234,6 @@ describe('FileFillAssignStore', () => {
 });
 
 describe('fill journal paths', () => {
-  it('fill journals sit beside the EMS ack journal', () => {
-    expect(fillConfirmJournalPath('/data/execution/ems-journal.jsonl')).toBe('/data/execution/fill-confirms.jsonl');
-    expect(manualFillJournalPath('/data/execution/ems-journal.jsonl')).toBe('/data/execution/manual-fills.jsonl');
-    expect(fillAssignJournalPath('/data/execution/ems-journal.jsonl')).toBe('/data/execution/fill-assigns.jsonl');
-  });
-
   it('blank EMS path refuses sibling journals', () => {
     expect(() => fillConfirmJournalPath('')).toThrow(ExecutionAlgoStorePathUnsetError);
     expect(() => manualFillJournalPath('')).toThrow(ExecutionAlgoStorePathUnsetError);

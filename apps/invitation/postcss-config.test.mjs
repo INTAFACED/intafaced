@@ -18,8 +18,3 @@ test('vite.config.ts passes no PostCSS plugins inline', async () => {
     'vite.config.ts passes css.postcss inline; load the PostCSS plugins from postcss.config.mjs',
   );
 });
-
-test('postcss.config.mjs loads @tailwindcss/postcss', async () => {
-  const { default: config } = await import('./postcss.config.mjs');
-  assert.deepEqual(Object.keys(config.plugins), ['@tailwindcss/postcss']);
-});

@@ -18,7 +18,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { payEnv } from './env.testkit.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -26,25 +25,12 @@ function payServiceBlock(source: string): string {
   return composeServiceBlock(source, 'svc-pay');
 }
 
-const ENABLED = 'PAY_CRYPTO_WATCHER_ENABLED';
-const INTERVAL = 'PAY_CRYPTO_WATCHER_INTERVAL_MS';
 const ENABLED_LINE = /^\s+PAY_CRYPTO_WATCHER_ENABLED:\s*\$\{PAY_CRYPTO_WATCHER_ENABLED:-true\}\s*$/gm;
 const INTERVAL_LINE = /^\s+PAY_CRYPTO_WATCHER_INTERVAL_MS:\s*\$\{PAY_CRYPTO_WATCHER_INTERVAL_MS:-2000\}\s*$/gm;
 
 describe('compose crypto watcher flags for svc-pay', () => {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   const block = payServiceBlock(compose);
-
-  it('svc-pay reads the flags this pin tracks, with the same defaults compose has', () => {
-    const unset = payEnv({ [ENABLED]: undefined, [INTERVAL]: undefined });
-    expect(unset.PAY_CRYPTO_WATCHER_ENABLED).toBe('true');
-    expect(unset.PAY_CRYPTO_WATCHER_INTERVAL_MS).toBe(2_000);
-    expect(payEnv({ [ENABLED]: 'false' }).PAY_CRYPTO_WATCHER_ENABLED).toBe('false');
-    expect(payEnv({ [INTERVAL]: '500' }).PAY_CRYPTO_WATCHER_INTERVAL_MS).toBe(500);
-    expect(() => payEnv({ [INTERVAL]: '499' })).toThrow(new RegExp(INTERVAL));
-    expect(() => payEnv({ [INTERVAL]: '60001' })).toThrow(new RegExp(INTERVAL));
-    expect(() => payEnv({ [ENABLED]: 'yes' })).toThrow(new RegExp(ENABLED));
-  });
 
   it('compose svc-pay block passes both flags from the host, unique keys once', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-pay/);

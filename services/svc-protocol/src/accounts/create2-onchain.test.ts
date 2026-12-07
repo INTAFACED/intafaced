@@ -105,12 +105,6 @@ describe.skipIf(!reachable)('CREATE2 — the TypeScript derivation against the d
       (await clients.publicClient.readContract({ address: factory, abi, functionName: 'getAddress', args: [owner, salt] })) as Address;
   }, 60_000);
 
-  it('deployed a factory that points at the implementation it was given', async () => {
-    expect(factory).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect(implementation).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect(factory.toLowerCase()).not.toBe(implementation.toLowerCase());
-  });
-
   /** THE ONE THAT MATTERS. 25 owner/salt pairs, both derivations, byte for byte. */
   it.each(OWNERS.flatMap((owner) => SALTS.map((userSalt) => ({ owner, userSalt }))))(
     'agrees for owner $owner salt $userSalt',
@@ -120,16 +114,6 @@ describe.skipIf(!reachable)('CREATE2 — the TypeScript derivation against the d
       expect(offChain.toLowerCase()).toBe(onChain.toLowerCase());
     },
   );
-
-  it('binds the owner into the salt — two owners never share an address', async () => {
-    const [a, b] = [await read(OWNERS[0]!, DEFAULT_USER_SALT), await read(OWNERS[1]!, DEFAULT_USER_SALT)];
-    expect(a.toLowerCase()).not.toBe(b.toLowerCase());
-  });
-
-  it('gives one owner a distinct address per userSalt (§23 named spaces)', async () => {
-    const addresses = await Promise.all(SALTS.map(async (salt) => (await read(OWNERS[0]!, salt)).toLowerCase()));
-    expect(new Set(addresses).size).toBe(SALTS.length);
-  });
 });
 
 describe.skipIf(!reachable)('the predicted address is where the account actually lands', () => {

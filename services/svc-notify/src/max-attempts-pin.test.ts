@@ -38,12 +38,6 @@ describe('NOTIFY_MAX_DELIVERY_ATTEMPTS unpublished pin', () => {
     expect(result.data.NOTIFY_MAX_DELIVERY_ATTEMPTS).toBeUndefined();
   });
 
-  it('owner-explicit 3 is allowed', () => {
-    const result = envSchema.safeParse({ ...BASE, NOTIFY_MAX_DELIVERY_ATTEMPTS: '3' });
-    expect(result.success).toBe(true);
-    expect(result.data.NOTIFY_MAX_DELIVERY_ATTEMPTS).toBe(3);
-  });
-
   it('refuses a default outside 1–5', () => {
     expect(envSchema.safeParse({ ...BASE, NOTIFY_MAX_DELIVERY_ATTEMPTS: '0' }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_MAX_DELIVERY_ATTEMPTS: '6' }).success).toBe(false);

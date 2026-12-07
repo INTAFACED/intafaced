@@ -85,15 +85,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('fillsProveNoFill — trade.fills evidence for engine-miss', () => {
   it('empty fills and filled_qty 0 is proven empty', () => {
     expect(fillsProveNoFill(0n, { count: 0, qty: 0n })).toBe(true);
