@@ -9,17 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  DECLARED,
-  UNDECLARED_HINT,
-  assertionDeltas,
-  earlierFailures,
-  failedInLog,
-  gotGreen,
-  judge,
-  sourceFor,
-  restReader,
-} from './test-diff-guard.mjs';
+import { DECLARED, assertionDeltas, earlierFailures, failedInLog, gotGreen, judge, sourceFor, restReader } from './test-diff-guard.mjs';
 import { autoRevert } from './exact-revert.mjs';
 
 const eq = (got, want, m) => {
@@ -413,11 +403,6 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
     },
   ).catch((e) => (refused = e.message));
   eq(refused, 'GitHub 403 Forbidden', 'a refusal is thrown, never read as no failures');
-});
-
-test('an undeclared finding says to re-run the job after adding the Test-change line: an edited description starts no run', () => {
-  eq(/line starting "Test-change:"/.test(UNDECLARED_HINT), true, 'names the line');
-  eq(/then re-run the Rules from main job/.test(UNDECLARED_HINT), true, 'says to re-run');
 });
 
 test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {

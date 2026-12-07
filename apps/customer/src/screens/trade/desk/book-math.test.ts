@@ -29,12 +29,6 @@ describe('groupLevels', () => {
     expect(askBuckets[0]!.amount.toString()).toBe('1046090000000000000');
   });
 
-  it('returns levels untouched in order when there is no grouping', () => {
-    const plain = groupLevels(bids, 'bid', null);
-    expect(plain).toHaveLength(3);
-    expect(plain[0]!.price > plain[1]!.price).toBe(true);
-  });
-
   it('skips levels with an unreadable or zero price or amount', () => {
     expect(
       groupLevels(

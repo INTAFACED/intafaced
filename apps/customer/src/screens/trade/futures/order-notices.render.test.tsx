@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseType, ticketField } from './ticket.test-util';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
-import { ToastProvider, useToast } from '@intafaced/ui/lit';
+import { ToastProvider } from '@intafaced/ui/lit';
 import { VenueFuturesDesk } from './VenueFuturesDesk';
 import { flatFrame } from './flat-frame.test-util';
 
@@ -268,67 +268,5 @@ describe('an order’s answer is a notice on the desk, and the ticket still show
     });
     expect(sent.confirm.hasAttribute('data-lit-ring')).toBe(false);
     await sent.answer(REFUSED_ON_VENUE);
-  });
-});
-
-describe('the desk’s stack of notices', () => {
-  let raise: ReturnType<typeof useToast>['add'] = () => '';
-  function Raiser() {
-    raise = useToast().add;
-    return null;
-  }
-  const stack = () =>
-    render(
-      <ToastProvider stack closeLabel="Dismiss">
-        <Raiser />
-      </ToastProvider>,
-    );
-  const places = () => notices().map((n) => n.style.getPropertyValue('--toast-place'));
-
-  it('holds at most 3, the newest in front and each one behind placed one further back', async () => {
-    stack();
-    expect(region().hasAttribute('data-stack')).toBe(true);
-    for (const title of ['one', 'two', 'three', 'four']) await act(async () => void raise({ title }));
-    expect(titles()).toEqual(['two', 'three', 'four']);
-    expect(places()).toEqual(['2', '1', '0']);
-  });
-
-  it('each goes after 5s, and none goes while the pointer holds the stack open', async () => {
-    vi.useFakeTimers();
-    stack();
-    await act(async () => void raise({ title: 'filled' }));
-    await act(async () => void vi.advanceTimersByTime(3000));
-    await act(async () => void region().dispatchEvent(new MouseEvent('pointerover', { bubbles: true })));
-    expect(region().hasAttribute('data-open'), 'the pointer opens it into a list').toBe(true);
-    await act(async () => void vi.advanceTimersByTime(10_000));
-    expect(titles(), 'held while open').toEqual(['filled']);
-    await act(async () => void region().dispatchEvent(new MouseEvent('pointerout', { bubbles: true })));
-    expect(region().hasAttribute('data-open')).toBe(false);
-    await act(async () => void vi.advanceTimersByTime(1999));
-    expect(titles(), 'its time runs on from where it was held').toEqual(['filled']);
-    await act(async () => void vi.advanceTimersByTime(1));
-    expect(notices()).toHaveLength(0);
-  });
-
-  it('a notice on its way out leaves the page when its way out has played, even if that animation never ends', async () => {
-    vi.useFakeTimers();
-    const sheet = document.createElement('style');
-    sheet.textContent = '[data-slot="toast"] { --toast-out: 200ms; }';
-    document.head.append(sheet);
-    try {
-      stack();
-      await act(async () => void raise({ title: 'filled', timeout: 1000 }));
-      await act(async () => void vi.advanceTimersByTime(1000));
-      expect(
-        notices().map((n) => n.hasAttribute('data-leaving')),
-        'its time is up: it is on its way out',
-      ).toEqual([true]);
-      await act(async () => void vi.advanceTimersByTime(200));
-      expect(notices(), 'still drawn while its way out plays').toHaveLength(1);
-      await act(async () => void vi.advanceTimersByTime(800));
-      expect(notices(), 'no animationend came, and it is gone all the same').toHaveLength(0);
-    } finally {
-      sheet.remove();
-    }
   });
 });

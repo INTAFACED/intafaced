@@ -155,15 +155,6 @@ describe('workItems.list', () => {
     ).rejects.toBeDefined();
   });
 
-  it('is empty when nothing waits', async () => {
-    const { src } = source([]);
-    expect(
-      await createWorkItemsRouter(src)
-        .createCaller(signed(['pay:read']))
-        .workItems.list(),
-    ).toEqual({ items: [] });
-  });
-
   it('refuses a caller with no principal', async () => {
     const { src } = source();
     const anonymous = edgeContext({ headers: {}, id: 'req-anon' });

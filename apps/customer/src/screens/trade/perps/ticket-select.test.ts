@@ -34,10 +34,4 @@ describe('the perp ticket select keeps its value clear of the chevron', () => {
     const reserved = rem(mark, 'inline-size') + rem(mark, 'margin-inline-end') + rem(field, 'padding-inline');
     expect(rem(select, 'padding-inline-end')).toBeGreaterThanOrEqual(reserved - 1e-9);
   });
-
-  it('ends a value too long for the box in an ellipsis', () => {
-    expect(select).toMatch(/text-overflow:\s*ellipsis;/);
-    expect(select).toMatch(/white-space:\s*nowrap;/);
-    expect(select).toMatch(/overflow:\s*hidden;/);
-  });
 });

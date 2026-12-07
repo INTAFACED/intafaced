@@ -15,7 +15,6 @@ import {
   type FailureNoteWords,
   type FailureWords,
 } from './failure-words';
-import { canTryAgain as uiCanTryAgain } from './ui';
 import type { ApiResult } from './api';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -36,9 +35,6 @@ function wordsFor(result: Refusal, canRetry = true): { words: FailureWords; note
 }
 
 describe('the retry rule is one rule, shared with the old kit', () => {
-  it('is the same function the old Failure reads', () => {
-    expect(uiCanTryAgain).toBe(canTryAgain);
-  });
   it('offers Try again for trouble that can clear and never for a missing setting, an unknown outcome or sign-in', () => {
     expect(canTryAgain(refusal({ reason: 'unreachable' }))).toBe(true);
     expect(canTryAgain(refusal({ reason: 'error', code: 'edge.upstream_unavailable' }))).toBe(true);

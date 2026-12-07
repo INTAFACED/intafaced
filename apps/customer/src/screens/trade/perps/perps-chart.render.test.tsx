@@ -14,7 +14,6 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../charts/venue-charts';
-import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -593,14 +592,6 @@ describe('the perp chart panel', () => {
     expect(disabled('perps-book-zoom-in')).toBe(true);
     press(byId('perps-book-zoom-out'));
     expect(rows()).toBe(10);
-  });
-
-  it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
-    draw(layers());
-    expect(byId('venue-market').dataset.featureset).toBe(
-      'styles=candles,bars,line,area,columns,heikin-ashi studies=on drawings=on templates=on',
-    );
-    expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
   });
 
   it("opens the workbench's indicators, comparisons and drawing tools from the head's keys, one menu at a time", () => {

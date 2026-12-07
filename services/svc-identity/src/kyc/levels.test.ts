@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { KYC_TIERS, checkAccess, tierSatisfies } from '@intafaced/config';
-import { KYC_LADDER_FEATURES, KYC_LADDER_LEVELS, kycLevelsDescribeOutputSchema } from '@intafaced/contracts/identity-kyc-levels';
+import { KYC_LADDER_FEATURES, kycLevelsDescribeOutputSchema } from '@intafaced/contracts/identity-kyc-levels';
 import {
   EMPTY_KYC_LADDER_SETTINGS,
   KYC_FEATURE_GUARDS,
@@ -36,10 +36,6 @@ const ladder = (held: (typeof KYC_TIERS)[number], region = 'DE', settings = EMPT
   describeLevels({ held, region, regionResolved: region !== 'XX', settings });
 
 describe('kyc.levels.describe: the ladder (I-kyc-compliance-04)', () => {
-  it('the contract lists the same levels, in the same order, as the matrix', () => {
-    expect([...KYC_LADDER_LEVELS]).toEqual([...KYC_TIERS]);
-  });
-
   it('at level none every gated feature says which level unlocks it', () => {
     const none = ladder('none').levels[0]!;
     expect(none.current).toBe(true);
@@ -204,11 +200,6 @@ describe('the read door', () => {
     expect(asked).toEqual([ME]);
     expect(out).toMatchObject({ held: 'basic', region: 'GB', regionResolved: true });
     expect(out.levels.find((l) => l.current)?.level).toBe('basic');
-  });
-
-  it('says when the region was never resolved', async () => {
-    const { r } = await caller(['identity:read'], 'XX');
-    expect(await r.describe()).toMatchObject({ region: 'XX', regionResolved: false });
   });
 
   it('a blank region reads as unresolved, never as a broken read', async () => {

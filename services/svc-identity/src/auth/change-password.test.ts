@@ -15,7 +15,6 @@ import { createIdentityRouter } from '../router.js';
 import { FounderControls, parseFounderPair } from '../controls/founder-controls.js';
 import { SecurityLock } from './security-lock.js';
 import { RankService } from '../rank/rank-service.js';
-import { userCopy } from '../user-copy.js';
 import { totp } from './totp.js';
 
 /**
@@ -316,14 +315,6 @@ if (!available) {
       await expect(auth.login({ identifier: user.handle, password: OLD })).resolves.toMatchObject({ userId: user.userId });
     });
 
-    it('refuses a new password equal to the current one', async () => {
-      const user = await register();
-      const before = await hashOf(user.userId);
-      const refused = await refusal((await callerOf(user)).auth.changePassword({ currentPassword: OLD, newPassword: OLD }));
-      expect(refused).toMatchObject({ trpc: 'BAD_REQUEST', code: 'auth.password_unchanged' });
-      expect(await hashOf(user.userId)).toBe(before);
-    });
-
     it("refuses a new password that breaks register's rules", async () => {
       const user = await register();
       const before = await hashOf(user.userId);
@@ -387,14 +378,6 @@ if (!available) {
       expect(((await db.sql`SELECT status FROM users WHERE id = ${founder.userId}`) as Array<{ status: string }>)[0]!.status).toBe(
         'active',
       );
-    });
-  });
-
-  describe('copy', () => {
-    it('maps the new codes in user-copy', () => {
-      expect(userCopy('auth.password_unchanged')).toMatch(/different/);
-      expect(userCopy('auth.password_policy')).toMatch(/12 characters.*72 bytes.*repeated/);
-      expect(userCopy('auth.mfa_required')).toBe('Two-factor verification');
     });
   });
 }

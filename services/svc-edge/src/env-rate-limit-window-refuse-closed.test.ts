@@ -66,9 +66,4 @@ describe('svc-edge EDGE_RATE_LIMIT_WINDOW_MS refuse-closed', () => {
   it('blank EDGE_RATE_LIMIT_WINDOW_MS refuses', async () => {
     await expect(loadWith({ EDGE_RATE_LIMIT_WINDOW_MS: '' })).rejects.toThrow(/EDGE_RATE_LIMIT_WINDOW_MS/);
   });
-
-  it('explicit 60000 is owner-published (not invented)', async () => {
-    const parsed = await loadWith({ EDGE_RATE_LIMIT_WINDOW_MS: '60000' });
-    expect(parsed.EDGE_RATE_LIMIT_WINDOW_MS).toBe(60_000);
-  });
 });

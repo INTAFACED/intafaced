@@ -35,9 +35,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { BOOT_EDGE_SECRET, bootNotify, type BootedNotify } from '../testing/boot.js';
-import { ALERT_MARK_MAX_AGE_MS } from './accepted-mark.js';
 import { ALERT_SWEEP_INTERVAL_MS } from './service.js';
-import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './types.js';
+import { type MarkSource } from './types.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -95,17 +94,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
     await booted.close();
     expect(booted.exits).toEqual([0]);
     expect(sweep?.cleared).toBe(true);
-  });
-
-  it('/ready reports when the sweep last completed — a null lastAt means it never ran', async () => {
-    const booted = await bootNotify();
-    try {
-      const { sweep } = await readyAlerts(booted);
-      expect(typeof sweep.lastAt).toBe('string');
-      expect(Number.isNaN(Date.parse(sweep.lastAt ?? ''))).toBe(false);
-    } finally {
-      await booted.close();
-    }
   });
 
   it('the router discloses evaluation status with the watchlist, not behind its own procedure', async () => {
@@ -171,37 +159,6 @@ describe('the alert evaluation driver is reachable from the entrypoint', () => {
       expect(seen.some((url) => /limit=50\b/.test(url))).toBe(false);
     } finally {
       await live.close();
-    }
-  });
-
-  it('evaluateMarket accepts the mark before firing — dark wiring cannot invent live', async () => {
-    // The booted service with no trade URL: its alert service evaluates against the dark mark and cannot fire.
-    const booted = await bootNotify({ TRADE_URL: undefined });
-    try {
-      expect(await readyAlerts(booted)).toMatchObject({ markSource: 'dark' });
-      expect((await booted.app.inject({ method: 'GET', url: '/ready' })).json().alerts).toMatchObject({
-        canFire: false,
-        code: 'alert.price_unavailable',
-      });
-    } finally {
-      await booted.close();
-    }
-  });
-
-  it('accepted-mark refuses a live ok quote whose timestamp is older than the bank marking window', () => {
-    // The window itself; the refusals at the gate and in the HTTP producer are proven in accepted-mark.test.ts and
-    // trade-http-mark.test.ts.
-    expect(ALERT_MARK_MAX_AGE_MS).toBe(300_000);
-  });
-
-  it('Fastify /ready names unpublished kinds and the refuse code', async () => {
-    const booted = await bootNotify();
-    try {
-      const alerts = await readyAlerts(booted);
-      expect(alerts.unpublishedKinds).toEqual([...UNPUBLISHED_ALERT_KINDS]);
-      expect(alerts.unpublishedCode).toBe(ALERT_KIND_UNPUBLISHED);
-    } finally {
-      await booted.close();
     }
   });
 

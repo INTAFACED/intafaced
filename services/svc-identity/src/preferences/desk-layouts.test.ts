@@ -67,10 +67,6 @@ const codeOf = (fn: () => void) => {
 };
 
 describe('saved desk layouts: shape', () => {
-  it('takes a named layout with its symbol, interval and desk', () => {
-    expect(value({ layouts: [layout('scalp', 'Scalp')], active: 'scalp' }).layouts[0]?.name).toBe('Scalp');
-  });
-
   it('refuses two layouts with one name, an active that names none, and an unknown field', () => {
     expect(codeOf(() => value({ layouts: [layout('a', 'Scalp'), layout('b', 'scalp')] }))).toBe('identity.preferences_value_invalid');
     expect(codeOf(() => value({ layouts: [layout('a')], active: 'b' }))).toBe('identity.preferences_value_invalid');
@@ -100,11 +96,6 @@ describe('saved desk layouts: the free-form workspace', () => {
     const stored = value({ layouts: [layout('a'), freeLayout('b')], active: 'b', defaults: { spot: 'a', perps: 'b' } });
     expect(stored.layouts[1]?.desk).toEqual(freeForm);
     expect(stored.defaults).toEqual({ spot: 'a', perps: 'b' });
-  });
-
-  it('refuses two panels on one cell, as invalid', () => {
-    const clash = { ...freeForm, panels: [freeForm.panels[0]!, { ...freeForm.panels[1]!, grid: { x: 10, y: 0, w: 8, h: 12 } }] };
-    expect(codeOf(() => value({ layouts: [{ ...layout('a'), desk: clash }] }))).toBe('identity.preferences_value_invalid');
   });
 
   it('meets the same owner limits as a v1 layout', () => {

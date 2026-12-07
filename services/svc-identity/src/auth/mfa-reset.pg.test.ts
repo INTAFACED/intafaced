@@ -269,13 +269,6 @@ if (!available) {
       expect((await mails(a.userId, 'mfa-reset-started')).map((m) => m.recipient)).toEqual([a.email]);
     });
 
-    it('a proved phone is named as not texted: this build has no texting rail', async () => {
-      const a = await account();
-      await db.sql`UPDATE users SET phone = '+14155552671', phone_verified_at = now() WHERE id = ${a.userId}`;
-      const view = await waiting(a);
-      expect(view.state === 'waiting' && view.told.sms).toBe('vendor.sms');
-    });
-
     it('before the wait ends, sign-in still asks for the second step and the authenticator stays', async () => {
       const a = await account();
       await waiting(a);

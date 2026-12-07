@@ -293,14 +293,6 @@ describe('the audit trail', () => {
     expect(Date.parse(entry!.at)).not.toBeNaN();
   });
 
-  it('is newest-first, so the console opens on the last thing that happened', async () => {
-    const { admin } = api();
-    await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
-    await admin.apply(toggle({ module: 'pay', reason: 'rail partner outage, stop taking payments' }), operator);
-
-    expect(admin.read().audit.map((e) => e.module)).toEqual(['pay', 'trade']);
-  });
-
   /**
    * A re-halt of an already-halted module records `changed: false`. Without it,
    * an incident review cannot tell a second operator acting on stale

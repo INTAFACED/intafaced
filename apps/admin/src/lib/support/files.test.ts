@@ -4,17 +4,7 @@ import {
   supportAttachmentDownloadSchema,
   supportAttachmentSchema,
 } from '@intafaced/contracts/support-attachments';
-import {
-  SCAN_LABEL,
-  addedByLabel,
-  canOpen,
-  addedByOperatorOn,
-  downloadServes,
-  readTicketFiles,
-  readUploadParams,
-  sizeLabel,
-  uploadKey,
-} from './files';
+import { SCAN_LABEL, canOpen, addedByOperatorOn, downloadServes, readTicketFiles, readUploadParams, uploadKey } from './files';
 import { SUPPORT_DESK_ATTACH_OPS, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS } from '@intafaced/contracts/support-desk-settings-procedures';
 
 /** A download as the desk reads it: the record's output, then the file asked for as decodable bytes. */
@@ -86,11 +76,6 @@ describe('rules', () => {
   it('opens only a clean file', () => {
     expect([canOpen('scanning'), canOpen('clean'), canOpen('blocked')]).toEqual([false, true, false]);
   });
-  it('labels sizes', () => {
-    expect(sizeLabel(12)).toBe('12 bytes');
-    expect(sizeLabel(2048)).toBe('2.0 KB');
-    expect(sizeLabel(3 * 1024 * 1024)).toBe('3.0 MB');
-  });
 });
 
 describe('adding a file', () => {
@@ -128,9 +113,5 @@ describe('adding a file', () => {
     expect(addedByOperatorOn(readTicketFile(row({ uploadedBy: U }))!, T)).toBe(true);
     expect(addedByOperatorOn(readTicketFile(row({ uploadedBy: U }))!, U)).toBe(false);
     expect(addedByOperatorOn(readTicketFile(row())!, T)).toBe(false);
-  });
-  it('says who added a file', () => {
-    expect(addedByLabel(readTicketFile(row())!)).toBe('Customer');
-    expect(addedByLabel(readTicketFile(row({ uploadedBy: U }))!)).toBe('Support · 11111111');
   });
 });

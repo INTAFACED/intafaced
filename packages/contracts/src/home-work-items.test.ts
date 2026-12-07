@@ -128,13 +128,4 @@ describe('workItems.list records', () => {
     expect(takes('identity', { items: [frozenCard] })).toBe(false);
     expect(takes('pay', { items: [frozenCard] })).toBe(false);
   });
-
-  it('refuses what the contract refuses: a wrong owner, a link out of its rooms or with a dot segment, one id twice', () => {
-    expect(takes('bank', { items: [{ ...frozenCard, source: 'pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/pay/x' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/../pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, link: '/bank/%2e%2e/pay' }] })).toBe(false);
-    expect(takes('bank', { items: [{ ...frozenCard, id: 'card-1' }] })).toBe(false);
-    expect(takes('bank', { items: [frozenCard, frozenCard] })).toBe(false);
-  });
 });

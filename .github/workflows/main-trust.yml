@@ -21,6 +21,8 @@ name: Main trust
 # tooling/ci/post-merge-trust.mjs. After a Real-app journeys run, a step that passed in the run before and failed outright
 # in this one starts the journeys revert (main-bisect.yml, tooling/ci/journeys-revert.mjs), which opens the culprit's revert;
 # the run's own early-break job usually started it already as the failing shard ended, and then this start adds nothing.
+# A red Real-app journeys run on main with no other main run queued or going starts main's next full run at once, at
+# most once per head, so a red main never waits for the next merge to be run again (tooling/ci/journeys-next.mjs).
 #
 # Every hour and after each CI run on main (`revive`): a Real-app journeys run on main that finished with no report (it died before its tests ran) has its
 # failed jobs re-run, with waits of 30 min, 1 h, 2 h and 4 h between attempts and five attempts at most, then one issue
@@ -143,6 +145,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-revert.mjs spent
+      # Main's journeys run ended red and no other main run is coming: start main's next full run now, at most once per
+      # head (tooling/ci/journeys-next.mjs). Before, the slot sat idle until the next merge or the daily schedule, while
+      # the red held the merges: 3,706 of 14,885 red minutes in the 30 days to 7 Dec 2026 (project-state#4535).
+      - name: Start main's next journeys run when none is coming
+        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' && github.event.workflow_run.conclusion == 'failure' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node tooling/ci/journeys-next.mjs
 
   # After each CI run on main (one per merge): an open automatic revert whose CI or CI review went red before this merge
   # is rebased onto main by the App, so every check runs again on main's newer rules with no hand (journeys-revert.mjs
