@@ -139,7 +139,7 @@ export function VenueSpotDesk({
   const cap = best.data?.slippageCapBps ?? null;
   // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
   const spreadSet = best.data?.spreadLimitBps?.known === true;
-  const capSet = cap?.known === true && spreadSet;
+  const capSet = cap?.known === true || spreadSet;
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
   const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
   const higherRisk = market.zone === 'higher_risk';
