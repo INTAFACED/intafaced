@@ -3940,3 +3940,50 @@ describe('our builder fees as the venue records them: its totals and its claims 
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
   });
 });
+
+describe('how the venue takes each asset it lists as a deposit (J-wallet-24 #5 #6)', () => {
+  // `spotMeta` as the live testnet answers it: USDC and PURR linked to a HyperEVM contract, TEST not linked, HYPE native.
+  const LISTED = {
+    tokens: [
+      {
+        name: 'USDC',
+        szDecimals: 8,
+        weiDecimals: 8,
+        index: 0,
+        evmContract: { address: '0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206', evm_extra_wei_decimals: -2 },
+      },
+      {
+        name: 'PURR',
+        szDecimals: 0,
+        weiDecimals: 5,
+        index: 1,
+        evmContract: { address: '0xa9056c15938f9aff34cd497c722ce33db0c2fd57', evm_extra_wei_decimals: 13 },
+      },
+      { name: 'TEST', szDecimals: 1, weiDecimals: 8, index: 2, evmContract: null },
+      { name: 'HYPE', szDecimals: 2, weiDecimals: 8, index: 1105, evmContract: null },
+      { name: 'UNLISTED', szDecimals: 2, weiDecimals: 8, index: 7, evmContract: null },
+    ],
+    universe: [
+      { name: 'PURR/USDC', tokens: [1, 0], index: 0 },
+      { name: '@1', tokens: [2, 0], index: 1 },
+      { name: '@1035', tokens: [1105, 0], index: 1035 },
+    ],
+  };
+
+  it('one row per asset of a spot market: a linked token and HYPE by the HyperEVM, any other not offered; no words made up', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => LISTED;
+    expect((await venueWith(fake).depositRoutes()).value).toEqual([
+      { asset: 'HYPE', network: 'HyperEVM testnet', how: null },
+      { asset: 'PURR', network: 'HyperEVM testnet', how: null },
+      { asset: 'TEST', network: null, how: null },
+      { asset: 'USDC', network: 'HyperEVM testnet', how: null },
+    ]);
+  });
+
+  it('a spot market naming a token spotMeta does not list fails loudly, never as not offered', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => ({ ...LISTED, universe: [{ name: '@9', tokens: [999, 0], index: 9 }] });
+    await expect(venueWith(fake).depositRoutes()).rejects.toThrow(/spot market token 999 is not in spotMeta/);
+  });
+});
