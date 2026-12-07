@@ -37,6 +37,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as pause } from 'node:timers/promises';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -389,8 +390,8 @@ async function openDesk(page, m, opts, origin) {
     }
   }
   const settleLeft = opts.settleMs - (Date.now() - t0);
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- the settle window is the measurement: bytes over a fixed time
-  if (settleLeft > 0) await page.waitForTimeout(settleLeft);
+  // The settle window is the measurement: bytes over a fixed time, so a plain pause, not a wait on the page.
+  if (settleLeft > 0) await pause(settleLeft);
   open.settled = m.read();
   return open;
 }
@@ -467,8 +468,7 @@ async function main(opts) {
           opens.cold.push(cold);
           // The app sleeps: its page is gone, the browser keeps what it cached; then the desk is opened again.
           await page.goto('about:blank');
-          // oxlint-disable-next-line garden/no-wait-for-timeout -- the app's sleep is a fixed pause by design, no outcome to await
-          await page.waitForTimeout(opts.pauseMs);
+          await pause(opts.pauseMs);
           opens.warm.push(await openDesk(page, m, opts, t.origin));
           say(
             `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
