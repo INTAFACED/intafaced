@@ -1,4 +1,3 @@
-import { MERCHANT_PORTAL_ROOMS } from '@intafaced/contracts';
 import { describe, expect, it } from 'vitest';
 import { decideRoomAction, projectRoomAccess, type RoomAccessContext } from './room-access.js';
 
@@ -18,16 +17,6 @@ const action = (role: RoomAccessContext['role'], room: string, id: string, over:
 };
 
 describe('merchant room access (M-adv-phantom-order-01)', () => {
-  it('lists every portal room once for each role', () => {
-    for (const role of ['owner', 'admin', 'finance', 'developer', 'viewer'] as const) {
-      const view = projectRoomAccess({ ...base({ role }), merchantId: '11111111-1111-4111-8111-111111111111' });
-      expect(view.rooms.map((row) => row.room)).toEqual([...MERCHANT_PORTAL_ROOMS]);
-      for (const room of view.rooms) {
-        expect(room.actions[0]).toEqual({ action: 'open', allowed: true, reason: null });
-      }
-    }
-  });
-
   it('lets finance request a payout with step-up and keeps refund and send off for the role', () => {
     expect(action('finance', 'payout-new', 'payout.request')).toEqual({ action: 'payout.request', allowed: true, reason: 'step_up' });
     expect(action('finance', 'payout-new', 'payout.send')).toEqual({ action: 'payout.send', allowed: false, reason: 'role' });

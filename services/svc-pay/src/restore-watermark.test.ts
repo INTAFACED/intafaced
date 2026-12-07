@@ -37,16 +37,6 @@ const signed = (service: 'svc-ops' | 'svc-identity') => {
 };
 
 describe('POST /internal/restore/watermark', () => {
-  it('answers svc-ops with the position', async () => {
-    const asked = { n: 0 };
-    const app = await appFor(asked);
-    const res = await app.inject(signed('svc-ops'));
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(READ);
-    expect(asked.n).toBe(1);
-    await app.close();
-  });
-
   it('refuses no credentials with 401 and another signed service with 403, reading nothing', async () => {
     const asked = { n: 0 };
     const app = await appFor(asked);

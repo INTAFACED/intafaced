@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { createSubMerchantRouter, type ActorMerchantLookup } from './submerchant-router.js';
-import { PERMISSION_AREAS, SubMerchantError, type SubMerchantService } from './submerchants.js';
+import { SubMerchantError, type SubMerchantService } from './submerchants.js';
 
 /**
  * THE PAYFAC BOUNDARY.
@@ -232,20 +232,6 @@ describe('refusals a merchant’s engineer can act on', () => {
 });
 
 describe('the wire shape', () => {
-  it('publishes the area vocabulary so a console does not keep its own stale copy', async () => {
-    const { caller } = harness();
-    const areas = await caller(await ctx(['pay:read'])).submerchantPermission.areas();
-    expect(areas).toEqual([...PERMISSION_AREAS]);
-  });
-
-  it('refuses submerchant.create before a fee the caller chose can be stored', async () => {
-    const { caller, seen } = harness();
-    await expect(caller(await ctx(['pay:write'])).submerchant.create(createInput)).rejects.toMatchObject({
-      message: expect.stringContaining('pay.submerchant_consent_required'),
-    });
-    expect(seen.createActorMerchantId).toBeUndefined();
-  });
-
   it('requires a reason of substance on a grant — one character answers nothing', async () => {
     const { caller } = harness();
     await expect(

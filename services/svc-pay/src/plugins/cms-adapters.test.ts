@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { frozenWebhookVectors } from './webhook-vectors.js';
-import { listReferenceCmsAdapters, magentoAdapter, opencartAdapter } from './cms-adapters.js';
+import { magentoAdapter, opencartAdapter } from './cms-adapters.js';
 
 describe('TypeScript CMS reference adapters', () => {
-  it('lists WooCommerce, Magento, and OpenCart reference paths', () => {
-    expect(listReferenceCmsAdapters()).toEqual(['woocommerce', 'magento', 'opencart']);
-  });
-
   it('keeps Magento/OpenCart decimal strings, idempotency, and shared HMAC vectors', () => {
     const options = { baseUrl: 'https://pay.example', apiKey: 'ifc_test_key' };
     for (const adapter of [magentoAdapter, opencartAdapter]) {

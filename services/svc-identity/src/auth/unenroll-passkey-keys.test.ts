@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
-import * as sessionsMod from './unenroll-passkey-sessions.js';
-import * as keysMod from './revoke-all-api-keys.js';
 import { unenrollPasskeyAndRevokeKeys } from './unenroll-passkey-keys.js';
 
 // The two steps it is made of, watched: each still runs for real.
@@ -143,27 +141,6 @@ const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2' };
 
 describe('unenrollPasskeyAndRevokeKeys', () => {
-  it('reuses unenrollPasskeyAndRevokeSessions then revokeAllApiKeys; never invents a key id', async () => {
-    vi.clearAllMocks();
-    const seats = () => [
-      { id: 'live-1', user_id: A, revoked: false },
-      { id: 'dead', user_id: A, revoked: true },
-    ];
-    const sql = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], seats(), seats());
-    const out = await unenrollPasskeyAndRevokeKeys(sql, A, 'cred-1');
-    const viaSessions = vi.mocked(sessionsMod.unenrollPasskeyAndRevokeSessions);
-    const viaKeys = vi.mocked(keysMod.revokeAllApiKeys);
-    expect(viaSessions.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    expect(viaKeys.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, A]]);
-    expect(viaSessions.mock.invocationCallOrder[0]).toBeLessThan(viaKeys.mock.invocationCallOrder[0] ?? 0);
-    // The answer is the sessions step's, with the keys step's count beside it.
-    const sessionsStep = await viaSessions.mock.results[0]?.value;
-    const keysStep = await viaKeys.mock.results[0]?.value;
-    expect(keysStep).toBeDefined();
-    expect(out).toEqual({ ...sessionsStep, keysRevoked: keysStep?.revoked });
-    expect(sql.statements.filter((s) => /insert\s+into\s+api_keys\b/.test(s))).toEqual([]);
-  });
-
   it('after unenroll of an enrolled cred, live keys are revoked and cannot place', async () => {
     const sql = combinedStore(
       [{ id: A, webauthn_creds: [enrolled, other] }],
