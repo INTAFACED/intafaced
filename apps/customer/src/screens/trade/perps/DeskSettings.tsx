@@ -33,14 +33,16 @@ import { askedToOpen } from './popover';
 import { useDeskPlace } from './places';
 import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
+import { ConnectDevice } from '../../../features/account';
 import { MODIFIERS } from './modifier-keys';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
 
 /**
- * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
- * it opens, a list of pages at the start and the chosen page beside it, and the keyboard shortcuts. Display and privacy
+ * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
+ * settings dialog it opens, a list of pages at the start and the chosen page beside it, the phone pairing dialog
+ * (features/account ConnectDevice) and the keyboard shortcuts. Display and privacy
  * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
  * settings in its desk settings (`trade.desk.settings`). The daily loss limit is the venue account's own rule, kept by
  * svc-trade (J-derivatives-35): its page is where `/trade/risk/rules` opens, once the wallet that owns the account is
@@ -72,6 +74,7 @@ export function DeskSettingsKey({
     if (rules) navigate(`/trade/futures${location.search}`, true);
   };
   const [shortcuts, setShortcuts] = useState(false);
+  const [pairing, setPairing] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
@@ -98,6 +101,13 @@ export function DeskSettingsKey({
             label: t('Menu settings'),
             onSelect: () => setOpen('display'),
             testId: 'perps-menu-settings',
+          },
+          {
+            key: 'connect-device',
+            icon: <OverlayIcon name="phone" />,
+            label: t('Menu connect device'),
+            onSelect: () => setPairing(true),
+            testId: 'perps-menu-connect-device',
           },
           {
             key: 'privacy',
@@ -127,6 +137,7 @@ export function DeskSettingsKey({
       {open
         ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
         : null}
+      {pairing ? inLayer(<ConnectDevice onClose={() => setPairing(false)} returnTo={keyBack} />) : null}
       {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
   );
