@@ -1217,6 +1217,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       expiresAfter: null,
     });
     if (prepared.intent.kind === 'withdraw') this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
+    if (prepared.intent.kind === 'sub_account_transfer') {
+      const { subAccount, direction, asset, amount } = prepared.intent;
+      this.subAccountMoves.set(prepared.nonce, { subAccount: subAccount.toLowerCase(), direction, asset, amount });
+    }
 
     const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress].filter(
       (a): a is string => typeof a === 'string' && a !== '',

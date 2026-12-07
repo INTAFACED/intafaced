@@ -418,6 +418,21 @@ export abstract class HyperliquidCore {
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
   /**
+   * Sub-account moves signed and sent through this instance, by nonce. The venue's ledger entry for one names no nonce,
+   * so `transfer` matches it by what was signed under that nonce.
+   */
+  protected readonly subAccountMoves = new Map<
+    string,
+    {
+      readonly subAccount: string;
+      readonly direction: 'into_sub_account' | 'out_of_sub_account';
+      readonly asset: string;
+      readonly amount: Amount;
+    }
+  >();
+  /** The nonce each `subAccountTransfer` ledger entry was matched to, by the entry's hash: two equal moves never read as one. */
+  protected readonly subAccountMoveEntries = new Map<string, string>();
+  /**
    * The last firing of each account's scheduled cancel read from the venue's order history, by the address it acts on,
    * with the latest due time it was read for: read again only once a later time has come.
    */

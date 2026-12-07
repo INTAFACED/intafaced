@@ -14,6 +14,7 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type ScheduleCancelIntent,
+  type SubAccountTransferIntent,
   type SignedScheduledCancels,
   signedScheduledCancelsOf,
   type VenueIntent,
@@ -4163,6 +4164,90 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     fake.info.subAccounts = () => null;
     expect((await venueWith(fake).subAccounts(account)).value).toEqual([]);
     await refusedWith(venue.subAccounts({ ...account, subAccount: SUB }), 'venue_rejected');
+  });
+
+  /** A `subAccountTransfer` entry of `userNonFundingLedgerUpdates`, as the venue answers it: no nonce. */
+  const moved = (hash: string, time: number, usdc: string, user: string, destination: string) => ({
+    time,
+    hash,
+    delta: { type: 'subAccountTransfer', usdc, user, destination },
+  });
+  const sendMove = async (venue: ReturnType<typeof venueWith>, intent: SubAccountTransferIntent) => {
+    const prepared = await venue.prepare(account, ownerSigner, intent);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    return prepared.nonce;
+  };
+
+  it("J-agents-21 #3: a move this instance sent reads back by its nonce from the venue's ledger entry, each way; one it never sent reads null", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    const venue = venueWith(fake);
+    const nonce = await sendMove(venue, into);
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      asked.push(body);
+      return [
+        { time: NOW + 1, hash: '0x01', delta: { type: 'deposit', usdc: '250' } },
+        // Same amount, the other way: not this move.
+        moved('0x02', NOW + 2, '250.0', SUB, OWNER),
+        // Same way, another amount: not this move.
+        moved('0x03', NOW + 3, '25', OWNER, SUB),
+        moved('0x04', NOW + 4, '250.0', OWNER.toUpperCase().replace('0X', '0x'), SUB),
+      ];
+    };
+    expect((await venue.transfer(account, nonce)).value).toEqual({
+      nonce,
+      subAccount: SUB,
+      direction: 'into_sub_account',
+      asset: PERP_COLLATERAL_ASSET,
+      amount: a('250'),
+      status: 'done',
+      settledAt: new Date(NOW + 4),
+    });
+    expect(asked).toEqual([{ type: 'userNonFundingLedgerUpdates', user: OWNER, startTime: Number(nonce) - 60_000 }]);
+
+    const back = await sendMove(venue, { ...into, direction: 'out_of_sub_account', amount: a('250'), moveKey: 'own:move:test-user:2' });
+    expect((await venue.transfer(account, back)).value).toMatchObject({ direction: 'out_of_sub_account', settledAt: new Date(NOW + 2) });
+
+    // A nonce this instance never sent: the ledger names none, so nothing is guessed.
+    expect((await venue.transfer(account, String(Number(back) + 1))).value).toBeNull();
+    await refusedWith(venue.transfer({ ...account, subAccount: SUB }, nonce), 'venue_rejected');
+    await refusedWith(venue.transfer(account, 'abc'), 'venue_rejected');
+  });
+
+  it('a move sent but not on the ledger reads null; two equal moves each read their own entry, never the same one', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    fake.info.userNonFundingLedgerUpdates = () => [];
+    const first = await sendMove(venue, into);
+    expect((await venue.transfer(account, first)).value).toBeNull();
+    const second = await sendMove(venue, { ...into, moveKey: 'own:move:test-user:2' });
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x0b', NOW + 8, '250', OWNER, SUB), moved('0x0a', NOW + 7, '250', OWNER, SUB)];
+    // Read the later nonce first: it takes the earliest entry free; the first nonce then takes the other, and both stay put.
+    expect((await venue.transfer(account, second)).value?.settledAt).toEqual(new Date(NOW + 7));
+    expect((await venue.transfer(account, first)).value?.settledAt).toEqual(new Date(NOW + 8));
+    expect((await venue.transfer(account, second)).value?.settledAt).toEqual(new Date(NOW + 7));
+    // Only one entry for two moves: the second move still reads null, never the first one's entry.
+    const solo = venueWith(fake);
+    const one = await sendMove(solo, into);
+    const two = await sendMove(solo, { ...into, moveKey: 'own:move:test-user:3' });
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x0c', NOW + 9, '250', OWNER, SUB)];
+    expect((await solo.transfer(account, one)).value).not.toBeNull();
+    expect((await solo.transfer(account, two)).value).toBeNull();
+  });
+
+  it('answers a move over the venue protocol, where the strict TEST venue refused it not_offered before (J-agents-21 #3)', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const nonce = await sendMove(venue, into);
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x04', NOW + 4, '250', OWNER, SUB)];
+    const [status, body] = await answerUserVenue(
+      venue,
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/transfer', rawBody: JSON.stringify(encodeVenueWire({ account, nonce })) },
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ value: { nonce, subAccount: SUB, direction: 'into_sub_account', status: 'done' } });
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('transfer');
   });
 
   it('answers the list over the venue protocol, where it refused it not_offered before', async () => {

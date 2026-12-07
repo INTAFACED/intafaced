@@ -21,6 +21,7 @@ import {
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueSubAccount,
+  type UserVenueTransfer,
   type UserVenueFunding,
   type UserVenueMarket,
   type UserVenueOrder,
@@ -1659,6 +1660,59 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error(`venue answer: ${address} is not a sub-account address`);
         return { subAccount: address, name: str(s.name, 'sub-account name') };
       }),
+    );
+  }
+
+  /**
+   * One move between the main account and a sub-account, by the nonce it was signed under (J-agents-21 #3): the venue's
+   * `subAccountTransfer` entry in the main account's `userNonFundingLedgerUpdates`. That entry names the amount, the
+   * account it left and the one it reached, but no nonce, so it is matched to what this instance signed and sent under
+   * the nonce: the earliest entry at or after the nonce (less a minute for clock skew) of the same amount between the same
+   * two accounts in the same direction, not already matched to another nonce. A nonce this instance never sent reads
+   * null, never a guessed match. The venue applies such a move at once or refuses it, so a matched one is done.
+   */
+  async transfer(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
+    if (account.subAccount !== null)
+      throw refusal(this.venue.id, 'venue_rejected', "a sub-account move is read under the owner's main account, not under a sub-account");
+    if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
+    const sent = this.subAccountMoves.get(nonce);
+    if (!sent) return this.asOf(null);
+    const owner = this.user(account);
+    const [from, to] = sent.direction === 'into_sub_account' ? [owner, sent.subAccount] : [sent.subAccount, owner];
+    const startTime = Math.max(0, Number(nonce) - 60_000);
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: owner, startTime }), 'ledger updates');
+    let found: { hash: string; time: number; amount: Amount } | null = null;
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      if (delta.type !== 'subAccountTransfer') continue;
+      const hash = str(e.hash, 'ledger hash').toLowerCase();
+      const time = int(e.time, 'ledger time');
+      const amount = amt(delta.usdc, 'subAccountTransfer usdc');
+      const matchedTo = this.subAccountMoveEntries.get(hash);
+      if (matchedTo === nonce) {
+        found = { hash, time, amount };
+        break;
+      }
+      if (matchedTo !== undefined) continue;
+      if (str(delta.user, 'subAccountTransfer user').toLowerCase() !== from) continue;
+      if (str(delta.destination, 'subAccountTransfer destination').toLowerCase() !== to) continue;
+      if (compare(amount, sent.amount) !== 0) continue;
+      if (!found || time < found.time) found = { hash, time, amount };
+    }
+    if (!found) return this.asOf(null);
+    this.subAccountMoveEntries.set(found.hash, nonce);
+    return this.asOf(
+      {
+        nonce,
+        subAccount: sent.subAccount,
+        direction: sent.direction,
+        asset: sent.asset,
+        amount: found.amount,
+        status: 'done',
+        settledAt: new Date(found.time),
+      },
+      found.time,
     );
   }
 
