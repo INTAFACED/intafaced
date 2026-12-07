@@ -6,6 +6,7 @@ import { SHARD_COUNT } from './ci-affected.mjs';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFileWeights } from '../vitest/timed-shard.mjs';
 import { PIECE_SECONDS, SPLIT, coverage, plan, readSeconds, shardList, splitOf, testPackages } from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -117,4 +118,14 @@ test('the real measured seconds: every entry is a package with a test script, ev
   for (const [name, pieces] of Object.entries(SPLIT)) assert.ok(seconds[name] / pieces <= PIECE_SECONDS, `${name}'s pieces fit`);
   const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
   assert.ok(SHARD_COUNT > pieces, `SHARD_COUNT ${SHARD_COUNT} leaves shards for the whole packages beside ${pieces} pieces`);
+});
+
+test('test-file-seconds.json: measured files for every package run in pieces, each a number of ms', () => {
+  const files = readFileWeights();
+  const dirs = Object.keys(files);
+  assert.ok(dirs.length >= Object.keys(SPLIT).length, `files measured for ${dirs.length} packages, ${Object.keys(SPLIT).length} split`);
+  for (const [dir, byFile] of Object.entries(files)) {
+    assert.ok(Object.keys(byFile).length > 0, `${dir} has measured files`);
+    for (const [f, ms] of Object.entries(byFile)) assert.ok(Number.isInteger(ms) && ms >= 0, `${dir}/${f}: ${ms}`);
+  }
 });
