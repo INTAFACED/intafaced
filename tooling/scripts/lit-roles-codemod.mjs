@@ -168,6 +168,7 @@ export const GUARDS = [
   'apps/customer/src/app/pay-room-frame.render.test.tsx',
   'apps/customer/src/features/pay/portal/lime-usage.test.ts',
   'apps/customer/src/features/protocol/wallet-look.test.ts',
+  'apps/customer/src/screens/trade/desk-kit.test.ts',
 ];
 function files(path, out = []) {
   if (statSync(path).isDirectory()) {

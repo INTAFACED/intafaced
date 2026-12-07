@@ -43,7 +43,7 @@ describe('the trading desks draw on the desk kit only (#13995)', () => {
   it("the kit's fields take their corners from --lit-radius-control, never the old radius names", () => {
     for (const sheet of ['components/components.css', 'templates/templates.css']) {
       const text = css(`../../../../../packages/ui/src/lit/${sheet}`);
-      expect(text).not.toContain('var(--lit-radius-mark)');
+      expect(text).not.toContain('var(--if-r-2xs)');
     }
     const components = css('../../../../../packages/ui/src/lit/components/components.css');
     expect(components).toMatch(/\.lit-field-control input \{[^}]*border-radius: var\(--lit-radius-control\);/);
