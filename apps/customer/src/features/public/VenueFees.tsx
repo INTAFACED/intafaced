@@ -282,8 +282,8 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
         data-counted={discount.countedStake}
       >
         {discount.tierName
-          ? t('stakingLine', { amount: discount.countedStake, asset: discount.asset, tier: discount.tierName, pct })
-          : t('stakingNone', { amount: discount.countedStake, asset: discount.asset })}
+          ? t('stakingLine', { amount: String(discount.discountBps), asset: discount.asset, tier: discount.tierName, pct })
+          : t('stakingNone', { amount: String(discount.discountBps), asset: discount.asset })}
       </p>
       <p className="lt-hint" data-testid="tier-staking-builder">
         {t('stakingBuilderNote')}
