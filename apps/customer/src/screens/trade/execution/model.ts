@@ -24,7 +24,6 @@ export function createBlocker(
 ): CreateBlocker | null {
   if (capability === null) return 'Scheduler unknown';
   if (!capability.createEnabled) return 'Create off block';
-  if (!capability.jobsEnabled) return 'Scheduler off block';
   return marketOpen ? null : 'Market closed block';
 }
 
