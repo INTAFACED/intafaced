@@ -81,6 +81,8 @@ export const PROTOCOL_PQ_ACCOUNT_TURN_ON = defineProcedure({
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
     /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     /** Sent, and the chain has not reported it yet: `status` shows the account once it has. */
     'protocol.pq_account_pending': 'CONFLICT',
   },
@@ -164,6 +166,8 @@ export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
     /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     /** Sent, and the chain has not reported it yet. */
     'protocol.pq_account_pending': 'CONFLICT',
   },
@@ -244,6 +248,8 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND = defineProcedure({
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
     /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     /** Sent, and the chain has not reported it yet. */
     'protocol.pq_account_pending': 'CONFLICT',
   },

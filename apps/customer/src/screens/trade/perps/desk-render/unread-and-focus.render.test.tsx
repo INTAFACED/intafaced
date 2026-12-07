@@ -72,11 +72,12 @@ describe('/trade/perps with reads that have not answered', () => {
 });
 
 describe('/trade/perps gives focus back when a dialog closes', () => {
-  it('closing Settings or Keyboard shortcuts gives focus back to the settings key', () => {
+  it('closing Settings, Connect mobile device or Keyboard shortcuts gives focus back to the settings key', () => {
     render(perps());
     const settingsKey = host.querySelector<HTMLButtonElement>('[data-testid="perps-settings-key"]')!;
     for (const [item, dialog] of [
       ['perps-menu-settings', 'perps-settings'],
+      ['perps-menu-connect-device', 'connect-device'],
       ['perps-menu-shortcuts', 'perps-shortcuts'],
     ] as const) {
       pick(settingsKey, item);

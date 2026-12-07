@@ -67,7 +67,7 @@
   padding-block: 0.4rem;
   padding-inline: 0.5rem;
   color: var(--lit-text-2);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 
 /* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
@@ -79,7 +79,7 @@
 .pdm-table .lt-table thead th {
   border-block-end: 0;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -121,7 +121,7 @@
 }
 .pdm-table .lt-market-rank {
   color: var(--lit-text-3);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 /* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
    column with a live venue's figures; the rest scroll in from its end. */
@@ -149,9 +149,17 @@
   .pdm-head {
     min-block-size: 2.1429rem;
   }
+  /* The heads follow the tabs at once: S01 has 28px from its title's line to the heads' words, so no gap is added here. */
   .pdm-table {
-    margin-block-start: 1.7143rem;
     margin-inline: -1rem;
+  }
+  /* S01 draws no rank heading and starts its ranks 16px in: the table's settings key takes the rank heading's place, its
+     14px icon (5px inside the 24px key) where the ranks start, and the heading "#" is said, not drawn. */
+  .pdm-table .lt-table-tools[data-corner] {
+    inset-inline-start: calc(1.1429rem - 0.3571rem);
+  }
+  .pdm-table .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    font-size: 0;
   }
   /* The first six columns fill the panel between them, so the next starts past its edge and no figure is cut there. */
   .pdm-table {
@@ -195,14 +203,14 @@
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
-    font-size: 0.9286rem;
+    font-size: var(--lit-type-body-size);
     font-weight: 700;
   }
   /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
      in view with nothing scrolled; wider, the redesign's 13px. */
   @container markets (max-width: 26rem) {
     .pdm-table .lt-market-full {
-      font-size: 0.8571rem;
+      font-size: var(--lit-type-label-size);
     }
   }
   .pdm-test {
@@ -317,7 +325,7 @@
   padding-block: 0.4rem 0.15rem;
   padding-inline: 0.6rem;
   color: var(--lit-text-1);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pdm-group-note {

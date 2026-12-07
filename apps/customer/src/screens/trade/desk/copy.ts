@@ -10,6 +10,9 @@ const messages = {
   'Market not found title': 'We couldn’t find that market',
   'Market not found body': 'Check the pair in the address, or pick a market from the list.',
   'See all markets': 'See all markets',
+  'Not on venue title': '{pair} isn’t on the venue',
+  'Not on venue body': 'The venue you trade on doesn’t list {pair} as a spot market. Pick a market it lists.',
+  'Open listed pair': 'Open {pair}',
   'Market closed title': 'This market isn’t open',
   'Market closed body': 'You can’t trade it right now. You can still look at its price and chart.',
 
@@ -666,6 +669,9 @@ const messages = {
   'In orders': 'In orders',
   Flatten: 'Flatten',
   'Flatten label': 'Flatten {asset}: sell all {amount} {asset} you have free on {pair} at market, after a review',
+  'Flatten label part':
+    'Flatten {asset}: sell {sell} of the {amount} {asset} you have free on {pair} at market, after a review; {left} {asset}, under one lot of {lot}, stays unsold',
+  'Flatten unsold': '{left} {asset} stays unsold: it is less than one lot of {lot} {asset}, the least this market sells.',
   'Total held': 'Total',
   'Cancel order': 'Cancel',
   'Cancel order label': 'Cancel {side} order for {amount} {asset}',

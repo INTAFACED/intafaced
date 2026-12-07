@@ -7,7 +7,7 @@
  * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
  * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
@@ -31,6 +31,7 @@ import {
 } from './chart-data';
 import { boxColours } from '../../../shared/box-colours';
 import { tickClearance } from '../../charts/tick-clearance';
+import { viewKeys } from '../../charts/chart-keys';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
@@ -154,12 +155,18 @@ export interface PriceChartProps {
   showVolume?: boolean;
   /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
   bare?: boolean;
-  /** How many of the newest candles it opens on; absent, all of them. */
-  opensOn?: number;
+  /** The space from one candle to the next, in pixels, that it opens at, the newest candle at the end; absent, all of them in view. */
+  opensAt?: number;
   /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
   behind?: boolean;
   /** Set once no candle is older than the first: a drag back stops there. */
   stopsAtFirst?: boolean;
+  /**
+   * The keys' description, given where the chart moves by keyboard (the perp desk): the plot takes focus, the arrows pan by
+   * ten bars, + and - zoom around the right edge and Home shows the newest bars again, as the Charts room's chart does
+   * (chart-keys.ts). Absent, the plot takes no focus.
+   */
+  keys?: string;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -232,9 +239,10 @@ export function PriceChart({
   legendAt,
   showVolume = true,
   bare = false,
-  opensOn,
+  opensAt,
   behind = false,
   stopsAtFirst = false,
+  keys,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -254,6 +262,7 @@ export function PriceChart({
   handHost.current = onHost;
   const [ready, setReady] = useState(0); // bumps whenever the main series is (re)created
   const [hover, setHover] = useState<number | null>(null);
+  const [viewKey] = useState(() => viewKeys((run) => void requestAnimationFrame(run)));
 
   // Legend: "14 Oct, 02:15" in the person's zone, like every other time in the app.
   const formatTime = useMemo(
@@ -276,14 +285,15 @@ export function PriceChart({
   // once, so its formatters read the current zone and language from here.
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
-  const opening = useRef({ bare, opensOn });
-  opening.current = { bare, opensOn };
+  const opening = useRef({ bare, opensAt });
+  opening.current = { bare, opensAt };
 
   // One chart per mount.
   useEffect(() => {
     let closed = false;
     let api: ChartApiLike | null = null;
     let onMove: ((param: CrosshairParam) => void) | null = null;
+    let onRange: ((range: { from: number; to: number } | null) => void) | null = null;
     void import('../../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() => {
       const lib = engineOf();
       if (closed || !host.current || !lib) return;
@@ -335,12 +345,26 @@ export function PriceChart({
       panes[1]?.setStretchFactor(1);
       onMove = (param) => setHover(param.time ?? null);
       api.subscribeCrosshairMove(onMove);
+      // The bars in view, as logical bar indexes (0 is the first candle), written on the host as the Charts room's chart
+      // does, so a pan, a zoom or an interval switch keeping the right edge can be read back. Written, not rendered, so a
+      // pan doesn't re-render the chart each frame; no range, no attribute.
+      onRange = (range) => {
+        for (const [name, value] of [
+          ['data-view-from', range?.from],
+          ['data-view-to', range?.to],
+        ] as const) {
+          if (value === undefined) host.current?.removeAttribute(name);
+          else host.current?.setAttribute(name, String(value));
+        }
+      };
+      api.timeScale().subscribeVisibleLogicalRangeChange(onRange);
       setReady((n) => n + 1);
     });
     return () => {
       closed = true;
       handHost.current?.(null);
       if (api && onMove) api.unsubscribeCrosshairMove(onMove);
+      if (api && onRange) api.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       if (api) removeAfterItsPartsLetGo(api);
       chart.current = null;
       engine.current = null;
@@ -404,10 +428,11 @@ export function PriceChart({
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
         const time = chart.current?.timeScale();
-        const { opensOn } = opening.current;
-        if (opensOn !== undefined && candles.length > opensOn)
-          time?.setVisibleLogicalRange({ from: candles.length - opensOn, to: candles.length - 1 + RIGHT_OFFSET });
-        else time?.fitContent();
+        const { opensAt } = opening.current;
+        if (opensAt !== undefined) {
+          time?.applyOptions({ barSpacing: opensAt });
+          time?.scrollToRealTime();
+        } else time?.fitContent();
         fittedFor.current = resetKey;
       }
     } else {
@@ -547,13 +572,29 @@ export function PriceChart({
           link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
       {legendAt === undefined ? readout : legendAt ? createPortal(readout, legendAt) : null}
       {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
-          take their coordinates from the plot's top, not from above the legend strip. */}
+          take their coordinates from the plot's top, not from above the legend strip. The host names the candles given
+          (count, first and last open time in epoch ms), as the Charts room's chart does. */}
       <div className="lt-canvas">
         <div
           ref={host}
           data-testid="pc-host"
           className="lt-chart-host"
+          data-bars={candles.length}
+          data-first={candles.length > 0 ? String(candles[0]!.t) : ''}
+          data-last={candles.length > 0 ? String(candles[candles.length - 1]!.t) : ''}
           data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+          {...(keys
+            ? {
+                role: 'application',
+                tabIndex: 0,
+                'aria-label': labels.chart,
+                'aria-description': keys,
+                onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+                  const scale = chart.current?.timeScale();
+                  if (scale && viewKey(scale, event.key)) event.preventDefault();
+                },
+              }
+            : {})}
         />
       </div>
     </div>

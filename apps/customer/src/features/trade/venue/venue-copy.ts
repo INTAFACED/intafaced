@@ -148,6 +148,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Outcome fee approved': 'Our builder fee is approved. Your order is not sent: press {confirm} to send it.',
   'Outcome fee approved plain': 'Our builder fee is approved. Your order is not sent.',
   'Outcome fee refused': 'The venue refused the builder fee approval: {detail}. Your order is not sent.',
+  'Outcome fee unknown':
+    'Not known: the venue gave no definite answer to the builder fee approval. Its approval record is read again until it shows; press Approve to send the same signed approval again, with nothing new to sign. Your order is not sent.',
   'Outcome refused': 'The venue refused it: {detail}',
   'Outcome id conflict':
     'Refused before your wallet was asked: this client order id was already used for a different order. That order is untouched; nothing was signed or sent.',
@@ -227,6 +229,10 @@ export const venueCopy = defineCopy('trade.venue', {
   'Session line expired': 'Your trading session ended at its expiry. Start a new one to trade.',
   'Session line ended': 'Your trading session was ended. Start a new one to trade.',
   'Session line replaced': 'A newer trading session, started in another tab or device, replaced this one. Start a new one here to trade.',
+  'Session start replaces other':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends the session started {time} on another device or browser, which then has to start again to trade.',
+  'Session start replaces here':
+    'Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started {time}.',
   'Session line refused': 'The venue refused the trading session: {detail}',
   'Session refused no detail': 'The venue refused the trading session.',
   'Session rejected': 'You declined the approval in your wallet. No session was started.',

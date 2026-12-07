@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
+import { fmtPct, fmtPrice } from '../../../data';
+import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences, type Preferences } from '../../../shared/preferences';
@@ -71,6 +72,8 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
+import { WIDE } from '../perps/frame/frame-fit';
+import { useMediaQuery } from '../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -214,6 +217,7 @@ export function Blotter({
   const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
+  const docked = useMediaQuery(WIDE);
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -229,7 +233,18 @@ export function Blotter({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
   return (
-    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="title">
+    <section
+      className="lt-panel pd-blotter"
+      data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
+      data-lit-segmented={docked ? 'tabs-line' : 'title'}
+    >
+      {/* On the docked desk the panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it; on a
+          phone the tabs are the title's line. */}
+      {only || !docked ? null : (
+        <h2 className="widget-title" data-panel-title="">
+          {t('Positions')}
+        </h2>
+      )}
       {only ? null : (
         <Segmented
           options={[
@@ -281,6 +296,7 @@ export function Blotter({
         <>
           <OrdersTable
             orders={shownOrders}
+            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
@@ -499,7 +515,7 @@ function PositionsTable({
       key: 'last',
       label: t('Last price'),
       align: 'end',
-      cell: (row) => <LastPrice symbol={row.symbol} tick={tickOf(row.symbol)} />,
+      cell: (row) => <PositionLast symbol={row.symbol} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'last' }),
     },
     {
@@ -600,12 +616,6 @@ function MarketPrice({ value, tick, hide }: { value: string; tick: string | null
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
-function LastPrice({ symbol, tick }: { symbol: string; tick: string | null }) {
-  const read = useVenueTickers();
-  const last = read.status === 'ready' ? (read.data.value[symbol]?.last ?? null) : null;
-  return <>{fmtPrice(last, tick)}</>;
-}
-
 /** The redesign's tables open sorted by their first column, A to Z, with its arrow showing (issue 12900). */
 const OPENING_SORT: SortState = { columnId: 'market', direction: 'asc' };
 

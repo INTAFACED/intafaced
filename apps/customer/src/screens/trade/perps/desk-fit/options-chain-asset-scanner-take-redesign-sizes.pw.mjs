@@ -142,8 +142,10 @@ for (const { width, height } of [
       expect(box.end, what).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     };
 
-    // The chain's views: 24 tall, the chosen one (Chain, as it opens) 700, the others 400.
+    // The chain's views: 24 tall, the chosen one (Chain, as it opens) 700, the others 400. Each is the words drawn over a
+    // hidden round button, as the reference's (issue 13829), so a screen reader hears one choice of three.
     const tabs = await looks(page.locator('.chain-tab'));
+    await expect(page.getByRole('radiogroup', { name: 'Options chain view' }).getByRole('radio', { name: 'Chain' })).toBeChecked();
     expect(tabs.map((one) => [one.height, one.weight])).toEqual(tabs.map((_, i) => [24, i === 0 ? '700' : '400']));
     // The header row: 40 tall, 13/700 in text-2, every name whole.
     const head = await look(chain.locator('.chain-head'));
@@ -173,14 +175,15 @@ for (const { width, height } of [
     expect(ask.height).toBeGreaterThanOrEqual(32);
     expect([ask.radius, ask.weight, ask.cut]).toEqual(['4px', '700', false]);
     inPanel(ask, 'ask');
-    // The price line: a 40 row, a 2px dotted rule, its pill 26 tall and at least 66 wide, 700. The demo world's venue
+    // The price line: a 40 row, a 2px dotted rule, its pill a key 32 tall (the reference's, issue 13829) and at least 66
+    // wide, 700. The demo world's venue
     // publishes no mark for the chain's market, so the chain draws no line of its own: one is put among its rows as the
     // chain draws it (DeskOptions.tsx, the chain-atm row), to be measured under the desk's own styles.
     if ((await chain.locator('.chain-atm').count()) === 0)
       await contract.evaluate((row) =>
         row.insertAdjacentHTML(
           'afterend',
-          '<div class="chain-atm" role="row"><span class="chain-atm-price lt-num" role="cell">58,847.0</span></div>',
+          '<div class="chain-atm" role="row"><span role="cell"><button type="button" class="chain-atm-price lt-num">58,847.0</button></span></div>',
         ),
       );
     const atm = await chain.locator('.chain-atm').evaluate((el) => {
@@ -189,21 +192,22 @@ for (const { width, height } of [
     });
     expect(atm).toEqual({ height: 40, rule: ['2px', 'dotted'] });
     const pill = await look(chain.locator('.chain-atm-price'));
-    expect(pill.height).toBe(26);
+    expect(pill.height).toBe(32);
     expect(pill.width).toBeGreaterThanOrEqual(66);
     expect([pill.weight, pill.cut]).toEqual(['700', false]);
     // The controls row: 48 tall; each switch a 32-tall track with 4 inside, its chosen half 24 tall in text-1 700, not green.
+    // Its halves are the words drawn over hidden round buttons, as the reference's (issue 13829).
     const controls = await chain.locator('.lo-chain-controls').boundingBox();
     expect(Math.round(controls.height)).toBe(48);
     for (const name of ['Buy or sell', 'Call or put']) {
-      const track = await look(chain.getByRole('group', { name }));
+      const track = await look(chain.getByRole('radiogroup', { name }));
       expect([track.height, track.pad], name).toEqual([32, '4px']);
       if (width > 1000) expect(track.width, name).toBe(159);
       inPanel(track, name);
-      const chosen = await look(chain.getByRole('group', { name }).locator('[aria-pressed="true"]'));
+      const chosen = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:checked)'));
       expect([chosen.height, chosen.weight, chosen.color, chosen.cut], name).toEqual([24, '700', chosen.text1, false]);
       expect(chosen.background, name).not.toBe(chosen.up);
-      const other = await look(chain.getByRole('group', { name }).locator('[aria-pressed="false"]'));
+      const other = await look(chain.getByRole('radiogroup', { name }).locator('.pdo-switch:has(> input:not(:checked))'));
       expect(other.cut, name).toBe(false);
     }
     inPanel(await look(chain.getByLabel('Expiry')), 'expiry');
@@ -216,7 +220,7 @@ for (const { width, height } of [
     await expect(scanner.locator('.scan-title')).toBeVisible();
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
-    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, the chosen tab 700 in text-1 and the others 400 in text-2.
+    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, every tab 700, the chosen one in text-1 and the others in text-2.
     const name = await look(asset.locator('.scan-name'));
     expect([name.size, name.weight]).toEqual(['21px', '400']);
     const price = await look(asset.locator('.scan-price'));
@@ -225,10 +229,10 @@ for (const { width, height } of [
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
       ['700', true, false, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
     ]);
     // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
     for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
 import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
+
+/** Each front a test starts keeps its files here, never in the live beta's ~/.intafaced/beta (#13727). */
+const ownBetaDir = () => mkdtempSync(join(tmpdir(), 'beta-front-own-'));
 
 test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
   assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
@@ -152,7 +158,10 @@ test("through the front, a service token's mailbox holds only the walk's mail, a
     res.end('{"result":{"data":{"accepted":true}}}');
   });
   stack.listen(0, '127.0.0.1');
-  const app = frontApp({ upstream: await listening(stack), statusFile: '/nonexistent/status.json' }).listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), dir: ownBetaDir(), statusFile: '/nonexistent/status.json' }).listen(
+    0,
+    '127.0.0.1',
+  );
   const appPort = await listening(app);
   const signUp = (email) => {
     const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
@@ -256,7 +265,7 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
     req.pipe(up);
   });
   const customerPort = await listen(customer);
-  const front = frontApp({ upstream: customerPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: customerPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
 
   const call = (headers) =>
@@ -312,7 +321,7 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const signUp = (input, headers = {}) =>
@@ -384,7 +393,7 @@ test("the front names when the viewer's account changed, and an open tab reloads
   const changedFile = path.join(dir, 'changed.json');
   const alice = viewerToken('alice@gmail.com');
   fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
-  const front = frontApp({ upstream: 1, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const front = frontApp({ upstream: 1, dir, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
   const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
   const state = (headers = {}) =>
@@ -537,7 +546,7 @@ test("every address-taking identity call is refused at the front for any address
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({ upstream: upPort, dir: ownBetaDir(), statusFile: '/nonexistent/status.json' });
   const frontPort = await listen(front);
   const token = viewerToken('alice@gmail.com');
   const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
@@ -657,7 +666,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
     });
   });
   const upPort = await listen(upstream);
-  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const front = frontApp({ upstream: upPort, dir, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
   const port = await listen(front);
   const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
     new Promise((resolve, reject) => {
@@ -780,7 +789,7 @@ async function frontHarness(options = {}) {
       res.end('{"result":{"data":{"accepted":true}}}');
     });
   });
-  const front = frontApp({ upstream: await listen(upstream), statusFile: '/nonexistent/status.json', ...options });
+  const front = frontApp({ upstream: await listen(upstream), dir: ownBetaDir(), statusFile: '/nonexistent/status.json', ...options });
   const port = await listen(front);
   const ask = (at, { method = 'POST', body, headers = {} } = {}) =>
     new Promise((resolve, reject) => {
@@ -923,6 +932,7 @@ test("the closing question: a tester's answer is kept by the front, read back, r
   });
   const front = frontApp({
     upstream: await listen(upstream),
+    dir,
     statusFile: '/nonexistent/status.json',
     eventsFile: path.join(dir, 'front-events.log'),
     seenFile: path.join(dir, 'seen.json'),
@@ -1004,4 +1014,200 @@ test("the closing question: a tester's answer is kept by the front, read back, r
     upstream.close();
     fs.rmSync(dir, { recursive: true });
   }
+});
+
+// #13727: a front a test started with the default files wrote its planted viewers into the live beta's seen.json, and the
+// round then counted them as testers and held main off the beta for up to a day.
+test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
+  const { frontApp } = await import('./beta-front.mjs');
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile .*pass dir: /);
+  assert.throws(
+    () => frontApp({ dir: ownBetaDir(), seenFile: join(homedir(), '.intafaced', 'beta', 'seen.json') }),
+    /live beta's seenFile /,
+  );
+  const front = frontApp({ dir: ownBetaDir() });
+  assert.equal(typeof front.listen, 'function');
+});
+
+// #14350: the tour. Off by default; on for one browser by its cookie, which adds tour.js to the app's page and opens the
+// one-code door, answered by the mailbox from the viewer's own rows only.
+test("the tour: turned on and off by its cookie; the page gets tour.js only with it; its code is the viewer's own newest, never another's", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, tourScript, SITE_ORIGIN, TOUR_COOKIE } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-tour-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const alice = viewerToken('alice@gmail.com');
+  const bob = viewerToken('bob@x.io');
+  const soon = new Date(Date.now() + 600_000).toISOString();
+  const gone = new Date(Date.now() - 60_000).toISOString();
+  const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[
+      line('signup-code', `${alice}.tour1@local-test.invalid`, '111111'),
+      line('new-device-code', `${alice}.tour1@local-test.invalid`, '444444', gone),
+      line('signup-code', `${alice}.tour2@local-test.invalid`, '222222'),
+      line('signup-code', `${bob}.tour1@local-test.invalid`, '333333'),
+      line('new-device-code', `${bob}.tour1@local-test.invalid`, '555555'),
+      `LOCAL-TEST purpose=password-reset email=${alice}.tour2@local-test.invalid expires=${soon} link=completePasswordReset?code=666666`,
+    ].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const page = '<!doctype html><html><head><title>app</title></head><body></body></html>';
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push({ url: req.url, cookie: req.headers.cookie });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(page);
+  });
+  stack.listen(0, '127.0.0.1');
+  const front = frontApp({
+    upstream: await listening(stack),
+    mailUpstream: await listening(mailbox),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+  }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (at, headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+  const aliceAccess = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`;
+  const on = `${TOUR_COOKIE}=1`;
+  const html = { accept: 'text/html' };
+  try {
+    // Turning it on and off.
+    const turnOn = await ask('/__tour/on', { cookie: aliceAccess });
+    assert.equal(turnOn.status, 302);
+    assert.equal(turnOn.headers.location, `${SITE_ORIGIN}/`, 'a new tester starts at the site');
+    assert.match(turnOn.headers['set-cookie'][0], /^intafaced_tour=1; Path=\/; Max-Age=604800; SameSite=Lax; Secure$/);
+    assert.equal((await ask('/__tour/on?next=%2Ftrade%3Fpair%3DBTC')).headers.location, `${PUBLIC_ORIGIN}/trade?pair=BTC`);
+    for (const odd of ['//evil.example/x', 'https://evil.example/', '/a/../b', '/\\evil.example'])
+      assert.equal((await ask(`/__tour/on?next=${encodeURIComponent(odd)}`)).headers.location, `${SITE_ORIGIN}/`, odd);
+    const turnOff = await ask('/__tour/off', { cookie: `${aliceAccess}; ${on}` });
+    assert.equal(turnOff.status, 302);
+    assert.match(turnOff.headers['set-cookie'][0], /^intafaced_tour=; Path=\/; Max-Age=0;/);
+    assert.equal(seen.length, 0, 'the stack never sees the switch');
+
+    // Without the cookie the app's page is today's: the watch script only. With it, tour.js too, and the cookie stays here.
+    const plain = await ask('/', { ...html, cookie: aliceAccess });
+    assert.equal(plain.text, page.replace('</head>', '<script src="/__beta/watch.js" defer></script></head>'));
+    const toured = await ask('/', { ...html, cookie: `${aliceAccess}; ${on}; ifc_rt=r` });
+    assert.equal(
+      toured.text,
+      page.replace('</head>', '<script src="/__beta/watch.js" defer></script><script src="/__tour/tour.js" defer></script></head>'),
+    );
+    assert.equal(seen.at(-1).cookie, 'ifc_rt=r', 'neither the Access token nor the tour cookie reaches the stack');
+    assert.ok(!(await ask('/', { ...html, cookie: on })).text.includes('tour.js'), 'no viewer, no tour');
+
+    // tour.js: with the cookie, this viewer's script; without it, the request is today's and goes to the stack.
+    const script = await ask('/__tour/tour.js', { cookie: `${aliceAccess}; ${on}` });
+    assert.equal(script.status, 200);
+    assert.match(script.headers['content-type'], /^text\/javascript/);
+    assert.equal(script.text, tourScript(alice));
+    assert.ok(script.text.includes(JSON.stringify(alice)) && !script.text.includes(bob));
+    const before = seen.length;
+    await ask('/__tour/tour.js', { cookie: aliceAccess });
+    await ask('/__tour/code?purpose=signup-code', { cookie: aliceAccess });
+    assert.deepEqual(
+      seen.slice(before).map((r) => r.url),
+      ['/__tour/tour.js', '/__tour/code?purpose=signup-code'],
+      'without the cookie both pass to the stack as today',
+    );
+
+    // The code: the viewer's own newest unexpired one for the purpose asked, never another viewer's, never without Access.
+    const code = async (purpose, headers = {}) => {
+      const r = await ask(`/__tour/code?purpose=${purpose}`, { cookie: `${aliceAccess}; ${on}`, ...headers });
+      return { status: r.status, body: JSON.parse(r.text) };
+    };
+    assert.deepEqual(await code('signup-code,login-code'), {
+      status: 200,
+      body: { purpose: 'signup-code', email: `${alice}.tour2@local-test.invalid`, code: '222222', expires: soon },
+    });
+    assert.deepEqual(await code('new-device-code'), { status: 404, body: { code: null } }, "her expired code is not answered; bob's never");
+    assert.deepEqual(await code('password-reset'), { status: 404, body: { code: null } }, 'only the codes a tour types');
+    assert.equal(
+      (await code('new-device-code', { [VIEWER_HEADER]: bob })).status,
+      404,
+      'a viewer header the caller sends is replaced by the Access viewer',
+    );
+    const bobs = await code('new-device-code', { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}; ${on}` });
+    assert.equal(bobs.body.code, '555555', 'bob reads his own');
+    const noAccess = await ask('/__tour/code?purpose=signup-code', { cookie: on });
+    assert.equal(noAccess.status, 403, 'no Access token, no code');
+    assert.ok(!noAccess.text.includes('11111') && !noAccess.text.includes('22222'));
+  } finally {
+    for (const s of [front, mailbox, stack]) s.close();
+  }
+});
+
+// #14409: a second browser, or Start over, never reuses an earlier tour's address, so it walks the new tester's journey.
+test('the tour: each fresh browser and each Start over takes an address no earlier tour of that viewer used', async () => {
+  const vm = await import('node:vm');
+  const { tourScript } = await import('./beta-front.mjs');
+  const alice = viewerToken('alice@gmail.com');
+  // One browser: its own storage; the script runs on a page with no fields, and the chip's text is read back.
+  const browser = (stored = {}) => {
+    const items = new Map(Object.entries(stored));
+    const nodes = {};
+    const node = (id) => (nodes[id] ??= { textContent: '', onclick: null });
+    const root = { innerHTML: '', getElementById: node };
+    const page = {
+      localStorage: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)) },
+      document: {
+        body: { appendChild() {} },
+        createElement: () => ({ attachShadow: () => root }),
+        querySelectorAll: () => [],
+      },
+      crypto: globalThis.crypto,
+      setInterval() {},
+      fetch: () => ({ catch: () => ({ finally: () => {} }) }),
+      location: { href: '' },
+      addEventListener() {},
+      Event: class {},
+    };
+    const run = () => vm.runInNewContext(tourScript(alice), page);
+    run();
+    return {
+      address: () => node('a').textContent,
+      password: () => node('p').textContent,
+      again: () => node('again').onclick(),
+      run,
+      items,
+    };
+  };
+  const pattern = new RegExp(`^${alice}\\.tour[a-z0-9]+@local-test\\.invalid$`);
+  const firsts = Array.from({ length: 50 }, () => browser().address());
+  for (const a of firsts) assert.match(a, pattern);
+  assert.equal(new Set(firsts).size, firsts.length, 'two fresh browsers never start at the same address');
+  assert.ok(!firsts.includes(`${alice}.tour1@local-test.invalid`), 'never the first tour of the old counter');
+
+  const one = browser();
+  const first = one.address();
+  one.run();
+  assert.equal(one.address(), first, 'the same browser keeps its address across pages');
+  const seen = new Set([first]);
+  for (let i = 0; i < 20; i += 1) {
+    one.again();
+    one.run();
+    assert.ok(!seen.has(one.address()), 'Start over takes an address no earlier tour used');
+    seen.add(one.address());
+  }
+  assert.match(one.password(), /^Tour-[0-9a-f]{18}-Aa1$/, 'the chip still shows the password in use');
+
+  const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
+  assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
 });

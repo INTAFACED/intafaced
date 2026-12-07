@@ -10,7 +10,7 @@ import {
   type VenueUp,
 } from '../../../features/trade/venue-api';
 import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
 import { TriggerEdit } from '../futures/TriggerEdit';
@@ -516,10 +516,12 @@ export function VenueCancelMany({
       )}
       {most >= 1 && labelOf ? (
         <p className="lt-row">
-          <label className="lt-field">
-            <span>{t('Cancel label field')}</span>
-            <input aria-label={t('Cancel label field')} value={label} onChange={(e) => setLabel(e.target.value)} />
-          </label>{' '}
+          <Field
+            label={t('Cancel label field')}
+            aria-label={t('Cancel label field')}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />{' '}
           <Button tone="secondary" disabled={!owner || wanted === ''} onClick={() => open({ kind: 'label', label: wanted })}>
             {t('Cancel label')}
           </Button>

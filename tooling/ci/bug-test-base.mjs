@@ -43,7 +43,7 @@
  * Run it on a clean checkout of the change:
  *
  *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
- *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request fixes)
+ *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issues the pull request fixes)
  *
  * A fix that merged before this job existed, or whose pull request was not linked to its bug, was never shown so. The
  * Bug test on a merged fix workflow (.github/workflows/bug-test-merged.yml) replays one, started by hand on the default
@@ -100,7 +100,7 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
-/** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
+/** A Java test in a Maven layout (`packages/sbe-codec/src/test/java/...Test.java`, #7232). */
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 /**
  * A shared helper only tests import, by its name (`desk-render.test-util.tsx`, `recorded-venue.testkit.ts`): kept at the
@@ -533,10 +533,12 @@ function runNode(file, out) {
 }
 
 /**
- * The first candidate that is a `bug` issue, or ''. `read(n)` answers fetch's Response. An issue that can't be read (a
- * refusal or a network error) is checked as a bug: the bug test runs, rather than the job stopping.
+ * Every candidate that is a `bug` issue, in order (#14294: a pull request that fixes several gets each one judged).
+ * `read(n)` answers fetch's Response. An issue that can't be read (a refusal or a network error) is checked as a bug: the
+ * bug test runs for it, rather than the job stopping.
  */
-export async function bugOf(candidates, read, warn = (line) => console.log(`::warning::${line}`)) {
+export async function bugsOf(candidates, read, warn = (line) => console.log(`::warning::${line}`)) {
+  const bugs = [];
   for (const n of candidates) {
     let issue;
     try {
@@ -545,15 +547,43 @@ export async function bugOf(candidates, read, warn = (line) => console.log(`::wa
       issue = await res.json();
     } catch (e) {
       warn(`could not read #${n} (${e.message}); the bug test runs for it`);
-      return String(n);
+      bugs.push(String(n));
+      continue;
     }
-    if (!issue.pull_request && (issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) return String(n);
+    if (!issue.pull_request && (issue.labels ?? []).some((l) => (l.name ?? l) === 'bug')) bugs.push(String(n));
   }
-  return '';
+  return bugs;
+}
+
+/** The first candidate that is a `bug` issue, or '' (the pre-push check's one claim branch). */
+export async function bugOf(candidates, read, warn) {
+  return (await bugsOf(candidates, read, warn))[0] ?? '';
 }
 
 /**
- * Which `bug` issue the pull request fixes, written to GITHUB_OUTPUT as `issue=<n>` (empty: none). CI runs main's copy
+ * How many bugs one pull request's `Bug test on the base` job judges: ci.yml holds one judging step per slot, named after
+ * its bug (`issue`, `issue_2` … `issue_<BUG_SLOTS>`), since a job's steps are fixed before it runs. project-state's
+ * escaped-bugs count reads each bug's green judging step by its number (tooling/board/four.mjs judgedFor).
+ */
+export const BUG_SLOTS = 5;
+
+/**
+ * The `--which` outputs for `bugs`: `issue=<first>` and `issue_<k>=<k-th>` for every slot (empty where there is none),
+ * or a refusal when there are more bugs than slots: none of them is left unjudged in silence.
+ */
+export function whichOutputs(bugs) {
+  if (bugs.length > BUG_SLOTS)
+    return {
+      refusal: `this pull request fixes ${bugs.length} bugs (${bugs.map((b) => `#${b}`).join(', ')}), and the Bug test on the base judges at most ${BUG_SLOTS} in one pull request: split it, or add a judging step to ci.yml's bug-test job and raise BUG_SLOTS in tooling/ci/bug-test-base.mjs`,
+    };
+  const lines = [`issue=${bugs[0] ?? ''}`];
+  for (let k = 2; k <= BUG_SLOTS; k++) lines.push(`issue_${k}=${bugs[k - 1] ?? ''}`);
+  return { lines };
+}
+
+/**
+ * Which `bug` issues the pull request fixes, written to GITHUB_OUTPUT as `issue=<first>` and `issue_<k>=<k-th>` (empty:
+ * none; whichOutputs). CI runs main's copy
  * of this script for it, so a pull request can't turn its own bug test off by changing this file. A link GitHub can't
  * be asked for leaves the body and the branch to decide, as before GitHub's links were read.
  */
@@ -577,11 +607,21 @@ async function which() {
   } catch (e) {
     console.log(`::warning::could not read the issues GitHub links to this pull request (${e.message}); its body and branch decide`);
   }
-  const bug = await bugOf([...new Set([...named, ...linked])], (n) =>
+  const bugs = await bugsOf([...new Set([...named, ...linked])], (n) =>
     githubFetch(`https://api.github.com/repos/${repo}/issues/${n}`, { headers }),
   );
-  console.log(bug ? `this pull request fixes bug #${bug}` : 'this pull request closes no `bug` issue: nothing to check');
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `issue=${bug}\n`);
+  const out = whichOutputs(bugs);
+  if (out.refusal) {
+    console.log(`::error::${out.refusal}`);
+    process.exitCode = 1;
+    return;
+  }
+  console.log(
+    bugs.length
+      ? `this pull request fixes ${bugs.length === 1 ? 'bug' : 'bugs'} ${bugs.map((b) => `#${b}`).join(', ')}`
+      : 'this pull request closes no `bug` issue: nothing to check',
+  );
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${out.lines.join('\n')}\n`);
 }
 
 /**
@@ -838,6 +878,9 @@ function check(issue, base, { onFix = false } = {}) {
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
+  // What goes back: the code, and every file the fix deleted, a helper under a tests/ folder too, since base code may
+  // import it (#14406). A deleted test is not in `tests`, so it never runs; it does not make the fix more than tests.
+  const back = proof ? [] : changed.filter((c) => !isTestPath(c.path) || c.status === 'D');
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
@@ -848,7 +891,7 @@ function check(issue, base, { onFix = false } = {}) {
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
   const testOnly = !proof && code.length === 0;
   try {
-    for (const c of code) {
+    for (const c of back) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', base, '--', c.path]);
     }
@@ -865,7 +908,7 @@ function check(issue, base, { onFix = false } = {}) {
     }
     for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
   } finally {
-    for (const c of code) {
+    for (const c of back) {
       if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', 'HEAD', '--', c.path]);
     }

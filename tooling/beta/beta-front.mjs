@@ -43,11 +43,19 @@
  *
  * What a tester's trouble leaves behind (#12399), all on this machine, private: every identity call that answers 400 or
  * more, signed out included (the edge's own line names only a signed-in account), and the front's own refusals, is one
- * line in EVENTS_FILE by viewer, call name and typed code, never an address or a body; the same script sends each
+ * line in front-events.log by viewer, call name and typed code, never an address or a body; the same script sends each
  * uncaught error and rejected promise of the app's own code to BEACON_PATH, logged there by viewer with its words (any
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
- * what a builder must fix. Every request a viewer makes marks them seen in SEEN_FILE, which the round counts, so a tester
+ * what a builder must fix. Every request a viewer makes marks them seen in seen.json, which the round counts, so a tester
  * who signs in by passkey and never opens the mailbox holds the beta too.
+ *
+ * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
+ * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
+ * TOUR_SCRIPT_PATH, which types into empty, visible fields what a tester would: one of the viewer's own TEST addresses,
+ * the About you answers, a generated password, the Full verification request, and each mailed code, read from
+ * TOUR_CODE_PATH: the mailbox's own `/code` (beta-host.mjs tourCode), so it answers only the viewer's own newest code,
+ * behind every gate the mailbox page has. It presses nothing; every check runs as it does for anyone. Without the
+ * cookie the front serves exactly what it did before, and the cookie never reaches the stack.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -63,6 +71,8 @@ const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
 export const MAILBOX_URL = `https://${MAIL_PUBLIC_HOST}/`;
 const APP = { listen: 6211, upstream: 6210, upstreamHost: 'localhost:6210', upstreamOrigin: 'http://localhost:6210' };
 const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
+/** The site a new tester starts from, where TOUR_ON_PATH sends the viewer when it names no beta path. */
+export const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
@@ -257,7 +267,7 @@ function withoutAccessCookie(cookie) {
   const kept = String(cookie)
     .split(';')
     .map((p) => p.trim())
-    .filter((p) => p && !/^CF_Authorization=/i.test(p));
+    .filter((p) => p && !/^CF_Authorization=/i.test(p) && !p.startsWith(`${TOUR_COOKIE}=`));
   return kept.length ? kept.join('; ') : null;
 }
 
@@ -326,18 +336,10 @@ function refuse(res, status, body) {
 
 // ── While the beta updates ──────────────────────────────────────────────────
 
-/** The status file beta-host.mjs writes after each step of a round. */
-const STATUS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'status.json');
-/** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
-const CHANGED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'changed.json');
-/** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
-const INVITED_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'invited.json');
+/** The live beta's own folder on the box, where every file below lives. */
+const LIVE_DIR = path.join(os.homedir(), '.intafaced', 'beta');
 const STATE_PATH = '/__beta/state';
 const WATCH_PATH = '/__beta/watch.js';
-/** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
-const SEEN_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'seen.json');
-/** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
-const EVENTS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'front-events.log');
 /** Where the app's page sends an uncaught error or rejected promise. */
 export const BEACON_PATH = '/__beta/error';
 /**
@@ -347,14 +349,14 @@ export const BEACON_PATH = '/__beta/error';
  * box, never in an issue (beta-testers.mjs counts the answers).
  */
 export const ANSWER_PATH = '/__beta/answer';
-const ANSWERS_FILE = path.join(os.homedir(), '.intafaced', 'beta', 'answers.json');
+const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
 const WHY_MAX = 1000;
-/** The `msg` of each line in EVENTS_FILE. */
+/** The `msg` of each line in front-events.log. */
 export const FRONT_EVENT = Object.freeze({ identity: 'front.identity_failure', client: 'front.client_error' });
 /** A viewer's repeat request rewrites their seen time at most this often. */
 const SEEN_EVERY_MS = 10 * 60_000;
-/** EVENTS_FILE past this size moves to `.1` (one kept), so the record never fills the disk. */
+/** The events log past this size moves to `.1` (one kept), so the record never fills the disk. */
 const EVENTS_MAX_BYTES = 5 * 1024 * 1024;
 const BEACON_MAX_BYTES = 4 * 1024;
 /** The most beacons one viewer is logged for per minute; past it they are answered 429 and dropped. */
@@ -497,10 +499,90 @@ export const WATCH_SCRIPT =
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n`;
 
-/** The app's HTML with the watch script added in its head; anything else unchanged (null). */
-function withWatch(html) {
+/** The app's HTML with the watch script, and the tour's when it is on, added in its head; anything else unchanged (null). */
+function withWatch(html, tour = false) {
   const at = html.indexOf('</head>');
-  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${html.slice(at)}`;
+  const tourTag = tour ? `<script src="${TOUR_SCRIPT_PATH}" defer></script>` : '';
+  return at < 0 ? null : `${html.slice(0, at)}<script src="${WATCH_PATH}" defer></script>${tourTag}${html.slice(at)}`;
+}
+
+// ── The tour (#14350) ───────────────────────────────────────────────────────
+
+export const TOUR_COOKIE = 'intafaced_tour';
+const TOUR_ON_PATH = '/__tour/on';
+const TOUR_OFF_PATH = '/__tour/off';
+const TOUR_SCRIPT_PATH = '/__tour/tour.js';
+const TOUR_CODE_PATH = '/__tour/code';
+const TOUR_DAYS = 7;
+
+/** Whether this browser turned the tour on. */
+const tourOn = (headers) =>
+  String(headers.cookie ?? '')
+    .split(';')
+    .some((p) => p.trim() === `${TOUR_COOKIE}=1`);
+
+/** Where TOUR_ON_PATH sends the viewer: `next` when it is a beta path in its normal form, else the site. */
+function tourNext(url) {
+  const next = new URL(String(url ?? '/'), 'http://front.invalid').searchParams.get('next');
+  if (next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') && normalPath(next.split(/[?#]/)[0]))
+    return PUBLIC_ORIGIN + next;
+  return `${SITE_ORIGIN}/`;
+}
+
+/**
+ * The tour's script for `viewer` (their token is the start of every TEST address it types). Each browser's first tour,
+ * and each Start over, takes an address no earlier tour of that viewer used, `tour<time in base36><2 random>` (#14409),
+ * so a new browser walks the new tester's journey, never signs in as another browser's account; a browser that already
+ * toured by the old counter keeps its `tour<n>`. It fills a field only when
+ * it is empty and on screen, once; a select the app pre-chose (the country, the verification level) is set once per
+ * form. Codes come from TOUR_CODE_PATH, each one filled once. Its chip sits in a shadow root, out of the app's layout.
+ */
+export function tourScript(viewer) {
+  return `(()=>{'use strict';
+const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.invalid';
+const load=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch{}};
+const s=load();
+const stamp=()=>{const b=new Uint8Array(2);crypto.getRandomValues(b);let t;do{t=Date.now().toString(36)+Array.from(b,(x)=>(x%36).toString(36)).join('');b[0]+=1;}while(t===s.id);return t;};
+if(typeof s.id!=='string'||!/^[a-z0-9]+$/.test(s.id))s.id=s.n>0?String(s.n):stamp();
+if(typeof s.pw!=='string'||s.pw.length<16){const b=new Uint8Array(9);crypto.getRandomValues(b);s.pw='Tour-'+Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('')+'-Aa1';}
+if(!Array.isArray(s.used))s.used=[];
+save();
+const address=()=>V+'.tour'+s.id+'@'+D;
+const shown=(el)=>!!el&&!el.disabled&&el.getClientRects().length>0;
+const put=(el,v)=>{const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value');d.set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
+const fill=(sel,v)=>{for(const el of document.querySelectorAll(sel))if(shown(el)&&el.value==='')put(el,typeof v==='function'?v():v);};
+const once=new WeakSet();
+const choose=(sel,v)=>{for(const el of document.querySelectorAll(sel)){if(!shown(el)||once.has(el))continue;if(![...el.options].some((o)=>o.value===v))continue;once.add(el);if(el.value!==v)put(el,v);}};
+const asking={};
+const code=(sel,purpose)=>{const el=[...document.querySelectorAll(sel)].find((e)=>shown(e)&&e.value==='');if(!el||asking[purpose])return;asking[purpose]=true;
+fetch('${TOUR_CODE_PATH}?purpose='+purpose,{cache:'no-store',credentials:'same-origin'}).then((r)=>r.ok?r.json():null).then((m)=>{
+if(m&&m.code&&!s.used.includes(m.code)&&shown(el)&&el.value===''){s.used=[m.code,...s.used].slice(0,30);save();put(el,m.code);}
+}).catch(()=>{}).finally(()=>{asking[purpose]=false;});};
+const tick=()=>{
+fill('input[name="identifier"]',address);
+code('input[name="code"]','signup-code,login-code');
+code('input[name="deviceCode"]','new-device-code');
+fill('input[name="legalName"]','TEST Tour Person');
+fill('input[name="dateOfBirth"]','1990-05-01');
+choose('select[name="country"]','DE');
+fill('select[name="nationality"]','DE');
+for(const no of document.querySelectorAll('input[type="radio"][name="usPerson"][value="no"]')){const group=document.querySelectorAll('input[type="radio"][name="usPerson"]');if(shown(no)&&![...group].some((r)=>r.checked))no.click();}
+fill('input[type="password"][name="password"]',s.pw);
+choose('[data-testid="verification__request"] select','full');
+fill('input[name="kyc-country"]','DE');
+};
+const chip=()=>{const host=document.createElement('div');host.id='intafaced-tour';const root=host.attachShadow({mode:'open'});
+root.innerHTML='<style>:host{all:initial}div{position:fixed;inset-block-end:.75rem;inset-inline-start:.75rem;z-index:2147483647;max-width:min(22rem,calc(100vw - 1.5rem));background:#0c0c0e;color:#f7f7f8;border:1px solid #ff6b00;border-radius:8px;padding:.5rem .75rem;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.5)}b{color:#ff6b00}code{font:11px ui-monospace,monospace;word-break:break-all;user-select:all}button{font:inherit;margin-block-start:.4rem;margin-inline-end:.4rem;padding:.15rem .6rem;background:#1b1b1f;color:#f7f7f8;border:1px solid #3a3a40;border-radius:4px;cursor:pointer}</style>'
++'<div role="status" aria-label="Tour"><b>Tour on</b> TEST<br>Address <code id="a"></code><br>Password <code id="p"></code><br><button id="again" type="button">Start over</button><button id="off" type="button">Turn off</button></div>';
+root.getElementById('a').textContent=address();root.getElementById('p').textContent=s.pw;
+root.getElementById('off').onclick=()=>{location.href='${TOUR_OFF_PATH}';};
+root.getElementById('again').onclick=()=>{s.id=stamp();save();fetch('/api/identity/trpc/auth.logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}).finally(()=>{location.href='/';});};
+document.body.appendChild(host);};
+const start=()=>{chip();tick();setInterval(tick,1000);};
+if(document.body)start();else addEventListener('DOMContentLoaded',start);
+})();
+`;
 }
 
 const wantsPage = (req) => (req.method === 'GET' || req.method === 'HEAD') && /\btext\/html\b/i.test(String(req.headers.accept ?? ''));
@@ -580,16 +662,40 @@ function beaconEvent(text, viewer) {
   };
 }
 
+/**
+ * #13727: a front started by a test that writes into LIVE_DIR marks its planted viewers as testers in the live beta's
+ * seen.json, and the round then holds main off the beta for up to a day. Under the test runner a front refuses any
+ * file there: the test passes `dir` (its own mkdtemp) instead.
+ */
+function refuseLiveFilesUnderTest(files) {
+  if (!process.env.NODE_TEST_CONTEXT && !process.execArgv.includes('--test')) return;
+  const live = path.resolve(LIVE_DIR) + path.sep;
+  const hit = Object.entries(files).filter(([, f]) => path.resolve(f).startsWith(live));
+  if (hit.length > 0)
+    throw new Error(
+      `frontApp under node --test would use the live beta's ${hit.map(([k]) => k).join(', ')} in ${LIVE_DIR}: pass dir: fs.mkdtempSync(...) (#13727)`,
+    );
+}
+
 export function frontApp({
   upstream = APP.upstream,
-  statusFile = STATUS_FILE,
-  changedFile = CHANGED_FILE,
-  invitedFile = INVITED_FILE,
+  dir = LIVE_DIR,
+  /** The status file beta-host.mjs writes after each step of a round. */
+  statusFile = path.join(dir, 'status.json'),
+  /** When each viewer's account was last approved or funded (beta-invited.mjs markChanged). */
+  changedFile = path.join(dir, 'changed.json'),
+  /** The invite list (beta-invited.mjs): its `revoked` tokens are testers removed with `beta-host.mjs revoke` (#12398). */
+  invitedFile = path.join(dir, 'invited.json'),
   cacheMs = 1000,
-  eventsFile = EVENTS_FILE,
-  seenFile = SEEN_FILE,
-  answersFile = ANSWERS_FILE,
+  /** The front's record of failed identity calls and app crashes, one JSON line each (beta-testers.mjs readFrontEvents). */
+  eventsFile = path.join(dir, 'front-events.log'),
+  /** When the front last saw each viewer on any request (beta-invited.mjs readInvited `seen`); only the front writes it. */
+  seenFile = path.join(dir, 'seen.json'),
+  answersFile = path.join(dir, 'answers.json'),
+  /** The TEST mailbox (beta-host.mjs serveMailbox), which answers the tour's code (TOUR_CODE_PATH). */
+  mailUpstream = MAIL.upstream,
 } = {}) {
+  refuseLiveFilesUnderTest({ statusFile, changedFile, invitedFile, eventsFile, seenFile, answersFile });
   const status = statusReader(statusFile, cacheMs);
   const changes = statusReader(changedFile, cacheMs);
   const invited = statusReader(invitedFile, cacheMs);
@@ -614,6 +720,33 @@ export function frontApp({
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
     markSeen(who);
+    if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
+      req.resume();
+      const on = pathname === TOUR_ON_PATH;
+      const cookie = `${TOUR_COOKIE}=${on ? '1' : ''}; Path=/; Max-Age=${on ? TOUR_DAYS * 86400 : 0}; SameSite=Lax; Secure`;
+      return send(res, 302, 'text/plain; charset=utf-8', '', {
+        location: on ? tourNext(req.url) : `${PUBLIC_ORIGIN}/`,
+        'set-cookie': cookie,
+      });
+    }
+    const tour = tourOn(req.headers);
+    if (tour && pathname === TOUR_SCRIPT_PATH) {
+      if (!who) return void (req.resume(), refuse(res, 403, 'no viewer'));
+      return send(res, 200, 'text/javascript; charset=utf-8', tourScript(who));
+    }
+    if (tour && pathname === TOUR_CODE_PATH) {
+      req.resume();
+      if (!who) return refuse(res, 403, 'no viewer');
+      if (req.method !== 'GET') return refuse(res, 405, 'GET');
+      const query = String(req.url ?? '').slice(pathname.length);
+      const headers = { host: MAIL.upstreamHost, accept: 'application/json', [VIEWER_HEADER]: who };
+      const up = http.request({ host: '127.0.0.1', port: mailUpstream, method: 'GET', path: `/code${query}`, headers }, (ur) => {
+        res.writeHead(ur.statusCode ?? 502, { ...responseHeaders(ur), 'cache-control': 'no-store' });
+        ur.pipe(res);
+      });
+      up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
+      return void up.end();
+    }
     if (pathname === BEACON_PATH && req.method === 'POST') {
       if (!who) return refuse(res, 403, 'no viewer');
       const minute = Math.floor(Date.now() / 60_000);
@@ -705,7 +838,7 @@ export function frontApp({
         ur.on('data', (c) => chunks.push(c));
         ur.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
-          const body = Buffer.from(withWatch(text) ?? text, 'utf8');
+          const body = Buffer.from(withWatch(text, tour && Boolean(who)) ?? text, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);
           res.end(req.method === 'HEAD' ? undefined : body);

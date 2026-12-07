@@ -235,14 +235,14 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
   const p = row.position;
   return (
     <>
+      <td className="lt-nowrap" data-cell="market">
+        {p.symbol}
+      </td>
       <td className="lt-nowrap" data-cell="venue">
         {row.venue.name}
       </td>
       <td className="lt-nowrap" data-cell="product">
         {t(`product_${market === null ? 'reading' : market === 'unread' ? 'unread' : productOf(market)}`)}
-      </td>
-      <td className="lt-nowrap" data-cell="market">
-        {p.symbol}
       </td>
       <td className="lt-nowrap" data-cell="side">
         {t(`side_${p.side}`)}
@@ -274,10 +274,12 @@ function PositionCells({ row, market }: { row: Row; market: Listed }) {
 
 function useHeaders(): string[] {
   const { t } = positionsCopy.useCopy();
+  // The market first: a row's name stays in view when the table scrolls sideways in a narrow panel (Trade's last column,
+  // the redesign's S01; issue 13830).
   return [
+    t('hMarket'),
     t('hVenue'),
     t('hProduct'),
-    t('hMarket'),
     t('hSide'),
     t('hSize'),
     t('hEntry'),
@@ -1114,7 +1116,7 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
  * moved between the main account and a sub-account as one signed venue transfer, shown on both; and a position move:
  * one signed venue action where the venue moves positions, refused in words where it moves none.
  */
-function SubAccounts({
+export function SubAccounts({
   owner,
   venue: v,
   mainRows,
@@ -1238,13 +1240,19 @@ function SubAccounts({
       {list.map((s) => (
         <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
       ))}
-      <label className="lt-field">
-        <span>{t('subName')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('subName')} />
-      </label>
-      <Button tone="secondary" onClick={() => void open()}>
-        {t('subOpen')}
-      </Button>
+      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
+          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
+      {subs.data ? (
+        <>
+          <label className="lt-field">
+            <span>{t('subName')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('subName')} />
+          </label>
+          <Button tone="secondary" onClick={() => void open()}>
+            {t('subOpen')}
+          </Button>
+        </>
+      ) : null}
       {list.length > 0 ? (
         <fieldset className="lt-stack" data-testid="positions-move-margin">
           <legend>{t('moveTitle')}</legend>

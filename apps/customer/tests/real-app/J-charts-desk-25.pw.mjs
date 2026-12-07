@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, toUnits, fromUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { MINUTE, minuteStart } from './clock.mjs';
+import { MINUTE, cycleGap, minuteStart } from './clock.mjs';
 import { twoPerson } from '../../../../tooling/scripts/local-test-gates.mjs';
 import {
   continueInWallet,
@@ -432,17 +432,21 @@ test(`${J} #3 turns on Countdown to the next candle: the price label shows the t
     const parts = /^(?:(\d+):)?(\d{2}):(\d{2})$/.exec(text);
     expect(parts, `the countdown reads ${text}`).toBeTruthy();
     const shown = Number(parts[1] ?? 0) * 3600 + Number(parts[2]) * 60 + Number(parts[3]);
+    // Never more than one candle's length nor nothing, so a countdown off by a whole candle fails the gap below.
+    expect(shown, `the countdown reads ${text}`).toBeGreaterThan(0);
+    expect(shown, `the countdown reads ${text}`).toBeLessThanOrEqual(stepSeconds);
     return { shown, left: stepSeconds - (now % stepSeconds) };
   };
   const first = await read();
-  // The time left until the current candle closes, to the second the label was read on.
-  expect(Math.abs(first.shown - first.left)).toBeLessThanOrEqual(2);
+  // The time left until the current candle closes, to the second the label was read on; a read across a candle's close
+  // compares the two round the candle's length (cycleGap), as the clock turns over.
+  expect(cycleGap(first.shown, first.left, stepSeconds)).toBeLessThanOrEqual(2);
   // Counting down: it shows less as the seconds pass (or the next candle's whole length, just after a close), and is
   // still the time left by this clock.
   const fell = async () => (first.shown - (await read()).shown + stepSeconds) % stepSeconds;
   await expect.poll(fell, { timeout: 10_000, intervals: [500] }).toBeGreaterThanOrEqual(2);
   const later = await read();
-  expect(Math.abs(later.shown - later.left)).toBeLessThanOrEqual(2);
+  expect(cycleGap(later.shown, later.left, stepSeconds)).toBeLessThanOrEqual(2);
   expect((first.shown - later.shown + stepSeconds) % stepSeconds).toBeLessThanOrEqual(stepSeconds / 2);
   // Under the main market's price label, on the chart's price scale.
   const label = await countdown.boundingBox();

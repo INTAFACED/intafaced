@@ -21,7 +21,7 @@
 .pdl-note {
   margin: 0;
   color: var(--lit-text-2);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdl-figure {
   margin: 0;
@@ -38,7 +38,7 @@
 }
 .pdl-calendar th {
   color: var(--lit-text-2);
-  font-size: 0.786rem;
+  font-size: var(--lit-type-micro-size);
   font-weight: inherit;
   text-align: start;
 }
@@ -60,11 +60,11 @@
 .pdl-day-n {
   display: block;
   color: var(--lit-text-2);
-  font-size: 0.714rem;
+  font-size: var(--lit-type-caption-size);
 }
 .pdl-day-result {
   display: block;
-  font-size: 0.786rem;
+  font-size: var(--lit-type-micro-size);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }

@@ -2863,6 +2863,7 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
     if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
     if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
     if (routePath === '/uc/safe') return at('features/account/Security.tsx');
     if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
     if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
@@ -2900,7 +2901,7 @@ console.log('local-test-stack: customer folder override checks passed');
         'screens/trade/futures/VenueBlotter.tsx',
         'screens/trade/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/screener') return at('features/trade/screener/ScreenerRoom.tsx');
+    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
     if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');

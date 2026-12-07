@@ -171,6 +171,10 @@ async function stepUpFor(session, passkey, fields) {
   return id;
 }
 
+/** The create sent with a step-up confirmation: the room first sends it with none, which svc-trade answers before step-up. */
+const confirmedCreate = (res) =>
+  res.url().endsWith(BASE) && res.request().method() === 'POST' && Boolean(res.request().postDataJSON()?.stepUpApprovalId);
+
 const body200 = (res) => {
   expect(res.status, JSON.stringify(res.body).slice(0, 600)).toBe(200);
   return res.body;
@@ -221,16 +225,20 @@ test(`${J} #1 With the owner's agent-account ceiling switched off for one restar
     await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
     await page.getByLabel(`Cap (${terms.asset})`, { exact: true }).fill('200');
     await page.getByLabel(`First move in (${terms.asset})`, { exact: true }).fill('150');
-    await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
+    // Pressing Create sends the ask with no confirmation, and svc-trade refuses it before any step-up is asked for.
     const createAnswer = page.waitForResponse((res) => res.url().endsWith(BASE) && res.request().method() === 'POST');
-    await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Continue', exact: true }).click();
+    await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
     const answered = await createAnswer;
     expect(answered.status()).toBe(422);
     const shown = await answered.json();
     expect(shown.intafacedCode).toBe('agents.account_ceiling_unset');
+    expect(answered.request().postDataJSON().stepUpApprovalId).toBeNull();
     const accountId = answered.request().postDataJSON().accountId;
     expect(accountId).toBeTruthy();
-    await expect(createRoom.getByRole('alert')).toHaveText(`Refused: agents.account_ceiling_unset: ${shown.message}`);
+    await expect(createRoom.getByRole('alert')).toHaveText(
+      'Refused: no ceiling for agent accounts is set yet, so no agent account can be made (agents.account_ceiling_unset). Nothing was made.',
+    );
+    await expect(page.getByTestId('step-up-confirm')).toHaveCount(0);
     await expect(createRoom.getByRole('status')).toHaveCount(0);
     await expect(page.getByTestId('agent-connect__accounts')).toContainText('You have no agent account yet.');
     expect(testWallet.requests).toEqual([]);
@@ -356,7 +364,7 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     await expect(reach).toHaveText(OWN);
     expect(testWallet.requests).toEqual([]);
     testWallet.rejectNext();
-    const createSent = page.waitForResponse((res) => res.url().endsWith('/venue/agent-accounts') && res.request().method() === 'POST');
+    const createSent = page.waitForResponse(confirmedCreate);
     await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey' }).click();
     const created = await (await createSent).json();
     // The account the create answers, before its first signature, says the same reach.
@@ -397,7 +405,7 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     await page.getByLabel('First move in (USDC)', { exact: true }).fill('150');
     await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
     await expect(reach).toHaveText(OWN);
-    const createReal = page.waitForResponse((res) => res.url().endsWith(BASE) && res.request().method() === 'POST');
+    const createReal = page.waitForResponse(confirmedCreate);
     await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey', exact: true }).click();
     const createRealRes = await createReal;
     expect(createRealRes.status()).toBe(200);
@@ -587,7 +595,7 @@ test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 o
   expect(shown.intafacedCode).toBe('agents.account_cap_exceeded');
   expect(same(shown.room, '50.00')).toBe(true);
   expect(shown.message).toContain('50 USDC of room');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_cap_exceeded: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_exceeded)`);
 
   // Before the wallet is asked: after both asks there is nothing to sign, and no move kept under either's key.
   const view = body200(await session.get(`${BASE}/${accountId}`));
@@ -633,7 +641,7 @@ test(`${J} #5 Raises the cap above the owner's TEST ceiling: refused agents.acco
   expect(shown.intafacedCode).toBe('agents.account_cap_above_ceiling');
   expect(same(shown.ceiling, terms.ceiling)).toBe(true);
   expect(shown.message).toContain(`ceiling of ${terms.ceiling}`);
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_cap_above_ceiling: ${shown.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${shown.message} (agents.account_cap_above_ceiling)`);
 
   // The cap stays 200.00, as our API answers it and as the account's row shows it.
   const view = await rowShows(page, session, { accountId, subAccount }, 'Open');
@@ -1388,7 +1396,7 @@ test(`${J} #13 Presses Close agent account while the perp is still open: refused
   expect(res).toMatchObject({ symbol: 'BTC-PERP', side: 'long' });
   expect(same(res.size, '0.001')).toBe(true);
   expect(res.message).toContain('BTC-PERP');
-  await expect(controls.getByRole('alert')).toHaveText(`Refused: agents.account_close_open_position: ${res.message}`);
+  await expect(controls.getByRole('alert')).toHaveText(`Refused: ${res.message} (agents.account_close_open_position)`);
   // Nothing changes: the account stays open, the position and both balances are as they were.
   expect(body200(await session.get(`${BASE}/${accountId}`)).status).toBe('open');
   expect((await record('/positions', { account: await acct(owner(), subAccount) })).value).toEqual(before.positions);
@@ -1835,7 +1843,7 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     expect(tooLong.body.message).toContain(`at most ${maxDays} days`);
     expect(tooLong.body.message).toContain(venueInfo.displayName);
     await expect(page.getByTestId('agent-connect__refusal')).toHaveText(
-      `Refused: agents.key_expiry_above_venue_max: ${tooLong.body.message}`,
+      `Refused: ${tooLong.body.message} (agents.key_expiry_above_venue_max)`,
     );
     // Refused before any step-up is spent: the same connect without one is refused the same way.
     const longRes = refused(

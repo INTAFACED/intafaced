@@ -4,8 +4,7 @@ name: CI merge seal
 # script it runs are the default branch's: a pull request can't change, drop or replace the check that judges it. It never
 # checks out, builds or runs a pull request's code; it reads the pull request, and the runs on its head, through the API.
 #
-# ci.yml keeps a job that judges CI's own jobs, named `CI merge seal` only on a merge queue's commit, which
-# pull_request_target never reaches; on a pull request it is `CI jobs`, so it never answers for this check. Every Actions
+# ci.yml keeps a job that judges CI's own jobs, named `CI jobs`, so it never answers for this check. Every Actions
 # workflow's newest run on a head counts and each must pass (probe #7547: a red ci.yml job blocked beside a green job
 # of another workflow). Within this workflow GitHub reads the newest run on the head alone (probe #8246, 13 Nov 2026:
 # the pull request stayed CLEAN while an older run's seal was re-running; and #8231 waited 27 minutes on an older run's
@@ -168,7 +167,7 @@ jobs:
     environment: merge-seal
     permissions:
       contents: read # the default branch's scripts
-      actions: write # read CI's, the CI review's and the journeys' runs and jobs on the head; re-run a Doctrine gates job main's lint change made stale (ci-jobs-seal.mjs staleRulesRerun)
+      actions: write # read CI's, the CI review's and the journeys' runs and jobs on the head; re-run a Doctrine gates job main's lint change made stale (ci-jobs-seal.mjs staleRulesRerun) and a deferred journeys run main's release no longer reads (main-first.mjs strandedWhy)
       pull-requests: read # the changed files, title and body
       issues: read # the regression issues the journeys baseline names
     steps:

@@ -30,7 +30,12 @@ const { held, run, preview, instant, settings, session, wallet, readBack } = vi.
   session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
   // One settings record for every render, as the app's store gives: none set.
   settings: { record: { status: 'ready' as const, value: {} }, change: async () => ({ ok: true }) },
-  held: { account: null as RecordedVenueAccount | null, listing: null as unknown[] | null },
+  held: {
+    account: null as RecordedVenueAccount | null,
+    listing: null as unknown[] | null,
+    // Given, the open-orders read as it answers instead of the recorded account's orders.
+    openOrders: null as unknown,
+  },
   // A signed action: counted, never answered. No key may reach it.
   run: vi.fn(() => new Promise(() => undefined)),
   // The venue's preview of an order: the review opens on it.
@@ -115,7 +120,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useVenueAccount: () => ({
       balances: read('balances', held.account?.balances ?? []),
       positions: read('positions', held.account?.positions ?? []),
-      openOrders: read('orders', held.account?.orders ?? []),
+      openOrders: held.openOrders ?? read('orders', held.account?.orders ?? []),
       fills: read('fills', []),
       reload,
     }),
@@ -180,6 +185,11 @@ vi.mock('../../charts/owner-values', async (original) => ({
   ...(await original<typeof import('../../charts/owner-values')>()),
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
+// The data status's server clock (`/time`), still being read in the same way.
+vi.mock('../../charts/market-state', async (original) => ({
+  ...(await original<typeof import('../../charts/market-state')>()),
+  useServerClock: () => ({ status: 'loading' }),
 }));
 // Our engine's option orders on the chart's base: none here, as with no option order.
 vi.mock('../perps/option-lines', () => ({ useOptionOrderLines: () => [], useOptionPositionLines: () => [] }));
@@ -376,6 +386,29 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('a pair the venue halted reads Halted on the chart, whose Buy and Sell are off with the halt named (#13043, J-charts-desk-02 #3)', async () => {
+    const trading = market;
+    const listed = markets;
+    market = { ...trading, status: 'halted' };
+    markets = listed.map((m) => (m === trading ? market : m));
+    held.listing = markets;
+    try {
+      await renderSpot();
+      const chip = document.querySelector('[data-testid="chart-status"]');
+      expect(chip?.getAttribute('data-status')).toBe('halted');
+      expect(document.querySelector('[data-testid="chart-banner"]')?.getAttribute('data-kind')).toBe('halted');
+      for (const id of ['perps-chart-long', 'perps-chart-short']) {
+        const key = document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+        expect(key.disabled).toBe(true);
+        expect(key.title).toBe('Order entry is off: this market is halted.');
+      }
+    } finally {
+      market = trading;
+      markets = listed;
+      held.listing = listed;
+    }
+  });
+
   it('Shift+Q puts focus on the shown ticket’s size', async () => {
     await renderSpot();
     await press('KeyQ', true);
@@ -443,6 +476,30 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     readBack.filled = [];
   });
 
+  it('an open-orders read the venue door refused says so in Open orders, never "No open orders" (#11082)', async () => {
+    // The beta's read on 2026-12-06 (beta-tester-202612062307): the open orders' labels refused for want of verification.
+    held.openOrders = {
+      data: null,
+      failure: { ok: false, reason: 'forbidden', code: 'denied.kyc_required', message: 'Verify your identity to use this.' },
+      reload: () => undefined,
+    };
+    try {
+      root = createRoot(host);
+      const mounted = root;
+      await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+      const tables = [...document.querySelectorAll('[data-testid="venue-open-orders"]')];
+      expect(tables.length).toBeGreaterThan(0);
+      for (const table of tables) {
+        expect(table.textContent).not.toContain('No open orders on the venue.');
+        expect(table.querySelector('[data-testid="venue-read-problem"]')?.textContent).toBe(
+          'Couldn’t read the venue: Verify your identity to use this.',
+        );
+      }
+    } finally {
+      held.openOrders = null;
+    }
+  });
+
   it('on a phone, the part the desk opens on names its pair: the market strip sits above the parts, once (#13564)', async () => {
     const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
     const laptop = { width: window.innerWidth, height: window.innerHeight };
@@ -465,6 +522,18 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       page.setViewport(laptop);
     }
   });
+
+  // The beta's spot desk is this frame, and its chart is how the beta's menus reach the chart workbench `/charts/<pair>`
+  // (tooling/ci/menu-reach.mjs): without the link there, every step on that room stops counting (J-charts-desk-07 #6).
+  for (const layout of DESK_SPOT_PRESET_IDS)
+    it(`the chart links its market's workbench, Full chart, once on the ${layout} preset`, async () => {
+      await renderSpot(layout);
+      const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="dk-open-workbench"]')];
+      expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+        [`/charts/${market.symbol.replace('/', '-')}`, 'Full chart'],
+      ]);
+      expect(links[0]!.closest('[hidden]')).toBeNull();
+    });
 
   it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
     await renderSpot();
@@ -506,12 +575,12 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   });
 });
 
-/** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, with today's desk as its fallback. */
+/** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, which never draws today's desk. */
 async function renderGate(pair: string) {
   root = createRoot(host);
   const mounted = root;
   const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
-  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
+  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} />));
 }
 
 describe('/trade/spot opens the new desk (#12918)', () => {
@@ -521,12 +590,15 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     expect(desk).not.toBeNull();
     expect(desk!.querySelectorAll('[data-testid="perps-frame"]')).toHaveLength(1);
     expect(desk!.closest('[data-palette="lime-a"]')?.getAttribute('data-screen')).toBe('spot');
-    expect(count('today-desk')).toBe(0);
   });
 
-  it('a pair the venue doesn’t list draws today’s desk, with no frame', async () => {
+  it('a pair the venue doesn’t list draws the new desk’s not-on-the-venue state, with a way to a listed pair (#14337)', async () => {
     await renderGate('NOTLISTED-USDT');
-    expect(count('today-desk')).toBe(1);
+    const desk = document.querySelector('[data-testid="if-desk"][data-unlisted="NOTLISTED-USDT"]');
+    expect(desk).not.toBeNull();
+    expect(desk!.textContent).toContain('NOTLISTED-USDT isn’t on the venue');
+    expect(desk!.querySelector<HTMLAnchorElement>(`a[href="/trade/spot/${market.symbol}"]`)?.textContent).toBe(`Open ${market.symbol}`);
+    expect(count('dk-order')).toBe(0);
     expect(count('perps-frame')).toBe(0);
   });
 

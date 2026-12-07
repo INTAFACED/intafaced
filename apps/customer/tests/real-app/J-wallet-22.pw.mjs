@@ -5,7 +5,16 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, restartService, signOutBrowser, stackUrl, startService, stopService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { otherTraderKey, otherTraderRun, testDeposit, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
+import {
+  otherTraderKey,
+  otherTraderRun,
+  sameDecimal,
+  testDeposit,
+  venueBalance,
+  venueForThisFile,
+  venueInfo,
+  venueRecord,
+} from './venue.mjs';
 import { device, openRoom, recorded } from './embedded-wallet.mjs';
 import { asBeta } from './as-beta.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
@@ -80,6 +89,12 @@ async function disconnectVenue(who, address) {
 }
 
 const panel = (page) => page.locator('[data-panel="embedded-wallet"]');
+/** Every wallet signature the provider is asked for: a message (`/client/sign`) or typed data (`/client/signtyped`). */
+const WALLET_SIGN = /^\/__test-wallet-provider\/client\/sign(typed)?$/;
+/** The device's passkey `credential` as the device holds it now (its signCount rises each time it answers). */
+const passkeyOf = (held, credential) => held.find((c) => c.credentialId === credential.credentialId);
+/** The device reports a credential id in base64; the page sends it to the provider in base64url. */
+const boundId = (credential) => Buffer.from(credential.credentialId, 'base64').toString('base64url');
 
 const card = (page) => page.getByRole('dialog', { name: 'Your wallet', exact: true });
 
@@ -283,10 +298,17 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
     try {
       const page = await context.newPage();
       const signs = [];
-      page.on('request', (r) => r.url().includes('/__test-wallet-provider/client/sign') && signs.push(r.url()));
-      const { who } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
+      page.on(
+        'request',
+        (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
+      );
+      const { who, phone } = await newOnCard(page, beta ? 'jw22bt' : 'jw22ln');
       await card(page).getByRole('button', { name: 'Create with a passkey', exact: true }).click();
-      await card(page).getByRole('button', { name: 'Sign to connect', exact: true }).click({ timeout: 30_000 });
+      const connect = card(page).getByRole('button', { name: 'Sign to connect', exact: true });
+      await expect(connect).toBeVisible({ timeout: 30_000 });
+      const [credential] = await phone.held();
+      const passkeyUses = credential.signCount;
+      await connect.click();
       const done = page.getByRole('dialog', { name: 'You’re in.', exact: true });
       await expect(done).toBeVisible({ timeout: 30_000 });
       const { wallet } = await recorded(who);
@@ -294,11 +316,22 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
       const expiresAt = await done.getByTestId('embedded-venue-expires').getAttribute('datetime');
       expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
       expect(signs, 'one signature connects it').toHaveLength(1);
+      // After the passkey: the device's passkey for this wallet answered, and the one signature carried its assertion.
+      expect(passkeyOf(await phone.held(), credential).signCount, 'the passkey approved the signature').toBeGreaterThan(passkeyUses);
+      expect(signs[0]).toMatchObject({
+        path: '/__test-wallet-provider/client/sign',
+        body: { walletId: wallet.providerWalletId, assertion: { credentialId: boundId(credential) } },
+      });
       const { chainId } = await venueInfo();
       expect(await venueConnections(who)).toEqual([
         { address: wallet.address, chainId, connectedAt: expect.any(String), expiresAt, status: 'live', holdsKey: false },
       ]);
+      // The venue's own record, as J-wallet-09 #2: the one signature gave no agent key for the new wallet, so only its own
+      // key can act for its account there.
+      expect((await onVenue(wallet.address)).agents, 'the venue knows no agent key for the wallet the card connected').toEqual([]);
       if (beta) {
+        // The send itself is the beta host's (tooling/beta/beta-testnet.mjs TESTNET_GRANT, to the wallet's address once the
+        // trading checks pass, proven by beta-testnet.test.mjs); a test stack has no testnet funder, so the card's words are read.
         await expect(done.getByText('25 TEST USDC is on its way to your wallet', { exact: true })).toBeVisible();
         await expect(done).toContainText('This is test money on the venue’s test network.');
         await stepPicture(page);
@@ -313,6 +346,9 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
         await expect(free).toHaveAttribute('data-value', '0');
         await expect(review).toBeEnabled();
         expect(await testDeposit(wallet.address, 'USDC', '1000', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+        // The venue's own record of the wallet's USDC, read on loopback, holds the 1000 free that the ticket then shows.
+        const held = await venueBalance(wallet.address, 'USDC');
+        expect(sameDecimal(held.free, '1000'), `the venue holds ${held.free} USDC free for the wallet`).toBe(true);
         await expect(free).toHaveAttribute('data-value', '1000', { timeout: 30_000 });
         await expect(review).toBeEnabled();
       } else {
@@ -333,10 +369,13 @@ test(`${J} #4 on the sign-up card, one signature connects the new wallet and the
 test(`${J} #4 signs to connect it to the venue account: connected with its expiry, as J-wallet-09 #2, from the same address, after the passkey`, async ({
   page,
 }) => {
-  const { who, address, credential } = walletState();
-  await device(page, [credential]);
+  const { who, address, walletId, credential } = walletState();
+  const phone = await device(page, [credential]);
   const signs = [];
-  page.on('request', (r) => r.url().includes('/__test-wallet-provider/client/sign') && signs.push(r.url()));
+  page.on(
+    'request',
+    (r) => WALLET_SIGN.test(new URL(r.url()).pathname) && signs.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() }),
+  );
   await openRoom(page, who);
   await expect(panel(page).locator('[data-embedded-address]')).toHaveText(address);
   // A connection left live from an earlier run of this step is ended first, so this step makes one.
@@ -344,12 +383,19 @@ test(`${J} #4 signs to connect it to the venue account: connected with its expir
     await disconnectVenue(who, address);
     await page.reload();
   }
+  const passkeyUses = passkeyOf(await phone.held(), credential).signCount;
   await page.getByRole('button', { name: 'Connect to the venue', exact: true }).click();
   const expires = page.getByTestId('embedded-venue-expires');
   await expect(expires).toBeVisible({ timeout: 20_000 });
   const expiresAt = await expires.getAttribute('datetime');
   expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
   expect(signs).toHaveLength(1);
+  // After the passkey: the wallet's passkey on this device answered, and the one signature carried its assertion.
+  expect(passkeyOf(await phone.held(), credential).signCount, 'the passkey approved the signature').toBeGreaterThan(passkeyUses);
+  expect(signs[0]).toMatchObject({
+    path: '/__test-wallet-provider/client/sign',
+    body: { walletId, assertion: { credentialId: boundId(credential) } },
+  });
   // svc-protocol's venue connection, J-wallet-09's record: this wallet's address, live, holding no key, on the chain the
   // venue's own signatures name.
   const { chainId } = await venueInfo();
@@ -547,10 +593,16 @@ async function testVenue(path, body) {
 const venueAccount = async (owner) => ({ venueId: (await testVenue('/venue')).venue.id, owner: owner.toLowerCase(), subAccount: null });
 /** The venue's own list of agents on the person's main account. */
 const venueAgents = async (owner) => (await testVenue('/agents', { account: await venueAccount(owner) })).value;
-/** The name svc-trade approves every session key under (session-key.ts `SESSION_KEY_NAME`): the venue takes an expiry
- * only on a named agent, and a new key under the same name replaces the last. */
-const SESSION_KEY_NAME = 'trading-session';
-const sessionAgents = async (owner) => (await venueAgents(owner)).filter((a) => a.name === SESSION_KEY_NAME).map((a) => a.address);
+/** The names svc-trade approves session keys under, one per sign-in (session-key.ts `SESSION_KEY_NAMES`): the venue
+ * takes an expiry only on a named agent, and a new key under a name replaces the last one under it. */
+const SESSION_KEY_NAMES = ['trading-session', 'trading-session-2', 'trading-session-3'];
+/** The session keys the venue lists on the person's main account, in address order. */
+const sessionAgents = async (owner) =>
+  (await venueAgents(owner))
+    .filter((a) => SESSION_KEY_NAMES.includes(a.name))
+    .map((a) => a.address)
+    .sort();
+const sorted = (...keys) => [...keys].sort();
 
 const sessionPanel = (page) => page.locator('[data-panel="trading-session"]');
 /** Every wallet signature asked of the provider on this page: one passkey prompt each (the challenge is not one). */
@@ -705,7 +757,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   expect(expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60 * 1000);
   // The venue's own record: the key is approved on the person's account, under the session key's name, with that expiry.
   const listed = (await venueAgents(address)).find((a) => a.address === first);
-  expect(listed).toEqual({ address: first, name: SESSION_KEY_NAME, validUntil: new Date(expiresAt).toISOString() });
+  expect(listed).toEqual({ address: first, name: expect.any(String), validUntil: new Date(expiresAt).toISOString() });
+  expect(SESSION_KEY_NAMES).toContain(listed.name);
   // The key is in the tab's memory only: no page script can read it back from the tab's storage.
   expect(await keyReadableInTab(page, first)).toEqual([]);
   // INTAFACED holds the address and the venue's answer, never the key: nothing in its record is the key for that address.
@@ -780,7 +833,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   expect(prompts).toHaveLength(2);
   expect(await sessionAgents(address)).toEqual([second]);
 
-  // ── A second device's session replaces the first device's key; the first device says so in words ────────────────
+  // ── A second device's session runs beside the first: each trades with its own key, with no new session ──
   const other = await browser.newContext({ baseURL: PASSKEY_ORIGIN });
   try {
     const b = await other.newPage();
@@ -806,14 +859,34 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     const third = await startSession(b);
     expect(bPrompts).toEqual(['/__test-wallet-provider/client/signtyped']);
     expect([first, second]).not.toContain(third);
-    expect(await sessionAgents(address)).toEqual([third]);
-    await page.reload();
-    await expect(
-      sessionPanel(page).getByText(
-        'Your trading session was replaced by one you started on another device. The key on this device no longer trades. Start a new session to trade here.',
-      ),
-    ).toBeVisible({ timeout: 20_000 });
-    await expect(sessionPanel(page).getByRole('button', { name: 'Start a new session' })).toBeVisible();
+    // The venue lists both devices' keys, each under its own name: the second device's took nothing from the first.
+    expect(await sessionAgents(address)).toEqual(sorted(second, third));
+    const names = (await venueAgents(address)).filter((a) => [second, third].includes(a.address)).map((a) => a.name);
+    expect(new Set(names).size).toBe(2);
+    // Each device places an order with its own key, then the first again: no prompt on either, and no new session.
+    const bothBefore = (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length;
+    const placedOn = async (p, n) => {
+      await sessionPanel(p).getByRole('button', { name: 'Place order' }).click();
+      await expect(sessionPanel(p).locator('[data-session-orders] li')).toHaveCount(n, { timeout: 20_000 });
+      await expect(sessionPanel(p).getByText(`Order on ${VENUE_NAME}: open. Signed by your session key, with no passkey.`)).toBeVisible();
+    };
+    const aPlaced = await sessionPanel(page).locator('[data-session-orders] li').count();
+    await placedOn(page, aPlaced + 1);
+    await sessionPanel(b)
+      .getByLabel(/^Market\b/)
+      .selectOption('BTC-USDC');
+    await sessionPanel(b).getByLabel('Limit price', { exact: true }).fill('59000');
+    await placedOn(b, 1);
+    await placedOn(page, aPlaced + 2);
+    await expect(sessionPanel(page).locator('[data-session-key]')).toHaveText(second);
+    await expect(sessionPanel(b).locator('[data-session-key]')).toHaveText(third);
+    expect(prompts).toHaveLength(2);
+    expect(bPrompts).toHaveLength(1);
+    expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(bothBefore + 3);
+    // The first device's session is still on, and the account has room left: a third sign-in's start would end neither.
+    await expect(sessionPanel(page)).toHaveAttribute('data-session-state', 'on');
+    const thirdSignIn = await client.get(`/api/v1/venue/session?owner=${address.toLowerCase()}`);
+    expect(thirdSignIn.body.next).toEqual({ replaces: null });
 
     // ── Ending the session revokes the key on the venue; an order signed by it is refused ─────────────────────────
     await expect(sessionPanel(b).locator('[data-session-key]')).toHaveText(third);
@@ -823,7 +896,8 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),
     ).toBeVisible({ timeout: 30_000 });
     expect(bPrompts).toHaveLength(2);
-    expect(await sessionAgents(address)).toEqual([]);
+    // Only the second device's key is revoked: the first device's session trades on.
+    expect(await sessionAgents(address)).toEqual([second]);
     await expect(sessionPanel(b)).not.toHaveAttribute('data-session-state', 'on');
     expect(await keyReadableInTab(b, third)).toEqual([]);
     // Prepared in the sign-in that started the session, so the venue itself refuses the revoked key.
@@ -858,7 +932,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     expect(await keyReadableInTab(b, fourth)).toEqual([]);
     // The key from before the sign-out signs nothing now, before any new session and while the venue still lists it: an
     // order signed by it, prepared in the new sign-in, is refused.
-    expect(await sessionAgents(address)).toEqual([fourth]);
+    expect(await sessionAgents(address)).toEqual(sorted(second, fourth));
     await expect.poll(() => bBearer.auth !== signedOutBearer || null, { timeout: 20_000 }).toBe(true);
     const afterSignOut = await asB('/api/v1/venue/prepare', {
       owner: address.toLowerCase(),
@@ -880,7 +954,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
     expect(afterSignOut.body.intafacedCode).toBe('trade.venue_session_signed_out');
     const fifth = await startSession(b);
     expect(bPrompts).toHaveLength(4);
-    expect(await sessionAgents(address)).toEqual([fifth]);
+    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
     const used = [first, second, third, fourth, fifth];
     expect(new Set(used).size).toBe(5);
 
@@ -890,7 +964,7 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
       expect(again.status, JSON.stringify(again.body)).toBe(409);
       expect(again.body.intafacedCode).toBe('trade.venue_session_key_reused');
     }
-    expect(await sessionAgents(address)).toEqual([fifth]);
+    expect(await sessionAgents(address)).toEqual(sorted(second, fourth, fifth));
     await sessionPanel(b).getByRole('button', { name: 'End trading session' }).click();
     await expect(
       sessionPanel(b).getByText('You ended your trading session. Its key is revoked on the venue and is never approved again.'),

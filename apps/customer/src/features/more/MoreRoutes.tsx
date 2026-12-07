@@ -16,6 +16,7 @@ import { AcademyAssignmentRoom } from './academy-assignment/AcademyAssignmentRoo
 import { AcademyVerifyRoom } from './academy-verify/AcademyVerifyRoom';
 import { AcademyReaderRoom } from './academy-reader/AcademyReaderRoom';
 import { AcademyProgressRoom } from './academy-progress/AcademyProgressRoom';
+import { LearnRoom } from './learn/LearnRoom';
 import { AgentsRoom } from './agents-room/AgentsRoom';
 import { OwnAgentRoom } from './agent-room/OwnAgentRoom';
 import { NewAgent, ownAgentId } from './AgentBuilder';
@@ -77,6 +78,7 @@ import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
 import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
 import './more-density.css';
+import './agent-flow-room.css';
 import './support-room.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
@@ -110,7 +112,9 @@ function MoreRooms({ path }: { path: string }) {
   // A room drawn on its Volt template: it carries its own title, so it opens without the old page frame.
   let volt: ReactNode = undefined;
   const academy = p === '/academy' || p.startsWith('/academy/') ? academyRoute(p) : null;
-  if (userId && academy?.kind === 'discussion' && academy.postId) {
+  if (p === '/learn') {
+    volt = <LearnRoom key={userId ?? 'visitor'} signedIn={Boolean(userId)} />;
+  } else if (userId && academy?.kind === 'discussion' && academy.postId) {
     volt = <AcademyDiscussionThreadRoom key={academy.postId} courseSlug={academy.courseSlug} postId={academy.postId} />;
   } else if (userId && academy?.kind === 'discussion') {
     volt = <AcademyDiscussionListRoom key={academy.courseSlug} courseSlug={academy.courseSlug} />;
@@ -174,9 +178,18 @@ function MoreRooms({ path }: { path: string }) {
   } else if (p === '/agents') {
     volt = <AgentsRoom paper={paper} />;
   } else if (p === '/agents/connect') {
-    volt = <AgentConnect />;
+    // These two render outside the old wrapper (their rows in app/rooms/more.ts are marked `kit`); agent-flow-room.css holds their element defaults.
+    volt = (
+      <div className="agent-flow-room">
+        <AgentConnect />
+      </div>
+    );
   } else if (p === '/agents/new') {
-    volt = <NewAgent />;
+    volt = (
+      <div className="agent-flow-room">
+        <NewAgent />
+      </div>
+    );
   } else if (agentRunId(p)) {
     const runId = agentRunId(p)!;
     volt = <AgentRunPage key={runId} runId={runId} />;

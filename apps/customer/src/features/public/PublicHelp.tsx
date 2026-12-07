@@ -357,15 +357,17 @@ export function PublicHelp() {
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
       </div>
       <HelpLibraryNav />
-      <p className="lt-hint" role="status">
-        {loaded ? (
-          <>
-            <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-          </>
-        ) : (
-          t('loadingCatalogue')
-        )}
-      </p>
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
       {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
       {visible?.status === 'failed' && (
         <div className="lt-stack">

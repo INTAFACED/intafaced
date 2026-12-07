@@ -16,7 +16,14 @@ import type { StepUpBegin } from '../../account';
 import { useWallet } from '../../protocol';
 import type { TypedDataDocument } from '../../protocol';
 import { usePolled } from '../../protocol';
-import { canonicalAmount, createVenueAccountApi, withDomainTypes, type VenueWithdrawal, type VenueWithdrawalTerms } from '../../protocol';
+import {
+  canonicalAmount,
+  createVenueAccountApi,
+  withDomainTypes,
+  withdrawalAfter,
+  type VenueWithdrawal,
+  type VenueWithdrawalTerms,
+} from '../../protocol';
 import type { VenueUp } from '../../trade';
 import type { PartnerRead } from '../../money';
 import type { VenueRow, WalletRead } from '../../money';
@@ -88,6 +95,9 @@ export default function PayYourself({
   const [ask, setAsk] = useState<Ask | null>(null);
   const [refusal, setRefusal] = useState<{ title: string; body: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A signed withdrawal whose submit answer was lost (withdrawalAfter: 'follow-then-retry'): it may be at the venue, so
+  // until the venue's record of its nonce reads back, the next press retries this same key, never a second withdrawal.
+  const [unsettled, setUnsettled] = useState<{ moveKey: string; nonce: string } | null>(null);
   const [howOpen, setHowOpen] = useState(false);
   const howId = useId();
 
@@ -173,8 +183,23 @@ export default function PayYourself({
         signedBy: owner,
       });
       setAsk(null);
-      if (!submitted.ok)
-        return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: submitted.message }), code: submitted.code });
+      if (!submitted.ok) {
+        if (withdrawalAfter({ at: 'submit', failed: submitted.reason }) === 'new')
+          return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: submitted.message }), code: submitted.code });
+        // The answer was lost: the venue may have it. Record the move by its key and nonce so the tracker follows the
+        // venue's record, and keep the key, so a press before that record reads back is the same withdrawal.
+        const nonce = prepared.data.prepared.nonce;
+        setUnsettled({ moveKey: a.moveKey, nonce });
+        const recorded = await api.call(BANK_PAY_YOURSELF_RECORD, { moveKey: a.moveKey, owner, nonce, amount: a.amount });
+        summary.reload();
+        return setRefusal({
+          title: t('uncertainTitle'),
+          body: recorded.ok
+            ? t('uncertainBody', { detail: submitted.message })
+            : t('uncertainUnsavedBody', { detail: `${submitted.message} ${recorded.message}` }),
+          code: recorded.ok ? submitted.code : recorded.code,
+        });
+      }
       const outcome = submitted.data.outcome;
       if (outcome.definite && !outcome.accepted)
         return setRefusal({
@@ -190,6 +215,7 @@ export default function PayYourself({
         amount: a.amount,
       });
       setAmount(null);
+      setUnsettled(null);
       summary.reload();
       // The venue has the withdrawal, so the money is on its way either way; a move not saved here is said, never hidden.
       if (!recorded.ok)
@@ -315,7 +341,7 @@ export default function PayYourself({
                 <Button
                   tone={fold ? 'secondary' : 'primary'}
                   disabled={busy}
-                  onClick={() => void begin(manualMoveKey(owner, Date.now()), shownAmount)}
+                  onClick={() => void begin(unsettled?.moveKey ?? manualMoveKey(owner, Date.now()), shownAmount)}
                 >
                   {t('payButton', { amount: displayAmount(canonicalAmount(shownAmount) ?? '0', 2) })}
                 </Button>
@@ -364,7 +390,17 @@ export default function PayYourself({
             )}
           </Review>
         ) : null}
-        {lastSent && s ? <Tracker move={lastSent} summary={s} owner={owner} t={t} partner={partnerName} account={account} /> : null}
+        {lastSent && s ? (
+          <Tracker
+            move={lastSent}
+            summary={s}
+            owner={owner}
+            t={t}
+            partner={partnerName}
+            account={account}
+            onVenueRecord={(nonce) => setUnsettled((u) => (u?.nonce === nonce ? null : u))}
+          />
+        ) : null}
         {prepared.map((m) => (
           <div key={m.id} data-testid="prepared-move" className="lt-stack">
             <h3>{t('preparedTitle')}</h3>
@@ -519,7 +555,10 @@ function Tracker({
   t,
   partner,
   account,
+  onVenueRecord,
 }: {
+  /** The venue's record of this move's nonce read back: a withdrawal whose submit answer was lost is settled. */
+  onVenueRecord: (nonce: string) => void;
   move: PayMove;
   summary: PayYourselfSummary;
   owner: string;
@@ -534,6 +573,7 @@ function Tracker({
       if (!move.venueNonce) return null;
       const read = await account.withdrawal(move.owner ?? owner, move.venueNonce, signal);
       if (read.ok && read.data.value) {
+        onVenueRecord(move.venueNonce);
         const at = read.data.asOf;
         const state = read.data.value.status;
         setSeen((before) => ({
