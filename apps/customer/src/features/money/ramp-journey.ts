@@ -54,15 +54,6 @@ export function offrampMatches(data: unknown, input: Record<string, unknown>): b
   );
 }
 
-/** Where a cash-out stands, in a customer's words. Unknown service words are never guessed at. */
-export function rampStatusKey(status: string): 'pending' | 'done' | 'failed' | 'unknown' {
-  const word = status.toLowerCase();
-  if (['pending', 'processing', 'held', 'submitted', 'created'].includes(word)) return 'pending';
-  if (['settled', 'completed', 'complete', 'confirmed', 'paid'].includes(word)) return 'done';
-  if (['rejected', 'failed', 'cancelled', 'canceled', 'expired', 'reversed'].includes(word)) return 'failed';
-  return 'unknown';
-}
-
 /**
  * Cash-out needs the `trade:withdraw` scope, which only a second-factor check can mint. The app has no client for that
  * check yet, so a cash-out would be refused every time. Flip this when step-up lands.

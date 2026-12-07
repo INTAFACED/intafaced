@@ -122,15 +122,3 @@ export function applyAddress(view: ViewState, search: string): ViewState {
 
 /** The search text from `?q=`. It is never saved. */
 export const queryFromAddress = (search: string) => new URLSearchParams(search).get('q') ?? '';
-
-/** True when the view is exactly the default for this layout mode (so there is nothing to reset). */
-export function isDefaultView(view: ViewState, defaultDensity: Density): boolean {
-  return (
-    view.tab === DEFAULT_VIEW.tab &&
-    view.chip === DEFAULT_VIEW.chip &&
-    view.quote === DEFAULT_VIEW.quote &&
-    view.status === DEFAULT_VIEW.status &&
-    view.sort === DEFAULT_VIEW.sort &&
-    (view.density ?? defaultDensity) === defaultDensity
-  );
-}

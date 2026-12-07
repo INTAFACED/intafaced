@@ -68,17 +68,6 @@ export const totalCount = (points: readonly Point[]): number | null =>
 export const periodsWithSales = (points: readonly Point[]) =>
   new Set(points.filter((p) => parseAmount(p.volume) > 0n).map((p) => p.period)).size;
 
-/** Bars for one asset, oldest first. Heights are pixels (a drawing value, never money); the exact amount stays in the table. */
-export function barsFor(points: readonly Point[], asset: string, height: number): Array<{ period: string; h: number; volume: string }> {
-  const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));
-  const max = rows.reduce((m, r) => (parseAmount(r.volume) > m ? parseAmount(r.volume) : m), 0n);
-  return rows.map((r) => ({
-    period: r.period,
-    volume: r.volume,
-    h: max > 0n ? Math.max(1, Math.round((Number((parseAmount(r.volume) * 1_000_000n) / max) / 1_000_000) * height)) : 0,
-  }));
-}
-
 export const feeTotals = (points: readonly FeePoint[]) => ({
   gross: sumByAsset(points, (p) => p.gross),
   fees: sumByAsset(points, (p) => p.fees),

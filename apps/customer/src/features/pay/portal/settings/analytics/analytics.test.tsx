@@ -11,19 +11,7 @@ import { AnalyticsView } from './Analytics';
 import { useAnalyticsState } from './Controls';
 import { DeclinesView } from './Declines';
 import { FeesView } from './Fees';
-import {
-  assetsOf,
-  barsFor,
-  busiest,
-  feeTotals,
-  periodsWithSales,
-  readAll,
-  sumByAsset,
-  totalCount,
-  windowFor,
-  MAX_PAGES,
-  type Point,
-} from './model';
+import { assetsOf, busiest, feeTotals, periodsWithSales, readAll, sumByAsset, totalCount, windowFor, MAX_PAGES, type Point } from './model';
 
 // TEST DATA only.
 const NOW = Date.parse('2026-10-17T04:00:00.000Z');
@@ -89,12 +77,6 @@ describe('totals', () => {
     const daily: Point[] = points.map((p) => ({ ...p, count: null }));
     expect(totalCount(daily)).toBeNull();
     expect(busiest(daily)).toBeNull();
-  });
-  it('draws bars oldest first, to scale, with a visible bar for any non-zero amount', () => {
-    const bars = barsFor(points, 'USDT', 100);
-    expect(bars.map((b) => b.period)).toEqual(['2026-10-15', '2026-10-16']);
-    expect(bars[1]!.h).toBe(100);
-    expect(bars[0]!.h).toBeGreaterThanOrEqual(1);
   });
 });
 

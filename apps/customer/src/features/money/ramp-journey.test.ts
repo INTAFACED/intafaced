@@ -7,7 +7,6 @@ import {
   offrampAmountProblem,
   offrampMatches,
   rampGate,
-  rampStatusKey,
   RAMP_STEPS,
 } from './ramp-journey';
 
@@ -52,15 +51,6 @@ describe('cash-out identity', () => {
     expect(offrampMatches({ ...row, destinationRef: '0xdef' }, input)).toBe(false);
     expect(offrampMatches({ ...row, id: '11111111-1111-4111-8111-111111111111' }, input)).toBe(false);
     expect(offrampMatches(undefined, input)).toBe(false);
-  });
-});
-
-describe('status words', () => {
-  it('maps known words and leaves the rest unknown', () => {
-    expect(rampStatusKey('Pending')).toBe('pending');
-    expect(rampStatusKey('settled')).toBe('done');
-    expect(rampStatusKey('rejected')).toBe('failed');
-    expect(rampStatusKey('weird')).toBe('unknown');
   });
 });
 

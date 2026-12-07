@@ -47,12 +47,6 @@ export function toPlaces(value: Scaled, places: number): string {
   return str((value / unit) * unit);
 }
 
-/** Decimal string cut to `places` decimals, rounded down, or null when it is not a decimal at all. */
-export function cutDecimal(value: string | null | undefined, places: number): string | null {
-  const parsed = dec(value);
-  return parsed === null ? null : toPlaces(parsed, places);
-}
-
 /** The smallest multiple of `step` not below `value`. */
 export function ceilToStep(value: Scaled, step: Scaled): Scaled {
   if (step <= 0n || value <= 0n) return 0n;

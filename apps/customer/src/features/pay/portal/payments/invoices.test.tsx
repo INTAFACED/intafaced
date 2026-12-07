@@ -56,7 +56,6 @@ import {
   draftAmount,
   draftProblems,
   dueAtOf,
-  hostedLinkUrl,
   invoiceBody,
   invoiceEvents,
   invoiceName,
@@ -69,6 +68,7 @@ import {
   storedBodyRequestId,
   sameAmount,
 } from './invoice-model';
+import { checkoutAddressFor } from './checkout-address';
 import { invoiceSchema, type Invoice } from './schemas';
 import { refusalText } from '../refusal';
 
@@ -171,7 +171,7 @@ describe('invoice rules the form and the buttons follow', () => {
     expect(sameAmount('120.01', '120')).toBe(false);
   });
   it('builds the checkout address from the one-time token', () => {
-    expect(hostedLinkUrl('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
+    expect(checkoutAddressFor('https://pay.example', 'a b')).toBe('https://pay.example/api/pay/checkout?token=a%20b');
   });
   it('parses an invoice as the service sends it', () => {
     expect(invoiceSchema.safeParse(invoice()).success).toBe(true);
