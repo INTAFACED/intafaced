@@ -3840,3 +3840,103 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 });
+
+describe('our builder fees as the venue records them: its totals and its claims (J-derivatives-17, J-ops-console-27 #8)', () => {
+  // `referral`'s answer for an address that earns builder rewards alone, as the live venue answered it on 7 Dec 2026.
+  const BUILDER_ALONE = {
+    referredBy: null,
+    cumVlm: '0.0',
+    unclaimedRewards: '11.28104499',
+    claimedRewards: '0.0',
+    builderRewards: '11.28104499',
+    referrerState: { stage: 'needToTrade', data: { required: '10000.0' } },
+    rewardHistory: [],
+    tokenToState: [[0, { cumVlm: '0.0', unclaimedRewards: '11.28104499', claimedRewards: '0.0', builderRewards: '11.28104499' }]],
+  };
+  // A builder that has claimed part: earned 12.5 PURR-paid and 3 USDC, 1.25 USDC of it claimed.
+  const CLAIMED = {
+    tokenToState: [
+      [1, { cumVlm: '0.0', unclaimedRewards: '12.5', claimedRewards: '0.0', builderRewards: '12.5' }],
+      [0, { cumVlm: '0.0', unclaimedRewards: '1.75', claimedRewards: '1.25', builderRewards: '3.0' }],
+    ],
+  };
+  // The live shape of an address earning referral rewards too: claimed and unclaimed together exceed its builder rewards.
+  const WITH_REFERRALS = {
+    tokenToState: [
+      [
+        0,
+        {
+          cumVlm: '19956.22',
+          unclaimedRewards: '573366.48898675',
+          claimedRewards: '32541943.9144666605',
+          builderRewards: '30451922.4815499',
+        },
+      ],
+    ],
+  };
+  const LEDGER = [
+    { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
+  ];
+
+  it("the venue's earned total per fee asset is builderRewards, and what is left is unclaimedRewards", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = (body) => (body.user === BUILDER ? CLAIMED : {});
+    const totals = (await venueWith(fake).builderTotals(BUILDER.toUpperCase().replace('0X', '0x'))).value;
+    expect(totals).toEqual({
+      known: true,
+      value: {
+        builder: BUILDER,
+        assets: [
+          { asset: 'PURR', earned: a('12.5'), unclaimed: a('12.5') },
+          { asset: 'USDC', earned: a('3'), unclaimed: a('1.75') },
+        ],
+      },
+    });
+  });
+
+  it('the live answer of an address with builder rewards alone reads exactly', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => BUILDER_ALONE;
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({
+      known: true,
+      value: { builder: BUILDER, assets: [{ asset: 'USDC', earned: a('11.28104499'), unclaimed: a('11.28104499') }] },
+    });
+  });
+
+  it('an address with no rewards yet reads known and empty, never not known', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ ...BUILDER_ALONE, tokenToState: [] });
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({ known: true, value: { builder: BUILDER, assets: [] } });
+  });
+
+  it("referral rewards mixed in: the builder's own unclaimed figure is not known, and no claim is collected as ours", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => WITH_REFERRALS;
+    fake.info.userNonFundingLedgerUpdates = () => LEDGER;
+    const venue = venueWith(fake);
+    expect((await venue.builderTotals(BUILDER)).value).toEqual({ known: false });
+    await refusedWith(venue.builderClaims(BUILDER), 'not_offered');
+  });
+
+  it("each rewardsClaim is one claim, oldest first, its id the entry's hash and its place among the same hash", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => CLAIMED;
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      expect(body).toMatchObject({ user: BUILDER, startTime: 0 });
+      return LEDGER;
+    };
+    const hash = '0x' + 'bb'.repeat(32);
+    expect((await venueWith(fake).builderClaims(BUILDER)).value).toEqual([
+      { claimId: hash, builder: BUILDER, asset: 'USDC', amount: a('1'), claimedAt: new Date(NOW - 2_000) },
+      { claimId: `${hash}/1`, builder: BUILDER, asset: 'USDC', amount: a('0.25'), claimedAt: new Date(NOW - 1_000) },
+    ]);
+  });
+
+  it('a reward in a token spotMeta does not list fails loudly, never as zero', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
+    await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
+  });
+});
