@@ -204,7 +204,7 @@
 }
 
 /* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. The
-   ticket's own sizes reach only the perp ticket; the spot desk's ticket keeps the size it inherits (#14392). */
+   ticket's own sizes reach only the perp ticket; the spot desk's ticket keeps the size it inherits (pull request 14392). */
 .pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
 .pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
 .pd .pdt-fields > [data-testid='venue-price-band'] {
