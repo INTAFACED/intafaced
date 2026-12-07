@@ -27,7 +27,17 @@ for (const { width, height } of [
           const s = getComputedStyle(el);
           const r = el.getBoundingClientRect();
           const words = el.closest('label').getBoundingClientRect();
-          const look = ['backgroundColor', 'color', 'borderTopColor', 'borderTopWidth', 'boxShadow', 'opacity', 'transform']
+          const look = [
+            'backgroundColor',
+            'color',
+            'borderTopColor',
+            'borderTopWidth',
+            'boxShadow',
+            'opacity',
+            'transform',
+            'fontWeight',
+            'textDecorationLine',
+          ]
             .map((k) => s[k])
             .join('|');
           return {
