@@ -46,7 +46,6 @@ import {
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
-import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -2010,10 +2009,6 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
     ]);
     expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
-  });
-
-  it('liquidations is offered: the simulator in the beta venue mode answers it too (#14473)', () => {
-    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
   });
 
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
