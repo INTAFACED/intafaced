@@ -1,4 +1,5 @@
 export declare const TEST_BUDGET: Readonly<{
+  pool: 'threads';
   testTimeout: number;
   hookTimeout: number;
   maxWorkers?: number;

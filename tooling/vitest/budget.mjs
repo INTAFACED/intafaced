@@ -43,6 +43,8 @@ function testResults(env = process.env) {
 const EXEC_ARGV = [...(nodeStorageOff().execArgv ?? []), ...localWorkerHeap()];
 
 export const TEST_BUDGET = Object.freeze({
+  // Worker threads start a test file faster than a process (Customer: 100 files in 50 s against 64 s, 7 Dec 2026).
+  pool: 'threads',
   testTimeout: 30_000,
   hookTimeout: 30_000,
   ...localWorkers(),
