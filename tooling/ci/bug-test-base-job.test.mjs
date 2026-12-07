@@ -49,7 +49,7 @@ export function judgingSteps(text) {
   return job
     .split(/\n {6}- /)
     .slice(1)
-    .filter((s) => /^name: The test for issue /.test(s))
+    .filter((s) => s.startsWith('name: The test for issue '))
     .map((s) => {
       const out = /^name: The test for issue \$\{\{ steps\.bug\.outputs\.(issue(?:_\d+)?) \}\} on the code before the fix\n/.exec(s)?.[1];
       const esc = String(out).replace(/\./g, '\\.');
