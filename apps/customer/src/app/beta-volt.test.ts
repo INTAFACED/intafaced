@@ -446,6 +446,23 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
   });
 
+  it('names the post-quantum account, which joined the launch on 4 Dec, so its room is on the beta (#14446)', () => {
+    // Main's run 20788 named J-wallet-27 #1 to #5 (/uc/safe/post-quantum) and J-home-ia-01 #4 (/bank/cards) in notOnBeta.
+    expect(LAUNCH_NAMED).toContain('J-wallet-27');
+    for (const route of ['/uc/safe/post-quantum', '/bank/cards']) expect(betaScreens.rooms).toContain(route);
+  });
+
+  it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
+    const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
+    expect(Object.keys(kept)).toEqual(['/account/investing']);
+    for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
+    const rooms4 = roomsOf as (...args: unknown[]) => string[];
+    const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);
+    expect(rooms4(screens, findRoom, [], ['/account/investing'])).toEqual(['/account/investing', '/bank/spaces']);
+    expect(rooms4(screens, findRoom, ['/account/investing'], ['/account/investing'])).toEqual(['/bank/spaces']);
+    expect(rooms4(screens, findRoom, [], ['/no-such-room'])).toEqual(['/bank/spaces']);
+  });
+
   it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {
     // beta-hides.mjs counts a room in beta-proof-held.json as hidden; a beta menu that offers one walks testers into a room
     // the proof count says they can't reach (J-home-ia-02 #1 and #2 named /bank/transfers in notOnBeta, run 15770).
