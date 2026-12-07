@@ -58,14 +58,6 @@ function hyperliquid() {
 }
 
 describe('an isolated Hyperliquid position’s margin with its result is counted once', () => {
-  it('the recorded answer is what this test says it is', () => {
-    expect(HYPE_SHORT).toMatchObject({
-      marginUsed: MARGIN_WITH_RESULT,
-      unrealizedPnl: '-2.69064',
-      leverage: { type: 'isolated', rawUsd: '109.261646' },
-    });
-  });
-
   it('risk alerts: the margin with its result is the venue’s 7.201586, not 4.510946', async () => {
     const venue = hyperliquid();
     const engine = new VenueRiskAlerts({

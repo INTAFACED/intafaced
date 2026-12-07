@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from './deps';
-import { baseOf, canCancel, pickRows, statusWord } from './orders-view';
+import { canCancel, pickRows, statusWord } from './orders-view';
 
 const order = (over: Partial<Order>): Order =>
   ({
@@ -56,12 +56,5 @@ describe('pickRows', () => {
       [order({ id: 'x', status: 'closed', timestamp: 1, recoveryRequired: true }), order({ id: 'y', status: 'closed', timestamp: 50 })],
     );
     expect(rows.map((r) => r.id)).toEqual(['x', 'y']);
-  });
-});
-
-describe('baseOf', () => {
-  it('reads the coin', () => {
-    expect(baseOf('ETH/USDC')).toBe('ETH');
-    expect(baseOf('ETHUSDC')).toBe('ETHUSDC');
   });
 });

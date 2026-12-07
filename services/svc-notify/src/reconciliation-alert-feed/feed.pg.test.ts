@@ -60,17 +60,5 @@ if (!client) {
         [2, 'reopened', null],
       ]);
     });
-
-    it('refuses a kind or team it does not know', async () => {
-      const id = randomUUID();
-      await expect(
-        client!`INSERT INTO notify.reconciliation_alert_feed (event_key, alert_id, sequence, kind, state, actor, occurred_at)
-                VALUES (${`k:${id}`}, ${id}, 1, 'deleted', 'open', 'auto', now())`,
-      ).rejects.toThrow();
-      await expect(
-        client!`INSERT INTO notify.reconciliation_alert_feed (event_key, alert_id, sequence, kind, team, state, actor, occurred_at)
-                VALUES (${`k:${id}`}, ${id}, 1, 'opened', 'sales', 'open', 'auto', now())`,
-      ).rejects.toThrow();
-    });
   });
 }

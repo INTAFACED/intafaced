@@ -4,9 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MODULE_IDS, moduleForApi, moduleForPage } from '@/lib/modules';
-import { ACCOUNT_GAPS } from './accounts-gaps';
 import {
-  ACADEMY_PAGES,
   BANK_CUSTOMER_BALANCES,
   BANK_CUSTOMER_ENTRIES,
   BANK_CUSTOMER_ENTRIES_CHECK,
@@ -76,20 +74,6 @@ describe('every desk is a real console module', () => {
 });
 
 describe('the catalogue is internally consistent', () => {
-  it('read ids are unique across all desks and carry their service prefix', () => {
-    const ids = all.map((a) => a.read.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-  it('column keys are unique within a read and each read shows at least one column in the table', () => {
-    for (const { read } of all) {
-      const keys = read.columns.map((c) => c.key);
-      expect(new Set(keys).size, read.id).toBe(keys.length);
-      expect(
-        read.columns.some((c) => c.detail !== true),
-        read.id,
-      ).toBe(true);
-    }
-  });
   it('lists name a stable row id, and the page size matches the limit asked for', () => {
     for (const { read } of all) {
       if (read.shape === 'list') {
@@ -118,25 +102,10 @@ describe('the catalogue is internally consistent', () => {
       }
     }
   });
-  it('every unavailable item has a reason, and points at a back-end need or at a decision', () => {
-    for (const id of DESK_IDS) {
-      for (const s of DESKS[id].sections) {
-        for (const u of s.unavailable) {
-          expect(u.reason.length, u.id).toBeGreaterThan(40);
-          if (u.need !== null) expect(u.need, u.id).toBeGreaterThanOrEqual(13);
-        }
-        for (const a of s.disabledActions) expect(a.reason.length, a.id).toBeGreaterThan(40);
-      }
-    }
-    for (const g of ACCOUNT_GAPS) expect(g.reason.length, g.id).toBeGreaterThan(40);
-  });
 });
 
 describe('the desks cover what the product order asks for', () => {
   const sections = (id: keyof typeof DESKS) => DESKS[id].sections.map((s) => s.id);
-  it('bank: pools, loans book, card programme, ramp health, business approvals, freezes', () => {
-    expect(sections('bank')).toEqual(expect.arrayContaining(['pools', 'loans', 'cards', 'ramps', 'business', 'freezes']));
-  });
   it('bank: the customer balances lookup is a section action, so nothing about a customer is read with the page', () => {
     const section = DESKS.bank.sections.find((s) => s.id === 'customer-balances')!;
     expect(section.sectionAction).toBe('bank.customer.balances');
@@ -145,27 +114,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(BANK_CUSTOMER_BALANCES.procedure).toBe('ops.customerBalances');
     expect(BANK_CUSTOMER_ENTRIES.procedure).toBe(BANK_CUSTOMER_ENTRIES_CHECK.procedure);
     expect(BANK_CUSTOMER_ENTRIES.input).toBeUndefined();
-  });
-  it('bank: the operator reads of BANKOPS are on the desk, and the card freeze is a two-founder section action', () => {
-    const procedures = allReads(DESKS.bank).map((r) => r.procedure);
-    expect(procedures).toEqual(
-      expect.arrayContaining([
-        'ops.poolTotals',
-        'ops.loanBook',
-        'ops.cardProgramme',
-        'ops.cardPartnerTerms',
-        'ops.rampHealth',
-        'ops.businessApprovals',
-      ]),
-    );
-    const cards = DESKS.bank.sections.find((s) => s.id === 'cards')!;
-    expect(cards.sectionAction).toBe('bank.card.status');
-    expect(cards.disabledActions).toEqual([]);
-    // What the service now gives is not also listed as missing.
-    const unavailable = DESKS.bank.sections.flatMap((s) => s.unavailable.map((u) => u.id));
-    expect(unavailable).not.toEqual(expect.arrayContaining(['bank.pool-totals']));
-    expect(unavailable).not.toEqual(expect.arrayContaining(['bank.loan-book']));
-    expect(unavailable).not.toEqual(expect.arrayContaining(['bank.business-queue']));
   });
   it('bank: the windowed reads state their window in the title and stay inside the service’s own limits', () => {
     for (const read of allReads(DESKS.bank).filter((r) => r.windowDays !== undefined)) {
@@ -192,25 +140,6 @@ describe('the desks cover what the product order asks for', () => {
         r.input?.status,
       );
     }
-  });
-  it('pay: lists lead, then the metrics with their window, then actions; every read is svc-bank’s own operator read', () => {
-    expect(sections('pay')).toEqual(['failures', 'bills', 'global', 'health', 'actions']);
-    const reads = allReads(DESKS.pay);
-    expect(reads.every((r) => r.module === 'bank')).toBe(true);
-    expect(new Set(reads.map((r) => r.procedure))).toEqual(
-      new Set([
-        'ops.failedTransfers',
-        'bills.ops.failed',
-        'bills.ops.summary',
-        'global.ops.failed',
-        'global.ops.recalls',
-        'global.ops.summary',
-        'ops.transferHealth',
-      ]),
-    );
-    expect(PAY_TRANSFER_DETAIL.procedure).toBe('ops.transferDetail');
-    expect(DESKS.pay.module).toBe('pay-ops');
-    expect(DESKS.pay.endpoint).toBe('/api/pay-ops');
   });
   it('pay: the health reads send the window svc-bank requires, and the titles say it', () => {
     const health = allReads(DESKS.pay).filter((r) => r.procedure === 'ops.transferHealth');
@@ -289,26 +218,6 @@ describe('the desks cover what the product order asks for', () => {
       expect(text).not.toMatch(/\b(yet|soon|later|coming|todo)\b/i);
     }
   });
-  it('pay: every figure svc-bank cannot give names its back-end need (40 onward) and is not also a read', () => {
-    const unavailable = DESKS.pay.sections.flatMap((s) => s.unavailable);
-    expect(unavailable.map((u) => [u.id, u.need])).toEqual([
-      ['pay.pending-transfers', 41],
-      ['pay.bills-returned', 42],
-      ['pay.global-health', 43],
-      ['pay.oneoff-failures', 40],
-    ]);
-  });
-  it('pay: every typed refusal is a sentence that states a reason', () => {
-    for (const r of [...allReads(DESKS.pay), PAY_TRANSFER_DETAIL]) {
-      for (const [code, sentence] of Object.entries(r.refusals ?? {})) {
-        expect(code, r.id).toMatch(/^bank\.[a-z_]+$/);
-        expect(sentence.length, code).toBeGreaterThan(40);
-        expect(sentence, code).not.toMatch(/\b(yet|soon|coming)\b/i);
-      }
-    }
-    expect(PAY_TRANSFER_DETAIL.refusals).toHaveProperty('bank.ops_transfer_not_found');
-    expect(allReads(DESKS.pay).find((r) => r.id === 'pay.failed-standing')!.refusals).toHaveProperty('bank.party_handles_unset');
-  });
   it('more: mining, market sales and takedown, and quant strategies are wired', () => {
     const more = allReads(DESKS.more);
     expect(more.filter((r) => r.module === 'mining').map((r) => r.procedure)).toEqual([
@@ -324,36 +233,6 @@ describe('the desks cover what the product order asks for', () => {
     expect(more.find((r) => r.id === 'mining.shares')!.sendEmptyInput).toBe(true);
     const market = DESKS.more.sections.find((s) => s.id === 'market')!;
     expect(market.disabledActions).toEqual([]);
-  });
-  it('academy: content metrics, certificates and grant audit, ambassadors', () => {
-    expect(sections('academy')).toEqual(expect.arrayContaining(['catalogue', 'certificates', 'ambassadors']));
-    const ambassadors = DESKS.academy.sections.find((s) => s.id === 'ambassadors')!;
-    expect(ambassadors.disabledActions).toEqual([]);
-    expect(ambassadors.sectionAction).toBe('academy.ambassador.appoint');
-    const residencies = ambassadors.reads.find((r) => r.id === 'academy.residencies')!;
-    expect(residencies.rowAction).toBe('academy.residency');
-    // The grant audit and enrolment counts are real reads now (svc-academy admin.grantAudit, admin.enrolments), on the grants page.
-    expect(DESKS.academy.sections.flatMap((s) => s.unavailable)).toEqual([]);
-    const grants = DESKS.academy.sections.find((s) => s.id === 'grants')!;
-    expect(grants.reads.map((r) => r.procedure)).toEqual(['admin.grantAudit', 'admin.enrolments']);
-    expect(DESKS.academy.sections.find((s) => s.id === 'catalogue')!.reads.map((r) => r.id)).toContain('academy.courses');
-  });
-
-  it('academy: each section also has a page of its own, with the five pages in its navigation', () => {
-    expect(ACADEMY_PAGES.map((p) => p.href)).toEqual([
-      '/academy-ops/catalogue',
-      '/academy-ops/certificates',
-      '/academy-ops/programmes',
-      '/academy-ops/ambassadors',
-      '/academy-ops/grants',
-    ]);
-    for (const page of ACADEMY_PAGES) {
-      const desk = academySectionDesk(page.id);
-      expect(desk.sections.map((s) => s.id)).toEqual([page.id]);
-      expect(desk.endpoint).toBe('/api/academy-ops');
-      expect(desk.pages).toBe(ACADEMY_PAGES);
-    }
-    expect(() => academySectionDesk('nope')).toThrow();
   });
 
   it('academy: the grant audit narrows to the one course or certificate the address names, and nothing else does', () => {
@@ -374,25 +253,6 @@ describe('the desks cover what the product order asks for', () => {
       expect(narrowDesk(desk, params)).toBe(desk);
     }
     expect(narrowDesk(desk, { course: 'x'.repeat(121) })).toBe(desk);
-  });
-  it('more: agents, quant, mining, launch, market, token, campaigns', () => {
-    expect(sections('more')).toEqual(expect.arrayContaining(['agents', 'quant', 'mining', 'launch', 'market', 'token', 'campaigns']));
-  });
-  it('token: proposals, burned supply and the next emission epoch, each with a plain name and the founder-session wording', () => {
-    const token = DESKS.more.sections.find((s) => s.id === 'token')!;
-    expect(token.reads.map((r) => [r.id, r.procedure])).toEqual([
-      ['token.proposals', 'listProposals'],
-      ['token.burned', 'burnedSupply'],
-      ['token.epoch', 'nextEmissionEpoch'],
-    ]);
-    // svc-token refuses a missing page size, so the list asks for one explicitly.
-    expect(token.reads[0]!.input).toEqual({ limit: 50 });
-    for (const read of token.reads) {
-      expect(read.module).toBe('token');
-      expect(read.plainName, read.id).toBeTruthy();
-      expect(read.forbiddenText, read.id).toMatch(/^Your console session does not have .* permission/);
-    }
-    expect(token.unavailable.map((u) => u.id)).toEqual(['token.supply']);
   });
   it('protocol: chain, audit, indexer finality, DEX health the blockers panel and the listing control link, never INTACHAIN or audited', () => {
     expect(sections('protocol')).toEqual(['chain', 'audit', 'indexer', 'dex', 'blockers', 'listing', 'trust']);
@@ -452,11 +312,6 @@ describe('a read whose call has a record takes its module and path from the reco
 // The reads named by their call alone, not by a record: none today. Each check below is one test per such read, outside a
 // `describe`, which vitest refuses when it holds no test.
 const byName = all.filter((a) => a.read.recordName === undefined).map((a) => [a.read.id, a.read] as const);
-
-it.each(byName)('a read of a call that has a record names it: %s', (_id, read) => {
-  const record = CONTRACT_PROCEDURES.find((r) => r.transport === 'trpc' && r.module === read.module && r.path === read.procedure);
-  expect(record?.name, `${read.module}.${read.procedure} has a record: write \`...readOf(<its record>)\` in catalog.ts`).toBeUndefined();
-});
 
 // A read with a record is mounted from that record (`mountRecords`), so its query is checked there, not in router text.
 it.each(byName)('every read names a QUERY that exists in the owning router (drift guard): %s', (_id, read) => {

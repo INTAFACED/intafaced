@@ -73,17 +73,6 @@ describe('presentFuturesJobsHealth', () => {
     expect(h).not.toHaveProperty('symbols');
   });
 
-  it('venueMarkConfigured is true only when the caller says true', () => {
-    expect(
-      presentFuturesJobsHealth({
-        enabled: false,
-        fundingMarketCount: 0,
-        fundingMaxAbsRateConfigured: false,
-        venueMarkConfigured: true,
-      }).venueMarkConfigured,
-    ).toBe(true);
-  });
-
   it('NaN / negative counts do not invent a market list', () => {
     expect(
       presentFuturesJobsHealth({

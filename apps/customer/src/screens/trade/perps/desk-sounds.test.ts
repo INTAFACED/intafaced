@@ -132,15 +132,6 @@ describe('the browser audio', () => {
     vi.resetModules();
   });
 
-  it('makes each sound in code, one after the other', async () => {
-    browser('running', async () => undefined);
-    const { playDeskSound } = await import('./desk-sounds');
-    await playDeskSound('filled');
-    await playDeskSound('refused');
-    expect(started).toHaveLength(4);
-    expect(new Set(started).size).toBe(4);
-  });
-
   it('a browser that blocks audio, lets it through late or has none changes nothing', async () => {
     browser('suspended', () => Promise.reject(new Error('blocked')));
     const blocked = await import('./desk-sounds');

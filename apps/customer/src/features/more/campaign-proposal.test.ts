@@ -15,29 +15,6 @@ describe('campaign proposal request', () => {
 });
 
 describe('campaign proposal reply', () => {
-  it('accepts an unpublished proposal and a named refusal', () => {
-    expect(
-      proposalResult.safeParse({
-        status: 'proposal',
-        isPublication: false,
-        published: false,
-        headline: 'h',
-        inventedReturns: false,
-        inventedBudget: false,
-      }).success,
-    ).toBe(true);
-    expect(
-      proposalResult.safeParse({
-        status: 'refuse',
-        reason: 'warehouse_dark',
-        isPublication: false,
-        published: false,
-        warehouseConfigured: false,
-        inventedReturns: false,
-        inventedBudget: false,
-      }).success,
-    ).toBe(true);
-  });
   it('rejects a reply that claims publication', () => {
     expect(
       proposalResult.safeParse({

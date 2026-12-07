@@ -446,6 +446,15 @@ export function mailedLines(email, purpose) {
     .filter((line) => line.includes(`purpose=${purpose} `) && line.includes(` email=${wanted} `));
 }
 
+/** Every LOCAL-TEST mail line, to anyone, that carries `text`, oldest first: what every inbox on the stack received. */
+export function mailedAnywhere(text) {
+  const file = path.join(STATE, 'email-outbox.log');
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.includes(text));
+}
+
 /** Every LOCAL-TEST status subscription message to `email`, oldest first, from svc-notify's status outbox file. */
 export function statusMail(email) {
   const file = path.join(STATE, 'status-mail-outbox.log');

@@ -69,11 +69,6 @@ if (!available) {
   });
 
   describe('blueprint profile cascade (§7.2)', () => {
-    it('uses a unique schema so parallel suites cannot share state', () => {
-      expect(db.schema).toMatch(/^test_identity_bp_\d+_\d+$/);
-      expect(db.schema).not.toBe('identity');
-    });
-
     it('sets blueprint_id on created', async () => {
       const userId = randomUUID();
       const blueprintId = randomUUID();

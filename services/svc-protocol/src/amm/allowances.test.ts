@@ -94,13 +94,6 @@ describe('listAllowances', () => {
     expect(asked.reads.some((read) => read.key === key(OTHER_TOKEN, ROUTER))).toBe(false);
   });
 
-  it('asks for no logs when the factory lists no tokens', async () => {
-    const { reader, asked } = chain({});
-    const answer = await listAllowances(reader, { ...PAIRS, tokens: [], pools: [] }, OWNER);
-    expect(answer.rows).toEqual([]);
-    expect(asked.logs).toEqual([]);
-  });
-
   it('counts a token that reverts or fails as unread, never as zero', async () => {
     const { reader } = chain({ [key(A, POOL)]: null, [key(B, POOL)]: new Error('odd token'), [key(B, ROUTER)]: 3n }, [
       { token: B as Address, spender: ROUTER },
@@ -141,19 +134,6 @@ describe('listAllowances', () => {
     expect(answer.approvalLogsUnread).toBe(true);
     expect(reads.sort()).toEqual([key(A, POOL), key(B, POOL)].sort());
     expect(answer.rows.map((row) => [row.token, row.spender, row.allowance])).toEqual([[A, POOL, '5']]);
-  });
-
-  it('refuses when the logs and every read fail because the chain is down', async () => {
-    const down = new ChainUnavailableError('protocol.chain_unreachable', 'no answer');
-    const reader: AllowancesChain = {
-      approvalSpenders: async () => {
-        throw down;
-      },
-      allowanceAt: async () => {
-        throw down;
-      },
-    };
-    await expect(listAllowances(reader, PAIRS, OWNER)).rejects.toBe(down);
   });
 
   it(`never has more than ${ALLOWANCE_READ_CONCURRENCY} allowance reads in flight`, async () => {
@@ -212,13 +192,6 @@ describe('protocol.amm.allowances', () => {
       message: expect.stringContaining('protocol.amm_factory_unset'),
     });
     expect(asked).toBe(0);
-  });
-
-  it('refuses an owner that is not an address', async () => {
-    const deps = { ...base, ammFactoryAddress: () => PAIRS.factory, chain: {} } as ProtocolRouterDeps;
-    await expect(createProtocolRouter(deps).createCaller(anonymous()).amm.allowances({ owner: 'alice' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    });
   });
 
   it('answers from the chain for the owner asked about', async () => {

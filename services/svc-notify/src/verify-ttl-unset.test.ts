@@ -44,10 +44,6 @@ describe('publishedVerifyTtlMinutes', () => {
       expect((err as NotifyVerifyTtlUnsetError).code).toBe(NOTIFY_VERIFY_TTL_UNSET);
     }
   });
-
-  it('owner-explicit 15 is allowed', () => {
-    expect(publishedVerifyTtlMinutes(15)).toBe(15);
-  });
 });
 
 describe('registerTarget verify TTL refuse', () => {

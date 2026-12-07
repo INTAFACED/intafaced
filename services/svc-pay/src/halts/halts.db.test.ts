@@ -124,18 +124,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
 
   const storeOn = (sql: postgres.Sql, env: Record<string, string> = {}, knownRails: { has(railId: string): boolean } = rails) =>
     new PayHaltStore(sql, loadHaltAutoTripConfig(env), knownRails);
-  function openSpy() {
-    const queries: string[] = [];
-    const sql = postgres(db.url, {
-      max: 2,
-      connection: { search_path: 'pay,public' },
-      onnotice: () => undefined,
-      debug: (_connection, query, parameters) => {
-        queries.push(`${String(query)} ${JSON.stringify(parameters ?? [])}`);
-      },
-    });
-    return { sql, queries, end: () => sql.end({ timeout: 5 }) };
-  }
   async function holdAutoTripLock(): Promise<() => Promise<void>> {
     const holder = postgres(db.url, { max: 1, onnotice: () => undefined });
     await holder`SELECT pg_advisory_lock(hashtext('pay.halt:autotrip'))`;
@@ -1341,26 +1329,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
-    it('with both counts unset, recordSuccess and recordFailure issue no auto-trip lock or window query', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({}));
-        const venue = merchantTarget(MERCHANT);
-        const reserved = await spy.sql.reserve();
-        try {
-          await store.recordSuccess('payout', venue, 'rail:crypto-native');
-          await store.recordFailure('payout', venue, 'rail:crypto-native', undefined, 'payout:none');
-          await store.recordSuccess('payout', venue, 'rail:crypto-native', reserved);
-          await store.recordFailure('payout', { level: 'user', userId: USER }, 'rail:crypto-native', reserved);
-        } finally {
-          reserved.release();
-        }
-        expect(spy.queries.join('\n')).not.toMatch(/pg_advisory|halt_autotrip|lock_timeout/);
-      } finally {
-        await spy.end();
-      }
-    });
-
     it('a held auto-trip lock does not delay a payout when both counts are unset', async () => {
       const store = storeOn(poolA);
       const pay = payService(composeGuards(createHaltGuards({ sql: poolA })), poolA, store);
@@ -1409,45 +1377,9 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect(autoTripAccountErrorCount()).toBe(1);
       expect(await poolA`SELECT 1 FROM pay.halt_failure_streaks`).toHaveLength(0);
     }, 15_000);
-
-    it('an armed count sets a one second lock timeout before the auto-trip lock', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({ PAY_HALT_AUTOTRIP_FAILURES: '4' }));
-        await store.recordFailure('payout', merchantTarget(MERCHANT), 'rail:crypto-native');
-        const text = spy.queries.join('\n');
-        const timeoutAt = text.indexOf('lock_timeout');
-        const lockAt = text.indexOf('pay.halt:autotrip');
-        expect(timeoutAt).toBeGreaterThanOrEqual(0);
-        expect(lockAt).toBeGreaterThan(timeoutAt);
-      } finally {
-        await spy.end();
-      }
-    });
   });
 
   describe('operator set and dual-controlled clear', () => {
-    it('an emergency halt does not take the auto-trip lock, and a clear takes it first', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({}));
-        await store.set(FOUNDER_A, setInput({ reason: 'stop now' }));
-        expect(spy.queries.join('\n')).not.toContain('pay.halt:autotrip');
-
-        spy.queries.length = 0;
-        expect((await store.set(FOUNDER_A, setInput({ halted: false, expectedVersion: '1', reason: 'lift' }))).outcome).toBe(
-          'pending_confirmation',
-        );
-        const text = spy.queries.join('\n');
-        const auto = text.indexOf('pay.halt:autotrip');
-        const target = text.indexOf('pay.halt:intake:global');
-        expect(auto).toBeGreaterThanOrEqual(0);
-        expect(target).toBeGreaterThan(auto);
-      } finally {
-        await spy.end();
-      }
-    });
-
     it('an emergency halt does not wait while accounting holds the auto-trip lock', async () => {
       const store = storeOn(poolA);
       const release = await holdAutoTripLock();

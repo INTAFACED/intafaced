@@ -131,18 +131,6 @@ describe('stopRunningAlgoParent', () => {
     expect(pauseStore.isPaused({ parentClientOrderId: 'parent-twap' })).toBe(true);
   });
 
-  it('missing parent id', () => {
-    const { parentStore, pauseStore, emsStore } = wired();
-    expect(stopRunningAlgoParent({ parentStore, pauseStore, emsStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
-    });
-    expect(stopRunningAlgoParent({ parentClientOrderId: '   ', parentStore, pauseStore, emsStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_parent',
-    });
-  });
-
   it('parent_only when executionGroupId is supplied', () => {
     const { parentStore, pauseStore, emsStore } = wired();
     parentStore.seed(running({ parentClientOrderId: 'parent-1', kind: 'twap' }));

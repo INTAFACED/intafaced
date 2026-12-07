@@ -2349,12 +2349,10 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
-   * The asset that is perpetual margin on this venue, as its balances name it and as a margin move between the owner's main
-   * account and a sub-account (`sub_account_transfer`, J-derivatives-05 #7) takes it. A venue that keeps perpetual margin
-   * apart from spot names it apart (Hyperliquid: `USDC-PERP`, beside spot `USDC`). A venue that declares none keeps its
-   * margin in USDC (`marginAssetOf`).
+   * The venue's own name for an asset a `sub_account_transfer` moves, where it names it apart from what the caller counts
+   * in (Hyperliquid moves only its perpetual account's USDC between a main account and a sub-account, `USDC-PERP`). A venue that declares none takes the caller's asset as it is (`subAccountTransferAssetOf`).
    */
-  readonly marginAsset?: string;
+  readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
   /**
    * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
    * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
@@ -2378,16 +2376,18 @@ export function tradesSignedByOf(venue: Pick<UserVenueDescriptor, 'tradesSignedB
 }
 
 export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAssets'>, asset: string): string {
-  const map = venue.withdrawalAssets;
+  return venueAssetOf(venue.withdrawalAssets, asset);
+}
+
+/** The asset `venue` moves in a `sub_account_transfer` for the caller's `asset`: what it declares, else `asset` itself. */
+export function subAccountTransferAssetOf(venue: Pick<UserVenueDescriptor, 'subAccountTransferAssets'>, asset: string): string {
+  return venueAssetOf(venue.subAccountTransferAssets, asset);
+}
+
+function venueAssetOf(map: Readonly<Record<string, string>> | undefined, asset: string): string {
   if (!map || !Object.hasOwn(map, asset)) return asset;
   const mapped = map[asset];
   return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
-}
-
-/** The asset `venue` keeps perpetual margin in: what it declares, or USDC when it declares none or a blank one. */
-export function marginAssetOf(venue: Pick<UserVenueDescriptor, 'marginAsset'>): string {
-  const declared = venue.marginAsset;
-  return typeof declared === 'string' && declared.trim() !== '' ? declared : 'USDC';
 }
 
 /** How a venue holds positions on one contract: one net position, or a long and a short side by side. */

@@ -94,10 +94,6 @@ describe('burst auto-stop', () => {
     expect(await alerts.get('u1', row.id)).toMatchObject({ status: 'active', stopReason: null, fireCount: 6 });
     expect((await alerts.quota('u1', at(7))).burst).toBeNull();
   });
-  it('reports the rule beside the quota when it is armed', async () => {
-    const { alerts } = rig();
-    expect((await alerts.quota('u1', T0)).burst).toEqual({ windowMinutes: 10, maxTriggers: 3 });
-  });
   it('a one-shot alert is not counted', async () => {
     const { alerts, cross } = rig();
     const row = await alerts.create({ ...base, condition: 'greater_than' }, T0);

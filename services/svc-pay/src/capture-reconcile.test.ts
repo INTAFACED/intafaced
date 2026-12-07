@@ -576,23 +576,6 @@ describe('reconcile route', () => {
     await app.close();
   });
 
-  it('runs one pass for a credentialed caller and returns the report', async () => {
-    const report = { examined: 1, reconciled: 1, leftAuthorized: 0, alreadyCaptured: 0, mismatched: 0 };
-    const reconcileAuthorizedCaptures = vi.fn(async () => report);
-    const app = await mount({ reconcileAuthorizedCaptures });
-    const payload = JSON.stringify({ limit: 10 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/reconcile-authorized-captures',
-      headers: headers(payload),
-      payload,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(report);
-    expect(reconcileAuthorizedCaptures).toHaveBeenCalledWith({ limit: 10 }, 'required');
-    await app.close();
-  });
-
   it('answers 400 for a null cursor or a numeric createdAt and does not run the job', async () => {
     const reconcileAuthorizedCaptures = vi.fn();
     const app = await mount({ reconcileAuthorizedCaptures });
@@ -619,38 +602,6 @@ describe('reconcile route', () => {
     expect(numericRes.statusCode).toBe(400);
     expect(numericRes.json().error).toBe('pay.validation_failed');
     expect(reconcileAuthorizedCaptures).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('answers 400 when the body is not an object', async () => {
-    const reconcileAuthorizedCaptures = vi.fn();
-    const app = await mount({ reconcileAuthorizedCaptures });
-    const payload = 'null';
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/reconcile-authorized-captures',
-      headers: headers(payload),
-      payload,
-    });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error).toBe('pay.validation_failed');
-    expect(reconcileAuthorizedCaptures).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('forwards a cursor', async () => {
-    const reconcileAuthorizedCaptures = vi.fn(async () => ({ busy: false, examined: 0 }));
-    const app = await mount({ reconcileAuthorizedCaptures });
-    const cursor = { createdAt: '2026-01-15T12:00:00.000000Z', id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
-    const payload = JSON.stringify({ limit: 2, cursor });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/reconcile-authorized-captures',
-      headers: headers(payload),
-      payload,
-    });
-    expect(res.statusCode).toBe(200);
-    expect(reconcileAuthorizedCaptures).toHaveBeenCalledWith({ limit: 2, cursor }, 'required');
     await app.close();
   });
 

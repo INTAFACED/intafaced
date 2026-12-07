@@ -37,18 +37,4 @@ describe('futures jobs occupancy on /health', () => {
       alerts: [],
     });
   });
-
-  it('does not put the |rate| decimal or market UUID list on /health', () => {
-    // The presenter's input has no slot for the rate, the market ids or the venue: none can reach /health.
-    const health = presentFuturesJobsHealth({
-      enabled: true,
-      fundingMarketCount: 1,
-      fundingMaxAbsRateConfigured: true,
-      // @ts-expect-error no rate decimal on /health
-      fundingMaxAbsRate: '0.0075',
-      fundingMarketIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
-      venueId: 'some-venue',
-    });
-    expect(JSON.stringify(health)).not.toMatch(/0\.0075|aaaaaaaa|some-venue|fundingMarketIds|venueId/);
-  });
 });

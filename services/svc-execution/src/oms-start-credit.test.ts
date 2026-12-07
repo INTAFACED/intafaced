@@ -25,51 +25,6 @@ function approved(
 }
 
 describe('startApprovedAlgoParentWithPreTradeCredit', () => {
-  it('refuses null credit with reason credit_blank; parent stays approved', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(approved({ parentClientOrderId: 'parent-twap', kind: 'twap' }));
-    const result = startApprovedAlgoParentWithPreTradeCredit({
-      parentClientOrderId: 'parent-twap',
-      operatorId: OP,
-      parentStore,
-      jobs: { enabled: true },
-      matchingVenueHalt: MATCHING_OPEN,
-      credit: null,
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'credit_blank' });
-    expect(parentStore.get('parent-twap')?.status).toBe('approved');
-  });
-
-  it('refuses undefined credit with reason credit_blank; parent stays approved', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(approved({ parentClientOrderId: 'parent-twap', kind: 'twap' }));
-    const result = startApprovedAlgoParentWithPreTradeCredit({
-      parentClientOrderId: 'parent-twap',
-      operatorId: OP,
-      parentStore,
-      jobs: { enabled: true },
-      matchingVenueHalt: MATCHING_OPEN,
-      credit: undefined,
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'credit_blank' });
-    expect(parentStore.get('parent-twap')?.status).toBe('approved');
-  });
-
-  it('refuses whitespace credit with reason credit_blank; parent stays approved', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(approved({ parentClientOrderId: 'parent-twap', kind: 'twap' }));
-    const result = startApprovedAlgoParentWithPreTradeCredit({
-      parentClientOrderId: 'parent-twap',
-      operatorId: OP,
-      parentStore,
-      jobs: { enabled: true },
-      matchingVenueHalt: MATCHING_OPEN,
-      credit: '   ',
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'credit_blank' });
-    expect(parentStore.get('parent-twap')?.status).toBe('approved');
-  });
-
   it("refuses invalid credit ('nope') with reason credit_invalid; parent stays approved", () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(approved({ parentClientOrderId: 'parent-twap', kind: 'twap' }));

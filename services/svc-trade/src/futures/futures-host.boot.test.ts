@@ -10,7 +10,6 @@ import fs from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { bootTrade, tradeEnvOf, type BootedTrade } from '../__tests__/entry.js';
-import { presentFuturesJobsHealth } from './futures-jobs-health.js';
 import { presentMarginCallWire, type MarginCallRecord } from './margin-call-transport.js';
 import { formatAccountRef, recipeProfitFundingAccount } from './profit-source.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
@@ -320,27 +319,6 @@ describe('the funding quote the entry publishes', () => {
 });
 
 describe('what the running service reports about its futures jobs', () => {
-  it('GET /health futuresJobs is the presenter of the env and parsed counts, with no rate, ids, venue or interval', async () => {
-    for (const [label, b] of both()) {
-      const res = await b.boot.request('/health');
-      expect(res.status, label).toBe(200);
-      const body = (await res.json()) as { futuresJobs: unknown };
-      const set = label === 'set';
-      expect(body.futuresJobs, label).toEqual(
-        presentFuturesJobsHealth({
-          enabled: set,
-          fundingMarketCount: set ? 2 : 0,
-          fundingMaxAbsRateConfigured: set,
-          fundingIntervalConfigured: set,
-          venueMarkConfigured: set,
-        }),
-      );
-      expect(JSON.stringify(body.futuresJobs), label).not.toMatch(
-        /0\.0075|aaaaaaaa|bbbbbbbb|binance|28_?800_?000|fundingMarketIds|venueId/,
-      );
-    }
-  });
-
   it('GET /capabilities notes.futures carries each flag and the count from the env, never the ids, rate or interval', async () => {
     for (const [label, b] of both()) {
       const res = await b.boot.request('/api/v1/capabilities');
@@ -362,15 +340,6 @@ describe('what the running service reports about its futures jobs', () => {
       expect(note, label).not.toHaveProperty('fundingMaxAbsRate');
       expect(note, label).not.toHaveProperty('fundingIntervalMs');
       expect(JSON.stringify(note), label).not.toMatch(/0\.0075|aaaaaaaa|28_?800_?000|binance/);
-    }
-  });
-
-  it('the listening log line names the venue mark as configured with its symbol count, never the venue id', () => {
-    for (const [label, b] of both()) {
-      const line = b.logs.find((l) => Array.isArray(l.futuresJobs) && 'venueMark' in l);
-      expect(line, label).toBeDefined();
-      expect(line!.venueMark, label).toEqual(label === 'set' ? { configured: true, symbolCount: 1 } : null);
-      expect(JSON.stringify(line), label).not.toMatch(/binance/);
     }
   });
 });

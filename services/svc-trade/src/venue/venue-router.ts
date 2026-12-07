@@ -3,8 +3,8 @@ import type { Principal } from '@intafaced/auth';
 import {
   VenueRefusalError,
   isTestVenue,
-  marginAssetOf,
   positionModesOf,
+  subAccountTransferAssetOf,
   withdrawalChainOf,
   type VenuePositionMode,
   type AsOf,
@@ -239,8 +239,9 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
-          // INTAFACED/intafaced#14521: the asset a margin move between accounts takes, and the free margin it shows.
-          marginAsset: marginAssetOf(v.venue),
+          // INTAFACED/intafaced#14521: the venue's own name for USDC margin, which a margin move between accounts takes
+          // and whose free balance the room shows (Hyperliquid: `USDC-PERP`, apart from spot `USDC`).
+          marginAsset: subAccountTransferAssetOf(v.venue, 'USDC'),
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {

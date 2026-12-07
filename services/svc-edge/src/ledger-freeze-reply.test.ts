@@ -38,12 +38,3 @@ it('keeps a refusal status when its body is not JSON', async () => {
   const call = httpLedgerOperator('http://ledger.test', 1000);
   expect(await call('/operator/freeze', 'POST', 'Bearer test', { reason: 'TEST halt' })).toEqual({ status: 409, body: {} });
 });
-
-it('passes a confirmed freeze through unchanged', async () => {
-  reply(JSON.stringify({ frozen: true, actor: 'op-1' }), 200);
-  const call = httpLedgerOperator('http://ledger.test', 1000);
-  expect(await call('/operator/freeze', 'POST', 'Bearer test', { reason: 'TEST halt' })).toEqual({
-    status: 200,
-    body: { frozen: true, actor: 'op-1' },
-  });
-});

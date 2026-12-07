@@ -9,7 +9,7 @@ import {
   tradesSignedByOf,
   venueClientOrderId,
   withdrawalAssetOf,
-  marginAssetOf,
+  subAccountTransferAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -370,10 +370,12 @@ describe('withdrawalAssetOf', () => {
   });
 });
 
-describe('marginAssetOf', () => {
-  it('returns the margin asset the venue declares, otherwise USDC (INTAFACED/intafaced#14521)', () => {
-    expect(marginAssetOf({ marginAsset: 'USDC-PERP' })).toBe('USDC-PERP');
-    expect(marginAssetOf({})).toBe('USDC');
-    expect(marginAssetOf({ marginAsset: '  ' })).toBe('USDC');
+describe('subAccountTransferAssetOf', () => {
+  it("returns the venue's own name for a sub-account move's asset when declared and non-blank, otherwise the asset itself", () => {
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'USDC')).toBe('USDC-PERP');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'ETH')).toBe('ETH');
+    expect(subAccountTransferAssetOf({}, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: ' ' } }, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
   });
 });

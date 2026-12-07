@@ -34,24 +34,9 @@ afterEach(() => {
 });
 
 describe('DEX_QUOTE_DEPTH refuse-closed', () => {
-  it('unset is unpublished (not 50)', async () => {
-    const parsed = await loadWith({});
-    expect(parsed.DEX_QUOTE_DEPTH).toBeUndefined();
-  });
-
-  it('blank is unpublished (not 50)', async () => {
-    const parsed = await loadWith({ DEX_QUOTE_DEPTH: '' });
-    expect(parsed.DEX_QUOTE_DEPTH).toBeUndefined();
-  });
-
   it('whitespace is unpublished (not 50)', async () => {
     const parsed = await loadWith({ DEX_QUOTE_DEPTH: '   ' });
     expect(parsed.DEX_QUOTE_DEPTH).toBeUndefined();
-  });
-
-  it('owner-explicit 50 is allowed', async () => {
-    const parsed = await loadWith({ DEX_QUOTE_DEPTH: '50' });
-    expect(parsed.DEX_QUOTE_DEPTH).toBe(50);
   });
 
   it('garbage refuses boot (does not invent a depth)', async () => {

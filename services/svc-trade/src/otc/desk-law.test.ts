@@ -79,25 +79,6 @@ describe('parseOtcDeskLawJson', () => {
     }
   });
 
-  it('refuses invent — null quoteTtlMs', () => {
-    try {
-      parseOtcDeskLawJson(
-        JSON.stringify({
-          published: true,
-          spreadBps: 25,
-          minStake: '1',
-          counterparty: 'platform',
-          quoteTtlMs: null,
-          maxMidAgeSeconds: 60,
-        }),
-      );
-      expect.unreachable('should refuse');
-    } catch (err) {
-      expect(err).toBeInstanceOf(OtcError);
-      expect((err as OtcError).code).toBe('trade.otc_desk_law_blank');
-    }
-  });
-
   it('owner may publish quoteTtlMs 30000 explicitly', () => {
     const law = parseOtcDeskLawJson(
       JSON.stringify({

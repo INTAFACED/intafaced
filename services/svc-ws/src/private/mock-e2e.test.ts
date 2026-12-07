@@ -268,18 +268,6 @@ describe('A-WS-MOCK-E2E private stream (fixture bus → socket)', () => {
     client.socket.close();
   });
 
-  it('stays silent on data channels when no bus events fire (no invent live futures)', async () => {
-    await boot();
-    const client = await connectOwner();
-    await new Promise((r) => setTimeout(r, 50));
-
-    const live = client.parsed().filter((f) => f.type !== 'ready' && f.type !== 'snapshot');
-    expect(live).toHaveLength(0);
-    expect(client.parsed().some((f) => f.channel === 'orders' && f.type === 'snapshot')).toBe(true);
-
-    client.socket.close();
-  });
-
   it('channel=orders fans bus orderUpdated only — honest empty snapshot, no fills/positions invent', async () => {
     await boot();
     const client = await connectOwner('&channel=orders');

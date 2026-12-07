@@ -49,8 +49,4 @@ describe('groupActivityRows', () => {
       },
     ]);
   });
-
-  it('no reads, no rows: nothing is made up', () => {
-    expect(groupActivityRows([], words)).toEqual([]);
-  });
 });

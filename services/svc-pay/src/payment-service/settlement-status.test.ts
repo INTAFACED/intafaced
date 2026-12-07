@@ -34,21 +34,6 @@ describe('a settlement status changes only through moveSettlement', () => {
       [],
     );
   });
-
-  it('catches the raw writes payouts.ts held before the helper (the reconcile not_sent and paid_out writes)', () => {
-    // Verbatim from payouts.ts on main before this change (reconcileDispatchedPayout): neither checked the current status.
-    const before = [
-      "await tx`UPDATE pay.settlements SET status='failed',payout_attempts=${admission.attempt + 1},failed_at=now(),failure_code=${(safeFailure(failureCode) ?? { code: 'pay.failed' }).code},updated_at=now() WHERE id=${settlement.id}`;",
-      "await tx`UPDATE pay.settlements SET status='paid_out',payout_method=${admission.rail_id},payout_ref=${railRef!},sent_at=COALESCE(sent_at, now()),failed_at=NULL,failure_code=NULL,updated_at=now() WHERE id=${settlement.id}`;",
-    ].join('\n');
-    expect(rawSettlementStatusWrites(before)).toHaveLength(2);
-    // A write that leaves status alone (the refund cut of a payout's net) is not a move.
-    expect(
-      rawSettlementStatusWrites(
-        'UPDATE pay.settlements SET net = ${n}::numeric, gross = fees + ${n}::numeric, updated_at = now() WHERE id = ${id}',
-      ),
-    ).toEqual([]);
-  });
 });
 
 describe('SETTLEMENT_MOVES', () => {

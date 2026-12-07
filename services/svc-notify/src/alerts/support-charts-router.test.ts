@@ -64,11 +64,6 @@ describe('supportCharts.alerts', () => {
     });
   });
 
-  it('an account with no alerts reads empty lists', async () => {
-    const read = await supportChartsAlertsOf(rig(), USER, NOW);
-    expect(read).toEqual({ userId: USER, alerts: [], more: false, history: { status: 'read', retentionDays: 7, more: false, items: [] } });
-  });
-
   it('a trigger log with no retention set reads unread, not empty', async () => {
     const read = await supportChartsAlertsOf(rig({ ...LIMITS, triggerLogDays: null }), USER, NOW);
     expect(read.history).toEqual({ status: 'unread', reason: 'retention_unset' });

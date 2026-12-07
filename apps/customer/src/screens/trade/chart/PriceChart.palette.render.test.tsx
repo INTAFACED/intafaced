@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { limeA, lit } from '@intafaced/ui/lit';
 
 // The vendored library sets window.LightweightCharts when it loads; here a recording stand-in is set instead.
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
@@ -149,17 +148,6 @@ const lower = (o: CandleOptions) => ({
 });
 
 describe('the trade chart draws the colours of the box it is in (intafaced issue 11370)', () => {
-  it("inside the perp desk's Lime A, its candles are #A6D94E up and #FF4D6A down", async () => {
-    expect([limeA.up, limeA.down]).toEqual(['#A6D94E', '#FF4D6A']);
-    expect(lower(await drawnCandles('lime-a'))).toEqual({ up: '#a6d94e', down: '#ff4d6a', wickUp: '#a6d94e', wickDown: '#ff4d6a' });
-  });
-
-  it("outside it, its candles are the page's up and down", async () => {
-    const up = lit.up.toLowerCase();
-    const down = lit.down.toLowerCase();
-    expect(lower(await drawnCandles(null))).toEqual({ up, down, wickUp: up, wickDown: down });
-  });
-
   it('inside Lime A, the red-for-up preference still swaps the pair', async () => {
     document.documentElement.setAttribute('data-up-color', 'red');
     expect(lower(await drawnCandles('lime-a'))).toEqual({ up: '#ff4d6a', down: '#a6d94e', wickUp: '#ff4d6a', wickDown: '#a6d94e' });

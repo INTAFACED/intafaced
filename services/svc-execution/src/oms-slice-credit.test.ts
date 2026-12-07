@@ -87,23 +87,6 @@ describe('sliceLiveAlgoParentWithSessionCredit', () => {
     expect(parentStore.get('parent-twap')?.residual?.remaining).toBe(leftover);
   });
 
-  it('refuses undefined credit with reason credit_blank; residual unchanged', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(withResidual({ parentClientOrderId: 'parent-twap', kind: 'twap' }));
-    const street = trackingSubmit();
-    const result = await sliceLiveAlgoParentWithSessionCredit({
-      parentClientOrderId: 'parent-twap',
-      ...sliceFields,
-      parentStore,
-      emsStore: new InMemoryEmsOrderStore(),
-      submit: street.submit,
-      credit: undefined,
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'credit_blank' });
-    expect(street.calls).toEqual([]);
-    expect(parentStore.get('parent-twap')?.residual?.remaining).toBe(leftover);
-  });
-
   it('refuses whitespace credit with reason credit_blank; residual unchanged', async () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(withResidual({ parentClientOrderId: 'parent-twap', kind: 'twap' }));

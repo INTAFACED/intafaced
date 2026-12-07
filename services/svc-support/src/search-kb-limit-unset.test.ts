@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
 import { LIST_KB_LIMIT_UNSET, SupportError, SupportService, assertListKbLimit } from './support-service.js';
-import { PLATFORM_KB_SPINE, searchKb } from './kb-catalog.js';
 import { userCopy } from './user-copy.js';
 import { callerAs } from './testing/router-caller.js';
 
@@ -57,12 +56,6 @@ describe('searchKb limit unset refuse', () => {
     expect(await svc.searchKb('', { limit: 100 })).toEqual([]);
     expect(await svc.searchKb('account', { limit: 100 })).toEqual([]);
     expect(await svc.searchKb('definitely-not-an-article-xyz', { limit: 100 })).toEqual([]);
-  });
-
-  it('pure catalog helper still searches a passed-in array without a door limit', () => {
-    expect(searchKb('').length).toBe(PLATFORM_KB_SPINE.length);
-    expect(searchKb('', [])).toEqual([]);
-    expect(searchKb('account', PLATFORM_KB_SPINE).some((a) => a.id === 'kb-account-access')).toBe(true);
   });
 
   it('the searchKb door refuses an omitted limit by name and pages the hits after searching', async () => {

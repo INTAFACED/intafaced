@@ -21,6 +21,7 @@ import {
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
+  subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import {
   actionHash,
@@ -4069,12 +4070,6 @@ describe('our builder fees as the venue records them: its totals and its claims 
   });
 });
 
-describe('margin asset (INTAFACED/intafaced#14521)', () => {
-  it("the descriptor names the perpetual account's USDC as margin, apart from spot USDC, so a room moves that one", () => {
-    expect(venueWith(fakeVenue()).venue.marginAsset).toBe(PERP_COLLATERAL_ASSET);
-  });
-});
-
 describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
   const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
   const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;
@@ -4149,6 +4144,8 @@ describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and
     const venue = venueWith(fakeVenue());
     const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
     expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
+    // A caller counting in USDC reads the asset to name from the descriptor, which names the one this adapter moves.
+    expect(subAccountTransferAssetOf(venue.venue, 'USDC')).toBe(into.asset);
     await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');
     await refusedWith(venue.prepare(account, ownerSigner, { ...into, subAccount: 'desk' }), 'venue_rejected');
     await refusedWith(venue.prepare(account, agentSigner, into), 'agent_not_permitted');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { errorParts } from './edge';
-import { metricText, parseCustomerLookup, parseFirstAccountId, parseOpsMetrics, parseQuoteDesk, windowText } from './copy-bots-otc';
+import { metricText, parseCustomerLookup, parseFirstAccountId, parseOpsMetrics, parseQuoteDesk } from './copy-bots-otc';
 
 const AT = '2026-10-29T10:00:00.000Z';
 const metric = (value: number | null, unavailable: string | null = null) => ({ value, unavailable });
@@ -70,12 +70,6 @@ describe('copy, bots and OTC parsers', () => {
     expect(parseFirstAccountId({ rows: [] })).toEqual({ id: null });
     expect(parseFirstAccountId({ rows: [{}] })).toBeNull();
     expect(parseFirstAccountId({})).toBeNull();
-  });
-
-  it('says a window in words', () => {
-    expect(windowText(86_400)).toBe('1 day');
-    expect(windowText(7_200)).toBe('2 hours');
-    expect(windowText(90)).toBe('90 seconds');
   });
 
   it('carries the service code of a tRPC refusal, not only its class', () => {

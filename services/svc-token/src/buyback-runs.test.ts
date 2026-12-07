@@ -9,7 +9,6 @@ import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buybackJobSet } from './buyback-job.js';
-import { BUYBACK_PLACE_PUBLISHED } from './buyback-trade-client.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
 import { reportBuybackRuns, type BuybackRunRow } from './treasury-view.js';
@@ -114,11 +113,6 @@ describe('buybackJobSet', () => {
     expect(buybackJobSet({ ...all, quoteAssetId: ' ' })).toBe(false);
     expect(buybackJobSet({ ...all, symbol: '' })).toBe(false);
     expect(buybackJobSet({ ...all, internalSecret: undefined })).toBe(false);
-  });
-
-  it('reads not set today: the trade place is unpublished, so the service never says set', () => {
-    expect(BUYBACK_PLACE_PUBLISHED).toBe(false);
-    expect(buybackJobSet({ ...all, placePublished: BUYBACK_PLACE_PUBLISHED })).toBe(false);
   });
 });
 

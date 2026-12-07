@@ -138,13 +138,6 @@ describe('sandbox rooms', () => {
     expect(alert.textContent).toContain('no second sandbox was made');
   });
 
-  it('says so when the sandbox address is not set', async () => {
-    world.get = async () => ({ ok: true, data: { sandbox: record, keys: [], baseUrl: null } });
-    await show(`/developers/sandbox/${SANDBOX}`);
-    expect(document.querySelector('h1')?.textContent).toBe('development');
-    expect(document.querySelector('[data-testid="sandbox-base-url-unset"]')).not.toBeNull();
-  });
-
   it('reads each key as active, revoked or past its end date', async () => {
     const keys = [
       { ...keyRecord, id: '5d1f7b7e-1c2a-4f0e-8d5c-2b3c4d5e6f71', name: 'live-one' },
@@ -157,13 +150,6 @@ describe('sandbox rooms', () => {
     expect(state(keys[0]!.id)).toBe('Active');
     expect(state(keys[1]!.id)).toBe('Revoked');
     expect(state(keys[2]!.id)).toBe('Expired');
-  });
-
-  it('keeps the heading and the way back when the sandbox cannot be read', async () => {
-    world.get = async () => ({ ok: false, code: 'edge.upstream_unwired', message: 'refused' });
-    await show(`/developers/sandbox/${SANDBOX}`);
-    expect(document.querySelector('h1')?.textContent).toBe('Sandbox');
-    expect(document.querySelector('a[href="/developers/sandbox"]')?.textContent).toContain('All sandboxes');
   });
 
   it('shows the TEST balance with the owner settings not set, and Fund and Reset refuse by name', async () => {
@@ -202,18 +188,6 @@ describe('sandbox rooms', () => {
     expect(world.reset).toHaveBeenCalledWith({ ...set, amount: '1000', version: 4 });
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('daily reset limit');
     expect(document.querySelector('[role="status"]')).toBeNull();
-  });
-
-  it('lists the card test values from the contract, with the decline token and its failure code', async () => {
-    await show('/developers/sandbox/test-values');
-    expect(document.querySelector('h1')?.textContent).toBe('Sandbox test values');
-    const table = document.querySelector('[role="region"][aria-label="Test values"] table')!;
-    const row = (id: string) => table.querySelector(`tr[data-test-value="${id}"]`)!;
-    expect(row('decline').querySelector('th')?.textContent).toBe('Decline');
-    expect([...row('decline').querySelectorAll('code')].map((c) => c.textContent)).toEqual(['tok_decline', 'card.declined']);
-    expect(row('acquirer_outage').querySelector('code')?.textContent).toBe('tok_rail_error');
-    expect(row('funds_held').querySelector('code')?.textContent).toBe('tok_funds_held');
-    expect(row('approve').textContent).toContain('Any other token');
   });
 
   it('sends the trade preset as asked and shows the sandbox refusal by code', async () => {

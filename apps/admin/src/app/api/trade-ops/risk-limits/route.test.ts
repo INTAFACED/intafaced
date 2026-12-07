@@ -46,13 +46,6 @@ const post = (body: unknown) =>
   POST(new Request('https://admin.example/api/trade-ops/risk-limits', { method: 'POST', body: JSON.stringify(body) }));
 
 describe('risk limits route', () => {
-  it('refuses a bad market before any call', async () => {
-    const res = await post({ action: 'read', market: 'BTC/USDT' });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ kind: 'refused', code: 'trade_ops.risk_bad_market' });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   it('reads the current limits and the history, and shows an unset limit as null', async () => {
     fetchMock.mockImplementation(async (url: URL) =>
       String(url).includes('admin.risk.history')

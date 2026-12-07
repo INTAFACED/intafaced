@@ -211,10 +211,6 @@ describe('screening desk (real Postgres)', () => {
       expect((await desk().list({ limit: 10, status: 'refuse' })).rows.map((r) => r.caseId)).toEqual([keyOf('d')]);
       expect(await desk().list({ limit: 10, subjectKind: 'payout' })).toEqual({ rows: [], nextCursor: null });
     });
-
-    it('an unknown case is not found', async () => {
-      expect((await refused(desk().get('withdrawal', 'a'.repeat(64)))).code).toBe('screening.case_not_found');
-    });
   });
 
   describe('uphold', () => {

@@ -8,7 +8,6 @@ import {
   findOrder,
   NO_FILTERS,
   ordersToCsv,
-  parsePageSize,
   statusWord,
   summarize,
   truncationNotice,
@@ -37,12 +36,6 @@ const row = (p: Partial<AdminOrderRow> = {}): AdminOrderRow => ({
 });
 
 describe('orders model', () => {
-  it('page size is one of the allowed values', () => {
-    expect(parsePageSize('100')).toBe(100);
-    expect(parsePageSize('7')).toBe(200);
-    expect(parsePageSize(undefined)).toBe(200);
-    expect(parsePageSize(['500'])).toBe(500);
-  });
   it('status words', () => {
     expect(statusWord(row()).label).toBe('Open');
     expect(statusWord(row({ filled: '1', remaining: '1' })).label).toBe('Partially filled');

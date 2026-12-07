@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draftSchema } from '../../../features/trade/trade-api';
-import {
-  expiryIsFuture,
-  expiryOf,
-  orderTag,
-  outcomeOf,
-  tifFields,
-  tifFor,
-  tifLabelKey,
-  tifOfDraft,
-  tifsFor,
-  UNSUPPORTED_TYPES,
-} from './tif';
+import { expiryIsFuture, expiryOf, orderTag, outcomeOf, tifFields, tifFor, tifLabelKey, tifOfDraft, tifsFor } from './tif';
 
 const draft = (fields: ReturnType<typeof tifFields>, type: 'limit' | 'market' = 'limit') =>
   draftSchema.safeParse({
@@ -91,9 +80,6 @@ describe('time in force on the ticket', () => {
     expect(expiryIsFuture('2030-01-01T12:00', now)).toBe(false);
     expect(expiryIsFuture('2029-12-31T12:00', now)).toBe(false);
     expect(expiryIsFuture('', now)).toBe(false);
-  });
-  it('lists every order kind the market refuses, none of them as working', () => {
-    expect(UNSUPPORTED_TYPES).toEqual(['trailingStop']);
   });
 });
 

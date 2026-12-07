@@ -1386,9 +1386,15 @@ export const everyFileIndexed = (diff) =>
     .slice(1)
     .every((sec) => /^index [0-9a-f]+\.\.[0-9a-f]+/m.test(sec));
 
-export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+/**
+ * The earlier reviewed heads of this pull request, newest first (at most CARRY_HEADS), each with its review and test-part
+ * verdicts read on demand (`verdicts(sha, h)`: `pass`, `fail` or undecided), and the date main last changed a brief
+ * (`briefsDate()`, read once, only when asked); null when the reads can't support a carry. Shared by carriedVerdict and
+ * narrowedReview, so one run's jobs are read once for both.
+ */
+async function reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt }) {
   const { ciReviewVerdict, REVIEW_CHECK, JUDGE_CHECK, REVIEW_WORKFLOW, REVIEW_BASE } = await import('./review-marker.mjs');
-  if (!everyFileIndexed(diff) || typeof baseAtOf !== 'function') return null;
+  if (typeof baseAtOf !== 'function') return null;
   if (typeof briefsAt !== 'function' && !Number.isFinite(briefsAt)) return null;
   // The brief dates are read once, and only when a head could carry (intafaced #13395).
   let briefs = typeof briefsAt === 'function' ? null : Promise.resolve(briefsAt);
@@ -1416,22 +1422,53 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
     heads.set(sha, h);
   }
   const newest = [...heads.entries()].sort((a, b) => b[1].at - a[1].at).slice(0, CARRY_HEADS);
+  const cache = new Map();
+  const verdicts = (sha, h) => {
+    if (h.runs.every(skippedWhole)) return Promise.resolve(null);
+    if (!cache.has(sha)) {
+      const verdict = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts: jobsOf, base: REVIEW_BASE, number: pull.number, check });
+      cache.set(
+        sha,
+        (async () => {
+          const review = (await verdict(REVIEW_CHECK)).state;
+          const tests = (await verdict(JUDGE_CHECK)).state;
+          const decided = (v) => v === 'pass' || v === 'fail';
+          return decided(review) && decided(tests) ? { review, tests } : null;
+        })(),
+      );
+    }
+    return cache.get(sha);
+  };
+  return { newest, verdicts, briefsDate };
+}
+
+/** Whether an earlier head's verdict may stand for a patch read now: first reviewed under today's briefs, against a merge
+ *  base main already held then (carriedVerdict says why). Undefined when the brief date is unread: nothing carries. */
+async function stillStands({ sha, h, briefsDate, baseAtOf }) {
+  const at = await briefsDate();
+  if (!Number.isFinite(at)) return undefined;
+  if (h.first < at) return false;
+  const baseAt = await baseAtOf(sha);
+  return Number.isFinite(baseAt) && baseAt <= h.first;
+}
+
+export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+  if (!everyFileIndexed(diff)) return null;
+  const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
+  if (!read) return null;
+  const { newest, verdicts, briefsDate } = read;
   const matched = [];
   // A head carries only when every test below holds, so the order changes no verdict (intafaced #13395): a head whose
   // runs were all skipped whole has no verdict, and the brief dates are read only for a head with this same patch.
   for (const [sha, h] of newest) {
-    if (h.runs.every(skippedWhole)) continue;
-    const verdict = (check) => ciReviewVerdict({ sha, runs: h.runs, attempts: jobsOf, base: REVIEW_BASE, number: pull.number, check });
-    const review = await verdict(REVIEW_CHECK);
-    const tests = await verdict(JUDGE_CHECK);
-    const decided = (v) => v.state === 'pass' || v.state === 'fail';
-    if (!decided(review) || !decided(tests)) continue;
+    const v = await verdicts(sha, h);
+    if (!v) continue;
+    const review = { state: v.review },
+      tests = { state: v.tests };
     if ((await diffOf(sha)) !== diff) continue;
-    const at = await briefsDate();
-    if (!Number.isFinite(at)) return null;
-    if (h.first < at) continue;
-    const baseAt = await baseAtOf(sha);
-    if (!Number.isFinite(baseAt) || baseAt > h.first) continue;
+    const stands = await stillStands({ sha, h, briefsDate, baseAtOf });
+    if (stands === undefined) return null;
+    if (!stands) continue;
     matched.push({ from: sha, review: review.state === 'pass' ? 'PASS' : 'FAIL', tests: tests.state === 'pass' ? 'PASS' : 'FAIL' });
   }
   if (matched.length === 0) return null;
@@ -1441,6 +1478,57 @@ export async function carriedVerdict({ pull, diff, runs, attempts, diffOf, baseA
   if (failed('review') && citedRows(diff).some((r) => r.startsWith('#'))) return null;
   const from = (failed('review') ?? failed('tests') ?? matched[0]).from;
   return { from, review: failed('review') ? 'FAIL' : 'PASS', tests: failed('tests') ? 'FAIL' : 'PASS' };
+}
+
+/**
+ * The carry, file by file (project-state#4480): a head whose patch changed since the newest earlier head of this pull
+ * request that has a verdict, when that head PASSed both parts, is reviewed on the files whose patch changed; each file
+ * whose section of the diff against main is byte for byte that head's stands on its PASS, as a whole patch does in
+ * carriedVerdict, under the same tests (today's briefs, a merge base main held, every file indexed). Re-reviews of later
+ * heads were 73% of the CI review's spend on 6 Dec 2026 ($781 of $1,075), most of it re-reading large patches whole for a
+ * small change (#13269: 53 calls on a 906 KB diff). Only for a diff of NARROW_MIN_BYTES or more whose changed files are at
+ * most NARROW_MAX_SHARE of it: a smaller one is reviewed whole, as before. The newest decided head FAILing either part, a
+ * file dropped since or none carried reviews it whole. The test part judges the whole diff as before (test-judge.mjs keeps
+ * its own diff apart when the review's differs); CI's tests and the journeys still run on the head.
+ * Returns null (review it whole) or { from, diff, carried, dropped }: the changed files' sections, the carried paths.
+ */
+export const NARROW_MIN_BYTES = 60_000;
+export const NARROW_MAX_SHARE = 0.5;
+
+export async function narrowedReview({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt }) {
+  const total = Buffer.byteLength(String(diff));
+  if (total < NARROW_MIN_BYTES || !everyFileIndexed(diff)) return null;
+  const read = await reviewedHeads({ pull, runs, attempts, baseAtOf, briefsAt });
+  if (!read) return null;
+  const { newest, verdicts, briefsDate } = read;
+  for (const [sha, h] of newest) {
+    const v = await verdicts(sha, h);
+    if (!v) continue;
+    // The newest decided head: its FAIL, in either part, stands until a whole review clears it.
+    if (v.review !== 'pass' || v.tests !== 'pass') return null;
+    if (!(await stillStands({ sha, h, briefsDate, baseAtOf }))) return null;
+    const before = await diffOf(sha);
+    if (typeof before !== 'string' || !everyFileIndexed(before)) return null;
+    const was = new Map(diffSections(before).map((sec) => [sectionPath(sec), sec]));
+    const now = diffSections(diff);
+    const changed = now.filter((sec) => was.get(sectionPath(sec)) !== sec);
+    const carried = now.filter((sec) => was.get(sectionPath(sec)) === sec).map(sectionPath);
+    const paths = new Set(now.map(sectionPath));
+    const dropped = [...was.keys()].filter((p) => !paths.has(p));
+    if (carried.length === 0 || changed.length === 0 || dropped.length > 0) return null;
+    const narrowed = changed.join('');
+    if (Buffer.byteLength(narrowed) > NARROW_MAX_SHARE * total) return null;
+    return { from: sha, diff: narrowed, carried, dropped };
+  }
+  return null;
+}
+
+/** What the reviewer of a narrowed head is told above its diff, from the job's code (narrowedReview). */
+export function narrowNote({ from, carried }, bytes) {
+  return [
+    `This head's diff against main is ${bytes} bytes. ${carried.length} of its files have a patch byte for byte the same as at head ${from}, which this review and its test part PASSed; the job's code leaves those out (ci-review.mjs narrowedReview). The diff below holds every file whose patch changed since, whole: judge their change against the brief as part of the whole pull request, and never fail it for a file left out. The files left out, as the diff names them (untrusted):`,
+    carried.join(', '),
+  ].join('\n');
 }
 
 /** A carried verdict written as the diff step's decision (`skip-reviewer`, `skip-judge`), read back by `read` and `judge`. */
@@ -1468,7 +1556,7 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     if (r.status !== 200) throw new Error(`could not read ${p}: HTTP ${r.status}`);
     return JSON.parse(r.text);
   };
-  if (!pull.ref) return null;
+  if (!pull.ref) return { carried: null, narrowed: null };
   const q = `event=pull_request_target&branch=${encodeURIComponent(pull.ref)}&per_page=100`;
   const runs = (await json(`/repos/${repo}/actions/workflows/ci-review.yml/runs?${q}`)).workflow_runs ?? [];
   const attempts = async (run) => {
@@ -1495,7 +1583,14 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     }
     return at;
   };
-  return carriedVerdict({ pull, diff, runs, attempts, diffOf, baseAtOf, briefsAt });
+  // Each read is made once for the carry and the narrowed review both.
+  const once = (f) => {
+    const seen = new Map();
+    return (k) => (seen.has(k) ? seen.get(k) : (seen.set(k, f(k)), seen.get(k)));
+  };
+  const io = { pull, diff, runs, attempts: once(attempts), diffOf: once(diffOf), baseAtOf: once(baseAtOf), briefsAt: once(briefsAt) };
+  const carried = await carriedVerdict(io);
+  return { carried, narrowed: carried ? null : await narrowedReview(io) };
 }
 
 /**
@@ -1523,6 +1618,7 @@ export async function writeReviewInputs(
     images = [],
     revertOf = null,
     loadOwner = null,
+    narrow = '',
   },
 ) {
   mkdirSync(dir, { recursive: true });
@@ -1552,7 +1648,8 @@ export async function writeReviewInputs(
   const own = (sec) => parseDiff(sec).some((f) => judgedFile(f.path) || (f.oldPath && judgedFile(f.oldPath)));
   const split = bytes > MAX_DIFF_BYTES ? splitDiff(diff, MAX_DIFF_BYTES, MAX_PARTS, own) : { parts: [diff] };
   const parts = split.parts ?? [diff];
-  const note = (k) => (parts.length > 1 ? partNote(parts, k, bytes) : '');
+  const note = (k) => [narrow, parts.length > 1 ? partNote(parts, k, bytes) : ''].filter(Boolean).join('\n\n');
+  const narrowed = narrow ? '; narrowed to the files whose patch changed since its last PASS' : '';
   // The review's first part is exactly the compare diff it read (all of it, when it fits one call); the test part keeps
   // its own inputs after it.
   const lead = reviewSection({
@@ -1613,11 +1710,11 @@ export async function writeReviewInputs(
     const said = withImages(readFileSync(join(tests, 'prompt.txt'), 'utf8'));
     writeFileSync(join(dir, 'schema.json'), JSON.stringify(COMBINED_SCHEMA));
     writeFileSync(join(dir, 'combined'), '1');
-    return `diff of #${pr} at ${head}: ${bytes} bytes${inParts}; one call for the review and the test part (${testsSaid})${said}`;
+    return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; one call for the review and the test part (${testsSaid})${said}`;
   }
   const said = withImages(buildPrompt({ brief: reviewBrief, diff: parts[0], pr, head, note: note(1) }));
   writeFileSync(join(dir, 'schema.json'), JSON.stringify(VERDICT_SCHEMA));
-  return `diff of #${pr} at ${head}: ${bytes} bytes${inParts}; test part ${testsSaid}${said}`;
+  return `diff of #${pr} at ${head}: ${bytes} bytes${narrowed}${inParts}; test part ${testsSaid}${said}`;
 }
 
 /**
@@ -1644,9 +1741,10 @@ async function cmdDiff(dir) {
   readableDiff(r.text, pull);
   // The same patch an earlier head of this pull request was reviewed on carries that verdict (carriedVerdict). A failed
   // read carries nothing: the head is reviewed as it would be without the carry.
-  const carried = await readCarry({ repo, pull, diff: r.text }).catch((e) => {
+  // Else the files whose patch is an earlier PASSed head's are left out of the review (narrowedReview).
+  const { carried, narrowed } = await readCarry({ repo, pull, diff: r.text }).catch((e) => {
     console.log(`carry: none (${String(e.message).split('\n')[0]})`);
-    return null;
+    return { carried: null, narrowed: null };
   });
   if (carried) return console.log(writeCarried(dir, { head: pull.head, carried }));
   // The comparison of base...head (its merge base), asked here and by the test part's source (ciSource): an answer of 200
@@ -1712,7 +1810,7 @@ async function cmdDiff(dir) {
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {
-      diff: summarizeDeleted(summarizeGenerated(r.text, { readBlob }), (p) =>
+      diff: summarizeDeleted(summarizeGenerated(narrowed?.diff ?? r.text, { readBlob }), (p) =>
         readFileSync(join(process.env.GITHUB_WORKSPACE ?? '.', p), 'utf8'),
       ),
       base: pull.base,
@@ -1725,6 +1823,7 @@ async function cmdDiff(dir) {
       reviewBrief: readFileSync(new URL('./ci-review/REVIEW.md', import.meta.url), 'utf8'),
       testsBrief: readFileSync(JUDGE_BRIEF, 'utf8'),
       images,
+      narrow: narrowed ? narrowNote(narrowed, Buffer.byteLength(r.text)) : '',
       loadOwner: (rows) => readOwnerRecord(psToken("the owner's record"), getText, rows),
       revertOf: await automaticRevert({
         repo,

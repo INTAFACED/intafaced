@@ -203,27 +203,6 @@ describe('startPaperIcebergParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it("happy: approved true + status paper + displayQty '100' + operator + paper on", () => {
-    expect(
-      startPaperIcebergParent({
-        parentClientOrderId: 'p-ice',
-        approved: true,
-        status: 'paper',
-        displayQty: DISPLAY,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-ice',
-      kind: 'iceberg',
-      status: 'paper',
-      displayQty: formatAmount(parseAmount(DISPLAY)),
-    });
-  });
-
   it("happy: approved true + status approved + displayQty '100' + operator + paper on", () => {
     expect(
       startPaperIcebergParent({

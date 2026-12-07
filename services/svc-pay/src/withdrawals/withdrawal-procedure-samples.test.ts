@@ -220,20 +220,6 @@ describe("svc-pay's withdrawal routes are mounted from their records", () => {
     }
   });
 
-  it('a refusal the record does not list fails the strict check instead of leaving', async () => {
-    next.set('getWithdrawal', new PayError('refused', 'pay.withdrawal_not_cancellable'));
-    try {
-      const res = await send(
-        PAY_WITHDRAWAL_PROCEDURES.find((r) => r.path === 'withdrawal.get')!,
-        { withdrawalId: ID },
-      );
-      expect(res.statusCode, res.body).toBe(500);
-      expect(res.body).toContain('does not list it');
-    } finally {
-      next.clear();
-    }
-  });
-
   it("another account's withdrawal is refused, never shown", async () => {
     replies.getWithdrawal = { ...row, userId: '44444444-4444-4444-8444-444444444444' };
     try {

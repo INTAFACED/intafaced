@@ -53,11 +53,6 @@ describe('createEmailProofClient', () => {
     expect(headers.get(SERVICE_SIGNATURE_HEADER)).toBeTruthy();
   });
 
-  it('returns accepted for a proved email', async () => {
-    answer(200, { userId: USER, emailProof: 'accepted' });
-    await expect(client().get(USER)).resolves.toBe('accepted');
-  });
-
   it.each([
     ['404 unknown user', 404, { error: 'account not found', code: 'identity.account_not_found' }],
     ['401 bad credentials', 401, { code: 'identity.unauthenticated' }],

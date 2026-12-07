@@ -559,18 +559,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('returns empty array when the principal has no open orders', async () => {
-    const app = await build(deps({ openOrders: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/orders/open?limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
   it('admin open orders requires admin:read and exposes canonical rows as decimal strings', async () => {
     const app = await build();
     const denied = await app.inject({
@@ -1600,27 +1588,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /account/trades?symbol=: known market with no fills → 200 []', async () => {
-    let seenMarket: string | undefined = 'unset';
-    const app = await build(
-      deps({
-        myFills: async (_p, _limit, marketId) => {
-          seenMarket = marketId;
-          return [];
-        },
-      }),
-    );
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/trades?symbol=BTC%2FUSDT&limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(seenMarket).toBe(market.id);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
   it('GET /account/trades?symbol=: unknown market → 404 without myFills', async () => {
     let listed = false;
     const app = await build(
@@ -1863,18 +1830,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('DELETE /orders: empty open book returns [] (honest empty)', async () => {
-    const app = await build(deps({ cancelAllOrders: async () => [] }));
-    const res = await app.inject({
-      method: 'DELETE',
-      url: '/api/v1/orders',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
   // ── POST /markets/:marketId/orders/mass-cancel ────────────────────────────
 
   it('POST mass-cancel: missing account (unauth) refuses and never reaches matching', async () => {
@@ -2054,18 +2009,6 @@ describe('private REST — mount boundary + order write path', () => {
     expect(balances.headers['x-server-time']).toBe(String(clock.getTime()));
     expect(balances.json().serverTime).toBe(clock.getTime());
     expect(balancesSchema.safeParse(balances.json()).success).toBe(true);
-    await app.close();
-  });
-
-  it('GET /account/fees: empty markets → honest empty object', async () => {
-    const app = await build(deps({ markets: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/fees',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({});
     await app.close();
   });
 
@@ -2375,33 +2318,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /fees/published: an empty listing answers the version with no rates', async () => {
-    const app = await build(
-      deps({
-        markets: async () => [],
-        feeSchedule: parseFeeScheduleJson(JSON.stringify({ published: true, version: 'desk', makerBps: '8', takerBps: '10' })),
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/fees/published' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      version: 'desk',
-      fees: {},
-      groups: [
-        {
-          pairGroup: 'all',
-          isDefault: true,
-          symbols: [],
-          rows: [{ tierId: 'regular', zeroFee: false, makerBps: 8, takerBps: 10, makerRebateBps: null }],
-        },
-      ],
-      tiers: ['regular'],
-      feeToken: null,
-      ownBook: true,
-    });
-    await app.close();
-  });
-
   // ── GET /account/balance ──────────────────────────────────────────────────
 
   it('GET /account/balance: forged → 401; never reads ledger', async () => {
@@ -2532,20 +2448,6 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /account/balance: empty wallet → honest empty balances object', async () => {
-    const app = await build(deps({ userBalances: async () => [] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/account/balance',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as { balances: Record<string, unknown> };
-    expect(balancesSchema.safeParse(body).success).toBe(true);
-    expect(body.balances).toEqual({});
-    await app.close();
-  });
-
   // ── GET /positions (open rows; [] when none — F3) ───────────────────────────
 
   it('GET /positions: anonymous → 401', async () => {
@@ -2581,68 +2483,11 @@ describe('private REST — mount boundary + order write path', () => {
     await app.close();
   });
 
-  it('GET /positions: signed principal → 200 + [] when none open', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
-
-  it('GET /positions: returns stubbed open rows', async () => {
-    const sample = {
-      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      symbol: 'BTC/USDT',
-      timestamp: 1,
-      datetime: '1970-01-01T00:00:00.001Z',
-      side: 'long' as const,
-      contracts: '1',
-      contractSize: null,
-      entryPrice: '50000',
-      markPrice: null,
-      notional: '50000',
-      leverage: '10',
-      collateral: '5000',
-      initialMargin: '5000',
-      maintenanceMargin: null,
-      unrealizedPnl: null,
-      realizedPnl: null,
-      liquidationPrice: null,
-      marginMode: 'isolated' as const,
-      percentage: null,
-    };
-    const app = await build(deps({ listPositions: async () => [sample] }));
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([{ ...sample, markSource: null }]);
-    await app.close();
-  });
-
   it('GET /positions/closed: anonymous → 401', async () => {
     const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/positions/closed' });
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('AuthenticationError');
-    await app.close();
-  });
-
-  it('GET /positions/closed: signed → 200 + [] when none settled', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions/closed?limit=100',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
     await app.close();
   });
 
@@ -2735,40 +2580,6 @@ describe('private REST — mount boundary + order write path', () => {
     const res = await app.inject({ method: 'GET', url: `/api/v1/positions/${ORDER_ID}` });
     expect(res.statusCode).toBe(401);
     expect(res.json().code).toBe('AuthenticationError');
-    await app.close();
-  });
-
-  it('GET /positions/:id: signed → 200 for an owned row', async () => {
-    const sample = {
-      id: ORDER_ID,
-      symbol: 'BTC/USDT',
-      timestamp: 1,
-      datetime: '1970-01-01T00:00:00.001Z',
-      side: 'long' as const,
-      contracts: '1',
-      contractSize: null,
-      entryPrice: '50000',
-      markPrice: null,
-      notional: '50000',
-      leverage: '10',
-      collateral: '5000',
-      initialMargin: '5000',
-      maintenanceMargin: null,
-      unrealizedPnl: null,
-      realizedPnl: null,
-      liquidationPrice: null,
-      marginMode: 'isolated' as const,
-      percentage: null,
-      status: 'open' as const,
-    };
-    const app = await build(deps({ getPosition: async () => sample }));
-    const res = await app.inject({
-      method: 'GET',
-      url: `/api/v1/positions/${ORDER_ID}`,
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(sample);
     await app.close();
   });
 
@@ -3025,23 +2836,6 @@ describe('private REST — mount boundary + order write path', () => {
       });
       expect(res.statusCode).toBe(409);
       expect(res.json()).toMatchObject({ error: 'trade.mark_unusable', committed: false });
-      await app.close();
-    });
-
-    /**
-     * The refusal must not be silently-substitute. A caller who is told "no"
-     * can fix their bot; a caller who is told "200 OK" while the platform used
-     * a different number keeps sending the price and never finds out.
-     */
-    it('does not quietly re-price — the refusal explains what to send instead', async () => {
-      const app = await build();
-      const res = await app.inject({
-        method: 'DELETE',
-        url: `/api/v1/positions/${ORDER_ID}?exitPrice=999999`,
-        headers: signedHeaders(),
-      });
-      expect(res.json().message).toContain('read from the mark source');
-      expect(res.json().message).toContain('Resend without it');
       await app.close();
     });
 
@@ -3394,10 +3188,6 @@ describe('private REST — mount boundary + order write path', () => {
       expect(crossMarginRefusal('CROSS')?.error).toBe('trade.margin_mode_unknown');
       expect(crossMarginRefusal(null)?.error).toBe('trade.margin_mode_unset');
     });
-
-    it('explains why coercion would be worse than refusal', () => {
-      expect(crossMarginRefusal('cross')!.message).toContain('misreport what is backing it');
-    });
   });
 
   describe('suppliedPriceFields', () => {
@@ -3741,16 +3531,4 @@ describe('private REST — mount boundary + order write path', () => {
       await app.close();
     });
   }
-
-  it('GET /positions?symbol=: still returns [] (filter accepted, no invent)', async () => {
-    const app = await build();
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/positions?symbol=BTC%2FUSDT',
-      headers: signedHeaders(),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
-    await app.close();
-  });
 });

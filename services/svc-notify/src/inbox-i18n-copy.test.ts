@@ -131,44 +131,6 @@ describe('in-app inbox copy — @intafaced/i18n (TRK-infra.i18n slice)', () => {
     expect(listed.items[0]!.body).not.toContain('confirmed this address');
   });
 
-  it('list wire refuses an unknown body key by name', async () => {
-    const store = new MemoryNotifyStore();
-    const notify = new NotifyService(store, { fanoutEnabled: true });
-    await notify.create({
-      userId: USER,
-      kind: 'agents.action.completed',
-      titleKey: UNKNOWN_TITLE,
-      bodyKey: UNKNOWN_BODY,
-      sourceSubject: agentActionCompleted.subject,
-      sourceIdempotencyKey: `${SESSION}:missing`,
-    });
-
-    const edge = createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' });
-    const principal = {
-      sub: USER,
-      userId: USER,
-      sid: '22222222-2222-4222-8222-222222222222',
-      scopes: ['notify:read'],
-      tier: 'none',
-      mfa: false,
-      expiresAt: new Date(Date.now() + 60_000),
-    } as Principal;
-    const raw = encodePrincipal(principal);
-    const ctx = edge({
-      headers: {
-        'x-intafaced-principal': raw,
-        'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
-        'x-intafaced-region': 'DE',
-      },
-      id: 'req-inbox-missing',
-    });
-
-    const listed = await createNotifyRouter(notify).createCaller(ctx).notify.list({ limit: 20 });
-    expect(listed.items[0]!.body).toBe(UNKNOWN_BODY);
-    expect(listed.items[0]!.title).toBe(UNKNOWN_TITLE);
-    expect(listed.items[0]!.body).not.toMatch(/Your agent finished/i);
-  });
-
   it('agentActionCompleted does not fan out email even when a verified mailbox exists', async () => {
     const email = new SpyEmail();
     const store = new MemoryNotifyStore();

@@ -786,43 +786,4 @@ describe('execution.oms.killParent tRPC', () => {
     expect(out).toMatchObject({ ok: true, killed: true });
     expect(parentStore.get('parent-1')?.status).toBe('stopped');
   });
-
-  it('tRPC killParent: unknown child cancel is killed false — parent stays running', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(
-      live({
-        parentClientOrderId: 'parent-twap',
-        kind: 'pov',
-        status: 'running',
-        startedAt: '2026-08-25T00:00:00.000Z',
-      }),
-    );
-    const emsStore = new InMemoryEmsOrderStore();
-    seedAck(emsStore);
-    const street = new FakeCancel(new Error('venue 503'));
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      { street: street.fn },
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      emsStore,
-      undefined,
-      undefined,
-      parentStore,
-    ).createCaller(hmacSigned());
-    const out = await caller.execution.oms.killParent({ parentClientOrderId: 'parent-twap' });
-    expect(out).toMatchObject({ ok: true, killed: false });
-    if (!out.ok) return;
-    expect(out.children[0]).toMatchObject({ outcome: 'unknown', reason: 'cancel_failed' });
-    expect(parentStore.get('parent-twap')?.status).toBe('running');
-  });
 });

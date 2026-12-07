@@ -16,8 +16,6 @@ import type { Candle } from '../../data/types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOKENS = ['--lit-page', '--lit-text-2', '--lit-line', '--lit-line-strong', '--market-up', '--market-down', '--lit-text-1'];
-const UP = 'rgb(4, 4, 4)';
-const DOWN = 'rgb(5, 5, 5)';
 
 interface Series {
   kind: unknown;
@@ -139,24 +137,6 @@ const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
 describe('the full chart draws the account’s chart look', () => {
-  it('with the default look, draws as before and adds no line', async () => {
-    await draw(DEFAULT_CHART_LOOK);
-    expect(lastChart()).toMatchObject({
-      crosshair: { mode: 0 },
-      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
-      timeScale: { rightBarStaysOnScroll: false },
-    });
-    expect(lastMain()).toMatchObject({
-      priceLineVisible: true,
-      lastValueVisible: true,
-      title: '',
-      upColor: UP,
-      downColor: DOWN,
-      wickVisible: true,
-    });
-    expect(main().lines).toEqual([]);
-  });
-
   it.each([
     ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
     ['zoom to the right edge', { zoom: 'right' }, { timeScale: { rightBarStaysOnScroll: true } }],

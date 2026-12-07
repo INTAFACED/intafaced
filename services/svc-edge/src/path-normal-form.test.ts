@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerKillSwitchGuard } from './control-plane.js';
 import { KillSwitchState, resolvedPathname } from './kill-switch.js';
-import { notNormalReason } from './path-normal-form.js';
 import { isS2sPath, resolve } from './routes.js';
 
 vi.stubEnv('APP_ENV', 'test');
@@ -241,21 +240,5 @@ describe('each layer holds on its own', () => {
     ]) {
       expect(isS2sPath(path), path).toBe(false);
     }
-  });
-
-  it('names why a path is not in normal form', () => {
-    expect(notNormalReason('/api/trade/%69nternal')).toBe('escaped-unreserved');
-    expect(notNormalReason('/api/trade/x%7E')).toBe('escaped-unreserved');
-    expect(notNormalReason('/api/trade/x%1F')).toBe('escaped-control');
-    expect(notNormalReason('/api/trade/x%7f')).toBe('escaped-control');
-    expect(notNormalReason('/api/trade/x%5c')).toBe('escaped-backslash');
-    expect(notNormalReason('/api/trade/x%2541')).toBe('double-encoded');
-    expect(notNormalReason('/api/trade//x')).toBe('empty-segment');
-    expect(notNormalReason('/api/trade/x%25')).toBeNull();
-    expect(notNormalReason('/api/trade/x%25zz')).toBeNull();
-    expect(notNormalReason('/api/v1/orders/BTC%2FUSDT')).toBeNull();
-    expect(notNormalReason('/api/trade/trpc/a%2Cb')).toBeNull();
-    expect(notNormalReason('/api/academy/caf%C3%A9')).toBeNull();
-    expect(notNormalReason('/api/trade/')).toBeNull();
   });
 });

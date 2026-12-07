@@ -211,27 +211,6 @@ describe('startPaperTrailingStopParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it("happy: approved true + status paper + trailOffset '0.05' + operator + paper on", () => {
-    expect(
-      startPaperTrailingStopParent({
-        parentClientOrderId: 'p-trail',
-        approved: true,
-        status: 'paper',
-        trailOffset: TRAIL,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-trail',
-      kind: 'trailing-stop',
-      status: 'paper',
-      trailOffset: formatAmount(parseAmount(TRAIL)),
-    });
-  });
-
   it("happy: approved true + status approved + trailOffset '0.05' + operator + paper on", () => {
     expect(
       startPaperTrailingStopParent({

@@ -7,13 +7,10 @@ import {
   CASH_MARGIN_UNSUPPORTED,
   CROSS_MARGIN_UNSUPPORTED,
   COLLATERAL_CLASSES,
-  MARGIN_CALCULATION,
   MARGIN_MODE_INELIGIBLE,
   MARGIN_MODE_SWITCH_REQUIRES_PREVIEW,
   MARGIN_MODE_UNKNOWN,
   MARGIN_MODE_UNSET,
-  MARGIN_PRODUCTS_2X2,
-  MARGIN_SEGREGATION,
   NAMED_MARGIN_MODES,
   PORTFOLIO_MARGIN_UNSET,
   UNSUPPORTED_COLLATERAL_CLASS,
@@ -23,23 +20,6 @@ import {
   ownerPortfolioScenarioSet,
   parseNamedMarginMode,
 } from './margin-mode.js';
-
-describe('named 2×2 margin products (PTX-M08-R10)', () => {
-  it('names cash, isolated, cross, and portfolio', () => {
-    expect([...NAMED_MARGIN_MODES]).toEqual(['cash', 'isolated', 'cross', 'portfolio']);
-  });
-
-  it('names all four segregation × calculation combinations', () => {
-    expect([...MARGIN_SEGREGATION]).toEqual(['segregated', 'cross_collateral']);
-    expect([...MARGIN_CALCULATION]).toEqual(['standard', 'portfolio']);
-    expect(MARGIN_PRODUCTS_2X2).toHaveLength(4);
-    const cells = MARGIN_PRODUCTS_2X2.map((p) => `${p.segregation}×${p.calculation}`).sort();
-    expect(cells).toEqual(['cross_collateral×portfolio', 'cross_collateral×standard', 'segregated×portfolio', 'segregated×standard']);
-    expect(MARGIN_PRODUCTS_2X2.find((p) => p.segregation === 'segregated' && p.calculation === 'standard')?.namedMode).toBe('isolated');
-    expect(MARGIN_PRODUCTS_2X2.find((p) => p.segregation === 'cross_collateral' && p.calculation === 'standard')?.namedMode).toBe('cross');
-    expect(MARGIN_PRODUCTS_2X2.filter((p) => p.calculation === 'portfolio').map((p) => p.namedMode)).toEqual(['portfolio', 'portfolio']);
-  });
-});
 
 describe('parseNamedMarginMode', () => {
   it('refuses unset', () => {

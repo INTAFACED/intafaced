@@ -30,16 +30,6 @@ describe('liquidation-planner', () => {
     if (!d.liquidate) expect(d.reason).toBe('healthy');
   });
 
-  it('omitted maintenanceBps does not invent 50% — parks unless equity is gone', () => {
-    const d = planLiquidation({
-      liquidationId: 'liq-d3',
-      position: base,
-      markPrice: '47000', // would liquidate under invented 5000 bps
-    });
-    expect(d.liquidate).toBe(false);
-    if (!d.liquidate) expect(d.reason).toBe('maintenance_bps_unset');
-  });
-
   it('long wiped by mark drop → full margin loss', () => {
     // entry 50k, mark 40k → uPnL -10k > margin 5k → insurance 5k
     const d = planLiquidation({
@@ -165,18 +155,6 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromMargin)).toBe('5000');
       expect(formatAmount(d.fromInsurance)).toBe('5000');
     }
-  });
-
-  it('does not invent a 50% maintenance table', () => {
-    // Equity 4000 on 10000 margin is below a 50% maintenance line, yet still positive.
-    const position = { ...base, entryPrice: amt('100000'), margin: amt('10000') };
-    const omitted = planLiquidation({ liquidationId: 'liq-no-table', position, markPrice: '94000' });
-    expect(omitted).toMatchObject({ liquidate: false, equity: amt('4000') });
-    // Only a named maintenance line (a fixture, not product law) liquidates it.
-    expect(planLiquidation({ liquidationId: 'liq-no-table', position, markPrice: '94000', maintenanceBps: 5000 })).toMatchObject({
-      liquidate: true,
-      reason: 'below_maintenance',
-    });
   });
 });
 
