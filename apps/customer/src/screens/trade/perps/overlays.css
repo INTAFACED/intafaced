@@ -1162,7 +1162,7 @@
 }
 /* Pressed, a list draws the edge it keeps while open (the redesign's S05 Theme list). */
 .pd .lo-select-wrap .lt-select-button:not(:disabled):active {
-  border-color: var(--if-line-stronger);
+  border-color: var(--lit-line-strong);
 }
 .pd .lo-select-wrap > span {
   position: absolute;
