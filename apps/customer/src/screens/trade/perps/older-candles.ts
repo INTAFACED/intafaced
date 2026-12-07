@@ -101,6 +101,8 @@ export function useOlderCandles({
   const move = () => void (moved.current = chartKey);
   useEventListener(host?.element ?? null, 'pointerdown', move);
   useEventListener(host?.element ?? null, 'wheel', move, { passive: true });
+  // A view key on the focused plot (the arrows, + and -, PriceChart's `keys`) moves it as a drag does.
+  useEventListener(host?.element ?? null, 'keydown', move);
   const asked = useRef<{ key: string; from: number; again: number } | null>(null);
   const reaching = useRef(false);
   const load = async () => {

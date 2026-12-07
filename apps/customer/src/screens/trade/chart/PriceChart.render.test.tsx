@@ -60,7 +60,7 @@ afterEach(() => {
   delete win.LightweightCharts;
 });
 
-async function mount(candles: Candle[] = [], view?: ChartView) {
+async function mount(candles: Candle[] = [], view?: ChartView, keys?: string) {
   root = createRoot(host);
   const mounted = root;
   await act(async () =>
@@ -86,6 +86,7 @@ async function mount(candles: Candle[] = [], view?: ChartView) {
           chart: 'TEST chart',
         }}
         view={view}
+        keys={keys}
       />,
     ),
   );
@@ -158,5 +159,53 @@ describe('trade price chart settings (the perp desk’s, held with the account)'
       timeScale: { visible: false, rightBarStaysOnScroll: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
     });
+  });
+});
+
+describe('trade price chart keys (J-charts-desk-01 #4: zoom and pan by keyboard on the perp desk)', () => {
+  const BAR: Candle = { t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '12.75', filled: false };
+
+  it('with no keys given the plot takes no focus, as before', async () => {
+    await mount([BAR]);
+    const plot = host.querySelector<HTMLElement>('[data-testid="pc-host"]')!;
+    expect(plot.getAttribute('role')).toBeNull();
+    expect(plot.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('with keys given the plot is a named, described application: the arrows pan ten bars and + zooms at the right edge', async () => {
+    TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
+    let range = { from: 100, to: 200 };
+    const asked: { from: number; to: number }[] = [];
+    const timeScale = new Proxy(
+      {
+        getVisibleLogicalRange: () => range,
+        setVisibleLogicalRange: (next: { from: number; to: number }) => void asked.push((range = next)),
+      },
+      { get: (t, key) => (key in t ? t[key as keyof typeof t] : anything) },
+    );
+    const chart: unknown = new Proxy(() => chart, {
+      get: (_t, key) => (key === 'then' ? undefined : key === 'timeScale' ? () => timeScale : anything),
+    });
+    createChart.mockImplementation(() => chart);
+    try {
+      await mount([BAR], undefined, 'TEST keys');
+      const plot = host.querySelector<HTMLElement>('[data-testid="pc-host"]')!;
+      expect([plot.getAttribute('role'), plot.tabIndex, plot.getAttribute('aria-label'), plot.getAttribute('aria-description')]).toEqual([
+        'application',
+        0,
+        'TEST chart',
+        'TEST keys',
+      ]);
+      const left = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+      await act(async () => void plot.dispatchEvent(left));
+      expect(left.defaultPrevented).toBe(true);
+      await act(async () => void plot.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true })));
+      expect(asked).toEqual([
+        { from: 90, to: 190 },
+        { from: 110, to: 190 },
+      ]);
+    } finally {
+      createChart.mockImplementation(() => anything);
+    }
   });
 });

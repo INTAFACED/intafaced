@@ -106,6 +106,14 @@ describe('older candles on the desk chart', () => {
     expect(seen).toMatchObject({ atStart: false, behind: false });
   });
 
+  it('J-charts-desk-01 #4 a view key on the plot moves it as a drag does: panned back to the oldest candle, the page before it is read', async () => {
+    await draw(bars(1760, 2000));
+    await act(async () => void host.element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })));
+    await view(-3, 90);
+    expect(asked.map((iso) => Date.parse(iso) / M)).toEqual([1760]);
+    whole(1040, 2000);
+  });
+
   it('keeps every candle between the older ones and the polled window as it moves on', async () => {
     await draw(bars(1760, 2000));
     await press();
