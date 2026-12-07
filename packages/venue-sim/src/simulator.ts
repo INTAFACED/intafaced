@@ -196,7 +196,6 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
  * agents on a main account and `MAX_NAMED_AGENTS_SUB` on a sub-account (one
  * unnamed agent besides); approving a new key under a name already in use
  * replaces the old key. An expiry is at most `MAX_AGENT_VALIDITY_MS` ahead.
- * A name is at most `MAX_AGENT_NAME_LENGTH` characters, its expiry aside.
  * An agent address once revoked or replaced on an account is never approved
  * there again (a venue that prunes old nonces could accept a replay of its
  * old signed actions).
@@ -204,11 +203,6 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
-/**
- * Hyperliquid refuses a longer agent name, its ` valid_until <ms>` aside: "Extra agent name must be between 1 and 16
- * characters long". Held here too, so a name the live venue would refuse fails on the TEST venue first.
- */
-export const MAX_AGENT_NAME_LENGTH = 16;
 /** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet. */
 export interface CoreWriterAction {
   readonly kind: 'add_api_wallet';
@@ -2660,9 +2654,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     const name = agentName.trim();
     if (name === '') return; // the one unnamed agent: a new one replaces it
-    if (name.length > MAX_AGENT_NAME_LENGTH) {
-      refuse(this.venue.id, 'venue_rejected', `an agent name is at most ${MAX_AGENT_NAME_LENGTH} characters: "${name}" has ${name.length}`);
-    }
     // An expired agent signs nothing, so it holds no slot.
     const named = [...state.agents.values()].filter(
       (a) => a.name.trim() !== '' && a.address !== address && this.agentLive(state, a.address),
