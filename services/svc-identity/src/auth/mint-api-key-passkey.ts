@@ -9,7 +9,6 @@ import { z } from 'zod';
 import type { AuthService } from './auth-service.js';
 
 const WebauthnCredsRow = z.object({ webauthn_creds: z.unknown().optional() });
-import type { ApiKeyMinter } from './mint-api-key-ip.js';
 
 export class MintApiKeyPasskeyError extends Error {
   constructor(
@@ -32,7 +31,7 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent a clock. Reads lastVerifiedAt on any enrolled cred. */
-export function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
+function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   const creds = asCreds(raw);
   for (const cred of creds) {
     if (!cred || typeof cred !== 'object') continue;
@@ -55,49 +54,6 @@ export function requireVerifiedPasskey(raw: unknown): void {
   if (!lastVerifiedAtOnCreds(creds)) {
     throw new MintApiKeyPasskeyError('passkey verify is unavailable', 'auth.passkey_verify_unavailable');
   }
-}
-
-export async function mintApiKeyAfterPasskey(
-  minter: ApiKeyMinter,
-  sql: Sql,
-  input: {
-    userId: string;
-    name: string;
-    scopes: string[];
-    grantorScopes: readonly string[];
-    grantorKid?: string | null;
-    domainWhitelist?: string[];
-    expiresAt?: Date;
-    mode?: 'live' | 'sandbox';
-    executor?: Queryable;
-  },
-): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox' }> {
-  const check = async (q: Queryable, lock: boolean) => {
-    const rows = WebauthnCredsRow.array().parse(
-      lock
-        ? await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} FOR UPDATE`
-        : await q`SELECT webauthn_creds FROM users WHERE id = ${input.userId} LIMIT 1`,
-    );
-    const user = rows[0];
-    if (!user) throw new MintApiKeyPasskeyError('User not found', 'auth.not_found');
-    requireVerifiedPasskey(user.webauthn_creds);
-  };
-  if (input.executor) {
-    await check(input.executor, true);
-    return minter.createApiKey(input);
-  }
-  if (typeof sql.begin === 'function') {
-    return transaction(
-      sql,
-      async (tx) => {
-        await check(tx, true);
-        return minter.createApiKey({ ...input, executor: tx });
-      },
-      { isolation: 'read committed' },
-    );
-  }
-  await check(sql, false);
-  return minter.createApiKey(input);
 }
 
 /** Mint refuses without enrolled+verified passkey under the same row lock and executor (no max:1 self-deadlock). */

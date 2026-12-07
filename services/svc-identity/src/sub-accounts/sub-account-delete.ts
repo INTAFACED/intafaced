@@ -34,7 +34,7 @@ export class SubAccountDeleteError extends Error {
   }
 }
 
-export type SubAccountChecker = {
+type SubAccountChecker = {
   check(input: { userId: string; subAccountIds: readonly string[]; scope?: 'account' | 'sub_accounts' }): Promise<ClosureCheckResult>;
 };
 

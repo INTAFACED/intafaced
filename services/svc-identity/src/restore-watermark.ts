@@ -17,7 +17,7 @@ import type { RestoreWatermarkRead } from '@intafaced/contracts';
  */
 export const IDENTITY_SCHEMA = 'identity';
 
-export const WATERMARK_KIND = 'identity.business_rows';
+const WATERMARK_KIND = 'identity.business_rows';
 
 /**
  * Each table left out of the watermark, and why: sign-in traffic or a ceremony's short-lived state. Measured on the
@@ -25,7 +25,7 @@ export const WATERMARK_KIND = 'identity.business_rows';
  * of identity's but the restore approvals below. A person's explicit revocations still count (`session_revoke_receipts`),
  * as do trusted devices and device approvals.
  */
-export const OPERATOR_TRAFFIC_TABLES: Readonly<Record<string, string>> = {
+const OPERATOR_TRAFFIC_TABLES: Readonly<Record<string, string>> = {
   sessions: 'signed-in sessions and their refresh tokens, opened by every sign-in and rotated by every refresh',
   navigator_session_projections: 'a projection of sessions, written with each one',
   founder_session_scope_audit: 'the scopes a founder session was given, written at every founder sign-in',
@@ -43,9 +43,9 @@ export const OPERATOR_TRAFFIC_TABLES: Readonly<Record<string, string>> = {
  * its votes, since a restore that loses or brings one back changes what may happen next.
  */
 export const RESTORE_APPROVAL_PREFIX = 'ops.restore.';
-export const APPROVAL_TABLES = ['action_approvals', 'action_approval_votes'] as const;
+const APPROVAL_TABLES = ['action_approvals', 'action_approval_votes'] as const;
 
-export function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
+function digestCounts(counts: ReadonlyArray<{ table: string; rows: bigint }>): string {
   const lines = [...counts].sort((a, b) => (a.table < b.table ? -1 : 1)).map((c) => `${c.table}=${c.rows}`);
   return createHash('sha256').update(lines.join('\n')).digest('hex');
 }

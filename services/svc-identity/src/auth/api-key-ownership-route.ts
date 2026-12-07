@@ -12,7 +12,7 @@ import { identityAuthorityReadSecret } from '../controls/founder-context.js';
 import type { PlaceDoor } from './place-door.js';
 import type { IdentityS2s } from '../s2s-door.js';
 
-export const API_KEY_OWNERSHIP_PATH = '/internal/api-keys' as const;
+const API_KEY_OWNERSHIP_PATH = '/internal/api-keys' as const;
 
 export function registerApiKeyOwnershipRoute(
   app: FastifyInstance,

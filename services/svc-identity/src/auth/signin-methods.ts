@@ -36,7 +36,7 @@ import { queuePasswordChangedNotice } from './password-changed-notice.js';
 import type { SmsTransport } from './local-sms.js';
 
 /** How long a wallet challenge waits for its signature: the same engineering bound as a WebAuthn challenge. */
-export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export const VENDOR_SMS = 'vendor.sms' as const;
 
 export type SigninMethodCode =

@@ -87,7 +87,7 @@ async function noticeAccount(
 }
 
 /** Mints one link for the account and returns its token, or null when the notice names no open account. */
-export async function mintFreezeLink(
+async function mintFreezeLink(
   sql: Sql,
   message: { readonly userId?: string; readonly email: string; readonly purpose?: MailPurpose },
 ): Promise<string | null> {

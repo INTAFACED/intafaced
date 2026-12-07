@@ -10,7 +10,7 @@ import type { Sql } from 'postgres';
 import { passkeyKind, type PasskeyKind } from './enroll-passkey.js';
 
 export const SECOND_STEP_FLOOR = ['money_out', 'security_change'] as const;
-export type ChecklistKey = 'second_factor' | 'passkey' | 'authenticator' | 'recovery_codes';
+type ChecklistKey = 'second_factor' | 'passkey' | 'authenticator' | 'recovery_codes';
 
 export type FactorStatus = {
   password: boolean;
@@ -39,7 +39,7 @@ type Row = {
 const list = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
 
 /** The checklist, in the order the page shows it. Recovery codes count only while an authenticator is on. */
-export function checklistFor(status: Omit<FactorStatus, 'checklist'>): FactorStatus['checklist'] {
+function checklistFor(status: Omit<FactorStatus, 'checklist'>): FactorStatus['checklist'] {
   const passkey = status.passkeys.count > 0;
   return [
     { key: 'second_factor', done: passkey || status.authenticator.on },

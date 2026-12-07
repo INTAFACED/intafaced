@@ -11,7 +11,7 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-export interface MerchantEmailInviteClaim {
+interface MerchantEmailInviteClaim {
   readonly userId: string;
   readonly email: string;
 }

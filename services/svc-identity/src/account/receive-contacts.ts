@@ -59,7 +59,7 @@ export class ReceiveContactError extends Error {
 export type ReceiveChannel = 'email' | 'phone';
 
 /** The text sender for a phone's code. No provider is built in; absent, a phone cannot be added. */
-export interface ReceiveContactTextPort {
+interface ReceiveContactTextPort {
   send(message: { readonly phone: string; readonly code: string; readonly expiresAt: Date }): Promise<void>;
 }
 
@@ -90,7 +90,7 @@ export interface ReceiveActor {
   readonly subAccount: boolean;
 }
 
-export interface ReceiveContact {
+interface ReceiveContact {
   readonly id: string;
   readonly channel: ReceiveChannel;
   /** The address as the owner added it. Only ever shown to its owner. */

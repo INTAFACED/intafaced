@@ -30,7 +30,7 @@ function reader(context: Context): string {
 }
 
 /** Exactly one of the three, as the operator typed it. */
-export function learnerCardTerm(input: z.infer<typeof identityLearnerCardInputSchema>): { kind: 'email' | 'handle' | 'id'; value: string } {
+function learnerCardTerm(input: z.infer<typeof identityLearnerCardInputSchema>): { kind: 'email' | 'handle' | 'id'; value: string } {
   const terms = [
     input.email ? { kind: 'email' as const, value: input.email.trim().toLowerCase() } : null,
     input.handle ? { kind: 'handle' as const, value: input.handle.trim() } : null,
@@ -45,7 +45,7 @@ export function learnerCardTerm(input: z.infer<typeof identityLearnerCardInputSc
   return terms[0]!;
 }
 
-export async function lookupLearnerCard(sql: Sql, context: Context, input: z.infer<typeof identityLearnerCardInputSchema>) {
+async function lookupLearnerCard(sql: Sql, context: Context, input: z.infer<typeof identityLearnerCardInputSchema>) {
   const actorId = reader(context);
   const term = learnerCardTerm(input);
   const rows = await sql<

@@ -49,7 +49,7 @@ export function tradingCapabilityMap(map: KycCapabilityMap): KycCapabilityMap {
   return new Map([['basic', capabilitiesOfLevel(map, 'basic').filter((cap) => TRADING_CAPABILITIES.includes(cap))]]);
 }
 
-export interface SanctionsPerson {
+interface SanctionsPerson {
   readonly legalName: string;
   readonly dateOfBirth: string;
   readonly country: string;
@@ -68,7 +68,7 @@ const TEST_LABEL = /^TEST\b/;
  * A name as the screen compares it: accents and case folded, every run of non-letters one space. "TEST  listed-person"
  * and "test listed person" are the same name; nothing fuzzier is claimed.
  */
-export function screeningName(value: string): string {
+function screeningName(value: string): string {
   return value
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')
@@ -107,7 +107,7 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
 }
 
 /** A hit is the same name, the same date of birth and the same country as one entry. */
-export function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
+function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
   const name = screeningName(person.legalName);
   const country = person.country.toUpperCase();
   return list.entries.some((e) => e.legalName === name && e.dateOfBirth === person.dateOfBirth && e.country === country) ? 'hit' : 'clear';
@@ -125,7 +125,7 @@ export async function tradingOnly(sql: Sql, userId: string): Promise<boolean> {
  * The country screened is the one recorded at sign-up, never one typed: a different one refuses `kyc.country_mismatch`,
  * none recorded refuses `kyc.country_unknown`.
  */
-export function screeningCountry(recorded: string | null, submitted: string): string {
+function screeningCountry(recorded: string | null, submitted: string): string {
   const onRecord = countryCode(recorded ?? '');
   if (!onRecord)
     throw new TradingCheckError('We do not have the country you gave at sign-up. Ask Support to add it.', 'kyc.country_unknown');
@@ -145,7 +145,7 @@ export function assertLegalName(value: string): string {
   return legalName;
 }
 
-export function tradingCheckKey(userId: string): string {
+function tradingCheckKey(userId: string): string {
   return `kyc:trading-checks:${userId}`;
 }
 

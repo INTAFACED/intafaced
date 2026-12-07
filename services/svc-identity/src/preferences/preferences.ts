@@ -62,7 +62,7 @@ import {
 /** How long a receipt is kept. Writes from the account prune the older ones. */
 export const RECEIPT_RETENTION_DAYS = 30;
 
-export type PreferenceNamespace =
+type PreferenceNamespace =
   | typeof TRADE_VIEWS_NAMESPACE
   | typeof ACCOUNT_DISPLAY_NAMESPACE
   | typeof UI_VIEW_NAMESPACE
@@ -186,9 +186,6 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   [FAVORITES_NAMESPACE]: { shape: (value) => parseFavorites(value) },
   [SOCIAL_SETTINGS_NAMESPACE]: { shape: (value) => parseSocialSettings(value) },
 };
-
-/** Every namespace the door stores. The database's `user_preferences_namespace_check` must allow exactly these. */
-export const PREFERENCE_NAMESPACES = Object.keys(NAMESPACES) as PreferenceNamespace[];
 
 function requireNamespace(namespace: string): PreferenceNamespace {
   if (!Object.prototype.hasOwnProperty.call(NAMESPACES, namespace)) {

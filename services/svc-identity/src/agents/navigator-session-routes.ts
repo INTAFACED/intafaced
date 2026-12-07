@@ -15,26 +15,26 @@ export const NAVIGATOR_SESSION_PATH = '/internal/agents/navigator-session' as co
 export const NAVIGATOR_SESSION_PUBLISH_PATH = '/internal/agents/navigator-session/publish' as const;
 export const NAVIGATOR_SESSION_REFRESH_PATH = '/internal/agents/navigator-session/refresh' as const;
 
-export type NavigatorSessionRefuse = {
+type NavigatorSessionRefuse = {
   readonly ok: false;
   readonly reason: 'no_live_session_store';
 };
 
-export type NavigatorSessionPublishRefuse = {
+type NavigatorSessionPublishRefuse = {
   readonly ok: false;
   readonly reason: 'no_session_store' | 'invalid_publish_body' | 'session_authority_denied';
 };
 
-export type NavigatorSessionPublishOk = {
+type NavigatorSessionPublishOk = {
   readonly ok: true;
 };
 
-export type NavigatorSessionRefreshRefuse = {
+type NavigatorSessionRefreshRefuse = {
   readonly ok: false;
   readonly reason: 'no_session_store' | 'no_live_session_store';
 };
 
-export type NavigatorSessionRefreshOk = {
+type NavigatorSessionRefreshOk = {
   readonly ok: true;
   readonly materialized: number;
 };
@@ -47,8 +47,6 @@ export type NavigatorSessionOk = {
     readonly status: 'open' | 'closed';
   };
 };
-
-export type NavigatorSessionBody = NavigatorSessionRefuse | NavigatorSessionOk;
 
 export type NavigatorSessionRouteDeps = {
   readonly internalSecret: string;

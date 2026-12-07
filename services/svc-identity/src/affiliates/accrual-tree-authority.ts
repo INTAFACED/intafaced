@@ -18,7 +18,7 @@ import {
   type AccrualTierLaw,
 } from './commission-rate-law.js';
 
-export type AccrueTreeMode = 'dryRun' | 'durable';
+type AccrueTreeMode = 'dryRun' | 'durable';
 
 export type AccrueTreeUnderAuthorityInput = {
   readonly fee: FeeEvent;

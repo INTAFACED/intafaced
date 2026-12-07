@@ -26,7 +26,7 @@ import { KEY_COLUMNS, toRecord } from '../auth/developer-keys.js';
 
 type Code = typeof DEVELOPER_SUPPORT_REQUEST_NOT_FOUND | typeof DEVELOPER_SUPPORT_KEY_NOT_FOUND;
 
-export class DeveloperSupportError extends Error {
+class DeveloperSupportError extends Error {
   constructor(
     message: string,
     readonly code: Code,
@@ -91,13 +91,13 @@ async function audit(sql: Sql, { actorId, kind, queryHash }: Audit) {
   `;
 }
 
-export interface SupportRead<I> {
+interface SupportRead<I> {
   readonly actorId: string;
   readonly input: I;
   readonly now?: Date;
 }
 
-export async function supportKeys(
+async function supportKeys(
   sql: Sql,
   { actorId, input, now = new Date() }: SupportRead<{ userId: string; limit: number }>,
 ): Promise<DeveloperSupportKeys> {
@@ -118,7 +118,7 @@ export async function supportKeys(
   };
 }
 
-export async function supportCalls(
+async function supportCalls(
   sql: Sql,
   { actorId, input, now = new Date() }: SupportRead<DeveloperSupportCallsInput>,
 ): Promise<DeveloperSupportCalls> {

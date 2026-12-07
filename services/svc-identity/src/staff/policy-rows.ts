@@ -44,7 +44,7 @@ export class PolicyRowError extends Error {
 }
 
 /** The deployment's setting with each console row standing in for its type. Pure. */
-export function overlayPolicyRows(deployment: string | undefined, rows: ReadonlyMap<string, ConsoleRow>): string | undefined {
+function overlayPolicyRows(deployment: string | undefined, rows: ReadonlyMap<string, ConsoleRow>): string | undefined {
   if (rows.size === 0) return deployment;
   let base: Record<string, unknown> = {};
   if (deployment !== undefined && deployment.trim() !== '') {

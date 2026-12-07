@@ -21,7 +21,7 @@ export class KycDocumentError extends Error {
 
 /** Blank / non-integer / out of 1..200 KYC document-meta window. Never invent a page size. */
 export const IDENTITY_KYC_DOCUMENTS_LIST_LIMIT_UNSET = 'identity.kyc_documents_list_limit_unset' as const;
-export const KYC_DOCUMENTS_LIST_LIMIT_MAX = 200;
+const KYC_DOCUMENTS_LIST_LIMIT_MAX = 200;
 
 export class KycDocumentsListLimitUnsetError extends Error {
   constructor(
@@ -34,7 +34,7 @@ export class KycDocumentsListLimitUnsetError extends Error {
 }
 
 /** Owner-published KYC document-meta window. Missing / null / non-int / out of 1..max refuses. */
-export function publishedKycDocumentsListLimit(value: number | undefined | null): number {
+function publishedKycDocumentsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_DOCUMENTS_LIST_LIMIT_MAX) {
     throw new KycDocumentsListLimitUnsetError(
       'KYC documents list limit is unset — refuse to dump document meta',
@@ -112,7 +112,7 @@ function assertReader(reader: DocReader | null | undefined): DocReader {
  * Owner may only touch their row. Compliance may touch any row that exists.
  * Wrong-owner → not_found (no cross-user oracle). Missing → not_found.
  */
-export function assertDocAccess(rowUserId: string, reader: DocReader): void {
+function assertDocAccess(rowUserId: string, reader: DocReader): void {
   const r = assertReader(reader);
   if (r.kind === 'compliance') return;
   if (r.userId !== rowUserId) {

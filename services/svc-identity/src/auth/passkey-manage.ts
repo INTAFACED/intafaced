@@ -64,10 +64,6 @@ function asCreds(raw: unknown): Raw[] {
   return Array.isArray(raw) ? (raw as Raw[]).filter((c) => !!c && typeof c === 'object' && typeof c.credentialId === 'string') : [];
 }
 
-export async function listPasskeys(sql: Sql, userId: string, limit: number): Promise<PasskeyRow[]> {
-  return (await passkeySettings(sql, userId, limit)).passkeys;
-}
-
 /**
  * The passkeys and whether sign-in asks for one after the password, from one read of the row. The second step is on
  * only while a passkey exists: with none, sign-in takes the password alone, and the list says so.

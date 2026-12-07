@@ -36,7 +36,7 @@ export class RotationRequestError extends Error {
 export type RotationRequest = { requestId: string; keyId: string; overlapSeconds: number; createdAt: string };
 
 /** The key `keyId` of `userId` asks for its rotation. A second ask while one waits answers with the waiting one. */
-export async function requestRotation(
+async function requestRotation(
   sql: Sql,
   input: { userId: string; keyId: string; overlapSeconds: number },
   now: Date = new Date(),
@@ -69,7 +69,7 @@ export async function requestRotation(
  * A key tries to approve a rotation request. Always refused: the requesting key by name (`rotation_self_approval`), any
  * other key because only a person approves (`rotation_approver_not_person`). A request of another account reads as none.
  */
-export async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
+async function approveByKey(sql: Sql, input: { userId: string; keyId: string; requestId: string }): Promise<never> {
   const [row] = await sql<Array<{ key_id: string }>>`
     SELECT key_id FROM api_key_rotation_requests WHERE id = ${input.requestId} AND user_id = ${input.userId} AND status = 'waiting'
   `;

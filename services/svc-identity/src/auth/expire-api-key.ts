@@ -21,7 +21,7 @@ export class ExpireApiKeyError extends Error {
   }
 }
 
-export function requireExpiresAt(value: Date | string | null | undefined): Date {
+function requireExpiresAt(value: Date | string | null | undefined): Date {
   if (value === null || value === undefined) {
     throw new ExpireApiKeyError('expiresAt is required', 'auth.expires_at_missing');
   }
@@ -42,7 +42,7 @@ export function apiKeyExpired(expiresAt: Date | null | undefined): boolean {
 }
 
 /** True when `at` keeps the key no longer than its current end date (none counts as forever). */
-export function expiryNarrows(current: Date | null, at: Date): boolean {
+function expiryNarrows(current: Date | null, at: Date): boolean {
   return current === null || at.getTime() <= current.getTime();
 }
 

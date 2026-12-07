@@ -7,8 +7,6 @@ import { AFFILIATE_ACCRUAL_RATE_RESIDUAL } from './commission-rate-law.js';
 import { AFFILIATE_PAYOUT_RESIDUAL } from './admin-tree-read.js';
 import { DEFAULT_MAX_REFERRAL_DEPTH } from './referral-tree.js';
 
-export type AffiliatesPolicySummary = ReturnType<typeof describeAffiliatesPolicy>;
-
 /** Public honesty board for ops.affiliates — structure yes, invented rates no. */
 export function describeAffiliatesPolicy() {
   return {

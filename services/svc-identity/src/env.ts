@@ -1194,4 +1194,3 @@ const schema = serviceEnvSchema
 export const env = loadEnv(schema);
 // loadEnv's posture scan sees only variables that are set; the WebAuthn relying party has local defaults.
 assertWebauthnPosture(env);
-export type Env = typeof env;

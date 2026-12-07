@@ -13,7 +13,7 @@ import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { securityLockHolds } from './security-lock.js';
 
 /** The services allowed to list an account's linked wallets. */
-export const LINKED_WALLET_READERS: ReadonlySet<string> = new Set(['svc-agents', 'svc-academy']);
+const LINKED_WALLET_READERS: ReadonlySet<string> = new Set(['svc-agents', 'svc-academy']);
 
 /** An account that is missing, not active or under a security lock lists no wallet, as for a signature check. */
 export async function linkedWallets(sql: Sql, userId: string): Promise<LinkedWallets> {

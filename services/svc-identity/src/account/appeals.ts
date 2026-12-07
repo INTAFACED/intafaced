@@ -75,7 +75,7 @@ interface AppealRow {
   created_at: Date;
 }
 
-export interface AppealControls {
+interface AppealControls {
   change(context: Context, input: IdentityAccountControlInput): Promise<AccountControlResult>;
 }
 
@@ -97,7 +97,7 @@ const DAY_MS = 86_400_000;
  * The request id a lift sends the founder control: fixed per appeal and approval, so a retried decision replays the same
  * change, and a lift the control refused (a stale or mismatched approval) never blocks a later one with a fresh approval.
  */
-export function appealLiftRequestId(appealId: string, approvalId: string): string {
+function appealLiftRequestId(appealId: string, approvalId: string): string {
   const h = createHash('sha256').update(`appeal-lift:${appealId.toLowerCase()}:${approvalId}`).digest('hex');
   // A version-5-shaped UUID from the hash: the control's request id is a UUID.
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16)}${h.slice(18, 20)}-${h.slice(20, 32)}`;

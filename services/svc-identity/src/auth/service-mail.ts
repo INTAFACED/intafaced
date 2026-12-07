@@ -23,7 +23,7 @@ export const SERVICE_MAIL_CALLERS: Readonly<Record<ServiceMailPurpose, string>> 
 /** The longest a link may be shown as valid for. */
 const MAX_AHEAD_MS = 7 * 86_400_000;
 
-export type ServiceMailRefusal =
+type ServiceMailRefusal =
   | 'identity.account_not_found'
   | 'identity.account_not_active'
   | 'identity.email_unproved'
@@ -31,7 +31,7 @@ export type ServiceMailRefusal =
   | 'identity.mail_expiry_invalid'
   | 'identity.mail_unwired';
 
-export class ServiceMailError extends Error {
+class ServiceMailError extends Error {
   constructor(
     readonly code: ServiceMailRefusal,
     message: string,

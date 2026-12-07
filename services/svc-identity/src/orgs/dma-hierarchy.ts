@@ -8,15 +8,15 @@
 import type { Sql } from 'postgres';
 import { assertOrgActor } from './org-service.js';
 
-export const DMA_HIERARCHY_PRODUCTS = ['dma-broker', 'desk', 'shift'] as const;
-export type DmaHierarchyProduct = (typeof DMA_HIERARCHY_PRODUCTS)[number];
+const DMA_HIERARCHY_PRODUCTS = ['dma-broker', 'desk', 'shift'] as const;
+type DmaHierarchyProduct = (typeof DMA_HIERARCHY_PRODUCTS)[number];
 
 export type DmaHierarchyLaw = { readonly published: false } | { readonly published: true };
 
 /** Production default — no invent. */
 export const UNPUBLISHED_DMA_HIERARCHY_LAW: DmaHierarchyLaw = { published: false };
 
-export const DMA_HIERARCHY_LAW_RESIDUAL =
+const DMA_HIERARCHY_LAW_RESIDUAL =
   'PTX-M01-R06/R07 DMA broker / desk / shift hierarchy is owner-set — refuse-closed until owner law exists (never invent a broker tree)';
 
 export type DmaHierarchyRefuseCode =
@@ -37,7 +37,7 @@ export class DmaHierarchyRefuseError extends Error {
   }
 }
 
-export function requireDmaHierarchyProduct(value: string | null | undefined): DmaHierarchyProduct {
+function requireDmaHierarchyProduct(value: string | null | undefined): DmaHierarchyProduct {
   if (value === null || value === undefined) {
     throw new DmaHierarchyRefuseError('DMA product kind is required', 'identity.dma.kind_required', DMA_HIERARCHY_LAW_RESIDUAL);
   }
@@ -105,14 +105,6 @@ export function parseDmaHierarchyLawJson(raw: string | null | undefined): DmaHie
     );
   }
   return { published: true };
-}
-
-export function dmaHierarchyLawIsPublished(law: DmaHierarchyLaw): boolean {
-  return law.published === true;
-}
-
-export function dmaHierarchyLawStatusLine(law: DmaHierarchyLaw): string {
-  return law.published ? 'published=1 tree=0' : 'published=0 tree=0';
 }
 
 export type CreateDmaHierarchyProductInput = {

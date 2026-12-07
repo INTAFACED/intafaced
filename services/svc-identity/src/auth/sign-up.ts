@@ -7,7 +7,7 @@ import { sealBirthDate } from '../kyc/birth-date.js';
 import { assertPasswordNotBreached, assertPasswordNotIdentity, assertPasswordShape, hashPassword, WeakPasswordError } from './passwords.js';
 import { ACCOUNT_TYPES } from '@intafaced/contracts/identity-call-schemas';
 
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
+type AccountType = (typeof ACCOUNT_TYPES)[number];
 
 /** The oldest age an owner could publish; anything above is not a published rule. */
 const MAX_MIN_AGE = 25;

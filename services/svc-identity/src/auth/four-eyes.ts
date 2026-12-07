@@ -7,7 +7,7 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { AuthService } from './auth-service.js';
 
-export const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
+const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
 export const ATTRIBUTION_MISSING = 'attribution_missing' as const;
 
 export const DUAL_CONTROL_MISSING_MESSAGE =
@@ -21,32 +21,17 @@ export type DualControlCmd = {
   readonly confirmActorId?: string | null;
 };
 
-export type FourEyesKind = 'policy' | 'key' | 'high_risk_transfer';
-
-export type FourEyesRefuse = {
-  readonly accepted: false;
-  readonly kind: FourEyesKind;
-  readonly rejected: { readonly code: typeof DUAL_CONTROL_MISSING; readonly message: string };
-};
-
-export type FourEyesOk = {
-  readonly accepted: true;
-  readonly kind: FourEyesKind;
-  readonly actorId: string;
-  readonly confirmActorId: string;
-};
-
 export type AttributionStamp = {
   readonly sessionId: string | null;
   readonly apiKeyId: string | null;
 };
 
-export type AttributionOk = {
+type AttributionOk = {
   readonly accepted: true;
   readonly stamp: AttributionStamp;
 };
 
-export type AttributionRefuse = {
+type AttributionRefuse = {
   readonly accepted: false;
   readonly stamp: null;
   readonly rejected: { readonly code: typeof ATTRIBUTION_MISSING; readonly message: string };
@@ -56,11 +41,6 @@ function readRequired(raw: string | null | undefined): string | null {
   if (raw === undefined || raw === null) return null;
   const trimmed = raw.trim();
   return trimmed.length === 0 ? null : trimmed;
-}
-
-/** Owner approval thresholds stay unpublished. Never a default count. */
-export function approvalThresholdsUnset(): boolean {
-  return true;
 }
 
 export function dualControlRefuse(cmd: DualControlCmd): {
@@ -81,20 +61,7 @@ export function dualControlRefuse(cmd: DualControlCmd): {
   return null;
 }
 
-export function fourEyes(kind: FourEyesKind, cmd: DualControlCmd): FourEyesOk | FourEyesRefuse {
-  const refused = dualControlRefuse(cmd);
-  if (refused) {
-    return { accepted: false, kind, rejected: refused };
-  }
-  return {
-    accepted: true,
-    kind,
-    actorId: readRequired(cmd.actorId) as string,
-    confirmActorId: readRequired(cmd.confirmActorId) as string,
-  };
-}
-
-export function stampAttribution(input: {
+function stampAttribution(input: {
   readonly sessionId?: string | null;
   readonly apiKeyId?: string | null;
 }): AttributionOk | AttributionRefuse {
@@ -110,15 +77,15 @@ export function stampAttribution(input: {
   return { accepted: true, stamp: { sessionId, apiKeyId } };
 }
 
-export function attributionOnLedger(stamp: AttributionStamp): AttributionStamp {
+function attributionOnLedger(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
-export function attributionOnOrder(stamp: AttributionStamp): AttributionStamp {
+function attributionOnOrder(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
-export function attributionOnFill(stamp: AttributionStamp): AttributionStamp {
+function attributionOnFill(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
