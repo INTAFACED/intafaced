@@ -3888,3 +3888,13 @@ button.lt-book-last-price {
 [data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
   color: var(--lit-text-2);
 }
+/* Filled secondary keys (the perps desk, as the redesign's S01 draws its Deposit and Trade keys; issue 14361): the
+   raised fill with no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  box-shadow: none;
+}
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  box-shadow: none;
+}

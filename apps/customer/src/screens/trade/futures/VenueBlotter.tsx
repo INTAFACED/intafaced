@@ -71,6 +71,8 @@ import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 import { useDeskPlace } from '../perps/places';
 import { usePanelKeys } from '../perps/panel-keys';
 import { usePanelMarket } from '../perps/panel-market';
+import { WIDE } from '../perps/frame/frame-fit';
+import { useMediaQuery } from '../../../shared/outside';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
@@ -214,6 +216,7 @@ export function Blotter({
   const shownOrders = onMarket(account.openOrders.data, narrowed?.symbol);
   const v = venueCopy.useCopy().t;
   const headKeys = usePanelKeys();
+  const docked = useMediaQuery(WIDE);
   const venuesKey = desk.allVenues ? (
     <Button
       tone="bare"
@@ -229,9 +232,14 @@ export function Blotter({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
   return (
-    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="tabs">
-      {/* The panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it. */}
-      {only ? null : (
+    <section
+      className="lt-panel pd-blotter"
+      data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
+      data-lit-segmented={docked ? 'tabs' : 'title'}
+    >
+      {/* On the docked desk the panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it; on a
+          phone the tabs are the title's line. */}
+      {only || !docked ? null : (
         <h2 className="widget-title" data-panel-title="">
           {t('Positions')}
         </h2>
