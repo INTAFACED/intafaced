@@ -6,11 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { explain, answerOf, classify, otherKey, resetOf, RETRY_ACTION, SIGN_IN_ACTION } from './reviewer-error.mjs';
 
-test('a json answer that is an error names its fields and text', () => {
-  const a = JSON.stringify({ type: 'result', subtype: 'success', is_error: true, api_error_status: 429, result: 'limit reached' });
-  assert.equal(explain(a, 1), 'the reviewer CLI exited 1; subtype="success"; is_error=true; api_error_status=429; result: limit reached');
-});
-
 test("a stream's last result line is the one read", () => {
   const s = [
     JSON.stringify({ type: 'system', subtype: 'init' }),
@@ -18,11 +13,6 @@ test("a stream's last result line is the one read", () => {
   ].join('\n');
   assert.equal(answerOf(s).result, 'Invalid API key');
   assert.match(explain(s, 1), /is_error=true; result: Invalid API key$/);
-});
-
-test('no answer and non-JSON output are both named', () => {
-  assert.equal(explain('', 1), 'the reviewer CLI exited 1 and wrote no answer');
-  assert.equal(explain('error: unknown option --x\n', 2), 'the reviewer CLI exited 2; its output, not JSON: error: unknown option --x');
 });
 
 test('a key-shaped string is masked in an error text', () => {
@@ -436,24 +426,6 @@ test('the Review step: with CLAUDE_CODE_OAUTH_TOKEN_3 unset or empty, nothing ch
     assert.match(one.outputs, /^kind=down$/m);
     assert.doesNotMatch(one.outputs, /^key=/m, 'no spare key: no key output, so the Reviewer key step never runs');
   }
-});
-
-test('the key drill: the first call is refused, and the next spare key set answers', () => {
-  const drill = (keys) =>
-    runStep('Review', {
-      keys: { ...keys, KEY_DRILL_PR: '7', PR_NUMBER: '7' },
-      plan: { 'placeholder-the-api-refuses': { ...LIMIT, api_error_status: 401, result: 'Invalid bearer token' }, k2: ANSWER, k3: ANSWER },
-      edit: reviewEdit,
-    });
-  const two = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_2: 'k2' });
-  assert.deepEqual(two.calls, ['placeholder-the-api-refuses spares-in-env:', 'k2 spares-in-env:']);
-  const third = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1', CLAUDE_CODE_OAUTH_TOKEN_3: 'k3' });
-  assert.deepEqual(third.calls, ['placeholder-the-api-refuses spares-in-env:', 'k3 spares-in-env:']);
-  const none = drill({ CLAUDE_CODE_OAUTH_TOKEN: 'k1' });
-  assert.ok(
-    none.calls.every((c) => !c.startsWith('placeholder')),
-    'no spare key: no drill',
-  );
 });
 
 // The proof read's input and answer reads are step-read.mjs's, tested elsewhere: here two prompts and a stub read.

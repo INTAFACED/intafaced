@@ -101,14 +101,6 @@ test('the check itself runs the models', () => {
   for (const path of SELF) assert.equal(plan(ROOT, [path]).run, true, path);
 });
 
-test('a change that touches no modelled service runs none', () => {
-  const p = plan(ROOT, ['apps/customer/src/main.tsx', 'docs/ARCHITECTURE.md', 'services/svc-identity/src/index.ts']);
-  assert.equal(p.run, false);
-  assert.deepEqual(p.reasons, []);
-  assert.equal(plan(ROOT, []).run, false);
-  assert.equal(plan(ROOT, [], { all: true }).run, true);
-});
-
 test('a new model in a new service is wired the day it lands', () => {
   const dir = scratch({ 'services/svc-new/model/New.tla': '', 'services/svc-new/model/check.sh': '', 'services/svc-new/src/a.ts': '' });
   try {

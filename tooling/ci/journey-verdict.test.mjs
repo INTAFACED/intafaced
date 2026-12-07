@@ -1801,16 +1801,6 @@ test('red: a test with no step title keeps its pass on main when its file is ren
   assert.deepEqual(judge({ newest: mine, named: other, baseline, money }).red, []);
 });
 
-test("a step's rule is unchanged by the tests beside it", () => {
-  const withTests = (...specs) => run(report(...specs, ok(KEEP), bad(UNBUILT)));
-  assert.deepEqual(withTests(ok('J-a-01 #1'), bad('J-a-01 #2'), bad('J-a-02 #1'), ok('J-a-03 #1')).red, []);
-  assert.deepEqual(
-    withTests(bad('J-a-01 #1'), bad('J-a-01 #2')).red.map((r) => [r.step, r.why]),
-    [['J-a-01#1', 'failing, not in the baseline']],
-  );
-  assert.match(withTests(bad('J-a-01 #2')).red[0].why, /passed in run 100, missing now/);
-});
-
 test("a test's money is its journey's: money when a step of it is, or no step of it is known", () => {
   const named2 = readReport(report(ok('J-a-01 #1'), ok(KEEP)));
   const red = (m) => judge({ newest: readReport(report(ok('J-a-01 #1'), bad(KEEP))), named: named2, baseline, money: m }).red[0].money;

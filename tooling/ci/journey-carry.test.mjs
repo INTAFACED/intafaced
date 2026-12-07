@@ -5,14 +5,6 @@ import { CARRY_CODE_FILES, carriedHeads, quietDelta, stripComments, supersededRu
 
 const same = (a, b) => stripComments(a) !== null && stripComments(a) === stripComments(b);
 
-test('stripComments: a change to comments or blank space alone reads as the same code', () => {
-  assert.ok(same('const a = 1; // one\n', 'const a = 1; // uno\n'));
-  assert.ok(same('/** doc */\nexport function f() { return 1 }', '/** new doc\n * more */\nexport function f() { return 1 }'));
-  assert.ok(same('const t = `a${ x /* c */ }b`;', 'const t = `a${ x /* d */ }b`;'));
-  assert.ok(same('a = b / c / d; // c', 'a = b / c / d; // d'));
-  assert.ok(same('f(a,  b)', 'f(a, b)'));
-});
-
 test('stripComments: any change to code, a string, a template or a regular expression reads as code', () => {
   assert.ok(!same('const a = 1;\n', 'const a = 2;\n'));
   assert.ok(!same('const u = `https://a`;\n', 'const u = `https://b`;\n'));

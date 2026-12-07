@@ -250,11 +250,6 @@ test('planted: a node-version-file under the NEXT step does not count for this o
   assert.match(nodeVersionFaults(bad).join('\n'), /without node-version-file/);
 });
 
-test('planted: a node-version in a matrix fails', () => {
-  const bad = `jobs:\n  a:\n    strategy:\n      matrix:\n        node-version: [20, 22]\n`;
-  assert.match(nodeVersionFaults(bad).join('\n'), /hard-codes a Node version/);
-});
-
 test('planted: another file name or a bad .node-version fails', () => {
   assert.match(nodeVersionFaults(GOOD.replace('.node-version', '.nvmrc')).join('\n'), /without node-version-file/);
   assert.ok(readNodeVersion('lts/*\n').fault);

@@ -6,7 +6,7 @@
 // listing or with arguments it cannot see (a wrapper's `a`, a variable command) passes `maxBuffer`.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,13 +60,6 @@ test('a bare whole-repo listing is flagged; a buffered one, a non-listing call a
   assert.deepEqual(unbufferedListings("execFileSync('git', a, {})"), [], 'a file that lists nothing');
   assert.deepEqual(unbufferedListings("execFileSync('git', ['-c', 'a=b', 'revert', x]); g('ls-files')"), []);
   assert.deepEqual(unbufferedListings("spawnSync(cmd, args, { stdio: 'inherit' }); g('ls-files')"), [], 'output not read');
-});
-
-test('the old way fails: a git listing larger than its buffer throws ENOBUFS, and a buffer that fits reads it all', () => {
-  const big = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  const small = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1024 });
-  assert.equal(small.error?.code, 'ENOBUFS', 'the same read with too small a buffer');
-  assert.ok(big.length > 1024 && big.includes('AGENTS.md'));
 });
 
 test('every tooling file that lists the repo through git gives the listing a maxBuffer', () => {

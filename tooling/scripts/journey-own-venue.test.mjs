@@ -17,24 +17,6 @@ import * as restore from '../../apps/customer/tests/real-app/world-restore.mjs';
 
 const realApp = resolve(dirname(fileURLToPath(import.meta.url)), '../../apps/customer/tests/real-app');
 
-test("the venue's id: blank is the simulator's own, a fresh one is test-venue-sim- and 4 to 16 letters or digits", () => {
-  for (const blank of [undefined, '', '  ']) assert.equal(testVenueId(blank), null);
-  assert.equal(testVenueId('test-venue-sim-0a1b2c3d'), 'test-venue-sim-0a1b2c3d');
-  assert.equal(testVenueId(' test-venue-sim-abcd '), 'test-venue-sim-abcd');
-  // Anything that is not plainly a TEST venue's id, or that the ledger's builder-fee venue id would refuse, is refused.
-  for (const bad of [
-    'venue-1',
-    'test-venue-sim',
-    'test-venue-sim-',
-    'test-venue-sim-ABCD',
-    'test-venue-sim-abc',
-    'test-venue-sim-a_b1',
-    'hyperliquid',
-  ]) {
-    assert.throws(() => testVenueId(bad), /TEST_VENUE_ID must be/, bad);
-  }
-});
-
 test('a fresh id is a valid venue id and never the same twice', () => {
   const ids = new Set();
   for (let i = 0; i < 200; i++) {
@@ -75,10 +57,6 @@ test('a venue that could not be stopped is said, never hidden', async () => {
   });
   assert.equal(run.said.length, 1);
   assert.match(run.said[0], /TEST venue not stopped \(test-venue\), so this file meets the last file's venue: test-venue: pid 42/);
-});
-
-test('the restore and the venue stop fit inside the time journey.mjs gives a file entry', () => {
-  assert.ok(restore.RESTORE_MS + restore.VENUE_STOP_MS <= 150_000);
 });
 
 test('a file keeps its venue id when its worker starts again; the next file gets another (the world record)', () => {

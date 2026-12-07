@@ -363,12 +363,6 @@ test('decide: no screening file builds nothing; a moved main updates; the same c
   assert.equal(decide({ screening: true, head: 'a', target: 'a' }), 'launch');
 });
 
-test('decide: every round moves to a moved main; the same commit only launches', () => {
-  assert.equal(decide({ screening: true, head: 'a', target: 'b' }), 'update');
-  assert.equal(decide({ screening: true, head: 'a', target: 'a' }), 'launch');
-  assert.equal(decide({ screening: false, head: 'a', target: 'b' }), 'blocked');
-});
-
 test('the page names the commit served, and the newer main it waits for', () => {
   const html = mailboxPage([], { status: { state: 'up', sha: 'aaaaaaaaa111', mainAt: 'bbbbbbbbb222' } });
   assert.match(html, /Beta: up on main aaaaaaaaa \(main is at bbbbbbbbb; the beta moves to it in its next round\)/);

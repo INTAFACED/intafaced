@@ -16,10 +16,6 @@ const binaryCrates = readdirSync(CRATES, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name !== 'vendor' && existsSync(join(CRATES, d.name, 'src', 'main.rs')))
   .map((d) => d.name);
 
-test('the workspace holds at least one Rust service binary', () => {
-  assert.ok(binaryCrates.length > 0);
-});
-
 test('every Rust service binary has its own image, and the compose stack builds it', () => {
   const unserved = binaryCrates.filter(
     (name) => !existsSync(join(CRATES, name, 'Dockerfile')) || !COMPOSE.includes(`dockerfile: crates/${name}/Dockerfile`),

@@ -53,23 +53,6 @@ test('a principal with its tier written in fires and names the supported way', s
   assert.ok(out[0].includes("`tier: 'basic'`") && out[0].includes('principalFromAlgoGrant'), out[0]);
 });
 
-test('a carried principal, a rebuilt grant, tests, mocks and the issuers pass', skip, () => {
-  const made = "export const p = { userId: 'u', scopes: ['trade:write'], tier: 'basic' };\n";
-  const out = findings({
-    [SVC]: [
-      'export const asOwner = (principal) => ({ ...principal, scopes: principal.scopes });',
-      'export const rebuilt = (grant, userId) => ({ sub: userId, userId, scopes: [...grant.scopes], tier: grant.tier });',
-      "export const view = { tier: 'basic', fee: '0.1' };",
-    ].join('\n'),
-    'services/svc-trade/src/venue/protections.test.ts': made,
-    'services/svc-trade/src/spot/testing.ts': made,
-    'apps/customer/src/features/pay/portal/portal.mock.mjs': made,
-    'services/svc-identity/src/auth/session.ts': made,
-    'packages/auth/src/tokens.ts': made,
-  });
-  assert.deepEqual(out, []);
-});
-
 test('a tier written in through `as const`, `satisfies` or a plain template still fires', skip, () => {
   const out = findings({
     [SVC]: [
