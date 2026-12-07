@@ -16,7 +16,14 @@ import { clearingTop } from '../../../shared/chart-overlay';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
-import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
+import {
+  ChartLookContext,
+  DEFAULT_CHART_LOOK,
+  candleColoursIn,
+  chartLookOptions,
+  mainSeriesLook,
+  type DeskChartMode,
+} from '../../charts/chart-look';
 import { SERIES_KIND, mainPoints, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
@@ -416,7 +423,9 @@ export function PriceChart({
 
   const look = useContext(ChartLookContext);
   // Each column takes the "All other chart types" up or down colour (C65); a change of that pair draws every column again.
-  const columnPair = mode === 'columns' ? JSON.stringify([look.candleColours.other, accessibleColours]) : '';
+  const { up: otherUp, down: otherDown } = look.candleColours.other;
+  // Strings only: the look's object is made again on renders that change nothing, and a feed on each would never settle.
+  const columnPair = mode === 'columns' ? `${otherUp}:${otherDown}:${accessibleColours}` : '';
   const fedPair = useRef(columnPair);
 
   // Feed candles: `update` for the newest ones, a full reset only when the window moved or the columns' colours changed.
@@ -429,7 +438,11 @@ export function PriceChart({
     fedPair.current = columnPair;
     const plan = recolour ? ({ kind: 'reset' } as const) : planUpdate(shown.current, candles);
     const volColors = { up: c.volUp, down: c.volDown };
-    const pair = mode === 'columns' ? candleColoursIn(look, boxColours(host.current), accessibleColours).other : c;
+    const columnLook = {
+      ...DEFAULT_CHART_LOOK,
+      candleColours: { ...DEFAULT_CHART_LOOK.candleColours, other: { up: otherUp, down: otherDown } },
+    };
+    const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
     if (plan.kind === 'reset') {
       series.setData(mainPoints(mode, candles, 0, pair));
       vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
@@ -453,7 +466,7 @@ export function PriceChart({
       });
     }
     shown.current = candles;
-  }, [candles, mode, ready, resetKey, columnPair, look, accessibleColours]);
+  }, [candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]);
 
   // The person's open orders as dashed price lines.
   useEffect(() => {
