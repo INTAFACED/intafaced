@@ -46,7 +46,7 @@ describe('cancelLeftovers', () => {
 // The first try's own failure in that run: a forced click on a refused order type ("Element is outside of the viewport")
 // clicks a screen point, so it fails when the desk has scrolled or moved. Each refused control is pressed on itself.
 describe('J-cex-spot-03 presses refused controls on themselves', () => {
-  const source = readFileSync(new URL('./J-cex-spot-03.pw.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('J-cex-spot-03.pw.mjs', import.meta.url), 'utf8');
   it('holds no forced click', () => {
     expect(source.match(/click\(\{\s*force:\s*true\s*\}\)/g) ?? []).toEqual([]);
   });
