@@ -33,7 +33,7 @@
  * type alone. A target service consumes by target id and payload hash, not by the type string, so deciding on the type
  * only would let a founder-only action be filed under a harmless-looking type.
  */
-import { PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
+import { isSamePersonActionType, PROTECTIVE_OPERATOR_APPROVALS } from '@intafaced/contracts/action-approval';
 import { factorActor } from './factor-gate.js';
 
 export type ActionAudience = 'founder' | 'operator' | 'self' | 'trade_ops';
@@ -127,6 +127,15 @@ function isFounderName(name: string): boolean {
  */
 export function inFounderNamespace(subject: ApprovalSubject): boolean {
   return isFounderName(subject.actionType) || isFounderName(subject.targetId);
+}
+
+/** Audience of a bare action type string. Same rules as `audienceOfApproval` with no target to look at. */
+export function audienceOf(actionType: string): ActionAudience {
+  if (isSamePersonActionType(actionType)) return 'self';
+  const type = norm(actionType);
+  if (FOUNDER_LEVEL_ACTION_TYPES.includes(type)) return 'founder';
+  if (type === TRADING_RESTRICT_ACTION_TYPE) return 'trade_ops';
+  return isFounderName(actionType) ? 'founder' : 'operator';
 }
 
 export type ApprovalSubject = {

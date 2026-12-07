@@ -126,7 +126,7 @@ export async function bindProviderRefToDocument(
 }
 
 /** A KYC record's review state, as one of its subject's documents shows it. An approval past its expiry reads `expired`. */
-type DocumentReviewStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+export type DocumentReviewStatus = 'pending' | 'approved' | 'rejected' | 'expired';
 
 export type DocumentReview = { recordId: string; tier: 'none' | 'basic' | 'full' | 'institutional'; status: DocumentReviewStatus };
 

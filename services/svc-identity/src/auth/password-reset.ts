@@ -344,8 +344,8 @@ export async function requestHandleRecovery(
  * the first) the row stays `unknown` like any other failed mail and the relay logs that it gave up. An engineering bound on retrying an outage, not an owner setting or a live
  * magnitude: it decides only how long a free notice is retried.
  */
-const MAIL_RETRY_CAP = 8;
-const MAIL_RETRY_FIRST_WAIT_MS = 60_000;
+export const MAIL_RETRY_CAP = 8;
+export const MAIL_RETRY_FIRST_WAIT_MS = 60_000;
 
 /**
  * Notices that tell the person something already happened to the account's security: never withdrawn by a later freeze

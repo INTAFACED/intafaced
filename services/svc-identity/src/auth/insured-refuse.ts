@@ -5,17 +5,17 @@
  */
 import { assertMarketingLanguageAllowed } from '@intafaced/config';
 
-const INSURED_REFUSED = 'identity.insured_refused' as const;
+export const INSURED_REFUSED = 'identity.insured_refused' as const;
 export const INSURED_REFUSED_MESSAGE = 'identity does not claim insured; never describe accounts or deposits as insured';
 
-type InsuredRefuse = {
+export type InsuredRefuse = {
   readonly accepted: false;
   readonly rejected: { readonly code: typeof INSURED_REFUSED; readonly message: string };
 };
 
-type InsuredOk = { readonly accepted: true };
+export type InsuredOk = { readonly accepted: true };
 
-function refuseInsuredClaim(text: string): InsuredOk | InsuredRefuse {
+export function refuseInsuredClaim(text: string): InsuredOk | InsuredRefuse {
   const verdict = assertMarketingLanguageAllowed(text);
   if (!verdict.ok && verdict.words.includes('insured')) {
     return { accepted: false, rejected: { code: INSURED_REFUSED, message: INSURED_REFUSED_MESSAGE } };

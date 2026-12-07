@@ -16,7 +16,7 @@ export const CLOSE_SCOPE = 'identity.step_up.close_account';
 export const CLOSE_LIMIT_MAX = 200;
 const DAY_MS = 86_400_000;
 
-type ClosureStatus = 'requested' | 'cancelled' | 'blocked' | 'closed';
+export type ClosureStatus = 'requested' | 'cancelled' | 'blocked' | 'closed';
 
 export type ClosureCode =
   | 'identity.close_disabled'
@@ -59,11 +59,11 @@ export type ClosureView = {
   blockers: ClosureBlocker[];
 };
 
-type ClosureChecker = {
+export type ClosureChecker = {
   check(input: { userId: string; subAccountIds: readonly string[] }): Promise<ClosureCheckResult>;
 };
 
-type ApprovalConsumer = {
+export type ApprovalConsumer = {
   consume(callerService: string, input: ActionApprovalConsumeInput): Promise<unknown>;
 };
 

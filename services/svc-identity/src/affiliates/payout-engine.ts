@@ -59,7 +59,7 @@ export const MAX_PAYOUT_TIER_DEPTH = DEFAULT_MAX_REFERRAL_DEPTH;
  * so a trade fee sweeps houseFees("trade"), not this identity default.
  * Unfunded pool still fails rather than inventing value.
  */
-const AFFILIATE_PAYOUT_SOURCE_MODULE = DEFAULT_AFFILIATE_FEE_SOURCE_MODULE;
+export const AFFILIATE_PAYOUT_SOURCE_MODULE = DEFAULT_AFFILIATE_FEE_SOURCE_MODULE;
 
 /** Ledger `reason` on the beneficiary leg — greppable in reconciliation. */
 export const AFFILIATE_PAYOUT_REASON = 'identity.affiliate.commission';
@@ -135,7 +135,7 @@ export function publishedTierRateForHop(law: AccrualTierLaw, hop: number): Amoun
  * the row" would move value the tree never earned at that rate. Recompute
  * fee×rate with the same decimalMul accrual uses; refuse on mismatch.
  */
-function assertAccrualRowCommissionMath(
+export function assertAccrualRowCommissionMath(
   row: Pick<CommissionRow, 'beneficiaryId' | 'hop' | 'feeAmount' | 'rate' | 'commissionAmount'>,
 ): void {
   const expected = decimalMul(row.feeAmount, row.rate);
@@ -190,7 +190,7 @@ export function assertPayoutRateProvenance(rows: readonly CommissionRow[], law: 
  * per attempt, so a retry is a second payment. `close:${positionId}` survived;
  * `close:${id}:${randomUUID()}` drained a pot.
  */
-function affiliatePayoutRowKey(row: Pick<CommissionRow, 'feeEventId' | 'beneficiaryId' | 'hop'>): string {
+export function affiliatePayoutRowKey(row: Pick<CommissionRow, 'feeEventId' | 'beneficiaryId' | 'hop'>): string {
   return `affiliate:${row.feeEventId}:${row.beneficiaryId}:h${row.hop}`;
 }
 
@@ -702,4 +702,43 @@ export async function postAffiliatePayout(ledger: AffiliatePayoutLedger, plan: A
 /** Ops board line for a plan. Money stays a decimal string. */
 export function affiliatePayoutPlanStatusLine(plan: AffiliatePayoutPlan): string {
   return `legs=${plan.legs.length} beneficiaries=${plan.beneficiaryCount} total=${plan.totalCommission} asset=${plan.asset} depthCap=${plan.maxTierDepth}`;
+}
+
+/**
+ * True when every key in a receipt is distinct.
+ *
+ * The honest assertion for idempotency is DISTINCT KEYS, not call counts: a
+ * deduped post still returns a transaction, so counting calls proves nothing
+ * about whether the money moved twice.
+ */
+export function payoutKeysAreDistinct(receipt: AffiliatePayoutReceipt): boolean {
+  return new Set(receipt.idempotencyKeys).size === receipt.idempotencyKeys.length;
+}
+
+/**
+ * True when no key carries a clock reading or a generated id.
+ *
+ * A guard, not decoration: this is the defect class that has been fixed three
+ * times in this repo, and it always looked fine in review.
+ *
+ * THE INVARIANT IS A COUNT, and it is deliberately blunt. An affiliate payout
+ * key contains EXACTLY ONE uuid — the beneficiary. A second uuid anywhere means
+ * something generated one, and a `close:${id}:${randomUUID()}` tail is the exact
+ * shape that drained a pot here before.
+ *
+ * The first version of this function tried to be clever — it allowed a uuid that
+ * `endsWith` the key on the theory that a trailing id was "the business one".
+ * That is precisely backwards: the trailing position is where a generated id
+ * gets appended, so the guard waved through the one shape it existed to catch.
+ * Counting cannot be fooled that way.
+ */
+export function payoutKeysAreBusinessDerived(receipt: AffiliatePayoutReceipt): boolean {
+  const uuidish = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  const isoish = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+  /** `Date.now()` — 13 digits as its own segment. */
+  const epochish = /(?:^|:)\d{13}(?::|$)/;
+  return receipt.idempotencyKeys.every((k) => {
+    if (isoish.test(k) || epochish.test(k)) return false;
+    return (k.match(uuidish) ?? []).length === 1;
+  });
 }

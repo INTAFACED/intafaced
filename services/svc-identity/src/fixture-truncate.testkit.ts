@@ -17,7 +17,7 @@ import {
  */
 
 /** One try plus three retries. A stuck cycle still fails the test. */
-const FIXTURE_TRUNCATE_ATTEMPTS = 4;
+export const FIXTURE_TRUNCATE_ATTEMPTS = 4;
 
 function postgresCode(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null || !('code' in err)) return undefined;
@@ -30,7 +30,7 @@ function postgresCode(err: unknown): string | undefined {
  * did not wait for (40P01). Postgres aborts one side; retrying the truncate is
  * safe. No other error, including serialization failure, is retried.
  */
-async function retryFixtureTruncate(run: () => Promise<void>): Promise<void> {
+export async function retryFixtureTruncate(run: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
       await run();

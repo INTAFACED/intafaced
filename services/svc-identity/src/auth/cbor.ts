@@ -8,7 +8,7 @@
 
 export type CborValue = number | bigint | string | Uint8Array | boolean | null | CborValue[] | CborMap;
 
-type CborMap = Map<CborValue, CborValue> | { [key: string]: CborValue };
+export type CborMap = Map<CborValue, CborValue> | { [key: string]: CborValue };
 
 /**
  * Maximum enclosing arrays or maps. WebAuthn COSE keys and attestation maps

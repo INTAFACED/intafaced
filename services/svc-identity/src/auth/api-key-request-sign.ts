@@ -95,12 +95,12 @@ type KeySignRow = {
   expires_at: Date | null;
 };
 
-function hashBody(body: Buffer | string | Uint8Array | null | undefined): string {
+export function hashBody(body: Buffer | string | Uint8Array | null | undefined): string {
   const bytes = body == null ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(body);
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function canonicalRequest(input: {
+export function canonicalRequest(input: {
   readonly method: string;
   readonly path: string;
   readonly timestamp: string;
@@ -110,11 +110,11 @@ function canonicalRequest(input: {
   return [REQUEST_SIGN_VERSION, input.method.toUpperCase(), input.path, input.timestamp, input.nonce, input.bodyHash].join('\n');
 }
 
-function signRequest(secret: string, canonical: string): string {
+export function signRequest(secret: string, canonical: string): string {
   return createHmac('sha256', secret).update(canonical, 'utf8').digest('hex');
 }
 
-function signaturesEqual(provided: string, expected: string): boolean {
+export function signaturesEqual(provided: string, expected: string): boolean {
   if (!/^[0-9a-f]+$/i.test(provided) || !/^[0-9a-f]+$/i.test(expected)) return false;
   const left = Buffer.from(provided, 'hex');
   const right = Buffer.from(expected, 'hex');
@@ -160,12 +160,12 @@ function timestampSeconds(timestamp: string): number | null {
   return seconds;
 }
 
-interface NonceStore {
+export interface NonceStore {
   /** `signedAt` is the client timestamp. Retention runs from that instant, not from server `now`. */
   consume(keyId: string, nonce: string, now: Date, signedAt?: Date): boolean | Promise<boolean>;
 }
 
-async function assessRequestSignature(input: {
+export async function assessRequestSignature(input: {
   readonly requireSignature: boolean;
   readonly secret: string | null | undefined;
   readonly material: RequestSignMaterial | null | undefined;
@@ -384,7 +384,7 @@ async function loadKey(sql: Sql, key: string): Promise<KeySignRow | null> {
   return rows[0] ?? null;
 }
 
-async function decideApiKeyExchange(
+export async function decideApiKeyExchange(
   sql: Sql,
   key: string,
   material: RequestSignMaterial | null | undefined,
@@ -416,7 +416,7 @@ async function decideApiKeyExchange(
   return { ok: true, row };
 }
 
-type RequestSignRefusalCode =
+export type RequestSignRefusalCode =
   | 'auth.request_unsigned'
   | 'auth.request_stale'
   | 'auth.request_future'

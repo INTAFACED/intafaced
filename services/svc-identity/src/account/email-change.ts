@@ -169,3 +169,6 @@ export class EmailChange {
     });
   }
 }
+
+/** The notice must not carry a login code. Empty `code` is not a proof. */
+export type EmailMail = PasswordResetMail;

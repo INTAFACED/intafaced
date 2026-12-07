@@ -18,11 +18,11 @@ import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
 
 export { SAVED_SCREENS_NAMESPACE, WATCHLISTS_NAMESPACE };
 
-const WATCHLIST_LIST_CAP_UNSET = 'identity.watchlist_list_cap_unset' as const;
-const WATCHLIST_SYMBOL_CAP_UNSET = 'identity.watchlist_symbol_cap_unset' as const;
-const WATCHLIST_CAP_EXCEEDED = 'identity.watchlist_cap_exceeded' as const;
-const SAVED_SCREEN_CAP_UNSET = 'identity.saved_screen_cap_unset' as const;
-const SAVED_SCREEN_CAP_EXCEEDED = 'identity.saved_screen_cap_exceeded' as const;
+export const WATCHLIST_LIST_CAP_UNSET = 'identity.watchlist_list_cap_unset' as const;
+export const WATCHLIST_SYMBOL_CAP_UNSET = 'identity.watchlist_symbol_cap_unset' as const;
+export const WATCHLIST_CAP_EXCEEDED = 'identity.watchlist_cap_exceeded' as const;
+export const SAVED_SCREEN_CAP_UNSET = 'identity.saved_screen_cap_unset' as const;
+export const SAVED_SCREEN_CAP_EXCEEDED = 'identity.saved_screen_cap_exceeded' as const;
 
 /** The owner's caps: named lists per account, symbols per list, saved screens per account. Null is blank (not set). */
 export interface WatchlistCaps {
@@ -80,4 +80,26 @@ export function checkSavedScreenGrowth(next: SavedScreensValue, stored: SavedScr
   if (next.length <= before) return;
   if (caps.savedScreenCap === null) refuse(SAVED_SCREEN_CAP_UNSET);
   if (next.length > caps.savedScreenCap) refuse(SAVED_SCREEN_CAP_EXCEEDED);
+}
+
+/** Shape, then the caps against the stored record (`stored` null when none is stored). Refusals carry their identity code. */
+export function parseWatchlists(
+  value: unknown,
+  caps: WatchlistCaps = NO_WATCHLIST_CAPS,
+  stored: WatchlistsValue | null = null,
+): WatchlistsValue {
+  const lists = parseWatchlistsShape(value);
+  checkWatchlistGrowth(lists, stored, caps);
+  return lists;
+}
+
+/** Shape, then the saved-screen cap against the stored record. */
+export function parseSavedScreens(
+  value: unknown,
+  caps: WatchlistCaps = NO_WATCHLIST_CAPS,
+  stored: SavedScreensValue | null = null,
+): SavedScreensValue {
+  const screens = parseSavedScreensShape(value);
+  checkSavedScreenGrowth(screens, stored, caps);
+  return screens;
 }

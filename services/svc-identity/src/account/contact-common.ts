@@ -17,7 +17,7 @@ import { generateToken, hashToken } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
 /** Structural match for `PhoneCodeSender` in phone-change.ts. Kept here so the two files do not import each other. */
-type PhoneSenderPort = {
+export type PhoneSenderPort = {
   send(message: {
     readonly phone: string;
     readonly code: string;
@@ -64,7 +64,7 @@ export class ContactError extends Error {
 
 export type ContactLog = { warn(obj: Record<string, unknown>, msg: string): void };
 
-type ApprovalConsumer = {
+export type ApprovalConsumer = {
   consume(callerService: string, input: ActionApprovalConsumeInput): Promise<unknown>;
 };
 

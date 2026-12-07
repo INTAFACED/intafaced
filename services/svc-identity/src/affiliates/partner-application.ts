@@ -24,7 +24,7 @@ import { PARTNER_REJECT_CATEGORIES } from '@intafaced/contracts/identity-call-sc
 
 export type PartnerRejectCategory = (typeof PARTNER_REJECT_CATEGORIES)[number];
 
-type PartnerState = 'submitted' | 'approved' | 'rejected';
+export type PartnerState = 'submitted' | 'approved' | 'rejected';
 
 export type PartnerErrorCode =
   | 'partner.eligibility_unset'
@@ -67,7 +67,7 @@ export type PartnerEligibility = {
   readonly eligible: boolean;
 };
 
-type PartnerSubTreeMember = {
+export type PartnerSubTreeMember = {
   readonly handle: string;
   /** 1 for a person I introduced, 2 for a person they introduced, and so on. */
   readonly level: number;

@@ -67,7 +67,7 @@ export function verifyShareTag(key: string, tag: string): { token: string; surfa
 }
 
 /** Most distinct addresses one window tracks; a new address past it is refused until the next minute. */
-const WINDOW_MAX_ADDRESSES = 50_000;
+export const WINDOW_MAX_ADDRESSES = 50_000;
 
 /**
  * A fixed one-minute window per IP. `take` answers whether this visit is inside the owner's limit. The whole map is

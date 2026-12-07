@@ -27,7 +27,7 @@ export const REFERRAL_REBIND_ACTION_TYPE = 'referral.rebind';
 const TARGET_SERVICE = 'svc-identity';
 const POLICY_VERSION = 'CM-referral-01';
 
-type RebindState = 'submitted' | 'under_review' | 'approved' | 'rejected' | 'withdrawn' | 'expired';
+export type RebindState = 'submitted' | 'under_review' | 'approved' | 'rejected' | 'withdrawn' | 'expired';
 
 export type RebindRequest = {
   readonly id: string;
@@ -80,7 +80,7 @@ const toRequest = (r: Row): RebindRequest => ({
 
 const targetIdOf = (id: string) => `${REFERRAL_REBIND_ACTION_TYPE}:${id}`;
 /** What the approver signs off on: this person, moving from this referrer (or none) to that one. */
-const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
+export const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
   identityActionPayloadHash(targetIdOf(r.id), {
     userId: r.user_id,
     fromReferrerId: r.from_referrer_id ?? '',

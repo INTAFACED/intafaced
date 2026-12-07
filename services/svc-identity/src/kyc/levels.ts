@@ -21,7 +21,7 @@ import { KYC_LADDER_FEATURES, kycRequirementKeySchema } from '@intafaced/contrac
  *   - earn: svc-bank `earn.deposit` (`module: 'bank'`)
  *   - rewards: svc-campaigns `claim` (`module: 'campaigns'`); each reward also names its own level (`perOffer`)
  */
-const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
+export const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
   deposit: { module: 'bank' },
   withdraw: { module: 'ledger' },
   trade: { module: 'trade', floor: 'basic' },
@@ -104,7 +104,7 @@ export function parseKycReviewHoursByLevel(raw: string | undefined): ReadonlyMap
 }
 
 /** One feature at one level, as its guard would decide it for a caller holding exactly that level. */
-function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
+export function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
   const guard = KYC_FEATURE_GUARDS[feature];
   const perOffer = guard.perOffer === true;
   const decision = checkAccess({ module: guard.module, plane: 'fiat', region, kycTier: level });

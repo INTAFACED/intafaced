@@ -104,7 +104,7 @@ type SessionRow = { id: string; user_id: string; revoked: boolean; mfa: boolean;
 type EntitlementRow = { user_id: string; enabled: boolean; version: string; changed_at: Date };
 export type FounderEntitlement = AccountOperatorEntitlement;
 
-function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' | 'totp_secret' | 'webauthn_creds'>): boolean {
+export function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' | 'totp_secret' | 'webauthn_creds'>): boolean {
   if (user.totp_enrolled_at instanceof Date && user.totp_secret) return true;
   return (
     Array.isArray(user.webauthn_creds) &&
@@ -128,7 +128,7 @@ function hasVerifiedSecondFactor(user: Pick<UserRow, 'totp_enrolled_at' | 'totp_
   );
 }
 
-function founderActorRefusal(
+export function founderActorRefusal(
   context: Context,
   pair: readonly string[] | null,
   user?: UserRow,
@@ -232,7 +232,7 @@ function storageError(error: unknown): FounderControlError {
 }
 
 /** Canonical payload hash for `trading.restrict`. Same function the trade desk uses (`founderChangeHash`). */
-function tradingRestrictPayloadHash(input: {
+export function tradingRestrictPayloadHash(input: {
   readonly userId: string;
   readonly action: 'restrict' | 'restore';
   readonly reason: string;
@@ -264,7 +264,7 @@ export function identityUnfreezePayloadHash(input: { readonly userId: string; re
  * Canonical payload hash for `identity.account_tier_move`: the account, the tier it moves onto and the reason the approver
  * read. The version is bound on the approval row, not in the hash.
  */
-function identityTierPayloadHash(input: { readonly userId: string; readonly tierId: string; readonly reason: string }): string {
+export function identityTierPayloadHash(input: { readonly userId: string; readonly tierId: string; readonly reason: string }): string {
   return identityActionPayloadHash(input.userId.toLowerCase(), { action: 'tier_move', tierId: input.tierId, reason: input.reason.trim() });
 }
 
@@ -272,7 +272,7 @@ function identityTierPayloadHash(input: { readonly userId: string; readonly tier
  * Canonical payload hash for `identity.account_close` and `identity.account_reopen`: the account, the action, the reason
  * code (close only) and the reason the approver read. The version is bound on the approval row, not in the hash.
  */
-function identityClosurePayloadHash(input: {
+export function identityClosurePayloadHash(input: {
   readonly userId: string;
   readonly action: 'close' | 'reopen';
   readonly reasonCode?: AccountCloseReasonCode;
@@ -292,7 +292,7 @@ function identityClosurePayloadHash(input: {
  * Canonical payload hash for `identity.account_archive`: the account, the reason code and the reason the approver read.
  * The version is bound on the approval row, not in the hash.
  */
-function identityArchivePayloadHash(input: {
+export function identityArchivePayloadHash(input: {
   readonly userId: string;
   readonly reasonCode: AccountArchiveReasonCode;
   readonly reason: string;

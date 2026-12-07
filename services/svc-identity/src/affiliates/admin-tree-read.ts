@@ -151,7 +151,7 @@ export function affiliateTreeStatusLine(board: AffiliateTreeBoard): string {
 }
 
 /** Direct children of referrer (hop-0), sorted. */
-function directDownlineOf(parent: ReadonlyMap<string, string>, referrerId: string): readonly string[] {
+export function directDownlineOf(parent: ReadonlyMap<string, string>, referrerId: string): readonly string[] {
   const id = referrerId.trim();
   if (!id) return [];
   const out: string[] = [];
@@ -194,6 +194,30 @@ export function buildAffiliateNodeStatus(input: {
   };
 }
 
+/**
+ * Named refuse for the rates_unset case (test/audit helper).
+ * Production mount uses planAffiliatePayout / postAffiliatePayout; this helper
+ * never invents rates and does not post ledger.
+ */
+export function refuseAffiliatePayout(): never {
+  throw new AffiliatePayoutRefuseError(
+    'Affiliate payout is refuse-closed until the owner publishes DIRECTION §8 fee-share / IB tier rates',
+    'affiliate.payout.rates_unset',
+    AFFILIATE_PAYOUT_RESIDUAL,
+  );
+}
+
+/**
+ * True when residual names DIRECTION §8 and says the rate is owner-only
+ * (honesty guard for tests / audits).
+ *
+ * No longer checks for "Class M": the ledger path is wired, so requiring that
+ * phrase would force the residual to keep claiming a gap that closed.
+ */
+export function affiliatePayoutResidualNamesDirectionLaw(residual: string = AFFILIATE_PAYOUT_RESIDUAL): boolean {
+  return residual.includes('DIRECTION §8') && residual.includes('owner-only');
+}
+
 /** One attributed member row for admin roster (structure + freeze only). */
 export type AffiliateTreeMember = {
   readonly userId: string;
@@ -210,6 +234,24 @@ export type AffiliateMemberListBoard = {
   readonly maxDepthInList: number;
   readonly rootId: string | null;
 };
+
+/**
+ * True when `userId` is `rootId` or a descendant under `rootId`.
+ * Blank root → false.
+ */
+export function isUnderAffiliateRoot(
+  parent: ReadonlyMap<string, string>,
+  userId: string,
+  rootId: string,
+  maxDepth: number = DEFAULT_MAX_REFERRAL_DEPTH,
+): boolean {
+  const root = rootId.trim();
+  const id = userId.trim();
+  if (!root || !id) return false;
+  if (id === root) return true;
+  const chain = ancestors(parent, id, maxDepth);
+  return chain.includes(root);
+}
 
 /**
  * Stage-2 admin member listing (attributed edges only).
@@ -287,4 +329,9 @@ export function affiliateFreezeHonestyLine(input: {
   const expected = input.action === 'freeze';
   const ok = id.length > 0 && isFrozen === expected ? '1' : '0';
   return `action=${input.action} id=${id || '-'} frozen=${isFrozen ? '1' : '0'} ok=${ok}`;
+}
+
+/** True when honesty line reports ok=1 for the named action. */
+export function affiliateFreezeHonestyOk(line: string): boolean {
+  return /(?:^|\s)ok=1(?:\s|$)/.test(line.trim());
 }

@@ -205,7 +205,7 @@ export async function getSandbox(deps: DeveloperSandboxesDeps, userId: string, s
 }
 
 /** Every scope asked for must be one a sandbox serves. Checked before anything is read or a factor is spent. */
-function assertSandboxable(scopes: readonly string[]): void {
+export function assertSandboxable(scopes: readonly string[]): void {
   for (const scope of scopes) {
     if (!isScope(scope)) throw new DeveloperKeyError('A permission on this key does not exist', 'auth.scope_unknown');
     if (!isSandboxKeyScope(scope)) {

@@ -22,11 +22,14 @@ import {
   transaction,
   writeAudit,
   type ContactDeps,
+  type PhoneSenderPort,
 } from './contact-common.js';
 import { ContactError } from './contact-common.js';
 
 const CHANGE_SCOPE = 'identity.step_up.phone_change';
 const REMOVE_SCOPE = 'identity.step_up.phone_remove';
+
+export type PhoneCodeSender = PhoneSenderPort;
 
 export class PhoneChange {
   constructor(private readonly deps: ContactDeps) {}

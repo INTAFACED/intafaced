@@ -96,6 +96,8 @@ export const RANK_TIERS: readonly RankTier[] = [
   },
 ];
 
+export const MAX_RANK = RANK_TIERS[RANK_TIERS.length - 1]!.rank;
+
 /**
  * Rank for a given XP total.
  *
@@ -124,4 +126,70 @@ export function perksFor(rank: number, tiers: readonly RankTier[] = RANK_TIERS):
 export function xpToNextRank(xp: bigint, tiers: readonly RankTier[] = RANK_TIERS): bigint | null {
   const next = tiers.find((t) => t.xpRequired > xp);
   return next ? next.xpRequired - xp : null;
+}
+
+/**
+ * L3 — pure progress snapshot for UI (no money, no invent rank).
+ * XP fields are decimal strings of non-negative integers.
+ */
+export type RankProgress = {
+  readonly rank: number;
+  readonly title: string;
+  readonly xp: string;
+  readonly xpToNext: string | null;
+  readonly nextRank: number | null;
+  readonly nextTitle: string | null;
+  readonly atMax: boolean;
+};
+
+export function rankProgress(xp: bigint, tiers: readonly RankTier[] = RANK_TIERS): RankProgress {
+  const safeXp = xp < 0n ? 0n : xp;
+  const rank = rankForXp(safeXp, tiers);
+  const tier = tierFor(rank, tiers);
+  const toNext = xpToNextRank(safeXp, tiers);
+  const next = tiers.find((t) => t.xpRequired > safeXp) ?? null;
+  return {
+    rank,
+    title: tier.title,
+    xp: safeXp.toString(),
+    xpToNext: toNext === null ? null : toNext.toString(),
+    nextRank: next?.rank ?? null,
+    nextTitle: next?.title ?? null,
+    atMax: toNext === null,
+  };
+}
+
+/**
+ * XP awards per action, per module.
+ *
+ * Kept here rather than in each module so the economy is visible in one place —
+ * otherwise "how much is a P2P trade worth relative to a certification" becomes
+ * unanswerable without reading nine services.
+ */
+export const XP_AWARDS: Readonly<Record<string, number>> = {
+  'identity.registered': 50,
+  'identity.kyc.approved': 200,
+  'identity.totp.enrolled': 100,
+  'identity.webauthn.enrolled': 100,
+
+  'trade.order.filled': 5,
+  'trade.first.trade': 100,
+  'trade.volume.milestone': 250,
+
+  'p2p.trade.completed': 25,
+  'p2p.dispute.resolved.favour': 10,
+
+  'academy.lesson.completed': 15,
+  'academy.certification.earned': 500,
+  'academy.workbook.completed': 150,
+
+  'pay.merchant.onboarded': 300,
+  'pay.first.payment': 100,
+
+  'token.staked': 75,
+  'blueprint.completed': 250,
+};
+
+export function xpFor(action: string): number {
+  return XP_AWARDS[action] ?? 0;
 }

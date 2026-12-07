@@ -24,7 +24,7 @@ const MAX_REQUIRED_APPROVALS = 32;
 const MAX_AGE_SECONDS = 31_536_000;
 const ROW_KEYS = ['requiredApprovals', 'approverAudience', 'applier', 'maxAgeSeconds'] as const;
 
-type PolicyLookup = { readonly state: 'set'; readonly policy: ActionApprovalPolicy } | { readonly state: 'unset' };
+export type PolicyLookup = { readonly state: 'set'; readonly policy: ActionApprovalPolicy } | { readonly state: 'unset' };
 
 /** Called on every propose, approve and consume, so a request is always judged against the row as it stands now. */
 export type ApprovalPolicySource = (actionType: PolicyGovernedActionType) => PolicyLookup;
@@ -39,7 +39,7 @@ function wholeNumber(value: unknown, max: number): number | null {
 }
 
 /** The version a request is bound to: a hash of the type and the row's values, in a fixed key order. */
-function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
+export function policyVersionOf(actionType: PolicyGovernedActionType, row: Omit<ActionApprovalPolicy, 'version'>): string {
   const canonical = JSON.stringify([actionType, row.requiredApprovals, row.approverAudience, row.applier, row.maxAgeSeconds]);
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }
@@ -61,7 +61,7 @@ function readRow(actionType: PolicyGovernedActionType, raw: unknown): PolicyLook
 }
 
 /** Read the whole setting into one lookup per governed type. Pure; the caller decides how often it is read. */
-function readApprovalPolicies(raw: string | undefined): Record<PolicyGovernedActionType, PolicyLookup> {
+export function readApprovalPolicies(raw: string | undefined): Record<PolicyGovernedActionType, PolicyLookup> {
   const out = Object.fromEntries(POLICY_GOVERNED_ACTION_TYPES.map((t) => [t, UNSET])) as Record<PolicyGovernedActionType, PolicyLookup>;
   if (raw === undefined || raw.trim() === '') return out;
   let parsed: unknown;

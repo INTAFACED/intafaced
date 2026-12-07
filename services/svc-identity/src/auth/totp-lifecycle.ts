@@ -35,7 +35,7 @@ export class TotpLifecycleError extends Error {
   }
 }
 
-function normalizeTotpLabel(raw: string): string {
+export function normalizeTotpLabel(raw: string): string {
   const label = raw.trim();
   if (label.length < 1 || label.length > TOTP_LABEL_MAX || CONTROL_OR_LINE_SEPARATOR.test(label)) {
     throw new TotpLifecycleError('identity.totp_label_invalid');

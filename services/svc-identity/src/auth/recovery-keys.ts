@@ -69,7 +69,7 @@ export type RecoveryPrincipal = SecurityStepUpPrincipal & { readonly scopes: rea
  * A delegated caller first (an API key or a sub-account is not the owner at the keyboard), then staff: a founder, or a
  * session holding an `admin:*`, `market:ops` or `support:ops` scope, is the platform, never a recovery party.
  */
-function refuseNonOwner(principal: RecoveryPrincipal, founders: readonly string[] = []): void {
+export function refuseNonOwner(principal: RecoveryPrincipal, founders: readonly string[] = []): void {
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
   const { userId, mfa, scopes } = principal;
   if (isOperatorPrincipal({ userId, mfa, scopes }, founders)) throw new RecoveryKeyError('identity.recovery_staff_forbidden');

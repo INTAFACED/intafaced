@@ -45,7 +45,7 @@ export type SocialProfile = {
   readonly relayEmail?: string | undefined;
 };
 
-interface SocialProviderPort {
+export interface SocialProviderPort {
   authorizationUrl(input: { state: string }): string;
   exchange(input: { code: string }): Promise<SocialProfile>;
 }

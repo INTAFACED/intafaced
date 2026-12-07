@@ -34,7 +34,7 @@ export class RestrictedListCursorError extends Error {
   }
 }
 
-type RestrictedAccountRow = {
+export type RestrictedAccountRow = {
   readonly accountId: string;
   readonly area: 'identity' | 'trading';
   readonly since: string;

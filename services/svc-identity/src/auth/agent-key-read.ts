@@ -18,7 +18,7 @@ import { apiKeyExpired } from './expire-api-key.js';
 import { ApiKeyCallsError, listApiKeyCalls } from './api-key-calls.js';
 
 /** The services allowed to read a person's key for an agent account. */
-const AGENT_KEY_READERS: ReadonlySet<string> = new Set(['svc-trade']);
+export const AGENT_KEY_READERS: ReadonlySet<string> = new Set(['svc-trade']);
 
 export async function readAgentKey(sql: Sql, userId: string, keyId: string): Promise<AgentKeyRead> {
   const rows = await sql<Array<{ id: string; kind: string; scopes: string[]; revoked: boolean; expires_at: Date | null }>>`

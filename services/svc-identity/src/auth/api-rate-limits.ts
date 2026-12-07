@@ -115,7 +115,7 @@ export function publishedTiers(policy: RatePolicy | null, now: Date = new Date()
  * this one key's own limit (so a grant still holds for the key it was granted to). Null when the owner set no tier for
  * the key or no per-user budget: the edge then refuses the call, and no key of that environment is issued.
  */
-function keyRateLimit(
+export function keyRateLimit(
   policy: RatePolicy | null,
   key: { mode: string; rate_refill_per_minute_granted: number | null },
 ): KeyRateLimit | null {

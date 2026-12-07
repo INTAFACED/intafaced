@@ -28,7 +28,7 @@ export function generateSecret(bytes = 20): string {
   return base32Encode(randomBytes(bytes));
 }
 
-function base32Encode(buffer: Buffer): string {
+export function base32Encode(buffer: Buffer): string {
   let bits = 0;
   let value = 0;
   let output = '';
@@ -46,7 +46,7 @@ function base32Encode(buffer: Buffer): string {
   return output;
 }
 
-function base32Decode(input: string): Buffer {
+export function base32Decode(input: string): Buffer {
   const clean = input.toUpperCase().replace(/=+$/, '').replace(/\s/g, '');
   let bits = 0;
   let value = 0;
@@ -67,7 +67,7 @@ function base32Decode(input: string): Buffer {
 }
 
 /** HOTP (RFC 4226) — the counter-based primitive TOTP is built on. */
-function hotp(secret: Buffer, counter: bigint, options: TotpOptions = {}): string {
+export function hotp(secret: Buffer, counter: bigint, options: TotpOptions = {}): string {
   const { digits, algorithm } = { ...DEFAULTS, ...options };
 
   const counterBuffer = Buffer.alloc(8);
@@ -138,6 +138,11 @@ export function matchTotpStep(
   }
 
   return null;
+}
+
+/** Verify a submitted code (boolean wrapper over {@link matchTotpStep}). */
+export function verifyTotp(secretBase32: string, code: string, options: TotpOptions & { at?: Date; window?: number } = {}): boolean {
+  return matchTotpStep(secretBase32, code, options) !== null;
 }
 
 /** otpauth:// URI for an authenticator app QR code. */

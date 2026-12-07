@@ -16,7 +16,7 @@ export type LeadCheckFetch = (
   init: { method: 'POST'; headers: Record<string, string>; body: string; signal: AbortSignal },
 ) => Promise<{ status: number; text(): Promise<string> }>;
 
-function parseLeadCheckResponse(status: number, raw: string): 'lead' | 'not_lead' | 'unavailable' {
+export function parseLeadCheckResponse(status: number, raw: string): 'lead' | 'not_lead' | 'unavailable' {
   if (status < 200 || status >= 300) return 'unavailable';
   try {
     const body = JSON.parse(raw) as { lead?: unknown; asOf?: unknown } | null;

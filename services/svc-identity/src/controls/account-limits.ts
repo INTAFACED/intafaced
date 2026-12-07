@@ -102,7 +102,7 @@ export function parseLimitPolicy(raw: string | undefined): AccountLimitPolicy {
 }
 
 /** Whether a limit figure goes above another, compared as the ledger's scaled integers (never a float). */
-function limitAbove(figure: string, ceiling: string): boolean {
+export function limitAbove(figure: string, ceiling: string): boolean {
   return compare(parseAmount(figure), parseAmount(ceiling)) > 0;
 }
 
@@ -116,7 +116,7 @@ function sameFigure(a: string | null, b: string | null): boolean {
  * the expiry as an ISO instant and the reason. The console computes the same before it files the approval; the override's
  * version is bound on the approval row, not in the hash.
  */
-function identityLimitPayloadHash(input: {
+export function identityLimitPayloadHash(input: {
   readonly userId: string;
   readonly rail: string;
   readonly assetId: string;

@@ -47,3 +47,17 @@ export function bootKycVault(sql: Sql, keyMaterial: string | undefined): KycVaul
     kycDocumentReviews: (userId, documentIds) => documentReviews(sql, userId, documentIds),
   };
 }
+
+/**
+ * Router options fragment for production boot.
+ * Key set → always includes kycDocs (or throws). Key unset → empty object (no silent store).
+ */
+export function kycRouterBootOptions(sql: Sql, keyMaterial: string | undefined): Partial<KycVaultBoot> {
+  const vault = bootKycVault(sql, keyMaterial);
+  if (!vault) return {};
+  return {
+    kycDocs: vault.kycDocs,
+    bindKycProviderRef: vault.bindKycProviderRef,
+    kycDocumentReviews: vault.kycDocumentReviews,
+  };
+}
