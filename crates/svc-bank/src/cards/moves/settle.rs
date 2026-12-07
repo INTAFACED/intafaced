@@ -531,7 +531,7 @@ pub fn close_when_used_up(m: &Moves<'_>, card: &Card) -> Result<(), Refusal> {
     let Some(allowed) = card.uses_allowed else {
         return Ok(());
     };
-    if with(m.store(), |c| crate::cards::core::uses_made(c, &card.id))? < allowed {
+    if with(m.store(), |c| crate::cards::core::uses_made(c, &card.id))? <= allowed {
         return Ok(());
     }
     let current = crate::cards::read_card(m.d, &card.id)?;
