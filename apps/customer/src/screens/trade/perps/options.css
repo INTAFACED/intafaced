@@ -100,14 +100,14 @@
   padding-block: 0;
   padding-inline: 0.8571rem;
   border-radius: 71.357142857rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   transition: none;
 }
 .pdo-asof {
   display: block;
   color: var(--muted);
-  font-size: 0.7143rem;
+  font-size: var(--lit-type-caption-size);
 }
 .pdo-ask {
   display: flex;
@@ -130,7 +130,7 @@
   padding-inline: 3.2857rem 1.1429rem;
   border-block-end: 1px solid var(--lit-line);
   color: var(--muted);
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdo-note {
   padding-inline: 1.1429rem;
@@ -311,7 +311,7 @@
   min-block-size: 0;
   padding: 0;
   color: var(--muted);
-  font-size: 0.7857rem;
+  font-size: var(--lit-type-micro-size);
   line-height: 1;
 }
 /* The chosen contract's own chart in the chart panel: its name and the way back, its quote, its candles and the two keys. */
@@ -330,17 +330,17 @@
 }
 .pdo-chart-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
 }
 .pdo-chart-back {
   color: var(--muted);
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdo-chart-quote {
   margin: 0;
   color: var(--muted);
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdo-chart .lt-candles {
   flex: 1;

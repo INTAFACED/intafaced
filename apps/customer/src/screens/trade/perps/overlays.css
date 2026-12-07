@@ -23,7 +23,7 @@
   pointer-events: none;
   color: var(--lo-text);
   font-family: var(--lit-font-ui);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -117,14 +117,14 @@
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.8929rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 :where(.pd) .lo-menu-sub {
   color: var(--lo-muted);
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
   line-height: 1.2;
 }
 :where(.pd) .lo-settings-body {
@@ -148,7 +148,7 @@
   margin-block: 0 0.2857rem;
   margin-inline: 0;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.7143rem;
 }
@@ -168,7 +168,7 @@
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   text-align: start;
   cursor: pointer;
 }
@@ -190,7 +190,7 @@
 :where(.pd) .lo-field-label {
   margin-block-end: 0.5714rem;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.3;
 }
 :where(.pd) .lo-row {
@@ -205,7 +205,7 @@
   flex: 1;
   min-width: 0;
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.3;
 }
 :where(.pd) .lo-stack-gap {
@@ -214,7 +214,7 @@
 :where(.pd) .lo-section-title {
   margin: 1rem 0 0.5714rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -238,7 +238,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   cursor: pointer;
 }
@@ -264,7 +264,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 2.2857rem;
   appearance: none;
   -webkit-appearance: none;
@@ -290,7 +290,7 @@
   gap: 0.5714rem;
   min-height: 1.7143rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 .pd input.lo-radio {
@@ -319,7 +319,7 @@
   min-height: 1.8571rem;
   margin: 0;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 :where(.pd) .lo-check-row--standalone {
@@ -375,7 +375,7 @@
 :where(.pd) .lo-order-title {
   margin: 0 0 0.7143rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
 }
 :where(.pd) .lo-order-row {
@@ -390,17 +390,17 @@
   flex-direction: column;
   gap: 1px;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.25;
 }
 :where(.pd) .lo-order-sublabel {
   color: var(--lit-text-3);
-  font-size: 0.7857rem;
+  font-size: var(--lit-type-micro-size);
 }
 :where(.pd) .lo-disclosure {
   margin: 0.8571rem 0 0;
   color: color-mix(in srgb, var(--lit-text-2) 27%, var(--lit-text-3));
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
   line-height: 1.5;
 }
 :where(.pd) .lo-presets {
@@ -430,7 +430,7 @@
   margin-block: 0 0.5714rem;
   margin-inline: 0;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -475,7 +475,7 @@
   display: block;
   flex: 0 0 auto;
   margin-block-end: 0.5714rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -507,7 +507,7 @@
   border-block-end: 1px solid var(--lit-line);
 }
 :where(.pd) .lo-alerts-title {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.pd) .lo-alerts-new {
@@ -519,7 +519,7 @@
   background: none;
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   cursor: pointer;
 }
@@ -551,7 +551,7 @@
 :where(.pd) .lo-alerts-empty p {
   margin: 0 0 1.1429rem;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.1429rem;
 }
 :where(.pd) .lo-ticket {
@@ -573,7 +573,7 @@
   align-items: baseline;
   gap: 0.4286rem;
   margin: 0.4286rem 0 0.7143rem;
-  font-size: 1.1429rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 400;
   line-height: 1.2;
 }
@@ -607,7 +607,7 @@
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 :where(.pd) .lo-tab[aria-selected='true'] {
@@ -641,7 +641,7 @@
 :where(.pd) .lo-kb-title {
   margin: 0 0 0.3571rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -654,7 +654,7 @@
 :where(.pd) .lo-kb-label {
   min-inline-size: 0;
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-keys {
   display: flex;
@@ -675,13 +675,13 @@
   border-radius: 0.2857rem;
   background: none;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1;
   white-space: nowrap;
 }
 :where(.pd) .lo-key-or {
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-alert-modal {
   width: 28.5714rem;
@@ -701,7 +701,7 @@
 :where(.pd) .lo-alert-title {
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.pd) .lo-alert-head .lo-close {
@@ -710,7 +710,7 @@
 :where(.pd) .lo-alert-note {
   margin: 1.1429rem 0 1rem;
   color: color-mix(in srgb, var(--lit-text-2) 43%, var(--lit-text-3));
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.4;
 }
 :where(.pd) .lo-alert-foot {
@@ -722,7 +722,7 @@
 :where(.pd) .lo-alert-cancel {
   height: 2.1429rem;
   padding: 0 0.8571rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
@@ -732,7 +732,7 @@
 :where(.pd) .lo-alert-save {
   height: 2.1429rem;
   padding: 0 0.8571rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
@@ -803,7 +803,7 @@
 .pd .lo-panel,
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
   font-family: var(--lit-font-ui);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
 }
 .pd :is(.lo-panel, .lo-settings-body, .lo-shortcuts-body),
@@ -883,7 +883,7 @@
   background: var(--lit-glass-bg);
   -webkit-backdrop-filter: var(--lit-glass-blur);
   backdrop-filter: var(--lit-glass-blur);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-item {
   min-block-size: 2.5714rem;
@@ -987,7 +987,7 @@
   font-family: inherit;
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-body {
@@ -1024,7 +1024,7 @@
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   text-align: start;
   justify-content: flex-start;
   cursor: pointer;
@@ -1136,7 +1136,7 @@
 .pd .lo-select-wrap .lt-select-button {
   min-block-size: 2.2857rem;
   padding-inline: 0.7143rem 2rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   transition: none;
 }
 .pd .lo-select-wrap > span {
@@ -1334,7 +1334,7 @@
   margin: 0;
   padding-block: 0.2857rem 0.5714rem;
   padding-inline: 1.1429rem;
-  font-size: 1rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
 }
 .pd .lo-news-list {
@@ -1349,12 +1349,12 @@
 }
 .pd .lo-news-date {
   color: var(--lo-muted);
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
 }
 .pd .lo-news-name {
   margin: 0;
   margin-block-start: 0.1429rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

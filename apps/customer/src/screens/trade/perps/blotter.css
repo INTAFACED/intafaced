@@ -10,7 +10,7 @@
 .pd-blotter .lt-table thead th {
   border-block-end: 0;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -85,7 +85,7 @@
   border: 1px solid var(--lit-line);
   border-radius: 0.2857rem;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.7143rem;
 }
 .pd-blotter td[data-status='canceled'] > bdi,
@@ -168,7 +168,7 @@
   .pd-blotter .lt-table-scroll .lt-table tbody td {
     block-size: auto;
     padding-block: 0;
-    font-size: 0.9286rem;
+    font-size: var(--lit-type-body-size);
     vertical-align: middle;
   }
   .pd-blotter .lt-table-scroll .lt-table tbody tr {
@@ -426,7 +426,7 @@
     .pd-blotter .lt-table thead th,
     .pd-blotter .lt-table-scroll .lt-table tbody td,
     .pd-blotter td[data-cell='status'] > bdi {
-      font-size: 0.8571rem;
+      font-size: var(--lit-type-label-size);
     }
   }
 }
