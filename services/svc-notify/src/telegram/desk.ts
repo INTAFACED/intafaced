@@ -280,7 +280,7 @@ export class TelegramDesk {
         if (!mark.armed) continue;
         await claim(
           `${name}:${mark.episode}`,
-          `Margin use ${level}%: account ${short(a.owner)} is at ${a.marginUse}% (margin ${a.marginUsed} of ${a.accountValue ?? '?'}). ${nearestText(a.positions)} From the venue, as of ${desk.asOf}.`,
+          `Margin use ${level}%: account ${short(a.owner)} is at ${level}% (margin ${a.marginUsed} of ${a.accountValue ?? '?'}). ${nearestText(a.positions)} From the venue, as of ${desk.asOf}.`,
         );
         await store.setMark(userId, name, { episode: mark.episode, armed: false });
       }
