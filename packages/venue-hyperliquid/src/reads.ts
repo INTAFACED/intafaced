@@ -27,6 +27,7 @@ import {
   type UserVenuePosition,
   type UserVenueScheduledCancel,
   type UserVenueWithdrawal,
+  type UserVenueWithdrawalTerms,
   type UserVenueArrival,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
@@ -1362,6 +1363,23 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       );
     }
     return this.asOf(null);
+  }
+
+  /**
+   * What taking USDC out to the person's own wallet costs, before anything is signed (J-cex-spot-10 #2, J-cex-spot-01
+   * #12). `withdraw3` draws only on the perpetual account's USDC, asked for as `USDC` or `USDC-PERP`; any other asset is
+   * refused as `prepare` refuses its withdrawal. The venue's info API publishes no withdrawal fee, no separate network
+   * fee and no arrival time, so each is not known, never 0: the page says so, and each withdrawal's own ledger entry
+   * (`withdrawal`) names the fee the venue took.
+   */
+  async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
+    if (asset !== PERP_QUOTE && asset !== PERP_COLLATERAL_ASSET)
+      throw refusal(
+        this.venue.id,
+        'not_offered',
+        `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) can be withdrawn here; move spot funds to the perpetual account first`,
+      );
+    return this.asOf({ asset, fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null });
   }
 
   /**
