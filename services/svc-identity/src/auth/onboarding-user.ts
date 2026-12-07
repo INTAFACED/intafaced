@@ -24,7 +24,7 @@ function secondFactorEnrolled(row: { totp_secret: string | null; webauthn_creds:
   return Array.isArray(row.webauthn_creds) && row.webauthn_creds.length > 0;
 }
 
-type OnboardingStoredRow = {
+export type OnboardingStoredRow = {
   status: string;
   email: string;
   email_verified_at: Date | string | null;

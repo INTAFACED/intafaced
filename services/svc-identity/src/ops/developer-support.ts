@@ -91,7 +91,7 @@ async function audit(sql: Sql, { actorId, kind, queryHash }: Audit) {
   `;
 }
 
-interface SupportRead<I> {
+export interface SupportRead<I> {
   readonly actorId: string;
   readonly input: I;
   readonly now?: Date;

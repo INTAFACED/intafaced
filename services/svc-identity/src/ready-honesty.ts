@@ -23,11 +23,11 @@ function materialPresent(value: string | undefined | null): boolean {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
-type IdentityPlaneHonesty<Unwired extends string, Unprobed extends string> =
+export type IdentityPlaneHonesty<Unwired extends string, Unprobed extends string> =
   { readonly status: 'absent'; readonly code: Unwired } | { readonly status: 'configured'; readonly code: Unprobed };
 
-type KycVaultHonesty = IdentityPlaneHonesty<typeof KYC_VAULT_UNWIRED, typeof KYC_VAULT_UNPROBED>;
-type LedgerPayoutHonesty = IdentityPlaneHonesty<typeof LEDGER_PAYOUT_UNWIRED, typeof LEDGER_PAYOUT_UNPROBED>;
+export type KycVaultHonesty = IdentityPlaneHonesty<typeof KYC_VAULT_UNWIRED, typeof KYC_VAULT_UNPROBED>;
+export type LedgerPayoutHonesty = IdentityPlaneHonesty<typeof LEDGER_PAYOUT_UNWIRED, typeof LEDGER_PAYOUT_UNPROBED>;
 
 /** Key presence only. /ready never opens the vault. */
 function kycVaultHonesty(keyMaterial: string | undefined | null): KycVaultHonesty {

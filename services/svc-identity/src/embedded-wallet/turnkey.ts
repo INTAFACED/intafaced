@@ -42,7 +42,7 @@ const TRANSPORTS: Record<string, string> = {
 /** How long svc-identity waits for the provider before it says the provider is down. */
 const PROVIDER_TIMEOUT_MS = 8000;
 
-interface ProviderWallet {
+export interface ProviderWallet {
   readonly walletId: string;
   readonly address: Address;
   /** The INTAFACED person the provider bound the wallet to. */

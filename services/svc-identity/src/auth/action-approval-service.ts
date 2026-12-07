@@ -92,7 +92,7 @@ export type ActionApprovalPolicy = {
 };
 
 /** Constant-time equality of two hash strings of any length (both are digested first, so length does not leak). */
-export function payloadHashesEqual(a: string, b: string): boolean {
+function payloadHashesEqual(a: string, b: string): boolean {
   const da = createHash('sha256').update(a).digest();
   const db = createHash('sha256').update(b).digest();
   return timingSafeEqual(da, db);

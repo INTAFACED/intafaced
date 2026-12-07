@@ -6,7 +6,7 @@ import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 
-type StepUpStatus = 'pending' | 'minted' | 'expired';
+export type StepUpStatus = 'pending' | 'minted' | 'expired';
 
 export type CustomerStepUpRow = {
   readonly challengeId: string;

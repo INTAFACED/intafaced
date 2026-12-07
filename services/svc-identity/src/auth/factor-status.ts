@@ -10,7 +10,7 @@ import type { Sql } from 'postgres';
 import { passkeyKind, type PasskeyKind } from './enroll-passkey.js';
 
 export const SECOND_STEP_FLOOR = ['money_out', 'security_change'] as const;
-type ChecklistKey = 'second_factor' | 'passkey' | 'authenticator' | 'recovery_codes';
+export type ChecklistKey = 'second_factor' | 'passkey' | 'authenticator' | 'recovery_codes';
 
 export type FactorStatus = {
   password: boolean;

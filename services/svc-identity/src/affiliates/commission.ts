@@ -76,7 +76,7 @@ export type CommissionRow = {
 };
 
 /** Validate + normalise a producer module slug. Never invent a fee pool. */
-export function assertAffiliateSourceModule(raw: string | null | undefined): string {
+function assertAffiliateSourceModule(raw: string | null | undefined): string {
   const t = (raw ?? '').trim();
   if (!t) {
     throw new CommissionError('sourceModule is required — name the module fee pool that holds this fee', 'commission.invalid');
@@ -197,55 +197,6 @@ export type CommissionSummary = {
   readonly asset: string | null;
 };
 
-export function summarizeCommissionRows(rows: readonly CommissionRow[]): CommissionSummary {
-  if (rows.length === 0) {
-    return { rowCount: 0, byBeneficiary: {}, totalCommission: '0', asset: null };
-  }
-  const byBeneficiary: Record<string, string> = {};
-  let total = '0';
-  let asset: string | null = rows[0]!.asset;
-  for (const r of rows) {
-    if (asset !== null && r.asset !== asset) {
-      throw new CommissionError('Cannot summarize mixed assets in one dry-run', 'commission.invalid');
-    }
-    asset = r.asset;
-    byBeneficiary[r.beneficiaryId] = decimalAdd(byBeneficiary[r.beneficiaryId] ?? '0', r.commissionAmount);
-    total = decimalAdd(total, r.commissionAmount);
-  }
-  return { rowCount: rows.length, byBeneficiary, totalCommission: total, asset };
-}
-
-/**
- * L3 — hop histogram for dry-run rows (no payout). Empty → empty map.
- */
-export function countCommissionRowsByHop(rows: readonly CommissionRow[]): Readonly<Record<number, number>> {
-  const out: Record<number, number> = {};
-  for (const r of rows) {
-    out[r.hop] = (out[r.hop] ?? 0) + 1;
-  }
-  return out;
-}
-
-/**
- * L3 — distinct beneficiary ids from dry-run rows (sorted). Empty → [].
- * Does not invent payouts or rates.
- */
-export function listCommissionBeneficiaryIds(rows: readonly CommissionRow[]): readonly string[] {
-  return [...new Set(rows.map((r) => r.beneficiaryId))].sort();
-}
-
-/**
- * L3 — max hop index present in dry-run rows. Empty → null (not invent hop 0).
- */
-export function maxCommissionHop(rows: readonly CommissionRow[]): number | null {
-  if (rows.length === 0) return null;
-  let max = rows[0]!.hop;
-  for (const r of rows) {
-    if (r.hop > max) max = r.hop;
-  }
-  return max;
-}
-
 /** Add two non-negative decimal strings (truncate to 18dp). */
 export function decimalAdd(a: string, b: string, dp = 18): string {
   const aa = assertAmount(a, 'commission.fee');
@@ -262,7 +213,7 @@ export function decimalAdd(a: string, b: string, dp = 18): string {
 }
 
 /** L3 — commission summary board card (dry-run only). */
-export function commissionSummaryBoardCard(summary: CommissionSummary): {
+function commissionSummaryBoardCard(summary: CommissionSummary): {
   readonly rowCount: number;
   readonly total: string;
   readonly asset: string;
@@ -274,59 +225,4 @@ export function commissionSummaryBoardCard(summary: CommissionSummary): {
     asset: summary.asset ?? '-',
     beneficiaryCount: Object.keys(summary.byBeneficiary).length,
   };
-}
-
-/** L3 — status line (decimal total as string, never number). */
-export function commissionSummaryStatusLine(summary: CommissionSummary): string {
-  const c = commissionSummaryBoardCard(summary);
-  return `rows=${c.rowCount} beneficiaries=${c.beneficiaryCount} total=${c.total} asset=${c.asset}`;
-}
-
-/** L3 — true when rowCount is 0. */
-export function commissionSummaryStatusLineIsEmpty(summary: CommissionSummary): boolean {
-  return summary.rowCount === 0;
-}
-
-/** L3 — parse status. Invalid → null. */
-export function parseCommissionSummaryStatusLine(
-  line: string,
-): { readonly rows: number; readonly beneficiaries: number; readonly total: string; readonly asset: string } | null {
-  const m = line.trim().match(/^rows=(\d+) beneficiaries=(\d+) total=([0-9.]+) asset=(\S+)$/);
-  if (!m) return null;
-  return { rows: Number(m[1]), beneficiaries: Number(m[2]), total: m[3]!, asset: m[4]! };
-}
-
-/** L3 — true when status matches summary. */
-export function commissionSummaryStatusLineMatches(summary: CommissionSummary): boolean {
-  const p = parseCommissionSummaryStatusLine(commissionSummaryStatusLine(summary));
-  if (!p) return false;
-  const c = commissionSummaryBoardCard(summary);
-  return p.rows === c.rowCount && p.beneficiaries === c.beneficiaryCount && p.total === c.total && p.asset === c.asset;
-}
-
-/** L3 — export header. */
-export function commissionSummaryExportHeader(): string {
-  return 'rowCount,beneficiaryCount,totalCommission,asset';
-}
-
-/** L3 — export line. */
-export function commissionSummaryExportLine(summary: CommissionSummary): string {
-  const c = commissionSummaryBoardCard(summary);
-  return `${c.rowCount},${c.beneficiaryCount},${c.total},${c.asset}`;
-}
-
-/** L3 — full export. */
-export function commissionSummaryExportText(summary: CommissionSummary): string {
-  return [commissionSummaryExportHeader(), commissionSummaryExportLine(summary)].join('\n');
-}
-
-/** L3 — true when rowCount is within [min,max]. Invalid → false. */
-export function commissionRowCountInRange(summary: CommissionSummary, min: number, max: number): boolean {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return false;
-  return summary.rowCount >= min && summary.rowCount <= max;
-}
-
-/** L3 — true when total is the honest zero string. */
-export function commissionSummaryIsZero(summary: CommissionSummary): boolean {
-  return summary.totalCommission === '0' || summary.totalCommission === '0.0';
 }
