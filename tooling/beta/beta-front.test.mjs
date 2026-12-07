@@ -1153,3 +1153,61 @@ test("the tour: turned on and off by its cookie; the page gets tour.js only with
     for (const s of [front, mailbox, stack]) s.close();
   }
 });
+
+// #14409: a second browser, or Start over, never reuses an earlier tour's address, so it walks the new tester's journey.
+test('the tour: each fresh browser and each Start over takes an address no earlier tour of that viewer used', async () => {
+  const vm = await import('node:vm');
+  const { tourScript } = await import('./beta-front.mjs');
+  const alice = viewerToken('alice@gmail.com');
+  // One browser: its own storage; the script runs on a page with no fields, and the chip's text is read back.
+  const browser = (stored = {}) => {
+    const items = new Map(Object.entries(stored));
+    const nodes = {};
+    const node = (id) => (nodes[id] ??= { textContent: '', onclick: null });
+    const root = { innerHTML: '', getElementById: node };
+    const page = {
+      localStorage: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)) },
+      document: {
+        body: { appendChild() {} },
+        createElement: () => ({ attachShadow: () => root }),
+        querySelectorAll: () => [],
+      },
+      crypto: globalThis.crypto,
+      setInterval() {},
+      fetch: () => ({ catch: () => ({ finally: () => {} }) }),
+      location: { href: '' },
+      addEventListener() {},
+      Event: class {},
+    };
+    const run = () => vm.runInNewContext(tourScript(alice), page);
+    run();
+    return {
+      address: () => node('a').textContent,
+      password: () => node('p').textContent,
+      again: () => node('again').onclick(),
+      run,
+      items,
+    };
+  };
+  const pattern = new RegExp(`^${alice}\\.tour[a-z0-9]+@local-test\\.invalid$`);
+  const firsts = Array.from({ length: 50 }, () => browser().address());
+  for (const a of firsts) assert.match(a, pattern);
+  assert.equal(new Set(firsts).size, firsts.length, 'two fresh browsers never start at the same address');
+  assert.ok(!firsts.includes(`${alice}.tour1@local-test.invalid`), 'never the first tour of the old counter');
+
+  const one = browser();
+  const first = one.address();
+  one.run();
+  assert.equal(one.address(), first, 'the same browser keeps its address across pages');
+  const seen = new Set([first]);
+  for (let i = 0; i < 20; i += 1) {
+    one.again();
+    one.run();
+    assert.ok(!seen.has(one.address()), 'Start over takes an address no earlier tour used');
+    seen.add(one.address());
+  }
+  assert.match(one.password(), /^Tour-[0-9a-f]{18}-Aa1$/, 'the chip still shows the password in use');
+
+  const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
+  assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
+});
