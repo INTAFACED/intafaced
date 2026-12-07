@@ -138,7 +138,7 @@ export function redactAccessTokenQuery(requestTarget: string): string {
  * `null` = unknown (caller 400s). `'all'` = omitted/empty query (three frames).
  * Mirrors public `parseChannel` shape, with a different default.
  */
-function parsePrivateChannel(raw: string | null): PrivateStreamChannel | 'all' | null {
+export function parsePrivateChannel(raw: string | null): PrivateStreamChannel | 'all' | null {
   if (raw === null || raw === '') return 'all';
   return (PRIVATE_CHANNELS as readonly string[]).includes(raw) ? (raw as PrivateStreamChannel) : null;
 }

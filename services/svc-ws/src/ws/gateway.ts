@@ -224,7 +224,7 @@ function reject(socket: Duplex, status: number, message: string): void {
 }
 
 /** `null` = unknown (caller 400s). Omitted or empty = `depth`. */
-function parseChannel(raw: string | null): StreamChannel | null {
+export function parseChannel(raw: string | null): StreamChannel | null {
   if (raw === null || raw === '') return 'depth';
   return (STREAM_CHANNELS as readonly string[]).includes(raw) ? (raw as StreamChannel) : null;
 }

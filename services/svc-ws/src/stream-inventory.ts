@@ -17,10 +17,10 @@ import { FUTURES_MARK_PREFIX, MUX_CHANNELS } from './mux/protocol.js';
 import { PRIVATE_CHANNELS, PRIVATE_STREAM_PATH } from './private/gateway.js';
 import { STREAM_CHANNELS, STREAM_PATH } from './ws/gateway.js';
 
-type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
+export type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
 
 /** The product a channel's data belongs to, as the developer reference groups it. */
-type StreamProduct = 'spot' | 'derivatives' | 'accounts';
+export type StreamProduct = 'spot' | 'derivatives' | 'accounts';
 
 /**
  * Each listed channel's product, keyed `<door> <channel>`. Market data and the
