@@ -16,7 +16,8 @@
 .hm .lt-page-grid.hm-desk .hm-markets,
 .hm .lt-page-grid.hm-desk .hm-rail-sec {
   padding: 0.875rem 1rem;
-  border: 1px solid var(--lit-line);
+  /* The desk's tiles have no edge of their own (issue 14306): the fill and the page between them part them. */
+  border: 1px solid transparent;
   border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
   box-shadow: none;
@@ -29,7 +30,7 @@
   white-space: nowrap;
 }
 .hm .lt-page-grid.hm-desk .hm-rail-sec + .hm-rail-sec {
-  border-block-start: 1px solid var(--lit-line);
+  border-block-start: 1px solid transparent;
 }
 /* The desk's panel heads: the title and its door on one line, then the panel's rows. */
 .hm .lt-page-grid.hm-desk .hm-rail-head {

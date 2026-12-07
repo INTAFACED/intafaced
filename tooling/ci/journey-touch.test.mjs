@@ -35,6 +35,7 @@ import {
   pullPick,
   ranChanged,
   roomReach,
+  unnarrowed,
   DISPATCH_GROUP_MAX,
   dispatchGroup,
 } from './journey-touch.mjs';
@@ -1987,9 +1988,15 @@ test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the jou
   const head = new Set([...BOUND_HEAD, ...many]);
   const touch = { mode: 'files', full: [], files: many, reach: ['services/svc-bank/src/a.ts: 101 journey file(s) reach it'] };
   const named = namedInputs({ ids: ['J-bank-13'], journeyFiles: head });
-  const reach = { ...boundReach, map: { ...BOUND_MAP, journeys: [...BOUND_MAP.journeys, ...many] }, journeyFiles: head };
+  // A record of the file running in all 101 (serviceFiles): a recorded run speaks for it, so the bound stands.
+  const journeys = [...BOUND_MAP.journeys, ...many];
+  const recorded = { 'services/svc-bank/src/a.ts': many.map((f) => journeys.indexOf(f)) };
+  const reach = { ...boundReach, map: { ...BOUND_MAP, journeys, serviceFiles: recorded }, journeyFiles: head };
   const pick = pullPick(['services/svc-bank/src/a.ts'], touch, { reach, named });
   assert.ok(pick.files.length <= PR_MAX_FILES);
+  // No record of the file at all, and none of svc-bank: every journey file could reach it, so all run (#14444).
+  const bare = pullPick(['services/svc-bank/src/a.ts'], touch, { reach: { ...reach, map: { ...reach.map, serviceFiles: {} } }, named });
+  assert.equal(bare.files.length, head.size);
   assert.ok(pick.files.includes('J-bank-13.pw.mjs'), 'the named journey stays');
   assert.match(pick.bounded, /101 journey files, past a pull request's 100/);
   const at = touch.files.slice(0, PR_MAX_FILES);
@@ -2010,21 +2017,37 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   assert.equal(touch.mode, 'full', 'the render record still makes it full');
   const pick = pullPick(paths, touch, { reach });
   assert.ok(pick.files.includes('J-home-ia-05.pw.mjs'), 'the journey the map records reaching the table runs');
-  assert.ok(!pick.files.includes('J-other-01.pw.mjs'), 'a journey nothing it changes reaches does not');
+  // The render record is a product path the map can't speak for, so every journey file could reach it (#14444).
+  assert.ok(pick.files.includes('J-other-01.pw.mjs'), 'the render record could reach any journey');
+  // The table alone, which the map narrows: a journey nothing it changes reaches does not run.
+  assert.ok(
+    !pullPick(
+      [table],
+      journeyTouch([table], () => true, reach),
+      { reach },
+    ).files.includes('J-other-01.pw.mjs'),
+  );
   for (const f of CANARY) assert.ok(pick.files.includes(f), f);
   assert.match(
     pick.bounded,
     /the 1 journey file\(s\) the map records reaching the 1 path\(s\) it can narrow \(it draws a Customer room or kit part/,
   );
-  // Main's rule before this change (a planted fault): the bounded set alone, without the table's journeys.
-  assert.ok(!pullPick(paths, touch, { reach: { ...reach, map: { ...map, customer: {} } } }).files.includes('J-home-ia-05.pw.mjs'));
+  // With no record of the table, nothing narrows it, so every journey file runs (#14444), where main's rule before #9960
+  // ran the bounded set alone.
+  assert.equal(pullPick(paths, touch, { reach: { ...reach, map: { ...map, customer: {} } } }).files.length, head.size);
   // Past the bound: a room change runs every file its paths reach; a service change keeps the bounded set.
   const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);
   const wide = { ...reach, map: { ...map, journeys: [...journeys, ...many] }, journeyFiles: new Set([...head, ...many]) };
   const over = { mode: 'files', full: [], files: many, reach: [] };
   assert.equal(pullPick([table], over, { reach: wide }).files.length, many.length);
   assert.match(pullPick([table], over, { reach: wide }).room, /draws a Customer room or kit part .*all 101 journey files/);
-  assert.ok(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length <= PR_MAX_FILES);
+  // A service file a recorded run narrows (its record holds the 101) keeps the bounded set; with no record, all run.
+  const ranA = { 'services/svc-bank/src/a.ts': many.map((f) => wide.map.journeys.indexOf(f)) };
+  assert.ok(
+    pullPick(['services/svc-bank/src/a.ts'], over, { reach: { ...wide, map: { ...wide.map, serviceFiles: ranA } } }).files.length <=
+      PR_MAX_FILES,
+  );
+  assert.equal(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length, wide.journeyFiles.size);
   // A test of the room draws nothing: a journey test or a unit test beside a full path keeps the bounded set.
   assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
 });
@@ -2062,11 +2085,12 @@ test('pullPick: a bounded set also runs the journeys recorded running each file 
     pick.bounded,
     /the 2 journey file\(s\) recorded running 1 of the files it changes \(1 more ran in too many journeys to fit 100\), the 2 journey file\(s\) the map can't speak for/,
   );
-  // Planted, the past mistake: main's rule before this change (no per-file record) leaves J-more-catalogue-09 out.
+  // With no per-file record, no recorded run narrows either file, so every journey svc-identity reaches runs (#14444).
   const before = pullPick(paths, touch, { reach: { ...reach, map: { ...map, serviceFiles: undefined } } });
-  assert.ok(!before.files.includes('J-more-catalogue-09.pw.mjs'));
-  // It only adds: every file the bounded set held before still runs.
-  for (const f of before.files) assert.ok(pick.files.includes(f), f);
+  assert.ok(before.files.includes('J-more-catalogue-09.pw.mjs'));
+  assert.equal(before.files.length, head.size);
+  // It only adds: the bounded set (the always-run list and the CANARY) still runs.
+  for (const f of [...CANARY, 'J-agents-12.pw.mjs', 'J-new-01.pw.mjs']) assert.ok(pick.files.includes(f), f);
   // Most specific first, each file's journeys whole, within PR_MAX_FILES: own (2) and wide (98) fit; the hub doesn't.
   const r = ranChanged([hub, own, wide], reach);
   assert.deepEqual([r.paths, r.left, r.files.length], [2, 1, PR_MAX_FILES]);
@@ -2077,8 +2101,9 @@ test('pullPick: a bounded set also runs the journeys recorded running each file 
   const card = 'apps/customer/src/features/bank/Cards.tsx';
   const cust = { ...reach, map: { ...map, customer: { [card]: [at('J-wallet-05.pw.mjs'), at('J-hub-000.pw.mjs')] } } };
   assert.deepEqual(ranChanged([card], { ...cust, journeyFiles: new Set(['J-wallet-05.pw.mjs']) }).files, ['J-wallet-05.pw.mjs']);
-  // A map that can't be used adds nothing (pullPick reads it only when mapProblem passes).
-  assert.ok(!pullPick(paths, touch, { reach: { ...reach, behind: null } }).files.includes('J-more-catalogue-09.pw.mjs'));
+  // A map that can't be used (pullPick reads it only when mapProblem passes) narrows nothing: every journey file at the
+  // head could reach the product paths, so all run (#14444).
+  assert.equal(pullPick(paths, touch, { reach: { ...reach, behind: null } }).files.length, head.size);
 });
 
 test("a Playwright file added inside the customer source runs no journeys and leaves the change's own pick (#13110)", () => {
@@ -2280,4 +2305,65 @@ test('#9255 (20 Nov 2026): a re-run of failed jobs keeps the pick its touch job 
   // Jobs unread: the attempt's start, as before.
   assert.equal(touchStarted(null), null);
   assert.equal(currentPickArtifact(r, [pick], null), null);
+});
+
+// intafaced #14444 (7 Dec 2026) changed packages/venue-sim, venue-hyperliquid and venue-contracts, the shared TEST venue
+// nearly every trading journey runs on, beside tooling/scripts/local-test-venue.mjs. The script made the change full, so
+// the map was never asked, and its run 47776171230 ran "the 1 journey file(s) the map can't speak for and the CANARY".
+// Main's full run then failed six launch journeys, the revert couldn't land, and main stayed red for over 3 hours.
+// Replayed with the map that run read and the journey files at its merge commit (fixtures/journey-touch-14444.json).
+test('replay, #14444: product code no recorded run narrows runs every journey that could reach it, never the CANARY alone', () => {
+  const F = JSON.parse(readFileSync(new URL('./fixtures/journey-touch-14444.json', import.meta.url), 'utf8'));
+  const journeyFiles = new Set(F.journeyFiles);
+  const named = namedInputs({ ids: namedJourneyIds({ title: F.title, branch: F.branch }), journeyFiles });
+  const reach = { map: F.map, behind: 0, journeyFiles, subscribes: () => false, head: null, mode: 'reach' };
+  const touch = journeyTouch(F.paths, () => true, reach, named);
+  assert.equal(touch.mode, 'full', 'the script still makes it full');
+  const pick = pullPick(F.paths, touch, { reach, named });
+  const ids = new Set(pick.files.map((f) => JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1]));
+  for (const id of F.broke) assert.ok(ids.has(id), `${id}: ${pick.files.length} files`);
+  // venue-sim: the customer app depends on it and no record shows where its built code runs, so any journey could reach it.
+  assert.equal(pick.files.length, journeyFiles.size);
+  assert.match(
+    pick.bounded,
+    /the 414 journey file\(s\) that could reach the 6 product path\(s\) no recorded run narrows \(2 of them could reach any journey/,
+  );
+  // Without the script the map is asked, and what the packages reach holds every journey: the same set, never fewer.
+  const pkgs = F.paths.filter((p) => p.startsWith('packages/'));
+  const alone = pullPick(
+    pkgs,
+    journeyTouch(pkgs, () => true, reach, named),
+    { reach, named },
+  );
+  for (const id of F.broke)
+    assert.ok(
+      alone.files.some((f) => f.startsWith(`${id}.`) || f.startsWith(`${id}-`)),
+      id,
+    );
+  // One package: venue-contracts reaches the journeys of every service and customer page that ran it, past PR_MAX_FILES.
+  const one = ['packages/venue-contracts/src/user-venue-calls.ts'];
+  const contracts = pullPick(
+    one,
+    journeyTouch(one, () => true, reach, null),
+    { reach },
+  );
+  assert.ok(contracts.files.length > PR_MAX_FILES, `${contracts.files.length}`);
+  for (const id of F.broke)
+    assert.ok(
+      contracts.files.some((f) => f.startsWith(`${id}.`)),
+      id,
+    );
+  // What it can't compute it never narrows: a map that can't be used runs every journey file for a product path.
+  assert.equal(pullPick(F.paths, touch, { reach: { ...reach, behind: null }, named }).files.length, journeyFiles.size);
+  // A change with no product path keeps the bounded set (the script alone: its named journey, the CANARY).
+  const script = ['tooling/scripts/local-test-venue.mjs'];
+  assert.ok(
+    pullPick(
+      script,
+      journeyTouch(script, () => true, reach, named),
+      { reach, named },
+    ).files.length < 20,
+  );
+  // No map input (the --fallback pick, a seal io with no runs): as before.
+  assert.equal(unnarrowed(F.paths, null, false), null);
 });
