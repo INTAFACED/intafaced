@@ -26,26 +26,26 @@ test('the account overview shows the person’s own venue account as the venue r
   await signIn(page, who);
   expect(await testDeposit(owner, 'USDC', '250', `84532:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
 
-  await page.goto('/account/investing');
+  // Reached as a person reaches it: from All services, which lists every room.
+  await page.goto('/more');
+  await page.getByRole('link', { name: 'Account overview', exact: true }).first().click();
+  await expect(page).toHaveURL('/account/investing');
   const overview = page.getByTestId('account-overview');
   await expect(overview.getByRole('heading', { level: 1 })).not.toBeEmpty();
-  await expect(overview.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Overview' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
+  await expect(
+    overview.getByRole('navigation', { name: 'Account sections', exact: true }).getByRole('link', { name: 'Overview', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
 
+  // The venue's own record for the wallet, and the page's figure for each, both as the venue writes them (data-value).
   const summary = (await venueRecord(owner, '/account-summary')).value;
-  const equity = overview.getByTestId('account-overview-equity');
-  await expect(equity).toBeVisible({ timeout: 30_000 });
-  expect(sameDecimal(await equity.getAttribute('data-value'), summary.equity)).toBe(true);
+  await expect(overview.getByTestId('account-overview-equity')).toHaveAttribute('data-value', summary.equity, { timeout: 30_000 });
   await expect(overview.getByTestId('account-overview-source')).toContainText('TEST');
-  expect(sameDecimal(await overview.locator('[data-part="free"]').getAttribute('data-value'), summary.free)).toBe(true);
+  await expect(overview.locator('[data-part="free"]')).toHaveAttribute('data-value', summary.free);
 
   const usdc = (await venueRecord(owner, '/balances')).value.find((row) => row.asset === 'USDC');
   expect(usdc, 'the TEST deposit is in the venue account').toBeTruthy();
   const row = overview.locator('[data-testid="account-overview-holdings"] tr[data-asset="USDC"]');
-  await expect(row).toBeVisible();
-  expect(sameDecimal((await row.locator('td').last().innerText()).trim(), usdc.total)).toBe(true);
+  await expect.poll(async () => sameDecimal((await row.locator('td').last().innerText()).trim(), usdc.total)).toBe(true);
 
   const positions = (await venueRecord(owner, '/positions')).value;
   await expect(overview.locator('[data-programme="perps"] [data-state]')).toHaveText(
