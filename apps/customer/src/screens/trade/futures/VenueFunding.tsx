@@ -195,7 +195,7 @@ function Statement({ payments, venueName, test }: { payments: readonly VenueFund
       <p className="lt-quiet">{t('Statement note', { venue: venueName })}</p>
       {[...positions.entries()].map(([key, rows]) => {
         const first = rows[0]!;
-        const sum = rows.reduce((total, r) => total + parseAmount(r.amount), 0n);
+        const sum = rows.slice(1).reduce((total, r) => total + parseAmount(r.amount), 0n);
         return (
           <div
             key={key}
