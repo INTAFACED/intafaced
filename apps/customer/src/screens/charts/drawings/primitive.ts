@@ -46,8 +46,8 @@ interface PaintTarget {
   ): void;
 }
 
-/** Token names for each tone (`--if-*`, from the app's theme). A missing token paints in the current colour. */
-const TONE_TOKEN = { accent: '--if-lime', up: '--if-up', down: '--if-down', text: '--if-fg-2' } as const;
+/** Token names for each tone (the kit's roles and the market pair). A missing token paints in the current colour. */
+const TONE_TOKEN = { accent: '--lit-text-1', up: '--market-up', down: '--market-down', text: '--lit-text-2' } as const;
 
 export class DrawingsPrimitive {
   private state: PrimitiveState | null = null;

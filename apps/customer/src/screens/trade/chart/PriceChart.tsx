@@ -5,7 +5,7 @@
  * and their fills as B/S markers. New ticks go through `series.update()`; the chart is never re-mounted for one.
  *
  * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
- * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
+ * Colours come from the app's role tokens at mount (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -72,16 +72,16 @@ const hasEmptyColour = (c: Colors) =>
 function readColors(box: Element | null): Colors {
   const v = boxColours(box);
   return {
-    bg: v('--lt-ground') || v('--if-bg'),
-    text: v('--if-fg-2'),
-    grid: v('--if-grid'),
-    line: v('--if-line'),
-    up: v('--if-up'),
-    down: v('--if-down'),
-    volUp: v('--if-vol-up'),
-    volDown: v('--if-vol-down'),
-    accent: v('--if-lime'),
-    ma: [v('--if-ma-1'), v('--if-ma-2'), v('--if-ma-3')],
+    bg: v('--lt-ground') || v('--lit-page'),
+    text: v('--lit-text-2'),
+    grid: v('--lit-line'),
+    line: v('--lit-line-strong'),
+    up: v('--market-up'),
+    down: v('--market-down'),
+    volUp: v('--market-vol-up'),
+    volDown: v('--market-vol-down'),
+    accent: v('--lit-text-1'),
+    ma: [v('--lit-study-1'), v('--lit-study-2'), v('--lit-study-3')],
   };
 }
 

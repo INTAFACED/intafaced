@@ -177,7 +177,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
   const projected = open && !locked && !hideBalances && onStep(price.trim(), market.tickSize) ? price.trim() : null;
 
   // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size.
-  const token = (s: Side) => (s === 'buy' ? '--if-up' : '--if-down');
+  const token = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
   useChartPriceLines(
     host,
     [

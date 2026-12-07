@@ -131,7 +131,7 @@ export function useChartOverlay(
   return frame;
 }
 
-/** One line on the chart's canvas. `token` names the colour role (`--if-up`), read from the app's theme when drawn. */
+/** One line on the chart's canvas. `token` names the colour role (`--market-up`), read from the app's theme when drawn. */
 export interface PriceLineSpec {
   price: ChartValue;
   token: string;

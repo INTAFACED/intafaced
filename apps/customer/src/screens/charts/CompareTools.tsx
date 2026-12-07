@@ -26,7 +26,7 @@ import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { Button, Checkbox, Select } from './deps';
 
-const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
+const COMPARE_TOKENS = ['--lit-study-1', '--lit-study-2', '--lit-study-3'] as const;
 const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
 
 /** What a compared line reports: how it went, and in percent mode its base and first drawn value (0.00 when rebased). */
