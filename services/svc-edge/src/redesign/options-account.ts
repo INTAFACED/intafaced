@@ -66,7 +66,6 @@ function aggregate(p: PaperPosition) {
   return {
     chain_symbol: p.underlying,
     strategy: `long_${p.type}`,
-    direction: 'debit',
     quantity: p.qty,
     average_open_price: p.avgPrice,
     trade_value_multiplier: p.contractSize,

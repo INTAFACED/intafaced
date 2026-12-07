@@ -2724,7 +2724,7 @@
       "step": "J-dex-protocol-23#10",
       "file": "apps/customer/tests/real-app/J-dex-protocol-23.pw.mjs",
       "state": "unbuilt",
-      "money": false,
+      "money": true,
       "why": "TimeoutError: locator.click: Timeout 5000ms exceeded."
     },
     {
