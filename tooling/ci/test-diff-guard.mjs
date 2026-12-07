@@ -24,7 +24,7 @@
  *   Test-change: <the reason a reviewer can check>
  * which turns the failure into a printed notice. The reviewer sees both.
  *
- * The owner's rule on which tests stay (REVIEW.md, project-state row d76, rewritten 8 Dec 2026), the 90-day rule: a
+ * The owner's rule on which tests stay (REVIEW.md, project-state row d76, rewritten 8 Dec 2026 by decision PR project-state#4557), the 90-day rule: a
  * test stays only if, in the last 90 days, it failed in CI on a change that was then fixed (it caught a real bug), or it
  * is the regression test of a bug fixed in that window; every other test may be deleted, money, custody, sign-in and
  * permission tests included, with nothing to replace it. Never to get green: a failing test is fixed or its failure
