@@ -4,6 +4,7 @@ import { AccountRoutes } from '../AccountRoutes';
 import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { AccountOverview } from '../overview/AccountOverview';
 
 /**
  * Account, Security, Trading permissions, Verification and Display (UI-SPEC 5.13): one docked settings panel with a
@@ -13,6 +14,8 @@ import { isHiddenPath } from '../../../app/feature-registry';
  */
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
+  // The account overview (issue 14390, the redesign's S23) is its own page with its own links, not a settings section.
+  if (path.split('?')[0] === '/account/investing') return <AccountOverview />;
   const here = sectionFor(path);
   return (
     <div data-testid="acct" className="acct" data-section={here}>

@@ -23,7 +23,7 @@
   pointer-events: none;
   color: var(--lo-text);
   font-family: var(--lit-font-ui);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -117,23 +117,28 @@
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.8929rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
 :where(.pd) .lo-menu-sub {
   color: var(--lo-muted);
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
   line-height: 1.2;
 }
 :where(.pd) .lo-settings-body {
   flex: 1;
   min-height: 0;
   display: flex;
+  /* A short page (Daily loss limit, Social's) keeps room for a good part of the list beside it. */
+  min-block-size: 16rem;
 }
+/* The list of pages scrolls inside the chosen page's height, as the redesign's does (S20: its list runs on past
+   Privacy): the window takes the page's height, so Reset stays 24 above its foot however many pages are listed. */
 :where(.pd) .lo-settings-nav {
   position: relative;
+  contain: size;
   flex: 0 0 10.2857rem;
   width: 10.2857rem;
   padding-block: 1.1429rem 1.7143rem;
@@ -148,7 +153,7 @@
   margin-block: 0 0.2857rem;
   margin-inline: 0;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.7143rem;
 }
@@ -159,7 +164,7 @@
   display: block;
   width: fit-content;
   min-width: 6.8571rem;
-  height: 1.7143rem;
+  height: 1.8571rem;
   white-space: nowrap;
   margin: 0;
   padding-block: 0;
@@ -169,12 +174,17 @@
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   text-align: start;
   cursor: pointer;
 }
 :where(.pd) .lo-nav-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
+  color: var(--lo-text);
+}
+/* A page's name reacts as the redesign's (S05): under the pointer and while pressed its words brighten, no layer. */
+.pd .rd .lo-settings-nav .lo-nav-btn.lo-nav-btn:not(:disabled):is(:hover, :active) {
+  background-image: none;
   color: var(--lo-text);
 }
 :where(.pd) .lo-settings-content {
@@ -191,7 +201,7 @@
 :where(.pd) .lo-field-label {
   margin-block-end: 0.5714rem;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.3;
 }
 :where(.pd) .lo-row {
@@ -206,7 +216,7 @@
   flex: 1;
   min-width: 0;
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.3;
 }
 :where(.pd) .lo-stack-gap {
@@ -215,7 +225,7 @@
 :where(.pd) .lo-section-title {
   margin: 1rem 0 0.5714rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -232,15 +242,15 @@
   margin-block: 1.7143rem;
 }
 :where(.pd) .lo-reset {
-  height: 2.2857rem;
+  height: 2.1429rem;
   padding: 0 0.8571rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 66%, var(--lit-line));
   border-radius: 0.2857rem;
   background: var(--lit-solid-bg-raised);
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.9286rem;
-  font-weight: 700;
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
   cursor: pointer;
 }
 :where(.pd) .lo-reset-row {
@@ -265,7 +275,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 2.2857rem;
   appearance: none;
   -webkit-appearance: none;
@@ -291,7 +301,7 @@
   gap: 0.5714rem;
   min-height: 1.7143rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 .pd input.lo-radio {
@@ -320,7 +330,7 @@
   min-height: 1.8571rem;
   margin: 0;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 :where(.pd) .lo-check-row--standalone {
@@ -376,7 +386,7 @@
 :where(.pd) .lo-order-title {
   margin: 0 0 0.7143rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
 }
 :where(.pd) .lo-order-row {
@@ -391,17 +401,17 @@
   flex-direction: column;
   gap: 1px;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.25;
 }
 :where(.pd) .lo-order-sublabel {
   color: var(--lit-text-3);
-  font-size: 0.7857rem;
+  font-size: var(--lit-type-micro-size);
 }
 :where(.pd) .lo-disclosure {
   margin: 0.8571rem 0 0;
   color: color-mix(in srgb, var(--lit-text-2) 27%, var(--lit-text-3));
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
   line-height: 1.5;
 }
 :where(.pd) .lo-presets {
@@ -432,7 +442,7 @@
   margin-block: 0 0.5714rem;
   margin-inline: 1.1429rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -480,7 +490,7 @@
   flex: 0 0 auto;
   margin-block-end: 0.5714rem;
   margin-inline: 1.1429rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -513,7 +523,7 @@
   border-block-end: 1px solid var(--lit-line);
 }
 :where(.pd) .lo-alerts-title {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.pd) .lo-alerts-new {
@@ -525,7 +535,7 @@
   background: none;
   color: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-text-2));
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.1429rem;
   cursor: pointer;
@@ -558,7 +568,7 @@
 :where(.pd) .lo-alerts-empty p {
   margin: 0 0 1.1429rem;
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.1429rem;
 }
 :where(.pd) .lo-ticket {
@@ -580,7 +590,7 @@
   align-items: baseline;
   gap: 0.4286rem;
   margin: 0.4286rem 0 0.7143rem;
-  font-size: 1.1429rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 400;
   line-height: 1.2;
 }
@@ -614,7 +624,7 @@
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 :where(.pd) .lo-tab[aria-selected='true'] {
@@ -648,7 +658,7 @@
 :where(.pd) .lo-kb-title {
   margin: 0 0 0.3571rem;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -661,7 +671,7 @@
 :where(.pd) .lo-kb-label {
   min-inline-size: 0;
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-keys {
   display: flex;
@@ -682,13 +692,13 @@
   border-radius: 0.2857rem;
   background: none;
   color: var(--lo-text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1;
   white-space: nowrap;
 }
 :where(.pd) .lo-key-or {
   color: var(--lo-muted);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-alert-modal {
   width: 28.5714rem;
@@ -708,7 +718,7 @@
 :where(.pd) .lo-alert-title {
   margin: 0;
   color: var(--lo-text, var(--lit-text-1));
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.pd) .lo-alert-head .lo-close {
@@ -717,7 +727,7 @@
 :where(.pd) .lo-alert-note {
   margin: 1.1429rem 0 1rem;
   color: color-mix(in srgb, var(--lit-text-2) 43%, var(--lit-text-3));
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.4;
 }
 :where(.pd) .lo-alert-foot {
@@ -729,7 +739,7 @@
 :where(.pd) .lo-alert-cancel {
   height: 2.1429rem;
   padding: 0 0.8571rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
@@ -739,7 +749,7 @@
 :where(.pd) .lo-alert-save {
   height: 2.1429rem;
   padding: 0 0.8571rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   border: 0;
   border-radius: 0.4286rem;
@@ -810,7 +820,7 @@
 .pd .lo-panel,
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {
   font-family: var(--lit-font-ui);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
 }
 .pd :is(.lo-panel, .lo-settings-body, .lo-shortcuts-body),
@@ -832,10 +842,20 @@
   inline-size: 1.1429rem;
   block-size: 1.1429rem;
 }
-.pd input.lo-check {
-  inline-size: 1.2857rem;
-  block-size: 1.2857rem;
+.pd input.lo-check,
+.pd .rd input.lo-check.lo-check {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
   transition: none;
+}
+/* A tick box reacts as the redesign's (S05): under the pointer and while pressed its edge brightens, its fill stays. */
+.pd .rd input.lo-check.lo-check:not(:disabled):is(:hover, :active) {
+  background-image: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
+}
+.pd .rd input.lo-check.lo-check:is(:checked, :indeterminate):not(:disabled):is(:hover, :active) {
+  background-color: var(--lit-text-1);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-page) 40%, var(--lit-text-1));
 }
 .pd :is(.lo-check, .lo-radio)::before {
   content: none;
@@ -911,10 +931,11 @@
   background: var(--lit-glass-bg);
   -webkit-backdrop-filter: var(--lit-glass-blur);
   backdrop-filter: var(--lit-glass-blur);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-item {
-  min-block-size: 2.5714rem;
+  min-block-size: 2.2857rem;
+  padding-inline: 0.5714rem;
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) :is(.lt-menu-icon, .lo-ico) {
   color: var(--lit-text-1);
@@ -1020,7 +1041,7 @@
   font-family: inherit;
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) .lt-sheet-title {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-body {
@@ -1052,12 +1073,12 @@
   position: relative;
   block-size: 1.7143rem;
   padding-block: 0;
-  padding-inline: 1.2143rem 0.5714rem;
+  padding-inline: 1.1429rem 0.2857rem;
   border: 0;
   background: none;
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   text-align: start;
   justify-content: flex-start;
   cursor: pointer;
@@ -1136,6 +1157,11 @@
 .pd [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
   flex: none;
 }
+/* Display's switches (Accessible colours, Privacy mode, Single keys) name their setting in regular words, as the
+   redesign's app display page does (S05). */
+.pd .lo-settings-content [data-testid='perps-settings-display'] .lo-switch-row > .lo-row-label {
+  font-weight: 400;
+}
 /* A switch's words in the settings head what it turns, as the sections' headings do; tick boxes under a heading sit at its edge. */
 .pd .lo-settings-content .lo-switch-row > .lo-row-label {
   color: var(--lo-text);
@@ -1170,8 +1196,12 @@
   min-block-size: 2.2857rem;
   padding-inline: 0.5714rem;
   border-radius: 0.2857rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   transition: none;
+}
+/* Pressed, a list draws the edge it keeps while open (the redesign's S05 Theme list). */
+.pd .lo-select-wrap .lt-select-button:not(:disabled):active {
+  border-color: var(--lit-line-strong);
 }
 /* The redesign's 8 on either side (issue 13828): the words stop short of the chevron drawn at the list's end. */
 .pd .lo-select-wrap .lt-select-button > span:first-child {
@@ -1308,8 +1338,11 @@
   }
   .pd .lo-settings-body {
     flex-direction: column;
+    min-block-size: 0;
   }
+  /* Across the top the list takes its own height again; it scrolls beside the page only at a computer. */
   .pd .lo-settings-nav {
+    contain: none;
     flex: none;
     inline-size: auto;
     display: flex;
@@ -1373,7 +1406,7 @@
   margin: 0;
   padding-block: 0.2857rem 0.5714rem;
   padding-inline: 1.1429rem;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
   font-weight: 600;
 }
 .pd .lo-news-list {
@@ -1388,12 +1421,12 @@
 }
 .pd .lo-news-date {
   color: var(--lo-muted);
-  font-size: 0.8214rem;
+  font-size: var(--lit-type-readout-size);
 }
 .pd .lo-news-name {
   margin: 0;
   margin-block-start: 0.1429rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -1506,7 +1539,7 @@
   margin: 0;
   padding-inline-start: 1.1429rem;
   color: var(--lo-text);
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
   line-height: 1.6;
 }
 :where(.pd) .lo-connect-steps li + li {

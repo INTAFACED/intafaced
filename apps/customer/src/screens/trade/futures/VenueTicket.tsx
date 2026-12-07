@@ -1,4 +1,6 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
+import { widerThanCap, worstPriceSlippageBps } from './order-slippage';
+import { leverageFieldId } from './leverage-field';
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
@@ -223,6 +225,8 @@ export function Ticket({
     plan: { risk: string; stop: string; loss: string } | null;
     worth: string | null;
     exits: ExitLeg[];
+    /** The best price a market order meets, read fresh at Review: its worst price's slippage is stated from it. */
+    meets: string | null;
   } | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [last, setLast] = useState<ActionResult | null>(null);
@@ -707,6 +711,7 @@ export function Ticket({
       plan: sized?.ok ? { risk: canonicalDecimal(risk), stop: canonicalDecimal(stopLoss), loss: sized.lossAtStop } : null,
       worth,
       exits: exits.map(([leg, at]): ExitLeg => [leg, at.trim()]),
+      meets,
     });
   }
 
@@ -925,6 +930,11 @@ export function Ticket({
   const feeCame = problemCode === 'trade.risk_size.fee_unread' && feeWait === null;
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true && !feeCame;
   const lossRefused = result?.kind === 'refused' ? dailyLossRefusal(result.code) : null;
+  // The slippage the reviewed market order's own worst price allows from the best price it meets (issue 14397).
+  const orderSlippage =
+    review?.intent.type === 'market' && review.intent.price !== undefined
+      ? worstPriceSlippageBps(review.intent.side, review.intent.price, review.meets)
+      : null;
   const riskFields = (
     <>
       <div className="xd-switch-row">
@@ -1301,6 +1311,14 @@ export function Ticket({
       {problem && !feeCame ? (
         <Refusal code={problemCode} review={reviews}>
           {problem}
+          {problemCode === LEVERAGE_NOT_SET ? (
+            <>
+              {' '}
+              <Button tone="quiet" size="sm" data-testid="venue-go-to-leverage" onClick={() => goToLeverage(market.symbol)}>
+                {t('Go to leverage')}
+              </Button>
+            </>
+          ) : null}
         </Refusal>
       ) : null}
       {offer ? (
@@ -1570,11 +1588,13 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  {review.intent.type === 'market' && !review.intent.reduceOnly && slippageCap?.known ? (
+                  {review.intent.type === 'market' && !review.intent.reduceOnly && orderSlippage !== null ? (
                     <div>
                       <dt>{r('Slippage cap')}</dt>
-                      <dd className="lt-num" data-line="slippage-cap">
-                        {r('Slippage cap bps', { bps: slippageCap.value })}
+                      <dd className="lt-num" data-line="slippage-cap" data-bps={orderSlippage}>
+                        {slippageCap?.known && widerThanCap(orderSlippage, slippageCap.value)
+                          ? r('Slippage cap wider', { bps: orderSlippage, cap: slippageCap.value })
+                          : r('Slippage cap bps', { bps: orderSlippage })}
                       </dd>
                     </div>
                   ) : null}
@@ -1821,6 +1841,17 @@ function commitBreakdown(p: VenuePreview, opens?: OpeningOrder): CommitBreakdown
 
 export function totalToCommit(p: VenuePreview, opens?: OpeningOrder): string | null {
   return commitBreakdown(p, opens)?.total ?? null;
+}
+
+/** The venue's refusal of a perp order on a market with no leverage set for the account. */
+const LEVERAGE_NOT_SET = 'trade.venue.leverage_not_set';
+
+/** Brings the margin step's leverage box into view and puts the cursor in it (issue 14400). */
+function goToLeverage(symbol: string) {
+  const box = document.getElementById(leverageFieldId(symbol));
+  if (!box) return;
+  box.scrollIntoView({ block: 'center' });
+  box.focus();
 }
 
 /** Why the order was refused. `review` counts the presses of Review, so each refusal comes into view in the docked ticket. */

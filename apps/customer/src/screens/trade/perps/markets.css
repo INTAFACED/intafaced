@@ -67,7 +67,7 @@
   padding-block: 0.4rem;
   padding-inline: 0.5rem;
   color: var(--lit-text-2);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 
 /* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
@@ -79,7 +79,7 @@
 .pdm-table .lt-table thead th {
   border-block-end: 0;
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -121,7 +121,7 @@
 }
 .pdm-table .lt-market-rank {
   color: var(--lit-text-3);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 /* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
    column with a live venue's figures; the rest scroll in from its end. */
@@ -203,14 +203,14 @@
   }
   .pdm-table .lt-market-full {
     color: var(--lit-text-1);
-    font-size: 0.9286rem;
+    font-size: var(--lit-type-body-size);
     font-weight: 700;
   }
   /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
      in view with nothing scrolled; wider, the redesign's 13px. */
   @container markets (max-width: 26rem) {
     .pdm-table .lt-market-full {
-      font-size: 0.8571rem;
+      font-size: var(--lit-type-label-size);
     }
   }
   .pdm-test {
@@ -325,7 +325,7 @@
   padding-block: 0.4rem 0.15rem;
   padding-inline: 0.6rem;
   color: var(--lit-text-1);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pdm-group-note {

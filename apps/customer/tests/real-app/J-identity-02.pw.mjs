@@ -21,6 +21,7 @@ import { founderSignIn } from './admin.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { usePassword } from './way-in.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { userVenue, venueDoor } from './venue-room.mjs';
 
 // J-identity-02, in the running app (docs/roadmap/journeys.json): sign in, on a new device too. One test per step this
 // build serves, titled "J-identity-02 #<n>". Every person here is a TEST person on the local stack, signed up through
@@ -555,6 +556,114 @@ test(`${J} #5 a new device's sign-in waits until a signed-in session on a truste
   await expect(waiting).not.toHaveURL(/\/login/, { timeout: 10_000 });
   await expect(waiting.getByRole('heading', { name: 'Authorise this device' })).toHaveCount(0);
   await fresh.close();
+  await trustedContext.close();
+});
+
+let doorTurnedOn = false;
+test.afterAll(() => {
+  if (doorTurnedOn) userVenue(false);
+});
+
+/** A TEST phone's browser: an iPhone's user agent and screen, so the trusted side sees it as a phone. */
+const TEST_PHONE = {
+  userAgent:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+};
+
+/** The `devices` of a `trustedDevices.list` answer, wherever the transport wraps it. */
+function listedDevices(body) {
+  if (!body || typeof body !== 'object') return null;
+  if (Array.isArray(body.devices) && Array.isArray(body.waiting)) return body.devices;
+  for (const value of Object.values(body)) {
+    const found = listedDevices(value);
+    if (found) return found;
+  }
+  return null;
+}
+
+test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device" is approved there and listed as a trusted device`, async ({
+  browser,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  const who = person();
+  // The trusted side: the TEST browser this account signed up on, signed in, with an authenticator for the step-up.
+  const trustedContext = await browser.newContext();
+  const trusted = await trustedContext.newPage();
+  await signUpInBrowser(trusted, who);
+  // The desk is drawn only with the user-venue door on, which every journey stack starts off: on for this step, as
+  // J-bank-13 does, and off again after this file (afterAll below).
+  if (!(await venueDoor(who)).enabled) {
+    userVenue(true);
+    doorTurnedOn = true;
+  }
+  let { secret, step } = await addAuthenticator(trusted, totp);
+
+  // The desk's settings menu opens the pairing dialog; nothing is waiting yet.
+  await trusted.goto('/trade/futures');
+  const key = trusted.getByTestId('perps-settings-key');
+  await expect(key.or(trusted.getByTestId('perps-bar-more')).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await key.isVisible())) await trusted.getByTestId('perps-bar-more').click();
+  await key.click();
+  await trusted.getByTestId('perps-menu-connect-device').click();
+  const dialog = trusted.getByTestId('connect-device');
+  await expect(dialog.getByRole('heading', { name: 'Connect mobile device', exact: true })).toBeVisible();
+  await expect(dialog.getByTestId('connect-device-qr')).toBeVisible();
+  await expect(dialog.getByTestId('connect-device-empty')).toBeVisible({ timeout: 15_000 });
+
+  // The TEST phone, never used by this account, signs in at the address the code opens and is asked to authorise itself.
+  const phoneContext = await browser.newContext(TEST_PHONE);
+  await phoneContext.clearCookies();
+  const phone = await phoneContext.newPage();
+  await phone.goto('/login');
+  await fillSignIn(phone, who.email, who.password);
+  let code;
+  ({ code, step } = await nextCode(totp, secret, step));
+  await phone.fill('input[name=totp]', code);
+  await fillSignIn(phone, who.email, who.password);
+  await expect(phone.getByRole('heading', { name: 'Authorise this device', exact: true })).toBeVisible({ timeout: 10_000 });
+
+  // The open dialog reads the waiting list again by itself and shows the phone, named as one.
+  const row = dialog.getByTestId('connect-device-row');
+  await expect(row).toHaveCount(1, { timeout: 20_000 });
+  // Named by its system: identity keeps the first 120 characters of a user agent (trusted-devices.ts deviceLabel), and
+  // this phone's `Safari/` comes after them.
+  await expect(row).toContainText(/^iOS, asked /);
+  await row.getByRole('button', { name: 'Approve iOS', exact: true }).click();
+  const form = dialog.getByTestId('connect-device-approve');
+  await expect(form.getByText('Confirm it is you. Approve only a sign-in you just made yourself.', { exact: true })).toBeVisible();
+
+  // Confirmed with the authenticator: the same step-up and the same approve call as Security's card.
+  ({ code, step } = await nextCode(totp, secret, step));
+  await form.getByLabel('6-digit code from your authenticator app', { exact: true }).fill(code);
+  const approved = trusted.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/trustedDevices.approve'));
+  const relisted = trusted.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/trustedDevices.list'));
+  await form.getByRole('button', { name: 'Confirm with code', exact: true }).click();
+  expect((await approved).status()).toBe(200);
+  await relisted;
+  await expect(dialog.getByRole('status').filter({ hasText: 'Approved. Your phone signs in within a few seconds.' })).toBeVisible();
+  await expect(dialog.getByTestId('connect-device-row')).toHaveCount(0);
+
+  // The phone signs in by itself, with no code typed there.
+  await expect(phone).not.toHaveURL(/\/login/, { timeout: 30_000 });
+
+  // Once trusted, the phone is in `identity.trustedDevices.list`, and the dialog lists it as connected.
+  const listedPhone = async () => {
+    const answer = await trusted.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/trustedDevices.list') && r.ok(), {
+      timeout: 15_000,
+    });
+    const devices = listedDevices(await answer.json()) ?? [];
+    return devices.filter((device) => device.label.includes('iPhone') && !device.current).length;
+  };
+  await expect.poll(listedPhone, { timeout: 45_000 }).toBe(1);
+  const connected = dialog.getByTestId('connect-device-connected');
+  await expect(connected).toContainText(/^iOS, trusted /, { timeout: 15_000 });
+  await stepPicture(trusted);
+  await phoneContext.close();
   await trustedContext.close();
 });
 

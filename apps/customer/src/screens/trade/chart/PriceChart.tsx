@@ -7,7 +7,7 @@
  * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
  * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
@@ -31,6 +31,7 @@ import {
 } from './chart-data';
 import { boxColours } from '../../../shared/box-colours';
 import { tickClearance } from '../../charts/tick-clearance';
+import { viewKeys } from '../../charts/chart-keys';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
@@ -160,6 +161,12 @@ export interface PriceChartProps {
   behind?: boolean;
   /** Set once no candle is older than the first: a drag back stops there. */
   stopsAtFirst?: boolean;
+  /**
+   * The keys' description, given where the chart moves by keyboard (the perp desk): the plot takes focus, the arrows pan by
+   * ten bars, + and - zoom around the right edge and Home shows the newest bars again, as the Charts room's chart does
+   * (chart-keys.ts). Absent, the plot takes no focus.
+   */
+  keys?: string;
 }
 
 /** The price pane's share of the chart's height against the volume pane's 1: three to one, or almost all of it while folded. */
@@ -235,6 +242,7 @@ export function PriceChart({
   opensAt,
   behind = false,
   stopsAtFirst = false,
+  keys,
 }: PriceChartProps) {
   const { upColor, accessibleColours, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -254,6 +262,7 @@ export function PriceChart({
   handHost.current = onHost;
   const [ready, setReady] = useState(0); // bumps whenever the main series is (re)created
   const [hover, setHover] = useState<number | null>(null);
+  const [viewKey] = useState(() => viewKeys((run) => void requestAnimationFrame(run)));
 
   // Legend: "14 Oct, 02:15" in the person's zone, like every other time in the app.
   const formatTime = useMemo(
@@ -574,6 +583,18 @@ export function PriceChart({
           data-first={candles.length > 0 ? String(candles[0]!.t) : ''}
           data-last={candles.length > 0 ? String(candles[candles.length - 1]!.t) : ''}
           data-price-lines={orderLines.length ? orderLines.map((line) => line.title ?? line.side).join(' | ') : undefined}
+          {...(keys
+            ? {
+                role: 'application',
+                tabIndex: 0,
+                'aria-label': labels.chart,
+                'aria-description': keys,
+                onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+                  const scale = chart.current?.timeScale();
+                  if (scale && viewKey(scale, event.key)) event.preventDefault();
+                },
+              }
+            : {})}
         />
       </div>
     </div>

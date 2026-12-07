@@ -25,17 +25,17 @@
   margin: 0 0.714285714rem;
 }
 :where(.rd) .chain-header .chart-price {
-  font-size: 0.964285714rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chain-header .chart-change {
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chain-tab {
   height: 1.714285714rem;
   padding: 0 0.857142857rem;
   border-radius: 0.428571429rem;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 400;
 }
 :where(.rd) .chain-tab.is-active {
@@ -67,7 +67,7 @@
   height: 2.857142857rem;
   border-block-end: 1px solid var(--border);
   color: var(--lit-text-2);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .chain-head .chain-cell {
@@ -83,7 +83,7 @@
   flex: 0 0 2.857142857rem;
   height: 2.857142857rem;
   border-block-end: 1px solid var(--lit-line);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chain-strike {
   font-weight: 700;
@@ -135,7 +135,7 @@
   border-radius: 71.357142857rem;
   background: var(--lit-solid-bg-raised);
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .scan-body {
@@ -146,14 +146,14 @@
 }
 :where(.rd) .scan-name {
   margin: 1.142857143rem 0 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   line-height: 2.071428571rem;
   letter-spacing: -0.014285714rem;
 }
 :where(.rd) .scan-price {
   margin-block-start: 0.142857143rem;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 500;
   line-height: 2.428571429rem;
   letter-spacing: -0.021428571rem;
@@ -164,7 +164,7 @@
   gap: 0.357142857rem;
   margin-block-start: 0.214285714rem;
   color: var(--green);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .scan-trade-row {
   display: flex;
@@ -176,7 +176,7 @@
   flex: 1;
   height: 1.714285714rem;
   border-radius: 0.428571429rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .scan-trade-buy {
@@ -227,7 +227,7 @@
   flex: 1 0 auto;
   padding-inline: 1.142857143rem;
   color: var(--lit-text-2);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   /* Every tab is 700, the chosen one and the others alike, as the reference draws them; the chosen one
      differs by its colour and its ground. */
   font-weight: 700;
@@ -246,7 +246,7 @@
 :where(.rd) .scan-section-head {
   margin: 0;
   color: var(--text);
-  font-size: 1.142857143rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 500;
   line-height: 1.5rem;
 }
@@ -271,7 +271,7 @@
   justify-content: space-between;
   margin-block-start: 0.642857143rem;
   color: var(--text);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .range-k {
   color: var(--muted);
@@ -305,7 +305,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.714285714rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .vol-label {
   color: var(--muted);
@@ -319,7 +319,7 @@
   gap: 0.928571429rem;
   margin: 1.142857143rem 1.142857143rem 0;
   color: var(--text);
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   line-height: 1.928571429rem;
   letter-spacing: -0.014285714rem;
@@ -347,7 +347,7 @@
   max-width: 18.571428571rem;
   margin: 0;
   color: var(--muted);
-  font-size: 1.071428571rem;
+  font-size: var(--lit-type-notice-size);
   line-height: 1.428571429rem;
 }
 :where(.rd) .scan-chips {
@@ -366,7 +366,7 @@
   border-radius: var(--lit-radius-chip);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -403,7 +403,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lo-muted);
   font: inherit;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 600;
   cursor: pointer;
 }
@@ -430,7 +430,7 @@
   background: var(--lit-solid-bg-raised);
   color: var(--lo-text);
   font: inherit;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   outline: none;
 }
 :where(.rd) .lo-input:hover {
@@ -452,7 +452,7 @@
   width: 11.428571429rem;
   margin: -0.285714286rem 0 0.642857143rem auto;
   color: var(--lo-muted);
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-readout-size);
   line-height: 1.3;
 }
 :where(.rd) .lo-est {
@@ -462,7 +462,7 @@
   margin-block-start: 0.785714286rem;
   padding-block-start: 0.714285714rem;
   border-block-start: 1px solid var(--lit-line);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .lo-est-label {
   font-weight: 600;
@@ -480,7 +480,7 @@
 }
 :where(.rd) .lo-option-title {
   margin: 0.285714286rem 0 0.142857143rem;
-  font-size: 1.142857143rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 600;
 }
 :where(.rd) .lo-option-contract {
@@ -489,7 +489,7 @@
   justify-content: space-between;
   gap: 0.714285714rem;
   margin: 0 0 0.857142857rem;
-  font-size: 0.892857143rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .lo-option-contract-name {
   min-width: 0;
@@ -504,7 +504,7 @@
 :where(.rd) .lo-option-notice {
   margin: 0 0 0.714285714rem;
   color: var(--lit-down-text);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   line-height: 1.4;
 }
 :where(.rd) .lo-option-est-meta {
@@ -513,7 +513,7 @@
   gap: 0.142857143rem;
   margin: 0.214285714rem 0 0.857142857rem;
   color: var(--lo-muted, var(--lit-text-3));
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-readout-size);
 }
 :where(.rd) .lo-chain-controls {
   flex: 0 0 3.428571429rem;
@@ -544,7 +544,7 @@
   background: transparent;
   color: color-mix(in srgb, var(--lit-text-1) 15%, var(--lit-text-2));
   font: inherit;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 400;
   cursor: pointer;
 }

@@ -69,6 +69,7 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Split child line': 'Order {index}: {size} {base} at {price} {quote} — {status}',
   'Slippage cap': 'Slippage cap',
   'Slippage cap bps': '{bps} bps',
+  'Slippage cap wider': '{bps} bps, wider than the desk’s {cap} bps',
   'Slippage cap unset': 'Not set — market opens are refused until a slippage cap is published. Use a limit order.',
   'Margin tier': 'Margin tier',
   'Margin tier value': 'Tier {tier}, maintenance {rate}%, max leverage {maxLeverage}x',

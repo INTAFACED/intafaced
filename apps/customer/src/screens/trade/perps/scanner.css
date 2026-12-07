@@ -75,7 +75,7 @@
   margin: 0;
   padding-block: 0.4rem;
   color: var(--lit-text-2);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 .pds > .pds-note {
   padding-inline: 1.1429rem;
@@ -88,7 +88,7 @@
 }
 .pds-table .lt-table thead th {
   color: var(--lit-text-3);
-  font-size: 0.786rem;
+  font-size: var(--lit-type-micro-size);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -167,7 +167,7 @@
 .pd-own .scan-quote {
   margin-block-start: 0.2857rem;
   color: var(--muted);
-  font-size: 0.8571rem;
+  font-size: var(--lit-type-label-size);
 }
 /* The coin's description in the asset panel's Fundamentals, and the line naming where its figures came from. */
 .pd-own .scan-about {
@@ -206,7 +206,7 @@
   border-radius: 0.285714286rem;
   background: var(--lit-solid-bg-raised);
   color: var(--muted);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 .pd-own .news-link {
   display: flex;
@@ -229,5 +229,5 @@
 }
 .pd-own .news-source {
   color: var(--muted);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }

@@ -240,6 +240,49 @@ async function confirmAndSign(page, wallet, side) {
   return body.prepared.venueClientOrderId;
 }
 
+/**
+ * The step's picture with the desk table it reads drawn whole. At the order column's preset quarter of the window, the
+ * open orders and the trade history scroll sideways inside their panel, so a picture of the desk as it opens cuts the
+ * table off: its side, price and time in force (#6) or its amount and tag (#9) lost. The person widens the column with
+ * its own border, a grid step per arrow key, until the table fits or the chart keeps its least width; the table is
+ * brought into view from its start, pictured, and the border's double click puts the preset's width back, so the next
+ * step starts on the desk as it was.
+ */
+async function pictureWhole(page, stepPicture, table) {
+  const border = page.getByRole('separator', { name: 'Resize the order column', exact: true });
+  // Whether the table is drawn whole: no box it sits in clips it sideways.
+  const clipped = () =>
+    table.evaluate((el) => {
+      for (let box = el; box && box !== document.body; box = box.parentElement) {
+        const x = getComputedStyle(box).overflowX;
+        if (x !== 'visible' && box.scrollWidth > box.clientWidth + 1) return true;
+      }
+      return false;
+    });
+  // Readying the picture never fails the step (as journey.mjs's own picture): what it couldn't do, the picture shows.
+  try {
+    await border.focus({ timeout: 5_000 });
+    for (let step = 0; step < 24 && (await clipped()); step += 1) {
+      const at = await border.getAttribute('aria-valuenow');
+      await border.press('ArrowLeft');
+      // The desk settles the move; at the chart's least width the border stays where it is.
+      const moved = await expect(border)
+        .not.toHaveAttribute('aria-valuenow', at, { timeout: 2_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!moved) break;
+    }
+    await table.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest', inline: 'start', behavior: 'instant' });
+      for (let box = el; box && box !== document.body; box = box.parentElement) box.scrollLeft = 0;
+    });
+  } catch {
+    /* the picture is taken as the desk stands */
+  }
+  await stepPicture(page);
+  await border.dblclick({ timeout: 5_000 }).catch(() => {});
+}
+
 /** A price far below the venue's best bid, on the tick: a buy there rests and meets nothing. */
 async function awayBid() {
   const { bid } = await venueBook(VENUE_SPOT);
@@ -521,6 +564,7 @@ test(`${J} #5 picks fill-or-kill for a buy bigger than the book: the venue can f
 
 test(`${J} #6 sends a post-only buy that would cross, then one that rests: the first is refused in words and never placed, the second rests; types the venue doesn't offer sign nothing`, async ({
   page,
+  stepPicture,
 }) => {
   const { wallet, owner } = await desk(page);
   const before = await venueBalance(owner, 'USDC');
@@ -553,6 +597,8 @@ test(`${J} #6 sends a post-only buy that would cross, then one that rests: the f
   const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`);
   await expect(row.locator('[data-cell="tif"]')).toHaveText('Post only');
   await expect(row.locator('[data-cell="status"]')).toHaveText('Open');
+  // The step's picture: the resting post-only buy's whole row, open on the venue.
+  await pictureWhole(page, stepPicture, row.locator('xpath=ancestor::table[1]'));
   await notOfferedSignsNothing(page, wallet);
   // Cancelled again so the next steps start with nothing resting.
   await row.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -734,6 +780,7 @@ test(`${J} #8 chooses the self-trade mode and crosses their own resting order: t
 
 test(`${J} #9 adds a client tag and types the order in value: the tag shows on the order and in history, the unit flag decides the typed field`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const { wallet, owner } = await desk(page);
@@ -794,4 +841,6 @@ test(`${J} #9 adds a client tag and types the order in value: the tag shows on t
   await page.locator('[role=tab]', { hasText: /^Trade history$/ }).click();
   const fill = page.getByTestId('venue-fills').locator(`tr[data-client-order-id="${order.venueClientOrderId}"]`).first();
   await expect(fill.locator('[data-cell="tag"]')).toHaveText(tag, { timeout: 20_000 });
+  // The step's picture: the fill's whole row in Trade history, its tag in it.
+  await pictureWhole(page, stepPicture, fill.locator('xpath=ancestor::table[1]'));
 });

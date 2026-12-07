@@ -101,6 +101,8 @@ export function useOlderCandles({
   const move = () => void (moved.current = chartKey);
   useEventListener(host?.element ?? null, 'pointerdown', move);
   useEventListener(host?.element ?? null, 'wheel', move, { passive: true });
+  // A view key on the focused plot (the arrows, + and -, PriceChart's `keys`) moves it as a drag does.
+  useEventListener(host?.element ?? null, 'keydown', move);
   const asked = useRef<{ key: string; from: number; again: number } | null>(null);
   const reaching = useRef(false);
   const load = async () => {
@@ -178,5 +180,6 @@ export function useOlderCandles({
     if (moved.current === chartKey && left(Math.floor(range.from) - READ_AHEAD) === null) void load();
   });
 
-  return { bars, state: held.state, reach, ...view };
+  // `readBack`: older candles were read in front of the polled window, so the chart holds more than it opened on.
+  return { bars, state: held.state, readBack: held.bars.length > 0, reach, ...view };
 }

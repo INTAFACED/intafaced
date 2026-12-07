@@ -142,7 +142,7 @@ describe('the perp desk’s settings menu', () => {
       'Buy limit at the ask: Shift+B',
       'Sell limit at the bid: Shift+S',
       'Edit the size: Shift+Q',
-      'Hold to close and cancel open on BTC-PERP: the chart, ladder or asset panel in use, else the desk’s market: F',
+      'Hold to close and cancel open on BTC-PERP: F',
     ]);
     act(() => testId('perps-shortcuts-tab-chart')!.click());
     expect(titles()).toEqual(['Drawings', 'Full chart']);
@@ -157,6 +157,20 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('issue 14362: the shortcuts hold S08’s groups and keys alone, with no note under a group or the list', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const panel = () => testId('perps-shortcuts')!.querySelector('[role="tabpanel"]')!;
+    for (const tab of ['general', 'trading', 'chart']) {
+      act(() => testId(`perps-shortcuts-tab-${tab}`)!.click());
+      expect(
+        [...panel().querySelectorAll('p')].map((p) => p.textContent),
+        tab,
+      ).toEqual([]);
+    }
   });
 
   it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
@@ -246,7 +260,9 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingAll settingsReset settings');
+    expect(nav.textContent).toBe(
+      'AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingSocialPrivacyAccountAll settingsReset settings',
+    );
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -358,11 +374,11 @@ describe('the settings dialog’s Chart pages', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('lists App and Chart, the chart’s four pages under it, then Reset settings', () => {
+  it('lists App and Chart, the chart’s four pages under it, Social’s two, then Reset settings', () => {
     draw();
     openSettings();
     const nav = q('nav')!;
-    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'All settings']);
+    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'Social', 'All settings']);
     expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       'Display',
       'Orders',
@@ -371,6 +387,8 @@ describe('the settings dialog’s Chart pages', () => {
       'Price',
       'Data',
       'Trading',
+      'Privacy',
+      'Account',
       'Reset settings',
     ]);
   });
