@@ -343,6 +343,12 @@ for (const [tier, tag, status] of [
 const deskLook = (page) =>
   page.evaluate(() => {
     const css = (node) => getComputedStyle(node);
+    // A shadow or rim shows when any colour in it is not fully transparent.
+    const shows = (value) =>
+      [...value.matchAll(/rgba?\(([^)]*)\)/g)].some(([, parts]) => {
+        const alpha = parts.split(',')[3];
+        return alpha === undefined || parseFloat(alpha) > 0;
+      });
     const frame = document.querySelector('[data-testid="acct"]');
     const probe = document.createElement('div');
     probe.style.background = 'var(--lit-solid-bg)';
@@ -358,7 +364,7 @@ const deskLook = (page) =>
       openBars: [css(open).borderInlineStartWidth, css(open).borderBottomWidth],
       openFill: css(open).backgroundColor,
       surfaces: surfaces.length,
-      rimmed: surfaces.filter((node) => css(node).boxShadow !== 'none' || getComputedStyle(node, '::before').content !== 'none').length,
+      rimmed: surfaces.filter((node) => [css(node).boxShadow, getComputedStyle(node, '::before').backgroundImage].some(shows)).length,
     };
   });
 

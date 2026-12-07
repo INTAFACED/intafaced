@@ -253,21 +253,14 @@
 
 /*
  * The rooms' own panels inside the desk's tile (issue 14308): the desk's settings window draws its parts straight on the
- * panel, and its tiles have no rim, lip or shadow. So a room's section (Verification's level, request and requests
- * panels) sits plainly on the panel's fill, and a card inside one (each level's) is a raised tile, as the desk's fields
- * are. Unlayered and scoped, as the kit's own sheet is.
+ * panel, and its tiles have no rim. So a room's section (Verification's level, request and requests panels) keeps the
+ * kit's content fill, the panel's, with no rim and the tile's corners, and a card inside one (each level's) is the kit's
+ * raised tile. Set through the kit's own tokens on the room's wrapper.
  */
-.acct-body .lit-surface {
-  --lt-ground: var(--lit-solid-bg);
-  border-radius: var(--lit-radius-tile);
-  background: var(--lt-ground);
-  box-shadow: none;
-}
-.acct-body .lit-surface .lit-surface {
-  --lt-ground: var(--lit-solid-bg-raised);
-}
-.acct-body .lit-surface::before {
-  content: none;
+.acct-body {
+  --lit-solid-rim: transparent;
+  --lit-solid-rim-dim: transparent;
+  --lit-radius-panel: var(--lit-radius-tile);
 }
 
 /* A dialog a room opens (Verification's review): the desk's settings window (perps overlays.css), glass with no edge,
