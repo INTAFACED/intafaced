@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 30 s on CI (#14528).
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
 // moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait

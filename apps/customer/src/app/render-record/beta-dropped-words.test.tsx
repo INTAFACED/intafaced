@@ -2,7 +2,7 @@
 /**
  * Transfers and Analytics as the beta's build draws them: a way into a room the beta leaves out (Direct debits, the
  * calendar, rules and notifications, statements) goes whole, link and words, so no line stands alone under the tabs
- * reading like the caption of a tab that is not there. Every other room the beta shows: beta-links.compare.tsx.
+ * reading like the caption of a tab that is not there. Every other room the beta shows: beta-links-parts.tsx.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { type JsxRuntime } from '../beta-links';

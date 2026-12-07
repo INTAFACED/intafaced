@@ -13,6 +13,7 @@ import {
   reachesLook,
   runsEverything,
   sealNeeded,
+  SHARD_COUNT,
   shardMatrix,
   testedPackages,
 } from './ci-affected.mjs';
@@ -265,22 +266,20 @@ test('reachesLook: a change a Customer room or the kit draws, or the gate itself
 });
 
 test('shards: how many test jobs a run takes', () => {
-  assert(
-    same(
-      shardMatrix({ full: true }),
-      Array.from({ length: 16 }, (_, i) => `${i + 1}/16`),
-    ),
-    'a full run is split sixteen ways',
-  );
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `${i + 1}/${SHARD_COUNT}`);
+  assert(same(shardMatrix({ full: true }), all), 'a full run is split SHARD_COUNT ways');
   assert(same(shardMatrix({ full: false, affected: true }), ['changed']), 'an affected run is one job');
-  const sixteen = Array.from({ length: 16 }, (_, i) => `${i + 1}/16`);
-  const narrow = ['@intafaced/customer', '@intafaced/mobile', '@intafaced/svc-edge', '@intafaced/ui'];
+  const narrow = ['@intafaced/mobile', '@intafaced/svc-edge', '@intafaced/ui'];
   assert(same(shardMatrix({ full: false, affected: true }, narrow), ['changed']), 'a narrow affected run stays one job');
   assert(
-    same(shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']), sixteen),
-    'an affected run that tests a SPLIT package takes the sixteen shards',
+    same(shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/svc-trade']), all),
+    'an affected run that tests a SPLIT package takes all the shards',
   );
-  assert(same(shardMatrix({ full: false, affected: true }, null), sixteen), 'an unknown tested set takes the sixteen shards');
+  assert(
+    same(shardMatrix({ full: false, affected: true }, [...narrow, '@intafaced/customer']), all),
+    'an affected run that tests the Customer app takes all the shards, its four pieces among them',
+  );
+  assert(same(shardMatrix({ full: false, affected: true }, null), all), 'an unknown tested set takes all the shards');
   assert(same(shardMatrix({ full: false, affected: false }, null), ['changed']), 'docs only stays as it was');
 });
 
