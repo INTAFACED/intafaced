@@ -78,7 +78,7 @@
     transform: translateY(calc(-1 * var(--if-enter-drop)));
   }
 }
-/* The chart's indicators menu comes and goes on the kit's ease-out curve, as the redesign's does (#14508). */
+/* The chart's indicators menu comes and goes on the kit's ease-out curve, as the redesign's does. */
 :where(.pd) .lo-indicators:is(.lo-menu, [data-leaving]) {
   animation-timing-function: var(--lit-ease);
 }

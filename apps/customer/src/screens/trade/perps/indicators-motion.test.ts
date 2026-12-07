@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 /*
  * The chart's indicators menu (`[data-testid=perps-fly-studies]`, class `lo-indicators`) comes and goes over 100ms on
- * ease-out, cubic-bezier(0, 0, 0.58, 1), as the redesign's does (#14508); the desk's other popovers keep the medium
+ * ease-out, cubic-bezier(0, 0, 0.58, 1), as the redesign's does; the desk's other popovers keep the medium
  * curve. The desk-parity judge reads the movement in a browser; this holds the rule that sets it.
  */
 const overlays = readFileSync(join(process.cwd(), 'src/screens/trade/perps/overlays.css'), 'utf8');
