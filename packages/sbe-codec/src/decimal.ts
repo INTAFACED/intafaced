@@ -8,6 +8,7 @@
 const SIGNED_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 export const MONEY_FIELDS = ['price', 'qty'] as const;
+export type MoneyField = (typeof MONEY_FIELDS)[number];
 
 export type DecimalRead =
   | { readonly ok: true; readonly value: string }

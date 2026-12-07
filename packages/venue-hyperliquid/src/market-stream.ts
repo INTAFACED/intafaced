@@ -79,13 +79,13 @@ export interface MarketStreamOptions {
 }
 
 /** The newest book snapshot is used while it is younger than this; the venue sends one every ~3 s. */
-const BOOK_FRESH_MS = 10_000;
+export const BOOK_FRESH_MS = 10_000;
 /** A DEX's contexts are used while they are younger than this; the venue sends them every 5 to 16 s (live, 4 Dec 2026). */
-const CTXS_FRESH_MS = 30_000;
+export const CTXS_FRESH_MS = 30_000;
 /** How long a DEX's listing from a REST `metaAndAssetCtxs` is put beside the contexts the stream sends. */
-const LISTING_FRESH_MS = 300_000;
+export const LISTING_FRESH_MS = 300_000;
 /** How many trades the REST `recentTrades` read answers (live, 28 Nov 2026). */
-const REST_TRADES = 10;
+export const REST_TRADES = 10;
 export const PING_MS = 15_000;
 /** A socket that has answered nothing (not even a pong) for this long is treated as gone. */
 export const SILENT_MS = 40_000;
@@ -97,9 +97,9 @@ export const IDLE_MS = 120_000;
  * pair of testers paid about 280 weight to read them again (beta, 3 Dec 2026 22:03 UTC).
  */
 const KEPT_INTERVALS: ReadonlySet<string> = new Set(['15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d', '3d', '1w', '1M']);
-const KEPT_IDLE_MS = 86_400_000;
+export const KEPT_IDLE_MS = 86_400_000;
 /** How long a candle read waits for its new subscription to be confirmed (live: 0.1 s, or 0.4 s with the socket to open). */
-const LIVE_WAIT_MS = 1_000;
+export const LIVE_WAIT_MS = 1_000;
 /** At most this many subscriptions at once (the venue allows 1,000 per IP); past it, reads go to REST. */
 const MAX_SUBSCRIPTIONS = 200;
 /** After a socket closes, a new one is opened no sooner than this. */

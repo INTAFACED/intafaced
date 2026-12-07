@@ -34,7 +34,7 @@ export interface OkxSpotAccountOptions {
   readonly governor?: RateLimitGovernor;
 }
 
-function mapOkxSpotDetails(details: unknown, now: Date): VenueBalance[] {
+export function mapOkxSpotDetails(details: unknown, now: Date): VenueBalance[] {
   if (!Array.isArray(details)) {
     throw new VenueUnavailableError(VENUE.id, 'malformed', 'account balance details is not an array');
   }
