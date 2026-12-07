@@ -24,7 +24,7 @@ export const CHART_FEED_TARGET_SERVICE = 'svc-trade';
 /** Identity stores the policy version and does not check it; svc-trade binds the hash, the target and the version. */
 export const CHART_FEED_POLICY_VERSION = 'trade-chart-feed-control-v1';
 
-interface ChartFeedMarket {
+export interface ChartFeedMarket {
   readonly symbol: string;
   readonly test: boolean;
   readonly source: string;

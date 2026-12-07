@@ -10,7 +10,7 @@ import type { DeskSpec } from './types';
  */
 
 export const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
-type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
+export type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
 
 const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   overview: 'Overview',
@@ -34,22 +34,22 @@ export interface CommonLink {
 }
 
 /** Desk sections on the same page (by section id) and other console pages that fill it. */
-interface WiredFill {
+export interface WiredFill {
   readonly kind: 'wired';
   readonly note: string;
   readonly sections: readonly string[];
   readonly links?: readonly CommonLink[];
 }
 /** No source yet. `blocker` names what is missing; `links` point to the nearest thing that does exist, if any. */
-interface UnwiredFill {
+export interface UnwiredFill {
   readonly kind: 'unwired';
   readonly blocker: string;
   readonly links?: readonly CommonLink[];
 }
 /** What fills one common section on one desk. `exports`: every list on the desk downloads as CSV, worked out from the desk itself, so a new list is never left out. */
-type CommonFill = WiredFill | UnwiredFill | { readonly kind: 'exports' };
+export type CommonFill = WiredFill | UnwiredFill | { readonly kind: 'exports' };
 
-type CommonSectionSet = Readonly<Record<CommonSectionId, CommonFill>>;
+export type CommonSectionSet = Readonly<Record<CommonSectionId, CommonFill>>;
 
 const wired = (note: string, sections: readonly string[], links?: readonly CommonLink[]): WiredFill => ({
   kind: 'wired',

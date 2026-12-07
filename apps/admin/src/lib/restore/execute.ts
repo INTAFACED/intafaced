@@ -12,14 +12,14 @@ import { restoreTreasuryCall, restoreWritesParked } from './treasury';
 /** One approval is one stamp: running the same approved request again returns the first row (svc-ops' key and fingerprint). */
 const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
 
-interface StampAnswer {
+export interface StampAnswer {
   readonly service: string;
   readonly kind: string;
   readonly watermark: string;
   readonly recordedAt: string;
 }
 
-function readStampAnswer(raw: unknown): StampAnswer | null {
+export function readStampAnswer(raw: unknown): StampAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { service, kind, watermark, recordedAt } = raw as Record<string, unknown>;
   if (typeof service !== 'string' || typeof kind !== 'string' || typeof watermark !== 'string' || typeof recordedAt !== 'string')
@@ -27,7 +27,7 @@ function readStampAnswer(raw: unknown): StampAnswer | null {
   return { service, kind, watermark, recordedAt };
 }
 
-interface FinalizeAnswer {
+export interface FinalizeAnswer {
   readonly restoreNo: string;
   readonly restored: boolean;
 }

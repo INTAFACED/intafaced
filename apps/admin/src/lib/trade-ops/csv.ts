@@ -18,14 +18,14 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 const FORMULA_START = /^[=+\-@\t\r]/;
 
 /** The text of one cell, after the injection guard and before quoting. */
-function neutraliseCell(value: string | null | undefined): string {
+export function neutraliseCell(value: string | null | undefined): string {
   if (value === null || value === undefined) return '';
   if (DECIMAL.test(value)) return value;
   return FORMULA_START.test(value) ? `'${value}` : value;
 }
 
 /** One cell as it appears in the file: guarded, then quoted when RFC 4180 needs it. */
-function csvCell(value: string | null | undefined): string {
+export function csvCell(value: string | null | undefined): string {
   const text = neutraliseCell(value);
   return /[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
