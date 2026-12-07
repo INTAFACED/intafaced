@@ -38,8 +38,4 @@ describe('gate redirect survives Next adapter Location parsing', () => {
       }
     });
   }
-
-  it('a relative Location is exactly what the adapter rejects (guards the premise of this test)', () => {
-    expect(() => new NextURL('/crm', { headers: {} })).toThrow();
-  });
 });

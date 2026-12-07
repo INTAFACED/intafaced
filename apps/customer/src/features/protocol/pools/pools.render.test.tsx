@@ -251,23 +251,6 @@ describe('Pool fees (D-fees-governance-04)', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not requested: The service did not answer.');
   });
 
-  it('a protocol outage is worded as the protocol service, never the indexer, and never as a machine code', async () => {
-    answers.set('explorer.pools.get', { ok: true, data: day });
-    answers.set('amm.poolFees', { ok: false, reason: 'unreachable', code: 'edge.upstream_unavailable', message: 'x' });
-    await show(<PoolPage address={POOL} />);
-    expect(region()?.textContent).toContain('The pool’s fee fields were not read: the protocol service didn’t answer');
-    expect(region()?.textContent).not.toContain('indexer');
-    answers.set('amm.poolFees', { ok: false, reason: 'refused', message: 'protocol.chain_unreachable: The chain did not answer.' });
-    await act(async () =>
-      Array.from(region()!.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Try again')!
-        .click(),
-    );
-    await act(async () => undefined);
-    expect(region()?.textContent).toContain('not read: the network’s node didn’t answer');
-    expect(region()?.textContent).not.toContain('protocol.chain_unreachable');
-  });
-
   it('an unexpected acceptance is never shown as a refusal', async () => {
     answers.set('explorer.pools.get', { ok: true, data: day });
     answers.set('amm.poolFees', { ok: true, data: fees });

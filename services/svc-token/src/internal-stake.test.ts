@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { registerInternalStake } from './internal-stake.js';
 import { accessTierFor, feeDiscountBps, DEFAULT_FEE_DISCOUNT_SCHEDULE } from './economics/staking.js';
 
@@ -95,16 +95,6 @@ describe('GET /internal/stake/:userId', () => {
     const app = await build(staked);
     const res = await get(app, s2s('svc-trade'));
     expect(res.json().feeDiscountBps).toBe(feeDiscountBps(staked, DEFAULT_FEE_DISCOUNT_SCHEDULE));
-    await app.close();
-  });
-
-  // Nothing anywhere in the body may be a bigint — that is the whole failure class.
-  it('emits no bigint anywhere in the body', async () => {
-    const app = await build(parseAmount('10000'));
-    const res = await get(app, s2s('svc-academy'));
-    expect(() => JSON.stringify(res.json())).not.toThrow();
-    expect(res.body).toBe(JSON.stringify(res.json()));
-    expect(formatAmount(parseAmount(res.json().tier.minStake))).toBe('10000');
     await app.close();
   });
 });

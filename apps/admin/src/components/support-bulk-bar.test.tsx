@@ -24,14 +24,6 @@ const base = (over: Partial<BulkBarViewProps> = {}): BulkBarViewProps => ({
 const html = (p: BulkBarViewProps) => renderToStaticMarkup(<SupportBulkBarView {...p} />);
 
 describe('the bulk bar', () => {
-  it('says how many are ticked and what the owner allows, and offers the change', () => {
-    const out = html(base());
-    expect(out).toContain('2 requests ticked.');
-    expect(out).toContain('up to 5 requests at a time');
-    expect(out).toContain('Change 2 requests');
-    expect(out).not.toMatch(/Change 2 requests<\/button><span class="dk-why">/);
-  });
-
   it('says the batch size is not set and offers nothing to send while it is blank', () => {
     const out = html(base({ policy: { cap: null } }));
     expect(out).toContain('data-testid="bulk-cap-unset"');

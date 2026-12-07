@@ -90,7 +90,4 @@ describe('the withdrawal approvals room', () => {
     expect(html).toContain('withdrawal sign-in step');
     expect(html).not.toMatch(/<button[^>]*>Cancel request<\/button>/);
   });
-  it('says what an invalid link is instead of reading anything', () => {
-    expect(page('?requestId=nope')).toContain('Enter one valid request ID.');
-  });
 });

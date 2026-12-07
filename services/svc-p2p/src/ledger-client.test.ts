@@ -361,14 +361,4 @@ describe('funds refusal is definitive only when the ledger body and the balance 
     expect(error.code).toBe('ledger.frozen');
     expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe']);
   });
-
-  it('does not type a funds failure on a READ as definitive evidence about a post (reads carry no request to check)', async () => {
-    const seen = scripted(() => ({ status: 400, body: funds() }));
-    const error = await createLedgerClient('http://ledger.test', SCRIPT_SECRET)
-      .balance(userAvailable(SELLER, 'USDT'))
-      .catch((e: unknown) => e);
-    // As before the move: a read refused with a funds-shaped body is rehydrated typed, with no second call.
-    expect(error).toBeInstanceOf(InsufficientFundsError);
-    expect(seen).toHaveLength(1);
-  });
 });

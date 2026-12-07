@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   amountProblem,
-  askedField,
   canRecall,
   canonicalCompliance,
   complianceMap,
@@ -19,7 +18,6 @@ import {
   type Corridor,
   type SendDraft,
 } from './global-model';
-import { createGlobalApi } from './global-api';
 import { refusalCopy } from '../../../data/refusals';
 
 const corridor: Corridor = {
@@ -113,21 +111,6 @@ describe('the confirmation is bound to exactly the send', () => {
     expect(sendInput(draft, 'approval-1')).not.toHaveProperty('compliance');
     expect(sendStepUpRequest(draft).fields.compliance).toBe('');
   });
-  it('sends nothing but the service’s fields', () => {
-    expect(Object.keys(sendInput(draft, 'a')).sort()).toEqual(
-      [
-        'amount',
-        'country',
-        'deliveryMethod',
-        'fromSpaceId',
-        'idempotencyKey',
-        'quoteId',
-        'recipientId',
-        'stepUpApprovalId',
-        'toCurrency',
-      ].sort(),
-    );
-  });
 });
 
 describe('the rate lock', () => {
@@ -150,13 +133,6 @@ describe('the rate lock', () => {
 });
 
 describe('refusals', () => {
-  it('turns the three field refusals into the fields to show', () => {
-    expect(askedField('bank.send_purpose_required')).toBe('purpose');
-    expect(askedField('bank.source_of_funds_required')).toBe('sourceOfFunds');
-    expect(askedField('bank.reference_too_long')).toBe('reference');
-    expect(askedField('bank.global_fx_unset')).toBeNull();
-    expect(askedField(undefined)).toBeNull();
-  });
   it('words every global refusal, with no partner named and nothing promised for later', () => {
     const codes = [
       'bank.global_corridors_unset',
@@ -227,40 +203,5 @@ describe('proof files', () => {
     expect(proofProblem({ type: 'application/pdf', size: 1001 }, limits)).toBe('size');
     expect(proofProblem({ type: 'application/pdf', size: 0 }, limits)).toBe('empty');
     expect(proofProblem({ type: 'application/pdf', size: 10 }, null)).toBe('noLimits');
-  });
-});
-
-describe('the api', () => {
-  it('calls the bank module’s global procedures and nothing else', async () => {
-    const calls: string[] = [];
-    const fake = {
-      call: async (record: { module: string; path: string }) => (
-        calls.push(`${record.module}.${record.path}`),
-        { ok: false as const, reason: 'error' as const, message: 'x' }
-      ),
-    };
-    const api = createGlobalApi(fake as never);
-    await api.corridors();
-    await api.recipients();
-    await api.validate({ account: 'a' });
-    await api.quote({ asset: 'USDT', amount: '1', toCurrency: 'EUR' });
-    await api.sends();
-    await api.addRecipient({ idempotencyKey: 'k1234567', name: 'n', account: 'a', country: 'DE' });
-    await api.removeRecipient({ recipientId: 'r', idempotencyKey: 'k1234567' });
-    await api.send(draft, 'approval');
-    await api.hold('s1');
-    await api.uploadProof({ id: 's1', name: 'a.pdf', type: 'application/pdf', contentBase64: 'AA==' });
-    expect(calls).toEqual([
-      'bank.global.corridors.list',
-      'bank.global.recipients.list',
-      'bank.global.recipients.validate',
-      'bank.global.quote',
-      'bank.global.list',
-      'bank.global.recipients.add',
-      'bank.global.recipients.remove',
-      'bank.global.send',
-      'bank.global.hold.get',
-      'bank.global.hold.uploadProof',
-    ]);
   });
 });

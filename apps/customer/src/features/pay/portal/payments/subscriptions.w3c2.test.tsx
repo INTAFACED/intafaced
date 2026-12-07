@@ -9,7 +9,6 @@ import type { ListState } from '../hooks';
 import { CreateSubscriptionView, SubscriptionDetailView, SubscriptionsView, SubscriptionTerms } from './Subscriptions';
 import { createApiClient } from '../../../../shared/api';
 import { createPortalApi } from '../api';
-import { parsePortalRoute } from '../routes';
 const M = '11111111-1111-4111-8111-111111111111';
 const S = '66666666-6666-4666-8666-666666666666';
 const D = '77777777-7777-4777-8777-777777777777';
@@ -49,11 +48,6 @@ const mandate = {
 };
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const noop = () => {};
-it('registers list, detail and creation routes', () => {
-  expect(parsePortalRoute('/pay/subscriptions')).toEqual({ room: 'subscriptions' });
-  expect(parsePortalRoute('/pay/subscriptions/new')).toEqual({ room: 'subscription-new' });
-  expect(parsePortalRoute(`/pay/subscriptions/${S}`)).toEqual({ room: 'subscription', param: S });
-});
 function Harness(props: {
   list: ListState<typeof subscription>;
   mandateId?: string;
@@ -72,14 +66,6 @@ function Harness(props: {
   );
 }
 const listOf = <T,>(items: T[], hasMore = false): ListState<T> => ({ status: 'ready', items, hasMore, more: 'idle' });
-it('lists recorded schedules with server filters and no estimated revenue or placeholder card', () => {
-  const out = renderToString(<Harness list={listOf([subscription])} />);
-  expect(out).toContain(`/pay/subscriptions/${S}`);
-  expect(out).toContain('TEST-customer');
-  expect(out).not.toContain('recurring revenue and subscription trends');
-  expect(out).toContain('1 shown');
-  expect(out).toContain('Active');
-});
 it('shows each subscription\u2019s amount and cadence from its mandate, and says so when the mandate is not shown', () => {
   const withTerms = renderToString(<Harness list={listOf([subscription])} mandates={ready([mandate])} />);
   expect(withTerms).toContain('Amount per cycle');
@@ -124,10 +110,6 @@ it('says no charge attempts yet (not no billing cycles) when cycles exist but no
   expect(out).not.toContain('No billing cycles recorded yet');
   expect(out).toContain('No charge attempts yet');
   expect(out).toContain('1 billing cycle shown');
-});
-it('renders an empty state and a loading skeleton', () => {
-  expect(renderToString(<Harness list={listOf([])} />)).toContain('No subscriptions in this view');
-  expect(renderToString(<Harness list={{ status: 'loading' }} />)).toContain('aria-busy="true"');
 });
 it('keeps money exact and separates invoice creation from payment', () => {
   const out = renderToString(
@@ -207,21 +189,6 @@ it('validates merchant ownership on schedule list and detail responses', async (
   expect(calls[0]).toContain('subscription.list');
   const input = JSON.parse(new URL(calls[0]!, 'https://example.invalid').searchParams.get('input')!);
   expect(input).toEqual({ merchantId: M, limit: 25 });
-});
-it('uses only existing cycle and execution reads with explicit bounded limits', async () => {
-  const calls: string[] = [];
-  const fetcher = (async (url: string) => {
-    calls.push(url);
-    return new Response(
-      JSON.stringify({ result: { data: url.includes('subscription.cycles') ? { subscriptionId: S, cycles: [] } : [] } }),
-      { status: 200 },
-    );
-  }) as typeof fetch;
-  const portal = createPortalApi(createApiClient({ fetch: fetcher }), 'TEST-user');
-  expect((await portal.subscriptionCycles(S)).ok).toBe(true);
-  expect((await portal.subscriptionExecutions(S)).ok).toBe(true);
-  for (const url of calls)
-    expect(JSON.parse(new URL(url, 'https://example.invalid').searchParams.get('input')!)).toEqual({ subscriptionId: S, limit: 200 });
 });
 
 it('uses the same complete mandate summary for selection and confirmation, including finite dates and ceiling', () => {

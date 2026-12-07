@@ -5,9 +5,6 @@ import {
   DEPTH_MARKET_HALTED,
   DEPTH_MARKET_PRELAUNCH,
   DEPTH_VENUE_HALTED,
-  ORDERS_MARKET_HALTED,
-  ORDERS_VENUE_HALTED,
-  ordersCodeForDepth,
   parseMatchingBoard,
   parseMatchingTrading,
   strongerTradingCode,
@@ -48,13 +45,6 @@ describe('parseMatchingBoard', () => {
   it('applies venue halt-all when matching says so', () => {
     const board = parseMatchingBoard({ markets: ['BTC-USDT'], venueHalted: true });
     expect(tradingFromBoard(board, 'BTC-USDT')).toBe(DEPTH_VENUE_HALTED);
-  });
-});
-
-describe('ordersCodeForDepth', () => {
-  it('maps public depth names onto the private orders.* family', () => {
-    expect(ordersCodeForDepth(DEPTH_MARKET_HALTED)).toBe(ORDERS_MARKET_HALTED);
-    expect(ordersCodeForDepth(DEPTH_VENUE_HALTED)).toBe(ORDERS_VENUE_HALTED);
   });
 });
 

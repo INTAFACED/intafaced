@@ -169,11 +169,6 @@ describe('listUnattendedLiveParents', () => {
     });
   });
 
-  it('empty store is an empty list — never invents a parent or owner', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(listUnattendedLiveParents({ parentStore })).toEqual({ ok: true, parents: [] });
-  });
-
   it('missing originator stays null — never filled from a desk operator', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(

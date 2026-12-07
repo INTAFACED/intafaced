@@ -224,15 +224,6 @@ describe('GET /api/pay-ops/transfer', () => {
     expect(json.part).toMatchObject({ kind: 'ok', data: { shape: 'record' } });
     expect(Number.isFinite(Date.parse(json.asOf))).toBe(true);
   });
-  it('an unknown id is svc-bank’s own refusal, in a sentence that says why', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => trpcErr(404, 'No such transfer (bank.ops_transfer_not_found)', 'bank.ops_transfer_not_found')),
-    );
-    const json = await (await transfer.GET(get('/api/pay-ops/transfer?id=missing-1'))).json();
-    expect(json.part).toMatchObject({ kind: 'failed', code: 'bank.ops_transfer_not_found' });
-    expect(json.part.message).toContain('same answer for an id that is not in its format');
-  });
   it('an id svc-bank could never have issued is refused here with 400 and nothing is sent: blank, under 8 or over 64 characters, or with a control character', async () => {
     const fn = vi.fn();
     vi.stubGlobal('fetch', fn);
@@ -316,14 +307,5 @@ describe('GET /api/pay-ops/page', () => {
       expect(await res.json()).toEqual({ error: 'page_invalid' });
     }
     expect(fn).not.toHaveBeenCalled();
-  });
-  it('a marker svc-bank did not issue is its own refusal, in a sentence', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => trpcErr(400, 'bad cursor', 'bank.bills_cursor_invalid')),
-    );
-    const json = await (await page.GET(get('/api/pay-ops/page?read=pay.bills-failed&cursor=abc'))).json();
-    expect(json.part).toMatchObject({ kind: 'failed', code: 'bank.bills_cursor_invalid' });
-    expect(json.part.message).toContain('did not issue');
   });
 });

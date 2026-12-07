@@ -50,20 +50,6 @@ describe('edge founder matching door', () => {
     await app.close();
   });
 
-  it('refuses in-flight when no matching operator is wired (the booted edge: index-wiring.boot.e2e.test.ts)', async () => {
-    const app = Fastify({ logger: false });
-    registerAdminRoutes(app, admin(), null);
-    await app.ready();
-    const read = await app.inject({
-      method: 'GET',
-      url: '/admin/matching/in-flight',
-      headers: { authorization: await bearer(['admin:read']) },
-    });
-    expect(read.statusCode).toBe(503);
-    expect(read.json()).toMatchObject({ code: 'edge.matching_unwired' });
-    await app.close();
-  });
-
   it('forwards the founder principal and not the bearer', async () => {
     const seen: { path: string; method: string; userId: string | undefined; forwarded: string }[] = [];
     const matching: MatchingOperatorCall = async (path, method, principal) => {

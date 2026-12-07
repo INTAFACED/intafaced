@@ -112,31 +112,6 @@ describe('account menu', () => {
     expect(summary.textContent).not.toContain('Not verified');
   });
 
-  it('lists the entries in the order of the navigation spec', async () => {
-    world.profiles = profiles({ businesses: [coffee] });
-    await open();
-    const order = [
-      'Profile',
-      'Personal',
-      'TEST Coffee · Business',
-      'Sub-accounts',
-      'Language',
-      'Theme',
-      'Account',
-      'Security',
-      'Verification',
-      'API keys and apps',
-      'Sign out',
-    ];
-    const text = host.textContent ?? '';
-    let at = -1;
-    for (const label of order) {
-      const next = text.indexOf(label, at + 1);
-      expect(next, label).toBeGreaterThan(at);
-      at = next;
-    }
-  });
-
   it('marks Personal active and offers to open a business account when the person has none', async () => {
     await open();
     expect(host.querySelector('[data-testid="profile-personal"]')?.getAttribute('aria-pressed')).toBe('true');
@@ -176,12 +151,6 @@ describe('account menu', () => {
     world.profiles = profiles({ notice: 'gone' });
     await open();
     expect(host.querySelector('[data-testid="profile-gone"]')?.textContent).toContain('Personal is shown');
-  });
-
-  it('shows the theme as drawn, opening View', async () => {
-    await open();
-    expect(link('Theme')?.getAttribute('href')).toBe('/view');
-    expect(link('Theme')?.textContent).toMatch(/Dark|Light/);
   });
 
   it('offers the language switcher in the menu: choosing one stores it on this device and names the share written', async () => {

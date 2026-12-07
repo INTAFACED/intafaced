@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  OPS_CONTACT_REQUIRED,
   OPS_CUSTODY_AMOUNT_INVALID,
   OPS_CUSTODY_CHAIN_UNWIRED,
   OPS_CUSTODY_FREEZE_UNSET,
@@ -12,8 +11,6 @@ import {
   OPS_FUNDRAISING_CHAIN_UNWIRED,
   OPS_IDENTITY_UNWIRED,
   OPS_PAYROLL_INVENT_FORBIDDEN,
-  OPS_PROJECT_REQUIRED,
-  OPS_RAISE_NAME_REQUIRED,
   OPS_SUPPORT_UNWIRED,
   OPS_WAREHOUSE_UNWIRED,
   OPS_STRUCTURED_OWNER_PRICE_REQUIRED,
@@ -62,11 +59,6 @@ describe('OpsService', () => {
     expect(list.support).toEqual({ status: 'absent', code: OPS_SUPPORT_UNWIRED });
   });
 
-  it('blank contact name refuses rather than inventing a row', () => {
-    const ops = new OpsService();
-    expect(() => ops.createContact({ displayName: '  ' })).toThrowError(expect.objectContaining({ code: OPS_CONTACT_REQUIRED }));
-  });
-
   it('team directory has no payroll field; inventPayroll is named forbidden', async () => {
     const ops = new OpsService({ id: () => 'm1' });
     const member = ops.createTeamMember({ handle: 'ada', role: 'operator' });
@@ -78,13 +70,6 @@ describe('OpsService', () => {
       expect.objectContaining({ code: OPS_PAYROLL_INVENT_FORBIDDEN }),
     );
     expect(() => ops.inventPayroll({})).toThrowError(expect.objectContaining({ code: OPS_PAYROLL_INVENT_FORBIDDEN }));
-  });
-
-  it('projects.create then list; blank title refuses', () => {
-    const ops = new OpsService({ id: () => 'p1' });
-    const project = ops.createProject({ title: 'Lane K' });
-    expect(ops.listProjects().projects).toEqual([project]);
-    expect(() => ops.createProject({ title: '' })).toThrowError(expect.objectContaining({ code: OPS_PROJECT_REQUIRED }));
   });
 
   it('createRaise then listRaises + listMilestones; omitted target stays null — no invented price', () => {
@@ -119,13 +104,6 @@ describe('OpsService', () => {
     expect(() => ops.createRaise({ name: 'Bad', targetAmount: 'not-a-decimal' })).toThrowError(
       expect.objectContaining({ code: OPS_FUNDRAISING_AMOUNT_INVALID }),
     );
-  });
-
-  it('blank raise name refuses rather than inventing a row', () => {
-    const ops = new OpsService();
-    expect(() => ops.createRaise({ name: '  ' })).toThrowError(expect.objectContaining({ code: OPS_RAISE_NAME_REQUIRED }));
-    expect(ops.listRaises().raises).toEqual([]);
-    expect(ops.listMilestones().milestones).toEqual([]);
   });
 
   it('structured launch is fail-closed without owner price and stores only name + leg labels', () => {

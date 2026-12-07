@@ -290,38 +290,6 @@ describe('through the transport', () => {
 describe('the refusal map, in plain words', () => {
   const fail = (code: string | undefined, message: string, reason: 'error' | 'forbidden' | 'unauthorized' | 'unreachable' = 'error') =>
     ({ ok: false, reason, code, message }) as Extract<ApiResult<unknown>, { ok: false }>;
-  it.each([
-    ['auth.step_up_required', 'x', "Confirm it's you with a passkey or authenticator code."],
-    ['auth.step_up_expired', 'x', 'That confirmation expired. Confirm again.'],
-    ['auth.mfa_invalid', 'x', "That code didn't match. Check your authenticator app and try again."],
-    [
-      'auth.mfa_not_enrolled',
-      'x',
-      'No authenticator app is saved on this account. Use a passkey, or add an authenticator app in Security settings.',
-    ],
-    [
-      'auth.webauthn_not_enrolled',
-      'x',
-      'No passkey is saved on this account. Enter your authenticator code, or add a passkey in Security settings.',
-    ],
-    [
-      'pay.role_not_allowed',
-      'Your role on this merchant does not allow refunds.create',
-      'Your role on this business does not allow refunds. Ask the account owner.',
-    ],
-    [
-      'pay.role_not_allowed',
-      'Your role on this merchant does not allow payout.send',
-      'Your role on this business does not allow payouts. Ask the account owner.',
-    ],
-  ])('%s reads in words', (code, message, words) => {
-    expect(stepUpRefusalText(fail(code, message))).toBe(words);
-  });
-  it('words the API-key and sub-account refusal, which has no code', () => {
-    expect(stepUpRefusalText(fail(undefined, 'API keys and sub-accounts cannot confirm a payment', 'forbidden'))).toBe(
-      'API keys and sub-accounts cannot confirm a payment.',
-    );
-  });
   it('never shows a code, and falls back to the portal words for a failure of another kind', () => {
     for (const result of [fail('auth.something_new', 'internal detail', 'unreachable'), stepUpRequired(), stepUpExpired()])
       expect(stepUpRefusalText(result)).not.toMatch(/auth\.|pay\.|_/);

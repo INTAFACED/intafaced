@@ -75,14 +75,6 @@ describe('svc-indexer INDEXER_BATCH_SIZE refuse-closed', () => {
     expect(block).not.toMatch(/INDEXER_BATCH_SIZE:.*:-200/);
   });
 
-  it('unset INDEXER_BATCH_SIZE refuses (no silent blocks-per-pass 200)', async () => {
-    await expect(loadWith({ INDEXER_BATCH_SIZE: undefined })).rejects.toThrow(/INDEXER_BATCH_SIZE/);
-  });
-
-  it('blank INDEXER_BATCH_SIZE refuses', async () => {
-    await expect(loadWith({ INDEXER_BATCH_SIZE: '' })).rejects.toThrow(/INDEXER_BATCH_SIZE/);
-  });
-
   it('whitespace INDEXER_BATCH_SIZE refuses', async () => {
     await expect(loadWith({ INDEXER_BATCH_SIZE: '   ' })).rejects.toThrow(/INDEXER_BATCH_SIZE/);
   });

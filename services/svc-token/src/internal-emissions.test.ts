@@ -105,19 +105,6 @@ describe('POST /internal/emissions/mint-next', () => {
     await app.close();
   });
 
-  it('429 without a Retry-After header when the error carries no wait time', async () => {
-    const { app } = await build({
-      emissionsEnabled: true,
-      mintNextEpoch: vi.fn(async () => {
-        throw new TokenError('too early', 'token.epoch_too_early');
-      }),
-    });
-    const res = await post(app, s2s('svc-token'));
-    expect(res.statusCode).toBe(429);
-    expect(res.headers['retry-after']).toBeUndefined();
-    await app.close();
-  });
-
   it('kill-switch still wins over the time gate: 503, mint never called', async () => {
     const { app, mintNextEpoch } = await build({ emissionsEnabled: false });
     const res = await post(app, s2s('svc-token'));

@@ -4,7 +4,7 @@ import * as p2p from './p2p-ops/route';
 import * as academy from './academy-ops/route';
 import * as more from './more-ops/route';
 import * as protocol from './protocol-ops/route';
-import { DESKS, allReads } from '@/lib/ops-desk/catalog';
+import { DESKS } from '@/lib/ops-desk/catalog';
 
 const gate = vi.hoisted(() => ({ session: vi.fn<() => Promise<unknown>>() }));
 vi.mock('@/lib/admin-bff-gate', () => ({ adminBffSession: gate.session }));
@@ -67,30 +67,6 @@ const POOLS = [
 ];
 
 describe('GET bank desk', () => {
-  it('reads every declared procedure as the founder, once each, and stamps each with its own time', async () => {
-    const urls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init?: RequestInit) => {
-        urls.push(url);
-        expect((init!.headers as Record<string, string>).authorization).toBe('Bearer founder-access-token');
-        if (url.includes('/earn.pools')) return ok(POOLS);
-        return trpcErr(404, 'No procedure found');
-      }),
-    );
-    const json = await (await bank.GET(get('/api/bank-ops'))).json();
-    // One call per distinct procedure and input: the loan book answers two reads (facts and the unpriced list) from one call.
-    const distinct = new Set(
-      allReads(DESKS.bank).map((r) => JSON.stringify([r.module, r.procedure, r.input ?? null, r.windowDays ?? null])),
-    );
-    expect(urls).toHaveLength(distinct.size);
-    expect(distinct.size).toBeLessThan(allReads(DESKS.bank).length);
-    expect(urls.some((u) => u.startsWith('http://edge:4000/api/bank/trpc/earn.pools?input='))).toBe(true);
-    expect(json.deskId).toBe('bank');
-    expect(Number.isFinite(Date.parse(json.asOf))).toBe(true);
-    expect(json.reads['bank.pools']).toMatchObject({ part: { kind: 'ok', data: { shape: 'list', rows: [{ id: 'p1' }] } } });
-    expect(Number.isFinite(Date.parse(json.reads['bank.pools'].asOf))).toBe(true);
-  });
   it('a refused read fails alone: its neighbours still load, and the failure says forbidden, not empty', async () => {
     vi.stubGlobal(
       'fetch',

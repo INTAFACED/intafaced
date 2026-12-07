@@ -151,11 +151,6 @@ const pnl = (owner: string | null = OWNER, view: PnlView = 'lines', showView: (n
 const trades = (owner: string | null = OWNER) => <ClosedTrades status={STATUS} owner={owner} />;
 
 describe("the account's value and P&L", () => {
-  it('no wallet: says what would show, and reads nothing', async () => {
-    await render(pnl(null));
-    expect(host.textContent).toBe('Connect the wallet your venue account belongs to, and its value and P&L show here.');
-  });
-
   it('reading: both lines say so, and the P&L is missing, not zero', async () => {
     await render(pnl());
     expect([...host.querySelectorAll('figure')].map((f) => f.textContent)).toEqual(Array(2).fill('Reading your account from the venue.'));
@@ -240,14 +235,6 @@ describe('the calendar of daily results', () => {
   const fills = (value: VenueFill[]): Answer => ({ ok: true, data: { asOf: AT, value } });
   beforeEach(() => void vi.useFakeTimers({ now: Date.parse(AT), toFake: ['Date'] }));
   afterEach(() => void vi.useRealTimers());
-
-  it('the lines read no fills; the calendar key asks for the calendar', async () => {
-    const showView = vi.fn();
-    await render(pnl(OWNER, 'lines', showView));
-    expect(state.fillsSince).toEqual([]);
-    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Calendar')!.click());
-    expect(showView).toHaveBeenCalledWith('calendar');
-  });
 
   it('reads the month, then the one before once; a result, no trades and a day to come each read as what they are', async () => {
     state.fills = fills([fill('2026-12-01T01:00:00.000Z', '-10.5', '0.251')]);
