@@ -23,7 +23,7 @@ export const shortId = (id: string): string => (id.length > 8 ? id.slice(0, 8) :
 
 const isZero = (d: string): boolean => /^-?0+(\.0+)?$/.test(d);
 
-export type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
+type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
 export interface StatusWord {
   /** Filter key. */
   readonly key: 'open' | 'partial' | 'held' | 'filled' | 'canceled' | 'expired' | 'rejected';

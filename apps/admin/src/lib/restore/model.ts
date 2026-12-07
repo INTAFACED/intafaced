@@ -74,21 +74,21 @@ export interface RestoreRun {
   readonly startedBy: string;
   readonly startedAt: string;
 }
-export interface RestoreStepRow {
+interface RestoreStepRow {
   readonly restoreNo: string;
   readonly step: RestoreStep;
   readonly actor: string;
   readonly approverId: string | null;
   readonly at: string;
 }
-export interface ServiceVerdict {
+interface ServiceVerdict {
   readonly service: string;
   readonly ok: boolean;
   readonly reason: string | null;
   readonly stamp: string | null;
   readonly position: string | null;
 }
-export interface LiveRead {
+interface LiveRead {
   readonly service: string;
   readonly ok: boolean;
   readonly code: string | null;

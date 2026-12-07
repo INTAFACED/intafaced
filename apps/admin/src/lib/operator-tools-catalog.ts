@@ -75,9 +75,9 @@ export type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
 export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
-export type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
+type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
-export interface ToolField {
+interface ToolField {
   readonly name: string;
   readonly type: FieldType;
   /** Shown next to the control. */

@@ -7,7 +7,7 @@ import { ControlDesk, type ControlAction } from '@/components/control-desk';
 import '../desk.css';
 
 /** Why the request cannot be made yet, or null. A blank minimum clears the threshold and then names no contact. */
-export function thresholdProblem(assetId: string, minimum: string, contact: string): string | null {
+function thresholdProblem(assetId: string, minimum: string, contact: string): string | null {
   if (!OPS_CAPITAL_ASSET.test(assetId)) return 'Enter the asset as an upper-case code, such as USDT.';
   if (minimum !== '' && !OPS_CAPITAL_MINIMUM.test(minimum))
     return 'Enter the minimum as a plain decimal such as 2500 or 2500.50, or leave it blank to clear it.';

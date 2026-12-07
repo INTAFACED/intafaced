@@ -8,14 +8,7 @@ import {
   type ToggleInput,
   type ToggleResult,
 } from './control-plane-contract';
-export type {
-  AuditEntry,
-  ControlPlaneState,
-  ControlPlaneStatus,
-  KillSwitchSnapshot,
-  ToggleInput,
-  ToggleResult,
-} from './control-plane-contract';
+export type { ControlPlaneState, ToggleInput, ToggleResult } from './control-plane-contract';
 import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
 import { treasuryWriteTransport } from '@/lib/ledger';
 import type { RefusalView } from '@/lib/refusal-copy';
@@ -146,7 +139,7 @@ import {
   type FreezeResult,
   type FreezeCommandResult,
 } from './ledger-freeze-contract';
-export type { FreezeState, FreezeResult, FreezeCommandResult } from './ledger-freeze-contract';
+export type { FreezeResult, FreezeCommandResult } from './ledger-freeze-contract';
 
 export async function readFreeze(): Promise<FreezeResult> {
   const cfg = config('treasury');

@@ -61,7 +61,7 @@ export interface AttachmentLimits {
   readonly updatedAt: string | null;
 }
 
-export interface AttachmentPiece {
+interface AttachmentPiece {
   readonly key: SupportAttachmentKey;
   readonly set: boolean;
 }
@@ -112,7 +112,7 @@ export function attachmentDraftsFrom(current: AttachmentLimits): AttachmentDraft
   };
 }
 
-export type AttachmentChanges = {
+type AttachmentChanges = {
   maxBytes?: number | null;
   allowedTypes?: string[] | null;
   maxCount?: number | null;

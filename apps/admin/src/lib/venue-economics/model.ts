@@ -71,7 +71,7 @@ export function entryProblem(draft: EntryDraft): string | null {
   return null;
 }
 
-export interface CostEntryView {
+interface CostEntryView {
   readonly key: string;
   readonly version: number;
   readonly amount: string;

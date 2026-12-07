@@ -66,7 +66,7 @@ export async function readHolds(ctx: FounderCallContext, userId: string): Promis
 }
 
 /** What a hold action's answer proves, in words. `settling` is never a success: the ledger has not answered yet. */
-export function holdReply(result: StaffHoldResult, holdNo: string | null, verb: string): ExecuteReply {
+function holdReply(result: StaffHoldResult, holdNo: string | null, verb: string): ExecuteReply {
   if (holdNo !== null && result.hold.holdNo !== holdNo)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'settling')

@@ -150,7 +150,7 @@ export async function fetchTicketExtras(id: string, signal?: AbortSignal): Promi
 }
 
 /** The card when the console refused the read itself: unread, with the console's code. */
-export function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
+function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
   const refused = {
     kind: 'failed',
     code,

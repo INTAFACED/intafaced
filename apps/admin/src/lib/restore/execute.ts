@@ -27,7 +27,7 @@ export function readStampAnswer(raw: unknown): StampAnswer | null {
   return { service, kind, watermark, recordedAt };
 }
 
-export interface FinalizeAnswer {
+interface FinalizeAnswer {
   readonly restoreNo: string;
   readonly restored: boolean;
 }

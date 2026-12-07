@@ -103,7 +103,7 @@ function ReleaseForm({ row, onDone }: { row: RecipientRow; onDone: (reply: Relea
   );
 }
 
-export function RecipientTable({
+function RecipientTable({
   read,
   notConnected,
   onChanged,
@@ -200,7 +200,7 @@ export function RecipientTable({
 }
 
 /** What happened to the last release, kept on screen after the list reloads (the row that was released leaves the list). */
-export function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
+function ReleaseNotice({ reply }: { reply: ReleaseReply }) {
   if (reply.ok)
     return (
       <p className="dk-why" role="status" data-testid="release-done">

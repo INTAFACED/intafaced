@@ -11,7 +11,7 @@ import { toolById, type OperatorTool, type ToolAuthority } from '@/lib/operator-
 
 const TIMEOUT_MS = 15_000;
 
-export type WireStatus = 'wired' | 'not-wired';
+type WireStatus = 'wired' | 'not-wired';
 
 export interface ToolWireState {
   readonly toolId: string;

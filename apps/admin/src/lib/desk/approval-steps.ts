@@ -14,7 +14,7 @@ import {
   IDENTITY_ACTION_APPROVAL_REVOKE,
 } from '@intafaced/contracts/identity-action-approval-records';
 
-export type { ApprovalView, ExecuteReply, StepName, StepReply } from '../approval-types';
+export type { StepReply } from '../approval-types';
 
 /**
  * `stepUpCode` is the running founder's fresh authenticator code, sent only with an execute step whose service asks for

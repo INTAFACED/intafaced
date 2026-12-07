@@ -334,7 +334,7 @@ export function currentValue(market: MarketRow, field: LimitField): string | nul
   }
 }
 
-export interface LimitEditInput {
+interface LimitEditInput {
   readonly symbol: string;
   readonly field: LimitField;
   readonly value: string;

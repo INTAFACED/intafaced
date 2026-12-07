@@ -30,7 +30,7 @@ import { Failed } from './support-action-parts';
  * is never shown back or kept. Every control is here with its named blocker; every answer is svc-support's, as it came.
  */
 
-export interface VerificationGateViewProps {
+interface VerificationGateViewProps {
   readonly view: SupportVerificationView | null;
   readonly loading: boolean;
   readonly email: string;
@@ -44,7 +44,7 @@ export interface VerificationGateViewProps {
   readonly onRead: (what: Disclosure) => void;
 }
 
-export function VerificationGateView(p: VerificationGateViewProps) {
+function VerificationGateView(p: VerificationGateViewProps) {
   const part = p.view?.checks;
   const current = part?.kind === 'ok' ? part.data : null;
   const emailOk = isCheckValue('email', p.email);
