@@ -59,7 +59,7 @@ pub fn venue_fill_to_fill(account: &str, f: &VenueFill) -> Result<Fill, Failure>
         (&f.quote, &f.base)
     };
     let (got_qty, gave_qty) = if f.buy {
-        (qty, notional)
+        (qty, amount(&f.price)?)
     } else {
         (notional, qty)
     };
