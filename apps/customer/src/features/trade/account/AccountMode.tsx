@@ -264,7 +264,7 @@ export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & {
       <h4>{t('pmTitle')}</h4>
       <p data-testid="pm-rule">{t('pmRule', { venue, rule: pm.rule })}</p>
       <p data-testid="pm-figures" data-account-value={pm.accountValue ?? ''} data-min={pm.minAccountValue ?? ''}>
-        {t('pmFigures', { venue, value: figure(pm.accountValue), min: figure(pm.minAccountValue) })}
+        {t('pmFigures', { venue, value: figure(pm.minAccountValue), min: figure(pm.minAccountValue) })}
       </p>
       {pm.eligible ? (
         <p role="status" data-testid="pm-verdict">
