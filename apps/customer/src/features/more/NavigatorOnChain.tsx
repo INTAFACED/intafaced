@@ -527,7 +527,7 @@ function KeyFacts({
         <dt>{t('termScope')}</dt>
         <dd className="lt-num">{t('scope', { selectors: source.selectors.join(', '), targets: source.targets.join(', ') }) + prepared}</dd>
         <dt>{t('termExpiry')}</dt>
-        <dd className="lt-num">{utcTime(new Date(source.validUntil * 1000).toISOString()) + prepared}</dd>
+        <dd className="lt-num">{utcTime(new Date(source.validUntil).toISOString()) + prepared}</dd>
         <dt>{t('termStatus')}</dt>
         <dd>
           <span data-testid="binding-status">{t(`status_${status}`)}</span>
