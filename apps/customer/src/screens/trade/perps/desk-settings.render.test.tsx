@@ -142,7 +142,7 @@ describe('the perp desk’s settings menu', () => {
       'Buy limit at the ask: Shift+B',
       'Sell limit at the bid: Shift+S',
       'Edit the size: Shift+Q',
-      'Hold to close and cancel open on BTC-PERP: the chart, ladder or asset panel in use, else the desk’s market: F',
+      'Hold to close and cancel open on BTC-PERP: F',
     ]);
     act(() => testId('perps-shortcuts-tab-chart')!.click());
     expect(titles()).toEqual(['Drawings', 'Full chart']);
@@ -157,6 +157,20 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
+  });
+
+  it('issue 14362: the shortcuts hold S08’s groups and keys alone, with no note under a group or the list', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const panel = () => testId('perps-shortcuts')!.querySelector('[role="tabpanel"]')!;
+    for (const tab of ['general', 'trading', 'chart']) {
+      act(() => testId(`perps-shortcuts-tab-${tab}`)!.click());
+      expect(
+        [...panel().querySelectorAll('p')].map((p) => p.textContent),
+        tab,
+      ).toEqual([]);
+    }
   });
 
   it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
