@@ -7,7 +7,18 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileWeights } from '../vitest/timed-shard.mjs';
-import { PIECE_SECONDS, SPLIT, coverage, plan, readSeconds, shardList, splitOf, testPackages } from './test-shards.mjs';
+import {
+  PIECE_SECONDS,
+  SPLIT,
+  WHOLE_SHARD_SECONDS,
+  coverage,
+  plan,
+  readSeconds,
+  shardCount,
+  shardList,
+  splitOf,
+  testPackages,
+} from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -118,6 +129,44 @@ test('the real measured seconds: every entry is a package with a test script, ev
   for (const [name, pieces] of Object.entries(SPLIT)) assert.ok(seconds[name] / pieces <= PIECE_SECONDS, `${name}'s pieces fit`);
   const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
   assert.ok(SHARD_COUNT > pieces, `SHARD_COUNT ${SHARD_COUNT} leaves shards for the whole packages beside ${pieces} pieces`);
+});
+
+test('shardCount: the whole packages get as many shards as keep each under the limit, beside one per piece', () => {
+  // 4 pieces of a, then 400 s of whole packages at 100 s a shard: 4 whole shards.
+  const pkgs = [{ name: 'a', weight: 600 }, ...['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((name) => ({ name, weight: 50 }))];
+  assert.equal(shardCount(pkgs, { a: 4 }, 100), 8);
+  // The sum alone is not enough when the packages don't pack: 3 x 60 s is 180 s, two shards by sum, but no two of them
+  // fit in one 100 s shard, so it takes three.
+  assert.equal(
+    shardCount(
+      ['p', 'q', 'r'].map((name) => ({ name, weight: 60 })),
+      {},
+      100,
+    ),
+    3,
+  );
+  // A SPLIT name with no package adds no piece.
+  assert.equal(shardCount([{ name: 'b', weight: 10 }], { gone: 3 }, 100), 1);
+});
+
+test('the real shards: every whole-package shard is at or under WHOLE_SHARD_SECONDS', () => {
+  const real = testPackages(ROOT);
+  assert.equal(SHARD_COUNT, shardCount(real), 'the matrix is as wide as the measured seconds need');
+  for (const [i, s] of shardList(real, SHARD_COUNT).entries())
+    if (!s.piece) assert.ok(s.weight <= WHOLE_SHARD_SECONDS, `shard ${i + 1} weighs ${s.weight} s: ${s.names.join(' ')}`);
+});
+
+test('the past mistake: 30 shards on the refreshed seconds leave whole shards far over the limit, which the count refuses', () => {
+  const real = testPackages(ROOT);
+  const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
+  // Only meaningful while the pieces alone leave 30 a short count (26 pieces on 8 Dec 2026).
+  if (30 - pieces >= shardCount(real) - pieces) return;
+  const heaviest = Math.max(
+    ...shardList(real, 30)
+      .filter((s) => !s.piece)
+      .map((s) => s.weight),
+  );
+  assert.ok(heaviest > WHOLE_SHARD_SECONDS, `a fixed 30 gives a whole shard of ${heaviest} s`);
 });
 
 test('test-file-seconds.json: measured files for every package run in pieces, each a number of ms', () => {
