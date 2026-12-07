@@ -85,7 +85,14 @@ it('the venue room still offers a sub-account to open where the venue answers it
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
 });
 
-const VENUE = { id: 'hyperliquid-testnet', name: 'TEST venue', down: null, modes: ['one_way'], moves: false } as const;
+const VENUE = {
+  id: 'hyperliquid-testnet',
+  name: 'TEST venue',
+  down: null,
+  modes: ['one_way'],
+  moves: false,
+  marginAsset: 'USDC-PERP',
+} as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {
   const el = draw(

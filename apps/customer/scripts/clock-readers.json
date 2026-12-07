@@ -164,6 +164,7 @@
     "src/features/trade/journal/journal-trades.render.test.tsx",
     "src/features/trade/live-book.test.ts",
     "src/features/trade/not-offered-controls.render.test.tsx",
+    "src/features/trade/positions/margin-asset.render.test.tsx",
     "src/features/trade/price-alerts.render.test.tsx",
     "src/features/trade/risk/risk.render.test.tsx",
     "src/features/trade/trade-features-copy.render.test.tsx",

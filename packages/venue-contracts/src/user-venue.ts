@@ -2349,6 +2349,13 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly tradesSignedBy?: VenueTradeSigner;
   readonly withdrawalAssets?: Readonly<Record<string, string>>;
   /**
+   * The asset that is perpetual margin on this venue, as its balances name it and as a margin move between the owner's main
+   * account and a sub-account (`sub_account_transfer`, J-derivatives-05 #7) takes it. A venue that keeps perpetual margin
+   * apart from spot names it apart (Hyperliquid: `USDC-PERP`, beside spot `USDC`). A venue that declares none keeps its
+   * margin in USDC (`marginAssetOf`).
+   */
+  readonly marginAsset?: string;
+  /**
    * The chain a withdrawal from this venue is paid on, to the person's own wallet (INTAFACED/intafaced#13178): where the
    * venue's bridge or sender pays it, which can differ from the network the wallet signs on. A move that forwards what
    * arrived to a pay-in on another chain is refused before anything is signed. A venue that declares none has no payout
@@ -2375,6 +2382,12 @@ export function withdrawalAssetOf(venue: Pick<UserVenueDescriptor, 'withdrawalAs
   if (!map || !Object.hasOwn(map, asset)) return asset;
   const mapped = map[asset];
   return typeof mapped === 'string' && mapped.trim() !== '' ? mapped : asset;
+}
+
+/** The asset `venue` keeps perpetual margin in: what it declares, or USDC when it declares none or a blank one. */
+export function marginAssetOf(venue: Pick<UserVenueDescriptor, 'marginAsset'>): string {
+  const declared = venue.marginAsset;
+  return typeof declared === 'string' && declared.trim() !== '' ? declared : 'USDC';
 }
 
 /** How a venue holds positions on one contract: one net position, or a long and a short side by side. */

@@ -456,6 +456,8 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      // Perpetual margin is the perpetual account's USDC, apart from spot USDC: it is what a sub-account transfer moves.
+      marginAsset: PERP_COLLATERAL_ASSET,
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);

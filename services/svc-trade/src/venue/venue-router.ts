@@ -3,6 +3,7 @@ import type { Principal } from '@intafaced/auth';
 import {
   VenueRefusalError,
   isTestVenue,
+  marginAssetOf,
   positionModesOf,
   withdrawalChainOf,
   type VenuePositionMode,
@@ -220,6 +221,7 @@ export class UserVenueRouter {
       health: VenueHealth;
       positionModes?: readonly VenuePositionMode[];
       positionMoves?: boolean;
+      marginAsset?: string;
       withdrawalChainId?: number | null;
     }[]
   > {
@@ -237,6 +239,8 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
+          // INTAFACED/intafaced#14521: the asset a margin move between accounts takes, and the free margin it shows.
+          marginAsset: marginAssetOf(v.venue),
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {

@@ -9,6 +9,7 @@ import {
   tradesSignedByOf,
   venueClientOrderId,
   withdrawalAssetOf,
+  marginAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -366,5 +367,13 @@ describe('withdrawalAssetOf', () => {
     expect(withdrawalAssetOf({}, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: '   ' } }, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
+  });
+});
+
+describe('marginAssetOf', () => {
+  it('returns the margin asset the venue declares, otherwise USDC (INTAFACED/intafaced#14521)', () => {
+    expect(marginAssetOf({ marginAsset: 'USDC-PERP' })).toBe('USDC-PERP');
+    expect(marginAssetOf({})).toBe('USDC');
+    expect(marginAssetOf({ marginAsset: '  ' })).toBe('USDC');
   });
 });

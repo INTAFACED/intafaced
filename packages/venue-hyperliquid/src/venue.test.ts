@@ -4057,3 +4057,9 @@ describe('our builder fees as the venue records them: its totals and its claims 
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
   });
 });
+
+describe('margin asset (INTAFACED/intafaced#14521)', () => {
+  it("the descriptor names the perpetual account's USDC as margin, apart from spot USDC, so a room moves that one", () => {
+    expect(venueWith(fakeVenue()).venue.marginAsset).toBe(PERP_COLLATERAL_ASSET);
+  });
+});

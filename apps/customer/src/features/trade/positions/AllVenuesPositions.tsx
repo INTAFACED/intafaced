@@ -79,11 +79,14 @@ interface Venue {
   readonly modes: readonly VenuePositionMode[];
   /** True where the venue moves an open position between the main account and a sub-account. */
   readonly moves: boolean;
+  /** The asset the venue keeps perpetual margin in (Hyperliquid: `USDC-PERP`, apart from spot `USDC`): what a margin move takes. */
+  readonly marginAsset: string;
 }
 
 function venuesOf(status: VenueUp): Venue[] {
   const listed = status.venues ?? [];
-  if (listed.length === 0) return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false }];
+  if (listed.length === 0)
+    return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false, marginAsset: 'USDC' }];
   return listed
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
     .map((v) => ({
@@ -92,6 +95,7 @@ function venuesOf(status: VenueUp): Venue[] {
       down: v.health.state === 'down' ? String((v.health as { reason?: unknown }).reason ?? '') : null,
       modes: v.positionModes ?? ['one_way'],
       moves: v.positionMoves === true,
+      marginAsset: v.marginAsset ?? 'USDC',
     }));
 }
 
@@ -1150,7 +1154,8 @@ export function SubAccounts({
   const list = subs.data?.value ?? [];
   const sub = chosen || list[0]?.subAccount || '';
   const words = { venue: v.name };
-  const mainUsdc = main.data?.value.find((b) => b.asset === 'USDC');
+  // The venue's own margin asset, not spot USDC: on a venue that keeps the two apart, spot USDC is not margin and won't move.
+  const mainMargin = main.data?.value.find((b) => b.asset === v.marginAsset);
   // The chosen sub-account's positions: what can move out of it.
   const subHeld = usePolled(
     (signal) => venue.positions(owner, signal, { venueId: v.id, ...(sub ? { subAccount: sub } : {}) }),
@@ -1189,7 +1194,7 @@ export function SubAccounts({
     if (!draft.current || draft.current.of !== of) draft.current = { id: draftId(), of };
     const moveKey = keys.ownMove(owner, draft.current.id);
     const answer = await run(
-      { kind: 'sub_account_transfer', subAccount: sub, direction, asset: 'USDC', amount: exact, moveKey },
+      { kind: 'sub_account_transfer', subAccount: sub, direction, asset: v.marginAsset, amount: exact, moveKey },
       { actionKey: moveKey, venueId: v.id },
     );
     if (!keepsDraft(answer)) draft.current = null;
@@ -1233,7 +1238,7 @@ export function SubAccounts({
       <p data-line="main-free">
         {t('mainFree')}:{' '}
         <span className="lt-mono" data-value="main-free">
-          {mainUsdc ? mainUsdc.free : '0'}
+          {mainMargin ? mainMargin.free : '0'}
         </span>
       </p>
       {subs.data && list.length === 0 ? <p className="lt-hint">{t('subsNone', words)}</p> : null}
@@ -1332,7 +1337,7 @@ export function SubAccounts({
   );
 }
 
-/** One sub-account's positions and totals, and its free USDC, read as its owner. */
+/** One sub-account's positions and totals, and its free margin (the venue's margin asset), read as its owner. */
 function SubAccountCard({
   owner,
   venue: v,
@@ -1356,14 +1361,14 @@ function SubAccountCard({
   );
   const balances = usePolled((signal) => venue.balances(owner, signal, id, v.id), `sub-b:${owner}:${v.id}:${id}`, VENUE_POLL_MS);
   const rows = positions.data?.value ?? [];
-  const usdc = balances.data?.value.find((b) => b.asset === 'USDC');
+  const margin = balances.data?.value.find((b) => b.asset === v.marginAsset);
   return (
     <article className="lt-stack" data-testid="positions-sub" data-sub-account={id}>
       <h3>{t('subTitle', { name })}</h3>
       <p data-line="sub-free">
         {t('subFree')}:{' '}
         <span className="lt-mono" data-value="sub-free">
-          {usdc ? usdc.free : '0'}
+          {margin ? margin.free : '0'}
         </span>
       </p>
       {positions.failure ? (
