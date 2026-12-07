@@ -252,10 +252,18 @@
    whole-room state keeps its own card, and a pause or hold keeps its marked edge. */
 .lt-room:is([data-template='reading'], [data-template='flow'])
   .lt-region:not([data-holds-state])
-  .lt-refusal:not([data-refusal='platform-pause'], [data-refusal='account-hold']) {
+  .lt-refusal:not([data-refusal='platform-pause'], [data-refusal='account-hold']),
+[data-panels='tiles'] .lt-region:not([data-holds-state]) .lt-refusal:not([data-refusal='platform-pause'], [data-refusal='account-hold']) {
   background: none;
   border: 0;
   padding: 0;
+}
+
+/* On a board of tiles (`data-panels="tiles"`: the markets board, and Home, Activity, Notifications and More, issue
+   14306) a region is the desk's flat tile: its line takes the rim's role, which tile mode clears, so it keeps its size
+   and draws no edge. */
+[data-panels='tiles'] .lt-region {
+  border-color: var(--lit-solid-rim);
 }
 
 @container room (min-width: 600px) {
