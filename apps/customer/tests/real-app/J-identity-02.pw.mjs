@@ -21,6 +21,7 @@ import { founderSignIn } from './admin.mjs';
 import { PASSKEY_ORIGIN, addAuthenticator, addPasskey, forgetSession, nextCode, virtualAuthenticator } from './identity-factors.mjs';
 import { usePassword } from './way-in.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
+import { userVenue, venueDoor } from './venue-room.mjs';
 
 // J-identity-02, in the running app (docs/roadmap/journeys.json): sign in, on a new device too. One test per step this
 // build serves, titled "J-identity-02 #<n>". Every person here is a TEST person on the local stack, signed up through
@@ -558,6 +559,11 @@ test(`${J} #5 a new device's sign-in waits until a signed-in session on a truste
   await trustedContext.close();
 });
 
+let doorTurnedOn = false;
+test.afterAll(() => {
+  if (doorTurnedOn) userVenue(false);
+});
+
 /** A TEST phone's browser: an iPhone's user agent and screen, so the trusted side sees it as a phone. */
 const TEST_PHONE = {
   userAgent:
@@ -589,6 +595,12 @@ test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device
   const trustedContext = await browser.newContext();
   const trusted = await trustedContext.newPage();
   await signUpInBrowser(trusted, who);
+  // The desk is drawn only with the user-venue door on, which every journey stack starts off: on for this step, as
+  // J-bank-13 does, and off again after this file (afterAll below).
+  if (!(await venueDoor(who)).enabled) {
+    userVenue(true);
+    doorTurnedOn = true;
+  }
   let { secret, step } = await addAuthenticator(trusted, totp);
 
   // The desk's settings menu opens the pairing dialog; nothing is waiting yet.
