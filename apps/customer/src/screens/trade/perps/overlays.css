@@ -1465,3 +1465,39 @@
   align-items: center;
   gap: 0.2857rem;
 }
+/* Connect mobile device (features/account ConnectDevice): the code beside its three steps, then the waiting phones. */
+:where(.pd) .lo-connect-lead {
+  margin-block-start: 0;
+}
+:where(.pd) .lo-connect-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1429rem;
+  margin-block: 0.8571rem;
+}
+:where(.pd) .lo-connect-steps {
+  margin: 0;
+  padding-inline-start: 1.1429rem;
+  color: var(--lo-text);
+  font-size: 0.8571rem;
+  line-height: 1.6;
+}
+:where(.pd) .lo-connect-steps li + li {
+  margin-block-start: 0.4286rem;
+}
+:where(.pd) .lo-connect-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.pd) .lo-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
+  margin-block-start: 0.8571rem;
+}
+@media (max-width: 40rem) {
+  :where(.pd) .lo-connect-body {
+    flex-direction: column;
+  }
+}
