@@ -4,7 +4,7 @@ import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 
 /**
@@ -205,7 +205,8 @@ export default defineConfig(({ mode }) => {
       ...TEST_BUDGET,
       ...clockTests('app'),
       // Worker threads start faster than processes: 100 files that replace modules ran in 50 s against 64 s (7 Dec 2026).
-      pool: 'threads',
+      // Processes where the budget gives the workers node flags, which a thread refuses (tooling/vitest/budget.mjs).
+      pool: workerPool(),
     },
   };
 });
