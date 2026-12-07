@@ -83,7 +83,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   areaColour: 'lime',
   barColour: 'updown',
   zoom: 'cursor',
-  snap: true,
+  snap: false,
   snapTo: 'open',
   gridMode: 'both',
   highLow: false,

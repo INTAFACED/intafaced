@@ -7,9 +7,10 @@
 // the page builders in its code (`clone/overlays.js`: APP_DEFAULTS, ORDER_DEFAULTS and the chart pages). The state
 // model's recorded `default` is not used: it reads states left by earlier clicks (all three candle parts off, which
 // draws no candle; gridlines and alerts off; each open-order kind off), and its pictures (S05 to S07d) show one account's
-// own choices (Accessible colours on, every sound on). One exception, Gridlines: the redesign's switch starts off but is
-// wired to nothing, and its chart always draws the grid, as every one of its pictures does; our chart draws what the
-// switch says, so the switch starts on and the fresh desk looks as the redesign's does.
+// own choices (Accessible colours on, every sound on). Two exceptions, where the redesign's switch is wired to nothing
+// and what it does contradicts its page: Gridlines starts off there, yet its chart always draws the grid, as every one of
+// its pictures does; Snap crosshair to price starts on there, yet its crosshair never snaps, and its Display picture
+// (S07a) shows it off. Our chart does what each switch says, so each starts as the redesign draws: gridlines on, snap off.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,7 +85,8 @@ const ROWS: readonly Row[] = [
     control: choice('zoom'),
     ours: 'cursor',
   },
-  { key: 'settings:chart-display | Snap crosshair to price', redesign: true, page: 'chart-display', control: sw('snap') },
+  // The redesign's switch starts on and snaps nothing; its picture shows it off (see the head of this file).
+  { key: 'settings:chart-display | Snap crosshair to price', redesign: false, page: 'chart-display', control: sw('snap') },
   {
     key: 'settings:chart-display | Snap crosshair to price › SNAP_CROSSHAIR_TO_PRICE_OPEN / SNAP_CROSSHAIR_TO_PRICE_CLOSE / SNAP_CROSSHAIR_TO_PRICE_OHLC / SNAP_CROSSHAIR_TO_PRICE_HIGH / SNAP_CROSSHAIR_TO_PRICE_LOW',
     redesign: 'SNAP_CROSSHAIR_TO_PRICE_OPEN',
@@ -92,7 +94,7 @@ const ROWS: readonly Row[] = [
     control: choice('snapTo'),
     ours: 'open',
   },
-  // The redesign's switch starts off and draws nothing; its chart always shows the grid (see the head of this file).
+  // The redesign's switch starts off and is wired to nothing; its chart always shows the grid (see the head of this file).
   { key: 'settings:chart-display | Gridlines', redesign: true, page: 'chart-display', control: sw('gridLines') },
   {
     key: 'settings:chart-display | Gridlines › both / vertical / horizontal',

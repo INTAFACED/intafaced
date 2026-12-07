@@ -568,11 +568,6 @@ describe('the settings dialog’s Chart pages', () => {
     openChart('display');
     pick('zoom-right');
     expect(held.chart?.zoom).toBe('right');
-    // Snap starts on, as the redesign's Display page opens; turned off, its target can't be picked.
-    expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(false);
-    act(() => sw('snap').click());
-    expect(held.chart?.snap).toBe(false);
-    draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(true);
     act(() => sw('snap').click());
     expect(held.chart?.snap).toBe(true);
