@@ -20,18 +20,18 @@
  */
 import { randomUUID } from 'node:crypto';
 export const POSITIONS_CHANNEL = 'positions' as const;
-export const POSITIONS_SOURCE_UNAVAILABLE = 'ws.positions_source_unavailable' as const;
+const POSITIONS_SOURCE_UNAVAILABLE = 'ws.positions_source_unavailable' as const;
 export const POSITIONS_SNAPSHOT_UNAVAILABLE = 'ws.positions_snapshot_unavailable' as const;
-export const POSITIONS_UNAUTHENTICATED = 'ws.unauthenticated' as const;
-export const POSITIONS_FOREIGN_ACCOUNT = 'ws.positions_foreign_account' as const;
+const POSITIONS_UNAUTHENTICATED = 'ws.unauthenticated' as const;
+const POSITIONS_FOREIGN_ACCOUNT = 'ws.positions_foreign_account' as const;
 /** Operator read of another account. A session without it is refused. */
-export const POSITIONS_OPERATOR_SCOPE = 'admin:read' as const;
+const POSITIONS_OPERATOR_SCOPE = 'admin:read' as const;
 
 const UNSIGNED = /^\d+(\.\d{1,18})?$/;
 const SIGNED = /^-?\d+(\.\d{1,18})?$/;
 const DEFAULT_RETAIN = 256;
 
-export interface PositionRow {
+interface PositionRow {
   readonly positionId: string;
   readonly userId: string;
   readonly marketId: string;
@@ -68,7 +68,7 @@ export type PositionsSnapshotFrame = {
   readonly positions: readonly PositionRow[];
 };
 
-export type PositionsDeltaFrame = {
+type PositionsDeltaFrame = {
   readonly channel: typeof POSITIONS_CHANNEL;
   readonly type: 'delta';
   readonly streamId: string;
@@ -77,7 +77,7 @@ export type PositionsDeltaFrame = {
   readonly position: PositionRow;
 };
 
-export type PositionsHeartbeatFrame = {
+type PositionsHeartbeatFrame = {
   readonly channel: typeof POSITIONS_CHANNEL;
   readonly type: 'heartbeat';
   readonly streamId: string;

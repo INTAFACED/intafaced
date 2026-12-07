@@ -19,11 +19,11 @@ import { isPublishedConnectionCeiling } from './max-connections.js';
  * (`private/caller-ip.ts`).
  */
 
-export const PER_IP_CAP = 'ws.per_ip_cap' as const;
+const PER_IP_CAP = 'ws.per_ip_cap' as const;
 export const PER_IP_CAP_UNSET = 'ws.per_ip_cap_unset' as const;
-export const IP_BANNED = 'ws.ip_banned' as const;
+const IP_BANNED = 'ws.ip_banned' as const;
 
-export type PerIpRefusal = typeof PER_IP_CAP | typeof PER_IP_CAP_UNSET | typeof IP_BANNED;
+type PerIpRefusal = typeof PER_IP_CAP | typeof PER_IP_CAP_UNSET | typeof IP_BANNED;
 
 export interface PerIpPolicy {
   readonly maxConnections: number | undefined;

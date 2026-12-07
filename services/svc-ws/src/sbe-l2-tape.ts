@@ -2,9 +2,7 @@
  * C4 — public L2 SBE tape. Real Logic SBE 1.39.0 via @intafaced/sbe-codec.
  * Never L3. Queue-probability is not inferred from this tape. Not a dual codec.
  */
-import { SBE_UNAVAILABLE, type SbeCodec } from '@intafaced/sbe-codec';
-
-export { SBE_UNAVAILABLE };
+import { type SbeCodec } from '@intafaced/sbe-codec';
 
 export type L2Ladder = {
   readonly marketId: string;
@@ -22,7 +20,7 @@ export type EncodeL2Ok = {
   readonly payloads: readonly Uint8Array[];
 };
 
-export type EncodeL2Skip = {
+type EncodeL2Skip = {
   readonly ok: true;
   readonly skip: true;
   readonly payloads: readonly [];

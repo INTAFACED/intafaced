@@ -17,10 +17,10 @@ import { FUTURES_MARK_PREFIX, MUX_CHANNELS } from './mux/protocol.js';
 import { PRIVATE_CHANNELS, PRIVATE_STREAM_PATH } from './private/gateway.js';
 import { STREAM_CHANNELS, STREAM_PATH } from './ws/gateway.js';
 
-export type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
+type StreamDoor = 'market' | 'mux' | 'private' | 'drop-copy';
 
 /** The product a channel's data belongs to, as the developer reference groups it. */
-export type StreamProduct = 'spot' | 'derivatives' | 'accounts';
+type StreamProduct = 'spot' | 'derivatives' | 'accounts';
 
 /**
  * Each listed channel's product, keyed `<door> <channel>`. Market data and the
@@ -28,7 +28,7 @@ export type StreamProduct = 'spot' | 'derivatives' | 'accounts';
  * positions are derivatives; the drop copy is every fill on the account, so it
  * is the account's, and so is the venue balance stream (J-cex-spot-15 #9). A channel missing here fails `stream-inventory.test.ts`.
  */
-export const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
+const STREAM_PRODUCTS: Readonly<Record<string, StreamProduct>> = {
   'market depth': 'spot',
   'market trades': 'spot',
   'mux book': 'spot',

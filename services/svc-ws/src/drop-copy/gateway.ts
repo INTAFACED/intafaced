@@ -24,7 +24,7 @@ import { DROP_COPY_CHANNEL, type DropCopyHub } from './hub.js';
 
 export const DROP_COPY_STREAM_PATH = '/drop-copy/stream';
 
-export const CLOSE_UNAUTHORIZED = 4003;
+const CLOSE_UNAUTHORIZED = 4003;
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -128,7 +128,7 @@ function tokenFrom(url: URL, headers: IncomingMessage['headers']): string | null
   return m?.[1] ?? null;
 }
 
-export function parseDropCopyChannel(raw: string | null): typeof DROP_COPY_CHANNEL | null {
+function parseDropCopyChannel(raw: string | null): typeof DROP_COPY_CHANNEL | null {
   if (raw === null || raw === '' || raw === DROP_COPY_CHANNEL) return DROP_COPY_CHANNEL;
   return null;
 }

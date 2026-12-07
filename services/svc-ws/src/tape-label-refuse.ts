@@ -5,7 +5,7 @@
  * instrument. L2 is never L3. Mill sbe-l2-tape / trade/hub / routes are not recut.
  */
 
-export type TapeLabelRefuseReason = 'tape_label_unset' | 'origin_unset' | 'connected_lie' | 'instrument_remap' | 'l2_is_not_l3';
+type TapeLabelRefuseReason = 'tape_label_unset' | 'origin_unset' | 'connected_lie' | 'instrument_remap' | 'l2_is_not_l3';
 
 export type TapeLabelRefusal = {
   readonly ok: false;
@@ -29,7 +29,7 @@ function text(raw: string | boolean | null | undefined): string | null {
 }
 
 /** Completeness claim needs aggressor / auction / liq / block. Unknown is not a label. */
-export function refuseUnlabelledTapeClaim(input: {
+function refuseUnlabelledTapeClaim(input: {
   readonly complete?: boolean;
   readonly kind?: string | null;
   readonly label?: string | null;
@@ -49,7 +49,7 @@ export function refuseUnlabelledTapeClaim(input: {
 }
 
 /** Synthetic / implied must be named. Native is not inferred. */
-export function refuseUnsetTapeOrigin(input: {
+function refuseUnsetTapeOrigin(input: {
   readonly origin?: string | null;
   readonly native?: boolean;
   readonly synthetic?: boolean;
@@ -74,7 +74,7 @@ export function refuseUnsetTapeOrigin(input: {
 }
 
 /** No global connected lie — per-source truth only. */
-export function refuseGlobalConnectedLie(input: {
+function refuseGlobalConnectedLie(input: {
   readonly connected?: boolean;
   readonly depth?: boolean;
   readonly tradesBus?: boolean;
@@ -90,7 +90,7 @@ export function refuseGlobalConnectedLie(input: {
 }
 
 /** Adapters cannot reinterpret instruments. */
-export function refuseInstrumentRemap(input: {
+function refuseInstrumentRemap(input: {
   readonly listedMarketId?: string | null;
   readonly adapterMarketId?: string | null;
   readonly remap?: boolean;
@@ -110,7 +110,7 @@ export function refuseInstrumentRemap(input: {
 }
 
 /** L2 is not L3. Queue-probability from L2 alone is the same refuse. */
-export function refuseL2AsL3(input: {
+function refuseL2AsL3(input: {
   readonly book?: string | null;
   readonly as?: string | null;
   readonly channel?: string | null;

@@ -16,7 +16,7 @@ import {
  * One port, one implementation, so the hub can be driven by a fake in tests
  * without a socket or a clock anywhere near it.
  */
-export type NativeL3Order = {
+type NativeL3Order = {
   readonly orderId: string;
   readonly remaining: string;
   readonly sequence: number;
@@ -200,7 +200,7 @@ function parseL3Levels(raw: unknown, side: string, marketId: string): NativeL3Le
 }
 
 /** Matching native L3 only. L2 tuples / missing hitch → unavailable, never a copy. */
-export function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
+function parseNativeL3(body: unknown, marketId: string): NativeL3Queue {
   if (l3RefuseCode(body) !== null) throw new DepthL3UnavailableError(marketId);
   if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new DepthL3UnavailableError(marketId);

@@ -39,7 +39,7 @@ import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
  * queue.
  */
 
-export const TICKER_UNAVAILABLE = 'ticker.unavailable' as const;
+const TICKER_UNAVAILABLE = 'ticker.unavailable' as const;
 
 /** One market's 24 h facts. Amounts are decimal strings; `null` is "not published", never zero. */
 export interface TickerRow {

@@ -40,25 +40,25 @@ export const PRIVATE_STREAM_PATH = '/private/stream';
  * Open-positions hydrate threw. Not a snapshot, so a client cannot read it as
  * `{ positions: [] }` — that frame is reserved for a read that succeeded empty.
  */
-export const POSITIONS_SNAPSHOT_UNAVAILABLE = 'positions.snapshot_unavailable' as const;
+const POSITIONS_SNAPSHOT_UNAVAILABLE = 'positions.snapshot_unavailable' as const;
 
 /** Application close: access token `exp` elapsed (HTTP 401 is upgrade-only). */
-export const CLOSE_UNAUTHORIZED = 4003;
+const CLOSE_UNAUTHORIZED = 4003;
 
 /**
  * The typed code a client branches on when its access token's lifetime has passed (J-developer-09 #2): an error frame
  * on the open stream before the 4003 close, and the body of the 401 that refuses a new connection with the spent
  * token. The close reason stays the copy key `ws.close.token_expired`.
  */
-export const TOKEN_EXPIRED_CODE = 'ws.token_expired' as const;
+const TOKEN_EXPIRED_CODE = 'ws.token_expired' as const;
 
 /** How long a stream told its token expired has to read the frame and the close before the socket is cut. */
 const EXPIRED_CLOSE_GRACE_MS = 1_000;
 
 /** Refused `{ op: 'subscribe', channels }`: the channel is not one this connection was opened for. */
-export const PRIVATE_CHANNEL_NOT_OPEN = 'ws.private_channel_not_open' as const;
+const PRIVATE_CHANNEL_NOT_OPEN = 'ws.private_channel_not_open' as const;
 /** Refused `{ op: 'subscribe', channels }`: no channel named. */
-export const PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED = 'ws.subscribe_channels_required' as const;
+const PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED = 'ws.subscribe_channels_required' as const;
 
 /**
  * The private door's answer to `{ op: 'subscribe', id, channels: [{ ch }] }`, or null when the text is not that op.
@@ -68,7 +68,7 @@ export const PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED = 'ws.subscribe_channels_requir
  * one is not. It never widens what the connection streams. `{ op: 'subscribe', channel: 'positions' }` (no
  * `channels` array) stays the positions journal's own op.
  */
-export function privateSubscribeReply(
+function privateSubscribeReply(
   text: string,
   open: readonly PrivateStreamChannel[],
   times: { readonly receivedAt: number; readonly sentAt: number },
@@ -138,7 +138,7 @@ export function redactAccessTokenQuery(requestTarget: string): string {
  * `null` = unknown (caller 400s). `'all'` = omitted/empty query (three frames).
  * Mirrors public `parseChannel` shape, with a different default.
  */
-export function parsePrivateChannel(raw: string | null): PrivateStreamChannel | 'all' | null {
+function parsePrivateChannel(raw: string | null): PrivateStreamChannel | 'all' | null {
   if (raw === null || raw === '') return 'all';
   return (PRIVATE_CHANNELS as readonly string[]).includes(raw) ? (raw as PrivateStreamChannel) : null;
 }
@@ -251,7 +251,7 @@ const isTokenExpired = (err: unknown): boolean => err instanceof AuthError && er
  * minted for the stream audience and opens no other door. `stream` says which one it was, so a re-check uses the same
  * audience. A spent platform token is reported as spent and never tried as a stream token.
  */
-export async function verifyStreamSeatToken(raw: string, tokens: TokenConfig): Promise<{ principal: Principal; stream: boolean }> {
+async function verifyStreamSeatToken(raw: string, tokens: TokenConfig): Promise<{ principal: Principal; stream: boolean }> {
   try {
     return { principal: await verifyAccessToken(raw, tokens), stream: false };
   } catch (err) {
@@ -298,7 +298,7 @@ function liveCredentialInput(seat: PrivateSeat) {
  * socket and then let an earlier frame out. A rejection latches the sink:
  * `onDead` once, close, and no `socket.send` for a frame still waiting.
  */
-export function sinkFor(
+function sinkFor(
   socket: WebSocket,
   seat: { readonly expiresAtMs: number; readonly lease: Pick<PrivateAuthorityLease, 'isCurrent'> },
   live?: { assert: () => Promise<void>; onDead: () => void },
@@ -409,7 +409,7 @@ function tokenFrom(url: URL, headers: IncomingMessage['headers']): string | null
 }
 
 /** Named on a stream-token seat in place of the open orders and positions snapshot, which svc-trade reads only for the platform audience. */
-export const STREAM_TOKEN_SNAPSHOT_UNAVAILABLE = 'ws.stream_token_snapshot_unavailable' as const;
+const STREAM_TOKEN_SNAPSHOT_UNAVAILABLE = 'ws.stream_token_snapshot_unavailable' as const;
 
 async function hydratePrivateBook(input: {
   hub: PrivateOrderHub;

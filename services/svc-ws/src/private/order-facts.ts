@@ -9,7 +9,7 @@
  */
 
 export const PRIVATE_ORDER_FACTS = ['ack', 'reject', 'fill', 'cancel', 'expire', 'unknown'] as const;
-export type PrivateOrderFact = (typeof PRIVATE_ORDER_FACTS)[number];
+type PrivateOrderFact = (typeof PRIVATE_ORDER_FACTS)[number];
 
 const FROM_STATUS = {
   pending: 'ack',
@@ -20,7 +20,7 @@ const FROM_STATUS = {
   expired: 'expire',
 } as const satisfies Record<string, PrivateOrderFact>;
 
-export function factFromOrderStatus(status: string): PrivateOrderFact {
+function factFromOrderStatus(status: string): PrivateOrderFact {
   if (Object.hasOwn(FROM_STATUS, status)) return FROM_STATUS[status as keyof typeof FROM_STATUS];
   return 'unknown';
 }

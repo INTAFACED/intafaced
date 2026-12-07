@@ -9,11 +9,11 @@
 
 export const COD_CHANNEL = 'cod' as const;
 
-export type CodScope = 'session' | 'account' | 'market';
-export type CodOutcome = 'APPLIED' | 'REFUSED' | 'OUTCOME_UNKNOWN';
+type CodScope = 'session' | 'account' | 'market';
+type CodOutcome = 'APPLIED' | 'REFUSED' | 'OUTCOME_UNKNOWN';
 export type CodActivation = 'disconnect' | 'lease_expired';
 
-export type CodRefuseCode =
+type CodRefuseCode =
   | 'cod.malformed'
   | 'cod.lease_range_unconfigured'
   | 'cod.write_required'
@@ -39,7 +39,7 @@ export interface CodLeaseRange {
   readonly maxTtlMs: number;
 }
 
-export interface CodTargetResult {
+interface CodTargetResult {
   readonly selector: string;
   readonly outcome: CodOutcome;
   readonly reason?: string;
@@ -61,7 +61,7 @@ export interface CodArmCommand {
   readonly excludedOrderClasses: readonly string[];
 }
 
-export type ParsedCodCommand =
+type ParsedCodCommand =
   | { readonly kind: 'arm'; readonly command: CodArmCommand }
   | { readonly kind: 'renew'; readonly commandId: string }
   | { readonly kind: 'disarm'; readonly commandId: string }
@@ -81,7 +81,7 @@ export interface CodLease {
   fired: boolean;
 }
 
-export interface CodArmedView {
+interface CodArmedView {
   readonly channel: typeof COD_CHANNEL;
   readonly type: 'cod.armed' | 'cod.renewed';
   readonly commandId: string;
@@ -97,21 +97,21 @@ export interface CodArmedView {
   readonly cancelExecutable: boolean;
 }
 
-export interface CodRefusedView {
+interface CodRefusedView {
   readonly channel: typeof COD_CHANNEL;
   readonly type: 'cod.refused';
   readonly commandId: string | null;
   readonly code: CodRefuseCode;
 }
 
-export interface CodDisarmedView {
+interface CodDisarmedView {
   readonly channel: typeof COD_CHANNEL;
   readonly type: 'cod.disarmed';
   readonly commandId: string;
   readonly leaseCommandId: string;
 }
 
-export interface CodFiredView {
+interface CodFiredView {
   readonly channel: typeof COD_CHANNEL;
   readonly type: 'cod.fired';
   readonly commandId: string;
@@ -135,7 +135,7 @@ export function leaseRangeFromEnv(min: number | undefined, max: number | undefin
   return { minTtlMs: min, maxTtlMs: max };
 }
 
-export function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
+function computeExpiryMs(receivedAtMs: number, ttlMs: number): number {
   return receivedAtMs + ttlMs;
 }
 
@@ -158,7 +158,7 @@ function isScope(value: unknown): value is CodScope {
  * Unknown types stay ignored (private stream is still push-only except COD).
  * Client clock fields are accepted and discarded.
  */
-export function parseCodCommand(raw: unknown): ParsedCodCommand {
+function parseCodCommand(raw: unknown): ParsedCodCommand {
   const rec = asRecord(raw);
   if (!rec) return { kind: 'ignore' };
   const type = rec.type;
@@ -209,11 +209,11 @@ export function parseCodCommandText(text: string): ParsedCodCommand {
   return parseCodCommand(raw);
 }
 
-export type ArmDecision =
+type ArmDecision =
   | { readonly ok: true; readonly lease: Omit<CodLease, 'fired' | 'userId' | 'accessToken'> & { readonly cancelExecutable: boolean } }
   | { readonly ok: false; readonly code: CodRefuseCode };
 
-export function decideArm(input: {
+function decideArm(input: {
   readonly command: CodArmCommand;
   readonly range: CodLeaseRange | null;
   readonly nowMs: number;
@@ -286,11 +286,11 @@ export function selectorFor(scope: CodScope, marketId?: string): string {
   return scope;
 }
 
-export function targetsFromCancel(input: {
-  readonly scope: CodScope;
-  readonly marketId?: string;
-  readonly result: TradeCancelResult | null;
-}): { readonly tradeReached: boolean; readonly complete: boolean; readonly targets: readonly CodTargetResult[] } {
+function targetsFromCancel(input: { readonly scope: CodScope; readonly marketId?: string; readonly result: TradeCancelResult | null }): {
+  readonly tradeReached: boolean;
+  readonly complete: boolean;
+  readonly targets: readonly CodTargetResult[];
+} {
   const selector = selectorFor(input.scope, input.marketId);
   if (input.scope === 'session' || input.result === null) {
     return {
@@ -334,7 +334,7 @@ export function targetsFromCancel(input: {
   };
 }
 
-export function firedFrame(input: {
+function firedFrame(input: {
   readonly lease: CodLease;
   readonly activation: CodActivation;
   readonly firedAtMs: number;
@@ -361,32 +361,7 @@ export function firedFrame(input: {
   return JSON.stringify(body);
 }
 
-/** Mass-success without reaching trade — the lie this lease must not tell. */
-export function wouldInventCodMassSuccess(value: unknown): boolean {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  const rec = value as Record<string, unknown>;
-  if (rec.channel === COD_CHANNEL && rec.type === 'cod.fired') {
-    if (rec.complete === true && rec.tradeReached !== true) return true;
-    if (rec.complete === true && rec.tradeReached === true && Array.isArray(rec.targets)) {
-      const invented = rec.targets.some(
-        (t) => t !== null && typeof t === 'object' && (t as { outcome?: unknown }).outcome === 'APPLIED' && rec.tradeReached !== true,
-      );
-      if (invented) return true;
-    }
-  }
-  if (rec.type === 'snapshot' && rec.channel === 'orders' && rec.codComplete === true) return true;
-  return false;
-}
-
-export function wouldInventCodMassSuccessFrame(frame: string): boolean {
-  try {
-    return wouldInventCodMassSuccess(JSON.parse(frame) as unknown);
-  } catch {
-    return false;
-  }
-}
-
-export interface CodSchedule {
+interface CodSchedule {
   (fn: () => void, delayMs: number): () => void;
 }
 

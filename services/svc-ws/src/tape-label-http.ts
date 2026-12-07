@@ -7,7 +7,7 @@
 import type { FastifyInstance } from 'fastify';
 import { refuseLiveTapeData, type TapeLabelRefusal } from './tape-label-refuse.js';
 
-export type TapeLabelDoorBody = {
+type TapeLabelDoorBody = {
   readonly complete?: boolean;
   readonly kind?: string | null;
   readonly label?: string | null;
@@ -27,7 +27,7 @@ export type TapeLabelDoorBody = {
   readonly channel?: string | null;
 };
 
-export function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
+function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
   const extra = refuseLiveTapeData(body);
   if (extra) return extra;
   return { ok: true };
