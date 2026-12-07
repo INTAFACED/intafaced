@@ -36,8 +36,6 @@ const canvas = (page, symbol = SYMBOL) => page.getByRole('application', { name: 
 const pressedInterval = (page) =>
   page.getByRole('group', { name: 'Chart intervals', exact: true }).first().locator('button[aria-pressed="true"]');
 
-const view = (page) => viewOf(canvas(page));
-const settledView = (page) => settledViewOf(canvas(page));
 const drawn = (page, symbol = SYMBOL) => drawnOf(canvas(page, symbol));
 const libraryPoints = (page) => libraryPointsOf(canvas(page));
 
@@ -530,68 +528,108 @@ test(`${J} #4 scrolls back to the oldest bar on the launch model, more history l
   page,
   stepPicture,
 }) => {
-  await openChart(page, `${CHART}?interval=1m`);
-  const before = Number(await canvas(page).getAttribute('data-bars'));
-  await expect(page.getByTestId('chart-depth').first()).toContainText(`${before} bars loaded. Scroll back for more.`);
-  const firstBefore = Number(await canvas(page).getAttribute('data-first'));
-  await canvas(page).focus();
-  const v0 = await settledView(page);
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts). The desk
+  // chart opens on the venue's newest 240 bars and, once the person moves it back to its oldest bar, reads the page before
+  // from the venue (older-candles.ts); at its oldest bar it states its depth: how many bars it holds and from when. Its
+  // plot takes focus and moves by keys as the Charts room's did (chart-keys.ts). The desk reads the venue door only for a
+  // signed-in person, so this file's account signs in.
+  test.setTimeout(240_000);
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=1m');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const plot = desk.getByRole('application', { name: `Price chart of ${SYMBOL}`, exact: true });
+  const host = desk.getByTestId('pc-host');
+  await expect(plot).toHaveAttribute('data-testid', 'pc-host');
+  const step = STEP_MS['1m'];
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await host.getAttribute('data-first')) % step).toBe(0);
+  const before = Number(await host.getAttribute('data-bars'));
+  const firstBefore = Number(await host.getAttribute('data-first'));
+  // The venue holds 1m candles older than the window the desk opened on (this file's TEST prints from 325 minutes back).
+  const older = (await venueCandles(SYMBOL, '1m', 720, firstBefore - 120 * step)).value.filter(
+    (row) => Date.parse(row.openAt) < firstBefore,
+  );
+  expect(older.length, 'TEST venue serves 1m candles older than the desk chart opened on').toBeGreaterThan(0);
+
+  // Keys: + twice zooms in at the right edge, ← pans ten bars back, and the mouse wheel zooms too.
+  await plot.focus();
+  const v0 = await settledViewOf(host);
   await page.keyboard.press('+');
   await page.keyboard.press('+');
   await expect
     .poll(async () => {
-      const v = await view(page);
+      const v = await viewOf(host);
       return v.to - v.from;
     })
     .toBeLessThan(v0.to - v0.from);
-  const v1 = await settledView(page);
+  const v1 = await settledViewOf(host);
   expect(Math.abs(v1.to - v0.to)).toBeLessThan(1);
   await page.keyboard.press('ArrowLeft');
-  await expect.poll(async () => (await view(page)).to).toBeCloseTo(v1.to - 10, 0);
-  const panned = await settledView(page);
+  await expect.poll(async () => (await viewOf(host)).to).toBeCloseTo(v1.to - 10, 0);
+  const panned = await settledViewOf(host);
   expect(panned.from).toBeCloseTo(v1.from - 10, 0);
-  expect(panned.to).toBeCloseTo(v1.to - 10, 0);
-  const plotBox = await canvas(page).boundingBox();
+  const plotBox = await host.boundingBox();
   await page.mouse.move(plotBox.x + plotBox.width / 2, plotBox.y + plotBox.height / 2);
   await page.mouse.wheel(0, -400);
   await expect
     .poll(async () => {
-      const v = await view(page);
+      const v = await viewOf(host);
       return v.to - v.from;
     })
     .toBeLessThan(panned.to - panned.from - 1);
-  await settledView(page);
+  await settledViewOf(host);
 
-  for (let i = 0; i < 12; i += 1) await page.keyboard.press('-');
-  for (let i = 0; i < 40; i += 1) await page.keyboard.press('ArrowLeft');
-  await expect(page.getByTestId('chart-depth').first()).toContainText(/bars loaded, from .+\. This interval keeps the last 720 bars/);
-  const deepSince = (Math.floor(Date.now() / STEP_MS['1m']) - 719) * STEP_MS['1m'];
-  await closedMinute(page, deepSince);
-  const deepRows = (await venueCandles(SYMBOL, '1m', 720, deepSince)).value;
-  expect(deepRows.length, 'TEST venue serves deeper 1m history than the opening 240-bar window').toBeGreaterThan(0);
-  const venueFirst = Math.floor(Date.parse(deepRows[0].openAt) / STEP_MS['1m']) * STEP_MS['1m'];
-  expect(venueFirst).toBeLessThan(firstBefore);
-  await expect
-    .poll(async () => {
-      const got = await drawn(page);
-      return [got.held > before, got.heldFirst === venueFirst, got.held === (got.heldLast - venueFirst) / STEP_MS['1m'] + 1];
-    })
-    .toEqual([true, true, true]);
-  const after = Number(await canvas(page).getAttribute('data-bars'));
+  // Back to the oldest bar by keys: zoom out and pan left until the chart stands at its oldest bar and has read older ones.
+  const note = desk.getByTestId('perps-chart-older');
+  await plot.focus();
+  /** At the oldest bar, with older bars read and the read settled: the depth is stated. */
+  const atOldest = async () =>
+    (await note.isVisible()) &&
+    Number(await host.getAttribute('data-bars')) > before &&
+    ['idle', 'ended'].includes(await note.getAttribute('data-state'));
+  // Each round zooms out three steps and pans thirty bars back, then lets the chart settle before reading it again.
+  for (let round = 0; round < 120 && !(await atOldest()); round += 1) {
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('-');
+    for (let i = 0; i < 30; i += 1) await page.keyboard.press('ArrowLeft');
+    await settledViewOf(host);
+  }
+  expect(await atOldest(), 'panned back to the oldest bar, the desk read older candles and states its depth').toBe(true);
+  // More history loaded: the chart holds more bars, from further back, one per minute, starting on a candle the venue served.
+  const after = Number(await host.getAttribute('data-bars'));
+  const first = Number(await host.getAttribute('data-first'));
+  const last = Number(await host.getAttribute('data-last'));
   expect(after).toBeGreaterThan(before);
-  await expect(page.getByTestId('chart-depth').first()).toContainText(`${after} bars loaded, from `);
+  expect(first).toBeLessThan(firstBefore);
+  expect(after).toBe((last - first) / step + 1);
+  const fromFirst = (await venueCandles(SYMBOL, '1m', 720, first)).value;
+  expect(fromFirst.length, 'every TEST candle from the oldest bar on is in one read').toBeLessThan(720);
+  expect(Math.floor(Date.parse(fromFirst[0]?.openAt ?? '') / step) * step, 'the oldest bar drawn is a candle the TEST venue served').toBe(
+    first,
+  );
+  // The stated depth is what the chart holds: its count and its first bar.
+  await expect(note).toHaveAttribute('data-bars', String(after));
+  await expect(note).toHaveAttribute('data-from', String(first));
+  await expect(note).toContainText(`${after.toLocaleString('en-GB')} bars loaded, from `);
+  await expect(note).toContainText(/Drag back for more\.|The venue has no older candles\./);
 
-  const box = await canvas(page).boundingBox();
+  // The mouse pans too: zoomed in at the newest bars (Home, then +), a drag right moves the view back by the same width.
+  const box = await host.boundingBox();
+  await plot.focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('+');
   await page.keyboard.press('+');
-  const v2 = await settledView(page);
+  const v2 = await settledViewOf(host);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => (await view(page)).from).toBeLessThan(v2.from - 1);
-  const v3 = await settledView(page);
+  await expect.poll(async () => (await viewOf(host)).from).toBeLessThan(v2.from - 1);
+  const v3 = await settledViewOf(host);
   expect(v3.to - v3.from).toBeCloseTo(v2.to - v2.from, 0);
   await stepPicture();
 });
