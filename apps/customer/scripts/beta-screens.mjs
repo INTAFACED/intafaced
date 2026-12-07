@@ -51,6 +51,10 @@ export const LAUNCH_NAMED = [
 const SHOWN_WITHOUT_STEP = {
   '/account/investing':
     'the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet',
+  '/academy/:slug':
+    'the lesson a Learn card opens (issue 14391): Learn is on the beta, so its cards open here; no journey step shows it yet',
+  '/learn':
+    "Learn, the Academy's index: its issue asks for it on the beta with our real courses (issue 14391), and the desk walk looks for it under More (issue 14543); no journey step shows it yet",
 };
 
 /** Each `order: 1` (or launch-named) journey's step paths, from a Playwright JSON report: `{ path: [journey, ...] }`. */

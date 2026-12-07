@@ -152,6 +152,7 @@ const main = () => series.find((s) => s.applied.some((o) => 'title' in o))!;
 const lastChart = () => chartApplied[chartApplied.length - 1]!;
 const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
+const OTHER_AMBER = { ...DEFAULT_CHART_LOOK.candleColours, other: { up: 'amber', down: 'down' } } as const;
 
 describe('the desk chart draws the account’s chart look', () => {
   it('writes the bars in view on its host, as the Charts room does, so an interval switch keeping the right edge is read back (#13043)', async () => {
@@ -172,10 +173,22 @@ describe('the desk chart draws the account’s chart look', () => {
     ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
     ['bars', {}, { bars: true }, { upColor: UP, downColor: DOWN }],
     ['bars', { barColour: 'pink' }, { bars: true }, { upColor: 'rgb(10, 10, 10)', downColor: 'rgb(10, 10, 10)' }],
+    // "All other chart types" (C65): its up colour draws a line, an area and columns left in their own default,
+    // and a colour picked for the type itself still wins.
+    ['line', { candleColours: OTHER_AMBER }, { line: true }, { color: 'rgb(9, 9, 9)' }],
+    ['area', { candleColours: OTHER_AMBER }, { area: true }, { lineColor: 'rgb(9, 9, 9)', topColor: 'rgba(9, 9, 9, 0.4)' }],
+    ['columns', { candleColours: OTHER_AMBER }, { columns: true }, { color: 'rgb(9, 9, 9)' }],
+    ['line', { candleColours: OTHER_AMBER, lineColour: 'pink' }, { line: true }, { color: 'rgb(10, 10, 10)' }],
   ] as const)('draws the %s type with %o', async (mode, patch, kind, colours) => {
     await draw(look(patch), mode);
     expect(main().kind).toEqual(kind);
     expect(lastMain()).toMatchObject(colours);
+  });
+
+  it('draws each column in the "All other chart types" pair, up or down by its own bar (C65)', async () => {
+    await draw(look({ candleColours: OTHER_AMBER }), 'columns');
+    // The TEST bar closed above its open, so it takes the up colour picked: amber.
+    expect(main().data).toEqual([{ time: 3600, value: 60030, color: 'rgb(9, 9, 9)' }]);
   });
 
   it('its canvas takes the colour of the panel it sits in, and the page colour outside one (#12841)', async () => {

@@ -21,13 +21,13 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     ]);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
       ['markets', 'spot', 'buy', 'convert', 'futures', 'trading-account', 'activity', 'pnl', 'orders', 'positions', 'journal', 'risk'],
-      ['academy', 'agents', 'quant', 'blueprint'],
+      ['learn', 'academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
       ['bank', 'spaces', 'merchant', 'p2p'],
       ['promotions', 'campaigns'],
       ['dex', 'chain', 'protocol', 'predict'],
       ['help'],
-      ['account', 'security', 'verification', 'display', 'notifications'],
+      ['overview', 'account', 'security', 'verification', 'display', 'notifications'],
     ]);
   });
 
@@ -38,6 +38,8 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       merchant: '/pay/merchant',
       p2p: '/p2p',
       academy: '/academy',
+      learn: '/learn',
+      overview: '/account/investing',
       agents: '/agents',
       quant: '/quant',
       launch: '/launch',
@@ -83,6 +85,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     expect(groups.map((group) => group.section)).not.toContain('Rewards');
     expect(groups.map((group) => group.section)).toContain('Help');
     expect(groups.find((group) => group.section === 'Account')!.tiles.map((tile) => tile.id)).toEqual([
+      'overview',
       'account',
       'security',
       'verification',

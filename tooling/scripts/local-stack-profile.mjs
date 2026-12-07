@@ -25,6 +25,8 @@
  *   svc-trade starts on /api/v1/quant/live-runs (open to an API key on the beta), and each run's strategy is svc-quant's;
  *   with quant off no run starts, so the stop is never proven on the beta's own stack (#13674). The quant rooms stay
  *   blocked on the beta (apps/customer/src/app/feature-registry.ts).
+ * - Learn (More's Learn tile, /learn) and the lesson its cards open (/academy/:slug): academy, the courses it publishes
+ *   (the redesign's S24, which the desk walk looks for under More). The rest of the Academy stays blocked.
  *
  * Every Order 1 journey's API calls and service restarts are checked against this list (local-stack-profile.test.mjs);
  * one that needs a process left off is named there with the beta's reason it is not shown: the mining rooms are blocked
@@ -50,6 +52,7 @@ export const PROFILES = Object.freeze({
     'agents',
     'p2p',
     'quant',
+    'academy',
     'customer',
     // The join host, https://join.intafaced.com, is the beta's invitation site (beta-front.mjs frontJoin; project-state decision PR #4539).
     'invitation',

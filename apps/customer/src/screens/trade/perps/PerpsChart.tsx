@@ -236,7 +236,7 @@ export function PerpsChart({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
-  const { timeZone, language } = usePreferences();
+  const { timeZone, language, accessibleColours } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
@@ -612,7 +612,7 @@ export function PerpsChart({
                 <PriceChart
                   candles={chart}
                   mode={look.mode}
-                  colourToken={chartColourToken(look)}
+                  colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
                   tickSize={market.tickSize}

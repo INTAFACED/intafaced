@@ -2908,6 +2908,8 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
+    if (routePath === '/learn') return at('features/more/learn/LearnRoom.tsx');
+    if (routePath === '/academy/:slug') return at('features/more/academy-reader/AcademyReaderRoom.tsx');
     if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');
     if (routePath === '/agents/:agentId') return at('features/more/agent-room/OwnAgentRoom.tsx');
     if (routePath === '/agents/connect') return at('features/more/AgentConnect.tsx');
@@ -3314,15 +3316,16 @@ console.log('local-test-stack: customer folder override checks passed');
       `planted fault: removing ${dropped} from launch-desk must fail`,
     );
   }
-  const plantedAcademy = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
-  const academyFault = checkBetaModulesAgainstProfile(
+  // An off-profile service's call (market's: academy is on the beta's profile) from a beta room fails.
+  const plantedOff = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
+  const offFault = checkBetaModulesAgainstProfile(
     betaRoots,
     PROFILES['launch-desk'],
-    new Map([[plantedAcademy, `export default function Home() { return fetch('/api/academy/trpc/courses.list'); }`]]),
+    new Map([[plantedOff, `export default function Home() { return fetch('/api/market/trpc/listings.list'); }`]]),
   );
   assert.ok(
-    academyFault.missing.some((x) => x.module === 'academy'),
-    'planted fault: an /api/academy call from a beta room must fail',
+    offFault.missing.some((x) => x.module === 'market'),
+    'planted fault: an /api/market call from a beta room must fail',
   );
   const roomStateFile = join(custSrc, 'features', 'more', 'screen', 'room-state.ts');
   const unguardedMarketFault = checkBetaModulesAgainstProfile(
