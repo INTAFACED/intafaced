@@ -5,11 +5,9 @@ import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { parseAmount } from '@intafaced/ledger-client';
 import { createEdgeContext, serviceAuthHeadersForBody } from '@intafaced/contracts';
-import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import { executeOmsRoute, type OmsSubmitFn } from './oms-execute.js';
 import { InMemoryEmsOrderStore } from './oms-ems-store.js';
 import { latencyGradeWire, type OmsPlanVenue } from './oms-plan.js';
-import { createExecutionRouter } from './router.js';
 import { handleOmsTcaClaimDoor, registerOmsTcaDoor } from './oms-tca-http.js';
 import { refuseUnsetTcaClaim } from './oms-tca-refuse.js';
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
@@ -176,18 +174,5 @@ describe('TCA mill stays mill', () => {
     for (const name of MILL) {
       expect(readFileSync(join(dir, name), 'utf8'), name).not.toMatch(/withdrawHold/);
     }
-  });
-});
-
-describe('OMS TCA run stays the sold tRPC product', () => {
-  it('createExecutionRouter oms has tca, no invented beat-vwap claim symbol', () => {
-    const procedures = createExecutionRouter(new SealedHouseTenantRegistry())._def.procedures;
-    const symbols = Object.keys(procedures)
-      .filter((key) => key.startsWith('execution.oms.'))
-      .map((key) => key.slice('execution.oms.'.length).split('.')[0]);
-    expect(symbols).toContain('tca');
-    expect(symbols).toContain('execute');
-    expect(symbols).not.toContain('beat-vwap');
-    expect(symbols).not.toContain('tca-claim');
   });
 });

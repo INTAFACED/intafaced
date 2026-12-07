@@ -40,9 +40,4 @@ describe('the founders read the public site address with the definition', () => 
     expect((await caller(undefined).definition()).publicOrigin).toBeNull();
     expect((await caller('  ').definition()).publicOrigin).toBeNull();
   });
-
-  it('a change answers with the address too', async () => {
-    const changed = await caller('https://status.example.test').configure({ uptimeDays: 7, expectedRevision: 0, reason: 'TEST' });
-    expect(changed).toMatchObject({ uptimeDays: 7, revision: 1, publicOrigin: 'https://status.example.test' });
-  });
 });

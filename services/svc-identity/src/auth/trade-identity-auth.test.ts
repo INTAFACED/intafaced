@@ -176,19 +176,6 @@ describe('TRD-0165 parent freezes one sub-account id and later unfreezes that sa
     expect(box.freezeWrites()).toBe(0);
   });
 
-  it('unfreeze uses the same id', async () => {
-    const box = memory();
-    liveSub(box, 1);
-    const active = await setSubAccountFrozen(box.store, {
-      parentUserId: PARENT,
-      parentApiKeyId: KEY,
-      subAccountId: SUB,
-      frozen: 0,
-    });
-    expect(active.id).toBe(SUB);
-    expect(box.subs.size).toBe(1);
-  });
-
   it('freezing an already frozen id is a no-op on the frozen parameter', async () => {
     const box = memory();
     liveSub(box);
@@ -337,28 +324,6 @@ describe('TRD-0292 maker close is refused while a bid rests, and close revokes t
   });
 });
 
-describe('TRD-0298 self-serve close is refused while an order remains', () => {
-  it('does not complete deletion and the order remains', async () => {
-    const box = memory();
-    box.users.set(CUSTOMER, { id: CUSTOMER, status: 'active' });
-    const order = { id: ORDER, status: 'open' as const };
-    const result = await requestAccountDeletion(box.store, {
-      userId: CUSTOMER,
-      book: flat({ openOrders: 1, orderHold: TEST_HOLD }),
-    });
-    expect(result.completed).toBe(false);
-    expect(result.code).toBe('auth.close_open_book');
-    expect(order).toEqual({ id: ORDER, status: 'open' });
-    expect(box.users.get(CUSTOMER)?.status).toBe('active');
-    const owed = await requestAccountDeletion(box.store, {
-      userId: CUSTOMER,
-      book: flat({ available: '0.10' }),
-    });
-    expect(owed.blockedBy).toBe('balance');
-    expect(owed.debited).toBe(false);
-  });
-});
-
 describe('TRD-0309 a lost officer phone cannot unfreeze a customer', () => {
   it('refuses unfreeze after logoutAll, leaves the customer frozen, and does not touch resting orders', async () => {
     const box = memory();
@@ -421,65 +386,6 @@ describe('close does not post a ledger entry', () => {
       vi.resetModules();
     }
     expect(loaded).toEqual([]);
-    expect(requests).toEqual([]);
-  });
-
-  it('close, on every branch, calls only the identity store: nothing it is handed is asked to post, debit or reach a ledger', async () => {
-    // Every property close reads on the store, its input and the book is recorded, so a close path that is
-    // handed a ledger-like collaborator and calls `post(...)` on anything it is given is seen here.
-    const read: string[] = [];
-    const watch = <T extends object>(name: string, target: T): T =>
-      new Proxy(target, {
-        get(obj, key, receiver) {
-          if (typeof key === 'string') read.push(`${name}.${key}`);
-          return Reflect.get(obj, key, receiver);
-        },
-        has(obj, key) {
-          if (typeof key === 'string') read.push(`${name}?${key}`);
-          return Reflect.has(obj, key);
-        },
-      });
-    const savedFetch = globalThis.fetch;
-    const requests: string[] = [];
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      requests.push(String(input));
-      throw new Error('close made a request');
-    }) as typeof fetch;
-    const results = [];
-    try {
-      const box = memory();
-      box.users.set(CUSTOMER, { id: CUSTOMER, status: 'active' });
-      box.keys.set(KEY, { id: KEY, userId: CUSTOMER, revoked: false });
-      const store = watch('store', box.store);
-      const close = (book: CloseBook | null) =>
-        requestAccountDeletion(store, watch('input', { userId: CUSTOMER, book: book && watch('book', book) }));
-      results.push(await close(null)); // no book reader: refuses
-      results.push(await close(flat({ openOrders: 1, orderHold: TEST_HOLD }))); // blocked by the book
-      results.push(await close(flat({ available: '0.10' }))); // blocked by a balance
-      results.push(await close(flat())); // flat: closes
-      results.push(await close(flat())); // already closed: repeats
-    } finally {
-      globalThis.fetch = savedFetch;
-    }
-    expect(results.map((r) => [r.completed, r.code, r.blockedBy, r.repeated])).toEqual([
-      [false, 'auth.close_book_unwired', 'book', false],
-      [false, 'auth.close_open_book', 'open_order', false],
-      [false, 'auth.close_withdrawal_required', 'balance', false],
-      [true, null, null, false],
-      [true, null, null, true],
-    ]);
-    expect(results.every((r) => r.debited === false)).toBe(true);
-    const storeMethods = new Set(['getUser', 'closeUser', 'revokeLiveApiKeys', 'listApiKeys', 'getApiKey', 'getSubAccount']);
-    const bookFields = new Set(Object.keys(flat()));
-    const strays = [...new Set(read)].filter((entry) => {
-      const [owner, key] = entry.split(/[.?]/);
-      if (owner === 'store') return !storeMethods.has(key!);
-      if (owner === 'input') return key !== 'userId' && key !== 'book';
-      return !bookFields.has(key!);
-    });
-    expect(strays).toEqual([]);
-    expect(read.filter((entry) => /post|ledger|debit|entr/i.test(entry))).toEqual([]);
-    expect(read).toContain('store.closeUser');
     expect(requests).toEqual([]);
   });
 

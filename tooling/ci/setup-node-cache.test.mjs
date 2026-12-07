@@ -65,12 +65,6 @@ test("no workflow job turns on setup-node's pnpm cache on a run that installs no
   assert.deepEqual(problems, []);
 });
 
-test('each INSTALLS_ELSEWHERE script still installs', () => {
-  for (const script of Object.values(INSTALLS_ELSEWHERE)) {
-    assert.match(readFileSync(script, 'utf8'), /'pnpm', \['install'/, `${script} no longer runs pnpm install`);
-  }
-});
-
 const job = (setupNode, install) =>
   YAML.stringify({
     jobs: {

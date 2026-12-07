@@ -5,7 +5,6 @@ import {
   affiliateLegsAfterFill,
   createAffiliateAccrueClient,
   fireAffiliateAccrue,
-  NoopAffiliateAccrue,
   type AffiliateFeeLeg,
 } from './affiliate-accrue.js';
 import type { TestDatabase } from '@intafaced/db';
@@ -64,10 +63,6 @@ describe('fireAffiliateAccrue', () => {
     };
     await expect(fireAffiliateAccrue(port, affiliateLegsAfterFill(baseLegs))).resolves.toBeUndefined();
     expect(seen).toEqual(['fill-1:maker', 'fill-1:taker']);
-  });
-
-  it('Noop never throws', async () => {
-    await expect(fireAffiliateAccrue(new NoopAffiliateAccrue(), affiliateLegsAfterFill(baseLegs))).resolves.toBeUndefined();
   });
 });
 

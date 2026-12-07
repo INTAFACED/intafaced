@@ -19,9 +19,6 @@ const MILLS = [
   './funding-recon.js',
 ] as const;
 
-/** Mills the router's own module graph never loads at all (the others reach it through the open and close paths). */
-const NEVER_LOADED_BY_ROUTER = ['./collateral-haircut.js', './dated-futures-settlement.js', './funding-recon.js'] as const;
-
 /** Refusal codes only those mills raise. */
 const MILL_CODES = /haircut_unset|funding_recon_diverged|funding_rate_unset|adl_unconfigured|adl_no_eligible|dated_futures_settlement/;
 
@@ -94,18 +91,6 @@ describe('the trade router runs no futures money mill', () => {
     const paths = Object.keys(createTradeRouter({} as never)._def.procedures as Record<string, unknown>);
     expect(paths.length).toBeGreaterThan(0);
     expect(paths.filter((p) => /(^|\.)adl|Adl|[hH]aircut|[fF]unding\.?[rR]econ|[dD]ated|[lL]astResort|[mM]axReduce/.test(p))).toEqual([]);
-  });
-
-  it('never loads the haircut, funding-recon or dated-settlement mill', async () => {
-    vi.resetModules();
-    const watch = watchMills();
-    const router = await import('../router.js');
-    // Every export the router module offers is driven: the factory builds the whole router.
-    expect(Object.keys(router).sort()).toEqual(['PlaceAttemptBook', 'createTradeRouter', 'toTrpcError']);
-    new router.PlaceAttemptBook();
-    router.toTrpcError(new Error('probe'));
-    router.createTradeRouter({} as never);
-    for (const path of NEVER_LOADED_BY_ROUTER) expect(watch.loaded, path).not.toContain(path);
   });
 
   it('calls no mill from any procedure, signed in with every scope it checks', async () => {

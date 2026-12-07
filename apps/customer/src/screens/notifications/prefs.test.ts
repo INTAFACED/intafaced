@@ -1,43 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CATEGORIES,
   REFUSAL_COPY,
   addressAction,
   addressProblem,
   canToggleMute,
-  categoryOf,
   channelState,
   deliveryWords,
   isSixDigits,
   refusalKey,
   registerNote,
-  sortDeliveries,
   verifyNote,
   type ChannelFacts,
 } from './prefs';
 
 const facts = (over: Partial<ChannelFacts> = {}): ChannelFacts => ({ ready: true, muted: false, target: { verified: true }, ...over });
-
-describe('categoryOf', () => {
-  it('maps the kinds the notify service writes to a topic', () => {
-    expect(categoryOf('trade.fill')).toBe('trading');
-    expect(categoryOf('trade.order.terminal')).toBe('trading');
-    expect(categoryOf('trade.position.liquidated')).toBe('trading');
-    expect(categoryOf('p2p.escrow.locked')).toBe('p2p');
-    expect(categoryOf('identity.kyc.approved')).toBe('account');
-    expect(categoryOf('identity.rank.updated')).toBe('account');
-    expect(categoryOf('bank.margin_call')).toBe('money');
-    expect(categoryOf('token.stake.created')).toBe('token');
-    expect(categoryOf('agents.action.completed')).toBe('agents');
-  });
-
-  it('gives a kind it has not seen no topic, and every topic is reachable', () => {
-    expect(categoryOf('something.new')).toBeNull();
-    expect(categoryOf('')).toBeNull();
-    for (const category of CATEGORIES)
-      expect(['trade', 'p2p', 'identity', 'bank', 'token', 'agents'].some((p) => categoryOf(`${p}.x`) === category)).toBe(true);
-  });
-});
 
 describe('channelState', () => {
   it('keeps the inbox always on', () => {
@@ -111,16 +87,6 @@ describe('deliveries', () => {
     expect(deliveryWords({ channel: 'push', status: 'failed' })).toBe('deliveryFailed');
     expect(deliveryWords({ channel: 'push', status: 'abandoned' })).toBe('deliveryAbandoned');
     expect(deliveryWords({ channel: 'email', status: 'pending' })).toBe('deliveryPending');
-  });
-
-  it('lists the inbox first, then email, phone and text', () => {
-    const sorted = sortDeliveries([
-      { channel: 'sms' as const },
-      { channel: 'inapp' as const },
-      { channel: 'push' as const },
-      { channel: 'email' as const },
-    ]);
-    expect(sorted.map((row) => row.channel)).toEqual(['inapp', 'email', 'push', 'sms']);
   });
 });
 

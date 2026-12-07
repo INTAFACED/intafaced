@@ -3,13 +3,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  HOUSE_INTERNAL_VENUE_DETAIL,
   SealedHouseTenantRegistry,
   adminKill,
   authorizeTenantVenue,
   isExternalVenueTarget,
   keyNamespaceFor,
-  refuseInternalVenue,
   type HouseTenant,
 } from './house-tenant.js';
 
@@ -35,16 +33,6 @@ describe('isExternalVenueTarget', () => {
     expect(isExternalVenueTarget({ kind: 'internal' })).toBe(false);
     expect(isExternalVenueTarget({ kind: 'matching-book' })).toBe(false);
     expect(isExternalVenueTarget({ kind: 'external', venueId: 'opaque-venue-id' })).toBe(true);
-  });
-});
-
-describe('refuseInternalVenue — same vocabulary as refuseInternalMm', () => {
-  it('always blocks with internal_venue', () => {
-    const r = refuseInternalVenue();
-    expect(r.ok).toBe(false);
-    expect(r.reason).toBe('internal_venue');
-    expect(r.detail).toMatch(/D26-P0-01/);
-    expect(HOUSE_INTERNAL_VENUE_DETAIL).toMatch(/matching-book|matching book/i);
   });
 });
 

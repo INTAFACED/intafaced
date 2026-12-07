@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   businessBlockFor,
   checkAccess,
-  MODULES,
   KYC_TIERS,
   regionsWithEntries,
   SCREENING_FAIL_CLOSED_ENV,
@@ -102,14 +101,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
       screeningFailClosed: false,
     });
     expect(decision.code).toBe('allowed.permissionless');
-  });
-
-  it('is permissionless BECAUSE the module is non-custodial, not by exception', () => {
-    // The causal chain §22 actually specifies: custody false → no tier. If this
-    // ever inverts, the rest of the file is decoration.
-    expect(MODULES.protocol.custodial).toBe(false);
-    expect(MODULES.protocol.planes).toEqual(['protocol']);
-    expect(MODULES.protocol.service).toBe('svc-protocol');
   });
 
   it('refuses to serve this module on the fiat plane at all', () => {

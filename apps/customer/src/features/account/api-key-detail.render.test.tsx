@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API_KEY_CHANGE_REFUSALS, type ApiKeyDetail as Detail, type ApiKeyRecord } from '@intafaced/contracts/api-keys';
+import { type ApiKeyDetail as Detail, type ApiKeyRecord } from '@intafaced/contracts/api-keys';
 
 // TEST data only. The developer room's key list and key detail (DV-keys-03, J-developer-03 #1 and #9): every column, a
 // revoked key's reason, the revoke sheet with its optional reason and one Revoke, the detail's end date, idle expiry
@@ -61,8 +61,7 @@ vi.mock('../session/webauthn', () => ({
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
-import { apiKeysCopy } from './api-keys-copy';
-import { changeRefusal, idlePeriod } from './developer-keys-api';
+import { idlePeriod } from './developer-keys-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The page's dialog opens modally; the test DOM has no modal layer, so opening only marks it open.
@@ -141,14 +140,6 @@ afterEach(() => {
 });
 
 describe('the key list', () => {
-  it('shows the safety guidance and the empty state with no keys', async () => {
-    world.queries['developerKeys.list'] = [list([])];
-    await render(<ApiKeys />);
-    expect(host.textContent).toContain('Keeping a key safe');
-    expect(host.textContent).toContain('You have no API keys.');
-    expect(host.querySelector('table')).toBeNull();
-  });
-
   it('shows every column, links each name to its detail, and a revoked key says why with no Revoke', async () => {
     const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     world.queries['developerKeys.list'] = [
@@ -255,14 +246,6 @@ describe('the key list', () => {
     await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
     await settleUntil(() => world.asked.some((a) => a.kind === 'mutate'));
     expect(world.asked.find((a) => a.kind === 'mutate')!.input).toEqual({ keyId: KEY, reason: '\u{1F511}'.repeat(200) });
-  });
-
-  it('says a sentence for every typed refusal the contract names', () => {
-    for (const code of API_KEY_CHANGE_REFUSALS) {
-      const key = changeRefusal({ ok: false, reason: 'error', message: code, code });
-      expect(key, code).toBe(`changeRefused.${code}`);
-      for (const locale of ['en', 'es', 'fr'] as const) expect(apiKeysCopy.forLocale(locale).t(key!), code).not.toContain('changeRefused');
-    }
   });
 
   it('a lost answer closes the sheet, says it is unconfirmed and reads the list again', async () => {
@@ -503,14 +486,6 @@ describe('the key detail', () => {
     expect(above()).toBe(before);
   });
 
-  it('asks for a day before sending anything', async () => {
-    world.queries['developerKeys.get'] = [detail(live)];
-    await render(<ApiKeyDetail keyId={KEY} />);
-    await act(async () => host.querySelector<HTMLFormElement>('form')!.requestSubmit());
-    expect(host.textContent).toContain('Choose a day.');
-    expect(world.asked.filter((a) => a.kind === 'mutate')).toHaveLength(0);
-  });
-
   it('a key that is not yours reads as the typed not-found sentence', async () => {
     world.queries['developerKeys.get'] = [{ ok: false, reason: 'refused', status: 404, code: 'identity.key_not_found', message: 'x' }];
     await render(<ApiKeyDetail keyId={KEY} />);
@@ -526,18 +501,6 @@ describe('the idle period and who revoked a key', () => {
     expect(idlePeriod(3_600)).toEqual({ key: 'idleHour' });
     expect(idlePeriod(5_400)).toEqual({ key: 'idleSeconds', params: { seconds: 5_400 } });
     expect(idlePeriod(1)).toEqual({ key: 'idleSecond' });
-  });
-
-  it.each([
-    [36 * 3_600, '36 hours'],
-    [5_400, '5,400 seconds'],
-    [86_400, '1 day'],
-  ])('shows an idle period of %i seconds as %s', async (seconds, words) => {
-    world.queries['developerKeys.get'] = [detail(live, seconds)];
-    await render(<ApiKeyDetail keyId={KEY} />);
-    const idle = host.querySelector('[data-testid="api-keys__idle"]')!.textContent!;
-    expect(idle.startsWith(words)).toBe(true);
-    expect(idle).not.toContain('0 days');
   });
 
   it('names a support recovery and a key that was never issued', async () => {

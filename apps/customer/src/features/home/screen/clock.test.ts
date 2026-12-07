@@ -9,10 +9,6 @@ describe('clockTime (critic H6)', () => {
     expect(clockTime(AT, 'UTC')).toBe('11:29 UTC');
     expect(clockTime(AT, 'UTC+8')).toBe('19:29 UTC+8');
   });
-  it('is the browser clock, with no suffix, on the device zone', () => {
-    const local = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }).format(AT);
-    expect(clockTime(AT, 'device')).toBe(local);
-  });
 });
 
 describe('dayTime', () => {

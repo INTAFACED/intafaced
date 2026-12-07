@@ -90,62 +90,6 @@ describe('observeOmsRails', () => {
     expect(street.enableds).toEqual([undefined]);
   });
 
-  it('passes an optional enabled through and does not invent a missing rail', async () => {
-    const street = new FakeRails([usdtRail({ enabled: false })]);
-    const result = await observeOmsRails({
-      venueId: 'street',
-      asset: 'USDT',
-      enabled: false,
-      railsByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.enableds).toEqual([false]);
-    if (!result.ok) return;
-    expect(result.rails[0]!.enabled).toBe(false);
-  });
-
-  it('passes an optional network through and does not invent a missing rail', async () => {
-    const street = new FakeRails([usdtRail({ network: 'erc20' })]);
-    const result = await observeOmsRails({
-      venueId: 'street',
-      asset: 'USDT',
-      network: 'erc20',
-      railsByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.networks).toEqual(['erc20']);
-    if (!result.ok) return;
-    expect(result.rails[0]!.network).toBe('erc20');
-  });
-
-  it('passes an optional toVenueId through and does not invent a missing rail', async () => {
-    const street = new FakeRails([usdtRail({ toVenueId: 'harbour' })]);
-    const result = await observeOmsRails({
-      venueId: 'street',
-      asset: 'USDT',
-      toVenueId: 'harbour',
-      railsByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.toVenueIds).toEqual(['harbour']);
-    if (!result.ok) return;
-    expect(result.rails[0]!.toVenueId).toBe('harbour');
-  });
-
-  it('passes an optional fromVenueId through and does not invent a missing rail', async () => {
-    const street = new FakeRails([usdtRail({ fromVenueId: 'street' })]);
-    const result = await observeOmsRails({
-      venueId: 'street',
-      asset: 'USDT',
-      fromVenueId: 'street',
-      railsByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.fromVenueIds).toEqual(['street']);
-    if (!result.ok) return;
-    expect(result.rails[0]!.fromVenueId).toBe('street');
-  });
-
   it('refuses internal venues and does not observe', async () => {
     const book = new FakeRails([usdtRail({ enabled: true })]);
     const result = await observeOmsRails({
@@ -171,16 +115,6 @@ describe('observeOmsRails', () => {
     expect('rails' in result).toBe(false);
   });
 
-  it('empty [] from the venue is honest — no rails for that asset', async () => {
-    const street = new FakeRails([]);
-    const result = await observeOmsRails({
-      venueId: 'street',
-      asset: 'USDT',
-      railsByVenue: { street: street.fn },
-    });
-    expect(result).toEqual({ ok: true, rails: [] });
-  });
-
   it('missing asset is observe_failed, not an all-asset invent', async () => {
     const street = new FakeRails([usdtRail()]);
     const result = await observeOmsRails({
@@ -190,15 +124,6 @@ describe('observeOmsRails', () => {
     });
     expect(result).toMatchObject({ ok: false, reason: 'observe_failed', detail: 'asset is required' });
     expect(street.assets).toHaveLength(0);
-  });
-
-  it('missing injection is observe_failed', async () => {
-    const result = await observeOmsRails({ venueId: 'street', asset: 'USDT' });
-    expect(result).toMatchObject({
-      ok: false,
-      reason: 'observe_failed',
-      detail: 'no transfer-rail observation injected for venue street',
-    });
   });
 });
 

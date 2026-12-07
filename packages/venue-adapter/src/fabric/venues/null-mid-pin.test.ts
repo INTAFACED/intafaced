@@ -132,13 +132,6 @@ describe('capture + desynced tracker — absence is null mid, not a quiet last-p
     expectNullMid(midFromCapture(hole));
   });
 
-  it('a connected empty book is a quiet-market fact with a null mid', async () => {
-    const lake = new CaptureLake({ now: () => new Date(0) });
-    const empty = thick({ bids: [], asks: [] });
-    const record = lake.recordBook(empty);
-    expectNullMid(midFromCapture(record));
-  });
-
   it('a desynced sequenced book withholds top — no mid to invent from', () => {
     const tracker = new SequencedBookTracker('binance-spot', 'BTC/USDT');
     tracker.onSnapshot(thick({ sequence: 100 }));

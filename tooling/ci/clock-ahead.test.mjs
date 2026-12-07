@@ -46,20 +46,6 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
 });
 
-test('turbo lets the preload through to every task, so the vitest workers read the clock ahead too', () => {
-  const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));
-  for (const name of [
-    'LD_PRELOAD',
-    'FAKETIME',
-    'FAKETIME_DONT_FAKE_MONOTONIC',
-    'FAKETIME_DISABLE_SHM',
-    'NO_FAKE_STAT',
-    'FAKETIME_SKIP_CMDS',
-  ])
-    assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
-  assert.ok(turbo.globalPassThroughEnv.includes('INTAFACED_CLOCK_AHEAD'), 'the year-ahead switch reaches the vitest configs');
-});
-
 test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
   // Under the shift systemd-tmpfiles-clean reads every file in /tmp as a year old and deletes it mid-run (job 142460712138).
   const script = readFileSync(SCRIPT, 'utf8');

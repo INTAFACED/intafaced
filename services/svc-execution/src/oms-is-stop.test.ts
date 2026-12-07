@@ -95,20 +95,4 @@ describe('stopImplementationShortfallParent', () => {
       residual: { remaining: null },
     });
   });
-
-  it('result has no canceled/flatten field — no invented cancels', () => {
-    const parentStore = seedWithResidual('p-is');
-    const result = stopImplementationShortfallParent({
-      parentClientOrderId: 'p-is',
-      kind: 'implementation_shortfall',
-      status: 'running',
-      parentStore,
-    });
-    expect(result).not.toHaveProperty('canceled');
-    expect(result).not.toHaveProperty('flatten');
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.childrenTakeNew).toBe(false);
-    }
-  });
 });

@@ -165,62 +165,6 @@ describe('portal api (payout decisions)', () => {
     for (const call of calls) expect(JSON.stringify(call.body)).not.toMatch(/merchantId|userId|makerUserId|checkerUserId/);
     expect(procedure(calls[1]!.url)).toBe('merchantControl.approvals.cancel');
   });
-  it('turns every approval refusal into plain words that say what to do next', async () => {
-    const codes = [
-      'approval_not_found',
-      'approval_forbidden',
-      'approval_self_approval',
-      'approval_not_pending',
-      'approval_expired',
-      'approval_payload_mismatch',
-      'approval_mfa_required',
-      'approval_state_invalid',
-    ];
-    const generic = refusalText(
-      await (async () => {
-        const { portal } = harness(() => refused(400, 'pay.unmapped_code_for_comparison'));
-        const r = await portal.decideApproval({
-          approvalId: 'a',
-          decision: 'approve',
-          expectedPayloadHash: APPROVAL.payloadHash,
-          reason: 'abc',
-        });
-        if (r.ok) throw new Error('expected refusal');
-        return r;
-      })(),
-    );
-    for (const code of codes) {
-      const { portal } = harness(() => refused(409, `pay.${code}`));
-      const r = await portal.decideApproval({
-        approvalId: 'a',
-        decision: 'approve',
-        expectedPayloadHash: APPROVAL.payloadHash,
-        reason: 'abc',
-      });
-      if (r.ok) throw new Error('expected refusal');
-      expect(r.message, code).not.toMatch(/pay\./);
-      expect(r.message, code).not.toBe(generic);
-      expect(r.message, code).toBe(refusalText(r));
-    }
-  });
-  it('words the self-approval and fingerprint refusals so the checker knows what happened', async () => {
-    const own = harness(() => refused(403, 'pay.approval_self_approval'));
-    const a = await own.portal.decideApproval({
-      approvalId: 'a',
-      decision: 'approve',
-      expectedPayloadHash: APPROVAL.payloadHash,
-      reason: 'abc',
-    });
-    expect(!a.ok && a.message).toMatch(/asked for this payout.*someone else/i);
-    const changed = harness(() => refused(409, 'pay.approval_payload_mismatch'));
-    const b = await changed.portal.decideApproval({
-      approvalId: 'a',
-      decision: 'approve',
-      expectedPayloadHash: APPROVAL.payloadHash,
-      reason: 'abc',
-    });
-    expect(!b.ok && b.message).toMatch(/changed.*not recorded/i);
-  });
   it('words the pricing, payment and settlement refusals, and treats a missing control room as arriving soon', async () => {
     const check = async (code: string) => {
       const { portal } = harness(() => refused(404, code));

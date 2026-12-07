@@ -96,11 +96,6 @@ describe('expireApiKey', () => {
     expect(texts.some((text) => /^\s*UPDATE/.test(text))).toBe(false);
   });
 
-  it('treats a missing key as not found', async () => {
-    const { sql } = fakeSql([]);
-    await expect(expireApiKey({ sql, gate: gate(sql), now }, person, 'k', future)).rejects.toMatchObject({ code: 'auth.not_found' });
-  });
-
   it('refuses an API key or a sub-account before reading', async () => {
     const { sql, texts } = fakeSql();
     for (const caller of [

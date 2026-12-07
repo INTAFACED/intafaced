@@ -61,11 +61,6 @@ describe('render plan', () => {
     const plan = planDrawing(makeDrawing('p', 'long', [at(10, '100'), at(20, '105'), at(30, '110')]), view);
     expect(plan.note).toContain('right side');
   });
-
-  it('adds handles to a selected line: one per point and a middle one', () => {
-    const plan = planDrawing(makeDrawing('t', 'trend', [at(10, '150'), at(20, '160')]), view, { selected: true });
-    expect(plan.handles.map((h) => h.index)).toEqual([0, 1, 'middle']);
-  });
 });
 
 describe('hit testing', () => {

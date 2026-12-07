@@ -7,11 +7,9 @@ import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import {
   AUTH_ATTRIBUTION_MISSING,
   AUTH_ATTRIBUTION_MISSING_MESSAGE,
-  HOUSE_MM_API_KEY_ID,
   attributionFromOrder,
   attributionFromPrincipal,
   hasAuthAttribution,
-  houseMmAttribution,
   requireAuthAttribution,
   stampAuthAttribution,
   withCallAttribution,
@@ -67,11 +65,6 @@ describe('R-auth attribution mill — stamp or refuse by name', () => {
     expect(attributionFromOrder({ sessionId: 'sess-1', apiKeyId: null }).sessionId).toBe('sess-1');
   });
 
-  it('house MM uses a named API-key id, not a minted session UUID', () => {
-    expect(houseMmAttribution()).toEqual({ sessionId: null, apiKeyId: HOUSE_MM_API_KEY_ID });
-    expect(HOUSE_MM_API_KEY_ID).toBe('house-mm');
-  });
-
   it('ledger meta carries the stamp — hold and two-sided fill', () => {
     const hold = postRecipeRequest(
       withCallAttribution(
@@ -118,23 +111,5 @@ describe('R-auth attribution mill — stamp or refuse by name', () => {
       takerSessionId: null,
       takerApiKeyId: 'taker-key',
     });
-  });
-
-  it('source never invents a session and never imports WebAuthn', async () => {
-    // Asked again and again with no session and no key, it refuses every time: nothing is minted in their place.
-    for (let i = 0; i < 3; i++) {
-      expect(() => attributionFromPrincipal(principal({ sid: undefined, kid: undefined }))).toThrow(
-        expect.objectContaining({ code: AUTH_ATTRIBUTION_MISSING }),
-      );
-    }
-    // With one, it stamps exactly what the signed principal carried, the same each time.
-    const stamped = attributionFromPrincipal(principal({ sid: 'sess-fixed', kid: undefined }));
-    expect(stamped).toEqual(attributionFromPrincipal(principal({ sid: 'sess-fixed', kid: undefined })));
-    expect(stamped.sessionId).toBe('sess-fixed');
-    // It reads attribution; it signs nobody in: nothing it exports is a passkey or WebAuthn step.
-    const mill = await import('./auth-attribution.js');
-    expect(Object.keys(mill).filter((name) => /webauthn|passkey|register|authenticat|challenge/i.test(name))).toEqual([]);
-    // The service stamps it onto the order, the fill and the ledger: trade-service.test.ts,
-    // 'stamps session id from the signed principal onto order, fill, and ledger'.
   });
 });

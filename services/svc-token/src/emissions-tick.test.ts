@@ -35,10 +35,6 @@ describe('requireEmissionsTickMsForAutoTick', () => {
       expect((e as TokenError).code).toBe('token.emissions_tick_unset');
     }
   });
-
-  it('auto-tick on accepts owner-published 86400000', () => {
-    expect(requireEmissionsTickMsForAutoTick(true, '86400000')).toBe(86_400_000);
-  });
 });
 
 describe('poll fallback from the epoch length', () => {

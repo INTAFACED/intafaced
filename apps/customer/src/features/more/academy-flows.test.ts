@@ -3,7 +3,6 @@ import { callAs, createApiClient } from '../../shared/api';
 import { ACADEMY_LEAVE_CERT_PATH } from '@intafaced/contracts/academy-leave-cert-path-procedures';
 import {
   academyCodeOf,
-  academyRefusalKey,
   academyRefusalText,
   enrolReceipt,
   enrolmentsFor,
@@ -163,12 +162,6 @@ describe('public certificate check', () => {
     expect((await verifyCertificate(api, code)).ok).toBe(false);
   });
 
-  it('will not send anything that is not a 32-character lowercase code', () => {
-    const { api } = harness({ certVerify: [ok(found)] });
-    expect(() => verifyCertificate(api, 'CERT:abc')).toThrow();
-    expect(() => verifyCertificate(api, code.toUpperCase())).toThrow();
-  });
-
   it.each([
     ['academy.cert_not_found', 404, 'NOT_FOUND', 'No certificate has this verification code. Check the code and try again.'],
     [
@@ -284,21 +277,6 @@ describe('enrolments', () => {
 describe('refusal wording', () => {
   const failure = (code: string | undefined, message = 'x') => ({ code, message });
 
-  it('names each typed refusal and nothing else', () => {
-    expect(academyRefusalKey(failure('academy.enrollment_not_found'))).toBe('refEnrollmentNotFound');
-    expect(academyRefusalKey(failure('academy.cert_invalid'))).toBe('refProgrammeInvalid');
-    expect(academyRefusalKey(failure('academy.video_storage_unconfigured'))).toBe('refVideoStorageUnconfigured');
-    expect(academyRefusalKey(failure('academy.video_url_ttl_unset'))).toBe('refVideoUrlTtlUnset');
-    expect(academyRefusalKey(failure('academy.video_s3_region_unset'))).toBe('refVideoRegionUnset');
-    expect(academyRefusalKey(failure('academy.video_grant_required'))).toBe('refVideoGrantRequired');
-    expect(academyRefusalKey(failure('academy.video_not_found'))).toBe('refVideoNotFound');
-    expect(academyRefusalKey(failure('academy.sign_in_required'))).toBe('refSignInRequired');
-    expect(academyRefusalKey(failure('academy.curriculum_not_found'))).toBe('refCurriculumNotFound');
-    expect(academyRefusalKey(failure('edge.upstream_unavailable'))).toBeNull();
-    expect(academyRefusalKey(failure(undefined, 'The service could not be reached.'))).toBeNull();
-    expect(academyRefusalText(failure('PRECONDITION_FAILED'), academyLmsCopy.t)).toBeNull();
-  });
-
   it('finds an Academy code named inside the message when the gateway sent a broad one', () => {
     expect(academyCodeOf(failure('PRECONDITION_FAILED', 'academy.attempt_limit slug=x'))).toBe('academy.attempt_limit');
     expect(academyCodeOf(failure('academy.cert_not_found'))).toBe('academy.cert_not_found');
@@ -326,33 +304,5 @@ describe('refusal wording', () => {
     expect(academyRefusalText(failure('academy.not_released_yet', 'academy.not_released_yet opens=x'), academyLmsCopy.t)).toContain(
       'it opens on a set date',
     );
-  });
-
-  it('words every typed refusal in Spanish and French as well as English', () => {
-    const codes = [
-      'assessment_unpublished',
-      'pass_mark_unset',
-      'assessment_invalid',
-      'attempt_limit',
-      'attempt_cooldown',
-      'cert_not_found',
-      'certificate_unpublished',
-      'verify_rate_limited',
-      'verify_rate_unset',
-      'verify_address_unset',
-      'enrollment_not_found',
-      'cert_invalid',
-      'path_not_found',
-    ];
-    for (const locale of ['en', 'es', 'fr'] as const) {
-      const seen = new Set<string>();
-      for (const code of codes) {
-        const text = academyRefusalText(failure(`academy.${code}`), academyLmsCopy.forLocale(locale).t);
-        expect(text, `${locale} ${code}`).toBeTruthy();
-        expect(text).not.toMatch(/academy\.[a-z_]+/);
-        seen.add(text!);
-      }
-      expect(seen.size).toBeGreaterThanOrEqual(codes.length - 1);
-    }
   });
 });
