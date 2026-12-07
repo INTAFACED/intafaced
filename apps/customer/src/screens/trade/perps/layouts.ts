@@ -462,8 +462,8 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
 
 /**
  * The least width a panel keeps beside a border, where its own parts need more than `MIN_CELLS`: the length property
- * frame.css gives it (32rem for the chart panel, which holds the chart, and on a spot desk the ticket's strip and the book
- * beside it, which run into each other narrower than that: issue 14563). The browser resolves it to pixels on the grid.
+ * frame.css gives it (32rem for a spot desk's chart panel, whose chart, ticket strip and book run into each other narrower
+ * than that: issue 14563; a perpetual desk's chart panel sets none). The browser resolves it to pixels on the grid.
  */
 const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
 
