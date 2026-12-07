@@ -229,6 +229,7 @@ describe('route table', () => {
       ['/exchange', '/trade'],
       ['/exchange/BTC-USDT', '/trade/spot/BTC-USDT'],
       ['/uc', '/uc/account'],
+      ['/account', '/uc/account'],
       ['/uc/trade', '/view'],
       ['/helplist', '/help'],
       ['/reg', '/register'],

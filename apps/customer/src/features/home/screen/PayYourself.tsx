@@ -8,7 +8,7 @@
  */
 import { useId, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
@@ -249,9 +249,18 @@ export default function PayYourself({
         ) : (
           <h2>{t('spendableTitle')}</h2>
         )}
-        <p data-testid="spendable-total">
-          {parts.total !== null ? t('spendableTotal', { amount: displayAmount(parts.total) }) : t('spendableNoTotal')}
-        </p>
+        {parts.total !== null ? (
+          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+        ) : (
+          // No figure to add up: the kit's empty state says why, never a bare line of text (#14348).
+          <div data-testid="spendable-no-total">
+            {parts.parts.some((part) => part.state === 'reading') ? (
+              <EmptyState title={t('partReading')} />
+            ) : (
+              <EmptyState title={t('spendableNoTotalTitle')} body={t('spendableNoTotalBody')} />
+            )}
+          </div>
+        )}
         <p className="lt-hint" data-how-line="">
           {t('spendableNote')}
         </p>
