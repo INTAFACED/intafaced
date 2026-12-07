@@ -84,9 +84,9 @@ changes, so the TEST funds check below stays as strict as before. Test: `node --
 tooling/beta/beta-round.test.mjs`.
 
 **The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the Access apps and their invite list,
-and CI's Access service token, the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, which only main's
-Deployed hosts workflow (`deployed-hosts.yml`) holds and sends to the apex, app and join hosts,
-project-state decision PR #4539) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
+and CI's Access service token, the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, which only
+the Real-app journeys workflow's main-only "Access pass" step reads, for runs of main's own code, never a pull
+request's; J-home-ia-11 #5's deployed test sends it to the apex, app and join hosts, project-state decision PR #4539) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
 
 **TEST funds only, shown by a check:** after every round, `beta-host.mjs check` reads the environment of every process
 the stack started and fails when any address names a host other than this machine, so no service has a route to a real

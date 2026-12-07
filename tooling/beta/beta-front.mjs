@@ -685,6 +685,19 @@ function refuseLiveFilesUnderTest(files) {
     );
 }
 
+/**
+ * Why a front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call.
+ * The app and join fronts both run it, so a tester removed with `beta-host.mjs revoke` (whose Access seat stays) reaches
+ * the stack through neither host.
+ */
+const refusalFrom = (invited) => (req) => {
+  const viewer = viewerFromAccess(req.headers);
+  if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
+  if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
+  if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
+  return null;
+};
+
 export function frontApp({
   upstream = APP.upstream,
   dir = LIVE_DIR,
@@ -710,14 +723,7 @@ export function frontApp({
   const markSeen = seenRecorder(seenFile);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
-  /** Why the front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call. */
-  const refusalOf = (req) => {
-    const viewer = viewerFromAccess(req.headers);
-    if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
-    if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
-    if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
-    return null;
-  };
+  const refusalOf = refusalFrom(invited);
   const server = http.createServer((req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
@@ -944,9 +950,22 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
  * The join host's front: the stack's invitation site at JOIN_PUBLIC_ORIGIN, with the same request rewrites as the app
  * (Host, an Origin and Referer of exactly the public origin, the Access token dropped, the caller's own address).
  */
-export function frontJoin({ upstream = JOIN.upstream } = {}) {
+export function frontJoin({
+  upstream = JOIN.upstream,
+  dir = LIVE_DIR,
+  /** The invite list: a removed tester is refused here as on the app (refusalFrom). */
+  invitedFile = path.join(dir, 'invited.json'),
+  cacheMs = 1000,
+} = {}) {
+  refuseLiveFilesUnderTest({ invitedFile });
+  const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
   return http.createServer((req, res) => {
     if (!JOIN_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress, site: JOIN, publicOrigin: JOIN_PUBLIC_ORIGIN });
     const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
       res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, JOIN_LOOPBACK_ORIGINS, JOIN_PUBLIC_ORIGIN));

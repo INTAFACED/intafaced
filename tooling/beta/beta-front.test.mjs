@@ -1230,7 +1230,13 @@ test('the tour: each fresh browser and each Start over takes an address no earli
 
 test('the join front serves the invitation site at join.intafaced.com, with the app front rewrites, and refuses any other host', async () => {
   const http = await import('node:http');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
   const { frontJoin, JOIN_PUBLIC_ORIGIN } = await import('./beta-front.mjs');
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const invitedFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-join-')), 'invited.json');
+  revokeInvited(invitedFile, viewerToken('alice@gmail.com'));
   const seen = [];
   const site = http.createServer((req, res) => {
     seen.push(req.headers);
@@ -1238,7 +1244,7 @@ test('the join front serves the invitation site at join.intafaced.com, with the 
     else res.writeHead(200, { 'content-type': 'text/html' }).end('<div id="app"></div>');
   });
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
-  const front = frontJoin({ upstream: site.address().port });
+  const front = frontJoin({ upstream: site.address().port, invitedFile, cacheMs: 0 });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   const ask = (path, headers) =>
     new Promise((resolve, reject) =>
@@ -1262,6 +1268,13 @@ test('the join front serves the invitation site at join.intafaced.com, with the 
     assert.equal((await ask('/away', { host })).location, `${JOIN_PUBLIC_ORIGIN}/join`);
     assert.equal((await ask('/join', { host: 'beta.intafaced.com' })).status, 403);
     assert.equal(seen.length, 2);
+    // A removed tester keeps their Access seat, so the join host refuses them as the app does (refusalFrom), before
+    // anything reaches the stack; an odd path and a refused call are refused the same way.
+    assert.equal((await ask('/join', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/api/ops/trpc/x', { host, ...accessCookie('alice@gmail.com') })).status, 403);
+    assert.equal((await ask('/a/../join', { host })).status, 400);
+    assert.equal((await ask('/join', { host, ...accessCookie('bob@x.io') })).status, 200);
+    assert.equal(seen.length, 3, 'only the one allowed request reached the site');
   } finally {
     front.close();
     site.close();
