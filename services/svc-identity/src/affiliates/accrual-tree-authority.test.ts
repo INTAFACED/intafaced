@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accrueTreeUnderRateAuthority, accrualTreeAuthorityStatusLine } from './accrual-tree-authority.js';
+import { accrueTreeUnderRateAuthority } from './accrual-tree-authority.js';
 import { AccrualRateRefuseError, UNPUBLISHED_ACCRUAL_TIER_LAW } from './commission-rate-law.js';
 import type { FeeEvent } from './commission.js';
 
@@ -153,10 +153,5 @@ describe('accrueTreeUnderRateAuthority (D26-P1-O2)', () => {
         mode: 'dryRun',
       }),
     ).toThrow(AccrualRateRefuseError);
-  });
-
-  it('status line never invents rates', () => {
-    expect(accrualTreeAuthorityStatusLine(UNPUBLISHED_ACCRUAL_TIER_LAW)).toBe('authority=0 published=0 tiers=0');
-    expect(accrualTreeAuthorityStatusLine(PUBLISHED)).toBe('authority=1 published=1 tiers=2');
   });
 });

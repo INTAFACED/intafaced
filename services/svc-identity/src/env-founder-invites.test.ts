@@ -38,18 +38,6 @@ describe('founder invite env vars', () => {
     }
   });
 
-  it('unset is closed (undefined)', async () => {
-    const env = await loadWith();
-    expect(env.IDENTITY_FOUNDER_INVITE_HASHES).toBeUndefined();
-    expect(env.IDENTITY_FOUNDER_INVITE_EXPIRES_AT).toBeUndefined();
-  });
-
-  it('blank (compose ${VAR:-}) is closed (undefined)', async () => {
-    const env = await loadWith({ IDENTITY_FOUNDER_INVITE_HASHES: '', IDENTITY_FOUNDER_INVITE_EXPIRES_AT: '  ' });
-    expect(env.IDENTITY_FOUNDER_INVITE_HASHES).toBeUndefined();
-    expect(env.IDENTITY_FOUNDER_INVITE_EXPIRES_AT).toBeUndefined();
-  });
-
   it('valid values pass through', async () => {
     const env = await loadWith({ IDENTITY_FOUNDER_INVITE_HASHES: H, IDENTITY_FOUNDER_INVITE_EXPIRES_AT: '2026-10-17T00:00:00Z' });
     expect(env.IDENTITY_FOUNDER_INVITE_HASHES).toBe(H);

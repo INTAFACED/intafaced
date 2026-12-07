@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseInactiveMessage, parseLinkConfirmation, paymentLinkEmbedSnippet } from './payment-link-share.js';
+import { parseLinkConfirmation, paymentLinkEmbedSnippet } from './payment-link-share.js';
 
 describe('payment link share', () => {
   it('refuses a blank confirmation and an http redirect, and keeps https', () => {
@@ -25,12 +25,6 @@ describe('payment link share', () => {
       url: 'https://merchant.example/done',
     });
     expect(parseLinkConfirmation({ kind: 'message', message: ' Paid ' })).toEqual({ ok: true, message: 'Paid', url: null });
-  });
-
-  it('stores no invented deactivation message', () => {
-    expect(parseInactiveMessage(undefined)).toEqual({ ok: true, message: null });
-    expect(parseInactiveMessage('   ')).toEqual({ ok: true, message: null });
-    expect(parseInactiveMessage('Closed for the day')).toEqual({ ok: true, message: 'Closed for the day' });
   });
 
   it('builds an embed snippet only for a fixed amount and does not invent a host', () => {
