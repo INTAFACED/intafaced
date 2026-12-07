@@ -208,10 +208,14 @@
   color: var(--muted);
   font-size: var(--lit-type-label-size);
 }
+/* A headline reads as the redesign's (issue 14433): words at 15 on 20, two title lines kept for each row, 4 above its
+   source, so a row is 64 tall. */
 .pd-own .news-link {
   display: flex;
   flex-direction: column;
-  gap: 0.428571429rem;
+  gap: 0.2857rem;
+  font-size: var(--lit-type-notice-size);
+  line-height: var(--lit-type-notice-line);
   min-inline-size: 0;
   color: inherit;
   text-decoration: none;
@@ -219,8 +223,8 @@
 .pd-own .news-title {
   display: -webkit-box;
   overflow: hidden;
+  min-block-size: calc(2 * var(--lit-type-notice-line));
   color: var(--text);
-  line-height: 1.43;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

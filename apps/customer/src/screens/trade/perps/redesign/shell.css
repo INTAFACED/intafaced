@@ -6,7 +6,7 @@
   --muted: var(--lit-text-3);
   --green: var(--lit-up);
   --red: var(--lit-down);
-  --hover: var(--if-overlay-hover);
+  --hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
   --chip: var(--lit-link-3);
 }
 :where(.rd) *,
@@ -48,8 +48,14 @@
    a background image, so a control's own fill stays under it and the two stack. Icons and words keep their colour. A
    disabled control keeps its fill, takes text 3 and the normal pointer, and doesn't react. */
 .pd {
-  --pd-over: linear-gradient(var(--if-overlay-hover), var(--if-overlay-hover));
-  --pd-press: linear-gradient(var(--if-overlay-press), var(--if-overlay-press));
+  --pd-over: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent)
+  );
+  --pd-press: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent)
+  );
 }
 .pd
   .rd
@@ -91,6 +97,24 @@
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
   background-image: var(--pd-press);
 }
+/* Where the redesign's control changes nothing under the pointer or pressed (its stylesheets have no rule for it), ours
+   takes no layer either (issue 14433): the trading-kind tabs, the chart foot's interval and auto-scale keys, the book's
+   Flatten, the account's range segments, the scanner's tabs, a moving dialog's title and the indicators' icon keys. A
+   narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
+.pd
+  .rd
+  :is(
+    .tab-main,
+    .interval-btn:not([data-testid='perps-chart-range-menu']),
+    .autoscale,
+    [data-testid='perps-book-head-flatten'],
+    .account-timeframes button[aria-label],
+    .scan-tab,
+    .lt-dialog-move,
+    .lo-fly-icon
+  ):not(:disabled):is(:hover, :active, [data-highlighted]) {
+  background-image: none;
+}
 /* A solid text-1 fill (a ticked box, a switch that is on) can't take more text 1: it thins to 68% over, 56% pressed. */
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate):not(:disabled):hover,
 .pd .rd :is(.lo-alert-save, .search-chip.is-active):not(:disabled):hover,
@@ -128,7 +152,7 @@
   block-size: 1.2857rem;
   border: 0;
   border-radius: 0.2857rem;
-  background-color: var(--if-overlay-hover);
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate) {
   background-color: var(--lit-text-1);

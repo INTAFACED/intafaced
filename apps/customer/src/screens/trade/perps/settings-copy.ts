@@ -2,7 +2,7 @@ import { defineCopy, type CopyCatalog } from '../../../shared/i18n';
 
 /**
  * English source only. The new perp desk's settings menu, its settings dialog (App: Display and Orders; Chart: Display,
- * Price, Data and Trading) and its keyboard shortcuts.
+ * Price, Data and Trading; Social: Privacy and Account) and its keyboard shortcuts.
  */
 export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Settings key': 'Settings',
@@ -36,6 +36,9 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Privacy mode note':
     'Balances, margin, profit or loss, sizes, and entry and order prices on the desk are hidden, and your lines leave the chart.',
   Reset: 'Reset',
+  'Group social': 'Social',
+  'Page social privacy': 'Privacy',
+  'Page social account': 'Account',
   'Group all': 'All settings',
   'Page reset': 'Reset settings',
   'Reset title': 'Reset settings?',

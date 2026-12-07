@@ -4,20 +4,20 @@
   gap: var(--if-space-1-5);
 }
 .language-menu label {
-  color: var(--color-muted);
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
 }
 .language-menu select {
   min-height: 40px;
   max-width: 100%;
-  border-radius: var(--if-r-sm);
+  border-radius: 0.5714rem;
   padding: var(--if-space-2) var(--if-space-2-5);
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.4286rem;
 }
 .language-menu small {
-  color: var(--color-muted);
-  font-size: var(--if-text-xs);
-  line-height: var(--if-leading-sm);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-label-line);
 }

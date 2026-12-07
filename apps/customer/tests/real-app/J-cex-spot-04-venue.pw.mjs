@@ -374,8 +374,7 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
   }
 
   // Blank owner band, cap and minimum on a pair: each blank rule reads "Not published" on the desk and refuses with its
-  // own typed refusal naming the missing rule, before any hold. The own-book desk is today's custodial desk, which a
-  // door-on deployment never opens, so trade runs with the door off for this part and on again after it.
+  // own typed refusal naming the missing rule, before any hold (BTC/USDT stays on the own-book desk while venue mode is on).
   const ownPair = 'BTC/USDT';
   const ownPublished = await ownBookRules(ownPair);
   expect(ownPublished.protection.collar).not.toBe('not set');
@@ -404,7 +403,6 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
       })
       .toEqual(['not set', 'not set', 'not set']);
 
-    await restartTrade({ LOCAL_STACK_USER_VENUE: 'off' });
     const ownDesk = await (await browser.newContext()).newPage();
     try {
       await openDesk(ownDesk, c.account, ownPair);
@@ -464,7 +462,6 @@ test(`${J} #6 trades a pair whose rule the venue doesn't publish, or where the o
       `throttle=${ownPublished.protection.openOrdersPerMarket}`,
       `minNotional=${ownPublished.minNotional}`,
     );
-    await restartTrade({ LOCAL_STACK_USER_VENUE: 'on' });
   }
   const ownRestored = await ownBookRules(ownPair);
   expect([ownRestored.protection.collar, ownRestored.protection.openOrdersPerMarket, ownRestored.minNotional]).toEqual([

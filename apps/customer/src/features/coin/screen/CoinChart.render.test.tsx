@@ -12,7 +12,15 @@ import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TOKENS = ['--if-panel', '--if-fg-2', '--if-line-stronger', '--if-pill-active', '--if-fg', '--if-up-text', '--if-down-text'];
+const TOKENS = [
+  '--lit-solid-bg',
+  '--lit-text-2',
+  '--coin-chart-line',
+  '--coin-chart-label',
+  '--lit-text-1',
+  '--market-up-text',
+  '--market-down-text',
+];
 const series = { setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() };
 interface Options {
   layout: { background: { color: string }; textColor: string };

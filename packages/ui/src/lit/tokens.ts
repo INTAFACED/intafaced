@@ -59,6 +59,9 @@ export const flat: RoleMap = {
   'corner-glow': 'transparent',
   'top-glow': 'transparent',
   'header-tint': v('panel'),
+  'study-1': v('ma-1'),
+  'study-2': v('ma-2'),
+  'study-3': v('ma-3'),
   'link-1': v('up'),
   'link-2': v('accent-text'),
   'link-3': v('warn-text'),
@@ -169,6 +172,10 @@ const litBase: RoleMap = {
   'top-glow': 'transparent',
   'header-tint': 'var(--lit-solid-bg)',
   'grid-line': 'var(--lit-line)',
+  // A chart's study lines keep the hues they drew with as --if-ma-1..3 (theme/tokens.ts), so moving them is no change.
+  'study-1': '#FFA726',
+  'study-2': '#EC407A',
+  'study-3': '#27C6DA',
   // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
   'link-1': '#A6D94E',
   'link-2': '#D99BFF',

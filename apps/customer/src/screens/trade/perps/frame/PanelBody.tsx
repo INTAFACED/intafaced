@@ -10,6 +10,7 @@ import { AccountPnl, ClosedTrades } from '../DeskPnl';
 import { DeskAsset } from '../DeskAsset';
 import { OptionChain, OptionPayoff, type DeskOptions } from '../DeskOptions';
 import { DeskScanner } from '../DeskScanner';
+import { SocialPanel } from '../DeskSocial';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
@@ -116,6 +117,8 @@ export function PanelBody({
     />
   ) : panel.type === 'option-payoff' ? (
     <OptionPayoff options={options} />
+  ) : panel.type === 'social' ? (
+    <SocialPanel />
   ) : ordersAt !== null ? (
     <>
       <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} order={orderShown} />

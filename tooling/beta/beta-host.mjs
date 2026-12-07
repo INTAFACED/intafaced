@@ -25,6 +25,10 @@
  *                                             supervisor moves the beta back to <sha>, a commit on main (default: the
  *                                             one before the commit served), and holds it there until main moves past
  *                                             the main of that moment; status names the held commit and why (#11065)
+ *   node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]   keep the beta on <sha>, the commit it serves, until
+ *                                             <until> (an ISO time, at most KEEP_MAX_H hours ahead), so the 48-hour tester
+ *                                             that started on it ends its visits on that same build and its count is
+ *                                             stored for it; `move` ends it, `keep <sha> now` lets it go (keptFor)
  *   node tooling/beta/beta-host.mjs check [--state <dir>]   the TEST funds check alone, on the beta stack (or another
  *                                             stack's state folder); exit 1 on any finding. `--hosted <beta-host>`
  *                                             also passes the exact hosted allow list: the test networks' hosts and the
@@ -147,6 +151,8 @@ export function betaPaths(home = os.homedir()) {
     moveNow: path.join(root, 'move-now'),
     /** Present while a move back is asked for (`beta-host.mjs back`): the commit and the bad one; the next round uses it once. */
     backTo: path.join(root, 'back-to.json'),
+    /** Present while a tester asks the beta to keep the commit it serves (`beta-host.mjs keep`): { sha, until, by, at }. */
+    keep: path.join(root, 'keep.json'),
     /** Present while one walk is opted in to the owner's wallet provider (`beta-host.mjs owner-walk <email>`): that email. */
     ownerWalk: path.join(root, 'owner-walk'),
   };
@@ -1098,6 +1104,32 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
+/** The longest a keep lasts from its ask: a tester's next-day visit is due 24 hours after its first (project-state
+ *  tooling/beta/tester.mjs VISITS), and a stuck asker never freezes the beta longer. */
+export const KEEP_MAX_H = 30;
+
+/**
+ * Ask the beta to keep the commit it serves until `until`. A tester's day spans a move otherwise: with nobody seen the
+ * beta follows each merge, and with testers on it moves at the daily slot, so every tester that passed its first visit
+ * ran its next-day visit on another build, and the build it started on was never the one served when its count and its
+ * last step were read (5 of 5, 4 to 7 Dec).
+ */
+export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.keep, `${JSON.stringify({ sha, until, by, at: now.toISOString() })}\n`);
+}
+
+/**
+ * The keep a round honours: the ask's commit is the one served and its time hasn't come, nor KEEP_MAX_H hours from the
+ * ask. { sha, until, by } or null.
+ */
+function keptFor(keep, served, now) {
+  if (!keep?.sha || !served || keep.sha !== served) return null;
+  const until = Math.min(Date.parse(keep.until ?? ''), Date.parse(keep.at ?? '') + KEEP_MAX_H * 3_600_000);
+  if (!Number.isFinite(until) || until <= now) return null;
+  return { sha: keep.sha, until: new Date(until).toISOString(), by: keep.by ?? null };
+}
+
 /**
  * The hold a round keeps (#11065): a new ask sets it, with the main of this round; it lasts while main is still that
  * commit or the bad one, and a move on demand ends it. Returns the hold, or null, and a log line when it changed.
@@ -1237,7 +1269,14 @@ export async function round(paths = betaPaths(), io = {}) {
     at: process.env.BETA_MOVE_AT ?? BETA_MOVE_AT,
     asked,
   });
-  const slot = held ? { due: true, why: heldWhy } : due;
+  // A keep (askKeep): the beta stays on the commit it serves while a tester's day runs on it; a move on demand ends it.
+  const keepAsk = readJson(paths.keep, null);
+  const kept = asked || held ? null : keptFor(keepAsk, head, now());
+  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
+  const keptWhy = kept
+    ? `kept on ${head.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
+    : null;
+  const slot = held ? { due: true, why: heldWhy } : kept ? { due: false, why: keptWhy } : due;
   const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
@@ -1265,7 +1304,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const end = (status) => {
     if (status.state === 'up') good = status.sha;
     record();
-    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}) });
+    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}), ...(kept ? { kept } : {}) });
   };
   const chain = anvil(paths);
   log(paths, chain.line);
@@ -1817,6 +1856,22 @@ async function main(argv) {
   if (cmd === 'move') {
     askMove(paths);
     console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
+    return;
+  }
+  if (cmd === 'keep') {
+    const s = readJson(paths.status, {}) ?? {};
+    const [sha, when, by] = rest;
+    if (!sha || !when) throw new Error('keep <sha> <until> [<by>]: name the commit served and an ISO time (or now)');
+    if (sha !== s.sha)
+      throw new Error(
+        `the beta serves ${String(s.sha ?? 'no commit').slice(0, 9)}, not ${sha.slice(0, 9)}: it keeps only the commit it serves`,
+      );
+    const until = when === 'now' ? new Date().toISOString() : when;
+    if (!Number.isFinite(Date.parse(until))) throw new Error(`${until} is not a time`);
+    askKeep(paths, { sha, until, by: by ?? null });
+    console.log(
+      `asked: the beta keeps ${sha.slice(0, 9)} until ${until} (at most ${KEEP_MAX_H} h; ${paths.keep}); status: beta-host.mjs status`,
+    );
     return;
   }
   if (cmd === 'back') {
