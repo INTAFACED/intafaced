@@ -1009,6 +1009,13 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
+          # The deployment's hosts, which J-home-ia-11 #5's deployed check reads (owner decision, 7 Dec 2026, project-state#4539): all three
+          # private behind Cloudflare Access, read with CI's own Access service token (host-dispatch.mjs accessHeaders).
+          INTAFACED_APEX_HOST: https://intafaced.com
+          INTAFACED_APP_HOST: https://beta.intafaced.com
+          INTAFACED_JOIN_HOST: https://join.intafaced.com
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then

@@ -1227,3 +1227,43 @@ test('the tour: each fresh browser and each Start over takes an address no earli
   const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
   assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
 });
+
+test('the join front serves the invitation site at join.intafaced.com, with the app front rewrites, and refuses any other host', async () => {
+  const http = await import('node:http');
+  const { frontJoin, JOIN_PUBLIC_ORIGIN } = await import('./beta-front.mjs');
+  const seen = [];
+  const site = http.createServer((req, res) => {
+    seen.push(req.headers);
+    if (req.url === '/away') res.writeHead(302, { location: 'http://localhost:6220/join' }).end();
+    else res.writeHead(200, { 'content-type': 'text/html' }).end('<div id="app"></div>');
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const front = frontJoin({ upstream: site.address().port });
+  await new Promise((r) => front.listen(0, '127.0.0.1', r));
+  const ask = (path, headers) =>
+    new Promise((resolve, reject) =>
+      http
+        .get({ host: '127.0.0.1', port: front.address().port, path, headers }, (res) => {
+          let body = '';
+          res.on('data', (c) => (body += c));
+          res.on('end', () => resolve({ status: res.statusCode, location: res.headers.location, body }));
+        })
+        .on('error', reject),
+    );
+  try {
+    const host = new URL(JOIN_PUBLIC_ORIGIN).host;
+    const page = await ask('/join', { host, origin: JOIN_PUBLIC_ORIGIN, 'cf-access-jwt-assertion': 'h.p.s', cookie: 'CF_Authorization=x' });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /id="app"/);
+    assert.equal(seen[0].host, 'localhost:6220');
+    assert.equal(seen[0].origin, 'http://localhost:6220');
+    assert.equal(seen[0]['cf-access-jwt-assertion'], undefined);
+    assert.equal(seen[0].cookie, undefined);
+    assert.equal((await ask('/away', { host })).location, `${JOIN_PUBLIC_ORIGIN}/join`);
+    assert.equal((await ask('/join', { host: 'beta.intafaced.com' })).status, 403);
+    assert.equal(seen.length, 2);
+  } finally {
+    front.close();
+    site.close();
+  }
+});

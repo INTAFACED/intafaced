@@ -4,6 +4,8 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
 
 - **Link:** `https://beta.intafaced.com/`, behind a login only invited emails pass
 - **TEST mailbox** (the codes the app sends): `https://beta-mail.intafaced.com/`, behind the same login
+- **Join host** (the stack's invitation site): `https://join.intafaced.com/`, behind the same login (owner decision,
+  project-state#4539, 7 Dec 2026)
 - **On the box itself:** `http://localhost:6210/` and `http://localhost:6290/`
 - **State now:** `node tooling/beta/beta-host.mjs status` on the box (`~/.intafaced/beta/status.json`): its first line
   names the state, the commit served, main's commit when it differs, and why (`up`, `updating` while a round moves it,
@@ -68,11 +70,11 @@ in front of both names: a one-time PIN mailed to an email on the invite list, an
 tunnel itself also refuses any request that does not carry an Access token for its app (cloudflared's
 `originRequest.access`), so a request can't skip the login even if the Access app were removed.
 
-| Piece                                          | On the box                                                                                                              | What it does                                                                                             |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `intafaced-beta-tunnel.service` (systemd user) | `~/.local/bin/cloudflared`, config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600)                | `beta.intafaced.com` → `127.0.0.1:6211`, `beta-mail.intafaced.com` → `127.0.0.1:6291`, anything else 404 |
-| `intafaced-beta-front.service` (systemd user)  | `~/.intafaced/beta/checkout/tooling/beta/beta-front.mjs`; `serve` writes its unit and restarts it when the file changes | maps the public origin onto the stack's loopback names (below); shows the updating page                  |
-| `intafaced-beta.service`                       | `tooling/beta/beta-host.mjs serve`                                                                                      | the stack itself, unchanged                                                                              |
+| Piece                                          | On the box                                                                                                              | What it does                                                                                                                                      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intafaced-beta-tunnel.service` (systemd user) | `~/.local/bin/cloudflared`, config `~/.cloudflared/intafaced-beta.yml`, credentials beside it (mode 600)                | `beta.intafaced.com` → `127.0.0.1:6211`, `beta-mail.intafaced.com` → `127.0.0.1:6291`, `join.intafaced.com` → `127.0.0.1:6221`, anything else 404 |
+| `intafaced-beta-front.service` (systemd user)  | `~/.intafaced/beta/checkout/tooling/beta/beta-front.mjs`; `serve` writes its unit and restarts it when the file changes | maps the public origin onto the stack's loopback names (below); shows the updating page                                                           |
+| `intafaced-beta.service`                       | `tooling/beta/beta-host.mjs serve`                                                                                      | the stack itself, unchanged                                                                                                                       |
 
 **Why the front:** the stack knows only its loopback origin. Its Customer server refuses any other `Host`, and Edge and
 svc-ws accept only `http://localhost:6210` as an `Origin`. The front rewrites the `Host`, and rewrites the `Origin` only
@@ -81,8 +83,9 @@ mailbox's links at the public name, and strips Access's token before the stack s
 changes, so the TEST funds check below stays as strict as before. Test: `node --test tooling/beta/beta-front.test.mjs
 tooling/beta/beta-round.test.mjs`.
 
-**The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the two Access apps and their invite
-list) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
+**The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the Access apps and their invite list,
+and CI's Access service token, the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, which J-home-ia-11 #5's
+deployed host check sends to the apex, app and join hosts only) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
 
 **TEST funds only, shown by a check:** after every round, `beta-host.mjs check` reads the environment of every process
 the stack started and fails when any address names a host other than this machine, so no service has a route to a real

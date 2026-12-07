@@ -25,6 +25,8 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   // Agents (/agents*) and contract-escrow P2P (/p2p, /uc/order) are live on the beta (#12371).
   assert.equal(profileOff('agents', desk), false);
   assert.equal(profileOff('p2p', desk), false);
+  // The join host serves the beta's invitation site (project-state#4286).
+  assert.equal(profileOff('invitation', desk), false);
   for (const name of [
     'matching',
     'token',
@@ -36,7 +38,6 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
     'dex',
     'campaigns',
     'video-store',
-    'invitation',
     'apex',
     'admin',
     'team-tls',
@@ -122,7 +123,6 @@ test('a launch-desk journey the profile cannot run is one the beta does not show
     if (why.blockedRoom) assert.equal(blockedFeatureFor(why.blockedRoom)?.status, 'blocked', `${why.blockedRoom} is shown on the beta`);
     if (why.wholeTesterBuild) {
       assert.equal(profileOff('admin', desk), true, 'the beta runs the founder console');
-      assert.equal(profileOff('invitation', desk), true, 'the beta runs the join host');
     }
   }
 });

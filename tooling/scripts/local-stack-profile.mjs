@@ -51,6 +51,8 @@ export const PROFILES = Object.freeze({
     'p2p',
     'quant',
     'customer',
+    // The join host, https://join.intafaced.com, is the beta's invitation site (beta-front.mjs frontJoin; owner decision project-state#4539).
+    'invitation',
   ]),
 });
 
