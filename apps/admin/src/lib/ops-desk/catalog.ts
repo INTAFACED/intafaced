@@ -2068,7 +2068,7 @@ const moreSections: readonly DeskSection[] = [
       un(
         'launch.predict',
         'Predict markets',
-        'Predict stays on Protocol. The P1 GO is recorded, but no INTACORE or svc-predict service runs on this stack, and whether they run is an owner decision. Nothing here reads a chain.',
+        'Predict stays on Protocol. The P1 GO is recorded, but no INTACORE and no prediction service runs on this stack, and whether they run is an owner decision. Nothing here reads a chain.',
         null,
       ),
     ],
