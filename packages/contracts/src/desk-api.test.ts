@@ -99,6 +99,10 @@ describe('the desk contract', () => {
     const route = DESK_ROUTES.find((r) => r.id === 'markets.quotes')!;
     expect(route.response.safeParse({ quotes: [row] }).success).toBe(true);
     expect(route.response.safeParse({ quotes: [{ ...row, askSize: '20' }] }).success).toBe(false);
+    const cash = DESK_ROUTES.find((r) => r.id === 'accounts.cashBuyingPower')!;
+    const money = DESK_API_VECTORS['accounts.cashBuyingPower'] as Record<string, unknown>;
+    expect(cash.response.safeParse(money).success).toBe(true);
+    expect(cash.response.safeParse({ ...money, withdrawable: null }).success).toBe(false);
   });
 
   it('designs all five writes, each with its back end or the reason it has none', () => {

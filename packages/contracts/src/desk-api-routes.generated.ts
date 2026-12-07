@@ -3,6 +3,11 @@
 
 import { z } from 'zod';
 import { decimal, isoDate, isoDateTime, sourced, type DeskRoute } from './desk-api-kit.js';
+import { notifyNoticeEntrySchema } from './notify-public-notices.js';
+import { venueBalanceSchema, venuePositionSchema } from './trade-venue-door.js';
+import { marketSymbolSchema } from './market-symbol.js';
+import { deskDrawingDocSchema } from './desk-settings-preferences.js';
+import { alertTriggerSchema } from './notify-room.js';
 
 /** GET /desk/v1/accounts */
 export const accountsListResponse = z
@@ -38,22 +43,22 @@ export const accountsCashBuyingPowerResponse = z
     collateralToken: sourced(z.string(), 'hyperliquid:collateral token (USDC)'),
     buyingPower: sourced(decimal, 'hyperliquid:clearinghouseState.withdrawable'),
     buyingPowerToken: sourced(z.string(), 'hyperliquid:collateral token (USDC)'),
-    withdrawable: sourced(z.unknown(), 'hyperliquid:clearinghouseState.withdrawable'),
-    accountValue: sourced(z.unknown(), 'hyperliquid:clearinghouseState.marginSummary.accountValue'),
+    withdrawable: sourced(decimal, 'hyperliquid:clearinghouseState.withdrawable'),
+    accountValue: sourced(decimal, 'hyperliquid:clearinghouseState.marginSummary.accountValue'),
   })
   .strict();
 
 /** GET /desk/v1/notices/banners */
 export const noticesBannersResponse = z
   .object({
-    banners: sourced(z.array(z.unknown()), 'svc-notify:notices (banner surface)'),
+    banners: sourced(z.array(notifyNoticeEntrySchema), 'svc-notify:notices (banner surface)'),
   })
   .strict();
 
 /** GET /desk/v1/notices/sheet */
 export const noticesSheetResponse = z
   .object({
-    sheet: sourced(z.unknown(), 'svc-notify:notices (sheet surface)'),
+    sheet: sourced(notifyNoticeEntrySchema.nullable(), 'svc-notify:notices (sheet surface)'),
   })
   .strict();
 
@@ -67,7 +72,7 @@ export const accountsDerivativesFlagsResponse = z
 /** GET /desk/v1/accounts/spot-holdings */
 export const accountsSpotHoldingsResponse = z
   .object({
-    holdings: sourced(z.array(z.unknown()), 'hyperliquid:spotClearinghouseState.balances'),
+    holdings: sourced(z.array(venueBalanceSchema), 'hyperliquid:spotClearinghouseState.balances'),
   })
   .strict();
 
@@ -256,7 +261,7 @@ export const deskChartSettingsResponse = z
     id: sourced(z.string(), 'svc-identity:trade.desk.settings (one document per account)'),
     chart: z
       .object({
-        favouriteIntervals: sourced(z.array(z.unknown()), 'svc-identity:trade.desk.settings chart intervals'),
+        favouriteIntervals: sourced(z.array(z.string()), 'svc-identity:trade.desk.settings chart intervals'),
         snap: sourced(z.boolean(), 'svc-identity:trade.desk.settings chart look.snap'),
         gridLines: sourced(z.boolean(), 'svc-identity:trade.desk.settings chart switches.gridLines'),
         zoom: sourced(z.string(), 'svc-identity:trade.desk.settings chart look.zoom'),
@@ -304,14 +309,14 @@ export const deskLadderSettingsResponse = z
 /** GET /desk/v1/charts/comparisons */
 export const chartsComparisonsResponse = z
   .object({
-    comparisons: sourced(z.array(z.unknown()), 'svc-identity:trade.desk.settings comparisons (market symbols)'),
+    comparisons: sourced(z.array(marketSymbolSchema), 'svc-identity:trade.desk.settings comparisons (market symbols)'),
   })
   .strict();
 
 /** GET /desk/v1/charts/drawings */
 export const chartsDrawingsResponse = z
   .object({
-    drawings: sourced(z.array(z.unknown()), 'svc-identity:trade.desk.settings drawings document'),
+    drawings: sourced(z.array(deskDrawingDocSchema.shape.drawings.element), 'svc-identity:trade.desk.settings drawings document'),
   })
   .strict();
 
@@ -328,7 +333,7 @@ export const marketsInstrumentsResponse = z
           tradable: sourced(z.boolean(), 'hyperliquid:meta.universe[].isDelisted (negated)'),
           symbol: sourced(z.string(), 'hyperliquid:meta.universe[].name'),
           initialMarginRatio: sourced(decimal, 'hyperliquid:meta.universe[].maxLeverage (1/maxLeverage)'),
-          tickSize: sourced(z.unknown(), 'ours: tick from szDecimals (venue-hyperliquid market-terms)'),
+          tickSize: sourced(decimal, 'ours: tick from szDecimals (venue-hyperliquid market-terms)'),
           kind: sourced(z.string(), 'hyperliquid:market kind (perpetual|spot)'),
         })
         .strict(),
@@ -381,7 +386,7 @@ export const marketsHoursResponse = z
 /** GET /desk/v1/alerts/history */
 export const alertsHistoryResponse = z
   .object({
-    triggers: sourced(z.array(z.unknown()), 'svc-notify:alert triggers'),
+    triggers: sourced(z.array(alertTriggerSchema), 'svc-notify:alert triggers'),
     cursor: sourced(z.string(), 'svc-notify:alerts cursor'),
   })
   .strict();
@@ -451,7 +456,7 @@ export const portfolioSummaryResponse = z
 /** GET /desk/v1/positions */
 export const positionsListResponse = z
   .object({
-    positions: sourced(z.array(z.unknown()), 'hyperliquid:clearinghouseState.assetPositions'),
+    positions: sourced(z.array(venuePositionSchema), 'hyperliquid:clearinghouseState.assetPositions'),
   })
   .strict();
 
