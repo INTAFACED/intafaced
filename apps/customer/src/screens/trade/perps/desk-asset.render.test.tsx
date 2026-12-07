@@ -100,12 +100,6 @@ const quote = () => {
 };
 
 describe("the scanner's asset summary", () => {
-  it("shows the venue's best bid and ask under the price", () => {
-    best.value = { bid: '59990', ask: '60010' };
-    expect(quote()).toBe('Bid 59,990 · Ask 60,010');
-    expect(best.reads).toContain('best:BTC-PERP');
-  });
-
   it("shows a dash for a side the venue doesn't publish", () => {
     best.value = { bid: null, ask: '60010' };
     expect(quote()).toBe('Bid — · Ask 60,010');
@@ -183,17 +177,6 @@ describe("the asset panel's Fundamentals: the coin's market cap, supply and desc
     });
   };
 
-  it("has the redesign's three summary tabs in its order, then the contract and who is trading", () => {
-    act(() => root.render(<DeskAsset test={false} market={BTC} toTicket={vi.fn()} />));
-    expect([...host.querySelectorAll('.scan-tab')].map((b) => b.textContent)).toEqual([
-      'Summary',
-      'Volatility',
-      'Fundamentals',
-      'Contract',
-      'Who’s trading',
-    ]);
-  });
-
   it('shows the market cap, circulating, total and max supply, the description, and where and when they were read', async () => {
     facts.answer = {
       ok: true,
@@ -266,58 +249,6 @@ describe("the asset panel's Recent headlines: the latest headlines naming the co
   ];
   afterEach(() => {
     facts.headlines = null;
-  });
-
-  it("lists each headline under the Summary's volume: its age, its words linking to the article, and its site", async () => {
-    facts.headlines = {
-      ok: true,
-      data: {
-        asset: 'BTC',
-        headlines: [
-          {
-            title: 'Bitcoin defends $50K as stocks ignore US jobs miss over Nvidia woes',
-            url: 'https://cointelegraph.com/news/bitcoin-defends-50k',
-            source: 'Cointelegraph',
-            publishedAt: '2026-12-06T00:02:00.000Z',
-          },
-          {
-            title: 'Metaplanet Could Sell 15% of Its Bitcoin, Ditches 100,000 BTC Target',
-            url: 'https://decrypt.co/384600/metaplanet-could-sell-bitcoin',
-            source: 'Decrypt',
-            publishedAt: '2026-12-05T21:50:00.000Z',
-          },
-        ],
-        sources,
-        readAt: '2026-12-06T00:50:00.000Z',
-      },
-    };
-    await open();
-    expect(facts.asked).toContainEqual(['trade.facts.headlines', { asset: 'BTC', name: 'Bitcoin' }]);
-    const section = host.querySelector('[data-testid="perps-asset-headlines"]')!;
-    expect(section.querySelector('h3')?.textContent).toBe('Recent headlines');
-    const rows = [...section.querySelectorAll('.news-row')].map((row) => ({
-      age: row.querySelector('.news-age')?.textContent,
-      title: row.querySelector('.news-title')?.textContent,
-      source: row.querySelector('.news-source')?.textContent,
-      href: row.querySelector('a')?.getAttribute('href'),
-      target: row.querySelector('a')?.getAttribute('target'),
-    }));
-    expect(rows).toEqual([
-      {
-        age: '48m',
-        title: 'Bitcoin defends $50K as stocks ignore US jobs miss over Nvidia woes',
-        source: 'Cointelegraph',
-        href: 'https://cointelegraph.com/news/bitcoin-defends-50k',
-        target: '_blank',
-      },
-      {
-        age: '3h',
-        title: 'Metaplanet Could Sell 15% of Its Bitcoin, Ditches 100,000 BTC Target',
-        source: 'Decrypt',
-        href: 'https://decrypt.co/384600/metaplanet-could-sell-bitcoin',
-        target: '_blank',
-      },
-    ]);
   });
 
   it('no headline naming the coin, a site not read, no source set and no feed read each say so, with nothing else filled in', async () => {

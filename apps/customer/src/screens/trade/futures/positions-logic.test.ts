@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import {
   amountProblem,
-  barWidth,
   closeAllReduce,
   freeFor,
   gateActions,
@@ -13,7 +12,6 @@ import {
   resultOf,
   rowOf,
   settleOf,
-  signedAmount,
   startCloseAll,
   stopsRun,
   tally,
@@ -60,15 +58,6 @@ describe('rowOf', () => {
   });
 });
 
-describe('signedAmount', () => {
-  it('signs positives and keeps null', () => {
-    expect(signedAmount('1.5', 4)).toBe('+1.5');
-    expect(signedAmount('-0.4', 4)).toBe('−0.4');
-    expect(signedAmount('0', 4)).toBe('0');
-    expect(signedAmount(null, 4)).toBeNull();
-  });
-});
-
 describe('settle currency', () => {
   it('reads the settle part, else the quote', () => {
     expect(settleOf('BTC/USDT:USDT')).toBe('USDT');
@@ -77,14 +66,6 @@ describe('settle currency', () => {
     expect(freeFor('BTC/USDT:USDT', { USDT: { free: '50' } })).toBe('50');
     expect(freeFor('BTC/USDT:USDT', { EUR: { free: '50' } })).toBeNull();
     expect(freeFor('BTC/USDT:USDT', null)).toBeNull();
-  });
-});
-
-describe('barWidth', () => {
-  it('caps at 100 and is null when unknown', () => {
-    expect(barWidth(rowOf(base).health)).toBe('12%');
-    expect(barWidth(rowOf({ ...base, unrealizedPnl: '-30' }).health)).toBe('100%');
-    expect(barWidth(rowOf({ ...base, maintenanceMargin: null }).health)).toBeNull();
   });
 });
 

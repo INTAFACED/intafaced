@@ -82,7 +82,7 @@ export function AccountDetailsList({ rows, heading: Heading = 'h3' }: { rows: re
   );
 }
 
-export function AccountDetailsBody({ resource, reload }: { resource: Resource<{ currencies: AccountDetailsRow[] }>; reload: () => void }) {
+function AccountDetailsBody({ resource, reload }: { resource: Resource<{ currencies: AccountDetailsRow[] }>; reload: () => void }) {
   const { t } = accountDetailsCopy.useCopy();
   if (resource.status === 'loading') return <ReadLoading />;
   if (resource.status === 'failed' && resource.failure.code === 'bank.company_account_unwired') {

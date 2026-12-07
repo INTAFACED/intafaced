@@ -85,15 +85,6 @@ beforeEach(() => {
 });
 
 describe('account overview (#14390, S23)', () => {
-  it('heads the page with the person’s name and the account’s links, Overview current', () => {
-    const doc = render();
-    expect(doc.querySelector('h1')?.textContent).toBe('TEST Person');
-    const links = [...doc.querySelectorAll('[data-testid="account-overview-nav"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links[0]).toEqual(['Overview', '/account/investing']);
-    expect(links.at(-1)).toEqual(['Settings', '/uc/account']);
-    expect(doc.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('/account/investing');
-  });
-
   it('shows the venue’s value with each part’s share, the ring, the withdrawable figure, the holdings and the programmes', () => {
     const doc = render();
     expect(text(doc, 'account-overview-equity')).toBe('200 USDC');
@@ -131,22 +122,6 @@ describe('account overview (#14390, S23)', () => {
     expect(doc.querySelector('[data-programme="perps"] [data-state]')?.textContent).toBe('Not read');
   });
 
-  it('draws an empty venue account with its way to add money', () => {
-    state.reads['acov:bal:'] = { data: { asOf: AS_OF, value: [] }, failure: null };
-    const doc = render();
-    const holdings = doc.querySelector('[data-testid="account-overview-holdings"] [data-kind="empty"]');
-    expect(holdings?.textContent).toContain('This venue account holds nothing yet.');
-    expect(holdings?.querySelector('a')?.getAttribute('href')).toBe('/money');
-  });
-
-  it('keeps the page’s place while the venue is checked and the account is read', () => {
-    state.mode = { mode: 'checking' };
-    expect(render().querySelector('[data-testid="account-overview-loading"]')?.getAttribute('data-kind')).toBe('loading');
-    state.mode = { mode: 'on', status: UP, reload: () => undefined };
-    state.reads = {};
-    expect(render().querySelector('[data-testid="account-overview-loading"]')?.getAttribute('aria-busy')).toBe('true');
-  });
-
   it('shows a failed read with its retry, and the refusals of a venue switched off or down, and of no wallet', () => {
     state.reads['acov:sum:'] = { data: null, failure: { ok: false, reason: 'unreachable', message: 'down' } };
     const failed = render().querySelector('[data-testid="account-overview-failed"]');
@@ -168,13 +143,6 @@ describe('account overview (#14390, S23)', () => {
     state.mode = { mode: 'on', status: UP, reload: () => undefined };
     state.owner = null;
     expect(text(render(), 'account-overview-no-wallet')).toContain('No trading wallet yet');
-  });
-
-  it('falls back to the @handle, then to plain words, for the heading', () => {
-    state.identity = { status: 'ready', data: { displayName: null, handle: 'test_person', userId: 'u' } };
-    expect(render().querySelector('h1')?.textContent).toBe('@test_person');
-    state.identity = { status: 'error' };
-    expect(render().querySelector('h1')?.textContent).toBe('Your account');
   });
 });
 

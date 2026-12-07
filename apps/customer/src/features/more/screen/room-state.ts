@@ -25,14 +25,6 @@ export const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', P
   blueprint: 'after.launch',
 };
 
-/** Which More-room service health checks run on this build: hidden rooms (off on the beta) are not polled. */
-export function liveRoomHealthModules(): ('market' | 'token')[] {
-  const out: ('market' | 'token')[] = [];
-  if (!isHiddenPath('/market')) out.push('market');
-  if (!isHiddenPath('/token') || !isHiddenPath('/launch')) out.push('token');
-  return out;
-}
-
 /** The state of each of the six room tiles, keyed by tile id. Hidden tiles (e.g. off on the beta) are not polled. */
 export function useRoomStates(): Record<string, RoomState> {
   const api = useApi();

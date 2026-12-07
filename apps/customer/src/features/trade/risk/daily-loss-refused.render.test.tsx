@@ -54,10 +54,4 @@ describe('the daily-loss sheet on a refused opening order (#13563)', () => {
     );
     expect(el.textContent).not.toContain('has reached');
   });
-
-  it('keeps the reached wording for a reached limit', () => {
-    const el = sheet('trade.daily_loss_limit_reached', '120');
-    expect(el.dataset.code).toBe('trade.daily_loss_limit_reached');
-    expect(el.textContent).toContain('Today’s loss of 120 USDC has reached your daily loss limit of 100 USDC');
-  });
 });

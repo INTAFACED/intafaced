@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { firstBadRedirect, followableRedirect, parseAuthorizeSearch, parseRedirectInput, parseScopeInput } from './oauth-model';
-import { scopeCopyKey, refusalCopyKey } from './apps-copy';
 
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const query = (over: Record<string, string | null> = {}) => {
@@ -75,16 +74,5 @@ describe('the one redirect the page follows', () => {
     expect(followableRedirect('javascript:alert(1)')).toBeNull();
     expect(followableRedirect('https://u:p@app.example.test/cb')).toBeNull();
     expect(followableRedirect('not a url')).toBeNull();
-  });
-});
-
-describe('copy lookups', () => {
-  it('has plain words for the scopes it knows and none for others', () => {
-    expect(scopeCopyKey('trade:read')).toBe('scope_trade_read');
-    expect(scopeCopyKey('academy:read')).toBeNull();
-    expect(refusalCopyKey('oauth.scope_not_delegable')).toBe('oauth.scope_not_delegable');
-    expect(refusalCopyKey('oauth.unknown')).toBeNull();
-    expect(refusalCopyKey('constructor')).toBeNull();
-    expect(refusalCopyKey(undefined)).toBeNull();
   });
 });

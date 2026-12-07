@@ -53,7 +53,7 @@ const identityRefusals: Record<string, Refused> = {
 };
 
 /** The typed codes a refusal names: the gateway passes the bank's own code, and identity's, in brackets in the message. */
-export function refusalCodes(answer: { code?: string; message: string }): string[] {
+function refusalCodes(answer: { code?: string; message: string }): string[] {
   const named = [...answer.message.matchAll(/\[((?:bank|identity)\.[a-z_]+)\]/g)].map((match) => match[1]!);
   return answer.code && /^(bank|identity)\./.test(answer.code) ? [answer.code, ...named] : named;
 }

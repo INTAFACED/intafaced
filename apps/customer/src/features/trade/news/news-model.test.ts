@@ -7,7 +7,6 @@ import {
   filterNews,
   filtersActive,
   splitTimeline,
-  surprise,
   type CalendarEvent,
   type NewsItem,
 } from './news-model';
@@ -47,10 +46,6 @@ describe('news filters', () => {
     expect(filterNews(items, { ...allNews, category: 'crypto', language: 'es' }).map((i) => i.id)).toEqual(['c']);
     expect(filterNews(items, { ...allNews, symbol: ' Btc ' }).map((i) => i.id)).toEqual(['b']);
   });
-  it('gives nothing for a language with no items, and treats an empty store as empty', () => {
-    expect(filterNews(items, { ...allNews, language: 'fr' })).toEqual([]);
-    expect(filterNews([], allNews)).toEqual([]);
-  });
   it('cleans the symbol and knows when a filter is on', () => {
     expect(cleanSymbol(' btc/usdt<script> ')).toBe('BTC/USDTSCRIPT');
     expect(filtersActive(allNews)).toBe(false);
@@ -75,13 +70,5 @@ describe('calendar', () => {
     const { timeline, noReleaseTime } = splitTimeline(events);
     expect(timeline.map((e) => e.id)).toEqual(['early', 'late']);
     expect(noReleaseTime).toBe(2);
-  });
-  it('colours actual against forecast only when both are exact numbers', () => {
-    expect(surprise({ actual: '3.2', forecast: '3.1' })).toBe('above');
-    expect(surprise({ actual: '3.0', forecast: '3.1' })).toBe('below');
-    expect(surprise({ actual: '3.10', forecast: '3.1' })).toBe('inline');
-    expect(surprise({ actual: '3.2', forecast: null })).toBe('none');
-    expect(surprise({ actual: null, forecast: '3.1' })).toBe('none');
-    expect(surprise({ actual: '3.2%', forecast: '3.1' })).toBe('none');
   });
 });

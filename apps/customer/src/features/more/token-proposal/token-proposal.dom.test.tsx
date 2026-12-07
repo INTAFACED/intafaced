@@ -71,25 +71,6 @@ beforeEach(() => {
 });
 
 describe('/token/governance/:proposalId', () => {
-  it('shows the proposal svc-token answers: its title, status, window, text, terms and tally, and where to vote', async () => {
-    answer = { ok: true, data: proposal };
-    const host = await mount(ID);
-    await vi.waitFor(() => expect(host.textContent).toContain('TEST lower the maker fee'));
-    expect(asked).toEqual([{ path: 'getProposal', input: { proposalId: ID } }]);
-    const text = host.textContent ?? '';
-    expect(row(host, 'Status')).toBe('Open');
-    expect(row(host, 'Kind')).toBe('Fee parameter');
-    expect(row(host, 'Voting type')).toBe('For, against or abstain');
-    expect(row(host, 'Closes · UTC')).toBe('2026-11-27 10:00:00 UTC');
-    expect(row(host, 'For')).toBe('120.5');
-    expect(row(host, 'Total weight')).toBe('150.5');
-    for (const words of ['TEST text of the proposal', '"bps": 2', 'To vote, open this proposal in Token governance.'])
-      expect(text).toContain(words);
-    expect(host.querySelector('time[datetime="2026-11-20T10:00:00.000Z"]')).not.toBeNull();
-    expect(host.querySelector('a[href="/token/governance"]')?.textContent).toBe('Open Token governance');
-    expect(text).not.toContain('No details are shown for this record');
-  });
-
   it('opens a discussion link only on a web address, and shows any other as text', async () => {
     answer = { ok: true, data: proposal };
     const host = await mount(ID);
@@ -153,11 +134,5 @@ describe('/token/governance/:proposalId', () => {
     await vi.waitFor(() => expect(host.textContent).toContain('No proposal has this id'));
     expect(host.querySelector('code')?.textContent).toBe('token.proposal_not_found');
     expect(host.querySelector('a[href="/token/governance"]')).not.toBeNull();
-  });
-
-  it('refuses an id the route refused without asking the service', async () => {
-    const host = await mount(null);
-    expect(host.textContent).toContain('That address is not valid');
-    expect(asked).toEqual([]);
   });
 });

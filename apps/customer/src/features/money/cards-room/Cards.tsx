@@ -25,7 +25,7 @@ import { cardFeedCopy } from '../card-feed-copy';
 type CardRecord = z.infer<typeof cardSchema>;
 type CardDecision = ProcedureOutput<typeof BANK_CARDS_AUTHORIZATIONS>[number];
 
-export function CardReference({ id }: { id: string }) {
+function CardReference({ id }: { id: string }) {
   const { Copy } = cardCopy.useCopy();
   return (
     <details>

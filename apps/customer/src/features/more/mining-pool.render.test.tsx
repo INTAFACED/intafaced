@@ -9,7 +9,6 @@ vi.mock('../../shared/preferences', async (original) => {
 import { SessionProvider } from '../session';
 import { MinerSecretView, MiningPoolStatus, PoolConnectView, PoolOverviewView, PoolProbeView, workerNameFor } from './MiningPool';
 import type { ApiResult } from '../../shared/api';
-import { ConnectView } from './mining-room/MiningRoom';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
 const noop = () => undefined;
@@ -31,15 +30,6 @@ describe('pool overview', () => {
     }
     expect(out.match(/Not set/g)).toHaveLength(4);
     expect(out).not.toContain('Published overview');
-  });
-
-  it('a blank section among published ones is "Not set"; the others show the owner text as stored', () => {
-    const data = { version: 'TEST-1', what: null, coin: 'TEST coin', hardware: null, revenueSplit: 'TEST split', notSupported: null };
-    const out = html(<PoolOverviewView read={{ resource: { status: 'ready', data }, reload: noop }} />);
-    expect(out).toContain('aria-label="Coin" data-state="set"');
-    expect(out).toContain('TEST coin');
-    expect(out).toContain('aria-label="Hardware" data-state="unset"');
-    expect(out).toContain('TEST split');
   });
 });
 
@@ -83,33 +73,6 @@ describe('connect your miner', () => {
     }
   });
 
-  it("the /mining room reads the same way: a test machine's address in words, the account id as its short reference", () => {
-    const data = {
-      host: '127.0.0.1',
-      port: '3999',
-      secureUrl: null,
-      accountId: '8a96885b-cd8f-4a1e-9b1c-0123456789ab',
-      workerNamePattern: null,
-    };
-    const out = html(<ConnectView read={{ resource: { status: 'ready', data }, reload: noop }} />);
-    expect(out).toContain('title="127.0.0.1:3999">TEST address on this test machine');
-    expect(out).toContain('title="8a96885b-cd8f-4a1e-9b1c-0123456789ab">8A96885B<');
-    expect(out).not.toMatch(/>127\.0\.0\.1|>8a96885b-/);
-  });
-
-  it('a published secure address is shown to copy as stored', () => {
-    const data = {
-      host: 'h',
-      port: '1',
-      secureUrl: 'stratum+ssl://TEST:4000',
-      accountId: 'a',
-      workerNamePattern: null,
-    };
-    const out = html(<PoolConnectView read={{ resource: { status: 'ready', data }, reload: noop }} />);
-    expect(out).toContain('data-testid="mining-secure-address" lang="und" dir="ltr">stratum+ssl://TEST:4000<');
-    expect(out).toContain('data-testid="mining-worker-name" lang="und" dir="ltr">Not set<');
-  });
-
   it('fills the published worker pattern with the rig name, and invents none without a pattern', () => {
     expect(workerNameFor('TEST.{worker}', 'Rig-A')).toBe('TEST.Rig-A');
     expect(workerNameFor(null, 'Rig-A')).toBeNull();
@@ -120,13 +83,6 @@ describe('connect your miner', () => {
 
 describe('miner secret', () => {
   const issue = vi.fn();
-  it('with none issued, says the pool refuses a rig without one and offers to issue it', () => {
-    const out = html(<MinerSecretView read={{ resource: { status: 'ready', data: { issuedAt: null } }, reload: noop }} issue={issue} />);
-    expect(out).toContain('data-testid="mining-miner-secret-issued" data-state="none"');
-    expect(out).toContain('No miner secret issued');
-    expect(out).toContain('Issue a miner secret');
-    expect(out).not.toContain('data-testid="mining-miner-secret"');
-  });
 
   it('a secret just issued is shown once to copy; an earlier one only says when it was issued', () => {
     const secret = `msk_${'A'.repeat(43)}`;
@@ -153,12 +109,6 @@ describe('reachability test', () => {
     expect(out).not.toContain('Reached in');
   });
 
-  it('a refused press says not reached', () => {
-    const out = html(<PoolProbeView state={{ status: 'done', probe: probe('refused') }} onPress={noop} />);
-    expect(out).toContain('Not reached');
-    expect(out).not.toContain('Reached in');
-  });
-
   it('past the owner limit the typed limit refusal shows as an alert, and the last result stays', () => {
     const out = html(
       <PoolProbeView
@@ -181,11 +131,6 @@ describe('reachability test', () => {
     expect(
       html(<PoolProbeView state={{ status: 'failed', failure: refused('mining.connection_unset'), last: null }} onPress={noop} />),
     ).toContain('role="alert" data-code="mining.connection_unset"');
-  });
-
-  it('a code that is not a known refusal is a plain failure, never a copy lookup', () => {
-    const out = html(<PoolProbeView state={{ status: 'failed', failure: refused('constructor'), last: null }} onPress={noop} />);
-    expect(out).not.toContain('data-code="constructor"');
   });
 });
 

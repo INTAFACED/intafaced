@@ -18,7 +18,7 @@ export type DeskLinks = DeskPanelLinks;
 /** A panel's id on its desk: a v2 panel's `id`, a v1 widget's name. */
 export type PanelId = string;
 
-export const NO_LINKS: DeskLinks = { members: {}, groups: {} };
+const NO_LINKS: DeskLinks = { members: {}, groups: {} };
 
 /** The group a panel is in, if any. */
 function groupOf(links: DeskLinks, panel: PanelId): DeskLinkColour | undefined {
@@ -28,12 +28,6 @@ function groupOf(links: DeskLinks, panel: PanelId): DeskLinkColour | undefined {
 /** The panels in a group, in the order they joined. */
 function membersOf(links: DeskLinks, colour: DeskLinkColour): PanelId[] {
   return Object.keys(links.members).filter((panel) => links.members[panel] === colour);
-}
-
-/** The market a panel shows: its group's when it is in one, else its own. */
-export function contextOf(links: DeskLinks, panel: PanelId, own: DeskLinkContext): DeskLinkContext {
-  const colour = groupOf(links, panel);
-  return (colour && links.groups[colour]) ?? own;
 }
 
 /** A group nobody is in is dropped, so a saved layout never keeps one. */
@@ -67,7 +61,7 @@ export function leaveGroup(links: DeskLinks, panel: PanelId): DeskLinks {
  * A panel changes its market. In a group, the group carries the new market and every member is reached; alone, only the
  * panel itself is, and the links are unchanged.
  */
-export function changeSymbol(links: DeskLinks, panel: PanelId, next: DeskLinkContext): { links: DeskLinks; reached: PanelId[] } {
+function changeSymbol(links: DeskLinks, panel: PanelId, next: DeskLinkContext): { links: DeskLinks; reached: PanelId[] } {
   const colour = groupOf(links, panel);
   if (colour === undefined) return { links, reached: [panel] };
   return { links: { ...links, groups: { ...links.groups, [colour]: { ...next } } }, reached: membersOf(links, colour) };

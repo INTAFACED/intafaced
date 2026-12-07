@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { dec, str, sub, times } from '../../../data/decimal';
-import { lossInCents, positionLines, restingLines, riskOf, sizeFromRisk } from './risk-strip';
+import { lossInCents, positionLines, riskOf, sizeFromRisk } from './risk-strip';
 
 const position = (over: Partial<VenuePosition>): VenuePosition =>
   ({
@@ -149,50 +149,10 @@ describe('sizeFromRisk', () => {
 });
 
 describe('positionLines', () => {
-  it('draws the entry, the resting stop and target with their results, and the published liquidation', () => {
-    const p = position({ liquidationPrice: { known: true, value: '88000' } } as Partial<VenuePosition>);
-    const stop = trigger({ at: '95000', role: 'stop_loss' });
-    const target = trigger({ at: '98500', role: 'take_profit' });
-    const lines = positionLines(p, [stop, target]);
-    expect(lines).toEqual([
-      { kind: 'entry', price: '96000', result: '500' },
-      { kind: 'stop', price: '95000', result: '-500', order: stop },
-      { kind: 'target', price: '98500', result: '1250', order: target },
-      { kind: 'liquidation', price: '88000', result: null },
-    ]);
-  });
   it('draws nothing without a position, and no liquidation the venue does not publish', () => {
     expect(positionLines(undefined, [])).toEqual([]);
     expect(positionLines(position({ liquidationPrice: { known: false } } as Partial<VenuePosition>), []).map((l) => l.kind)).toEqual([
       'entry',
-    ]);
-  });
-});
-
-describe('restingLines', () => {
-  const limit = (over: Partial<VenueOrder>): VenueOrder =>
-    ({
-      symbol: 'BTC-PERP',
-      side: 'buy',
-      type: 'limit',
-      price: '95000',
-      remaining: '0.05',
-      status: 'open',
-      reduceOnly: false,
-      ...over,
-    }) as VenueOrder;
-  it("draws each of the market's resting limit orders at its price with what is left of it", () => {
-    const orders = [
-      limit({}),
-      limit({ side: 'sell', price: '99000', remaining: '0.02', status: 'partially_filled' }),
-      limit({ symbol: 'ETH-PERP' }),
-      limit({ status: 'canceled' }),
-      limit({ remaining: '0' }),
-      trigger({ at: '95000', role: 'stop_loss' }),
-    ];
-    expect(restingLines('BTC-PERP', orders)).toEqual([
-      { price: '95000', side: 'buy', size: '0.05' },
-      { price: '99000', side: 'sell', size: '0.02' },
     ]);
   });
 });

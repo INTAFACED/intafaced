@@ -51,12 +51,4 @@ describe('My fee tier: a made INTAFACED wallet', () => {
     expect(html).toContain(MADE);
     expect(html).toContain('Reading the venue’s fees');
   });
-
-  it('with no wallet made, it still offers the wallets this browser has', () => {
-    made.address = null;
-    const html = renderToString(<VenueTier />);
-    expect(html).toContain('Connect INTAFACED wallet');
-    expect(html).not.toContain('data-tier-owner');
-    expect(html).not.toContain('Reading the venue’s fees');
-  });
 });

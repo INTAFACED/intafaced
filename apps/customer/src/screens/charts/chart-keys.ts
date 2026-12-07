@@ -22,7 +22,7 @@ const PAN_BARS = 10;
 const VIEW_KEYS = new Set(['ArrowLeft', 'ArrowRight', '+', '=', '-', '_', 'Home']);
 
 /** The range a view key asks for from `range`; null for any other key. */
-export function keyedRange(key: string, range: LogicalRange): LogicalRange | null {
+function keyedRange(key: string, range: LogicalRange): LogicalRange | null {
   const width = range.to - range.from;
   if (key === 'ArrowLeft') return { from: range.from - PAN_BARS, to: range.to - PAN_BARS };
   if (key === 'ArrowRight') return { from: range.from + PAN_BARS, to: range.to + PAN_BARS };

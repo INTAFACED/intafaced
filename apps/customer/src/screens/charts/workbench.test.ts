@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTING, chartsHref, intervalFromSearch, isWorkbenchSetting, settingKey, workbenchId } from './workbench';
+import { DEFAULT_SETTING, intervalFromSearch, isWorkbenchSetting, settingKey, workbenchId } from './workbench';
 
 describe('workbench settings', () => {
   it('accepts only an offered interval and style, so a stale stored value falls back to the default', () => {
@@ -22,11 +22,5 @@ describe('workbench settings', () => {
     expect(intervalFromSearch('?interval=4h')).toBe('4h');
     expect(intervalFromSearch('?interval=9m')).toBeUndefined();
     expect(intervalFromSearch('')).toBeUndefined();
-  });
-
-  it('builds the address of a pair on a workbench', () => {
-    expect(chartsHref('BTC-USDT')).toBe('/charts/BTC-USDT');
-    expect(chartsHref('BTC-USDT', { interval: '1h', workbench: 'desk-2' })).toBe('/charts/BTC-USDT?w=desk-2&interval=1h');
-    expect(chartsHref('BTC-USDT', { workbench: 'main' })).toBe('/charts/BTC-USDT');
   });
 });

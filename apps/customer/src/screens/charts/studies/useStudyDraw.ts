@@ -56,7 +56,7 @@ const STRIP_FACTOR = 0.08;
 const MAXIMISED_FACTOR = 12;
 
 /** Each pane's stretch factor for a layout: the main pane first, then the indicator panes top to bottom. */
-export function paneFactors(groups: readonly string[], layout: PaneLayout): number[] {
+function paneFactors(groups: readonly string[], layout: PaneLayout): number[] {
   const max = layout.maximised !== null && groups.includes(layout.maximised) ? layout.maximised : null;
   return [
     max ? STRIP_FACTOR : MAIN_FACTOR,

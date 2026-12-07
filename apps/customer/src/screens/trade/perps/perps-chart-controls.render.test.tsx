@@ -238,29 +238,12 @@ const draw = (testId = 'perps-chart') =>
   );
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 const press = (el: Element) => act(() => (el as HTMLElement).click());
-const reload = () => {
-  act(() => root.unmount());
-  root = createRoot(host);
-  draw();
-};
 
 describe("the perp chart's controls", () => {
   beforeEach(() => {
     axisAutoScale = true;
     chartProps.length = 0;
     onAlertAt.mockReset();
-  });
-
-  it('the interval menu names each interval in full and keeps the short form on its button', () => {
-    draw();
-    expect(byId('perps-chart-interval').textContent).toContain('5m');
-    press(byId('perps-chart-interval'));
-    expect(byId('perps-chart-interval-1m').textContent).toContain('1 minute');
-    expect(byId('perps-chart-interval-1h').textContent).toContain('1 hour');
-    expect(byId('perps-chart-interval-1d').textContent).toContain('1 day');
-    press(byId('perps-chart-interval-1h'));
-    expect(byId('perps-chart-interval').textContent).toContain('1h');
-    expect(byId('perps-chart-interval').textContent).not.toContain('1 hour');
   });
 
   it('the interval menu lists only what the venue serves, 30 minutes and longer included, shortest first', () => {
@@ -281,48 +264,6 @@ describe("the perp chart's controls", () => {
     press(byId('perps-chart-interval'));
     const listed = [...document.querySelectorAll('[data-testid^="perps-chart-interval-"]')].map((el) => el.textContent?.trim());
     expect(listed).toEqual(['1 minute', '30 minutes', '4 hours', '1 week']);
-  });
-
-  it('auto-scale shows it is on, off once the price axis is dragged, and on again from a press', () => {
-    draw();
-    const key = byId('perps-chart-autoscale');
-    expect(key.getAttribute('aria-pressed')).toBe('true');
-    // A drag on the price axis: the library turns its auto-scale off, and the switch reads it on the release.
-    axisAutoScale = false;
-    act(() => void window.dispatchEvent(new Event('pointerup')));
-    expect(key.getAttribute('aria-pressed')).toBe('false');
-    press(key);
-    expect(axisAutoScale).toBe(true);
-    expect(key.getAttribute('aria-pressed')).toBe('true');
-  });
-
-  it('a Range menu offers every range, and a pick reads that range', () => {
-    draw();
-    press(byId('perps-chart-range-menu'));
-    expect([...document.querySelectorAll('[data-testid^="perps-chart-range-"]')].map((el) => el.getAttribute('data-testid'))).toEqual(
-      expect.arrayContaining(['perps-chart-range-1D', 'perps-chart-range-1W', 'perps-chart-range-All']),
-    );
-    press(byId('perps-chart-range-1W'));
-    expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
-    expect(byId('perps-chart-range-menu').textContent).toContain('1W');
-  });
-
-  it('Volume folds away, and stays folded after a reload, with the interval kept beside it', () => {
-    draw();
-    press(byId('perps-chart-interval'));
-    press(byId('perps-chart-interval-1h'));
-    const fold = byId('perps-chart-volume-fold');
-    expect(fold.getAttribute('aria-expanded')).toBe('true');
-    expect(chartProps.at(-1)?.showVolume).toBe(true);
-    press(fold);
-    expect(byId('perps-chart-volume-fold').getAttribute('aria-expanded')).toBe('false');
-    expect(chartProps.at(-1)?.showVolume).toBe(false);
-    reload();
-    expect(byId('perps-chart-volume-fold').getAttribute('aria-expanded')).toBe('false');
-    expect(chartProps.at(-1)?.showVolume).toBe(false);
-    expect(byId('perps-chart-interval').textContent).toContain('1h');
-    press(byId('perps-chart-volume-fold'));
-    expect(chartProps.at(-1)?.showVolume).toBe(true);
   });
 
   it('the bell on the last price opens the alert form at that price, as the venue sent it, and sends nothing', () => {

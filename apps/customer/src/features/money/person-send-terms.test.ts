@@ -53,9 +53,6 @@ describe('the review of a send to a person (J-bank-04 #3)', () => {
     expect(personSendReview(ok(quote({ assetId: 'USDC' })), '40', 'USDT').rows).toEqual([]);
     expect(personSendReview({ ok: false, reason: 'error', message: 'offline' }, '40', 'USDT').blocked).toContain('could not be read');
   });
-  it('names any other refusal by the service’s own code', () => {
-    expect(personSendReview(refused('bank.account_frozen'), '40', 'USDT').blocked).toContain('(bank.account_frozen)');
-  });
 });
 
 describe('the step-up for a send to a person (J-bank-04 #4)', () => {

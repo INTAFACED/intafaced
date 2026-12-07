@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../../../features/trade/trade-api';
-import { dayStart, ledgerKindKey, sameAmount, sha256Hex, statementRange, sumByAsset, todayEnd } from './ledger';
+import { dayStart, statementRange, sumByAsset, todayEnd } from './ledger';
 
 function entry(currency: string, direction: 'in' | 'out', amount: string): LedgerEntry {
   return {
@@ -34,11 +34,6 @@ describe('sumByAsset', () => {
 
   it('reads a sum below zero as negative, never as a balance', () => {
     expect(sumByAsset([entry('ETH', 'out', '1')]).get('ETH')).toBe('-1');
-  });
-
-  it('compares amounts, not their spelling', () => {
-    expect(sameAmount('1975.80', '1975.8')).toBe(true);
-    expect(sameAmount('1975.8', '1975.80000001')).toBe(false);
   });
 });
 
@@ -95,24 +90,5 @@ describe('statementRange', () => {
     expect(statementRange('', '2026-10-01', now)).toEqual({ ok: false, why: 'days' });
     expect(dayStart('2026-02-30')).toBeNull();
     expect(dayStart('2026-10-01')?.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-  });
-});
-
-describe('sha256Hex', () => {
-  it('is the SHA-256 of the text', async () => {
-    expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-  });
-});
-
-describe('ledgerKindKey', () => {
-  it('names every fill kind a fill, a sale to the token buyback included', () => {
-    for (const type of ['trade.fill', 'trade.fill.mm_maker', 'trade.fill.buyback'])
-      expect(ledgerKindKey({ type })).toBe('Ledger kind fill');
-  });
-
-  it('reads deposits and withdrawals by prefix, and anything else as other', () => {
-    expect(ledgerKindKey({ type: 'deposit.credited' })).toBe('Ledger kind deposit');
-    expect(ledgerKindKey({ type: 'withdraw.settled' })).toBe('Ledger kind withdrawal');
-    expect(ledgerKindKey({ type: 'brand.new.reason' })).toBe('Ledger kind other');
   });
 });

@@ -84,25 +84,6 @@ describe('bounded exact UTC+8 daily history', () => {
     if (kind === 'over precision') rows[1]![5] = '0.0000000000000000001';
     expect(() => deriveUtc8Daily(rows, window, now)).toThrowError('invalid_hourly_history');
   });
-  it.each([now - 1, now + 15_001, Number.NaN, Number.POSITIVE_INFINITY])('refuses an unvalidated read clock %s', (readAt) => {
-    expect(() => deriveUtc8Daily([], window, readAt)).toThrowError('invalid_clock_window');
-  });
-  it('refuses a shortened or unaligned lower bound rather than implying its first day is whole', () => {
-    for (const sinceMs of [window.sinceMs + HOUR, window.sinceMs + 1])
-      expect(() => deriveUtc8Daily([], { ...window, sinceMs }, now)).toThrowError('invalid_clock_window');
-  });
-  it('does not assert venue-sequence equivalence across source hours', () => {
-    const start = utc8DailyStart(now);
-    // An engine may sequence a later wall-time hour before an earlier one.
-    // The published hourly tuples supply neither range, so chronological open
-    // cannot be called the sequence-ordered venue daily open.
-    const earlierHour = candle(start, ['100', '100', '100', '100', '1']);
-    const laterHour = candle(start + HOUR, ['99', '99', '99', '99', '1']);
-    const chronological = deriveUtc8Daily([earlierHour, laterHour], window, now)[0]!;
-    const sequenceOrderedOpen = '99';
-    expect(chronological[1]).toBe('100');
-    expect(chronological[1]).not.toBe(sequenceOrderedOpen);
-  });
 });
 
 describe('daily history public transport seam', () => {

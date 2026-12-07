@@ -23,7 +23,7 @@ export interface Step {
   href: string;
 }
 
-export const STEP_ORDER: readonly StepId[] = ['register', 'secure', 'deposit', 'trade', 'alert'];
+const STEP_ORDER: readonly StepId[] = ['register', 'secure', 'deposit', 'trade', 'alert'];
 
 /** Security: one passkey is enough. An authenticator app cannot be read from here (see the PR notes). */
 export const securityStatus = (passkeys: number): StepStatus => (passkeys > 0 ? 'done' : 'todo');
@@ -147,7 +147,7 @@ export function writeDismissed(userId: string | null, storage: Pick<Storage, 'se
  * A view hint only: it never decides a step. With no hint (the first visit on this device, or blocked storage) the
  * list is drawn while checking, as for a new person; a finished list is then out of the way from the next visit on.
  */
-export const lastOpenKey = (userId: string): string => `intafaced.customer.home.started.open.v1:${userId}`;
+const lastOpenKey = (userId: string): string => `intafaced.customer.home.started.open.v1:${userId}`;
 
 export function readLastOpen(userId: string | null, storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
   if (!userId || !storage) return true;

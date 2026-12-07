@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockersFor, networkLabel, PROTOCOL_ACTIONS, tabFromSubPath, INTACHAIN_P1_GO, type ProtocolSnapshot } from './blockers';
+import { blockersFor, networkLabel, PROTOCOL_ACTIONS, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import type { ChainStatus, IndexerStatus } from './api';
 
@@ -56,10 +56,6 @@ const codes = (snapshot: ProtocolSnapshot, action: (typeof PROTOCOL_ACTIONS)[num
 const en = protocolCopy.forLocale('en');
 
 describe('Protocol blocker mapping', () => {
-  it('records the P1 GO (D-134), so the constant is true', () => {
-    expect(INTACHAIN_P1_GO).toBe(true);
-  });
-
   it('never leaves an action without a blocker, even when every service is healthy', () => {
     for (const action of PROTOCOL_ACTIONS) {
       const found = codes(healthy, action);
@@ -152,23 +148,6 @@ describe('Protocol blocker mapping', () => {
   });
 });
 
-describe('Shared engine copy', () => {
-  it('has a plain sentence for every blocker code the engine can return, with no placeholder left over', () => {
-    const withPolicy = { ...healthy, sessionPolicy: { refusedBy: 'approve' } };
-    const seen = new Set<string>();
-    for (const action of PROTOCOL_ACTIONS)
-      for (const found of blockersFor(action, withPolicy)) {
-        seen.add(found.code);
-        const text = en.t(found.key, found.params);
-        expect(text, found.code).not.toMatch(/\{\w+\}|^blk_/);
-      }
-    expect(seen.has('policy_gap')).toBe(true);
-    expect(en.t('blk_policy_gap', { rule: 'approve' })).toBe(
-      'A session key cannot be given this call: sessions never get approve. It stays with your own signature.',
-    );
-  });
-});
-
 describe('Network label and copy honesty', () => {
   it('labels 84532 as the Base Sepolia test network, not INTACHAIN', () => {
     const label = networkLabel(84532);
@@ -195,14 +174,5 @@ describe('Network label and copy honesty', () => {
     expect(en.t('blk_p1_go')).toContain('launch is not approved');
     expect(en.t('blk_p1_go')).not.toMatch(/Nitro|P1 GO/);
     expect(en.t('blk_not_audited')).toContain('Not audited');
-  });
-});
-
-describe('Room sub-navigation', () => {
-  it('picks a tab from the sub-path, with or without the room prefix, and defaults to the first', () => {
-    expect(tabFromSubPath('chain', 'validators')).toBe('validators');
-    expect(tabFromSubPath('dex', '/dex/pools')).toBe('pools');
-    expect(tabFromSubPath('protocol', 'nope')).toBe('overview');
-    expect(tabFromSubPath('chain', undefined)).toBe('status');
   });
 });

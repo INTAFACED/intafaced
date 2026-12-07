@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { registeredCopy } from '../../../shared/i18n';
 import './copy';
-import { NAMED_MODES, flattenOn, toDeskMarket, tradingMode, venueMarketNamed, type DeskListing } from './market';
+import { flattenOn, toDeskMarket, tradingMode, venueMarketNamed, type DeskListing } from './market';
 
 const listing = (lifecycle: DeskListing['lifecycle'], over: Partial<DeskListing> = {}) =>
   ({
@@ -46,11 +45,6 @@ describe('trading mode', () => {
     expect(toDeskMarket(listing(null)).state).toBeNull();
     expect(toDeskMarket(listing({ state: '  ' })).state).toBeNull();
     expect(tradingMode({ open: false, state: null })).toEqual({ kind: 'unlisted' });
-  });
-
-  it('every named mode has words', () => {
-    const en = registeredCopy().find((entry) => entry.namespace === 'trade.desk')?.messages.en ?? {};
-    for (const mode of NAMED_MODES) expect(en[`Mode ${mode}`], mode).toBeTruthy();
   });
 });
 

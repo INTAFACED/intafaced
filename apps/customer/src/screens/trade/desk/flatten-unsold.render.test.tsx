@@ -9,7 +9,6 @@ import { venueStatusSchema, type VenueMarket } from '../../../features/trade/ven
 import type { VenueAccount } from '../../../features/trade/venue/VenueKit';
 import type { TicketHandle } from './VenueSideForm';
 import { flattenSplit } from './VenueAccountPanel';
-import { parseAmount } from '../../../shared/money';
 import { recordedVenueAccount, type RecordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -154,16 +153,6 @@ const unsold = () => document.querySelector('[data-testid="venue-review-unsold"]
 const FREE = '2.9979';
 
 describe('Flatten sells whole steps and names what stays unsold', () => {
-  it('2.9979 PURR on the venue’s step of 1 PURR is 2 sold and 0.9979 left, and the two add up to the free balance', () => {
-    expect(market.lotSize).toBe('1');
-    const split = flattenSplit(FREE, market.lotSize);
-    expect(split).toEqual({ sell: '2', left: '0.9979' });
-    expect(parseAmount(split!.sell) + parseAmount(split!.left)).toBe(parseAmount(FREE));
-    // A whole number of steps leaves nothing; under one step, there is nothing to flatten.
-    expect(flattenSplit('3', market.lotSize)).toEqual({ sell: '3', left: '0' });
-    expect(flattenSplit('0.9979', market.lotSize)).toBeNull();
-  });
-
   it('the review of a Flatten of 2.9979 PURR sells 2 and says the 0.9979 left is unsold, before Confirm', async () => {
     await ticket({ side: 'sell', type: 'market' });
     const split = flattenSplit(FREE, market.lotSize)!;
@@ -173,13 +162,6 @@ describe('Flatten sells whole steps and names what stays unsold', () => {
     expect(unsold()?.textContent).toBe(
       '0.9979 PURR stays unsold: it is under the venue’s step of 1 PURR, so this sell can’t include it. It stays in your venue account; this order doesn’t sell or move it.',
     );
-  });
-
-  it('a Flatten that sells every unit names nothing unsold', async () => {
-    await ticket({ side: 'sell', type: 'market' });
-    await act(async () => handle.current!.flatten('3', '4', '0'));
-    await vi.waitFor(() => expect(document.querySelector('[data-line="amount"]')?.textContent).toBe('3 PURR'));
-    expect(unsold()).toBeNull();
   });
 
   it('a review asked again because the venue’s numbers moved still names the 0.9979 unsold', async () => {

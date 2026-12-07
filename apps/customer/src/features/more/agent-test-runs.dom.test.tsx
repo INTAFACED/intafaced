@@ -190,7 +190,7 @@ vi.mock('../session/session', () => {
   return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
 });
 
-const { AnalyticsPage, RunsPage, TestPanel } = await import('./AgentTestRuns');
+const { AnalyticsPage, TestPanel } = await import('./AgentTestRuns');
 
 const AGENT = { id: '11111111-1111-4111-8111-111111111111', name: 'TEST helper', tools: ['support.kb.search'] } as OwnAgent;
 
@@ -236,14 +236,6 @@ describe('a run on the test engine (J-agents-04 #1)', () => {
     expect(text('run-cost')).toBe('0 USDT');
     expect(run.querySelector('[aria-label="Reply"]')!.textContent).toBe('ReplyTEST TEST reply: TEST question');
     expect([...run.querySelectorAll('[data-testid="log-label"]')].map((cell) => cell.textContent)).toEqual(['TEST', 'TEST', 'TEST']);
-  });
-
-  it('a blank question is refused by name', async () => {
-    const host = await mount(<TestPanel agent={AGENT} />, 'Run a test');
-    await click(button(host, 'Run a test'));
-    const alert = await vi.waitFor(() => host.querySelector<HTMLElement>('[role="alert"]')!);
-    expect(alert.textContent).toBe('Write a question for the agent first. agents.test.ask_blank');
-    expect(host.querySelector('[aria-label="Engine run"]')).toBeNull();
   });
 });
 
@@ -448,29 +440,6 @@ describe('the tool a dry run sends', () => {
 });
 
 describe('live and test runs apart (J-agents-04 #4)', () => {
-  it('lists live and test runs on their own tabs, never together', async () => {
-    const host = await mount(<RunsPage agent={AGENT} live={<p>LIVE LIST</p>} />, 'LIVE LIST');
-    const tabs = [...host.querySelectorAll('[role="tab"]')];
-    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual([
-      ['Live runs', 'true'],
-      ['Test runs', 'false'],
-    ]);
-    expect(host.textContent).not.toContain('Dry run');
-    await click(tabs[1] as HTMLElement);
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="test-run-label"]')?.textContent).toBe('TEST'));
-    expect(host.textContent).not.toContain('LIVE LIST');
-    expect([...host.querySelectorAll('[data-testid="test-run-cost"]')].map((cell) => cell.textContent)).toEqual(Array(3).fill('0 USDT'));
-    // Every kind of test run in one list, each in its own words: what was tested and what it did or would do.
-    const rows = [...host.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('td')].slice(1, 4).map((cell) => cell.textContent),
-    );
-    expect(rows).toEqual([
-      ['Tool test', 'Place an order', 'Would move value'],
-      ['Test engine run', 'TEST question', 'Answered on the test engine'],
-      ['Dry run', 'Search help articles', 'Would run'],
-    ]);
-  });
-
   it('asks for live analytics by default and adds test runs only when the box is ticked', async () => {
     const host = await mount(<AnalyticsPage agent={AGENT} />, 'Include test runs');
     const box = field(host, 'Include test runs');

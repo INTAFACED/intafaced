@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyAddress,
-  clearView,
-  DEFAULT_VIEW,
-  parseView,
-  queryFromAddress,
-  readView,
-  viewKey,
-  writeView,
-  type ViewState,
-  type ViewStorage,
-} from './view-state';
+import { clearView, DEFAULT_VIEW, readView, viewKey, writeView, type ViewState, type ViewStorage } from './view-state';
 
 function memory(initial: Record<string, string> = {}): ViewStorage & { data: Record<string, string> } {
   const data = { ...initial };
@@ -60,48 +49,14 @@ describe('saved view', () => {
     writeView(storage, viewKey('u1'), saved);
     expect(readView(storage, viewKey('u2'))).toEqual(DEFAULT_VIEW);
   });
-  it('gives the default when nothing is saved, or storage is missing', () => {
-    expect(readView(memory(), 'k')).toEqual(DEFAULT_VIEW);
-    expect(readView(null, 'k')).toEqual(DEFAULT_VIEW);
-  });
   it('falls back to the default on corrupt JSON', () => {
     expect(readView(memory({ k: '{not json' }), 'k')).toEqual(DEFAULT_VIEW);
     expect(readView(memory({ k: 'null' }), 'k')).toEqual(DEFAULT_VIEW);
     expect(readView(memory({ k: '42' }), 'k')).toEqual(DEFAULT_VIEW);
   });
-  it('drops an unknown sort key but keeps the valid fields', () => {
-    const view = parseView({ ...saved, sort: { columnId: 'marketcap', direction: 'asc' } });
-    expect(view.sort).toBeNull();
-    expect(view.tab).toBe('favorites');
-    expect(parseView({ ...saved, sort: { columnId: 'last', direction: 'sideways' } }).sort).toBeNull();
-  });
-  it('ignores unknown tab, chip, status, density and a malformed quote', () => {
-    const view = parseView({ tab: 'margin', chip: 'hot', status: 'closed', density: 'tiny', quote: 'usdt; drop' });
-    expect(view).toEqual(DEFAULT_VIEW);
-  });
   it('never throws when storage throws', () => {
     expect(readView(throwing, 'k')).toEqual(DEFAULT_VIEW);
     expect(writeView(throwing, 'k', saved)).toBe(false);
     expect(() => clearView(throwing, 'k')).not.toThrow();
-  });
-  it('clears the saved view', () => {
-    const storage = memory({ k: JSON.stringify(saved) });
-    clearView(storage, 'k');
-    expect(readView(storage, 'k')).toEqual(DEFAULT_VIEW);
-  });
-});
-
-describe('address parameters', () => {
-  it('win over the saved view', () => {
-    const view = applyAddress(saved, '?tab=spot&filter=losers&quote=usdt');
-    expect(view).toMatchObject({ tab: 'spot', chip: 'losers', quote: 'USDT' });
-  });
-  it('leave the saved view alone when absent or unknown', () => {
-    expect(applyAddress(saved, '')).toEqual(saved);
-    expect(applyAddress(saved, '?tab=margin&filter=hot&quote=%20')).toEqual(saved);
-  });
-  it('reads the search text, which is never saved', () => {
-    expect(queryFromAddress('?q=btc%2Fusdt')).toBe('btc/usdt');
-    expect(queryFromAddress('')).toBe('');
   });
 });

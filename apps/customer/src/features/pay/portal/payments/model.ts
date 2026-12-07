@@ -1,17 +1,6 @@
 import { parseAmount, formatAmount } from '../../../../shared/money';
 import type { AssetAmount, Payment, PaymentEvent, Series, Snapshot } from '../schemas';
-import {
-  utcDay,
-  addDays,
-  isZeroAmount,
-  sortKeys,
-  type SortKey,
-  compareAmounts,
-  text,
-  type PaymentStep,
-  historyPayload,
-  historyAmount,
-} from '../model';
+import { utcDay, addDays, isZeroAmount, text, type PaymentStep, historyPayload, historyAmount } from '../model';
 
 /** The window the 30-day chart asks for: whole UTC days, today included (end is exclusive). */
 export function seriesWindow(now: Date, days = 30): { from: string; to: string } {
@@ -41,24 +30,7 @@ export function mixShares(mix: Snapshot['statusMix']): Array<{ status: string; c
   return mix.filter((row) => row.count > 0).map((row) => ({ ...row, pct: total === 0 ? 0 : Math.round((row.count / total) * 100) }));
 }
 
-export const readSort = (raw: string): SortKey => ((sortKeys as readonly string[]).includes(raw) ? (raw as SortKey) : 'newest');
-
 export type PaymentFilters = { q: string; asset: string; from: string; to: string };
-
-export function sortRows<T>(rows: readonly T[], sort: SortKey, at: (row: T) => string, amountOf: (row: T) => string): T[] {
-  const out = [...rows];
-  const byTime = (a: T, b: T) => Date.parse(at(a)) - Date.parse(at(b));
-  switch (sort) {
-    case 'newest':
-      return out.sort((a, b) => byTime(b, a));
-    case 'oldest':
-      return out.sort(byTime);
-    case 'largest':
-      return out.sort((a, b) => compareAmounts(amountOf(b), amountOf(a)) || byTime(b, a));
-    case 'smallest':
-      return out.sort((a, b) => compareAmounts(amountOf(a), amountOf(b)) || byTime(b, a));
-  }
-}
 
 /**
  * Of the payments that finished, the share that went through: succeeded / (succeeded + failed). A payment that is

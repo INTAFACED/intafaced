@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lockSplits } from './portfolio-source';
-import { setAsideLines, setAsideRef, setAsideSum, setAsideWhat, shortId } from './set-aside';
+import { setAsideLines, setAsideSum, setAsideWhat } from './set-aside';
 
 /** W-balances-01 (J-wallet-01 #2): each lock on a coin, named as the bank names it, and the sum back to the balance. */
 
@@ -38,11 +38,6 @@ describe('what a lock is for', () => {
     expect(setAsideWhat('frozen', 'case:9')).toEqual({ kind: 'other', lock: 'frozen', purpose: 'case:9' });
     // An order purpose on a lock that is not a hold is not an open order.
     expect(setAsideWhat('escrow', 'order:abc')).toEqual({ kind: 'escrow', purpose: 'order:abc' });
-  });
-
-  it('shortens an id to eight characters for the line', () => {
-    expect(shortId('b0419840-3bf1-87ee-9650-5f4ca5d3a992')).toBe('b0419840');
-    expect(shortId('wd-77')).toBe('wd-77');
   });
 });
 
@@ -97,14 +92,5 @@ describe('a lock the bank did not itemise in full', () => {
       { what: { kind: 'escrow', purpose: '' }, amount: '5' },
     ]);
     expect(setAsideSum(split, split.total!)).toEqual({ setAside: '142.058', adds: true });
-  });
-});
-
-describe('the reference behind a line', () => {
-  it("is the whole id of an order or withdrawal, the bank's purpose otherwise, and nothing for an unitemised rest", () => {
-    expect(setAsideRef({ kind: 'order', id: 'b0419840-3bf1' })).toBe('b0419840-3bf1');
-    expect(setAsideRef({ kind: 'escrow', purpose: 'p2p:t1' })).toBe('p2p:t1');
-    expect(setAsideRef({ kind: 'other', lock: 'frozen', purpose: 'case:9' })).toBe('frozen case:9');
-    expect(setAsideRef({ kind: 'hold', purpose: '' })).toBeUndefined();
   });
 });

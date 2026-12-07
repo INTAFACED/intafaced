@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stakeRows, summariseStakes, unlockCalendar, validStakeAmount, type StakeRow } from './token-holdings';
+import { summariseStakes, unlockCalendar, validStakeAmount, type StakeRow } from './token-holdings';
 
 const now = Date.parse('2026-10-17T00:00:00.000Z');
 const row = (id: string, amount: string, tier: StakeRow['tier'], status: StakeRow['status'], unlocksAt: string | null): StakeRow => ({
@@ -39,9 +39,6 @@ describe('stake holdings', () => {
     const calendar = unlockCalendar(rows, now);
     expect(calendar.map((u) => u.id)).toEqual(['a', 'd', 'f']);
     expect(calendar[0]).toMatchObject({ daysLeft: 15, tier: 'm3' });
-  });
-  it('exports every row with an empty unlock for flexible stakes', () => {
-    expect(stakeRows(rows)[1]).toEqual(['b', '10', 'flex', 'active', '2026-08-01T00:00:00.000Z', '']);
   });
   it('accepts only a positive exact decimal as a stake amount', () => {
     expect(validStakeAmount('1')).toBe(true);

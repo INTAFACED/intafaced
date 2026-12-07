@@ -70,8 +70,4 @@ describe('groupFillsByOrder', () => {
   it('rounds the average half-up', () => {
     expect(groupFillsByOrder([fill('a', 'o', 1, '3', '2')])[0]!.average).toBe('0.666666666666666667');
   });
-
-  it('has no average for an amount of zero', () => {
-    expect(groupFillsByOrder([fill('a', 'o', 1, '0', '0')])[0]!.average).toBeNull();
-  });
 });

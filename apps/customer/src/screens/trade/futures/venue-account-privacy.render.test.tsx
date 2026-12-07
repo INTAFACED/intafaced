@@ -96,12 +96,6 @@ describe('Your venue accounts → Account under privacy mode', () => {
 });
 
 describe('Your venue accounts → Account: margin ratio', () => {
-  it("shows the venue's fraction as a percent, exact, as /trade/positions does (#12998)", () => {
-    ratioShown = { known: true, value: '0.012133' };
-    openAccount(false);
-    expect(host.querySelector('[data-line="ratio"]')?.textContent).toBe('1.2133%');
-  });
-
   it('reads Not reported when the venue reports no ratio', () => {
     openAccount(false);
     expect(host.querySelector('[data-line="ratio"]')?.textContent).not.toContain('%');

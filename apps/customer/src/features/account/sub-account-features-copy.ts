@@ -33,5 +33,4 @@ const messages = {
   refusedDelegated: 'Sign in on this device. An API key or a sub-account cannot change features.',
 } as const;
 
-export const subAccountFeaturesMessages = messages;
 export const subAccountFeaturesCopy = defineCopy('account.subaccountFeatures', messages);

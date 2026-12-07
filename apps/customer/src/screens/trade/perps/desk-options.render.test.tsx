@@ -184,31 +184,6 @@ describe("the perp desk's Options layout", () => {
     expect(api.place.mock.calls[0]![0]).toMatchObject({ symbol: 'TEST-BTC-25DEC26-60000-C', side: 'buy', amount: '1', price: '500' });
   });
 
-  it("lists the market's contracts by strike around its price, for the type and expiry picked", async () => {
-    expect(strikes()).toEqual(['80,000 TEST', '70,000 TEST', '65,000', '61,000', '60,000 TEST', 'TEST-BTC-NOTERMS-C']);
-    await click(host.querySelector('[aria-label="Sort by strike"]'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '65,000', '70,000 TEST', '80,000 TEST', 'TEST-BTC-NOTERMS-C']);
-    await click(choice('Put'));
-    expect(strikes()).toEqual(['60,000 TEST', '61,000', '70,000 TEST', 'TEST-BTC-NOTERMS-C']);
-    const expiry = part('chain').querySelector('select')!;
-    expect([...expiry.options].map((one) => one.value)).toEqual(['2026-12-25', '2027-03-26']);
-    await act(async () => {
-      expiry.value = '2027-03-26';
-      expiry.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(strikes()).toEqual(['61,000', '65,000 TEST', 'TEST-BTC-NOTERMS-C']);
-  });
-
-  it('J-12921 names each expiry as the redesign\'s list does (S02, "Exp Dec 4 (5D)"): its date, the year only when it isn\'t this one, its days left, and Today on the day itself', () => {
-    const labels = () => [...part('chain').querySelector('select')!.options].map((one) => one.textContent);
-    expect(labels()).toEqual(['Exp Dec 25 (22D)', 'Exp Mar 26, 2027 (113D)']);
-    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
-    act(() => root.unmount());
-    root = createRoot(host);
-    act(() => root.render(<Desk />));
-    expect(labels()).toEqual(['Exp Dec 25 (Today)', 'Exp Mar 26, 2027 (91D)']);
-  });
-
   it('a contract with TEST figures shows each one labelled, for the side picked; without them it shows dashes', async () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     const cells = () => [...row(contract)!.querySelectorAll('[role="cell"]')].slice(2).map((cell) => cell.textContent);
@@ -301,26 +276,6 @@ describe("the perp desk's Options layout", () => {
     expect(part('perps-option-quote-age').textContent).toMatch(/^Deribit’s quote, read /);
   });
 
-  it('shows Buy or Sell, Call or Put and the expiry above the chain, with no key to press first', () => {
-    const controls = part('chain').querySelector('.lo-chain-controls')!;
-    expect([...controls.querySelectorAll('[role="radiogroup"]')].map((g) => g.getAttribute('aria-label'))).toEqual([
-      'Buy or sell',
-      'Call or put',
-    ]);
-    expect(controls.querySelector('select')).not.toBeNull();
-    expect(host.querySelector('[aria-label="Side, type and expiry"]')).toBeNull();
-  });
-
-  it('J-12921 names each figure column in full, as the redesign does, its short name drawn for a narrow chain only', () => {
-    const heads = [...part('chain').querySelectorAll('[role="columnheader"]')];
-    const full = heads.map((h) => h.querySelector('.pdo-head-full')?.textContent ?? h.textContent);
-    expect(full).toEqual(['', 'Strike ', 'Volume', 'Open interest', 'Chance of profit', 'Delta', 'Ask']);
-    const short = heads.map((h) => h.querySelector('.pdo-head-short'));
-    expect(short.map((s) => s?.textContent ?? null)).toEqual([null, null, 'Vol', 'OI', 'COP', 'Delta', null]);
-    // The short name is for the eye alone: a screen reader reads each column by its full name.
-    expect(short.filter(Boolean).every((s) => s!.getAttribute('aria-hidden') === 'true')).toBe(true);
-  });
-
   it("pressing a row anywhere, or Enter or Space on it, opens its ticket on one contract at the ask; its chevron doesn't", async () => {
     const contract = 'TEST-BTC-25DEC26-60000-C';
     quotes.set(contract, { bid: '1830', ask: '1890', test: true });
@@ -392,13 +347,6 @@ describe("the perp desk's Options layout", () => {
     await click(key(/^One less step of size/));
     await click(key(/^One less step of size/));
     expect(typed()).toEqual(['0.9', '0.5']);
-  });
-
-  it('a market with no option names the ones that have them, and one press goes there', async () => {
-    act(() => root.render(<Desk base="SOL" />));
-    expect(part('chain').textContent).toContain('No SOL option is listed.');
-    await click(button('ETH', part('chain')));
-    expect(choose).toHaveBeenCalledWith('ETH');
   });
 
   it('the ticket closes and opens with what was typed; another contract starts with no price', async () => {

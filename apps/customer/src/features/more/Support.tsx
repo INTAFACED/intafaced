@@ -229,7 +229,7 @@ export function Support({ path }: { path: string }) {
   return <ReadingTemplate {...frame} body={body} />;
 }
 
-export function RequestList({
+function RequestList({
   rows,
   ratedIds,
   onOpen,

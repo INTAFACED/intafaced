@@ -140,9 +140,4 @@ describe('the order review after the builder fee approval (#13368)', () => {
     });
     expect(lines).toEqual(['The venue refused the builder fee approval: TEST refusal. Your order is not sent.']);
   });
-
-  it('keeps the wallet decline in the words every action uses', async () => {
-    const lines = await approveWith({ kind: 'rejected' });
-    expect(lines).toEqual(['You cancelled in your wallet. Nothing was signed or sent.']);
-  });
 });

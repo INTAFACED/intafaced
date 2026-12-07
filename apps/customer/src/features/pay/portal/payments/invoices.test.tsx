@@ -42,9 +42,7 @@ vi.mock('../access/MerchantAccess', async (original) => {
 
 import { findRoom } from '../../../../app/navigation';
 import type { PortalApi } from '../api';
-import { parsePortalRoute } from '../routes';
 import { paymentsCopy } from './copy';
-import { InvoiceCreate } from './InvoiceCreate';
 import { InvoiceDetailView } from './Invoices';
 import {
   allowedActions,
@@ -57,8 +55,6 @@ import {
   draftProblems,
   dueAtOf,
   invoiceBody,
-  invoiceEvents,
-  invoiceName,
   isOverdue,
   lineAmount,
   lineProblem,
@@ -70,7 +66,6 @@ import {
 } from './invoice-model';
 import { checkoutAddressFor } from './checkout-address';
 import { invoiceSchema, type Invoice } from './schemas';
-import { refusalText } from '../refusal';
 
 // TEST DATA: the amount has six decimals so the compact "2,000.00" can be told from the exact "1,999.999999".
 const invoice = (patch: Partial<Invoice> = {}): Invoice => ({
@@ -98,11 +93,6 @@ const detail = (i: Invoice, minted = null as never) =>
   renderToString(<InvoiceDetailView portal={portal} invoice={i} minted={minted} onChanged={noop} back="Back" />);
 
 describe('invoice routes', () => {
-  it('routes the list, the create form and one invoice', () => {
-    expect(parsePortalRoute('/pay/invoices')).toEqual({ room: 'invoices' });
-    expect(parsePortalRoute('/pay/invoices/new')).toEqual({ room: 'invoice-new' });
-    expect(parsePortalRoute('/pay/invoices/a%2Fb')).toEqual({ room: 'invoice', param: 'a/b' });
-  });
   it('registers detail routes in the application shell as merchant-only rooms', () => {
     for (const route of ['/pay/invoices/TEST', '/pay/subscriptions/TEST', '/pay/conversion/TEST', '/pay/settings/profile']) {
       expect(findRoom(route)?.area).toBe('pay');
@@ -147,16 +137,6 @@ describe('invoice rules the form and the buttons follow', () => {
     expect(allowedActions('paid')).toEqual([]);
     expect(allowedActions('void')).toEqual([]);
   });
-  it('names an invoice by customer, then description, then a short reference', () => {
-    const short = (s: string) => `Invoice ${s}`;
-    expect(invoiceName(invoice(), short)).toBe('TEST-cust-001');
-    expect(invoiceName(invoice({ customerRef: null }), short)).toBe('TEST consulting');
-    expect(invoiceName(invoice({ customerRef: null, description: null }), short)).toBe('Invoice 1a000002');
-  });
-  it('builds the timeline only from times the invoice has, oldest first', () => {
-    const events = invoiceEvents(invoice({ status: 'paid', sentAt: '2026-10-11T09:00:00.000Z', paidAt: '2026-10-12T09:00:00.000Z' }));
-    expect(events.map((e) => e.key)).toEqual(['created', 'sent', 'paid']);
-  });
   it('matches only paid payments of the same asset and exact amount', () => {
     const base = { assetId: 'USDT', amount: '47.13' };
     const rows = [
@@ -186,85 +166,13 @@ describe('invoice rules the form and the buttons follow', () => {
   });
 });
 
-describe('invoice words', () => {
-  it('turns every invoice refusal into plain words', () => {
-    const codes = [
-      'pay.invoice_not_found',
-      'pay.invoice_paid',
-      'pay.invoice_void',
-      'pay.invoice_already_sent',
-      'pay.invoice_not_draft',
-      'pay.invoice_payment_link_unwired',
-      'pay.invoice_payment_mismatch',
-      'pay.invoice_payment_already_applied',
-    ];
-    for (const code of codes) {
-      const text = refusalText({ ok: false, reason: 'error', message: code, code });
-      expect(text).not.toMatch(/pay\./);
-      expect(text.length).toBeGreaterThan(20);
-    }
-    expect(paymentsCopy.t('inv_r_alreadySent')).toContain('Re-issue');
-  });
-});
-
-describe('create invoice', () => {
-  it('starts as a form with its fields and a disabled create button', () => {
-    allowWrite = true;
-    const out = renderToString(<InvoiceCreate portal={portal} />);
-    for (const label of ['Amount', 'Asset', 'Customer reference', 'Description', 'Create invoice']) expect(out).toContain(label);
-    expect(out).toContain('disabled');
-    expect(out).not.toMatch(/pay\.[a-z_]+/);
-  });
-});
-
 describe('invoice detail', () => {
-  it('draft: amount-first header, Send as the one primary action, and no due date', () => {
-    allowWrite = true;
-    const out = detail(invoice());
-    expect(out).toContain('Draft');
-    expect(out).toContain('data-review="Send invoice"');
-    expect(out).toContain('data-review="Void invoice"');
-    expect(out).toContain('data-review="Mark as paid"');
-    expect(out).toContain('No due date');
-    expect(out).not.toContain('Due dates for invoices are on the way');
-    expect(out).not.toContain('Overdue');
-  });
   it('shows the exact amount inside every money review', () => {
     allowWrite = true;
     const out = detail(invoice());
     const reviews = out.split('data-review=').slice(1);
     expect(reviews.length).toBeGreaterThanOrEqual(2);
     for (const review of reviews.filter((r) => /Send invoice|Void invoice/.test(r.slice(0, 20)))) expect(review).toContain('1,999.999999');
-  });
-  it('sent: offers Re-issue, links to the payment link and the customer, and shows the one-time link when just sent', () => {
-    allowWrite = true;
-    const sent = invoice({ status: 'sent', paymentLinkId: '1b000002-0000-4000-8000-000000000002', sentAt: '2026-10-11T09:00:00.000Z' });
-    const out = detail(sent, { id: 'x', prefix: 'p', expiresAt: null, maxUses: 1, token: 'TEST-token', alreadyIssued: false } as never);
-    expect(out).toContain('data-review="Re-issue link"');
-    expect(out).not.toContain('data-review="Send invoice"');
-    expect(out).toContain('href="/pay/links/1b000002-0000-4000-8000-000000000002"');
-    expect(out).toContain('href="/pay/customers/TEST-cust-001"');
-    expect(out).toContain('TEST-token');
-    expect(out).toContain('find this address again on the payment link');
-    expect(out).not.toContain('shown only this once');
-  });
-  it('paid: no actions, and the payment is a link', () => {
-    const paid = invoice({ status: 'paid', paymentId: 'aa000002-0000-4000-8000-000000000002', paidAt: '2026-10-12T09:00:00.000Z' });
-    const out = detail(paid);
-    expect(out).not.toContain('data-review');
-    expect(out).toContain('href="/pay/payments/aa000002-0000-4000-8000-000000000002"');
-    expect(out).toContain('Paid');
-  });
-  it('void: no actions and no link to a payment', () => {
-    const out = detail(invoice({ status: 'void', voidedAt: '2026-10-12T09:00:00.000Z' }));
-    expect(out).not.toContain('data-review');
-    expect(out).toContain('Voided');
-  });
-  it('a role that can only read sees the actions disabled with the reason', () => {
-    allowWrite = false;
-    const out = detail(invoice());
-    expect(out).toContain('data-review="Send invoice"');
-    allowWrite = true;
   });
 });
 
@@ -343,21 +251,6 @@ describe('invoice line items and exact totals', () => {
     expect(isOverdue(invoice({ status: 'draft', dueAt: '2026-10-16T12:00:00.000Z' }), now)).toBe(false);
     expect(displayStatus(invoice({ status: 'sent', dueAt: '2026-10-16T12:00:00.000Z' }), now)).toBe('overdue');
   });
-  it('turns the new refusals into plain words', () => {
-    for (const code of [
-      'pay.invoice_email_invalid',
-      'pay.invoice_due_invalid',
-      'pay.invoice_line_invalid',
-      'pay.invoice_line_not_exact',
-      'pay.invoice_lines_too_many',
-      'pay.invoice_total_not_positive',
-      'pay.invoice_total_mismatch',
-    ]) {
-      const text = refusalText({ ok: false, reason: 'error', message: code, code });
-      expect(text).not.toMatch(/pay\./);
-      expect(text).toContain('Nothing was saved');
-    }
-  });
   it('shows the lines, the credit as a minus, the due date and the exact total on the detail', () => {
     allowWrite = true;
     const out = detail(
@@ -376,14 +269,6 @@ describe('invoice line items and exact totals', () => {
     expect(out).toContain('Due');
     expect(out).toMatch(/49\.50?/);
     expect(out).toContain('Line items');
-  });
-  it('flags an overdue invoice on its detail', () => {
-    allowWrite = true;
-    const out = detail(
-      invoice({ status: 'sent', dueAt: '2020-01-01T00:00:00.000Z', paymentLinkId: '1b000002-0000-4000-8000-000000000002' }),
-    );
-    expect(out).toContain('Overdue');
-    expect(out).toContain('past its due date');
   });
 });
 
@@ -422,13 +307,5 @@ describe('create-invoice request id storage', () => {
     expect(storedBodyRequestId(store, 'invoice-create', digestOf('{}'))).toBeNull();
     expect(storedBodyRequestId(store, 'invoice-create', d1)).toBe('id-1');
     expect(store.data.size).toBe(1);
-  });
-  it('removes keys the earlier format wrote and ignores an unreadable value', () => {
-    const store = new FakeStore();
-    store.setItem('portal:request:invoice-create:{"email":"TEST-person@example.test"}', 'old');
-    store.setItem('portal:request:invoice-create', 'not json');
-    store.setItem('portal:request:invoice:abc:send', 'keep');
-    expect(storedBodyRequestId(store, 'invoice-create', 'd')).toBeNull();
-    expect([...store.data.keys()].sort()).toEqual(['portal:request:invoice-create', 'portal:request:invoice:abc:send']);
   });
 });

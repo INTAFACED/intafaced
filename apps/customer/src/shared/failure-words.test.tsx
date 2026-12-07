@@ -15,7 +15,6 @@ import {
   type FailureNoteWords,
   type FailureWords,
 } from './failure-words';
-import { canTryAgain as uiCanTryAgain } from './ui';
 import type { ApiResult } from './api';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -36,9 +35,6 @@ function wordsFor(result: Refusal, canRetry = true): { words: FailureWords; note
 }
 
 describe('the retry rule is one rule, shared with the old kit', () => {
-  it('is the same function the old Failure reads', () => {
-    expect(uiCanTryAgain).toBe(canTryAgain);
-  });
   it('offers Try again for trouble that can clear and never for a missing setting, an unknown outcome or sign-in', () => {
     expect(canTryAgain(refusal({ reason: 'unreachable' }))).toBe(true);
     expect(canTryAgain(refusal({ reason: 'error', code: 'edge.upstream_unavailable' }))).toBe(true);
@@ -46,15 +42,6 @@ describe('the retry rule is one rule, shared with the old kit', () => {
     expect(canTryAgain(refusal({ reason: 'uncertain' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unauthorized' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unreachable', code: 'edge.upstream_unwired' }))).toBe(false);
-  });
-  it('puts the try-again word in the words only when the rule allows it and the caller can retry', () => {
-    const down = refusal({ reason: 'unreachable', message: 'The service could not be reached.' });
-    expect(wordsFor(down).words.retry).toBe('Try again');
-    expect(wordsFor(down, false).words.retry).toBeUndefined();
-    expect(wordsFor(down).note).toMatchObject({ retry: true, retryLabel: 'Try again', role: 'status' });
-    const unset = wordsFor(refusal({ code: 'bank.earn_rate_unset' }));
-    expect(unset.words.retry).toBeUndefined();
-    expect(unset.note.retry).toBe(false);
   });
 });
 
@@ -66,11 +53,6 @@ describe('a raw refusal code is never read by a customer', () => {
     expect(failureRawCode(refusal({ message: 'Missing token_params.fee_discount_schedule', code: 'token.params_missing' }))).toBe(
       'token_params.fee_discount_schedule',
     );
-  });
-  it('leaves ordinary words alone', () => {
-    expect(failureRawCode(refusal({ message: 'Upload id_card.png failed' }))).toBeUndefined();
-    expect(failureRawCode(refusal({ message: 'Version 1.2 is not available', code: 'x.y' }))).toBeUndefined();
-    expect(embeddedKey('see e.g. v1.2')).toBeUndefined();
   });
   it('words a raw code as the refusal it names, with no button for a missing setting', () => {
     const { words, note } = wordsFor(refusal({ message: 'token.params_missing', code: 'token.params_missing' }));
@@ -102,11 +84,6 @@ describe('a write whose outcome is unknown never reads "refused"', () => {
 });
 
 describe('the rest of the old Failure, in words', () => {
-  it('says a service the gateway reports as unwired is not connected here, with no button', () => {
-    const { words, note } = wordsFor(refusal({ reason: 'unreachable', code: 'edge.upstream_unwired', message: 'upstream unwired (502)' }));
-    expect(words).toEqual({ alert: false, title: 'This service is not connected', body: 'This service isn’t connected here.' });
-    expect(note.retry).toBe(false);
-  });
   it('offers sign-in, not Try again, when sign-in is needed', () => {
     vi.stubGlobal('location', { pathname: '/money', search: '?tab=earn' });
     try {

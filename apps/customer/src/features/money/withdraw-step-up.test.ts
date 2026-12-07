@@ -3,18 +3,12 @@ import type { ApiClient } from '../../shared/api';
 
 const assertion = vi.fn();
 vi.mock('../session/webauthn', () => ({ requestPasskeyAssertion: (...args: unknown[]) => assertion(...args) }));
-import { isStepUpCode, mintWithdrawToken } from './withdraw-step-up';
+import { mintWithdrawToken } from './withdraw-step-up';
 
 const apiWith = (call: ReturnType<typeof vi.fn>) => ({ call }) as unknown as ApiClient;
 const minted = { ok: true, data: { accessToken: 'tok', expiresAt: '2026-10-20T16:00:00Z', scopes: ['trade:read', 'trade:withdraw'] } };
 
 describe('the withdrawal confirmation token', () => {
-  it('accepts a 6-digit code or a recovery code and nothing else', () => {
-    expect(isStepUpCode('123456')).toBe(true);
-    expect(isStepUpCode('1A2B3-C4D5E')).toBe(true);
-    for (const bad of ['', '12345', '1234567', 'abcdef', '1A2B3C4D5E']) expect(isStepUpCode(bad)).toBe(false);
-  });
-
   it('sends one code to auth.stepUp and keeps the session on a wrong code', async () => {
     const mutate = vi.fn().mockResolvedValue(minted);
     const result = await mintWithdrawToken(apiWith(mutate), { code: ' 123456 ' });
@@ -22,13 +16,6 @@ describe('the withdrawal confirmation token', () => {
     const [record, input, options] = mutate.mock.calls[0]!;
     expect([record.module, record.path, input]).toEqual(['identity', 'auth.stepUp', { totpCode: '123456' }]);
     expect(options.keepSessionFor).toContain('auth.mfa_invalid');
-  });
-
-  it('refuses a malformed code without calling the service', async () => {
-    const mutate = vi.fn();
-    const result = await mintWithdrawToken(apiWith(mutate), { code: '12' });
-    expect(result).toMatchObject({ ok: false, code: 'stepUp.code_malformed' });
-    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('signs a passkey challenge and sends the assertion', async () => {

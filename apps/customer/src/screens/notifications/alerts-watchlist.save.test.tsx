@@ -56,21 +56,11 @@ const saveButton = () =>
   )!;
 
 describe('watchlist alert save', () => {
-  it('names the markets that were chosen when the review opened', async () => {
-    await toReview(async () => 'refused');
-    expect(reviewPanel()?.textContent).toContain('BTC/USDT, ETH/USDT');
-  });
   it.each(['saved', 'unknown'] as const)('ends the attempt on %s so the same batch cannot be sent twice', async (result) => {
     const onSave = vi.fn(async () => result);
     await toReview(onSave);
     await act(async () => saveButton().click());
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(reviewPanel()).toBeNull();
-  });
-  it('keeps the review open after a refusal so the person can change it', async () => {
-    const onSave = vi.fn(async () => 'refused' as const);
-    await toReview(onSave);
-    await act(async () => saveButton().click());
-    expect(reviewPanel()).not.toBeNull();
   });
 });

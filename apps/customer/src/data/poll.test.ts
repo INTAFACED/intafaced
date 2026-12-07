@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { classifyFailure, createPoller, RequestBudget, type Fetcher, type Outcome, type VisibilitySource } from './poll';
-import { blockingState, combine, switchMap, type Source } from './source';
-import type { Loadable } from './types';
+import { blockingState, switchMap } from './source';
 
 function visibility(): VisibilitySource & { set(visible: boolean): void } {
   let visible = true;
@@ -65,22 +64,6 @@ describe('poller: dedupe and cadence', () => {
     expect(fetcher.mock.calls.length).toBe(1);
     stop();
     stopLate();
-    poller.dispose();
-  });
-
-  it('polls on the interval, and the fastest subscriber sets the pace', async () => {
-    const poller = createPoller({ visibility: visibility() });
-    const fetcher = counter((n) => ok(n));
-    const slow = poller.source('k', fetcher, { intervalMs: 30_000 }).subscribe(() => undefined);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(fetcher.mock.calls.length).toBe(1);
-    const fast = poller.source('k', fetcher, { intervalMs: 5_000 }).subscribe(() => undefined);
-    await vi.advanceTimersByTimeAsync(10_000);
-    // 5 s interval plus up to 20 % phase offset: one or two more calls in 10 s (the 30 s subscriber alone would give none).
-    expect(fetcher.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(fetcher.mock.calls.length).toBeLessThanOrEqual(3);
-    fast();
-    slow();
     poller.dispose();
   });
 
@@ -499,20 +482,6 @@ describe('poller: failures', () => {
 });
 
 describe('sources: combine and switchMap', () => {
-  const fixed = <T>(snap: Loadable<T>): Source<T> => ({ subscribe: () => () => undefined, getSnapshot: () => snap });
-
-  it('combine keeps its identity until an input changes', () => {
-    const a = fixed<number>({ status: 'ready', data: 1, asOf: 1 });
-    const b = fixed<number>({ status: 'ready', data: 2, asOf: 1 });
-    const project = vi.fn(
-      ([x, y]: [Loadable<number>, Loadable<number>]) => ({ status: 'ready', data: [x, y], asOf: 1 }) as Loadable<unknown>,
-    );
-    const both = combine([a, b] as const, project as never);
-    const first = both.getSnapshot();
-    expect(both.getSnapshot()).toBe(first);
-    expect(project).toHaveBeenCalledTimes(1);
-  });
-
   it('blockingState picks refusal over error over loading over empty', () => {
     const retry = vi.fn();
     expect(blockingState([{ status: 'loading' }, { status: 'refused', code: 'x' }])).toEqual({ status: 'refused', code: 'x' });

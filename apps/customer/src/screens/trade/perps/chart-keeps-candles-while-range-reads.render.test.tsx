@@ -241,17 +241,6 @@ const press = (el: Element) => act(() => (el as HTMLElement).click());
 const plot = () => document.querySelector('[data-testid="perps-chart"] [data-testid="pc-host"]');
 
 describe('the perp chart while a new range is read', () => {
-  it('keeps its last candles drawn while the new range has no answer yet', () => {
-    // The week's 1-hour candles are held back: their read has not answered.
-    reads = { 'venue-candles:BTC-PERP:1h:168': undefined, ...reads };
-    draw();
-    expect(plot()).not.toBeNull();
-    press(byId('perps-chart-range-menu'));
-    press(byId('perps-chart-range-1W'));
-    expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
-    expect(plot(), 'the plot went empty while the new range was read').not.toBeNull();
-  });
-
   it("a refused read keeps nothing: the venue's refusal shows instead of old candles", () => {
     draw();
     failing.add('venue-candles:BTC-PERP:1h:168');

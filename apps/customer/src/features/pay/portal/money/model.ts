@@ -14,7 +14,7 @@ import type {
   UsageRow,
 } from '../schemas';
 import { capKinds } from '../schemas';
-import { shortId, type PayoutState, type DecisionBlock, usagePct } from '../model';
+import { type PayoutState, type DecisionBlock, usagePct } from '../model';
 import { PAYOUT_RETRY_ENABLED } from './payout-retry';
 
 /** Amounts of one asset as `1,234.50`; an empty list is "nothing yet", never a made-up zero. */
@@ -91,11 +91,6 @@ export function decisionBlock(
 /** Whether a decision the service answered actually took effect. A request that was voided or expired in the meantime did not. */
 export function decisionLanded(decision: 'approve' | 'reject', status: Approval['status']): boolean {
   return decision === 'approve' ? status === 'approved' || status === 'pending' || status === 'consumed' : status === 'rejected';
-}
-
-/** A person's name where the portal has one (from the team list), otherwise a short id. */
-export function actorName(id: string, names: ReadonlyMap<string, string>): string {
-  return names.get(id) ?? shortId(id);
 }
 
 export const minReasonOk = (reason: string) => reason.trim().length >= 3 && reason.trim().length <= 500;

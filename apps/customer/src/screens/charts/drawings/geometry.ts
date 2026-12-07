@@ -157,7 +157,7 @@ export function measureFigures(a: Pt, b: Pt, tick: Decimal, indexOf: (time: numb
 }
 
 /** A whole-second span as "2d 04h 30m" (days, hours, minutes). */
-export function formatSpan(seconds: number): string {
+function formatSpan(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const d = Math.floor(total / 86_400);
   const h = Math.floor((total % 86_400) / 3_600);

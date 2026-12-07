@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STALE_AFTER_SECONDS, bars, lagParts, nameHold, newRequestId, staleness } from './model';
+import { STALE_AFTER_SECONDS, nameHold, staleness } from './model';
 import {
   businessDetails,
   merchantNames,
@@ -11,9 +11,9 @@ import {
   onboardingSteps,
   validateBusiness,
 } from './settings/model';
-import { mixShares, seriesWindow } from './payments/model';
+import { seriesWindow } from './payments/model';
 import { parsePortalRoute, portalRedirect } from './routes';
-import type { Member, MerchantRecord, PaymentEvent, Series } from './schemas';
+import type { Member, MerchantRecord, PaymentEvent } from './schemas';
 
 const merchant = (patch: Partial<MerchantRecord> = {}): MerchantRecord => ({
   id: '11111111-1111-4111-8111-111111111111',
@@ -45,49 +45,6 @@ describe('time and freshness', () => {
       lagSeconds: STALE_AFTER_SECONDS,
     });
     expect(staleness({ asOf: '2026-10-15T00:00:00Z', lagSeconds: STALE_AFTER_SECONDS + 1 }).kind).toBe('stale');
-  });
-  it('speaks a lag in the largest sensible unit', () => {
-    expect(lagParts(5)).toEqual({ n: 5, unit: 'seconds' });
-    expect(lagParts(125)).toEqual({ n: 2, unit: 'minutes' });
-    expect(lagParts(7300)).toEqual({ n: 2, unit: 'hours' });
-  });
-});
-
-describe('daily bars', () => {
-  const series: Series = {
-    merchantId: 'm',
-    freshness: { asOf: null, lagSeconds: null },
-    points: [
-      { day: '2026-10-13', assetCode: 'USDT', volume: '50.000000000000000001', feeRevenue: '0' },
-      { day: '2026-10-15', assetCode: 'USDT', volume: '100.000000000000000002', feeRevenue: '0' },
-      { day: '2026-10-15', assetCode: 'USD', volume: '9999', feeRevenue: '0' },
-    ],
-  };
-  it('zero-fills quiet days and sizes bars by exact ratio, one asset at a time', () => {
-    const rows = bars(series, 'USDT', 4, '2026-10-15');
-    expect(rows.map((r) => r.day)).toEqual(['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15']);
-    expect(rows.map((r) => r.volume)).toEqual(['0', '50.000000000000000001', '0', '100.000000000000000002']);
-    expect(rows.map((r) => r.pct)).toEqual([0, 50, 0, 100]);
-    expect(rows[3]!.today).toBe(true);
-  });
-  it('keeps every figure a decimal string', () => {
-    for (const row of bars(series, 'USDT', 4, '2026-10-15')) expect(typeof row.volume).toBe('string');
-  });
-  it('draws nothing when the asset has no volume', () => {
-    expect(bars(series, 'EUR', 3, '2026-10-15').every((r) => r.pct === 0)).toBe(true);
-  });
-  it('turns status counts into whole percentages and hides empty statuses', () => {
-    expect(
-      mixShares([
-        { status: 'captured', count: 3 },
-        { status: 'failed', count: 1 },
-        { status: 'refunded', count: 0 },
-      ]),
-    ).toEqual([
-      { status: 'captured', count: 3, pct: 75 },
-      { status: 'failed', count: 1, pct: 25 },
-    ]);
-    expect(mixShares([])).toEqual([]);
   });
 });
 
@@ -221,10 +178,6 @@ describe('team permissions on screen', () => {
 });
 
 describe('small helpers', () => {
-  it('makes a UUID request id', () => {
-    expect(newRequestId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(newRequestId()).not.toBe(newRequestId());
-  });
   it('accepts only an unsigned decimal threshold', () => {
     for (const ok of ['1', '0.5', '1000.000000000000000001']) expect(isDecimalThreshold(ok)).toBe(true);
     for (const bad of ['', '-1', '1e3', '1,000', '1.0000000000000000001', 'abc']) expect(isDecimalThreshold(bad)).toBe(false);

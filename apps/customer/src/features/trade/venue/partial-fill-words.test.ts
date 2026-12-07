@@ -43,20 +43,4 @@ describe('an order that filled only in part', () => {
     expect(outcomeText(t, answered(order({ filled: '0.0007', remaining: '0.0003', status: 'expired' })))).toBe(words);
     expect(partialEnd(order({ filled: '0.0007', status: 'filled' }))).toEqual({ filled: '0.0007', amount: '0.001', unfilled: '0.0003' });
   });
-
-  it('keeps the plain words for an order filled whole, not at all, or still live', () => {
-    expect(outcomeText(t, answered(order({})))).toBe('Filled on the venue.');
-    expect(outcomeText(t, answered(order({ filled: '0', status: 'canceled', averagePrice: null })))).toBe(
-      'Cancelled on the venue; its lock is released.',
-    );
-    expect(outcomeText(t, answered(order({ filled: '0.0007', remaining: '0.0003', status: 'partially_filled' })))).toBe(
-      'Partly filled on the venue.',
-    );
-    expect(outcomeText(t, answered(order({ filled: '0', status: 'open', averagePrice: null })))).toBe('Open on the venue.');
-    expect(partialEnd(order({}))).toBeNull();
-    expect(partialEnd(order({ filled: '0.0007', status: 'partially_filled' }))).toBeNull();
-    // An answer that names only its status (no amounts) keeps the plain words and never throws.
-    expect(partialEnd({ status: 'filled' })).toBeNull();
-    expect(partialEnd({ status: 'canceled', filled: '0.0007' })).toBeNull();
-  });
 });

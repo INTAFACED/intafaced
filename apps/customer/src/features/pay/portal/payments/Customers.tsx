@@ -234,19 +234,6 @@ function useCustomersSlots({ summary, list, search, setSearch, loadMore, retry }
   };
 }
 
-/** The directory's regions in order, outside the template (a static preview, a unit test). */
-export function CustomersView(props: CustomersProps) {
-  const slots = useCustomersSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.summary}
-      {slots.filters}
-      {slots.export}
-      {slots.list}
-    </div>
-  );
-}
-
 /** `/pay/customers/:customerRef` on the record-list template: one customer's lifetime totals, daily series and recent payments. */
 export function CustomerRoom({ portal, customerRef }: { portal: PortalApi; customerRef: string }) {
   const customer = useResource((s) => portal.customer(customerRef, s), `portal:customer:${customerRef}`);

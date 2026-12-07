@@ -9,7 +9,7 @@ import { expect } from './journey.mjs';
  * later outlived one kept for the whole file (J-derivatives-26 #6: 401 token.expired, intafaced#13562).
  * `open` answers `{ url, token }`: the ledger's address and a function minting a fresh token.
  */
-export function ledgerDoor(open) {
+function ledgerDoor(open) {
   let door;
   return async function read(path) {
     door ??= open();

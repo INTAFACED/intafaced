@@ -10,7 +10,7 @@ export interface ModifierNames {
 }
 
 /** The names for a platform string (`navigator.platform`): a Mac, iPhone or iPad names Option and ⌘. */
-export function modifierNamesFor(platform: string): ModifierNames {
+function modifierNamesFor(platform: string): ModifierNames {
   return /mac|iphone|ipad/i.test(platform) ? { alt: 'Option', mod: '⌘' } : { alt: 'Alt', mod: 'Ctrl' };
 }
 

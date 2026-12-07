@@ -358,7 +358,7 @@ function RecoverMissed({
   );
 }
 
-export function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pick<SettingsBApi, 'deliveryAttempts'> }) {
+function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pick<SettingsBApi, 'deliveryAttempts'> }) {
   const { t } = c.useCopy();
   return (
     <>

@@ -102,22 +102,6 @@ const fill = (name: string, value: string) => {
   });
 };
 
-it('orders every perpetual by one press, a market with no figure last', async () => {
-  expect(host.textContent).toContain('Start a scan from the filter menu');
-  expect(rows()).toEqual([]);
-  await press('Biggest gainers');
-  expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Biggest losers');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top funding');
-  expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
-  expect(host.querySelector('tr[data-symbol="ETH-PERP"]')?.textContent).toContain('+0.0050%');
-  act(() => host.querySelector<HTMLElement>('button[aria-label^="SOL-PERP"]')!.click());
-  expect(chosen).toEqual(['SOL-PERP']);
-});
-
 it('adds a filter and saves the screen; it reopens on the same markets, filter and order', async () => {
   await press('Top funding');
   await press('Add filter');
@@ -145,13 +129,6 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   });
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
-it('a second press on a start clears the scan', async () => {
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual([]);
 });
 
 // ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.

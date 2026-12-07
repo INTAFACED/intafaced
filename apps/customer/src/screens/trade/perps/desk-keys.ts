@@ -146,7 +146,7 @@ const NAMED: Record<string, string> = {
 };
 
 /** A key's name as printed on a US keyboard: B, 7, comma, ←. */
-export function codeName(code: string): string {
+function codeName(code: string): string {
   const letter = /^Key([A-Z])$/.exec(code);
   if (letter) return letter[1]!;
   const digit = /^Digit([0-9])$/.exec(code);

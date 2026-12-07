@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../shared/api';
-import { recoveryCopy } from './password-recovery-copy';
 import {
-  RECOVERY_STEPS,
   clearsCode,
   completedSchema,
   initialRecovery,
   recoveryReducer,
   requestedSchema,
-  stepStates,
   validEmail,
   type RecoveryState,
 } from './password-recovery';
@@ -20,12 +17,6 @@ const asked = (email = 'a@b.co'): RecoveryState => recoveryReducer(initialRecove
 const atReset = (): RecoveryState => recoveryReducer(asked(), { type: 'codeAnswered', result: accepted });
 
 describe('password recovery journey', () => {
-  it('walks request, then code with new password, then done', () => {
-    expect(RECOVERY_STEPS).toEqual(['request', 'reset', 'done']);
-    expect(stepStates('request')).toEqual({ request: 'current', reset: 'upcoming', done: 'upcoming' });
-    expect(stepStates('reset')).toEqual({ request: 'done', reset: 'current', done: 'upcoming' });
-  });
-
   it('parses exactly what the identity service answers', () => {
     expect(requestedSchema.safeParse({ accepted: true }).success).toBe(true);
     expect(requestedSchema.safeParse({ accepted: false }).success).toBe(false);
@@ -74,12 +65,6 @@ describe('asking for a code does not reveal whether an email has an account', ()
       expect(answered).toEqual(expected);
     }
     expect(expected.codeAsked).toBe(true);
-  });
-
-  it('says the same sentence whatever happens behind it', () => {
-    expect(recoveryCopy.forLocale('en').t('codeOnItsWay')).toBe(
-      'If an account uses this email, a code is on its way. It can take a few minutes to arrive.',
-    );
   });
 
   it('still tells the truth when the server is off, busy or unreachable', () => {

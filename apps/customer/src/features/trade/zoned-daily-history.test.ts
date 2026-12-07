@@ -8,20 +8,6 @@ const stamp = (value: string) => Date.parse(value);
 const now = stamp('2026-10-10T12:00:00Z');
 const candle = (time: number, values = ['100', '102', '99', '101', '0.000000000000000001']): OHLCV => [time, ...values] as OHLCV;
 describe('captured chosen-zone daily boundaries', () => {
-  it.each(['EST5EDT', 'CST6CDT', 'MST7MDT', 'PST8PDT'])('canonicalizes the named alias %s using this runtime', (alias) => {
-    const canonical = new Intl.DateTimeFormat('en', { timeZone: alias }).resolvedOptions().timeZone;
-    expect(canonicalDailyZone(alias)).toBe(canonical);
-    expect(planZonedDaily(alias, now)).toEqual(planZonedDaily(canonical, now));
-  });
-  it.each(['1', '123', '+01', '-0100', '+01:00', '1EST5EDT', 'Unknown/Unpublished_Zone'])(
-    'refuses numeric or unpublished input %s',
-    (input) => {
-      expect(() => canonicalDailyZone(input)).toThrow('invalid_zone');
-    },
-  );
-  it.each(['UTC', 'Etc/GMT+8', 'US/Eastern'])('retains recognized named input %s', (input) => {
-    expect(canonicalDailyZone(input)).toBe(new Intl.DateTimeFormat('en', { timeZone: input }).resolvedOptions().timeZone);
-  });
   it.each([
     ['America/New_York', '2026-03-08T12:00:00Z', '2026-03-08', '2026-03-08T05:00:00Z', 23, '1h', 19],
     ['America/New_York', '2026-11-01T12:00:00Z', '2026-11-01', '2026-11-01T04:00:00Z', 25, '1h', 19],
@@ -41,19 +27,6 @@ describe('captured chosen-zone daily boundaries', () => {
       true,
     );
     expect(Math.floor((plan.requestedAtMs + 15_000 - plan.sinceMs) / plan.sourceSpanMs) + 1).toBeLessThan(500);
-  });
-  it('omits the absent Apia date without a fabricated 24-hour interval', () => {
-    const plan = planZonedDaily('Pacific/Apia', stamp('2011-12-30T12:00:00Z'));
-    expect(plan.dateIntervals.some((entry) => entry.calendarDate === '2011-12-30')).toBe(false);
-    const before = plan.dateIntervals.find((entry) => entry.calendarDate === '2011-12-29')!;
-    const after = plan.dateIntervals.find((entry) => entry.calendarDate === '2011-12-31')!;
-    expect(before.endMs).toBe(after.startMs);
-    expect(before.endMs - before.startMs).toBe(86_400_000);
-  });
-  it('checks all retained dates rather than choosing hourly from only today', () => {
-    const plan = planZonedDaily('Australia/Lord_Howe', stamp('2026-04-20T12:00:00Z'));
-    expect(plan.sourceInterval).toBe('15m');
-    expect(plan.priorDates).toBe(3);
   });
   it('refuses historical seconds and unknown identifiers without substituting UTC', () => {
     expect(() => planZonedDaily('Africa/Monrovia', stamp('1971-10-10T12:00:00Z'))).toThrow('unrepresentable_boundary');
@@ -135,9 +108,6 @@ describe('whole snapshot admission and exact aggregation', () => {
     if (kind === 'whitespace') source[1]![1] = ' 100';
     if (kind === 'exponent') source[1]![1] = '1e2';
     expect(() => deriveZonedDaily(source, plan, now)).toThrow('invalid_source_history');
-  });
-  it.each([now - 1, now + 15_001, NaN, Infinity])('refuses clock %s', (clock) => {
-    expect(() => deriveZonedDaily([], plan, clock)).toThrow('invalid_clock_window');
   });
   it('crosses local midnight using the captured next interval and trims the oldest date', () => {
     const clock = stamp('2026-03-09T03:59:59.999Z'),

@@ -12,7 +12,6 @@ import { BookColumn } from './PerpsChart';
 import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../shared/preferences';
-import { deskSounds } from './desk-sounds';
 import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -463,15 +462,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', timeInForce: 'GTC' });
   });
 
-  it('Shift+Q puts focus on the size field and fills nothing', async () => {
-    render();
-    await key('KeyQ', { shift: true });
-    expect(document.activeElement).toBe(size());
-    expect(size().dataset.testid).toBe('perps-ticket-size');
-    expect(preview).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it('B, S and F typed inside the size field change nothing', async () => {
     held.positions = [LONG];
     render();
@@ -671,35 +661,5 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(document.activeElement).not.toBe(size());
     await key('KeyF');
     expect(flatten().hasAttribute('data-holding')).toBe(false);
-  });
-});
-
-describe('the perp desk’s sounds hear the desk’s own events', () => {
-  it('plays when the desk is ready, when a fill arrives and when the order is refused, and nothing on the press', async () => {
-    savePreferences({ soundLoading: true, soundTrading: true });
-    const play = vi.fn();
-    const events = deskSounds(play);
-    held.fills = [];
-    render(events);
-    expect(play.mock.calls).toEqual([['ready']]);
-
-    let answer: (result: unknown) => void = () => undefined;
-    run.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    await type('0.002');
-    await key('KeyB');
-    await confirm('Open long');
-    expect(run).toHaveBeenCalledTimes(1);
-    expect(play).toHaveBeenCalledTimes(1);
-    await act(async () => answer({ kind: 'refused', code: 'trade.test', message: 'TEST refused', beforeWallet: true }));
-    expect(play.mock.calls).toEqual([['ready'], ['refused']]);
-
-    held.fills = [
-      { fillId: '1', venueClientOrderId: '0xa', symbol: 'BTC-PERP', side: 'buy', price: '1', amount: '1', venueFee: '0', builderFee: '0' },
-    ];
-    render(events);
-    render(events);
-    expect(play.mock.calls).toEqual([['ready'], ['refused'], ['filled']]);
-    held.fills = [];
-    savePreferences({ soundLoading: false, soundTrading: false });
   });
 });

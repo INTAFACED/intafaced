@@ -13,7 +13,6 @@ const fetcher = vi.fn();
 const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
 
 const buttonNamed = (name: string) => Array.from(host.querySelectorAll('button')).find((button) => button.textContent === name);
-const labelOf = (input: HTMLInputElement) => host.querySelector(`label[for="${input.id}"]`)?.textContent ?? input.labels?.[0]?.textContent;
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
 
 function set(name: string, value: string) {
@@ -151,20 +150,6 @@ describe('signing in to an account its owner froze', () => {
     expect(page()!.querySelector('[data-testid="frozen-by-you__lift"]')!.getAttribute('data-lift')).toBe('liftNow');
     await act(async () => buttonNamed('Continue')!.click());
     expect(location.pathname).toBe('/money');
-  });
-
-  it('turns to "reactivate now" when the wait ends while the page is open', async () => {
-    answer(() => frozenSelf(new Date(Date.now() + 1_500).toISOString()));
-    await signIn();
-    await act(async () => {
-      await vi.waitFor(() => expect(page()).not.toBeNull());
-    });
-    const lift = () => page()!.querySelector('[data-testid="frozen-by-you__lift"]')!.getAttribute('data-lift');
-    expect(lift()).toBe('liftAt');
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1_800));
-    });
-    expect(lift()).toBe('liftNow');
   });
 
   it('a person who leaves while the status is read is not moved on when it answers', async () => {

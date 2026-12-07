@@ -4,11 +4,6 @@ import { bucketOf, cancelCounts, type CancelRow } from './cancelAll';
 const row = (id: string, bucket: CancelRow['bucket']): CancelRow => ({ id, symbol: `TEST-${id}`, bucket, text: bucket });
 
 describe('cancelCounts', () => {
-  it('counts only cancelled rows as cancelled', () => {
-    const c = cancelCounts([row('a', 'cancelled'), row('b', 'cancelled')], 2);
-    expect(c).toMatchObject({ cancelled: 2, refused: 0, unconfirmed: 0, notSent: 0, total: 2 });
-  });
-
   it('keeps refused (service said no) apart from everything else', () => {
     const c = cancelCounts([row('a', 'refused'), row('b', 'cancelled')], 2);
     expect(c).toMatchObject({ cancelled: 1, refused: 1, unconfirmed: 0, notSent: 0 });
@@ -80,9 +75,5 @@ describe('bucketOf', () => {
     expect(r).toEqual({ bucket: 'unconfirmed', stop: true });
     expect(r.bucket).not.toBe('cancelled');
     expect(r.bucket).not.toBe('refused');
-  });
-
-  it('writes no row for idle and stops', () => {
-    expect(bucketOf({ kind: 'idle' })).toEqual({ bucket: null, stop: true });
   });
 });

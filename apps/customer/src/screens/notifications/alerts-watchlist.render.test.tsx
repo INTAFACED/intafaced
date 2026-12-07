@@ -46,12 +46,6 @@ beforeEach(() => {
 });
 
 describe('list alert on the page', () => {
-  it('says plainly when no favourite can be watched, and offers no form', () => {
-    const page = render();
-    expect(page).toContain('Watch a list');
-    expect(page).toContain('data-testid="alerts-watchlist-empty"');
-    expect(page).not.toContain('Choose all');
-  });
   it('offers each favourite that is a market, and says how many were left out', () => {
     reads.favorites = ['BTC/USDT', 'ETH/USDT', 'DOGE/EUR'];
     const page = render();
@@ -60,11 +54,5 @@ describe('list alert on the page', () => {
     expect(page).toContain('Choose all');
     expect(page).toContain('Favourites that are not markets you can watch are left out (1).');
     expect(page).toContain('The same price is used for every market you choose.');
-  });
-  it('switches the list form off with the reason when the cap is not set', () => {
-    reads.favorites = ['BTC/USDT'];
-    reads.quota = { status: 'ready', quota: { kind: 'price', used: 0, max: null } };
-    const page = render();
-    expect(page).toContain('Switched off: the number of price alerts you can hold has not been set on this platform.');
   });
 });

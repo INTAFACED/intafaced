@@ -13,7 +13,7 @@ const fr = {
   namedSpacesMissing: 'Les espaces nommés ne sont pas inclus pour le moment ; ce total peut donc être inférieur à ton solde complet.',
   namedSpacesShort: 'Espaces nommés non inclus',
 } satisfies Record<keyof typeof en, string>;
-export const totalNoteCopy = defineCopy('customer.totalNote', en, { es, fr });
+const totalNoteCopy = defineCopy('customer.totalNote', en, { es, fr });
 
 /**
  * Shown under the total whenever it was worked out on this device (balances x prices) instead of coming from the bank's

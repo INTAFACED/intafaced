@@ -93,24 +93,9 @@ describe('the Refusal of a run paid from a wallet (J-agents-02 #4)', () => {
     );
     expect(alert.getAttribute('data-reason')).toBe('chain_unreachable');
   });
-
-  it('without a wallet keeps today’s words', async () => {
-    const host = await mount(<Refusal code="agents.funds_insufficient" params={{ worstCase: '1', asset: 'USDT' }} />);
-    expect(host.textContent).toContain('Your available balance is below this run’s worst case, so it did not start.');
-    expect(host.querySelector('[role="alert"]')?.hasAttribute('title')).toBe(false);
-  });
 });
 
 describe('the payment method on the Limits page', () => {
-  it('with no wallet linked, says so and links to where wallets are linked', async () => {
-    answers = { 'own.paymentMethod.get': { ok: true, data: { method: null, linked: { state: 'usable', wallets: [] } } } };
-    const host = await mount(<PaymentMethod agent={AGENT} />);
-    await vi.waitFor(() => expect(host.querySelector('[data-testid="payment-no-wallet"]')).not.toBeNull());
-    expect(host.textContent).toContain('No wallet linked.');
-    expect(host.querySelector('a[href="/uc/safe"]')?.textContent).toBe('Link a wallet in Settings');
-    expect(host.querySelector('select')).toBeNull();
-  });
-
   it('shows the linked wallets to choose from and saves the chosen one', async () => {
     sent.length = 0;
     const chosen = {

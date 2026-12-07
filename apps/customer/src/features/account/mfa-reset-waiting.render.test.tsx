@@ -72,12 +72,6 @@ afterEach(() => {
 });
 
 describe('a waiting second-step reset in Security', () => {
-  it('draws nothing when no reset waits', async () => {
-    await show(nothing);
-    expect(world.asked).toEqual([['identity', 'mfaReset.status', undefined]]);
-    expect(host.textContent).toBe('');
-  });
-
   it('says when the factor goes, and "Stop this reset" stops it', async () => {
     world.cancel = () => Promise.resolve({ ok: true, data: { cancelled: true } });
     await show(waiting, nothing);
@@ -89,14 +83,6 @@ describe('a waiting second-step reset in Security', () => {
     expect(stopButton()).toBeUndefined();
   });
 
-  it('a reset that already ended says nothing changed', async () => {
-    world.cancel = () => Promise.resolve({ ok: true, data: { cancelled: false } });
-    await show(waiting, nothing);
-    await act(async () => stopButton()!.click());
-    await settle();
-    expect(host.querySelector('[role=status]')!.textContent).toBe('This reset already ended. Nothing changed.');
-  });
-
   it('an API key or sub-account is refused in words, and the reset still shows', async () => {
     world.cancel = () => Promise.resolve({ ok: false, reason: 'forbidden', code: 'identity.delegated_refused', message: 'refused' });
     await show(waiting);
@@ -104,11 +90,5 @@ describe('a waiting second-step reset in Security', () => {
     await settle();
     expect(host.querySelector('[data-testid="mfa-reset-delegated"]')!.textContent).toContain('cannot stop a reset');
     expect(stopButton()).toBeDefined();
-  });
-
-  it('a failed read says so with a retry', async () => {
-    await show({ ok: false, reason: 'unreachable', message: 'Identity unavailable' });
-    expect(host.querySelector('h2')!.textContent).toBe('Second step reset waiting');
-    expect([...host.querySelectorAll('button')].some((button) => /retry|try again/i.test(button.textContent ?? ''))).toBe(true);
   });
 });

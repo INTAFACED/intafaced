@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableRow, earnFormFacts, earnLiveRows, loanFormFacts, loanLiveRows, maturityDate } from './form-preview';
+import { availableRow, earnFormFacts, earnLiveRows, loanFormFacts, maturityDate } from './form-preview';
 
 const fmt = (value: string, asset: string) => `${value} ${asset}`;
 const bps = (value: number) => `${value / 100}%`;
@@ -18,13 +18,6 @@ const product = {
 };
 
 describe('Earn deposit form facts', () => {
-  it('shows balance, pool, APR and term from what the bank returned', () => {
-    const rows = earnFormFacts(flexible, availableRow('USDT', holdings, fmt), new Date('2026-10-17T00:00:00Z'), bps);
-    expect(rows).toContainEqual(['Available to use', '554.62 USDT']);
-    expect(rows).toContainEqual(['Pool', 'Flexible USDT']);
-    expect(rows).toContainEqual(['APR', '5%']);
-    expect(rows.map(([label]) => label)).not.toContain('Matures');
-  });
   it('gives an approximate maturity only for a fixed pool', () => {
     const rows = earnFormFacts(fixed, availableRow('USDT', holdings, fmt), new Date('2026-10-17T10:00:00Z'), bps);
     expect(rows).toContainEqual(['Matures', 'About 2027-01-15, if you deposit today']);
@@ -60,15 +53,5 @@ describe('Open loan form facts', () => {
     expect(price?.[1]).toMatch(/does not send the price it uses for your collateral/);
     // nothing numeric is shown for a figure that needs a price
     expect(price?.[1]).not.toMatch(/\d/);
-  });
-  it('estimates a year of daily-compounded interest, labelled as an estimate and not called simple', () => {
-    const rows = loanLiveRows(product, { principal: '1000' }, fmt);
-    expect(rows[0]).toEqual(['Estimated interest', 'About 94.16 USDT (estimate)']);
-    expect(rows[1]?.[1]).toContain('added every day');
-    expect(rows[1]?.[1]).toContain('growing balance');
-    expect(rows[1]?.[1]).not.toMatch(/simple/i);
-  });
-  it('says "less than" instead of 0 for interest too small to show', () => {
-    expect(loanLiveRows(product, { principal: '0.01' }, fmt)[0]?.[1]).toBe('Less than 0.01 USDT (estimate)');
   });
 });

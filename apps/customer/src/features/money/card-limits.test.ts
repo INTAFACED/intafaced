@@ -5,7 +5,6 @@ import {
   channelsMatch,
   limitMove,
   limitsMatch,
-  limitsUnchanged,
   limitValueProblem,
   sameSettings,
   type CardChannels,
@@ -70,10 +69,6 @@ describe('which way a cap moves', () => {
     expect(limitMove(null, '10')).toBe('added');
     expect(limitMove('10', null)).toBe('removed');
     expect(limitMove(null, null)).toBe('same');
-  });
-  it('spots a form that changes nothing', () => {
-    expect(limitsUnchanged(card, { ...card, perAuthorizationLimit: '250.50' })).toBe(true);
-    expect(limitsUnchanged(card, { ...card, monthlyLimit: '1' })).toBe(false);
   });
 });
 

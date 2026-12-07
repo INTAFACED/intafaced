@@ -58,7 +58,7 @@ async function base64Of(file: File): Promise<string> {
 }
 
 /** A share of the points ("0.1", up to four places) as a percentage with up to two places ("10", "3.33"), worked out in digits. */
-export function percentOf(share: string): string {
+function percentOf(share: string): string {
   const [whole, frac = ''] = share.split('.');
   const basis = BigInt(whole! + frac.padEnd(4, '0').slice(0, 4));
   const hundredths = (basis % 100n).toString().padStart(2, '0').replace(/0+$/, '');
@@ -118,7 +118,7 @@ function Asks({ data, t }: { data: AcademyAssignmentView; t: T }) {
 }
 
 /** The learner's own hand-ins, newest first. Pure: the view arrives as props. */
-export function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
+function AssignmentSubmissions({ data }: { data: AcademyAssignmentView }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   if (data.submissions.length === 0)
@@ -157,7 +157,7 @@ export function AssignmentSubmissions({ data }: { data: AcademyAssignmentView })
  * The learner's grade on their newest graded hand-in (AC-assignments-02): score of points and the comment, never who
  * graded it. Mark as read is sent once per grade; the same version again is answered as stored.
  */
-export function AssignmentGrade({
+function AssignmentGrade({
   grade,
   marking,
   onMarkRead,

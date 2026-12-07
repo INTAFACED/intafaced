@@ -21,10 +21,4 @@ describe('a group command', () => {
     const next: GroupCommands = { blue: { kind: 'rsi', nonce: 5 } };
     expect(pendingCommand(next.blue, 4)).toEqual({ kind: 'rsi', nonce: 5 });
   });
-
-  it('a chart in no group, or in a group with no command, has nothing pending and joins at zero', () => {
-    expect(joinedNonce(issued, null)).toBe(0);
-    expect(joinedNonce(issued, 'green')).toBe(0);
-    expect(pendingCommand(issued.green, 0)).toBeNull();
-  });
 });

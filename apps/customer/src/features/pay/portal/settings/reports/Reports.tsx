@@ -30,7 +30,7 @@ function Reports({ api, role }: { api: SettingsBApi; role: string | null }) {
   );
 }
 
-export function ReportsView({ jobs, hasMore, role }: { jobs: readonly ExportJob[]; hasMore: boolean; role: string | null }) {
+function ReportsView({ jobs, hasMore, role }: { jobs: readonly ExportJob[]; hasMore: boolean; role: string | null }) {
   const { t } = c.useCopy();
   const latest = (kind: ExportKind) => jobs.find((j) => j.kind === kind && j.status === 'ready');
   return (

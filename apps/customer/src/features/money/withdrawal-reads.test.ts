@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../shared/api';
 import { parseAmount } from '../../shared/money';
-import { createWithdrawalReads, HISTORY_PAGE, requestedWithdrawal, withdrawalFailureMessage } from './withdrawal-reads';
+import { createWithdrawalReads, HISTORY_PAGE } from './withdrawal-reads';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -23,12 +23,6 @@ const original = {
 const wire = (data: unknown) => new Response(JSON.stringify({ result: { data } }));
 
 describe('owned withdrawal network boundary', () => {
-  it('admits only one UUID query parameter, preserving a canonical original', () => {
-    expect(requestedWithdrawal('')).toEqual({ ok: true, id: null });
-    expect(requestedWithdrawal('?withdrawalId=' + id.toUpperCase())).toEqual({ ok: true, id });
-    for (const search of ['?withdrawalId=', '?withdrawalId=123', '?withdrawalId=' + id + '&withdrawalId=' + id, '?withdrawalId=%20' + id])
-      expect(requestedWithdrawal(search)).toEqual({ ok: false });
-  });
   const item = {
     id,
     userId: owner,
@@ -119,17 +113,6 @@ describe('owned withdrawal network boundary', () => {
     expect(await read([item], { assetId: 'BTC', status: null })).toMatchObject({ ok: false, code: 'withdrawal.window_invalid' });
     expect(await read([item], { assetId: null, status: 'settled' })).toMatchObject({ ok: false, code: 'withdrawal.window_invalid' });
     expect(await read([], { assetId: 'BTC', status: 'settled' })).toMatchObject({ ok: true, data: { items: [], next: null } });
-  });
-  it('reads a cursor svc-pay refuses in words', async () => {
-    const api = createApiClient({
-      fetch: async () =>
-        new Response(JSON.stringify({ error: { message: 'opaque', data: { intafacedCode: 'pay.withdrawal_cursor_invalid' } } }), {
-          status: 400,
-        }),
-    });
-    const result = await createWithdrawalReads(api, owner, () => true).history({ assetId: null, status: null }, 'forged');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(withdrawalFailureMessage(result)).toBe('The withdrawal list didn’t load correctly, so it can’t be shown.');
   });
   it('reads only the validated original, refuses another original and retries the same ID', async () => {
     const ids: string[] = [];

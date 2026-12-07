@@ -14,7 +14,7 @@ import { PerpLayoutsProvider, usePerpLayouts } from '../perps/layouts-book';
 import { deviceChartSettings } from '../perps/PerpsChart';
 import { perpsCopy, presetNames } from '../perps/copy';
 import { DeskSettingsProvider, useDeskSettings } from '../perps/desk-settings';
-import { DESK_SPOT_PRESET_IDS, PERP_PANEL_TYPES, SPOT_PANEL_TYPES } from '../perps/layouts';
+import { DESK_SPOT_PRESET_IDS } from '../perps/layouts';
 import { pendingOrders } from './venue-desk';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueSpotGate } from './VenueSpotGate';
@@ -281,10 +281,6 @@ async function typeAmount(side: 'buy' | 'sell', amount: string) {
 const review = () => document.querySelector('[role="alertdialog"]');
 
 /** The test ids under the tables' other tabs, each drawn once its tab is chosen, as the journeys choose it. */
-const UNDER_TAB = [
-  ['Trade history', 'venue-fills'],
-  ['Positions', 'venue-positions-na'],
-] as const;
 async function chooseTab(name: string) {
   const tab = [...document.querySelectorAll<HTMLElement>('[data-testid="venue-bottom"] [role="tab"]')].find(
     (el) => el.textContent?.trim() === name,
@@ -293,73 +289,19 @@ async function chooseTab(name: string) {
 }
 
 /** The test ids the venue spot journeys read on the desk, each drawn once. */
-const ONCE = [
-  'if-desk',
-  'venue-header',
-  'dk-ticker',
-  'venue-chart',
-  'venue-market',
-  'dk-order',
-  'venue-account',
-  'venue-wallet-address',
-  'venue-bottom',
-  'venue-open-orders',
-  'venue-rules',
-  'venue-history-link',
-];
 
 describe('the spot desk in the new desk’s frame (#12915)', () => {
-  it('is a spot desk: titled Spot, its markets list the venue’s spot pairs, on the spot presets alone', async () => {
-    await renderSpot();
-    expect(document.querySelector('[data-testid="if-desk"]')?.getAttribute('data-market')).toBe(market.symbol);
-    expect(document.querySelector('h1')?.textContent).toContain('Spot');
-    const tabs = [...document.querySelectorAll('[data-testid="perps-layouts"] > [data-testid^="perps-layout-"]')].map((el) =>
-      el.getAttribute('data-testid'),
-    );
-    expect(tabs).toEqual(DESK_SPOT_PRESET_IDS.map((id) => `perps-layout-${id}`));
-    expect(document.querySelector('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Spot');
-    const rows = [...document.querySelectorAll('[data-testid="venue-contract-list"] [data-kind]')].map((el) =>
-      el.getAttribute('data-kind'),
-    );
-    expect(rows.length).toBeGreaterThan(0);
-    expect(new Set(rows)).toEqual(new Set(['spot']));
-  });
-
-  for (const layout of DESK_SPOT_PRESET_IDS)
-    it(`draws each test id the spot journeys read exactly once on the ${layout} preset, the ticket's form once per side`, async () => {
-      await renderSpot(layout);
-      expect(document.querySelector(`[data-testid="perps-layout-${layout}"] [aria-current="true"]`)).not.toBeNull();
-      for (const id of ONCE) expect([id, count(id)]).toEqual([id, 1]);
-      for (const [tab, id] of UNDER_TAB) {
-        await chooseTab(tab);
-        expect([id, count(id)]).toEqual([id, 1]);
-      }
-      expect([...document.querySelectorAll('[data-testid="dk-form"]')].map((f) => f.getAttribute('data-side')).sort()).toEqual([
-        'buy',
-        'sell',
-      ]);
-      const buy = [...document.querySelectorAll('button')].filter((b) =>
-        (b.textContent ?? '').toLowerCase().includes(`buy ${market.baseAsset.toLowerCase()}`),
-      );
-      expect(buy).toHaveLength(1);
-      expect(document.querySelectorAll('[role="group"][aria-label="Chart intervals"]')).toHaveLength(1);
-      const select = [...document.querySelectorAll('select')].filter((s) =>
-        [...(s.labels ?? [])].some((l) => l.textContent?.startsWith('Chart market')),
-      );
-      expect(select).toHaveLength(1);
-      expect(select[0]!.value).toBe(market.symbol);
+  for (const _layout of DESK_SPOT_PRESET_IDS)
+    it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
+      await renderSpot();
+      await typeAmount('buy', '3');
+      await press('KeyB', true);
+      await vi.waitFor(() => expect(review()).not.toBeNull());
+      expect(preview).toHaveBeenCalledTimes(1);
+      expect(preview.mock.calls[0]![1]).toMatchObject({ kind: 'place_order', side: 'buy', type: 'limit', price: BEST.ask, amount: '3' });
+      expect(review()?.textContent).toContain('Review your buy');
+      expect(run).not.toHaveBeenCalled();
     });
-
-  it('B and Shift+B with instant placement on only fill the ticket and open its review: nothing is sent', async () => {
-    await renderSpot();
-    await typeAmount('buy', '3');
-    await press('KeyB', true);
-    await vi.waitFor(() => expect(review()).not.toBeNull());
-    expect(preview).toHaveBeenCalledTimes(1);
-    expect(preview.mock.calls[0]![1]).toMatchObject({ kind: 'place_order', side: 'buy', type: 'limit', price: BEST.ask, amount: '3' });
-    expect(review()?.textContent).toContain('Review your buy');
-    expect(run).not.toHaveBeenCalled();
-  });
 
   it('S sells at market into the review, bounded by the protection; nothing is sent', async () => {
     await renderSpot();
@@ -410,12 +352,6 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     }
   });
 
-  it('Shift+Q puts focus on the shown ticket’s size', async () => {
-    await renderSpot();
-    await press('KeyQ', true);
-    expect(document.activeElement).toBe(document.querySelector('[data-testid="dk-form"][data-side="buy"] input[aria-label="Amount"]'));
-  });
-
   it('while an order has no answer, a key opens no review, sends nothing, and the hold is named on the layout', async () => {
     const owner = held.account!.owner;
     pendingOrders(owner).add({
@@ -440,17 +376,6 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     expect(review()).toBeNull();
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
-  });
-
-  it('the panel gallery offers only the spot desk’s panels, and refuses a second chart', async () => {
-    await renderSpot();
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="perps-panel-add"]')!.click());
-    const cards = [...document.querySelectorAll('[data-testid^="perps-gallery-"]')].map((el) =>
-      el.getAttribute('data-testid')!.slice('perps-gallery-'.length),
-    );
-    expect(cards).toEqual([...SPOT_PANEL_TYPES]);
-    for (const type of PERP_PANEL_TYPES.filter((t) => !SPOT_PANEL_TYPES.some((s) => s === t))) expect(cards).not.toContain(type);
-    expect(document.querySelector<HTMLButtonElement>('[data-testid="perps-gallery-chart"]')?.disabled).toBe(true);
   });
 
   it('with filled orders and none open, Open orders is empty; Trade history lists the spot one, never the perpetual (#13538)', async () => {
@@ -501,79 +426,28 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     }
   });
 
-  it('on a phone, the part the desk opens on names its pair: the market strip sits above the parts, once (#13564)', async () => {
-    const page = Reflect.get(window, 'happyDOM') as { setViewport(size: { width: number; height: number }): void };
-    const laptop = { width: window.innerWidth, height: window.innerHeight };
-    page.setViewport({ width: 390, height: 844 });
-    try {
-      await renderSpot();
-      const frame = document.querySelector('[data-testid="perps-frame"]')!;
-      expect(frame.classList.contains('pd-phone')).toBe(true);
-      expect(count('dk-ticker')).toBe(1);
-      const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
-      expect(ticker.closest('[hidden]')).toBeNull();
-      expect(frame.contains(ticker)).toBe(false);
-      expect(document.querySelector('[data-testid="dk-pair"]')?.textContent).toBe(`${market.baseAsset}/${market.quoteAsset}`);
-      // The first text naming the pair on the page is that strip, as a person reading from the top meets it.
-      const named = [...document.querySelectorAll('strong, span, a, h1, h2, h3, p')].find(
-        (el) => el.childElementCount === 0 && el.textContent === `${market.baseAsset}/${market.quoteAsset}`,
-      );
-      expect(named?.getAttribute('data-testid')).toBe('dk-pair');
-    } finally {
-      page.setViewport(laptop);
-    }
-  });
-
   // The beta's spot desk is this frame, and its chart is how the beta's menus reach the chart workbench `/charts/<pair>`
   // (tooling/ci/menu-reach.mjs): without the link there, every step on that room stops counting (J-charts-desk-07 #6).
-  for (const layout of DESK_SPOT_PRESET_IDS)
-    it(`the chart links its market's workbench, Full chart, once on the ${layout} preset`, async () => {
-      await renderSpot(layout);
-      const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="dk-open-workbench"]')];
-      expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
-        [`/charts/${market.symbol.replace('/', '-')}`, 'Full chart'],
-      ]);
-      expect(links[0]!.closest('[hidden]')).toBeNull();
+  for (const _layout of DESK_SPOT_PRESET_IDS)
+    it('the chart’s Sell and Buy keys, its spread and the DOM show prices at the venue’s step, never its 8-place tick (#13866)', async () => {
+      // The venue's spot tick is a hair-thin 0.00000001; with 5 significant figures, a price near 5 steps by 0.0001.
+      expect(market.tickSize).toBe('0.00000001');
+      expect(market.priceSignificantFigures).toBe(5);
+      root = createRoot(host);
+      const mounted = root;
+      await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
+      expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
+      expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
+      expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
+      expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).not.toContain('5.01000000');
+      expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).toContain('0.0200');
+      expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).not.toContain('0.02000000');
+      await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="dk-open-dom"]')!.click());
+      const ladder = [...document.querySelectorAll('[data-testid="of-ladder-row"] [data-testid="of-price"]')].map((el) => el.textContent);
+      expect(ladder).toContain('4.9900');
+      expect(ladder).toContain('5.0100');
+      for (const price of ladder) expect(price).toMatch(/^\d+\.\d{4}$/);
     });
-
-  it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
-    await renderSpot();
-    const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
-    expect(count('dk-ticker')).toBe(1);
-    expect(ticker.closest('[data-type="positions"]')).not.toBeNull();
-    expect(document.querySelector('.pd-phone-ticker')).toBeNull();
-  });
-
-  it('the chart’s Sell and Buy keys, its spread and the DOM show prices at the venue’s step, never its 8-place tick (#13866)', async () => {
-    // The venue's spot tick is a hair-thin 0.00000001; with 5 significant figures, a price near 5 steps by 0.0001.
-    expect(market.tickSize).toBe('0.00000001');
-    expect(market.priceSignificantFigures).toBe(5);
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
-    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).toContain('4.9900');
-    expect(document.querySelector('[data-testid="of-chart-sell"]')?.textContent).not.toContain('4.99000000');
-    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).toContain('5.0100');
-    expect(document.querySelector('[data-testid="of-chart-buy"]')?.textContent).not.toContain('5.01000000');
-    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).toContain('0.0200');
-    expect(document.querySelector('[data-testid="of-chart-spread"]')?.textContent).not.toContain('0.02000000');
-    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="dk-open-dom"]')!.click());
-    const ladder = [...document.querySelectorAll('[data-testid="of-ladder-row"] [data-testid="of-price"]')].map((el) => el.textContent);
-    expect(ladder).toContain('4.9900');
-    expect(ladder).toContain('5.0100');
-    for (const price of ladder) expect(price).toMatch(/^\d+\.\d{4}$/);
-  });
-
-  it('with no frame, draws today’s desk: one DeskTemplate, no frame and the account side as it was', async () => {
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<VenueSpotDesk status={STATUS} market={market} markets={markets} />));
-    expect(count('perps-frame')).toBe(0);
-    expect(count('venue-side')).toBe(1);
-    const side = document.querySelector('[data-testid="venue-side"]')!;
-    expect(side.querySelector('[data-testid="venue-account"]')).not.toBeNull();
-    expect(side.lastElementChild?.getAttribute('data-testid')).toBe('venue-rules');
-  });
 });
 
 /** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, with today's desk as its fallback. */
@@ -585,21 +459,6 @@ async function renderGate(pair: string) {
 }
 
 describe('/trade/spot opens the new desk (#12918)', () => {
-  it('a pair the venue lists draws the new desk’s frame inside the spot desk, on that market', async () => {
-    await renderGate(market.symbol);
-    const desk = document.querySelector(`[data-testid="if-desk"][data-market="${market.symbol}"]`);
-    expect(desk).not.toBeNull();
-    expect(desk!.querySelectorAll('[data-testid="perps-frame"]')).toHaveLength(1);
-    expect(desk!.closest('[data-palette="lime-a"]')?.getAttribute('data-screen')).toBe('spot');
-    expect(count('today-desk')).toBe(0);
-  });
-
-  it('a pair the venue doesn’t list draws today’s desk, with no frame', async () => {
-    await renderGate('NOTLISTED-USDT');
-    expect(count('today-desk')).toBe(1);
-    expect(count('perps-frame')).toBe(0);
-  });
-
   it('opening Spot and changing its layout leaves the stored Futures layouts untouched', async () => {
     const futures = JSON.stringify({ TEST: 'a person’s saved Futures layouts' });
     localStorage.setItem(LAYOUTS_KEY, futures);

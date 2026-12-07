@@ -7,7 +7,7 @@ export type MoreKnown = Readonly<{ raw: string; result: ApiResult<unknown>; sour
 export const morePendingKey = (owner: string, room: string) => `intafaced:more:pending:${owner}:${room}`;
 
 /** Share the existing native lock with older More and Academy writers. */
-export function moreJournalPorts(key: string): JournalPorts {
+function moreJournalPorts(key: string): JournalPorts {
   return {
     durable: () => globalThis.localStorage,
     locks: () => {

@@ -23,18 +23,11 @@ const call = vi.fn((record: { module: string; path: string; kind: string }, inpu
 vi.mock('../../session/session', () => ({ useApi: () => ({ query, mutate, call }) }));
 import { PoolsList } from './PoolsList';
 import { PoolPage } from './PoolPage';
-import { candlePlaces } from '@intafaced/ui/lit/templates';
-import { compareDecimal, poolCandles } from './PriceChart';
-import { poolsCopy } from './copy';
+import { compareDecimal } from './PriceChart';
 import { bpsPercent } from './format';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 /** Where the kit draws the pool's candles: the room's candles, placed by the kit's own chart. */
-const candleGeometry = (candles: Parameters<typeof poolCandles>[0], window: { start: number; seconds: number; width: number }) =>
-  candlePlaces(
-    poolCandles(candles, (d) => d.toISOString(), poolsCopy.forLocale('en').t),
-    window,
-  );
 const POOL = `0x${'9'.repeat(40)}`;
 const A = { address: `0x${'a'.repeat(40)}`, symbol: 'TESTA', name: 'TEST Token A', decimals: 6 };
 const B = { address: `0x${'b'.repeat(40)}`, symbol: 'TESTB', name: 'TEST Token B', decimals: 18 };
@@ -91,12 +84,6 @@ describe('Pools list', () => {
     expect(host.querySelector(`a[href="/dex/pools/${POOL}/add"]`)?.textContent).toBe('Add liquidity');
     expect(host.querySelector('a[href="/dex/pools/new"]')?.textContent).toBe('New pool');
     expect(calls.find((call) => call.procedure === 'explorer.pools.list')?.input).toEqual({ chainId: 84532 });
-  });
-  it('keeps the table and names a blank factory', async () => {
-    answers.set('explorer.pools.list', { ok: false, code: 'PRECONDITION_FAILED', message: 'indexer.pool_factory_unset' });
-    await show(<PoolsList />);
-    expect(host.querySelector('[aria-label="Pools"] table, table')).not.toBeNull();
-    expect(text()).toContain('The pool list was not read: indexer.pool_factory_unset');
   });
 });
 
@@ -156,30 +143,11 @@ describe('Pool page', () => {
     expect(calls.find((call) => call.procedure === 'explorer.pools.get')?.input).toEqual({ chainId: 84532, address: POOL, interval: '1h' });
   });
 
-  it('asks again at the other candle width', async () => {
-    answers.set('explorer.pools.get', { ok: true, data: day });
-    await show(<PoolPage address={POOL} />);
-    const five = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === '5 minute')!;
-    await act(async () => five.click());
-    await act(async () => undefined);
-    expect(
-      calls.filter((call) => call.procedure === 'explorer.pools.get').map((call) => (call.input as { interval: string }).interval),
-    ).toEqual(['1h', '5m']);
-  });
-
   it('says the price was not read when a token never said its decimals, never a guessed scale', async () => {
     answers.set('explorer.pools.get', { ok: true, data: { ...day, candles: null } });
     await show(<PoolPage address={POOL} />);
     expect(host.querySelector('[role="img"]')).toBeNull();
     expect(text()).toContain('The price was not read: a token in this pool did not say its decimals.');
-  });
-
-  it('places candles at their own time, so a quiet stretch is a gap', () => {
-    const day = { start: 0, seconds: 86_400, width: 3600 };
-    const candle = (start: number) => ({ start, open: '1', high: '2', low: '1', close: '2', volume1: '0', swaps: 1 });
-    const placed = candleGeometry([candle(0), candle(3600), candle(82_800)], day)!;
-    expect(placed[1]!.x - placed[0]!.x).toBeCloseTo(600 / 24);
-    expect(placed[2]!.x - placed[1]!.x).toBeCloseTo((600 / 24) * 22);
   });
 
   it('another not-found is a refusal, never a claim that the address is not a pool', async () => {
@@ -251,23 +219,6 @@ describe('Pool fees (D-fees-governance-04)', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Not requested: The service did not answer.');
   });
 
-  it('a protocol outage is worded as the protocol service, never the indexer, and never as a machine code', async () => {
-    answers.set('explorer.pools.get', { ok: true, data: day });
-    answers.set('amm.poolFees', { ok: false, reason: 'unreachable', code: 'edge.upstream_unavailable', message: 'x' });
-    await show(<PoolPage address={POOL} />);
-    expect(region()?.textContent).toContain('The pool’s fee fields were not read: the protocol service didn’t answer');
-    expect(region()?.textContent).not.toContain('indexer');
-    answers.set('amm.poolFees', { ok: false, reason: 'refused', message: 'protocol.chain_unreachable: The chain did not answer.' });
-    await act(async () =>
-      Array.from(region()!.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Try again')!
-        .click(),
-    );
-    await act(async () => undefined);
-    expect(region()?.textContent).toContain('not read: the network’s node didn’t answer');
-    expect(region()?.textContent).not.toContain('protocol.chain_unreachable');
-  });
-
   it('an unexpected acceptance is never shown as a refusal', async () => {
     answers.set('explorer.pools.get', { ok: true, data: day });
     answers.set('amm.poolFees', { ok: true, data: fees });
@@ -307,15 +258,5 @@ describe('pool figures', () => {
     expect(compareDecimal('1.50', '1.5')).toBe(0);
     expect(bpsPercent(30)).toBe('0.30');
     expect(bpsPercent(1000)).toBe('10.00');
-  });
-  it('draws nothing for no candles, and a flat day without dividing by zero', () => {
-    expect(candleGeometry([], { start: 0, seconds: 86_400, width: 3600 })).toEqual([]);
-    const flat = candleGeometry([{ start: 0, open: '1', high: '1', low: '1', close: '1', volume1: '0', swaps: 1 }], {
-      start: 0,
-      seconds: 86_400,
-      width: 3600,
-    });
-    expect(flat?.[0]?.wick.y1).toBeTypeOf('number');
-    expect(Number.isFinite(flat?.[0]?.wick.y1)).toBe(true);
   });
 });

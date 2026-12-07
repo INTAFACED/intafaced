@@ -1,11 +1,9 @@
 import {
   blockersFor,
   chainReasonWords,
-  INTACHAIN_P1_GO,
   isServiceNotConnected,
   KNOWN_NETWORKS,
   networkLabel,
-  plainReason,
   PROTOCOL_ACTIONS,
   standingBlockers,
   type Blocker,
@@ -23,16 +21,7 @@ import {
  * Every action always has at least one blocker. `audited` is a literal false on the wire and every network the
  * room can show is a testnet or an unconfirmed chain, so no action here can ever be enabled by this code.
  */
-export {
-  blockersFor,
-  chainReasonWords,
-  INTACHAIN_P1_GO,
-  isServiceNotConnected,
-  KNOWN_NETWORKS,
-  networkLabel,
-  plainReason,
-  PROTOCOL_ACTIONS,
-};
+export { blockersFor, chainReasonWords, isServiceNotConnected, KNOWN_NETWORKS, networkLabel, PROTOCOL_ACTIONS };
 export type { Blocker, BlockerCode, ProtocolAction, ProtocolSnapshot, Source };
 
 export type Slug = 'chain' | 'dex' | 'protocol';

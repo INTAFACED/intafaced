@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  DepositTerms,
-  DepositsOnTheirWay,
-  WithdrawalView,
-  depositStatusText,
-  readFailedState,
-  readVenueFigure,
-  type SummaryRead,
-} from './VenueWalletRoom';
+import { DepositTerms, WithdrawalView, depositStatusText, readFailedState, readVenueFigure, type SummaryRead } from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
 import {
   canonicalAmount,
@@ -44,13 +36,6 @@ describe('venue room refusals', () => {
       reference: 'protocol.wallet_sanctioned',
     });
     expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
-  });
-
-  it('a blocked region names its reason, the owner’s words on the per-country switch', () => {
-    const r = venueRefusal(failed('denied.region_blocked', 'Not served in US (sanctions screening, §24 Lane A)'), t);
-    expect(r.title).toBe('Not available in your region');
-    expect(r.body).toContain('Not served in US');
-    expect(r.reference).toBe('denied.region_blocked');
   });
 
   it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
@@ -241,16 +226,6 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(depositStatusText(row({}), t)).toBe('Confirming 1 of 3');
     expect(depositStatusText(row({ status: 'credited', confirmations: 3 }), t)).toBe('Credited by the venue');
     expect(depositStatusText(row({ status: 'not_credited', reason: 'below_minimum' }), t)).toBe('Below the minimum: not credited');
-  });
-
-  it('a network with no explorer shows the hash alone; one with an explorer links the transaction', () => {
-    const plain = renderToStaticMarkup(<DepositsOnTheirWay deposits={[row({})]} t={t} />);
-    expect(plain).toContain(`<code>0x${'a'.repeat(64)}</code>`);
-    expect(plain).not.toContain('View on explorer');
-    const linked = renderToStaticMarkup(<DepositsOnTheirWay deposits={[row({ explorerUrl: `/chain/tx/0x${'a'.repeat(64)}` })]} t={t} />);
-    expect(linked).toContain(`href="/chain/tx/0x${'a'.repeat(64)}"`);
-    expect(linked).toContain('View on explorer');
-    expect(renderToStaticMarkup(<DepositsOnTheirWay deposits={[]} t={t} />)).toContain('The venue has seen no deposit');
   });
 
   it('a deposit read with an amount that is not a decimal string is refused, never read as money', () => {

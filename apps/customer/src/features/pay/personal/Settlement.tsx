@@ -2,7 +2,7 @@ import type { Offer, Trade } from '../schemas';
 import { settlementCopy } from './settlement-copy';
 
 /** A settlement window in the largest whole unit (days, then hours), else minutes rounded up. */
-export function windowParts(seconds: number): { unit: 'day' | 'days' | 'hour' | 'hours' | 'minutes'; count: number } {
+function windowParts(seconds: number): { unit: 'day' | 'days' | 'hour' | 'hours' | 'minutes'; count: number } {
   if (seconds % 86_400 === 0) return seconds === 86_400 ? { unit: 'day', count: 1 } : { unit: 'days', count: seconds / 86_400 };
   if (seconds % 3_600 === 0) return seconds === 3_600 ? { unit: 'hour', count: 1 } : { unit: 'hours', count: seconds / 3_600 };
   return { unit: 'minutes', count: Math.ceil(seconds / 60) };

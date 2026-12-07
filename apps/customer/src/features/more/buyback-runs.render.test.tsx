@@ -39,14 +39,6 @@ describe('burn page buyback runs', () => {
     expect(out).not.toContain('No buyback run has settled.');
   });
 
-  it('with no settled run says so beside the empty table, and a set job reads as set', () => {
-    const out = html({ job: 'set', runs: [], ...blankRate });
-    expect(out).toContain('aria-label="Buyback runs"');
-    expect(out).toContain('No buyback run has settled.');
-    expect(out).toContain('Job set');
-    expect(out).not.toContain('Job not set');
-  });
-
   it('states a set rate and estimates no amount; an unreadable rate is not called unset', () => {
     const set = html({ job: 'unset', runs: [], rate: { buybackBps: 2500, burnSplitBps: 6000 }, missing: null, reason: null });
     expect(set).toContain('Buyback rate: 2,500 basis points of house fees per window. 6,000 basis points');

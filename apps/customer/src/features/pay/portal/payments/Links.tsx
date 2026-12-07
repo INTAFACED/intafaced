@@ -26,7 +26,7 @@ import { afterWords } from './link-model';
 import { PAY_MERCHANT_CREATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
 
 export { addressOf };
-export { fullSnippet, linkState, settleDeactivate } from './link-model';
+export { linkState, settleDeactivate } from './link-model';
 export { LinksView } from './LinkList';
 
 /**
@@ -149,7 +149,7 @@ function LinkRecovery({
   );
 }
 
-export function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
+function PaymentLinkForm({ pay, merchantId, portal }: { pay: BusinessPayApi; merchantId: string; portal?: PortalApi }) {
   const { t } = w3cCopy.useCopy();
   const [form, setForm] = useState({
     label: '',

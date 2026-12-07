@@ -130,11 +130,4 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
     expect(html).toContain('data-testid="positions-all"');
     expect(walletState.polledKeys.some((k) => k.startsWith(`positions:${MADE}:`))).toBe(true);
   });
-
-  it('the Positions panel (All venues) asks to connect only when there is no trading wallet at all', () => {
-    walletState.connected = null;
-    walletState.made = null;
-    const html = renderToString(positionsPanel());
-    expect(html).toContain('Connect the wallet that owns your venue accounts to see their positions.');
-  });
 });

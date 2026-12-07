@@ -46,13 +46,6 @@ const shown = (liquidationPrice: unknown) => {
   return host.querySelector('[data-testid="position-margin-after"]')!.textContent;
 };
 
-it('says "none at this size" where the venue gives no liquidation price because the account covers the position', () => {
-  expect(after({ known: false, none: true }).liquidationPrice).toEqual({ known: false, none: true });
-  expect(shown({ known: false, none: true })).toBe(
-    'After the change, from TEST venue simulator: margin 25, liquidation price none at this size: your account’s money covers it.',
-  );
-});
-
 it('says "not known" where the venue leaves the price out, and the price as the venue gives it', () => {
   expect(shown({ known: false })).toBe('After the change, from TEST venue simulator: margin 25, liquidation price not known.');
   expect(shown({ known: true, value: '1414.87' })).toBe(

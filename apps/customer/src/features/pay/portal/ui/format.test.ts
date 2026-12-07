@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveFeeRate, formatDay, formatMoney, isRounded, moneyPlaces } from './format';
+import { effectiveFeeRate, formatMoney, isRounded, moneyPlaces } from './format';
 
 describe('formatMoney', () => {
   it('pads fiat and stablecoins to two places and groups thousands', () => {
@@ -48,12 +48,5 @@ describe('effectiveFeeRate', () => {
   it('has no rate without a gross to divide by', () => {
     expect(effectiveFeeRate('1', '0')).toBeNull();
     expect(effectiveFeeRate('1', 'x')).toBeNull();
-  });
-});
-
-describe('formatDay', () => {
-  it('is a date only, in the zone asked for', () => {
-    expect(formatDay('2026-10-15T00:00:00.000Z', 'en', 'UTC')).toBe('Oct 15, 2026');
-    expect(formatDay('nope', 'en')).toBeNull();
   });
 });

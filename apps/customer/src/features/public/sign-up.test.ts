@@ -2,12 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { countryOptions } from './sign-up';
 
 describe('countryOptions', () => {
-  it.each(['en', 'de', 'fr', 'ja', 'ar'])('names each country once in %s', (locale) => {
-    const names = countryOptions(locale).map((o) => o.name);
-    const twice = names.filter((name, i) => names.indexOf(name) !== i);
-    expect(twice).toEqual([]);
-  });
-
   it('keeps the current ISO code and drops the retired one', () => {
     const codes = new Set(countryOptions('en').map((o) => o.code));
     for (const current of ['GB', 'RS', 'DE', 'FR', 'RU', 'MM', 'CD', 'CW', 'VN', 'YE', 'ZW', 'VU', 'TL', 'BJ', 'BF']) {

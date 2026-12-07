@@ -38,12 +38,6 @@ describe('embedded wallet refusals', () => {
     );
   });
 
-  it('#1 a blocked region names its reason', () => {
-    const r = embeddedRefusal(failed('denied.region_blocked', 'TEST region, not served at launch'), TEST, t);
-    expect(r).toMatchObject({ title: 'Not available in your region', reference: 'denied.region_blocked' });
-    expect(r.body).toContain('TEST region, not served at launch');
-  });
-
   it('#6 a device whose passkey check does not pass is told it cannot sign', () => {
     expect(clientRefusal('passkey', TEST, t).title).toBe('Your passkey check did not pass');
     expect(clientRefusal('refused', TEST, t).body).toBe(

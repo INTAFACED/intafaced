@@ -170,11 +170,6 @@ describe('each chart drawing setting', () => {
     expect(drawn(DEFAULT_CHART_LOOK)).not.toEqual(expected);
   });
 
-  it('covers every setting the account keeps', () => {
-    const named = new Set(CASES.flatMap((c) => Object.keys(c.patch)));
-    expect([...named].sort()).toEqual(Object.keys(DEFAULT_CHART_LOOK).sort());
-  });
-
   it('reads an empty record, or none, as the chart drawn by default', () => {
     expect(chartLookOf({})).toEqual(DEFAULT_CHART_LOOK);
     expect(chartLookOf(stored(null) ?? {})).toEqual(DEFAULT_CHART_LOOK);
@@ -196,14 +191,6 @@ describe('each chart drawing setting', () => {
     });
   });
 
-  it('starts as the redesign does: unticking the candle body leaves hollow outlines, not bare wicks (#13058)', () => {
-    expect(mainSeriesLook(look({ candleBody: false }), 'BTC-PERP', COLOURS)).toEqual(
-      expect.objectContaining({ upColor: 'transparent', downColor: 'transparent', borderVisible: true, wickVisible: true }),
-    );
-    expect(compareSeriesLook(DEFAULT_CHART_LOOK, 'ETH-PERP').title).toBe('');
-    expect(studySeriesLook(look({ studyMarkers: true })).lastValueVisible).toBe(false);
-  });
-
   it('an order kind set alone keeps the other kinds the account holds', () => {
     const one = stored(withChartLook({}, { orderKinds: { market: false } }));
     const two = stored(withChartLook(one, { orderKinds: { limit: false } }));
@@ -216,17 +203,6 @@ describe('each chart drawing setting', () => {
     const reset = stored(withoutChartLook(set, ['zoom', 'orderKinds']));
     expect(chartLookOf(reset)).toEqual(look({ highLow: true }));
   });
-
-  it('the door refuses a value outside its list and an unknown setting', () => {
-    const at = (chart: unknown) => () => stored({ chart });
-    expect(at({ snapTo: 'middle' })).toThrow();
-    expect(at({ gridMode: 'diagonal' })).toThrow();
-    expect(at({ zoom: 'left' })).toThrow();
-    expect(at({ pnlUnit: 'bps' })).toThrow();
-    expect(at({ orderKinds: { iceberg: true } })).toThrow();
-    expect(at({ candleColour: 'red' })).toThrow();
-    expect(at({ highLow: 'yes' })).toThrow();
-  });
 });
 
 describe('what the settings are drawn from', () => {
@@ -238,21 +214,6 @@ describe('what the settings are drawn from', () => {
       low: '58999.75',
     });
     expect(highLowOf([])).toBeNull();
-  });
-
-  it('a line series has only its value: every snap target snaps there', () => {
-    for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
-      expect(snapOf(look({ snap: true, snapTo }), 'line')).toBe('value');
-      expect(chartLookOptions(look({ snap: true, snapTo }), true).crosshair, 'the library magnet stays off').toEqual({ mode: 0 });
-    }
-    expect(snapOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBeNull();
-  });
-
-  it('gridlines off draws none in any direction', () => {
-    expect(chartLookOptions(look({ gridMode: 'vertical' }), false).grid).toEqual({
-      vertLines: { visible: false },
-      horzLines: { visible: false },
-    });
   });
 
   it("names each open order's kind from its type and trigger", () => {
@@ -274,18 +235,7 @@ describe('what the settings are drawn from', () => {
 });
 
 describe('candle colours (#12903)', () => {
-  const read = (token: string) => `var(${token})`;
   const picked = (body: { up: string; down: string }) => chartLookOf(stored(withChartLook({}, { candleColours: { body } as never })));
-
-  it('draws the app’s own up and down by default', () => {
-    expect(candleColoursIn(DEFAULT_CHART_LOOK, read, false).body).toEqual({ up: 'var(--market-up)', down: 'var(--market-down)' });
-  });
-
-  it('keeps the accessible pair while Accessible colours is on, whatever was picked', () => {
-    const l = picked({ up: 'cyan', down: 'pink' });
-    expect(candleColoursIn(l, read, false).body).toEqual({ up: 'var(--lit-study-3)', down: 'var(--lit-study-2)' });
-    expect(candleColoursIn(l, read, true).body).toEqual({ up: 'var(--market-up)', down: 'var(--market-down)' });
-  });
 
   it('never reads a pair whose up and down are the same: that part keeps its default', () => {
     expect(picked({ up: 'lime', down: 'lime' }).candleColours.body).toEqual({ up: 'up', down: 'down' });

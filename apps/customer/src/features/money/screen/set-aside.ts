@@ -48,7 +48,7 @@ export function setAsideLines(split: LockSplit | undefined): SetAsideLine[] {
 }
 
 /** The first eight characters of an id: enough to tell two orders apart on screen; the full id goes in the title. */
-export const shortId = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
+const shortId = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
 
 /**
  * Available plus every claim, and whether that is the total the bank returned for the coin. Null when a figure does not

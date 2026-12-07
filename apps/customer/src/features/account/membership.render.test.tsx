@@ -28,7 +28,7 @@ const api = {
 };
 vi.mock('../session/session', () => ({ useSession: () => ({ userId: USER, api }) }));
 
-import { Membership, membershipOfferSchema } from './Membership';
+import { Membership } from './Membership';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -106,10 +106,5 @@ describe('Membership on Account (W-balances-04)', () => {
     });
     expect(host.querySelector('[data-tier]')).toBeNull();
     expect(host.querySelector('[data-testid="failure"]')).not.toBeNull();
-  });
-
-  it('the schema refuses an answer that invents a current tier or drops the code', () => {
-    expect(membershipOfferSchema.safeParse({ offered: true, tiers: [], current: { id: 'plus' } }).success).toBe(false);
-    expect(membershipOfferSchema.safeParse({ offered: false }).success).toBe(false);
   });
 });

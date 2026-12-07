@@ -4,7 +4,6 @@ import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
 import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
-import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
 /** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
@@ -161,10 +160,6 @@ describe('the spot page in venue mode', () => {
 
 describe('honest venue words', () => {
   const { t } = venueCopy.forLocale('en');
-  it('a read-back that finds nothing so far says so and claims nothing was placed only from a definite answer', () => {
-    expect(t('Read back missing')).toContain('not found so far');
-    expect(t('Read back missing')).not.toContain('nothing was placed');
-  });
 
   it('names a blank builder fee as the blank owner value, not only "not known"', () => {
     expect(builderApprovalLine(false, null)).toBe('Builder fee owner blank');
@@ -179,10 +174,5 @@ describe('honest venue words', () => {
     expect(t('Builder fee owner blank')).toMatch(/owner value that is blank/);
     expect(builderApprovalLine(true, null)).toBe('Not known');
     expect(builderApprovalLine(true, true)).toBe('Builder approved');
-  });
-
-  it('labels the venue’s lot size as the lot size', () => {
-    const f = futuresVenueCopy.forLocale('en').t;
-    expect(f('Lot size')).toBe('Lot size');
   });
 });

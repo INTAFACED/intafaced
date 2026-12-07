@@ -15,7 +15,7 @@ import { perpsChartCopy } from './chart-copy';
 type Session = Extract<VenueMarket['session'], { known: true }>['value'];
 
 /** How many bars the band covers from the newest candle: that one, and while shut every one up to the reopening. */
-export function sessionBars(session: Pick<Session, 'state' | 'reopensAt'>, newestMs: number, stepMs: number): number {
+function sessionBars(session: Pick<Session, 'state' | 'reopensAt'>, newestMs: number, stepMs: number): number {
   if (session.state === 'open' || session.reopensAt === null) return 1;
   return Math.max(1, Math.ceil((Date.parse(session.reopensAt) - newestMs) / stepMs));
 }

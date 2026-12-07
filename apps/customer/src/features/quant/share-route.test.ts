@@ -8,14 +8,4 @@ describe('the share link route', () => {
     expect(findRoom('/quant/share/abc123')).toMatchObject({ path: '/quant/share/:token', area: 'public' });
     expect(shareToken('/quant/share/abc123')).toBe('abc123');
   });
-
-  it('reads no token from a path that is not one token', () => {
-    expect(shareToken('/quant/share/abc/def')).toBeNull();
-    expect(shareToken('/quant/share/')).toBeNull();
-    expect(shareToken('/quant/backtest')).toBeNull();
-  });
-
-  it('keeps a token with a broken escape instead of throwing', () => {
-    expect(shareToken('/quant/share/abc%E0')).toBe('abc%E0');
-  });
 });

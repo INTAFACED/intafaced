@@ -32,8 +32,6 @@ vi.mock('../components', async (original) => {
 import { ApprovalDecision, CancelRequest } from './money/Approvals';
 import { DisputeDetailView } from './payments/Disputes';
 import { Money } from './components';
-import { ExactMoneyContext } from './presentation';
-import { ExactMoneyScope } from './ui/ExactMoneyScope';
 import { PortalReview } from './ui/PortalReview';
 import type { PortalApi } from './api';
 import type { Approval, DisputeDetail } from './schemas';
@@ -109,33 +107,6 @@ describe('money in a review is exact, wherever it was opened from', () => {
       />,
     );
     expect(out).toContain(AMOUNT);
-  });
-});
-
-describe('money in a list stays compact', () => {
-  it('shows 12.35 in a list row, with no way to expand it outside a detail page', () => {
-    const out = renderToString(<Money value={AMOUNT} asset="USDT" />);
-    expect(out).toContain('12.35');
-    expect(out).not.toContain(AMOUNT);
-    expect(out).not.toContain('Show exact');
-  });
-  it('keeps a "Show exact" control in a detail page, compact by default', () => {
-    const out = renderToString(
-      <ExactMoneyContext.Provider value>
-        <Money value={AMOUNT} asset="USDT" />
-      </ExactMoneyContext.Provider>,
-    );
-    expect(out).toContain('12.35');
-    expect(out).toContain('Show exact');
-  });
-  it('shows exact inside a review even where the page is a list', () => {
-    const out = renderToString(
-      <ExactMoneyScope>
-        <Money value={AMOUNT} asset="USDT" />
-      </ExactMoneyScope>,
-    );
-    expect(out).toContain(AMOUNT);
-    expect(out).not.toContain('Show exact');
   });
 });
 

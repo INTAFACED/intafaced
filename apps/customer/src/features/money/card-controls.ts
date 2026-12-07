@@ -4,7 +4,7 @@ import { decimalSchema, parseAmount } from '../../shared/money';
 export type ProgrammeInfo = { id: string; simulated: boolean } | null;
 
 /** The channels the card service lets a customer switch on or off, card by card. */
-export const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
+const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
 export type CardChannel = (typeof CARD_CHANNELS)[number];
 
 export type OrderBlock = 'loading' | 'none' | 'simulated' | 'noAssets' | null;

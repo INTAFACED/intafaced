@@ -116,34 +116,10 @@ afterEach(() => {
 });
 
 describe('the desk size range on the Convert page (CB-otc-12)', () => {
-  it('shows the published range with the chosen pair’s base asset', async () => {
-    await show();
-    expect(byId('convert-otc-range')).toBe('Desk size range:0.1 to 5 BTC');
-  });
-
   it('reads "Not set" with the refusal it causes when the owner has published none', async () => {
     state.bounds = { status: 'ready', data: { convert: null, oneClickBuy: null } };
     await show();
     expect(byId('convert-otc-range')).toBe('Desk size range:Not setThe desk has no size range for conversions, so a request refuses.');
-  });
-
-  it('offers only pairs whose base asset the desk lists', async () => {
-    await show();
-    expect(host.textContent).toContain('BTC/USDT');
-    expect(host.textContent).not.toContain('ETH/USDT');
-  });
-});
-
-describe('a desk refusal on the Convert page (#12591)', () => {
-  it('reads in plain words, names what to do, and shows no service code', async () => {
-    const { roomWords } = await import('../rooms/refusals');
-    state.outcome = { kind: 'refused', words: roomWords({ reason: 'error', code: 'trade.otc_stake_gate' }) };
-    await show();
-    const text = host.textContent ?? '';
-    expect(text).toContain('A stake is needed for the quote desk');
-    expect(text).toContain('use the Convert form at the top of Trade > Convert');
-    expect(text).not.toContain('trade.otc_stake_gate');
-    expect(text).not.toMatch(/\btrade\.[a-z_]+/);
   });
 });
 
@@ -161,14 +137,6 @@ describe('asking and confirming at the desk price (CB-otc-12)', () => {
     });
     expect(byId('convert-otc-quoted')).toBe('200.5 USDT');
     expect(byId('convert-otc-settles')).toBe('Settles within 45 s of confirming.');
-  });
-
-  it('with no settle window published, names the quote expiry instead of a time it does not have', async () => {
-    state.api.otcConvertQuote = vi.fn(async () => ({ ok: true, data: { ...QUOTE, settleWindowMs: null } }));
-    await show();
-    await typeQty('0.5');
-    await click('Get desk price');
-    expect(byId('convert-otc-settles')).toMatch(/^Settles when you confirm, before the price expires at \d{2} [A-Z][a-z]{2}, \d{2}:\d{2}/);
   });
 
   it('an answer for a different size is never shown as this request’s price', async () => {

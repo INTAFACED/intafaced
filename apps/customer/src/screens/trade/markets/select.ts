@@ -142,7 +142,7 @@ export function quotesOf(markets: readonly MarketData[]): string[] {
 const normalise = (text: string) => text.toLowerCase().replace(/[\s/_-]+/g, '');
 
 /** Match "btc", "BTC/USDT", "btc-usdt" or a plain name such as "bitcoin". */
-export function matchesQuery(market: MarketData, query: string, name: string | null): boolean {
+function matchesQuery(market: MarketData, query: string, name: string | null): boolean {
   const needle = normalise(query.trim());
   if (!needle) return true;
   return [market.symbol, `${market.base}${market.quote}`, name ?? ''].some((text) => normalise(text).includes(needle));
@@ -211,25 +211,6 @@ export type CardId = 'popular' | 'new' | 'gainers';
 export interface Card {
   id: CardId;
   entries: Entry[];
-}
-
-/**
- * The three cards above the table (UI-SPEC 5.6). Popular is the most traded; New listings needs listing dates
- * (left out when the service sends none); Top gainers needs a market that is up (left out otherwise). A short
- * market list would only repeat itself, so under four markets there are no cards.
- */
-export function topCards(entries: readonly Entry[], size = 3): Card[] {
-  if (entries.length <= size) return [];
-  const base: FilterState = { tab: 'spot', chip: 'all', quote: null, query: '', sort: null, favorites: [] };
-  // One row per coin: BTC/USDT and BTC/USDC in the same card would read as a repeat.
-  const pick = (rows: Entry[]) =>
-    rows.filter((entry, i) => rows.findIndex((other) => other.market.base === entry.market.base) === i).slice(0, size);
-  const cards: Card[] = [{ id: 'popular', entries: pick(visibleEntries(entries, base)) }];
-  const fresh = pick(visibleEntries(entries, { ...base, chip: 'new' }));
-  if (fresh.length > 0) cards.push({ id: 'new', entries: fresh });
-  const up = pick(visibleEntries(entries, { ...base, chip: 'gainers' }));
-  if (up.length > 0) cards.push({ id: 'gainers', entries: up });
-  return cards;
 }
 
 /**

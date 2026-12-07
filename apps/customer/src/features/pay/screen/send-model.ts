@@ -90,7 +90,7 @@ const MISREAD: Record<string, string> = {
 };
 
 /** What a handle looks like at a glance: case, underscores and misread characters (rn for m, vv for w) folded away. */
-export function handleSkeleton(handle: string): string {
+function handleSkeleton(handle: string): string {
   return [...handle.toLowerCase().replace(/^@/, '').replace(/_/g, '').replace(/rn/g, 'm').replace(/vv/g, 'w')]
     .map((char) => MISREAD[char] ?? char)
     .join('');

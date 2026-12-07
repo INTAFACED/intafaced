@@ -111,7 +111,7 @@ const areaOf = (key) => {
   if (!area) throw new Error(`stand-in catalogue: no area for ${key}`);
   return area;
 };
-export function catalogue() {
+function catalogue() {
   const roles = Object.keys(HELD).map((role) => ({
     role,
     builtIn: true,

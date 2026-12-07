@@ -116,7 +116,7 @@ const SIGN_IN_RECOVERY = { timeout: 60_000 };
  * an unbuilt part is given (UNBUILT); that wait is the app's own recovery, not an unbuilt room. As J-agents-11's start
  * met it on main in run 47204360915. The link itself still has only UNBUILT once the room is drawn.
  */
-export async function clickNewAgent(page) {
+async function clickNewAgent(page) {
   const main = page.getByRole('main');
   const link = main.getByRole('link', { name: 'New agent', exact: true });
   const unchecked = main.getByRole('heading', { name: SIGN_IN_UNCHECKED, exact: true });

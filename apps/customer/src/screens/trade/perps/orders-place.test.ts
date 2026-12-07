@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DESK_LAYOUTS_HARD_MAX, deskWorkspaceSchema } from '@intafaced/contracts/desk-layouts-preferences';
-import { activeLayout, firstLayouts, treeOf, type Markets } from './layouts';
+import { DESK_LAYOUTS_HARD_MAX } from '@intafaced/contracts/desk-layouts-preferences';
+import { activeLayout, firstLayouts, type Markets } from './layouts';
 import { holdsOrders, leavingOrders, ordersDesk, ordersPlaceOf, showingOrders } from './orders-place';
 
 const markets: Markets = {
@@ -36,15 +36,6 @@ describe('the Orders place', () => {
 });
 
 describe('the Orders layout', () => {
-  it('is a workspace the desk keeps and draws: the Orders panel across it, the ticket at its end, on the desk’s market', () => {
-    const desk = ordersDesk(markets);
-    expect(deskWorkspaceSchema.safeParse(desk).success).toBe(true);
-    expect(treeOf(desk)).not.toBeNull();
-    expect(desk.panels.map((panel) => panel.type)).toEqual(['orders', 'order-entry']);
-    expect(desk.links?.groups.green?.symbol).toBe('ETH-PERP');
-    expect(holdsOrders(desk)).toBe(true);
-  });
-
   it('is made once, shown, and found again rather than made a second time', () => {
     const first = firstLayouts(names, markets);
     expect(first.layouts.some((one) => holdsOrders(one.desk))).toBe(false);

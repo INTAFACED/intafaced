@@ -62,7 +62,7 @@ export interface Plan {
 type Xy = { x: number; y: number };
 
 /** Where a line from `a` in the direction of `b` leaves the plot: the far point of the ray within the box, or null. */
-export function extendFrom(a: Xy, b: Xy, width: number, height: number): Xy | null {
+function extendFrom(a: Xy, b: Xy, width: number, height: number): Xy | null {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   if (dx === 0 && dy === 0) return null;

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ApiClient } from '../../../shared/api';
-import { matchWeb3Route, walletGroupPath } from '../routes';
 import { createAddressBookApi, forgetWalletSession, resetWalletSessions, walletSession } from './address-book-api';
 import { walletCopy } from './copy';
 import type { SignRequest, SignResult } from './eip1193';
@@ -113,14 +112,5 @@ describe('address book words and routes', () => {
     expect(bookMessage(t, { ok: false, kind: 'wallet', reason: 'chain_mismatch' })).toBe(t('signWrongNetwork'));
     expect(bookMessage(t, { ok: false, kind: 'wallet', reason: 'other' })).toBe(t('bookFailed'));
     expect(refused(undefined, 'raw transport text')).toBe(t('bookFailed'));
-  });
-
-  it('opens the address book at its own path and a group under it', () => {
-    expect(matchWeb3Route('/wallet/address-book')?.route.wallet).toBe('addressBook');
-    const id = '00000000-0000-4000-8000-000000000001';
-    expect(walletGroupPath(id)).toBe(`/wallet/groups/${id}`);
-    const found = matchWeb3Route(walletGroupPath(id));
-    expect(found?.route.walletGroup).toBe(true);
-    expect(found?.params).toEqual({ groupId: id });
   });
 });

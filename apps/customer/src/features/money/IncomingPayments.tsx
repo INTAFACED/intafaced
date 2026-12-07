@@ -1,1 +1,1 @@
-export { IncomingRows, IncomingRules } from './add-money/IncomingPayments';
+export { IncomingRows } from './add-money/IncomingPayments';

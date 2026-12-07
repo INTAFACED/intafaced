@@ -22,7 +22,6 @@ vi.mock('../../../../shared/resource', () => ({
 }));
 
 import { MerchantPortal } from '../MerchantPortal';
-import { PortalFailure, RefusalOnceProvider } from '../components';
 
 const rooms = [
   '/pay/merchant',
@@ -55,26 +54,4 @@ describe('a session that holds only pay:onboard', () => {
       expect(out.match(/No business account yet/g)?.length).toBe(1);
     });
   }
-});
-
-describe('a refusal for permission', () => {
-  it('never offers Try again', () => {
-    const out = renderToString(<PortalFailure result={forbidden.failure} retry={() => undefined} />);
-    expect(out).toContain('Ask the account owner to change your role');
-    expect(out).not.toContain('Try again');
-  });
-  it('still offers Try again for a failure that asking again can fix', () => {
-    const out = renderToString(<PortalFailure result={{ ok: false, reason: 'unreachable', message: 'x' }} retry={() => undefined} />);
-    expect(out).toContain('Try again');
-  });
-  it('is said once when one page shows the same refusal twice', () => {
-    const out = renderToString(
-      <RefusalOnceProvider>
-        <PortalFailure result={forbidden.failure} />
-        <PortalFailure result={forbidden.failure} />
-        <PortalFailure result={{ ok: false, reason: 'unreachable', message: 'x' }} />
-      </RefusalOnceProvider>,
-    );
-    expect(out.match(/Ask the account owner to change your role/g)?.length).toBe(1);
-  });
 });

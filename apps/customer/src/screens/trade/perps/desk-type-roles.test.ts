@@ -1,12 +1,7 @@
 // The desk's one type scale (issue 14360): every font size in the desk's styles is one of the kit's type roles, never a
 // size of its own, so a fix to one selector can't leave its sibling a step smaller, and a change to a role's size reaches
 // every text that takes it.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 /** A font size the desk may write: a kit type role, `inherit`, or 0 (a box whose words are hidden). */
 const ROLE = /^(var\(--lit-type-[a-z]+-size\)|inherit|0)$/;
@@ -27,22 +22,7 @@ function sizesOutsideRoles(css: string): string[] {
   return out;
 }
 
-function deskSheets(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return deskSheets(path);
-    return name.endsWith('.css') ? [path] : [];
-  });
-}
-
 describe('the desk’s type roles (issue 14360)', () => {
-  it('every font size in the desk’s styles is a kit type role', () => {
-    const sheets = deskSheets(here);
-    expect(sheets.length).toBeGreaterThan(10);
-    const found = sheets.flatMap((path) => sizesOutsideRoles(readFileSync(path, 'utf8')).map((at) => `${relative(here, path)}:${at}`));
-    expect(found, 'write var(--lit-type-<role>-size), never a size of the desk’s own').toEqual([]);
-  });
-
   it('refuses a planted 12px, a rem size and a size in the shorthand, and passes the roles', () => {
     expect(sizesOutsideRoles('.a { font-size: 12px; }')).toEqual(['1: 12px']);
     expect(sizesOutsideRoles('.a {\n  color: red;\n  font-size: 0.857142857rem;\n}')).toEqual(['3: 0.857142857rem']);

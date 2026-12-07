@@ -341,7 +341,7 @@ function ManageDestinations({
 }
 
 /** What the owner checks before saving: the network, the address exactly as it is sent, and what it replaces. */
-export function SaveReview({
+function SaveReview({
   railId,
   kind,
   sentRef,

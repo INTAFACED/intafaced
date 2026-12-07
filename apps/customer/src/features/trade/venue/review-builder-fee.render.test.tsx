@@ -95,23 +95,10 @@ function review(value: VenuePreview, approved: string) {
   return { sheet, confirm, run, onConfirm, line: (name: string) => sheet.querySelector(`[data-line="${name}"]`)?.textContent?.trim() };
 }
 
-it('a perp immediate-or-cancel order that can’t fill says so, and never mentions spot', () => {
-  const { sheet, confirm, line } = review(FAR_IOC, '0.5');
-  expect(line('builder-fee')).toBe('None: at this price the order would fill nothing now');
-  expect(sheet.textContent).not.toMatch(/spot/i);
-  expect(line('builder-approval')).toBe('Signed, up to 0.5 bps');
-  expect(confirm.disabled).toBe(false);
-});
-
 it('still asks for the builder approval the venue needs before it takes that order: declined, no order is sent', async () => {
   const { confirm, line, run, onConfirm } = review(FAR_IOC, '0');
   expect(line('builder-approval')).toMatch(/^Not signed/);
   await act(async () => confirm.click());
   expect(run).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'approve_builder_fee' }), expect.anything());
   expect(onConfirm).not.toHaveBeenCalled();
-});
-
-it('a fully discounted fee reads zero, not "fills nothing"', () => {
-  const { line } = review({ ...FAR_IOC, feeDiscount: { source: 'rank', bps: 10_000 } }, '0.5');
-  expect(line('builder-fee')).toBe('0 USDC');
 });

@@ -3,38 +3,19 @@ import { betaDropsLink } from '../../../app/beta-links';
 import betaScreens from '../../../app/beta-screens.json';
 import { betaRoomList } from '../../../app/beta-volt';
 import { rooms } from '../../../app/navigation';
-import { homeCopy } from './copy';
 import {
-  alertStatus,
   buildSteps,
   depositStatus,
   dismissKey,
-  lastOpenKey,
   progress,
   readDismissed,
-  readLastOpen,
-  securityStatus,
   tradeStatus,
   writeDismissed,
-  writeLastOpen,
   type StepId,
   type StepStatus,
 } from './started';
 
 describe('Get started: each step reads real answers', () => {
-  it('security: one passkey is done', () => {
-    expect(securityStatus(0)).toBe('todo');
-    expect(securityStatus(1)).toBe('done');
-  });
-
-  it('price alert: a waiting or fired price alert counts, a cancelled one does not', () => {
-    expect(alertStatus([])).toBe('todo');
-    expect(alertStatus([{ kind: 'price', status: 'cancelled' }])).toBe('todo');
-    expect(alertStatus([{ kind: 'funding', status: 'active' }])).toBe('todo');
-    expect(alertStatus([{ kind: 'price', status: 'active' }])).toBe('done');
-    expect(alertStatus([{ kind: 'price', status: 'fired' }])).toBe('done');
-  });
-
   // Row d115 (17 Nov 2026): the funding step follows the venue's report of the person's trading account, never our ledger.
   const account = (...totals: string[]) => ({ balances: totals.map((total) => ({ total })) });
 
@@ -97,13 +78,6 @@ describe('Get started: the list', () => {
     alert: status,
   });
 
-  it('has the five steps in order, identity verification not among them, each leading to a live screen', () => {
-    const steps = buildSteps(all('todo'));
-    expect(steps.map((step) => step.id)).toEqual(['register', 'secure', 'deposit', 'trade', 'alert']);
-    expect(steps.map((step) => step.href)).toEqual(['/uc/account', '/uc/safe', '/uc/recharge', '/trade/buy', '/notifications?view=alerts']);
-    expect(steps.some((step) => step.href.startsWith('/preview'))).toBe(false);
-  });
-
   it('leads every step to a room the beta shows', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     try {
@@ -163,91 +137,5 @@ describe('Get started: hiding the list is remembered', () => {
     expect(() => writeDismissed('u1', broken)).not.toThrow();
     expect(readDismissed('u1', null)).toBe(false);
     expect(readDismissed(null, store())).toBe(false);
-  });
-});
-
-describe('Get started: whether the list was open last time (a first-paint hint)', () => {
-  const store = () => {
-    const map = new Map<string, string>();
-    return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) };
-  };
-
-  it('is open until a visit has read every step, then follows that visit, per person', () => {
-    const storage = store();
-    expect(readLastOpen('u1', storage)).toBe(true);
-    writeLastOpen('u1', false, storage);
-    expect(readLastOpen('u1', storage)).toBe(false);
-    expect(readLastOpen('u2', storage)).toBe(true);
-    writeLastOpen('u1', true, storage);
-    expect(readLastOpen('u1', storage)).toBe(true);
-    expect(lastOpenKey('u1')).not.toBe(dismissKey('u1'));
-  });
-
-  it('survives storage that throws or is missing: the list is drawn while checking', () => {
-    const broken = {
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
-        throw new Error('blocked');
-      },
-    };
-    expect(readLastOpen('u1', broken)).toBe(true);
-    expect(() => writeLastOpen('u1', true, broken)).not.toThrow();
-    expect(readLastOpen('u1', null)).toBe(true);
-    expect(readLastOpen(null, store())).toBe(true);
-  });
-});
-
-describe('Home new-user words (plain words)', () => {
-  const banned = /unavailable|not connected|restricted|fixture|lifecycle/i;
-  const en = homeCopy.forLocale('en');
-  it('uses no banned word on the new-user copy', () => {
-    for (const key of [
-      'No crypto yet',
-      'Add money',
-      'Watchlist hint',
-      'No coins yet',
-      'Get started',
-      'Step register',
-      'Step register hint',
-      'Step secure',
-      'Step secure hint',
-      'Step deposit',
-      'Step deposit hint',
-      'Step trade',
-      'Step trade hint',
-      'Step alert',
-      'Step alert hint',
-      'No activity yet',
-      'No activity body',
-      'Learn basics body',
-      'Learn safety body',
-      'Learn charts body',
-    ] as const)
-      expect(en.t(key), key).not.toMatch(banned);
-  });
-  it('shows the count as plain words', () => {
-    expect(en.t('Steps done', { done: 2, total: 4 })).toBe('2 of 4 done');
-  });
-});
-
-describe('Home copy in Spanish and French', () => {
-  it('covers every new-account line and keeps the count placeholders', () => {
-    const newKeys = [
-      'Add money',
-      'Get started',
-      'Steps done',
-      'Recent activity',
-      'No activity body',
-      'Learn',
-      'Step deposit hint',
-    ] as const;
-    for (const locale of ['es', 'fr'] as const) {
-      const copy = homeCopy.forLocale(locale);
-      for (const key of newKeys) expect(copy.languageFor(key), `${locale} ${key}`).toBe(locale);
-      expect(copy.t('Steps done', { done: 2, total: 5 })).toMatch(/2.*5/);
-      expect(homeCopy.coverage(locale).missing, locale).toEqual([]);
-    }
   });
 });

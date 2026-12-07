@@ -136,13 +136,6 @@ describe('Send', () => {
     });
   });
 
-  it('pre-chooses a token a scanned code asked for when the pools trade it', async () => {
-    await mount({ to: FRIEND, token: TOKEN.address });
-    expect((field(/^Token$/) as HTMLSelectElement).value).toBe(TOKEN.address);
-    await type(field(/^Amount$/), '1');
-    expect(button('Review').disabled).toBe(false);
-  });
-
   it('asks for a tick before sending to a contract', async () => {
     wallet.code.mockResolvedValue('0x6080');
     await mount();

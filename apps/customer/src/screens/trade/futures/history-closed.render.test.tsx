@@ -116,24 +116,4 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
     expect(cell('venue-fees')).toBe('0.1431');
     expect(cell('builder-fees')).toBe('0.0159');
   });
-
-  it('lists the newest trade first, a dash for a trade that only opens a position, and each trade’s plain time (#13539)', async () => {
-    // As the venue answers: oldest first, two of them in the same moment.
-    await openHistory(
-      [
-        fill({ fillId: 'open' }),
-        fill({ fillId: 'close-1', side: 'sell', realisedPnl: '-0.042', filledAt: '2026-11-30T10:01:00.000Z' }),
-        fill({ fillId: 'close-2', side: 'sell', realisedPnl: '0', filledAt: '2026-11-30T10:01:00.000Z' }),
-      ],
-      { onTrade: () => {} },
-    );
-    const rows = [...document.body.querySelectorAll('[data-testid="venue-fills"] tr[data-fill]')];
-    expect(rows.map((r) => [r.getAttribute('data-fill'), r.querySelector('[data-cell="realised"]')!.textContent])).toEqual([
-      ['close-2', '0'],
-      ['close-1', '-0.042'],
-      ['open', '—'],
-    ]);
-    for (const row of rows) expect(row.textContent).toMatch(/30 Nov 2026, \d{2}:\d{2}:\d{2}/);
-    for (const row of rows) expect(row.textContent).not.toContain('As of');
-  });
 });

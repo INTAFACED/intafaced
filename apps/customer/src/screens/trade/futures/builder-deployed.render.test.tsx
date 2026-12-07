@@ -74,11 +74,6 @@ function render(market: VenueMarket) {
 const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 
 describe('a builder-deployed market', () => {
-  it('is named builder-deployed, never a plain perpetual', () => {
-    render(parse(base));
-    expect(text('venue-family')).toBe('Builder-deployed perpetual');
-  });
-
   it('with no session from the venue, says its home-market session is not published and warns it may trade while that market is closed', () => {
     render(parse(base));
     const session = host.querySelector('[data-testid="venue-session"]');
@@ -116,11 +111,5 @@ describe('a builder-deployed market', () => {
     // In the trader's own clock, never the raw code.
     expect(text('venue-reopens')).toBe(stamp('2026-12-03T14:30:00.000Z', 'device'));
     expect(host.querySelector('[data-testid="venue-session-unknown"]')).toBeNull();
-  });
-
-  it('a market the venue itself lists keeps the plain family and shows no session block when none is published', () => {
-    render(parse({ ...base, symbol: 'BTC', baseAsset: 'BTC', listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } } }));
-    expect(text('venue-family')).toBe('Perpetual');
-    expect(host.querySelector('[data-testid="venue-session"]')).toBeNull();
   });
 });

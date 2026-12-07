@@ -21,7 +21,7 @@ export type Overall = 'ok' | 'delayed' | 'problem';
  * single missed poll shows at once. (The data layer keeps showing the last good answer for three intervals before it
  * reports an error, so without this a failed read would look healthy until then.)
  */
-export const staleAfterMs = (intervalMs: number): number => intervalMs * 2 + 1_000;
+const staleAfterMs = (intervalMs: number): number => intervalMs * 2 + 1_000;
 
 export function streamOf(
   id: StreamId,

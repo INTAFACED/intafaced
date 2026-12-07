@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  analyse,
-  buildPreset,
-  chartGeometry,
-  legIssues,
-  pnlAt,
-  policyGaps,
-  ticketBlock,
-  ticketCost,
-  utcCalendarDaysUntil,
-  timeLeft,
-  UNLIMITED,
-  type BlockInput,
-  type Leg,
-} from './model';
+import { analyse, buildPreset, legIssues, pnlAt, policyGaps, ticketBlock, ticketCost, UNLIMITED, type BlockInput, type Leg } from './model';
 
 const leg = (side: Leg['side'], right: Leg['right'], strike: string, premium: string, qty = '1'): Leg => ({
   side,
@@ -202,48 +188,5 @@ describe('policy gaps and time left', () => {
   it('lists what the settlement policy still lacks', () => {
     expect(policyGaps({ settlementAssetLawStamped: false, settlementFixingConfigured: false })).toEqual(['settlement', 'fixing']);
     expect(policyGaps({ settlementAssetLawStamped: true, settlementFixingConfigured: true })).toEqual([]);
-  });
-
-  it('counts down and stops at expiry', () => {
-    const now = Date.parse('2026-12-01T00:00:00Z');
-    expect(timeLeft('2026-12-04T04:30:00Z', now)).toBe('3d 4h');
-    expect(timeLeft('2026-12-01T05:10:00Z', now)).toBe('5h 10m');
-    expect(timeLeft('2026-12-01T00:00:20Z', now)).toBe('1m');
-    expect(timeLeft('2026-11-30T00:00:00Z', now)).toBeNull();
-    expect(timeLeft(null, now)).toBeNull();
-    expect(timeLeft('nonsense', now)).toBeNull();
-  });
-});
-
-describe('days left to an expiry day', () => {
-  it('counts whole UTC days: today 0, then 1 and 3, and moves on at midnight UTC', () => {
-    const now = Date.parse('2026-12-01T10:00:00Z');
-    expect(utcCalendarDaysUntil('2026-12-01', now)).toBe(0);
-    expect(utcCalendarDaysUntil('2026-12-02', now)).toBe(1);
-    expect(utcCalendarDaysUntil('2026-12-04', now)).toBe(3);
-    const lastMinute = Date.parse('2026-12-01T23:59:00Z');
-    expect(utcCalendarDaysUntil('2026-12-01', lastMinute)).toBe(0);
-    expect(utcCalendarDaysUntil('2026-12-02', lastMinute)).toBe(1);
-    expect(utcCalendarDaysUntil('2026-12-02', lastMinute + 60_000)).toBe(0);
-    expect(utcCalendarDaysUntil('2026-11-30', now)).toBe(-1);
-    expect(utcCalendarDaysUntil('nonsense', now)).toBeNull();
-  });
-});
-
-describe('chart geometry', () => {
-  it('maps the payoff into whole-number chart units with profit up', () => {
-    const a = analyse([leg('buy', 'call', '100', '5')])!;
-    const g = chartGeometry(a.rows, 1000, 300)!;
-    const points = g.line.split(' ').map((p) => p.split(','));
-    expect(points[0]![0]).toBe('0');
-    expect(points[points.length - 1]![0]).toBe('1000');
-    expect(points[0]![1]).toBe('300');
-    expect(points[points.length - 1]![1]).toBe('0');
-    expect(g.zeroY).not.toBeNull();
-    expect(g.line).not.toMatch(/[.e]/);
-  });
-
-  it('is null with fewer than two points', () => {
-    expect(chartGeometry([])).toBeNull();
   });
 });

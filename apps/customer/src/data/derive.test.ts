@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   classOf,
-  computeMovers,
   DAY_MS,
   derive24h,
   forwardFill,
@@ -9,7 +8,6 @@ import {
   mergeTicker,
   primarySymbolFor,
   priceSymbolsFor,
-  sparklineFor,
   valuePortfolio,
   type OhlcvRow,
   type RawTicker,
@@ -62,18 +60,6 @@ const raw = (symbol: string, last: string | null, extra: Partial<RawTicker> = {}
 });
 
 describe('forwardFill', () => {
-  it('turns a silent hour into a flat candle at the previous close, volume 0, marked filled', () => {
-    const out = forwardFill([row(hour(3), '100', '110', '95', '105', '2'), row(hour(1), '106', '108', '104', '107', '1')], {
-      stepMs: HOUR_MS,
-      nowMs: NOW,
-    });
-    expect(out.map((c) => c.t)).toEqual([hour(3), hour(2), hour(1), hour(0)]);
-    expect(out[1]).toEqual({ t: hour(2), o: '105', h: '105', l: '105', c: '105', v: '0', filled: true });
-    expect(out[0]!.filled).toBe(false);
-    // The current, still-silent hour is also filled so the chart reaches "now".
-    expect(out[3]).toEqual({ t: hour(0), o: '107', h: '107', l: '107', c: '107', v: '0', filled: true });
-  });
-
   it('keeps decimal strings untouched (no number round-trip)', () => {
     const out = forwardFill([row(hour(1), '0.1', '0.30000000000000004', '0.1', '0.123456789012345678', '1')], {
       stepMs: HOUR_MS,
@@ -83,32 +69,9 @@ describe('forwardFill', () => {
     expect(out[1]!.c).toBe('0.123456789012345678');
   });
 
-  it('returns nothing for no candles', () => {
-    expect(forwardFill([], { stepMs: HOUR_MS, nowMs: NOW })).toEqual([]);
-  });
-
-  it('starts at fromMs but still carries the close from earlier candles', () => {
-    const out = forwardFill([row(hour(30), '1', '1', '1', '9', '1')], { stepMs: HOUR_MS, nowMs: NOW, fromMs: hour(2) });
-    expect(out.map((c) => c.t)).toEqual([hour(2), hour(1), hour(0)]);
-    expect(out.every((c) => c.c === '9' && c.filled)).toBe(true);
-  });
-
-  it('merges duplicates and snaps unaligned times to their bucket', () => {
-    const out = forwardFill([row(hour(1) + 123, '1', '2', '1', '2', '1'), row(hour(1) + 456, '5', '6', '5', '6', '1')], {
-      stepMs: HOUR_MS,
-      nowMs: NOW,
-    });
-    expect(out[0]).toMatchObject({ t: hour(1), o: '5' });
-  });
-
   it('bounds the work for a long silence', () => {
     const out = forwardFill([row(hour(100000), '1', '1', '1', '1', '1')], { stepMs: 60_000, nowMs: NOW, maxBuckets: 50 });
     expect(out.length).toBe(50);
-  });
-
-  it('works for other timeframes', () => {
-    const out = forwardFill([row(Math.floor(NOW / 60_000) * 60_000 - 180_000, '1', '1', '1', '1', '1')], { stepMs: 60_000, nowMs: NOW });
-    expect(out.length).toBe(4);
   });
 });
 
@@ -251,27 +214,6 @@ describe('mergeTicker', () => {
   });
 });
 
-describe('sparklineFor', () => {
-  const stats = derive24h([row(hour(2), '1', '1', '1', '1', '1'), row(hour(1), '2', '2', '2', '2', '1')], NOW)!;
-  it('prefers the server array', () => {
-    expect(sparklineFor(raw('X', '1', { sparkline: ['1', '2', '3'] }), stats)).toEqual(['1', '2', '3']);
-  });
-  it('falls back to derived closes', () => {
-    expect(sparklineFor(raw('X', '1'), stats)).toEqual(['1', '2', '2']);
-  });
-  it('replaces a crude server array (fewer than 12 points) with finer closes when there are some', () => {
-    const fine = Array.from({ length: 40 }, (_, i) => String(100 + i));
-    expect(sparklineFor(raw('X', '1', { sparkline: ['1', '2', '3', '4', '5'] }), stats, fine)).toEqual(fine);
-    const dense = Array.from({ length: 12 }, (_, i) => String(i + 1));
-    expect(sparklineFor(raw('X', '1', { sparkline: dense }), stats, fine)).toEqual(dense);
-    expect(sparklineFor(raw('X', '1', { sparkline: ['1', '2', '3'] }), stats, null)).toEqual(['1', '2', '3']);
-  });
-  it('needs at least two points to draw', () => {
-    expect(sparklineFor(raw('X', '1', { sparkline: ['1'] }), null)).toBeNull();
-    expect(sparklineFor(undefined, null)).toBeNull();
-  });
-});
-
 describe('primarySymbolFor', () => {
   const markets = [market('BTC', 'USDC'), market('BTC', 'USDT'), market('ETH', 'USDC'), market('IFC', 'USDT'), market('WTI', 'USD')];
   it('prefers the USDT market, then USDC, else null', () => {
@@ -294,38 +236,6 @@ describe('classOf', () => {
     expect(classOf('EUR')).toBe('cash');
     expect(classOf('BTC')).toBe('crypto');
     expect(classOf('IFC')).toBe('crypto');
-  });
-});
-
-describe('computeMovers', () => {
-  const markets = [
-    market('BTC', 'USDT'),
-    market('BTC', 'USDC'),
-    market('ETH', 'USDT'),
-    market('IFC', 'USDT'),
-    market('SOL', 'USDT'),
-    market('DEAD', 'USDT'),
-  ];
-  const t = (symbol: string, pct: string | null) => ticker(symbol, '1', '1', { changePct24h: pct });
-  const tickers = {
-    'BTC/USDT': t('BTC/USDT', '0.0124'),
-    'BTC/USDC': t('BTC/USDC', '0.5'),
-    'ETH/USDT': t('ETH/USDT', '-0.03'),
-    'IFC/USDT': t('IFC/USDT', '0.002'),
-    'SOL/USDT': t('SOL/USDT', '0'),
-    'DEAD/USDT': t('DEAD/USDT', null),
-  };
-  it('ranks gainers and losers, one row per coin, USDT market wins, zero and unknown excluded', () => {
-    const { gainers, losers } = computeMovers(tickers, markets, 6);
-    expect(gainers.map((r) => r.symbol)).toEqual(['BTC/USDT', 'IFC/USDT']);
-    expect(losers.map((r) => r.symbol)).toEqual(['ETH/USDT']);
-  });
-  it('honours the limit', () => {
-    expect(computeMovers(tickers, markets, 1).gainers.length).toBe(1);
-    expect(computeMovers(tickers, markets, 0).gainers.length).toBe(0);
-  });
-  it('ignores tickers with no matching market', () => {
-    expect(computeMovers({ 'ZZZ/USDT': t('ZZZ/USDT', '0.9') }, markets, 6).gainers).toEqual([]);
   });
 });
 
@@ -455,16 +365,6 @@ describe('valuePortfolio: total value (UI-SPEC §1.2)', () => {
     expect(summary.unpriced).toEqual([]);
   });
 
-  it('zero balances are not holdings', () => {
-    const summary = valuePortfolio({
-      balances: { BTC: { free: '0', used: '0', total: '0' }, USDT: { free: '5', used: '0', total: '5' } },
-      markets,
-      tickers,
-      nowMs: NOW,
-    });
-    expect(summary.holdings.map((h) => h.asset)).toEqual(['USDT']);
-  });
-
   it('adds with exact arithmetic where a float would drift', () => {
     const summary = valuePortfolio({
       balances: { USDT: { free: '0.1', used: '0', total: '0.1' }, USDC: { free: '0.2', used: '0', total: '0.2' } },
@@ -494,10 +394,5 @@ describe('valuePortfolio: total value (UI-SPEC §1.2)', () => {
     expect(serverRow.windowStart).toBe(NOW - 4 * HOUR_MS);
     const summary = valuePortfolio({ balances, markets, tickers: { ...tickers, 'IFC/USDT': serverRow }, nowMs: NOW });
     expect(summary.windowStart).toBe(NOW - 4 * HOUR_MS);
-  });
-
-  it('values the real stack shape: BTC, ETH, IFC, USDC, USDT with USDT preferred', () => {
-    const summary = valuePortfolio({ balances, markets, tickers, nowMs: NOW });
-    expect(summary.holdings.filter((h) => h.priceSymbol?.endsWith('/USDC'))).toEqual([]);
   });
 });

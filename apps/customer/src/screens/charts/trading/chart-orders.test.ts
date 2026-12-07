@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bpsText, onTick, protectionCheck, samePrice, snapToTick, tickPlaces } from './chart-orders';
+import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 
 describe('snapToTick', () => {
   it('rounds a pointer price to the nearest tick, written with the tick places', () => {
@@ -16,10 +16,6 @@ describe('snapToTick', () => {
     expect(snapToTick(10, '')).toBeNull();
     expect(snapToTick(10, '0')).toBeNull();
     expect(snapToTick(0.004, '0.01')).toBeNull();
-  });
-  it('counts tick places', () => {
-    expect(tickPlaces('0.01')).toBe(2);
-    expect(tickPlaces('1')).toBe(0);
   });
 });
 
@@ -45,10 +41,6 @@ describe('protectionCheck', () => {
     expect(protectionCheck('63000.01', '60000.00', 500)).toEqual({ kind: 'beyond', distance: '5.01%', limit: '5.00%' });
     expect(protectionCheck('56999.99', '60000.00', 500).kind).toBe('beyond');
     expect(protectionCheck('57000.00', '60000.00', 500).kind).toBe('within');
-  });
-  it('names the distance in percent with two places', () => {
-    expect(protectionCheck('55650', '60000', 500)).toEqual({ kind: 'beyond', distance: '7.25%', limit: '5.00%' });
-    expect(bpsText(5n)).toBe('0.05%');
   });
 });
 

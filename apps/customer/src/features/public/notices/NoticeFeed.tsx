@@ -87,7 +87,7 @@ export function NoticeList({ notices }: { notices: readonly Notice[] }) {
   );
 }
 
-export function NoticeMissing() {
+function NoticeMissing() {
   const { t } = noticeFeedCopy.useCopy();
   return (
     <section className="lt-empty" role="status">

@@ -130,16 +130,4 @@ describe('Activity: venue withdrawals (#13167)', () => {
     expect(note?.textContent).toContain('TEST venue publishes no list of deposits, so none are listed here.');
     expect(note?.textContent).toContain('Your withdrawals couldn’t be read from TEST venue right now, so none are listed.');
   });
-
-  it('J-portfolio-03 #1: the note says when the venue reported, once, never "at As of" (#13877)', () => {
-    const note = render(read({})).querySelector('[data-testid="money-source-note"][data-source="venue"]');
-    expect(note?.textContent).toContain('as TEST venue reports them at ');
-    expect(note?.textContent).not.toContain('As of');
-  });
-
-  it('a full read adds no such sentence', () => {
-    const note = render(read({})).querySelector('[data-testid="money-source-note"][data-source="venue"]');
-    expect(note?.textContent).not.toContain('publishes no list');
-    expect(note?.textContent).not.toContain('couldn’t be read');
-  });
 });

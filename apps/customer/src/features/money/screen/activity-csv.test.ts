@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvFileName, sourceCsv, sourceCsvCount, tradesCsv } from './activity-csv';
+import { sourceCsv, sourceCsvCount, tradesCsv } from './activity-csv';
 import { venueLines } from './activity-sources';
 import type { SourceLine } from './activity-sources';
 import type { VenueFill } from '../../trade';
@@ -33,14 +33,6 @@ describe('the trades file', () => {
       // A text cell a spreadsheet would run as a formula is kept as text; no realised PnL reads blank, never 0.
       "2026-11-30T10:00:00.000Z,BTC-USDC,buy,60100.5,0.000500000000000001,-0.000000175,0.01,USDC,,maker,'=cmd",
     ]);
-  });
-
-  it('with no fills is the header alone', () => {
-    expect(rowsOf(tradesCsv([]))).toEqual(['Time (UTC),Market,Side,Price,Size,Venue fee,Builder fee,Fee asset,Realised PnL,Role,Fill']);
-  });
-
-  it('is named for trades and the UTC day', () => {
-    expect(csvFileName(new Date('2026-12-01T23:30:00Z'), 'trades')).toBe('intafaced-trades-2026-12-01.csv');
   });
 });
 

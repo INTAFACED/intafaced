@@ -302,7 +302,7 @@ function RecentPayments({ portal, merchantId }: { portal: PortalApi; merchantId:
   const at = useReadAt(list.resource.status === 'ready', list.resource);
   return <RecentPaymentsView resource={list.resource} retry={list.reload} at={at} />;
 }
-export function RecentPaymentsView({ resource, retry, at }: { resource: Resource<Payment[]>; retry: () => void; at: string | null }) {
+function RecentPaymentsView({ resource, retry, at }: { resource: Resource<Payment[]>; retry: () => void; at: string | null }) {
   const { t } = c.useCopy();
   return (
     <>

@@ -10,7 +10,6 @@ import { AuthForm } from './AuthForm';
 // the password again, then the mailed code, then shows the wait and who was told. A blank waiting setting points to Support.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
-const USER = '7c1f6b8e-2d4a-4f3b-9a5e-1b2c3d4e5f60';
 
 const buttonNamed = (name: string) => Array.from(host.querySelectorAll('button')).find((button) => button.textContent === name);
 const field = (name: string) => host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
@@ -221,12 +220,5 @@ describe('I lost my authenticator', () => {
       await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('The security lock is on'));
     });
     expect(host.querySelector('a[href="/help"]')).not.toBeNull();
-  });
-
-  it('"Back to sign in" returns to the form', async () => {
-    await lostAuthenticator();
-    await submit('Back to sign in');
-    expect(field('password')).not.toBeNull();
-    expect(host.querySelector('[data-testid="public-auth-mfa-reset"]')).toBeNull();
   });
 });

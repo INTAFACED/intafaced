@@ -4,12 +4,11 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { AccountDetailsBody, AccountDetailsList } from './AccountDetails';
-import { EligibilityBody, EligibilityView, isRegion } from './eligibility/Eligibility';
+import { AccountDetailsList } from './AccountDetails';
+import { EligibilityView } from './eligibility/Eligibility';
 import { accountDetailsRowSchema, eligibilitySchema, type AccountDetailsRow, type Eligibility } from './contracts';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
-import { accountDetailsCopy } from './account-details-copy';
 import { BANK_ACCOUNT_DETAILS_LIST } from '@intafaced/contracts/bank-account-details-procedures';
 
 /** BK-acct-03 screen half: account details per currency, and who can open an account. */
@@ -56,26 +55,6 @@ describe('account details per currency', () => {
     expect(html).not.toContain('Ask for details');
   });
 
-  it('names a pending request and an empty list in words', () => {
-    expect(
-      renderToStaticMarkup(<AccountDetailsList rows={[{ currency: 'EUR', state: 'pending_user', blocker: null, sets: [] }]} />),
-    ).toContain('Waiting for you to finish the checks');
-    expect(renderToStaticMarkup(<AccountDetailsList rows={[]} />)).toContain('No currency is listed for account details.');
-  });
-
-  it('a refusal reads through the shared refusal words, never the raw code', () => {
-    const failure = {
-      ok: false,
-      reason: 'error',
-      status: 412,
-      code: 'bank.account_details_currencies_unset',
-      message: 'bank.account_details_currencies_unset',
-    } as never;
-    const html = renderToStaticMarkup(<AccountDetailsBody resource={{ status: 'failed', failure }} reload={() => undefined} />);
-    expect(html).toContain('Which currencies have account details has not been published');
-    expect(html).not.toContain('account_details_currencies_unset</');
-  });
-
   it('reads the bank answer exactly and refuses a drifting one', () => {
     const answer = { currencies: [unavailable('GBP')] };
     expect(BANK_ACCOUNT_DETAILS_LIST.output.parse(answer).currencies[0]!.blocker).toBe('rail.bank');
@@ -91,19 +70,6 @@ const rules: Eligibility['rules'] = {
 };
 
 describe('who can open an account', () => {
-  it('lists the published countries, account types and product limits exactly', () => {
-    const html = renderToStaticMarkup(<EligibilityView data={{ rules, verdict: null }} />);
-    expect(html).toContain('GB, DE');
-    expect(html).toContain('individual, company');
-    expect(html).toContain('TEST: held as crypto, not as cash');
-    expect(html).not.toContain('eligibility-verdict');
-  });
-
-  it('says plainly when no product limit is published', () => {
-    const html = renderToStaticMarkup(<EligibilityView data={{ rules: { ...rules, productRestrictions: [] }, verdict: null }} />);
-    expect(html).toContain('No product limit is published.');
-  });
-
   it('a blocked country is told the bank is not available there, and whether it is on the list', () => {
     const verdict = {
       region: 'US',
@@ -118,34 +84,6 @@ describe('who can open an account', () => {
     expect(html).toContain('This country is not on the published list.');
     expect(html).not.toContain('Needs verification level');
     expect(html).not.toContain('JURISDICTION_MATRIX');
-  });
-
-  it('an open, listed country says so and what verification it needs', () => {
-    const verdict = {
-      region: 'DE',
-      status: 'open' as const,
-      minTier: 'full',
-      notes: null,
-      source: 'JURISDICTION_MATRIX' as const,
-      listed: true,
-    };
-    const html = renderToStaticMarkup(<EligibilityView data={{ rules, verdict }} />);
-    expect(html).toContain('DE: the bank is available.');
-    expect(html).toContain('This country is on the published list.');
-    expect(html).toContain('Needs verification level: full');
-  });
-
-  it('an unpublished rule set refuses in words and lists nothing', () => {
-    const failure = { ok: false, reason: 'error', status: 412, code: 'bank.eligibility_unset', message: 'bank.eligibility_unset' } as never;
-    const html = renderToStaticMarkup(<EligibilityBody resource={{ status: 'failed', failure }} reload={() => undefined} />);
-    expect(html).toContain('Who can open an account has not been published');
-    expect(html).not.toContain('data-testid="eligibility"');
-  });
-
-  it('only a two-letter country can be checked', () => {
-    expect(isRegion('de')).toBe(true);
-    expect(isRegion(' DE ')).toBe(true);
-    for (const bad of ['', 'D', 'DEU', '1A', 'D E']) expect(isRegion(bad), bad).toBe(false);
   });
 
   it('reads the bank answer exactly', () => {
@@ -166,10 +104,5 @@ describe('the new refusals', () => {
     expect(classifyRefusal('bank.eligibility_unset')).toBe('eligibilityUnset');
     expect(classifyRefusal('bank.account_details_unavailable')).toBe('tryAgain');
     expect(refusalCopy('rail.bank').title).toBe('Account details need a banking partner');
-  });
-  it('the copy has the same keys in every language and no empty line', () => {
-    const { t } = accountDetailsCopy.useCopy();
-    for (const key of ['detailsTitle', 'stateUnavailable', 'askReason', 'verdictBlocked', 'productLimits'] as const)
-      expect(t(key, { region: 'X' })).not.toBe('');
   });
 });

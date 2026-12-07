@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../shared/api';
 import {
-  cancelWords,
   createGate,
   evaluationNote,
   expiryIso,
@@ -125,15 +124,6 @@ describe('a lost answer to save', () => {
     expect(settleUnknownCreate(new Set([fresh.id]), intent, [fresh])).toBeNull();
     expect(settleUnknownCreate(before, intent, [])).toBeNull();
     expect(settleUnknownCreate(before, intent, [alert({ id: '33333333-3333-4333-8333-333333333333', direction: 'below' })])).toBeNull();
-  });
-});
-
-describe('cancel answers', () => {
-  it('words each answer', () => {
-    expect(cancelWords({ cancelled: true, alert: { status: 'cancelled' } })).toBe('cancelled');
-    expect(cancelWords({ cancelled: false, alert: { status: 'fired' } })).toBe('alreadyFired');
-    expect(cancelWords({ cancelled: false, alert: { status: 'cancelled' } })).toBe('alreadyCancelled');
-    expect(cancelWords({ cancelled: false, alert: null })).toBe('notFound');
   });
 });
 

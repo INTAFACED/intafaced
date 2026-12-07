@@ -6,7 +6,7 @@ import type { PoolsTranslate } from './copy';
  * The pool's candles as the kit draws them: each at its own start time, with its figures in its title. Prices stay the
  * indexer's decimal strings; the kit turns them into floats only to place pixels.
  */
-export function poolCandles(candles: readonly PoolCandle[], when: (date: Date) => string, t: PoolsTranslate): Candle[] {
+function poolCandles(candles: readonly PoolCandle[], when: (date: Date) => string, t: PoolsTranslate): Candle[] {
   return candles.map((c) => ({
     key: String(c.start),
     at: c.start,

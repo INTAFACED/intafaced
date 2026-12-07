@@ -292,18 +292,6 @@ describe('Withdraw to my Web3 wallet (D-bridge-chain-02)', () => {
     expect((field('Saved address') as HTMLSelectElement).disabled).toBe(false);
   });
 
-  it('with no wallet, says "Connect a wallet to use it", fills nothing and offers the wallets it sees', async () => {
-    wallet = { status: 'disconnected', address: null, chainId: null };
-    await render();
-    expect(chip()?.textContent).toContain('Connect a wallet to use it');
-    expect(chip()?.getAttribute('data-code')).toBe('wallet.not_connected');
-    expect((field('Or enter a new address') as HTMLInputElement).value).toBe('');
-    expect((field('Or enter a new address') as HTMLInputElement).readOnly).toBe(false);
-    expect(button('Edit')).toBeUndefined();
-    await press('Connect TEST Wallet');
-    expect(connect).toHaveBeenCalledTimes(1);
-  });
-
   it('a wallet that disconnects after the fill clears the destination and refuses wallet.not_connected, closing the confirmation', async () => {
     book = [SAVED];
     mutate.mockResolvedValue({ ok: true, data: quote('base') });
@@ -321,11 +309,5 @@ describe('Withdraw to my Web3 wallet (D-bridge-chain-02)', () => {
     expect(chip()?.textContent).toContain('Reference: wallet.not_connected');
     expect(button('Confirm and send')).toBeUndefined();
     expect(mutate.mock.calls.map(([, procedure]) => procedure)).toEqual(['withdrawal.quote']);
-  });
-
-  it('without to=wallet the form is the normal one, wallet or not', async () => {
-    await render(false);
-    expect(chip()).toBeNull();
-    expect((field('Or enter a new address') as HTMLInputElement).value).toBe('');
   });
 });

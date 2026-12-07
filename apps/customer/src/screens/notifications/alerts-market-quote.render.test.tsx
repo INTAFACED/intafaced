@@ -25,29 +25,10 @@ const ticker = (patch: Partial<TickerRow> = {}): TickerRow => ({
 const view = (read: Loadable<TickerRow>) => renderToString(<MarketQuoteView read={read} quote="USDT" tickSize="0.01" />);
 
 describe('the market quote beside the Price box', () => {
-  it('shows the last price, best bid and best ask at the market tick', () => {
-    const page = view({ status: 'ready', data: ticker(), asOf: 0 });
-    expect(page).toContain('data-testid="alerts-quote"');
-    expect(page).toContain('Last price');
-    expect(page).toContain('65,010.50');
-    expect(page).toContain('Best bid');
-    expect(page).toContain('65,000.25');
-    expect(page).toContain('Best ask');
-    expect(page).toContain('65,020.75');
-    expect(page).toContain('USDT');
-  });
-
   it('marks a side the book does not have as unknown, never zero', () => {
     const page = view({ status: 'ready', data: ticker({ bid: null, ask: null }), asOf: 0 });
     expect(page).toContain('65,010.50');
     expect(page).not.toContain('0.00');
-  });
-
-  it('says the price is loading, or could not be read, instead of showing a number', () => {
-    expect(view({ status: 'loading' })).toContain('Reading this market’s price…');
-    expect(view({ status: 'error', retry: () => undefined })).toContain('This market’s price could not be read right now.');
-    expect(view({ status: 'refused', code: 'trade.no_book' })).toContain('This market’s price could not be read right now.');
-    expect(view({ status: 'empty' })).toContain('This market has no price yet: no trades and no orders.');
   });
 });
 

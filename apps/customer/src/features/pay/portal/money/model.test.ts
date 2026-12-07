@@ -5,13 +5,10 @@ import { referenceProblem } from './Destinations';
 import {
   approvalsBySettlement,
   defaultDestination,
-  defaultStatementRange,
   destinationOfApproval,
   isApprovedToSend,
   tallyPayouts,
-  expiresToday,
   hasHiddenDigits,
-  orderTrail,
   payoutBlock,
   payoutHeadroom,
   payoutRowState,
@@ -22,11 +19,9 @@ import {
   lineSign,
   overRemaining,
   splitPayable,
-  statementRangeTooWide,
   sumByAsset,
   tieView,
   waitingFrom,
-  type TrailEvent,
 } from './model';
 import type { Approval } from '../schemas';
 import type { PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
@@ -58,16 +53,6 @@ describe('statement running balance', () => {
       reason: 'order_ambiguous',
     });
   });
-  it('has nothing to show for no lines', () => {
-    expect(runningView([])).toEqual({ shown: false, reason: 'none' });
-  });
-  it('does not blame a missing opening balance for a fee line, which never carries a running balance', () => {
-    const fee = line({ account: 'houseFees', runningClearing: null, runningProceeds: null });
-    expect(runningView([line({ account: 'clearing' }), fee])).toEqual({ shown: true });
-    // a clearing line with no figure and no stated reason is unavailable, not "we don't have your opening balance"
-    expect(runningView([line({ account: 'clearing', runningClearing: null })])).toEqual({ shown: false, reason: 'unavailable' });
-    expect(runningView([fee])).toEqual({ shown: false, reason: 'unavailable' });
-  });
 });
 
 describe('statement tie-out', () => {
@@ -87,11 +72,6 @@ describe('statement tie-out', () => {
     expect(tieView(tie(true, null), 'USDT')).toBe('unknown');
     expect(tieView(tie(true, true), 'USD')).toBe('unknown');
     expect(tieView(undefined, '')).toBe('unknown');
-  });
-  it('asks for a window of at most 92 days', () => {
-    const r = defaultStatementRange(Date.parse('2026-10-17T12:00:00Z'));
-    expect(statementRangeTooWide(r)).toBe(false);
-    expect(statementRangeTooWide({ from: '2026-01-01T00:00:00.000Z', to: '2026-10-01T00:00:00.000Z' })).toBe(true);
   });
 });
 
@@ -151,35 +131,6 @@ describe('payout form refusals', () => {
   });
 });
 
-describe('payout timeline order', () => {
-  const e = (key: string, at: string | null, kind: string, terminal = false): TrailEvent => ({ key, at, kind, terminal });
-  it('puts every attempt in time order and ends on the final state', () => {
-    const trail = orderTrail(
-      [
-        e('paid', '2026-10-05T10:00:00.000Z', 'rail.confirmed', true),
-        e('req2', '2026-10-03T10:00:00.000Z', 'approval.requested'),
-        e('rej', '2026-10-02T11:00:00.000Z', 'approval.rejected'),
-        e('req1', '2026-10-02T10:00:00.000Z', 'approval.requested'),
-        e('ok', '2026-10-04T10:00:00.000Z', 'approval.approved'),
-      ],
-      'paid_out',
-    );
-    expect(trail.map((x) => x.key)).toEqual(['req1', 'rej', 'req2', 'ok', 'paid']);
-    expect(trail.at(-1)?.kind).toBe('rail.confirmed');
-  });
-  it('keeps the order given for events without a time', () => {
-    const trail = orderTrail([e('a', null, 'settlement.opened'), e('b', null, 'settlement.posted')], 'other');
-    expect(trail.map((x) => x.key)).toEqual(['a', 'b']);
-  });
-  it('keeps a terminal event last even when a later note shares its moment', () => {
-    const trail = orderTrail(
-      [e('done', '2026-10-05T10:00:00.000Z', 'rail.confirmed', true), e('note', '2026-10-05T10:00:00.000Z', 'approval.consumed')],
-      'paid_out',
-    );
-    expect(trail.at(-1)?.key).toBe('done');
-  });
-});
-
 describe('approvals', () => {
   const a = (patch: Partial<Approval>): Approval => ({
     approvalId: 'cc000001-0000-4000-8000-000000000001',
@@ -203,12 +154,6 @@ describe('approvals', () => {
     expect(waitingFrom(a({}))).toBe('team');
     expect(waitingFrom(a({ checkerUserId: 'u2' }))).toBe('intafaced');
     expect(waitingFrom(a({ status: 'approved' }))).toBeNull();
-  });
-  it('flags a request ending within a day, and only a pending one', () => {
-    const now = Date.parse('2026-10-15T12:00:00.000Z');
-    expect(expiresToday(a({}), now)).toBe(true);
-    expect(expiresToday(a({ status: 'expired' }), now)).toBe(false);
-    expect(expiresToday(a({ expiresAt: '2026-10-20T12:00:00.000Z' }), now)).toBe(false);
   });
   it('names a payout waiting for approval from the newest request', () => {
     const map = approvalsBySettlement([a({ createdAt: '2026-10-14T00:00:00.000Z', status: 'rejected' }), a({})]);

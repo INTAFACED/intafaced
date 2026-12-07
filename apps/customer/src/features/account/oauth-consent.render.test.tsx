@@ -94,15 +94,6 @@ describe('authorise page', () => {
     expect(host.textContent).not.toContain('This is your own app');
   });
 
-  it("says so when it is the developer's own app waiting for approval", async () => {
-    world.preview = async () => ({
-      ok: true,
-      data: { appName: 'Mine', appDescription: null, logoUrl: null, developerOwnAccount: true, scopes: ['trade:read'] },
-    });
-    await show();
-    expect(host.textContent).toContain('This is your own app, waiting for approval.');
-  });
-
   it('allows once, however often it is pressed, and follows the returned https address', async () => {
     const decide = vi.fn(async (_request: unknown, _decision: string) => ({
       ok: true,

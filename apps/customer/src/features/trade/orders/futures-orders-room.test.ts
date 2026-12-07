@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cancellable } from '../../../screens/trade/futures/OrderStatus';
 import { futuresExecutionPageSchema, type FuturesOrder } from '../../../screens/trade/futures/api';
-import { readFuturesParams, writeFuturesParams } from './FuturesOrdersRoom';
 
 const order = (over: Partial<FuturesOrder>): FuturesOrder => ({
   orderId: 'o-1',
@@ -26,14 +25,6 @@ const order = (over: Partial<FuturesOrder>): FuturesOrder => ({
 });
 
 describe('the futures orders room', () => {
-  it('keeps its view and filters in the address, and reads an unknown view as open', () => {
-    const params = { view: 'history' as const, symbol: 'BTC/USDT:USDT', origin: 'stop', label: 'grid-7', kind: '' };
-    expect(writeFuturesParams(params)).toBe('?product=futures&view=history&symbol=BTC%2FUSDT%3AUSDT&origin=stop&label=grid-7');
-    expect(readFuturesParams(writeFuturesParams(params))).toEqual(params);
-    expect(readFuturesParams('?product=futures&view=everything').view).toBe('open');
-    expect(writeFuturesParams(readFuturesParams(''))).toBe('?product=futures');
-  });
-
   it('offers cancel on a live order of the trader’s own, never on a liquidation order or an ended one', () => {
     expect(cancellable(order({ origin: 'user' }))).toBe(true);
     expect(cancellable(order({ origin: 'stop_loss' }))).toBe(true);

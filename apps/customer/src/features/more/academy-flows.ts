@@ -102,7 +102,7 @@ export function missingItems(message: string): string[] {
 }
 
 /** Programme names from "academy.prerequisite_unmet missing=foundations,markets". */
-export function missingProgrammes(message: string): string[] {
+function missingProgrammes(message: string): string[] {
   const list = /\bmissing=([a-z0-9,-]+)/.exec(message)?.[1];
   return list ? list.split(',').filter(Boolean) : [];
 }

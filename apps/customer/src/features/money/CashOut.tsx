@@ -49,7 +49,7 @@ function amountOk(value: string) {
 }
 
 /** The bank's reason in the person's words, with the code to quote. */
-export function BlockerWords({ code, rail, coolingOffEndsAt }: { code: string; rail: string; coolingOffEndsAt?: string | null }) {
+function BlockerWords({ code, rail, coolingOffEndsAt }: { code: string; rail: string; coolingOffEndsAt?: string | null }) {
   const { t } = cashOutCopy.useCopy();
   const key = BLOCKER_KEYS[code] ?? 'why_other';
   return (

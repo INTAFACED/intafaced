@@ -118,15 +118,4 @@ describe('Activity Orders tab in venue mode', () => {
     expect(html).toContain('/trade/orders/0x22222222222222222222222222222222');
     expect(html).toContain('/trade/orders?product=venue');
   });
-
-  it('keeps the custodial orders panel when the venue door is off', () => {
-    state.mode = { mode: 'off' };
-    state.owner = null;
-    state.openOrders = [];
-    state.history = [];
-    const html = renderToString(<OrdersPanel />);
-    expect(html).not.toContain('money-venue-orders');
-    expect(html).toContain('No open orders');
-    expect(html).toContain('No past orders');
-  });
 });

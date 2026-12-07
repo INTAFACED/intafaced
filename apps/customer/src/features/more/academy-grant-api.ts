@@ -19,7 +19,7 @@ function grantCertificate(marker: AcademyPending, owner: string): string | null 
   const certId = marker.reference.slice(prefix.length);
   return certId.length > 0 && certId.length <= 64 && !/[\r\n]/.test(certId) ? certId : null;
 }
-export function recordsFor(owner: string, limit: number) {
+function recordsFor(owner: string, limit: number) {
   return z
     .array(grantRecord)
     .max(limit)
@@ -36,7 +36,7 @@ function refuse(code: string): Extract<ApiResult<never>, { ok: false }> {
 /** The original journal delegates to the existing Academy lock, including older
  * common.useAction callers. No global lock patch, alternate lease or second key.
  */
-export function academyJournalPorts(owner: string): JournalPorts {
+function academyJournalPorts(owner: string): JournalPorts {
   const key = academyPendingKey(owner);
   return {
     durable: () => globalThis.localStorage,

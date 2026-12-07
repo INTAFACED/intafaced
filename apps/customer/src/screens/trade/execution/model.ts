@@ -389,7 +389,7 @@ export function wholeNumber(text: string): number | null {
 }
 
 /** Largest seed the service accepts: an unsigned 32-bit integer. */
-export const MAX_SEED = 4_294_967_295;
+const MAX_SEED = 4_294_967_295;
 
 /** A seed typed in the form, or null when it is not a whole number from 0 to `MAX_SEED`. */
 export function parseSeed(text: string): number | null {

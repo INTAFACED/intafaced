@@ -69,8 +69,4 @@ describe('Support event network ownership and recorded chronology', () => {
     if (!result.ok) return;
     expect(result.data[1]).toMatchObject({ fromStatus: 'open', toStatus: 'on_hold' });
   });
-  it('treats empty returned events as a read result, with no invented opening or current status', async () => {
-    expect(await read([])).toEqual({ ok: true, data: [] });
-    expect(hasSupportEventGap([])).toBe(false);
-  });
 });

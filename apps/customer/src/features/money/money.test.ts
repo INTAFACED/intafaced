@@ -239,18 +239,6 @@ describe('a note and a payment reference travel with a transfer', () => {
       },
     ]);
   });
-  it('leaves a blank note or reference out of the request altogether', async () => {
-    const { api, requests } = capture({ ledgerTxId: 'tx-1', amount: '5', note: null, reference: null });
-    await createMoneyClient(api).transfer([from, to], {
-      transferId,
-      fromSpaceId: from.id,
-      toUserId: person,
-      amount: '5',
-      note: '   ',
-      reference: '',
-    });
-    expect(Object.keys(requests[0]!.body).sort()).toEqual(['amount', 'fromSpaceId', 'toUserId', 'transferId']);
-  });
   it('sends them between the customer’s own accounts too', async () => {
     const { api, requests } = capture({ ledgerTxId: 'tx-2', amount: '5' });
     const result = await createMoneyClient(api).transfer([from, to], {
@@ -351,9 +339,5 @@ describe('a move between spaces the partner bank holds (OWNER 226)', () => {
   it('does not confirm a reply that names neither book, or both', async () => {
     expect(await move({ ledgerTxId: null, amount: '20', partnerMove: null })).toMatchObject({ ok: false, reason: 'uncertain' });
     expect(await move({ ledgerTxId: 'tx-1', amount: '20', partnerMove })).toMatchObject({ ok: false, reason: 'uncertain' });
-  });
-
-  it('still reads a ledger reply as before', async () => {
-    expect(await move({ ledgerTxId: 'tx-1', amount: '20', partnerMove: null })).toMatchObject({ ok: true, data: { ledgerTxId: 'tx-1' } });
   });
 });

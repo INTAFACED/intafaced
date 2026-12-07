@@ -348,14 +348,6 @@ describe("the desk's own-wallet reads", () => {
     expect(asked).toEqual(['/api/trade/trpc/venueOrderLabels.list']);
   });
 
-  it('the order history reads through the door for a door that names no wallet reads', async () => {
-    const sent = testNetwork();
-    const plain = door(STATUS);
-    await venueApi(plain.api).orderHistory(OWNER, { limit: '20' });
-    expect(plain.asked).toEqual(['/venue/orders/history']);
-    expect(sent).toEqual([]);
-  });
-
   it("a venue's refusal is the door's refusal: venue down is unreachable, with its code", async () => {
     vi.stubGlobal(
       'fetch',

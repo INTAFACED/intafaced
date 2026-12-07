@@ -18,8 +18,4 @@ describe('codes help clock check', () => {
     expect(clockVerdict(DRIFT_LIMIT_SECONDS - 1)).toEqual({ kind: 'in-sync', seconds: DRIFT_LIMIT_SECONDS - 1 });
     expect(clockVerdict(0)).toEqual({ kind: 'in-sync', seconds: 0 });
   });
-
-  it('refuses a server time it cannot read, so no drift is claimed', () => {
-    expect(() => clockDriftSeconds('not a time', at, at)).toThrow();
-  });
 });

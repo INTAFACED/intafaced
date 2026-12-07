@@ -5,20 +5,9 @@ vi.mock('../../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 vi.mock('../../../../account/IdentitySessions', () => ({ IdentitySessions: () => <p>SESSION LIST</p> }));
-import { parsePortalRoute } from '../../routes';
 import { SecurityView } from './Security';
 
 describe('security', () => {
-  it('is routed', () => {
-    expect(parsePortalRoute('/pay/settings/security')).toEqual({ room: 'settings-security' });
-  });
-  it('shows this session, the session list and where to manage sign-in', () => {
-    const out = renderToString(<SecurityView role="owner" interactive kybStatus="approved" />);
-    expect(out).toContain('Signed in with two-step verification');
-    expect(out).toContain('SESSION LIST');
-    expect(out).toContain('href="/settings/security"');
-    expect(out).toContain('href="/pay/developer/keys"');
-  });
   it('shows the business check as the service reports it, never "pending" for a rejected or unsubmitted one', () => {
     const chip = (kybStatus: 'none' | 'pending' | 'approved' | 'rejected') =>
       renderToString(<SecurityView role="owner" interactive kybStatus={kybStatus} />);

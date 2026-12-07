@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import {
-  bpsToPercent,
   buyingPower,
   clampToBand,
-  percentOf,
   planSplitOrders,
   projectedVenueTier,
   roomLeft,
@@ -17,11 +15,6 @@ import {
 const market = (over: Partial<VenueMarket>) => ({ symbol: 'XRSK-PERP', ...over }) as VenueMarket;
 
 describe('venue risk figures', () => {
-  it('reads a scaled rate as an exact percent', () => {
-    expect(percentOf('0.025')).toBe('2.5');
-    expect(percentOf('0')).toBe('0');
-  });
-
   it('counts only what the venue takes, less its haircut, and refuses to guess an unpublished haircut', () => {
     const free = (a: string) => ({ USDC: '1000', USDT: '200', BTC: '1' })[a] ?? '0';
     expect(buyingPower([{ asset: 'USDC', haircut: { known: true, value: '0' } }], free)).toEqual({ known: true, value: '1000' });
@@ -60,11 +53,6 @@ describe('venue risk figures', () => {
     expect(takenAssets(market({ collateral: { known: true, value: [{ asset: 'USDC', haircut: { known: false } }] } }))).toEqual(['USDC']);
     expect(takenAssets(market({ collateral: { known: false } }))).toBeNull();
     expect(takenAssets(market({}))).toBeNull();
-  });
-
-  it('formats bps to exact percent', () => {
-    expect(bpsToPercent('500')).toBe('5');
-    expect(bpsToPercent('1250')).toBe('12.5');
   });
 
   it('clamps prices outside the band onto the nearer tick inside the band', () => {

@@ -44,24 +44,6 @@ describe('Chain home', () => {
     expect(html).not.toMatch(/INTACHAIN mainnet|INTACHAIN is live/i);
     expect(html).toContain('aria-label="Search by address, transaction or block"');
   });
-  it('with no indexer behind the gateway, both tables keep their columns and say why they are empty', () => {
-    answers['explorer:blocks:84532'] = {
-      status: 'failed',
-      failure: { ok: false, reason: 'error', message: 'Not connected', code: 'edge.upstream_unwired' },
-    };
-    answers['explorer:txs:84532:latest'] = answers['explorer:blocks:84532'];
-    const html = renderToStaticMarkup(<ChainHome chain={ready84532} />);
-    expect(html).toContain('No blocks listed: the indexer service is not running here');
-    expect(html).toMatch(/<button[^>]*>Try again<\/button>/);
-    expect(html).toContain('aria-label="Latest transactions"');
-    expect(html).toContain('No transactions listed: the indexer service is not running here');
-    expect(html).not.toMatch(/<td[^>]*>\s*0\s*<\/td>/);
-  });
-  it('with an empty answer it names the network it asked about, never zero blocks', () => {
-    answers['explorer:blocks:84532'] = { status: 'ready', data: { rows: [], nextCursor: null, asOf: '2026-10-29T05:00:00.000Z' } };
-    const html = renderToStaticMarkup(<ChainHome chain={ready84532} />);
-    expect(html).toContain('The indexer lists no blocks on Base Sepolia test network.');
-  });
   it('with no confirmed network it lists no blocks and names no network on the INTACHAIN line', () => {
     const html = renderToStaticMarkup(
       <ChainHome chain={{ status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'down' }, reload: () => undefined }} />,

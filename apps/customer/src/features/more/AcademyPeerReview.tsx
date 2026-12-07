@@ -33,7 +33,7 @@ export function reviewFileName(task: AcademyReviewTask, contentType: string): st
  * The work under review and one radio group per criterion of its rubric. A criterion left open is named here and
  * nothing is sent; the page never guesses a level. Pure but for the chosen levels.
  */
-export function ReviewForm({
+function ReviewForm({
   task,
   sending,
   onSend,

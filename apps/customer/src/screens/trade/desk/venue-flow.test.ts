@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLadder, depthCurve, tapeView, type TapePrint } from './order-flow';
-import { flowMarketOf, printsReach, shownMarketAt, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
+import { printsReach, shownMarketAt, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 const read = {
   venueId: 'test-venue',
@@ -51,11 +51,6 @@ describe('the venue book and prints as the DOM reads them', () => {
     ]);
     expect(tapeView(tape, { minAmount: '0.3', units: 'base', accumulate: false })).toMatchObject({ hidden: 1, total: 2 });
   });
-
-  it('reads the venue market as the DOM market', () => {
-    const m = { symbol: 'BTC-USDC', baseAsset: 'BTC', quoteAsset: 'USDC', tickSize: '1', lotSize: '0.0001' };
-    expect(flowMarketOf(m)).toEqual({ symbol: 'BTC-USDC', base: 'BTC', quote: 'USDC', tickSize: '1', lotSize: '0.0001', open: true });
-  });
 });
 
 describe('the venue market as the desk shows its prices (#13866)', () => {
@@ -95,15 +90,6 @@ describe('my place in the venue queue', () => {
     expect(q.kind).toBe('ready');
     if (q.kind !== 'ready' || q.chance.kind !== 'estimate') throw new Error('an estimate');
     expect(q.chance).toMatchObject({ tradedThrough: '0.0015', sizeToFill: '0.003', ratio: '0.5', windowStartMs: T0 - 300_000 });
-  });
-
-  it('floors the chance to 4 places and caps it at one', () => {
-    const third = venueQueueEstimate({ ...base, prints: [print('x', T0, '59995', '0.001', 'sell')], windowSeconds: 60 });
-    expect(third.kind === 'ready' && third.chance.kind === 'estimate' && third.chance.ratio).toBe('0.3333');
-    const all = venueQueueEstimate({ ...base, prints: [print('x', T0, '59990', '5', 'sell')], windowSeconds: 60 });
-    expect(all.kind === 'ready' && all.chance.kind === 'estimate' && all.chance.ratio).toBe('1');
-    const none = venueQueueEstimate({ ...base, prints: [], windowSeconds: 60 });
-    expect(none.kind === 'ready' && none.chance.kind === 'estimate' && none.chance.ratio).toBe('0');
   });
 
   it('a sell counts buys at or above its price', () => {

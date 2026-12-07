@@ -118,18 +118,6 @@ describe('P2P payee card (J-p2p-01 #6)', () => {
     expect(card.querySelector('[data-testid="order-payee-changed"]')).toBeNull();
   });
 
-  it('ignores a label for a key the details only inherit', () => {
-    expect(
-      destinationRows({
-        details: { iban: 'X' },
-        fields: [
-          { key: 'toString', label: 'Nope' },
-          { key: 'iban', label: 'IBAN' },
-        ],
-      }),
-    ).toEqual([['IBAN', 'X']]);
-  });
-
   it('after the buyer has paid, the change notice says what to do if they paid elsewhere, not to hold the payment', async () => {
     const card = await revealed(destination({ kind: 'changed' }), BUYER, 'fiat_sent');
     const notice = card.querySelector('[data-testid="order-payee-changed"]')!.textContent;

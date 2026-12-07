@@ -44,12 +44,6 @@ const perp = (base: string, volume: string, orderable = true): Entry => ({
   perp: { maxLeverage: null, funding1h: null, openInterest: null },
 });
 
-const spot = (base: string, volume: string): Entry => {
-  const { market, ticker } = perp(base, volume);
-  const symbol = `${base}-USDC`;
-  return { market: { ...market, symbol }, ticker: { ...ticker!, symbol } };
-};
-
 let host: HTMLDivElement;
 let root: Root;
 const draw = (...entries: Entry[]) => act(() => root.render(<Board entries={entries} mode="pro" />));
@@ -95,20 +89,4 @@ it('replaces a market that closes, and stays on the replacement when it opens ag
   expectTrade('ETH');
   draw(perp('BTC', '900'), perp('ETH', '500'));
   expectTrade('ETH');
-});
-
-it('offers no Trade button until the most traded spot market’s day is read, then opens on a market with a day to draw', () => {
-  reads.spot = { status: 'loading' };
-  draw(spot('PURR', '900'), perp('BTC', '500'));
-  expect(host.querySelector('[data-testid="mkt-hero"]')).toBeNull();
-  reads.spot = { status: 'ready', asOf: 1, data: {} };
-  draw(spot('PURR', '900'), perp('BTC', '500'));
-  expectTrade('BTC');
-});
-
-it('keeps a lit chip for its market when four other coins trade more', () => {
-  draw(perp('BTC', '900'));
-  draw(perp('BTC', '1'), perp('ETH', '9'), perp('SOL', '8'), perp('XRP', '7'), perp('DOGE', '6'));
-  expectTrade('BTC');
-  expect(host.querySelector('[data-testid="mkt-hero"] [aria-pressed="true"]')?.textContent).toBe('BTC');
 });

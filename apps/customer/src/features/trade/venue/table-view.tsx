@@ -45,7 +45,7 @@ export type DeskColumnKeys<Row> = Readonly<
 >;
 
 /** The keys as the kit's sort and filter read them. */
-export function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[] {
+function sortableOf<Row>(keys: DeskColumnKeys<Row>): SortableColumn<Row>[] {
   return Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value }));
 }
 

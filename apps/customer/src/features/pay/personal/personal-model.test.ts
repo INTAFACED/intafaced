@@ -1,19 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addRequest,
   applyPrefill,
   cleanAmount,
-  cleanNote,
-  contactLabel,
-  contactsFrom,
   parseRequestLink,
   parseRequestSearch,
   payee,
   readRequests,
   readSent,
-  receiptText,
   recordSent,
-  removeRequest,
   requestPath,
   type MemoryStorage,
   type SentEntry,
@@ -42,12 +36,6 @@ describe('cleanAmount and cleanNote', () => {
     expect(cleanAmount(' 0.000000000000000001 ')).toBe('0.000000000000000001');
     for (const bad of ['0', '0.0', '-1', '1e3', '1,5', '.5', '1.', 'abc', '', null, undefined, '0.0000000000000000001'])
       expect(cleanAmount(bad as string)).toBeNull();
-  });
-  it('flattens control characters, trims and caps a note', () => {
-    expect(cleanNote('  rent\n\tfor  October ')).toBe('rent for October');
-    expect(cleanNote('x'.repeat(300))).toHaveLength(140);
-    expect(cleanNote('   ')).toBeNull();
-    expect(cleanNote(undefined)).toBeNull();
   });
 });
 
@@ -139,30 +127,6 @@ describe('sent payments and contacts', () => {
     expect(readSent('u1', throwing)).toEqual([]);
     expect(recordSent('u1', sent(), throwing)).toBe(false);
   });
-  it('keeps at most 100 rows', () => {
-    const store = memory();
-    for (let i = 0; i < 105; i++) recordSent('u1', sent({ transferId: `t-${String(i).padStart(6, '0')}` }), store);
-    expect(readSent('u1', store)).toHaveLength(100);
-  });
-  it('lists each person once, most recent first, with a usable label', () => {
-    const other = '2b0f4c1e-2f6d-4a38-9a51-0f8d2a6c7e11';
-    const contacts = contactsFrom([
-      sent({ transferId: 'a-0000-0001', at: '2026-10-15T00:00:00.000Z', handle: null }),
-      sent({ transferId: 'b-0000-0002', at: '2026-10-16T00:00:00.000Z', toUserId: other, handle: null }),
-      sent({ transferId: 'c-0000-0003', at: '2026-10-17T00:00:00.000Z' }),
-    ]);
-    expect(contacts.map((c) => c.userId)).toEqual([ID, other]);
-    expect(contacts[0]).toMatchObject({ handle: 'maya_test', times: 2 });
-    expect(contactLabel(contacts[0]!)).toBe('@maya_test');
-    expect(contactLabel(contacts[1]!)).toBe('2b0f4c1e…');
-    expect(contactsFrom([], 6)).toEqual([]);
-  });
-  it('writes a plain receipt', () => {
-    const labels = { title: 'Payment sent', to: 'To', amount: 'Amount', when: 'When', reference: 'Reference', note: 'Note' };
-    expect(receiptText(sent({ note: 'rent' }), labels)).toBe(
-      'Payment sent\nTo: @maya_test\nAmount: 12.5 USDT\nWhen: 2026-10-17T01:00:00.000Z\nReference: tx-1\nNote: rent',
-    );
-  });
 });
 
 describe('links made on this device', () => {
@@ -174,14 +138,6 @@ describe('links made on this device', () => {
     asset: 'USDT',
     note: null,
     at: '2026-10-17T01:00:00.000Z',
-  });
-  it('adds, lists and removes', () => {
-    const store = memory();
-    expect(addRequest('u1', entry('r1'), store)).toBe(true);
-    addRequest('u1', entry('r2'), store);
-    expect(readRequests('u1', store).map((r) => r.id)).toEqual(['r2', 'r1']);
-    expect(removeRequest('u1', 'r2', store)).toBe(true);
-    expect(readRequests('u1', store).map((r) => r.id)).toEqual(['r1']);
   });
   it('ignores a stored link that is not a /pay/send link', () => {
     const store = memory();

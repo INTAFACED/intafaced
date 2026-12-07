@@ -121,14 +121,6 @@ describe('the trading keys act on the market of the chart, ladder or asset panel
     ]);
   });
 
-  it('the shortcuts sheet’s F line names the market it acts on', () => {
-    ethChartInUse();
-    key({ key: '/', code: 'Slash', ctrlKey: true });
-    press(document.querySelector('[data-testid="perps-shortcuts-tab-trading"]'));
-    const line = [...document.querySelectorAll('[data-testid="perps-shortcuts"] .lo-kb-label')].map((el) => el.textContent);
-    expect(line).toContain('Hold to close and cancel open on ETH-PERP');
-  });
-
   it('B over the ETH chart brings the ticket up on ETH, moving the desk there, and fills a market buy there', () => {
     mockState.best = { bid: '2999', ask: '3000' };
     ethChartInUse();

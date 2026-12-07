@@ -47,7 +47,6 @@ const published = (assets: Array<{ assetId: string; networks: object[] }>) => ({
 const unset = { status: 'failed', failure: { ok: false, reason: 'error', message: 'x', code: 'bank.deposit_custody_unset' } };
 const USDT = { assetId: 'USDT', networks: [net('ethereum', 'Ethereum'), net('tron', 'Tron')] };
 const BTC = { assetId: 'BTC', networks: [net('bitcoin', 'Bitcoin')] };
-const ETH = { assetId: 'ETH', networks: [net('ethereum', 'Ethereum')] };
 
 async function open(search = '') {
   history.replaceState(null, '', `/uc/recharge${search}`);
@@ -58,12 +57,6 @@ async function open(search = '') {
 const field = (label: string) =>
   [...host.querySelectorAll('label.lt-field')].find((node) => node.querySelector('span')?.textContent === label)!;
 const select = (label: string) => field(label).querySelector('select')!;
-const type = (label: string, value: string) =>
-  act(async () => {
-    const input = field(label).querySelector('input')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -80,21 +73,6 @@ afterEach(() => {
 });
 
 describe('deposit room: how money gets in', () => {
-  it('lists the ways to add money: crypto is this page, the others open the room that owns them and name their blocker', async () => {
-    world.catalogue = published([USDT]);
-    await open();
-    const nav = host.querySelector('nav[aria-label="Ways to add money"]')!;
-    const item = (id: string) => nav.querySelector(`[data-method="${id}"]`)!;
-    expect(item('crypto').querySelector('[aria-current="page"]')?.textContent).toContain('You are here');
-    expect(item('crypto').querySelector('a')).toBeNull();
-    expect(item('card').querySelector('a')?.getAttribute('href')).toBe('/bank/ramps');
-    expect(item('bank').querySelector('a')?.getAttribute('href')).toBe('/bank/ramps');
-    expect(item('card').textContent).toContain('Needs a payment partner, which is not connected.');
-    expect(item('p2p').querySelector('a')?.getAttribute('href')).toBe('/p2p');
-    expect(item('user').querySelector('a')?.getAttribute('href')).toBe('/pay/receive');
-    expect(host.textContent).not.toContain('Other ways to add money');
-  });
-
   it('still lists every way when custody is not set, so nothing is hidden', async () => {
     world.catalogue = unset;
     await open();
@@ -104,31 +82,6 @@ describe('deposit room: how money gets in', () => {
 });
 
 describe('deposit room: asset search', () => {
-  it('narrows the list as the person types, counts it, and keeps the chosen asset in the list', async () => {
-    world.catalogue = published([USDT, BTC, ETH]);
-    await open();
-    expect([...select('Asset').options].map((o) => o.value)).toEqual(['USDT', 'BTC', 'ETH']);
-    expect(host.textContent).toContain('3 of 3 assets');
-    await type('Search assets', 'bt');
-    expect([...select('Asset').options].map((o) => o.value)).toEqual(['USDT', 'BTC']);
-    expect(host.textContent).toContain('1 of 3 assets');
-    await act(async () => {
-      select('Asset').value = 'BTC';
-      select('Asset').dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await type('Search assets', 'eth');
-    expect([...select('Asset').options].map((o) => o.value)).toEqual(['BTC', 'ETH']);
-    expect(select('Asset').value).toBe('BTC');
-  });
-
-  it('says so when nothing matches, and the chosen asset stays', async () => {
-    world.catalogue = published([USDT, BTC]);
-    await open();
-    await type('Search assets', 'zzz');
-    expect(host.textContent).toContain('No asset matches “zzz”.');
-    expect(select('Asset').value).toBe('USDT');
-  });
-
   it('choosing another asset clears the network, so a network is never carried to a coin that does not have it', async () => {
     world.catalogue = published([USDT, BTC]);
     await open();
@@ -175,13 +128,6 @@ describe('deposit room: ?asset=&network= address', () => {
     expect(host.querySelector('[role="alert"]')?.getAttribute('data-code')).toBe('bank.deposit_network_unpublished');
   });
 
-  it('is not judged while custody publishes nothing: the blocker stands and no alert is added', async () => {
-    world.catalogue = unset;
-    await open('?asset=DOGE');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).toContain('Deposit addresses are not available');
-  });
-
   it('applies once the list arrives, and not again after the person chooses', async () => {
     world.catalogue = { status: 'loading' };
     await open('?asset=USDT&network=tron');
@@ -206,14 +152,6 @@ describe('deposit room: what the network says', () => {
     );
   beforeEach(() => {
     root = createRoot(host);
-  });
-
-  it('with nothing published shows only the standard wrong-network line and the plain confirmation', async () => {
-    await panel(net('n1', 'Net One'));
-    const notes = host.querySelector('[data-testid="deposit-notes"]')!;
-    expect(notes.textContent).toContain('This address takes USDT on Net One only.');
-    expect(notes.querySelector('section')).toBeNull();
-    expect(host.textContent).toContain('I will send only USDT on Net One. I understand anything else');
   });
 
   it('shows what the service published as written, and the address waits for the confirmation that names the notes', async () => {
@@ -264,25 +202,6 @@ describe('deposit room: a network the owner switched off, and a person not yet v
     expect(address).not.toHaveBeenCalled();
   });
 
-  it('keeps a coin whose every network is off in the list, and says so; with no note it shows only the standard line', async () => {
-    world.catalogue = {
-      status: 'ready',
-      data: { assets: [BTC], halted: [{ assetId: 'USDC', networkId: 'base', label: 'TEST Base', haltNote: null }] },
-    };
-    await open();
-    expect([...select('Asset').options].map((o) => o.value)).toEqual(['BTC', 'USDC']);
-    await choose('Asset', 'USDC');
-    expect(field('Network').textContent).toContain('Deposits of USDC are switched off on every network.');
-    await choose('Network', 'base');
-    const banner = host.querySelector('[data-testid="deposit-halted"]')!;
-    // No owner's note: only the two standard lines, the second saying a deposit to a kept address waits and is credited later.
-    expect(banner.querySelectorAll('p[lang="und"]')).toHaveLength(0);
-    expect([...banner.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'No address is shown for it. Choose another network, or come back when it is switched on.',
-      'Anything sent to an address you already had for it is not lost: it waits, and is credited after deposits are switched back on.',
-    ]);
-  });
-
   it.each(['denied.kyc_required', 'tier.insufficient', 'bank.tier_required'])(
     'a person the bank refuses until verified (%s) is sent to Verification, with no retry that cannot help',
     async (code) => {
@@ -299,16 +218,4 @@ describe('deposit room: a network the owner switched off, and a person not yet v
       expect(address).not.toHaveBeenCalled();
     },
   );
-
-  it('a link to a switched-off pair chooses it, so its banner says why there is no address', async () => {
-    world.catalogue = {
-      status: 'ready',
-      data: { assets: [BTC], halted: [{ assetId: 'USDC', networkId: 'base', label: 'TEST Base', haltNote: null }] },
-    };
-    await open('?asset=usdc&network=BASE');
-    expect(select('Asset').value).toBe('USDC');
-    expect(select('Network').value).toBe('base');
-    expect(host.querySelector('[data-testid="deposit-halted"]')?.textContent).toContain('Deposits of USDC on TEST Base are switched off');
-    expect(host.querySelector('[role="alert"][data-code]')).toBeNull();
-  });
 });

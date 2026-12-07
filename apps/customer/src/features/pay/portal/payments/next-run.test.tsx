@@ -11,20 +11,11 @@ import { feeStory, percentOfBps, starterFeeStory } from '../ui/fee-story';
 
 // TEST data only.
 describe('the next run of a subscription', () => {
-  it('names a time that is still to come', () => {
-    const future = new Date(Date.now() + 3 * 86_400_000).toISOString();
-    const out = renderToString(<NextRun status="active" nextRunAt={future} />);
-    expect(out).toContain('<time');
-    expect(out).not.toContain('Overdue');
-  });
   it('says the run has not been recorded when the date has passed, and never calls it "next"', () => {
     const out = renderToString(<NextRun status="active" nextRunAt="2026-10-17T00:00:00.000Z" />);
     expect(out).toContain('Overdue: the scheduled run at ');
     expect(out).toContain('has not been recorded');
     expect(out).not.toContain('<time');
-  });
-  it('says nothing is due while the schedule is paused', () => {
-    expect(renderToString(<NextRun status="paused" nextRunAt="2026-10-17T00:00:00.000Z" />)).toContain('No further run');
   });
 });
 

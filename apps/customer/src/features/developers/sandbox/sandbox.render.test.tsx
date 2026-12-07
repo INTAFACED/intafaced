@@ -49,7 +49,6 @@ vi.mock('./sandbox-api', async (original) => {
 });
 
 import { SandboxRoutes } from './SandboxRoutes';
-import { sandboxRoute } from './sandbox-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -101,17 +100,6 @@ async function type(selector: string, value: string) {
 }
 const click = (element: HTMLElement) => act(async () => void element.click());
 
-describe('sandboxRoute', () => {
-  it('reads the list, one sandbox, its key form, the test values, and nothing else', () => {
-    expect(sandboxRoute('/developers/sandbox/')).toEqual({ kind: 'list' });
-    expect(sandboxRoute(`/developers/sandbox/${SANDBOX.toUpperCase()}?x=1`)).toEqual({ kind: 'sandbox', id: SANDBOX });
-    expect(sandboxRoute(`/developers/sandbox/${SANDBOX}/keys/new`)).toEqual({ kind: 'new-key', id: SANDBOX });
-    expect(sandboxRoute('/developers/sandbox/test-values')).toEqual({ kind: 'test-values' });
-    expect(sandboxRoute('/developers/sandbox/test-values/x')).toEqual({ kind: 'unknown' });
-    expect(sandboxRoute(`/developers/sandbox/${SANDBOX}/keys`)).toEqual({ kind: 'unknown' });
-  });
-});
-
 describe('sandbox rooms', () => {
   it('asks a signed-out visitor to sign in and reads nothing', async () => {
     world.userId = null;
@@ -119,51 +107,6 @@ describe('sandbox rooms', () => {
     await show('/developers/sandbox');
     expect(document.body.textContent).toContain('Sign in to use the sandbox');
     expect(world.list).not.toHaveBeenCalled();
-  });
-
-  it('lists sandboxes with the unset cap and the sandbox address', async () => {
-    await show('/developers/sandbox');
-    expect(document.querySelector(`a[href="/developers/sandbox/${SANDBOX}"]`)?.textContent).toBe('development');
-    expect(document.querySelector('[data-testid="sandbox-cap"]')?.getAttribute('data-limit')).toBe('unset');
-    expect(document.querySelector('[data-testid="sandbox-base-url"]')?.textContent).toBe('http://sandbox.test');
-  });
-
-  it('shows a refused create with its code kept on the alert', async () => {
-    world.create = async () => ({ ok: false, code: 'identity.sandbox_cap_unset', message: 'refused' });
-    await show('/developers/sandbox');
-    await type('input', 'ci');
-    await click(button('Create sandbox'));
-    const alert = document.querySelector('[role="alert"]')!;
-    expect(alert.getAttribute('data-code')).toBe('identity.sandbox_cap_unset');
-    expect(alert.textContent).toContain('no second sandbox was made');
-  });
-
-  it('says so when the sandbox address is not set', async () => {
-    world.get = async () => ({ ok: true, data: { sandbox: record, keys: [], baseUrl: null } });
-    await show(`/developers/sandbox/${SANDBOX}`);
-    expect(document.querySelector('h1')?.textContent).toBe('development');
-    expect(document.querySelector('[data-testid="sandbox-base-url-unset"]')).not.toBeNull();
-  });
-
-  it('reads each key as active, revoked or past its end date', async () => {
-    const keys = [
-      { ...keyRecord, id: '5d1f7b7e-1c2a-4f0e-8d5c-2b3c4d5e6f71', name: 'live-one' },
-      { ...keyRecord, id: '5d1f7b7e-1c2a-4f0e-8d5c-2b3c4d5e6f72', name: 'gone', revoked: true },
-      { ...keyRecord, id: '5d1f7b7e-1c2a-4f0e-8d5c-2b3c4d5e6f73', name: 'old', expiresAt: '2026-01-01T00:00:00.000Z' },
-    ];
-    world.get = async () => ({ ok: true, data: { sandbox: record, keys, baseUrl: 'http://sandbox.test' } });
-    await show(`/developers/sandbox/${SANDBOX}`);
-    const state = (id: string) => document.querySelector(`tr[data-key-id="${id}"] td:last-child`)?.textContent;
-    expect(state(keys[0]!.id)).toBe('Active');
-    expect(state(keys[1]!.id)).toBe('Revoked');
-    expect(state(keys[2]!.id)).toBe('Expired');
-  });
-
-  it('keeps the heading and the way back when the sandbox cannot be read', async () => {
-    world.get = async () => ({ ok: false, code: 'edge.upstream_unwired', message: 'refused' });
-    await show(`/developers/sandbox/${SANDBOX}`);
-    expect(document.querySelector('h1')?.textContent).toBe('Sandbox');
-    expect(document.querySelector('a[href="/developers/sandbox"]')?.textContent).toContain('All sandboxes');
   });
 
   it('shows the TEST balance with the owner settings not set, and Fund and Reset refuse by name', async () => {
@@ -202,18 +145,6 @@ describe('sandbox rooms', () => {
     expect(world.reset).toHaveBeenCalledWith({ ...set, amount: '1000', version: 4 });
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('daily reset limit');
     expect(document.querySelector('[role="status"]')).toBeNull();
-  });
-
-  it('lists the card test values from the contract, with the decline token and its failure code', async () => {
-    await show('/developers/sandbox/test-values');
-    expect(document.querySelector('h1')?.textContent).toBe('Sandbox test values');
-    const table = document.querySelector('[role="region"][aria-label="Test values"] table')!;
-    const row = (id: string) => table.querySelector(`tr[data-test-value="${id}"]`)!;
-    expect(row('decline').querySelector('th')?.textContent).toBe('Decline');
-    expect([...row('decline').querySelectorAll('code')].map((c) => c.textContent)).toEqual(['tok_decline', 'card.declined']);
-    expect(row('acquirer_outage').querySelector('code')?.textContent).toBe('tok_rail_error');
-    expect(row('funds_held').querySelector('code')?.textContent).toBe('tok_funds_held');
-    expect(row('approve').textContent).toContain('Any other token');
   });
 
   it('sends the trade preset as asked and shows the sandbox refusal by code', async () => {

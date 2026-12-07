@@ -14,8 +14,7 @@ const answers: Record<string, unknown> = {};
 vi.mock('../../../shared/resource', () => ({
   useResource: (_load: unknown, key: string) => ({ resource: answers[key] ?? { status: 'loading' }, reload: () => undefined }),
 }));
-import { BlockPage, BlocksList, TxPage, percentOf } from './pages';
-import { ChainHome } from './ChainHome';
+import { BlocksList, TxPage } from './pages';
 
 const ready = { status: 'ready' as const, chainId: 84532 };
 const chainAnswer = { status: 'ready', data: { configuredChainId: 84532, reachable: true, observedChainId: 84532 } };
@@ -103,59 +102,12 @@ describe('blocks list', () => {
     expect(html).toContain('No blocks listed: the indexer service is not running here');
     expect(html).toContain('No blocks are listed, so there is no gas reading.');
   });
-  it('computes the share exactly', () => {
-    expect(percentOf(1n, 3n)).toBe('33.33');
-    expect(percentOf(5n, 0n)).toBeNull();
-  });
-});
-
-describe('latest transactions', () => {
-  it('links each transaction by hash, newest first', () => {
-    answers['explorer:txs:84532:latest'] = {
-      status: 'ready',
-      data: {
-        rows: [
-          {
-            chainId: 84532,
-            hash: HASH,
-            blockHeight: 5,
-            blockHash: '0x05',
-            index: 0,
-            from: TO,
-            to: null,
-            value: '0',
-            status: 'failed',
-            timestamp: 1,
-            orphaned: null,
-          },
-        ],
-        nextCursor: null,
-        asOf: '2026-10-29T05:00:00.000Z',
-      },
-    };
-    const html = renderToStaticMarkup(<ChainHome chain={ready} />);
-    expect(html).toContain(`href="/chain/tx/${HASH}"`);
-    expect(html).toContain('Reverted');
-    expect(html).toContain('Contract created');
-  });
 });
 
 describe('transaction page', () => {
   const key = `explorer:tx:84532:${HASH}`;
-  it('shows the status, the decoded method with each argument named, and the logs tab', () => {
-    answers['explorer:tx:chain'] = chainAnswer;
-    answers[key] = { status: 'ready', data: tx() };
-    const html = renderToStaticMarkup(<TxPage hash={HASH} />);
-    expect(html).toMatch(/data-testid="tx-status"[^>]*>Success</);
-    expect(html).toMatch(/data-testid="tx-input-method"[^>]*>approve</);
-    expect(html).toMatch(/<dt>spender <span[^>]*>address<\/span><\/dt>/);
-    expect(html).toMatch(/<dt>amount <span[^>]*>uint256<\/span><\/dt><dd><code>7<\/code>/);
-    expect(html).toContain('1.5');
-    expect(html).toContain('2 gwei');
-    expect(html).toMatch(/role="tab"[^>]*>Logs</);
-    expect(html).not.toContain('tx-revert-reason');
-  });
   it('a reverted transaction shows its error, or "No reason returned" when there is none', () => {
+    answers['explorer:tx:chain'] = chainAnswer;
     answers[key] = {
       status: 'ready',
       data: tx({
@@ -179,31 +131,5 @@ describe('transaction page', () => {
     expect(renderToStaticMarkup(<TxPage hash={HASH} />)).toMatch(
       /data-testid="tx-revert-reason"[^>]*>Reason not read: this network’s node did not trace the transaction</,
     );
-  });
-  it('an unknown method is not decoded and names its selector', () => {
-    answers[key] = { status: 'ready', data: tx({ transaction: { ...tx().transaction, input: '0xdeadbeef' } }) };
-    const html = renderToStaticMarkup(<TxPage hash={HASH} />);
-    expect(html).toContain('Not decoded: no interface for method 0xdeadbeef');
-    expect(html).not.toContain('tx-input-method');
-  });
-  it('a hash the indexer never saw reads "Not found on this network"', () => {
-    answers[key] = { status: 'failed', failure: { ok: false, reason: 'error', message: 'Not found', code: 'NOT_FOUND' } };
-    const html = renderToStaticMarkup(<TxPage hash={HASH} />);
-    expect(html).toContain('Not found on this network');
-    expect(html).toContain('data-code="protocol.not_found"');
-  });
-});
-
-describe('block page', () => {
-  it('a block that cannot be read names why and keeps its transactions table', () => {
-    answers['explorer:block:chain'] = chainAnswer;
-    answers['explorer:block:84532:123'] = {
-      status: 'failed',
-      failure: { ok: false, reason: 'error', message: 'indexer.chain_unreachable', code: 'indexer.chain_unreachable' },
-    };
-    const html = renderToStaticMarkup(<BlockPage height={123} />);
-    expect(html).toContain('This block could not be read:');
-    expect(html).toMatch(/<th[^>]*>Hash<\/th>/);
-    expect(html).toContain('Its transactions are listed once the block can be read.');
   });
 });

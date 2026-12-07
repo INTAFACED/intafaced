@@ -14,7 +14,6 @@ import {
   protectionNow,
   referencePrice,
   scaled,
-  scaleStep,
 } from './order-math';
 
 const market = { tickSize: '0.01', lotSize: '0.00001', minAmount: '0.00001', minCost: '5', taker: '0.002', maker: '0.001' };
@@ -169,12 +168,6 @@ describe('helpers', () => {
     expect(padDecimals('65000', 2)).toBe('65000.00');
     expect(padDecimals('65000.123', 2)).toBe('65000.123');
     expect(padDecimals('', 2)).toBe('');
-  });
-
-  it('scales grouping steps exactly', () => {
-    expect(scaleStep('0.01', 1)).toBe('0.1');
-    expect(scaleStep('0.01', 2)).toBe('1');
-    expect(scaleStep('0.0001', 3)).toBe('0.1');
   });
 
   it('a stop-limit needs a price and a stop price on the tick grid, and carries both', () => {

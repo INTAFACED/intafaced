@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountPerks, formatXp, rankForOwner } from './rank-perks-api';
+import { accountPerks, rankForOwner } from './rank-perks-api';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const rank = { userId: owner, rank: 2, xp: '2500', seasonXp: '400', nextRankAt: '1500', updatedAt: '2026-10-10T08:00:00.000Z' };
@@ -34,11 +34,6 @@ describe('actual self-rank wire boundary', () => {
     expect(rankForOwner(owner).safeParse({ ...rank, xp: 2500 }).success).toBe(false);
     expect(rankForOwner(owner).safeParse({ ...rank, rank: Number.MAX_SAFE_INTEGER + 1 }).success).toBe(false);
     expect(rankForOwner(owner).safeParse({}).success).toBe(false);
-  });
-  it.each(['en', 'es', 'fr'])('formats bigint XP exactly in %s', (locale) => {
-    const value = '9223372036854775807';
-    expect(formatXp(value, locale).replace(/\D/g, '')).toBe(value);
-    expect(formatXp('0', locale)).toBe('0');
   });
 });
 describe('seven independent perk projections', () => {

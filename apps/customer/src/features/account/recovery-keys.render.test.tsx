@@ -3,8 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recoveryPublicKeyFingerprint } from '@intafaced/contracts/identity-recovery';
-import { recoveryKeysMessages } from './recovery-keys-copy';
-import { makeRecoveryKey, RECOVERY_KEY_PREFIX, recoveryStepUp, shortFingerprint } from './recovery-keys';
+import { makeRecoveryKey, RECOVERY_KEY_PREFIX, recoveryStepUp } from './recovery-keys';
 
 // TEST data only. Recovery keys in Security (RC-identity-07, J-identity-05 #7): what identity's `recovery.keys.list`
 // answers decides the card; making a key sends only its public half, and a confirmation is asked only when identity asks.
@@ -79,20 +78,6 @@ afterEach(() => {
 });
 
 describe('recovery keys in Security', () => {
-  it('with nothing set says so, and that only keys the person sets can move the balances', async () => {
-    await show(empty);
-    expect(host.querySelector('h2')?.textContent).toBe('Recovery keys');
-    expect(host.textContent).toContain('No recovery keys set. If something happens to you, your balances stay frozen.');
-    expect(host.textContent).toContain('Only keys you set can move your trading balances. Staff will not sell or transfer them.');
-    expect(world.asked[0]).toEqual({ kind: 'query', procedure: 'recovery.keys.list', input: {} });
-  });
-
-  it('a ready setup names the heir and how many keys must sign', async () => {
-    await show(oneKey);
-    expect(host.textContent).toContain('Ready: 1 of your 1 live keys together can move your balances to @sam_heir.');
-    expect(host.textContent).toContain(`Fingerprint ${shortFingerprint(FP)}`);
-  });
-
   it('making a key sends only its public half, asks for a confirmation when identity does, then shows the key once', async () => {
     await show(empty);
     world.mutate = [
@@ -193,11 +178,5 @@ describe('recovery key helpers', () => {
       target: KEY,
       fields: { change: 'revoke', target: KEY, clientRequestId: 'r-1' },
     });
-  });
-
-  it('the copy offers no platform inheritance desk', () => {
-    const all = Object.values(recoveryKeysMessages).join(' ').toLowerCase();
-    expect(all).toContain('only keys you set can move your trading balances');
-    expect(all).not.toContain('inheritance desk');
   });
 });

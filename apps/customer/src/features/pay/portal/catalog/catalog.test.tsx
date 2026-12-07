@@ -12,7 +12,7 @@ import { allows, type Access } from '../access/resolve';
 import { ROLE_CAPABILITIES } from '../access/capabilities';
 import type { PortalApi } from '../api';
 import { parsePortalRoute } from '../routes';
-import { ProductCreate, ProductList } from './Products';
+import { ProductCreate } from './Products';
 import { ProductImport } from './ProductImport';
 import { CatalogCopyControl } from './CatalogCopy';
 import { Stores } from './Stores';
@@ -204,12 +204,6 @@ describe('replacing prices, archiving products and the price a subscription runs
         {node}
       </MerchantAccessContext.Provider>,
     );
-  it('lists active products by default and offers the archived ones under Show', () => {
-    const page = inAccess(<ProductList portal={{ products: () => pending } as unknown as PortalApi} />);
-    expect(page).toContain('Show');
-    expect(page).toContain('Active products');
-    expect(page).toContain('Archived products');
-  });
   it('starts a replacement from the old price, so an unchanged form sends the same details', () => {
     const old = {
       id: 'c3000001-0000-4000-8000-000000000001',

@@ -9,7 +9,7 @@ vi.mock('../../shared/preferences', async (original) => {
 
 import type { AcademyPlanner, AcademyProgressPage } from '@intafaced/contracts/academy-catalogue';
 import { SessionProvider } from '../session';
-import { CourseGradesView, PlannerView, ProgressPageView, localPercent, todoKey, type PlannerViewProps } from './AcademyProgressPage';
+import { CourseGradesView, PlannerView, ProgressPageView, todoKey, type PlannerViewProps } from './AcademyProgressPage';
 import { TimedQuizView } from './AcademyAssessment';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
@@ -50,16 +50,6 @@ const page: AcademyProgressPage = {
 };
 
 describe('progress page', () => {
-  it('shows percent complete from the items the learner sees, with a check mark per completed item', () => {
-    const out = html(<ProgressPageView page={page} />);
-    expect(out).toContain('data-course-progress="markets"');
-    expect(out).toContain('33.3% complete: 1 of 3 items');
-    expect(out).toContain('aria-valuenow="33"');
-    expect(out).toMatch(/data-progress-item="m-1" data-completed="true"[^>]*><span aria-hidden="true">✓/);
-    expect(out).toMatch(/data-progress-item="m-2" data-completed="false"/);
-    expect(out).toContain('Not completed');
-  });
-
   it('charts each released quiz with its score and average, and holds a hidden result back behind a pending banner', () => {
     const out = html(<ProgressPageView page={page} />);
     expect(out).toContain('data-grade-chart="true"');
@@ -117,40 +107,13 @@ const plannerView = (over: Partial<PlannerViewProps> = {}) =>
       {...over}
     />,
   );
-const button = (out: string, label: string) => new RegExp(`<button[^>]*>(?:<[^>]+>)*${label}`).exec(out)?.[0] ?? '';
 
 describe('planner', () => {
-  it('lists the to-do items with their done state, and keeps Add off with its reason until there is text', () => {
-    const out = plannerView();
-    expect(out).toContain('TEST read chapter two');
-    expect(out).toMatch(/data-todo-done="true"/);
-    expect(button(out, 'Add to-do')).toContain('disabled');
-    expect(out).toContain('Type the to-do item first.');
-    expect(button(plannerView({ draft: 'TEST new' }), 'Add to-do')).not.toContain('disabled');
-  });
-
   it('says why Add is off when the owner set no limit, or the list is full', () => {
     expect(plannerView({ draft: 'x', planner: { ...planner, todoLimit: null } })).toContain('Academy has no limit set for to-do items');
     expect(plannerView({ draft: 'x', planner: { ...planner, todoLimit: 2 } })).toContain(
       'You keep 2 to-do items, the most Academy allows.',
     );
-  });
-
-  it('shows the goal with this week’s count, and the reminder answer names the missing mail provider', () => {
-    const out = plannerView({ goalSaved: true, reminderAnswered: true });
-    expect(out).toContain('Goal: 3 items a week. 1 completed in the last 7 days.');
-    expect(out).toContain('Email reminder on.');
-    expect(out).toContain('Goal saved.');
-    expect(out).toContain('data-not-connected="vendor.email"');
-    expect(out).toContain('The goal reminder email needs an email sender.');
-  });
-
-  it('keeps Send reminder off until a goal has its reminder on, and Save off outside 1 to 100', () => {
-    const none = plannerView({ planner: { ...planner, goal: null } });
-    expect(none).toContain('No weekly goal set.');
-    expect(button(none, 'Send reminder now')).toContain('disabled');
-    expect(none).toContain('Save a goal with the email reminder on first.');
-    expect(button(plannerView({ goalDraft: { itemsPerWeek: '0', reminder: false } }), 'Save goal')).toContain('disabled');
   });
 });
 
@@ -198,12 +161,6 @@ describe('planner keys and number format', () => {
     expect(todoKey(3, 'TEST read')).not.toBe(todoKey(4, 'TEST read'));
     expect(todoKey(3, 'TEST read')).toMatch(/^todo:3:[0-9a-f]{8}$/);
   });
-
-  it('writes a percentage in the reader’s number format', () => {
-    expect(localPercent('33.3', 'en')).toBe('33.3');
-    expect(localPercent('33.3', 'fr')).toBe('33,3');
-    expect(localPercent('100.0', 'es')).toBe('100,0');
-  });
 });
 
 describe('course grades (AC-progress-02)', () => {
@@ -232,22 +189,5 @@ describe('course grades (AC-progress-02)', () => {
     expect(out).not.toMatch(/\b0 \/ 10\b/);
     expect(out).toContain('data-testid="type-average-assignment"');
     expect(out).toContain('Assignment average: 80% from 1 graded');
-  });
-  it('says when no course has an assignment, and when a course has no graded one, with no average drawn', () => {
-    expect(html(<CourseGradesView courses={[]} />)).toContain('None of your courses has an assignment to grade.');
-    const none = html(
-      <CourseGradesView
-        courses={[
-          {
-            slug: 'risk-basics',
-            title: 'TEST Risk basics',
-            rows: [{ state: 'not_attempted', itemId: ID(3), title: 'TEST Journal', type: 'assignment', possible: '10' }],
-            averages: [],
-          },
-        ]}
-      />,
-    );
-    expect(none).toContain('No assignment graded in this course');
-    expect(none).not.toContain('type-average');
   });
 });

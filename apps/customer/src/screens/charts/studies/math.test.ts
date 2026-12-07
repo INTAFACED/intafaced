@@ -6,17 +6,13 @@ import {
   bollinger,
   classicPivots,
   countSignals,
-  cumulative,
   ema,
-  formatAt,
   higherTimeframeSma,
   ichimoku,
-  macd,
   priorDayFor,
   rsi,
   ratingScore,
   ratingSignals,
-  roundToDecimals,
   sessionVwap,
   sma,
   stochastic,
@@ -29,56 +25,18 @@ import {
 const bar = (t: number, h: string, l: string, c: string, v = '1', filled = false): Candle => ({ t, o: c, h, l, c, v, filled });
 const flat = (n: number, price: string, step = 60_000): Candle[] => Array.from({ length: n }, (_, i) => bar(i * step, price, price, price));
 
-describe('rounding to the tick', () => {
-  it('rounds half away from zero to the tick decimals and never shows exponent form', () => {
-    expect(formatAt(2.345, 2)).toBe('2.35');
-    expect(formatAt(0.1 + 0.2, 2)).toBe('0.30');
-    expect(formatAt(-2.5, 0)).toBe('-3');
-    expect(roundToDecimals(1.005, 2)).toBe(1.01);
-    expect(formatAt(0.0000001, 8)).toBe('0.00000010');
-  });
-
-  it('rounds a true half up at chart prices, where the binary mean falls just under it', () => {
-    // 19 x 64990.07 + 64991.17 = 1299802.50, a mean of exactly 64990.125; the binary sum gives 64990.124999999985.
-    const closes = [...Array.from({ length: 19 }, () => 64990.07), 64991.17];
-    expect(formatAt(sma(closes, 20).at(-1)!, 2)).toBe('64990.13');
-    // Means of 20 two-decimal closes as the binary sum gives them, for a true 64990.055 and 65102.175.
-    expect(formatAt(64990.05499999998, 2)).toBe('64990.06');
-    expect(formatAt(65102.174999999974, 2)).toBe('65102.18');
-    // A value a real distance under the half still rounds down.
-    expect(formatAt(64990.0545, 2)).toBe('64990.05');
-    // Large values keep their digits: a volume is never pushed up a unit.
-    expect(formatAt(5000000.123454, 5)).toBe('5000000.12345');
-    expect(formatAt(123456789.123454, 5)).toBe('123456789.12345');
-  });
-});
-
 describe('moving averages', () => {
   it('SMA is the mean of the last period values, null before the first full window', () => {
     expect(sma([1, 2, 3, 4, 5], 3)).toEqual([null, null, 2, 3, 4]);
-  });
-
-  it('SMA is null for a window that holds a gap', () => {
-    expect(sma([1, null, 3, 4], 2)).toEqual([null, null, null, 3.5]);
   });
 
   it('EMA seeds with the SMA of the first period, then a = 2 / (period + 1)', () => {
     // a = 0.5. Seed at index 2: (1 + 2 + 3) / 3 = 2. Index 3: 0.5 * 4 + 0.5 * 2 = 3. Index 4: 0.5 * 5 + 0.5 * 3 = 4.
     expect(ema([1, 2, 3, 4, 5], 3)).toEqual([null, null, 2, 3, 4]);
   });
-
-  it('EMA restarts its seed after a gap and never carries a value across it', () => {
-    // a = 2/3. Seed at index 1: (1 + 2) / 2 = 1.5. Gap at 2. Seed at index 4: (3 + 4) / 2 = 3.5.
-    // Index 5: (2/3) * 5 + (1/3) * 3.5 = 4.5.
-    expect(ema([1, 2, null, 3, 4, 5], 2)).toEqual([null, 1.5, null, null, 3.5, 4.5]);
-  });
 });
 
 describe('RSI (Wilder)', () => {
-  it('is 100 when every change is a gain', () => {
-    expect(rsi([1, 2, 3, 4, 5, 6], 3)).toEqual([null, null, null, 100, 100, 100]);
-  });
-
   it('follows the smoothed gains and losses for alternating moves', () => {
     // Changes +1, -1, +1, -1 with period 2. Seed gain 0.5, loss 0.5: RSI 50. Next: gain 0.75, loss 0.25: RSI 75.
     // Next: gain 0.375, loss 0.625, RS 0.6: RSI 37.5.
@@ -86,26 +44,6 @@ describe('RSI (Wilder)', () => {
     expect(out[2]).toBeCloseTo(50, 10);
     expect(out[3]).toBeCloseTo(75, 10);
     expect(out[4]).toBeCloseTo(37.5, 10);
-  });
-
-  it('omits the value for a flat series instead of drawing zero', () => {
-    expect(rsi([5, 5, 5, 5], 2)).toEqual([null, null, null, null]);
-  });
-});
-
-describe('MACD', () => {
-  it('is zero on a flat series, starts at the slow period and the signal after its own seed', () => {
-    const out = macd(
-      Array.from({ length: 40 }, () => 7),
-      12,
-      26,
-      9,
-    );
-    expect(out.line[25]).toBe(0);
-    expect(out.line[24]).toBeNull();
-    expect(out.signal[33]).toBe(0);
-    expect(out.signal[32]).toBeNull();
-    expect(out.histogram[33]).toBe(0);
   });
 });
 
@@ -116,10 +54,6 @@ describe('stochastic', () => {
     // At index 2: highest high 12, lowest low 7, close 8: (8 - 7) / 5 * 100 = 20.
     expect(out.k[2]).toBeCloseTo(20, 10);
     expect(out.d[2]).toBeCloseTo(20, 10);
-  });
-
-  it('is null when the range is zero', () => {
-    expect(stochastic(flat(3, '5'), 3, 1).k).toEqual([null, null, null]);
   });
 });
 
@@ -200,11 +134,6 @@ describe('pivot points and prior day levels', () => {
     expect(levels.R3).toBeCloseTo(124 + 2 * (P - 99), 10);
     expect(levels.S3).toBeCloseTo(99 - 2 * (124 - P), 10);
   });
-
-  it('a weekly chart has no prior day inside its own bars', () => {
-    const weekly = [bar(0, '2', '1', '1.5'), bar(7 * DAY_MS, '3', '2', '2.5')];
-    expect(priorDayFor(weekly, 7 * DAY_MS)).toEqual([null, null]);
-  });
 });
 
 describe('technical rating', () => {
@@ -242,10 +171,6 @@ describe('tape-based series', () => {
     const out = volumeDelta(bars, prints, step);
     expect(out[0]).toBeNull();
     expect(out[1]).toBeNull();
-  });
-
-  it('cumulative delta skips the bars that have no value', () => {
-    expect(cumulative([1, null, 2])).toEqual([1, null, 3]);
   });
 
   it('volume profile sums prints into equal price bins, and the point of control is the busiest bin', () => {

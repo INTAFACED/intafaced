@@ -35,11 +35,6 @@ describe('perp desk order defaults', () => {
     const value: DeskSettingsValue = { orders: { perpetual: { timeInForce: 'IOC' } }, chart: { mode: 'line' } };
     expect(roundTrip(withoutOrderDefaults(value))).toEqual({ chart: { mode: 'line' } });
   });
-
-  it('the account refuses a time in force outside the venue’s list and an unknown field', () => {
-    expect(deskSettingsValueSchema.safeParse({ orders: { perpetual: { timeInForce: 'GTD' } } }).success).toBe(false);
-    expect(deskSettingsValueSchema.safeParse({ orders: { perpetual: { timeInForce: 'IOC', session: 'x' } } }).success).toBe(false);
-  });
 });
 
 describe('the ticket’s time in force for a limit order', () => {
@@ -50,8 +45,5 @@ describe('the ticket’s time in force for a limit order', () => {
     expect(limitTimeInForce(undefined, ['GTC', 'IOC'])).toBe('GTC');
     expect(limitTimeInForce({}, ['IOC', 'GTC'])).toBe('IOC');
     expect(limitTimeInForce({ timeInForce: 'ALO' }, ['GTC', 'IOC'])).toBe('GTC');
-  });
-  it('is good til cancelled when the market names none', () => {
-    expect(limitTimeInForce({ timeInForce: 'ALO' }, [])).toBe('GTC');
   });
 });

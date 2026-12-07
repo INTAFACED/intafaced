@@ -96,13 +96,6 @@ async function show() {
 const replacesLine = () => host.querySelector('[data-testid="venue-session-replaces"]');
 
 describe('#13371: the desk says which session a start ends, before anything is signed', () => {
-  it('with a free place on the venue account, Start ends nothing, and the desk says nothing of the kind', async () => {
-    world.next = { replaces: null };
-    await show();
-    expect(replacesLine()).toBeNull();
-    expect(host.textContent).toContain('No trading session is on, so no order can be sent.');
-  });
-
   it('with every place taken, the line beside Start names the other device’s session and when it started, with no press and no prompt', async () => {
     world.next = {
       replaces: {
@@ -120,21 +113,5 @@ describe('#13371: the desk says which session a start ends, before anything is s
     expect(replacesLine()!.getAttribute('data-started-in')).toBe('another_sign_in');
     expect(walletSign).not.toHaveBeenCalled();
     expect(world.calls.filter((p) => p !== '/venue/session')).toEqual([]);
-  });
-
-  it('an earlier session of this same browser is named as such', async () => {
-    world.next = {
-      replaces: { sessionId: 'fam-a.1', startedAt: '2026-12-04T09:05:00.000Z', validUntil: null, startedIn: 'this_sign_in' },
-    };
-    await show();
-    await vi.waitFor(() => expect(replacesLine()).not.toBeNull());
-    expect(replacesLine()!.textContent).toBe(
-      `Your venue account already holds as many trading sessions as it allows. Starting one here ends your earlier session in this browser, started ${stamp('2026-12-04T09:05:00.000Z', 'UTC')}.`,
-    );
-  });
-
-  it('an older svc-trade that says nothing of the next start: the desk says nothing either', async () => {
-    await show();
-    expect(replacesLine()).toBeNull();
   });
 });

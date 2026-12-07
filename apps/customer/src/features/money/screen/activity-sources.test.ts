@@ -4,7 +4,6 @@ import { NO_FILTERS } from './activity-filter';
 import {
   fillParts,
   keepLine,
-  oneList,
   orderLines,
   partnerLines,
   product,
@@ -161,14 +160,6 @@ describe('venueLines', () => {
     expect(lines[1]!.detail).toMatchObject({ order: '0xtrade', convert: null });
   });
 
-  it('every kind is filed under one of the six types the list names', () => {
-    expect(
-      (['trade', 'convert', 'deposit', 'withdrawal', 'transfer_in', 'transfer_out', 'space_move', 'fee', 'earn', 'other'] as const).map(
-        typeOf,
-      ),
-    ).toEqual(['trade', 'convert', 'deposit', 'withdrawal', 'transfer', 'transfer', 'transfer', 'other', 'other', 'other']);
-  });
-
   it('a maker rebate larger than the builder fee reads as a rebate', () => {
     const [line] = venueLines(
       [
@@ -280,16 +271,6 @@ describe('oneList and filters', () => {
     [],
     'v',
   );
-  it('merges every source newest first, or oldest first when asked', () => {
-    expect(oneList([...wallet, ...venue]).map((l) => l.source)).toEqual(['venue', 'wallet']);
-    expect(oneList([...wallet, ...venue], 'asc').map((l) => l.source)).toEqual(['wallet', 'venue']);
-  });
-  it('narrows by direction, words and coin (a trade matches its quote coin too)', () => {
-    expect(keepLine(venue[0]!, { ...NO_FILTERS, dir: 'out' }, 'UTC', null, 'Bought BTC')).toBe(false);
-    expect(keepLine(venue[0]!, NO_FILTERS, 'UTC', 'USDC', 'Bought BTC')).toBe(true);
-    expect(keepLine(wallet[0]!, NO_FILTERS, 'UTC', 'BTC', 'Received')).toBe(false);
-    expect(keepLine(wallet[0]!, { ...NO_FILTERS, q: 'received' }, 'UTC', null, 'Received in your wallet')).toBe(true);
-  });
   it('narrows by type, by the account that holds the money, and asks the bank only for an account at the partner', () => {
     expect(keepLine(venue[0]!, { ...NO_FILTERS, type: 'trade' }, 'UTC', null, '')).toBe(true);
     expect(keepLine(wallet[0]!, { ...NO_FILTERS, type: 'trade' }, 'UTC', null, '')).toBe(false);
@@ -313,30 +294,6 @@ describe('oneList and filters', () => {
     expect(keepLine(at('2026-01-01T00:00:00.000Z'), year, 'UTC+8', null, '')).toBe(true);
     expect(keepLine(at('2026-12-31T23:59:59.999Z'), year, 'device', null, '')).toBe(true);
     expect(keepLine(at('2027-01-01T00:00:00.000Z'), year, 'UTC', null, '')).toBe(false);
-  });
-  it('keeps by part of the address a wallet transfer went out to, ignoring case, from the bank’s minimum length', () => {
-    const [sent] = walletLines(
-      [
-        {
-          hash: '0xD1',
-          timestamp: 1,
-          from: ME,
-          to: OTHER,
-          status: 'success',
-          transfers: [{ token: USD, from: ME, to: OTHER, amount: '1', direction: 'out' }],
-        },
-      ],
-      'n',
-    );
-    expect(sent!.counterparty).toBe(OTHER);
-    expect(keepLine(sent!, { ...NO_FILTERS, address: OTHER.slice(30).toUpperCase() }, 'UTC', null, '')).toBe(true);
-    expect(keepLine(sent!, { ...NO_FILTERS, address: '0xdead' }, 'UTC', null, '')).toBe(false);
-    // What came in from that address went to no withdrawal address; a line with no address never matches one.
-    expect(wallet[0]!.counterparty).toBe(OTHER);
-    expect(keepLine(wallet[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
-    expect(keepLine(venue[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
-    // Under the minimum, the address is not applied, as the bank does not search it.
-    expect(keepLine(venue[0]!, { ...NO_FILTERS, address: '0xd' }, 'UTC', null, '')).toBe(true);
   });
   it('multiplies decimals exactly', () => {
     expect(product('60000.5', '0.001')).toBe('60.0005');

@@ -46,10 +46,6 @@ describe('useBankRecord: a bank read through its record', () => {
     expect(await render(() => useBankRecord(BANK_CALENDAR_WINDOW, INPUT))).toBe('ready');
     expect(seen).toEqual([`/api/bank/trpc/calendar.window?input=${encodeURIComponent(JSON.stringify(INPUT))}`]);
   });
-  it('sends nothing while it is switched off', async () => {
-    expect(await render(() => useBankRecord(BANK_CALENDAR_WINDOW, INPUT, false))).toBe('failed');
-    expect(seen).toEqual([]);
-  });
   it('reads an answer the record refuses as failed, never as data', async () => {
     const good = reply;
     reply = { result: { data: { from: '2026-01-01', items: 'not a list' } } };

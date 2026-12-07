@@ -67,7 +67,7 @@ function sortOf(value: unknown): ViewSort | null {
 }
 
 /** Keep each known field that is valid; every other field takes its default. */
-export function parseView(raw: unknown): ViewState {
+function parseView(raw: unknown): ViewState {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_VIEW };
   const value = raw as Record<string, unknown>;
   return {

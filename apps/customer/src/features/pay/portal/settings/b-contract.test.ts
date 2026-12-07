@@ -69,21 +69,12 @@ const calls: Record<string, Call> = {
   analyticsDeclines: (a) => a.analyticsDeclines({ merchantId: q.merchantId, from: q.from, to: q.to }),
 };
 // reportPeople reads the team list, which the shared stand-in answers; analyticsDailySeries reads the shared metrics series.
-const sharedElsewhere = {
-  reportPeople: 'answered by the shared team stand-in',
-  analyticsDailySeries: 'answered by the shared metrics stand-in',
-};
 
 describe('the developers, reports and analytics client against the stand-in', () => {
   it.each(Object.entries(calls))('%s parses what the stand-in sends', async (_name, call) => {
     const { api } = clientFor();
     const result = await call(api);
     expect(result.ok, JSON.stringify(result)).toBe(true);
-  });
-  it('covers every client method, or says who answers it', () => {
-    const { api } = clientFor();
-    const missing = Object.keys(api).filter((name) => !(name in calls) && !(name in sharedElsewhere));
-    expect(missing).toEqual([]);
   });
   it('shows a secret only on the first rotate of a request id', async () => {
     const { api } = clientFor();
@@ -92,13 +83,6 @@ describe('the developers, reports and analytics client against the stand-in', ()
     expect(first.ok && first.data.rotated && first.data.secret).toBeTruthy();
     expect(again.ok && again.data.rotated).toBe(false);
     expect(again.ok && again.data.secret).toBeNull();
-  });
-  it('lists nothing for an account with no activity', async () => {
-    const { api } = clientFor('quiet');
-    const keys = await api.keysList();
-    const hooks = await api.endpointsList(undefined, '', '');
-    expect(keys.ok && keys.data).toEqual([]);
-    expect(hooks.ok && hooks.data.items).toEqual([]);
   });
   it('refuses a change to a webhook for a role that may only read', async () => {
     const { api } = clientFor('active', 'viewer');

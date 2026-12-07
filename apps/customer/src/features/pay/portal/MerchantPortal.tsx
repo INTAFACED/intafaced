@@ -67,7 +67,7 @@ function PortalRooms({
  * one calm "No business account yet" state and the header action switched off, unless the page says otherwise
  * (`withoutBusiness` on its room). This is the only place that decision is made.
  */
-export function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomContext; pay?: BusinessPayApi | null }) {
+function PortalPage({ route, ctx, pay = null }: { route: PortalRoute; ctx: RoomContext; pay?: BusinessPayApi | null }) {
   const room = rooms[route.room];
   const noBusiness = ctx.access.access.status === 'none' && room.withoutBusiness !== 'render';
   const body = !noBusiness ? (

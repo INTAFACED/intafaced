@@ -14,13 +14,13 @@ import type { ChartSeries } from './chart-host';
 import { stackLabels, type StackedLabel } from './label-stack';
 
 /** The library's tag at a type size: the type with 2.5/12 of it above and below (its renderer options). */
-export const tagHeight = (fontSize: number) => fontSize + 2 * ((2.5 / 12) * fontSize);
+const tagHeight = (fontSize: number) => fontSize + 2 * ((2.5 / 12) * fontSize);
 
 /**
  * Which tick labels a tag covers: a tick label is a line of type centred on its row, a tag a box centred on its own;
  * they touch when their rows are closer than half of each. Rows are pixels from the pane's top; a null row is off the scale.
  */
-export function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly number[], fontSize: number): boolean[] {
+function ticksUnderTags(ticks: readonly (number | null)[], tags: readonly number[], fontSize: number): boolean[] {
   const reach = tagHeight(fontSize) / 2 + fontSize / 2;
   return ticks.map((tick) => tick !== null && tags.some((tag) => Math.abs(tick - tag) < reach));
 }

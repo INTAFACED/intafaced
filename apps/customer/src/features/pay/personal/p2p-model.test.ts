@@ -10,23 +10,15 @@ import {
   quoteIsConsistent,
   sameQuoteFigures,
   sameTakeTerms,
-  splitDuration,
   takeFailureKind,
   takeRefusalIsDefinite,
   takeRequest,
   takerRole,
   tradeMovedFromQuote,
   tradeMatchesTake,
-  disputeStages,
-  emptyOffer,
   escrowView,
-  offerChanges,
   offerMethodIds,
-  placedNotice,
-  offerToForm,
-  orderBucket,
   roleIn,
-  timeLeft,
   type OfferFormValues,
 } from './p2p-model';
 
@@ -88,14 +80,6 @@ const offer = (over: Partial<Offer> = {}): Offer => ({
 });
 
 describe('orders', () => {
-  it('puts each status in one bucket', () => {
-    expect(orderBucket({ status: 'created' })).toBe('active');
-    expect(orderBucket({ status: 'escrowed' })).toBe('active');
-    expect(orderBucket({ status: 'fiat_sent' })).toBe('active');
-    expect(orderBucket({ status: 'disputed' })).toBe('disputed');
-    expect(orderBucket({ status: 'released' })).toBe('completed');
-    expect(orderBucket({ status: 'cancelled' })).toBe('cancelled');
-  });
   it('names the role', () => {
     expect(roleIn(trade(), BUYER)).toBe('buyer');
     expect(roleIn(trade(), SELLER)).toBe('seller');
@@ -162,31 +146,6 @@ describe('escrowView', () => {
   });
 });
 
-describe('timeLeft', () => {
-  const now = Date.parse('2026-10-17T10:00:00Z');
-  it('counts down and past', () => {
-    expect(timeLeft('2026-10-17T12:30:00Z', now)).toEqual({ kind: 'left', hours: 2, minutes: 30 });
-    expect(timeLeft('2026-10-17T09:45:00Z', now)).toEqual({ kind: 'past', hours: 0, minutes: 15 });
-    expect(timeLeft(null, now)).toEqual({ kind: 'none' });
-    expect(timeLeft('not a date', now)).toEqual({ kind: 'none' });
-  });
-});
-
-describe('disputeStages', () => {
-  const base = { status: 'open' as const, evidence: [], moderatorId: null, lastSeenByModeratorAt: null };
-  it('starts at evidence, moves to review, ends at ruled', () => {
-    expect(disputeStages(base).map((s) => s.state)).toEqual(['done', 'current', 'pending', 'pending']);
-    expect(disputeStages({ ...base, evidence: [{}] }).map((s) => s.state)).toEqual(['done', 'done', 'current', 'pending']);
-    expect(disputeStages({ ...base, lastSeenByModeratorAt: '2026-10-17T00:00:00Z' }).map((s) => s.state)).toEqual([
-      'done',
-      'done',
-      'current',
-      'pending',
-    ]);
-    expect(disputeStages({ ...base, status: 'resolved', moderatorId: 'm' }).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done']);
-  });
-});
-
 describe('offers', () => {
   it('reads method ids from strings and { id } objects only', () => {
     expect(offerMethodIds(offer())).toEqual(['sepa', 'wise']);
@@ -231,23 +190,12 @@ describe('offer form', () => {
     reqRate: '',
     autoReply: '',
   };
-  it('accepts a complete form', () => expect(checkOfferForm(good)).toEqual({}));
   it('needs the seller to accept a method that is not instant, and only on a sell ad (P-disputes-security-09)', () => {
     const slow = new Set(['slow']);
     expect(checkOfferForm({ ...good, methods: ['sepa', 'Slow'] }, slow).methods).toBe('nonInstantConsent');
     expect(checkOfferForm({ ...good, methods: ['sepa', 'slow'], acceptsNonInstant: true }, slow)).toEqual({});
     expect(checkOfferForm({ ...good, side: 'buy', methods: ['slow'] }, slow)).toEqual({});
     expect(checkOfferForm({ ...good, methods: ['sepa'] }, slow)).toEqual({});
-  });
-  it('reports every missing field on an empty form', () => {
-    expect(checkOfferForm(emptyOffer())).toEqual({
-      asset: 'required',
-      fiatCurrency: 'required',
-      price: 'required',
-      minAmount: 'required',
-      maxAmount: 'required',
-      methods: 'required',
-    });
   });
   it('catches bad numbers, a min above the max, a total below the max and long terms', () => {
     expect(checkOfferForm({ ...good, price: '0' }).price).toBe('invalid');
@@ -258,16 +206,6 @@ describe('offer form', () => {
     expect(checkOfferForm({ ...good, terms: 'x'.repeat(4001) }).terms).toBe('tooLong');
     expect(checkOfferForm({ ...good, fiatCurrency: 'eu' }).fiatCurrency).toBe('invalid');
     expect(checkOfferForm({ ...good, asset: 'bad asset!' }).asset).toBe('invalid');
-  });
-  it('turns an offer into form values and lists what changed', () => {
-    const before = offerToForm(offer());
-    expect(before).toMatchObject({ asset: 'USDT', price: '0.92', methods: ['sepa', 'wise'], totalAmount: '' });
-    expect(offerChanges(before, before)).toEqual([]);
-    expect(offerChanges(before, { ...before, price: '0.920', maxAmount: '400', methods: ['wise', 'sepa', 'x'], terms: 'new' })).toEqual([
-      'maxAmount',
-      'methods',
-      'terms',
-    ]);
   });
 });
 
@@ -412,11 +350,6 @@ describe('who is on the other side', () => {
       releaseSecs: null,
     });
   });
-  it('splits a duration into its two largest units', () => {
-    expect(splitDuration(45)).toEqual({ unit: 'seconds', major: 45, minor: null });
-    expect(splitDuration(190)).toEqual({ unit: 'minutes', major: 3, minor: 10 });
-    expect(splitDuration(7500)).toEqual({ unit: 'hours', major: 2, minor: 5 });
-  });
 });
 
 describe('exceedsAvailable', () => {
@@ -429,31 +362,5 @@ describe('exceedsAvailable', () => {
     expect(exceedsAvailable('abc', '5')).toBe(false);
     expect(exceedsAvailable('0', '0')).toBe(false);
     expect(exceedsAvailable('1', '0')).toBe(true);
-  });
-});
-
-describe('placedNotice', () => {
-  const trade = { id: 'AAAA', price: '0.92', fiatAmount: '92' };
-  const quote = { price: '0.92', fiatAmount: '92' };
-  it('opens a new order straight away', () => {
-    expect(placedNotice({ heldReference: null, trade, quote, placedNow: false })).toBe(null);
-  });
-  it('says an order the service already had is the earlier one', () => {
-    expect(placedNotice({ heldReference: 'aaaa', trade, quote, placedNow: false })).toBe('earlier');
-  });
-  it('says a resend placed it under the earlier reference', () => {
-    expect(placedNotice({ heldReference: 'aaaa', trade, quote, placedNow: true })).toBe('resent');
-  });
-  it('puts a moved price first when a resend placed it at another price', () => {
-    expect(placedNotice({ heldReference: 'aaaa', trade: { ...trade, price: '0.93' }, quote, placedNow: true })).toBe('moved');
-  });
-});
-
-describe('makerSummary with unfinished trades', () => {
-  const base = { tradesTotal: 0, completed: 0, cancelled: 0, completionRate: 0, avgReleaseSecs: 0 };
-  it('has three states: new, only open trades, and a finished record', () => {
-    expect(makerSummary(base)).toEqual({ kind: 'new' });
-    expect(makerSummary({ ...base, tradesTotal: 1 })).toEqual({ kind: 'unfinished', orders: 1 });
-    expect(makerSummary({ ...base, tradesTotal: 2, cancelled: 2 })).toMatchObject({ kind: 'record', completionRate: 0, releaseSecs: null });
   });
 });

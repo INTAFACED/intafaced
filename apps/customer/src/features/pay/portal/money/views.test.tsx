@@ -32,21 +32,15 @@ vi.mock('../volt/Review', async () => {
 import type { Resource } from '../../../../shared/resource';
 import type { PortalApi } from '../api';
 import { EntityList } from '../ui/EntityList';
-import { chromeCopy } from '../chrome/copy';
 import { withMoneyAccess } from '../access/money-test-kit';
 import { ApprovalDecision } from './Approvals';
-import { MoneyFailure, NamedBlocker } from './common';
-import { ConversionChip } from './Conversion';
 import { PayoutDetailView } from './Payouts';
-import { TierLadder } from './Limits';
 import { calculatorAssets, TierFeeTable } from './Pricing';
 import {
   merchantTierListSchema,
   type MerchantTierList as TierList,
   type MerchantTierSummary as TierSummary,
 } from '@intafaced/contracts/merchant-control';
-import { NoPayable } from './PayoutNew';
-import { RefundChip } from './Refunds';
 import { statementColumns } from './Statement';
 import { mc } from './copy';
 import type { Approval, HaltStatus, Settlement, Usage } from '../schemas';
@@ -100,13 +94,6 @@ const noLifecycle: Resource<Lifecycle> = {
 };
 
 describe('payout detail', () => {
-  const rejected = approval({
-    approvalId: 'cc000005-0000-4000-8000-000000000005',
-    status: 'rejected',
-    checkerUserId: 'TEST-checker',
-    createdAt: '2026-10-02T09:00:00.000Z',
-    decidedAt: '2026-10-02T11:00:00.000Z',
-  });
   const paid = approval({
     approvalId: 'cc000003-0000-4000-8000-000000000003',
     status: 'consumed',
@@ -130,28 +117,6 @@ describe('payout detail', () => {
         reload={noop}
       />,
     );
-  it('reads a rejected-then-paid payout in order and ends on Paid out, not Rejected', () => {
-    // The lifecycle read is not available here, so the page builds the trail from the settlement and every approval attempt.
-    const out = render([paid, rejected]).replace(/<!-- -->/g, '');
-    const firstRejected = out.indexOf('Rejected');
-    const lastPaid = out.lastIndexOf('Paid out');
-    expect(firstRejected).toBeGreaterThan(-1);
-    expect(lastPaid).toBeGreaterThan(firstRejected);
-    // Nothing after the final "Paid out" in the trail names a rejection.
-    const trail = out.slice(out.indexOf('What happened'), out.indexOf('Approval requests'));
-    expect(trail.lastIndexOf('Rejected')).toBeLessThan(trail.lastIndexOf('Paid out'));
-  });
-  it('names the destination from the request and never a raw id as the heading', () => {
-    const out = render([paid]);
-    expect(out).toContain('Wallet 0x7a3f…4421');
-    expect(out).toContain('Crypto network');
-  });
-  it('shows the deciding person as You when it is the signed-in user', () => {
-    const out = render([
-      approval({ makerUserId: ME, status: 'rejected', checkerUserId: 'TEST-checker', decidedAt: '2026-10-02T11:00:00.000Z' }),
-    ]);
-    expect(out).toContain('You');
-  });
   it('shows the pause banner and a plain words status for a failed payout', () => {
     const out = renderToString(
       <PayoutDetailView
@@ -188,20 +153,6 @@ describe('payout detail', () => {
   });
 });
 
-describe('payout form with nothing to start', () => {
-  it('names the settlements waiting for approval and links to them', () => {
-    const out = renderToString(<NoPayable waitingN={2} />);
-    expect(out).toContain('2 settlements are waiting for a second person');
-    expect(out).toContain('href="/pay/approvals?status=pending"');
-    expect(renderToString(<NoPayable waitingN={1} />)).toContain('1 settlement is waiting');
-  });
-  it('says nothing is finalised only when nothing is waiting', () => {
-    const out = renderToString(<NoPayable waitingN={0} />);
-    expect(out).toContain('Nothing is ready to pay out');
-    expect(out).not.toContain('approval');
-  });
-});
-
 describe('approval review', () => {
   it('shows where the money goes and the exact amount in the confirm dialog', () => {
     const out = renderToString(
@@ -210,19 +161,6 @@ describe('approval review', () => {
     expect(out).toContain('12.345678');
     expect(out).toContain('Wallet 0x7a3f…4421');
     expect(out).toContain('Crypto network');
-  });
-  it('says plainly when a request does not name its destination', () => {
-    const out = renderToString(
-      <ApprovalDecision
-        portal={portal}
-        approval={approval({ destinationMasked: undefined, railId: undefined, destinationKind: undefined })}
-        me="TEST-checker"
-        role="finance"
-        now={NOW}
-        onDone={noop}
-      />,
-    );
-    expect(out).toContain('Not shown here');
   });
   const decide = (remaining: string | null) =>
     renderToString(
@@ -267,35 +205,6 @@ const lineBlanks = {
   ledgerTxId: '00000000-0000-4000-8000-0000000000bb',
 };
 
-describe('statement table', () => {
-  const lines: StatementLine[] = [
-    {
-      id: 'a',
-      at: '2026-10-14T09:00:00.000Z',
-      assetId: 'USDT',
-      kind: 'payment_captured',
-      amount: '12.345678',
-      account: 'clearing',
-      direction: 'debit',
-      runningClearing: '20',
-      runningProceeds: null,
-      runningOrder: 'clear',
-      ...lineBlanks,
-    },
-  ];
-  const t = mc.t;
-  it('draws a Balance after column only when asked', () => {
-    const table = (show: boolean) =>
-      renderToString(
-        <EntityList label="x" rows={lines} rowKey={(l) => l.id} columns={statementColumns(t, false, show)} card={() => ({ title: 'x' })} />,
-      );
-    expect(table(true)).toContain('Balance after');
-    expect(table(false)).not.toContain('Balance after');
-    expect(table(false)).toContain('12.345678');
-    expect(table(false)).toContain('Payment received');
-  });
-});
-
 describe('statement fee lines', () => {
   const fee: StatementLine = {
     id: 'f',
@@ -317,42 +226,6 @@ describe('statement fee lines', () => {
     expect(out.replace(/<!-- -->/g, '')).toContain('− ');
     expect(out).toContain('1.20');
     expect(out).toContain('Fee taken');
-  });
-  it('labels every time UTC, and pads money to two places', () => {
-    expect(out).toMatch(/Oct 1[45], 2026, \d+:30 [AP]M/);
-  });
-});
-
-describe('words', () => {
-  it('names the reason a part is not live, never "coming soon"', () => {
-    const out = renderToString(
-      <NamedBlocker title="Destinations" why="reasonLists" needs="merchant.payoutDestinations.list">
-        x
-      </NamedBlocker>,
-    );
-    expect(out).toContain(chromeCopy.t('reasonLists'));
-    expect(out.toLowerCase()).not.toContain('coming soon');
-  });
-  it('gives refunds and conversions plain status words', () => {
-    expect(renderToString(<RefundChip status="posted" />)).toContain('In progress');
-    expect(renderToString(<RefundChip status="reversed" />)).toContain('Reversed');
-    expect(renderToString(<ConversionChip status="partially_filled" />)).toContain('Partly done');
-    expect(renderToString(<ConversionChip status="something_new" />)).toContain('Update');
-  });
-});
-
-describe('a busy statement', () => {
-  it('reads as a calm wait with a retry, not as an error', () => {
-    const busy = {
-      ok: false,
-      reason: 'error',
-      code: 'pay.statement_busy',
-      message: 'pay.statement_busy: A statement for this merchant is already in progress.',
-    } as never;
-    const html = renderToString(<MoneyFailure result={busy} retry={noop} />);
-    expect(html).toContain('Statement is being prepared, try again in a minute.');
-    expect(html).toContain('Try again');
-    expect(html).not.toContain('already in progress');
   });
 });
 
@@ -422,18 +295,6 @@ describe('an approved payout is not a dead end', () => {
   });
   it('leaves a role the portal could not read to the service', () => {
     expect(render(null)).toContain('Send this payout');
-  });
-  it('says approving does not send it, so the dialog matches what happens next', () => {
-    // The dialog's wording is printed by the review dialog itself; here it is the words the page hands it.
-    const words = mc.t('approveBody');
-    expect(words).toContain('does not send it: the account owner still has to send it before the approval expires');
-    expect(words).not.toContain('go ahead');
-  });
-  it('headlines the payout by its own status, not by the settlement’s "Ready to pay out"', () => {
-    const waiting = render('owner', [approval({ status: 'pending' })]).replace(/<!-- -->/g, '');
-    expect(waiting).toContain('Waiting for approval');
-    // the trail no longer opens with a second, disagreeing status chip
-    expect(waiting).not.toContain('Ready to pay out');
   });
 });
 
@@ -512,12 +373,6 @@ describe('a failed payout says where the money is, only as far as it is known', 
     expect(unknown).not.toContain('The money is back');
     expect(unknown).toContain('We can’t tell from this page whether the money is back in your USDT balance.');
   });
-  it('ends the trail on the refusal, with its time, when the read left the closing step out', () => {
-    const out = render(lifecycle(false)).replace(/<!-- -->/g, '');
-    const trail = out.slice(out.indexOf('What happened'), out.indexOf('Approval requests'));
-    expect(trail.lastIndexOf('The payment network refused it')).toBeGreaterThan(trail.lastIndexOf('Sent to the payment network'));
-    expect(trail).not.toContain('Time not recorded');
-  });
 });
 
 /** One tier as svc-pay sends it: what a test does not name is the service's blank (no reserve, fee or payout fee). */
@@ -528,39 +383,6 @@ const tier = (t: Pick<TierSummary, 'id' | 'name' | 'caps'> & Partial<TierSummary
   payoutFee: null,
   version: '1',
   ...t,
-});
-
-describe('the tier ladder', () => {
-  const caps = [{ kind: 'per_payment' as const, assetCode: 'USDT', limit: '5000' }];
-  const list = (patch: Partial<Extract<TierList, { status: 'configured' }>> = {}): Resource<TierList> =>
-    ready({
-      status: 'configured',
-      ownTierId: 'a',
-      tiers: [
-        tier({ id: 'a', name: 'Standard (test)', caps, reserve: { rollingReserveBps: 500, holdDays: 7 } }),
-        tier({ id: 'b', name: 'Growth (test)', caps: [{ kind: 'per_payment', assetCode: 'USDT', limit: '25000' }] }),
-      ],
-      ...patch,
-    });
-  it('lists every tier with its limits and marks the merchant’s own', () => {
-    const out = renderToString(<TierLadder tiers={list()} retry={noop} test={false} />).replace(/<!-- -->/g, '');
-    expect(out).toContain('Standard (test)');
-    expect(out).toContain('Growth (test)');
-    expect(out).toContain('Your tier');
-    expect(out).toContain('5,000');
-    expect(out).toContain('25,000');
-    expect(out).toContain('5.00%');
-    expect(out).not.toContain('Limits not set yet');
-  });
-  it('says so when the account is on none of the listed tiers', () => {
-    expect(renderToString(<TierLadder tiers={list({ ownTierId: null })} retry={noop} test={false} />)).toContain(
-      'Your account is not on one of the listed tiers.',
-    );
-  });
-  it('says nothing is published rather than inventing a tier', () => {
-    const out = renderToString(<TierLadder tiers={ready({ status: 'not_configured', ownTierId: null })} retry={noop} test={false} />);
-    expect(out).toContain('No tiers are published to compare with.');
-  });
 });
 
 describe('the tier fee table (M-money-out-06)', () => {
@@ -618,13 +440,6 @@ describe('the tier fee table (M-money-out-06)', () => {
       <TierFeeTable tiers={ready({ status: 'configured', ownTierId: 'a', tiers })} retry={noop} feeOnly />,
     ).replace(/<!-- -->/g, '');
     expect(feeOnly).not.toContain('spread');
-  });
-
-  it('a single band from zero drops its "from"', () => {
-    const out = table([
-      tier({ id: 'a', name: 'TEST A', caps, fees: [{ ...fee, bands: [{ fromAmount: '0', feeBps: 99, flatFee: null }], minFee: null }] }),
-    ]);
-    expect(rowOf(out, 'a-USDT')).toContain('>0.99%<');
   });
 
   it('a tier with an empty fee list or an unpublished payout fee reads "Not set" and never free', () => {

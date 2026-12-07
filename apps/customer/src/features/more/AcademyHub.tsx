@@ -66,7 +66,7 @@ export function AcademyHub() {
  * A course lesson staff featured: its title and course, and Open the course only while the course is published (its page
  * is public then); a draft course's lesson says there is no course page yet.
  */
-export function FeaturedLessonCard({ lesson }: { lesson: AcademyPublicHubLesson }) {
+function FeaturedLessonCard({ lesson }: { lesson: AcademyPublicHubLesson }) {
   const { Copy } = copy.useCopy();
   return (
     <article className="lt-stack" data-featured-lesson="true">

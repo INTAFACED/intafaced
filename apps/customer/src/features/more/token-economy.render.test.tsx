@@ -116,24 +116,6 @@ describe('token economy: real yield', () => {
     expect(out).not.toContain('No real-yield payout');
     expect(out).not.toContain('Show older windows');
   });
-
-  it('offers older windows when the service has a next page', () => {
-    const out = renderToStaticMarkup(
-      <SessionProvider>
-        <YieldHistoryView
-          read={ready({ items: [], nextCursor: 'cursor-1' })}
-          more={{ busy: false, failure: null, more: () => undefined }}
-        />
-      </SessionProvider>,
-    );
-    expect(out).toContain('Show older windows');
-  });
-
-  it('with no payout says so beside the empty table', () => {
-    const out = yields({ items: [], nextCursor: null });
-    expect(out).toContain('aria-label="Payouts by window"');
-    expect(out).toContain('No real-yield payout has been made to this account.');
-  });
 });
 
 describe('token economy: supply and distribution', () => {

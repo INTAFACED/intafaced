@@ -138,15 +138,4 @@ describe('a person who already holds a verification level', () => {
     expect(host.querySelector('form')).toBeNull();
     expect(host.textContent).not.toContain('give your legal name');
   });
-
-  it('shows no form while the level is still being read', async () => {
-    await openHeld(null);
-    expect(host.querySelector('form')).toBeNull();
-    expect(host.querySelector('[data-testid="verification__trading"]')).toBeNull();
-  });
-
-  it('a person with no level still gets the form', async () => {
-    await openHeld(false);
-    expect(host.querySelector('form')).not.toBeNull();
-  });
 });

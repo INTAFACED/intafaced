@@ -74,7 +74,7 @@ async function waitOut(page, wait) {
 }
 
 /** The start of the UTC week `at` (ms or Date) falls in, 00:00 UTC on its Monday, in ms. */
-export const weekStart = (at) => {
+const weekStart = (at) => {
   const day = dayStart(at);
   return day - ((new Date(day).getUTCDay() + 6) % 7) * DAY;
 };

@@ -16,8 +16,6 @@ import type {
 } from '../../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import type { ChartOrderLine } from '../../chart/PriceChart';
-import { VenueFuturesDesk } from '../../futures/VenueFuturesDesk';
-import { flatFrame } from '../../futures/flat-frame.test-util';
 import { savePreferences } from '../../../../shared/preferences';
 import PerpsScreen from '..';
 
@@ -435,10 +433,6 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-/** The perp desk's own widgets laid out flat, with no frame around them: every name they draw is in view, none in a tab. */
-export const unframed = () => (
-  <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
-);
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
 // ---- The contract's names, found as the journeys find them (Playwright's getBy*: a name matches as a substring, any case)
@@ -446,9 +440,7 @@ export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-
 export type Entry = { kind: string; name?: string; role?: string };
 
 /** Drawn: not inside a hidden tab, a `hidden` element or one set to display none. */
-const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
-const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
-export const textOf = (el: Element) => el.textContent ?? '';
+const textOf = (el: Element) => el.textContent ?? '';
 
 export function labelOf(el: Element): string {
   const own = el.getAttribute('aria-label');
@@ -464,95 +456,6 @@ export function labelOf(el: Element): string {
   if (label) return textOf(label);
   return el.getAttribute('title') ?? el.getAttribute('placeholder') ?? '';
 }
-
-const ROLE: Record<string, string> = {
-  button: 'button, [role="button"], summary',
-  link: 'a[href], [role="link"]',
-  textbox:
-    'input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="email"], textarea, [role="textbox"]',
-  spinbutton: 'input[type="number"], [role="spinbutton"]',
-  checkbox: 'input[type="checkbox"], [role="checkbox"]',
-  radio: 'input[type="radio"], [role="radio"]',
-  switch: '[role="switch"]',
-  combobox: 'select, [role="combobox"]',
-  heading: 'h1, h2, h3, h4, h5, h6, [role="heading"]',
-  table: 'table, [role="table"]',
-  grid: '[role="grid"]',
-  row: 'tr, [role="row"]',
-  cell: 'td, [role="cell"], [role="gridcell"]',
-  columnheader: 'th, [role="columnheader"]',
-  dialog: 'dialog, [role="dialog"], [role="alertdialog"]',
-  region: 'section[aria-label], section[aria-labelledby], [role="region"]',
-  status: 'output, [role="status"]',
-  alert: '[role="alert"]',
-  list: 'ul, ol, [role="list"]',
-  listitem: 'li, [role="listitem"]',
-  tab: '[role="tab"]',
-  tabpanel: '[role="tabpanel"]',
-  group: 'fieldset, [role="group"]',
-  separator: 'hr, [role="separator"]',
-  slider: 'input[type="range"], [role="slider"]',
-  menu: '[role="menu"]',
-  menuitem: '[role="menuitem"]',
-  option: 'option, [role="option"]',
-  radiogroup: '[role="radiogroup"]',
-  navigation: 'nav, [role="navigation"]',
-  img: 'img, svg[role="img"], [role="img"]',
-  form: 'form, [role="form"]',
-  article: 'article, [role="article"]',
-  progressbar: 'progress, [role="progressbar"]',
-  meter: 'meter, [role="meter"]',
-  tablist: '[role="tablist"]',
-  banner: 'header, [role="banner"]',
-  main: 'main, [role="main"]',
-};
-
-const NAMED_BY_CONTENT = new Set([
-  'button',
-  'link',
-  'heading',
-  'cell',
-  'columnheader',
-  'row',
-  'tab',
-  'menuitem',
-  'option',
-  'listitem',
-  'status',
-  'alert',
-]);
-
-export function found(scope: Element, e: Entry): boolean {
-  const all = (css: string) => [...scope.querySelectorAll(css)].filter(drawn);
-  const name = e.name ?? '';
-  switch (e.kind) {
-    case 'testid':
-      return all(`[data-testid="${CSS.escape(name)}"]`).length > 0;
-    case 'id':
-      return all(`#${CSS.escape(name)}`).length > 0;
-    case 'label':
-      return all('input, select, textarea, [role], button').some((el) => has(labelOf(el), name));
-    case 'text':
-      return all('*').some((el) => el.children.length === 0 && has(textOf(el), name)) || has(drawnText(scope), name);
-    case 'column':
-      return all(ROLE.columnheader!).some((el) => has(textOf(el) || labelOf(el), name));
-    case 'role': {
-      const css = ROLE[e.role ?? ''];
-      if (!css) return false;
-      const els = all(css);
-      if (!e.name) return els.length > 0;
-      return els.some((el) => has(labelOf(el), name) || (NAMED_BY_CONTENT.has(e.role!) && has(textOf(el), name)));
-    }
-    default:
-      return false;
-  }
-}
-
-const drawnText = (scope: Element) =>
-  [...scope.querySelectorAll('*')]
-    .filter((el) => el.children.length === 0 && drawn(el))
-    .map(textOf)
-    .join(' ');
 
 export const press = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to press');

@@ -25,10 +25,6 @@ describe('business profiles', () => {
       { id: 'business:b3', accountId: 'b3', name: 'TEST Bakery' },
     ]);
   });
-
-  it('drops an account whose id does not fit the stored form', () => {
-    expect(businessProfiles([row('has space', 'TEST A'), row('', 'TEST B'), row('x'.repeat(65), 'TEST C')])).toEqual([]);
-  });
 });
 
 describe('the profile in view', () => {

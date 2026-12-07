@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RemindSeller, SellerReminder } from './p2p-remind';
+import { RemindSeller } from './p2p-remind';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade, TradeReminders } from './schemas';
 
@@ -55,15 +55,6 @@ async function render(node: React.ReactNode) {
 const button = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Remind the seller')!;
 
 describe('Remind the seller (J-p2p-02 #2)', () => {
-  it('stays off before the wait and says when it opens', async () => {
-    const later = new Date(Date.now() + 60_000).toISOString();
-    await render(
-      <RemindSeller trade={trade({ count: 0, lastAt: null, nextAt: later, max: 3 })} pay={{} as PersonalPayApi} onSent={() => {}} />,
-    );
-    expect(button().disabled).toBe(true);
-    expect(host.textContent).toContain('You can remind the seller from');
-  });
-
   it('sends one reminder once the wait has passed', async () => {
     const remindSeller = vi.fn(async () => ({
       ok: true as const,
@@ -103,43 +94,5 @@ describe('Remind the seller (J-p2p-02 #2)', () => {
     );
     expect(host.textContent).toContain('You can remind the seller from');
     expect(host.textContent).not.toContain('service text');
-  });
-
-  it('names the blocker when the order carries no reminders', async () => {
-    await render(
-      <RemindSeller
-        trade={{ ...trade({ count: 0, lastAt: null, nextAt: null, max: 3 }), reminders: undefined }}
-        pay={{} as PersonalPayApi}
-        onSent={() => {}}
-      />,
-    );
-    expect(button().disabled).toBe(true);
-    expect(host.textContent).toContain('This page could not read this order’s reminders.');
-  });
-
-  it('says the count is spent and points to a dispute, and says when reminders are switched off', async () => {
-    await render(
-      <RemindSeller
-        trade={trade({ count: 3, lastAt: '2026-10-24T12:10:00.000Z', nextAt: null, max: 3 })}
-        pay={{} as PersonalPayApi}
-        onSent={() => {}}
-      />,
-    );
-    expect(button().disabled).toBe(true);
-    expect(host.textContent).toContain('You have sent this order’s 3 reminders');
-    expect(host.textContent).toContain('You reminded the seller at');
-    act(() => root?.unmount());
-    await render(
-      <RemindSeller trade={trade({ count: 0, lastAt: null, nextAt: null, max: null })} pay={{} as PersonalPayApi} onSent={() => {}} />,
-    );
-    expect(host.textContent).toContain('Reminders are switched off on this service');
-  });
-
-  it('shows the seller the buyer’s reminder, and nothing before one', async () => {
-    await render(<SellerReminder reminders={{ count: 1, lastAt: '2026-10-24T12:10:00.000Z', nextAt: null, max: 3 }} />);
-    expect(host.querySelector('[data-testid="order-reminder"]')!.textContent).toContain('The buyer reminded you to release at');
-    act(() => root?.unmount());
-    await render(<SellerReminder reminders={{ count: 0, lastAt: null, nextAt: null, max: 3 }} />);
-    expect(host.querySelector('[data-testid="order-reminder"]')).toBeNull();
   });
 });

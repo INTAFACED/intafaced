@@ -97,7 +97,7 @@ export function DepositRecordsPanel({ assets }: { assets: readonly string[] }) {
   );
 }
 
-export function DepositRecordsView({
+function DepositRecordsView({
   resource,
   reload,
   filters,

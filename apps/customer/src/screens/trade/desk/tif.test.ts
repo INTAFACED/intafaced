@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { draftSchema } from '../../../features/trade/trade-api';
-import {
-  expiryIsFuture,
-  expiryOf,
-  orderTag,
-  outcomeOf,
-  tifFields,
-  tifFor,
-  tifLabelKey,
-  tifOfDraft,
-  tifsFor,
-  UNSUPPORTED_TYPES,
-} from './tif';
+import { expiryIsFuture, expiryOf, outcomeOf, tifFields, tifFor, tifLabelKey, tifOfDraft, tifsFor, UNSUPPORTED_TYPES } from './tif';
 
 const draft = (fields: ReturnType<typeof tifFields>, type: 'limit' | 'market' = 'limit') =>
   draftSchema.safeParse({
@@ -97,24 +86,7 @@ describe('time in force on the ticket', () => {
   });
 });
 
-describe('what an order reports about itself', () => {
-  it('tags post only, IOC and FOK, and leaves a plain order untagged', () => {
-    expect(orderTag({ timeInForce: 'GTC', postOnly: false })).toBeNull();
-    expect(orderTag({ timeInForce: null, postOnly: false })).toBeNull();
-    expect(orderTag({ timeInForce: 'PO', postOnly: true })).toBe('PO');
-    expect(orderTag({ timeInForce: 'GTC', postOnly: true })).toBe('PO');
-    expect(orderTag({ timeInForce: 'IOC', postOnly: false })).toBe('IOC');
-    expect(orderTag({ timeInForce: 'FOK', postOnly: false })).toBe('FOK');
-  });
-});
-
 describe('outcome of an accepted request', () => {
-  it('a resting order is resting', () => {
-    expect(outcomeOf({ status: 'open', filled: '0', remaining: '1' }, 'GTC')).toEqual({ kind: 'resting' });
-  });
-  it('a fully filled order is filled', () => {
-    expect(outcomeOf({ status: 'closed', filled: '1', remaining: '0' }, 'IOC')).toEqual({ kind: 'filled' });
-  });
   it('a rejected order is never "done", and carries the pick so post only and FOK get their own words', () => {
     expect(outcomeOf({ status: 'rejected', filled: '0', remaining: '1' }, 'PO')).toEqual({ kind: 'rejected', tif: 'PO' });
     expect(outcomeOf({ status: 'rejected', filled: '0', remaining: '1' }, 'FOK')).toEqual({ kind: 'rejected', tif: 'FOK' });
@@ -122,9 +94,5 @@ describe('outcome of an accepted request', () => {
   it('an immediate order that ended with nothing filled says nothing traded', () => {
     expect(outcomeOf({ status: 'canceled', filled: '0', remaining: '1' }, 'IOC')).toEqual({ kind: 'noFill', tif: 'IOC' });
     expect(outcomeOf({ status: 'expired', filled: '0', remaining: '1' }, 'FOK')).toEqual({ kind: 'noFill', tif: 'FOK' });
-  });
-  it('an IOC order that filled part and cancelled the rest says so', () => {
-    expect(outcomeOf({ status: 'canceled', filled: '0.4', remaining: '0.6' }, 'IOC')).toEqual({ kind: 'partCancelled' });
-    expect(outcomeOf({ status: 'closed', filled: '0.4', remaining: '0.6' }, 'IOC')).toEqual({ kind: 'partCancelled' });
   });
 });

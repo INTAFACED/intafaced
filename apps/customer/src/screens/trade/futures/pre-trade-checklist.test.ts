@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_CHECKLIST, firstUnticked, holdsOrder, readChecklist, saveChecklist } from './pre-trade-checklist';
+import { NO_CHECKLIST, holdsOrder, readChecklist, saveChecklist } from './pre-trade-checklist';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -30,11 +30,5 @@ describe('the pre-trade checklist', () => {
     expect(holdsOrder(on, { reduceOnly: false })).toBe(true);
     expect(holdsOrder(on, { reduceOnly: true })).toBe(false);
     expect(holdsOrder({ ...on, on: false }, { reduceOnly: false })).toBe(false);
-  });
-  it('names the first item not ticked', () => {
-    const on = { on: true, items: ['a', 'b', 'c'] };
-    expect(firstUnticked(on, new Set([0, 1]))).toBe('c');
-    expect(firstUnticked(on, new Set([0, 2]))).toBe('b');
-    expect(firstUnticked(on, new Set([0, 1, 2]))).toBeNull();
   });
 });

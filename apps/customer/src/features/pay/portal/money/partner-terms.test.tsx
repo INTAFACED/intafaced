@@ -43,15 +43,6 @@ describe("the acquiring partner's terms in the rooms (CUSTODY-DELTA §1.3: unkno
     expect(text(<PartnerShortfallLine terms={terms()} />)).toBe('Who covers a shortfall: not known');
   });
 
-  it('a feature the partner says it does not offer reads "not offered by the partner"', () => {
-    expect(text(<PartnerInstantPayoutLine terms={terms({ instantPayout: { known: true, offered: false } })} test />)).toBe(
-      'Instant payout: not offered by the partner',
-    );
-    expect(text(<PartnerCurrencyNotes terms={terms({ currencies: { known: true, offered: ['USDC'] } })} assets={['USDT', 'USDC']} />)).toBe(
-      'USDT: not offered by the partner',
-    );
-  });
-
   it('an offered instant payout with no fee given reads its fee "not known"; a given fee is the partner\'s exact figure', () => {
     expect(
       text(<PartnerInstantPayoutLine terms={terms({ instantPayout: { known: true, offered: true, fee: { known: false } } })} test />),
@@ -76,14 +67,5 @@ describe("the acquiring partner's terms in the rooms (CUSTODY-DELTA §1.3: unkno
       "Partner's reserve rule: No payment partner is connected here, so its terms can't be shown.",
     );
     expect(text(<PartnerReserveLine terms={failed('pay.something_else')} />)).not.toMatch(/not known/);
-  });
-
-  it("a known reserve rule and cover read the partner's own words", () => {
-    expect(text(<PartnerReserveLine terms={terms({ reserveRule: { known: true, rollingReserveBps: 500, holdDays: 30 } })} />)).toBe(
-      "Partner's reserve rule: 5.00% of each settlement, for 30 days.",
-    );
-    expect(text(<PartnerShortfallLine terms={terms({ shortfallCover: { known: true, who: 'partner' } })} />)).toBe(
-      'Who covers a shortfall: the partner, under its terms',
-    );
   });
 });

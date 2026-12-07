@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiResult, ToolApi } from '../buy/deps';
-import { convertRefusal, fetchQuote, OVER_COST_CODE, refusesQuoteQty, type Quote, type QuoteRequest } from './convert-flow';
+import { fetchQuote, OVER_COST_CODE, refusesQuoteQty, type Quote, type QuoteRequest } from './convert-flow';
 import { spendCap, steppedDownQty } from './convert-model';
 import { dec, divDown, mulDown, str } from '../buy/trade-math';
 
@@ -201,24 +201,5 @@ describe('step-down and cap helpers', () => {
     expect(spendCap('10', '50')).toBe('10');
     expect(spendCap('10', null)).toBe('10');
     expect(spendCap('x', '5')).toBeNull();
-  });
-});
-
-describe('convertRefusal tells the customer’s shortage from ours', () => {
-  const insufficient = { ok: false as const, reason: 'error' as const, message: 'x', code: 'ledger.insufficient_funds' };
-  it('says "Not enough <asset>" when the quote costs more than the customer holds', () => {
-    const copy = convertRefusal(insufficient, { asset: 'USDT', available: '9.5' }, true);
-    expect(copy.title).toBe('Not enough USDT');
-    expect(copy.body).toBe('You have 9.5 USDT available.');
-  });
-  it('keeps the plain generic copy, with Help, when the shortage is ours', () => {
-    const copy = convertRefusal(insufficient, { asset: 'USDT', available: '9993' }, false);
-    expect(copy.title).toBe("This can't be done right now");
-    expect(copy.title).not.toMatch(/Not enough/);
-  });
-  it('leaves every other refusal to the shared words', () => {
-    expect(convertRefusal({ ok: false, reason: 'forbidden', message: 'x', code: 'tier.insufficient' }, {}, true).title).toBe(
-      'Verify your identity first',
-    );
   });
 });

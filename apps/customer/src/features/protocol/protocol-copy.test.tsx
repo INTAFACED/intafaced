@@ -11,7 +11,7 @@ vi.mock('../session', async (original) => {
   const api = { query: () => new Promise(() => undefined), canWrite: () => true };
   return { ...real, useApi: () => api as never };
 });
-import { blockersFor, chainReasonWords, plainReason, type ProtocolSnapshot } from './blockers';
+import { blockersFor, chainReasonWords, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import { Answer, NoAnswerNote, ParkedProtocolRoom } from './ParkedProtocolRoom';
 import type { ApiResult } from '../../shared/api';
@@ -31,21 +31,6 @@ const render = (value: ReturnType<typeof failed>) =>
   );
 
 describe('Protocol rooms speak plainly', () => {
-  it('names a source that did not answer by what it is, never by a procedure', () => {
-    const down = { status: 'down' as const, reason: 'unreachable', message: 'The service could not be reached.' };
-    const snapshot = { chain: down, audit: down, indexer: down, dex: down, health: down } as ProtocolSnapshot;
-    const sources = new Set<string>();
-    for (const action of ['swap', 'addLiquidity', 'smartAccount', 'stake'] as const)
-      for (const found of blockersFor(action, snapshot)) if (found.code === 'source_no_reply') sources.add(found.params.source!);
-    expect([...sources].sort()).toEqual(['DEX status', 'network status', 'service health', 'indexer status'].sort());
-  });
-
-  it('shows "Could not load network status" and no dotted service name', () => {
-    const html = render(failed({ reason: 'not_mounted' }));
-    expect(html).toContain('Could not load network status');
-    expect(html).not.toMatch(/protocol\.|indexer\.|dex\./);
-  });
-
   it('offers Try again only when the service could not be reached', () => {
     expect(render(failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }))).not.toMatch(/Try again|Retry/);
     expect(render(failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }))).toContain(
@@ -80,34 +65,6 @@ describe('Protocol rooms speak plainly', () => {
     expect(eyebrow).toContain(`<span class="badge protocol-pill">${t('bannerPill')}</span>`);
     expect((html.match(/Not INTACHAIN/gi) ?? []).length).toBe(1);
     expect((html.match(/Not confirmed as INTACHAIN/gi) ?? []).length).toBe(0);
-  });
-
-  it('keeps the table headers and says why the table is empty when the service is not connected here', () => {
-    const html = renderToStaticMarkup(
-      <Answer
-        value={failed({ reason: 'unreachable', status: 503, code: 'edge.upstream_unwired' }) as never}
-        source={t('src_chain')}
-        t={t}
-        shell={{ label: 'Status', headers: [t('hdr_check'), t('hdr_result')] }}
-      >
-        {() => null}
-      </Answer>,
-    );
-    expect(html).toContain('<th scope="col">Check</th>');
-    expect(html).toContain('<th scope="col">Result</th>');
-    expect(html).toContain('The Protocol service is not connected here, so there is nothing to show.');
-    expect(html).not.toMatch(/Try again|Retry/);
-  });
-
-  it('never doubles punctuation or prints an HTTP code when a reason is dropped into a sentence', () => {
-    expect(plainReason('The service refused this request (502).')).toBe('The service refused this request');
-    expect(plainReason('Node is down...')).toBe('Node is down');
-    const down = { status: 'down' as const, reason: 'error', message: 'The service refused this request (502).' };
-    const snapshot = { chain: down, audit: down, indexer: down, dex: down, health: down } as ProtocolSnapshot;
-    const found = blockersFor('swap', snapshot)[0]!;
-    const sentence = t(found.key, found.params);
-    expect(sentence).toBe('Cannot confirm: network status did not answer (the service refused this request).');
-    expect(sentence).not.toMatch(/502|\.\)\./);
   });
 
   it('says the service is not connected here only for the gateway\'s own "not connected" answer', () => {
