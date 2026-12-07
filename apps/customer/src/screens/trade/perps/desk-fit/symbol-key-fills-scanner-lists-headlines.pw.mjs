@@ -3,7 +3,7 @@ import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 useDemoNode();
 
-/** One control's look, grouped as the desk-parity reading groups it (project-state design/new-look/desk-parity). */
+/** One control's look, grouped as the desk's parity reading groups it: which parts change, never their values. */
 const LOOK = {
   fill: ['background-color', 'background-image'],
   text: ['color', 'fill'],
