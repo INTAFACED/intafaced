@@ -18,8 +18,6 @@ import {
   manifestsAtRev,
   judge,
   mainLine,
-  manifestsOf,
-  moneyDirsOf,
   nearestRecord,
   recentMainRuns,
   needsMain,
@@ -32,10 +30,8 @@ import {
 } from './base-failures.mjs';
 import { REPORT_VERSION, errorLine, reportOf } from './test-results-reporter.mjs';
 import { plan } from '../vitest/run-all.mjs';
-import { manifestsAt, moneyCodeDirs } from './journey-verdict.mjs';
 
 const BASE = 'b'.repeat(40);
-const moneyDirs = new Set(['services/svc-bank', 'packages/ledger-client']);
 
 /** One vitest run's report with the given failed tests: [[file, name, reason], ...]. */
 const report = (pkg, failed, extra = {}) => ({
@@ -110,7 +106,7 @@ const MANIFESTS = new Map([
 ]);
 
 test('(a) a failure main recorded the same way on the base, in a test of nothing protected, is excused', () => {
-  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: mainState(mainWith([REGISTRY])), moneyDirs });
+  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: mainState(mainWith([REGISTRY])) });
   assert.equal(v.pass, true, JSON.stringify(v.held));
   assert.deepEqual(
     v.excused.map((e) => failureId(e.f)),
@@ -124,7 +120,7 @@ test('(a) a failure main recorded the same way on the base, in a test of nothing
 
 test('(b) a failure only the pull request has fails, beside one main has', () => {
   const other = [file, 'the written records of calls > a new test this pull request broke', 'AssertionError: expected 1 to be 2'];
-  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason], other]), main: mainState(mainWith([REGISTRY])), moneyDirs });
+  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason], other]), main: mainState(mainWith([REGISTRY])) });
   assert.equal(v.pass, false);
   assert.equal(v.excused.length, 1);
   assert.deepEqual(
@@ -132,55 +128,27 @@ test('(b) a failure only the pull request has fails, beside one main has', () =>
     ['main did not fail it: only this pull request does'],
   );
   // and alone, with main green on the base:
-  const alone = compare({ pr: prRecord(pkg, dir, [other]), main: mainState(mainWith([])), moneyDirs });
+  const alone = compare({ pr: prRecord(pkg, dir, [other]), main: mainState(mainWith([])) });
   assert.equal(alone.pass, false);
 });
 
-test('(c) a shared failure in a test of money, custody, sign-in or permissions, or a journey test, still fails', () => {
-  const cases = [
-    // money code, by the repo's own list (moneyCodeDirs)
-    ['@intafaced/svc-bank', 'services/svc-bank', 'services/svc-bank/src/x.test.ts', 'statements > lists them'],
-    // sign-in and permissions packages
-    ['@intafaced/auth', 'packages/auth', 'packages/auth/src/x.test.ts', 'parses a header'],
-    ['@intafaced/admin', 'apps/admin', 'apps/admin/src/app/api/ops-desks-wire.test.ts', 'bank desk > reads'],
-    // the words, outside those packages: a real one from 22 Nov (roles and grants are permissions)
-    [
-      '@intafaced/customer',
-      'apps/customer',
-      'apps/customer/src/features/more/agents-team-grant.dom.test.tsx',
-      'AgentsTeam roles > keeps a saved tick shown and locked',
-    ],
-    [
-      '@intafaced/customer',
-      'apps/customer',
-      'apps/customer/src/features/pay/portal/settings/onboarding/category.test.tsx',
-      'business category > saves',
-    ],
-    ['@intafaced/customer', 'apps/customer', 'apps/customer/src/app/x.test.tsx', 'the sign-in form > keeps the email'],
-    ['@intafaced/customer', 'apps/customer', 'apps/customer/src/app/x.test.tsx', 'a custody hold > shows'],
-    // a journey test
+test('(c) a shared failure in a journey test still fails; a money, sign-in or permission test is read like any other', () => {
+  const why = 'AssertionError: expected null not to be null';
+  // a journey test is never excused (Theo's rule keeps every protection for journey tests only, project-state row d76)
+  for (const [p, d, f, n] of [
     ['@intafaced/customer', 'apps/customer', 'apps/customer/tests/real-app/j-x.pw.mjs', 'step 1'],
     ['@intafaced/customer', 'apps/customer', 'apps/customer/src/app/x.test.tsx', 'J-agents-11 #6 > holds'],
-  ];
-  for (const [p, d, f, n] of cases) {
-    const why = 'AssertionError: expected null not to be null';
-    const v = compare({ pr: prRecord(p, d, [[f, n, why]]), main: mainState(mainWith([[p, d, f, n, why]])), moneyDirs });
+  ]) {
+    const v = compare({ pr: prRecord(p, d, [[f, n, why]]), main: mainState(mainWith([[p, d, f, n, why]])) });
     assert.equal(v.pass, false, `${f} › ${n} was excused`);
-    assert.match(v.held[0].why, /^never excused: a (test in|money|sign-in|permissions|journey)/, `${f} › ${n}: ${v.held[0].why}`);
+    assert.match(v.held[0].why, /^never excused: a journey test/, `${f} › ${n}: ${v.held[0].why}`);
   }
-  // and the same shape outside them is excused, so the words above are what held each:
-  const plain = [
-    '@intafaced/customer',
-    'apps/customer',
-    'apps/customer/src/app/volt-count.test.ts',
-    'customer rooms in Volt > starts no room off the kit',
-  ];
-  const why = 'AssertionError: a room not in Volt';
-  assert.equal(
-    compare({ pr: prRecord(plain[0], plain[1], [[plain[2], plain[3], why]]), main: mainState(mainWith([[...plain, why]])), moneyDirs })
-      .pass,
-    true,
-  );
+  // a shared failure main already has the same way is excused in money code and sign-in code too
+  for (const [p, d, f, n] of [
+    ['@intafaced/svc-bank', 'services/svc-bank', 'services/svc-bank/src/x.test.ts', 'statements > lists them'],
+    ['@intafaced/auth', 'packages/auth', 'packages/auth/src/x.test.ts', 'the sign-in form > keeps the email'],
+  ])
+    assert.equal(compare({ pr: prRecord(p, d, [[f, n, why]]), main: mainState(mainWith([[p, d, f, n, why]])) }).pass, true, `${f} › ${n}`);
 });
 
 test('(d) an unknown main state excuses nothing', () => {
@@ -205,7 +173,7 @@ test('(d) an unknown main state excuses nothing', () => {
   for (const [label, m] of Object.entries(unknowns)) {
     const state = mainState(m);
     assert.equal(state.known, false, label);
-    const v = compare({ pr, main: state, moneyDirs });
+    const v = compare({ pr, main: state });
     assert.equal(v.pass, false, label);
     assert.equal(v.excused.length, 0, label);
     assert.match(v.held[0].why, /^main's result is unknown/, label);
@@ -214,26 +182,25 @@ test('(d) an unknown main state excuses nothing', () => {
   assert.equal(mainState(unknowns['a run still going']).waiting, true);
   assert.equal(mainState(unknowns['a cancelled run']).waiting, undefined);
   // not read at all
-  assert.equal(compare({ pr, main: null, moneyDirs }).pass, false);
+  assert.equal(compare({ pr, main: null }).pass, false);
 });
 
 test('(e) the same test id with a different reason fails', () => {
   const v = compare({
     pr: prRecord(pkg, dir, [[file, name, 'AssertionError: expected 3 to be 4']]),
     main: mainState(mainWith([REGISTRY])),
-    moneyDirs,
   });
   assert.equal(v.pass, false);
   assert.match(v.held[0].why, /^main failed it for another reason: AssertionError: expected \[Function\]/);
   // and the same reason on another test of the same file:
-  const w = compare({ pr: prRecord(pkg, dir, [[file, `${name} (again)`, reason]]), main: mainState(mainWith([REGISTRY])), moneyDirs });
+  const w = compare({ pr: prRecord(pkg, dir, [[file, `${name} (again)`, reason]]), main: mainState(mainWith([REGISTRY])) });
   assert.equal(w.pass, false);
 });
 
 test('a package whose red is not read test by test is held, whatever main has', () => {
   const main = mainState(mainWith([REGISTRY]));
   const held = (label, rec) => {
-    const v = compare({ pr: rec, main, moneyDirs });
+    const v = compare({ pr: rec, main });
     assert.equal(v.pass, false, label);
     assert.match(v.held[0].why, /^its failure is not read test by test/, label);
   };
@@ -270,7 +237,7 @@ test('a package whose red is not read test by test is held, whatever main has', 
     attempt: '1',
   });
   assert.deepEqual(rec.problems, ['@intafaced/db#build failed (exit 1): not a test run']);
-  assert.equal(compare({ pr: rec, main, moneyDirs }).pass, false);
+  assert.equal(compare({ pr: rec, main }).pass, false);
   const none = recordOf({
     summary: null,
     reports: new Map(),
@@ -281,7 +248,7 @@ test('a package whose red is not read test by test is held, whatever main has', 
     shard: 'changed',
     attempt: 1,
   });
-  assert.equal(compare({ pr: none, main, moneyDirs }).pass, false);
+  assert.equal(compare({ pr: none, main }).pass, false);
   // a passing job records nothing to compare
   assert.deepEqual(
     recordOf({
@@ -299,17 +266,16 @@ test('a package whose red is not read test by test is held, whatever main has', 
 });
 
 test('main is read only when it can change the verdict', () => {
-  const shared = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: null, moneyDirs });
+  const shared = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: null });
   assert.equal(needsMain(shared.held), true);
-  const money = compare({
-    pr: prRecord('@intafaced/svc-bank', 'services/svc-bank', [['services/svc-bank/src/x.test.ts', 'x', reason]]),
+  const journey = compare({
+    pr: prRecord(pkg, dir, [['apps/customer/tests/real-app/j-x.pw.mjs', 'step 1', reason]]),
     main: null,
-    moneyDirs,
   });
-  assert.equal(needsMain(money.held), false);
+  assert.equal(needsMain(journey.held), false);
   // a known record of main is final: passed it, failed it for another reason, or changed the package since
   const known = (failures, changed = new Set()) =>
-    compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: { ...mainState(mainWith(failures)), changed }, moneyDirs });
+    compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: { ...mainState(mainWith(failures)), changed } });
   assert.equal(needsMain(known([]).held), false);
   assert.equal(needsMain(known([[pkg, dir, file, name, 'TypeError: other']]).held), false);
   assert.equal(needsMain(known([REGISTRY], new Set([dir])).held), false);
@@ -414,37 +380,13 @@ test('records and summaries are read from disk as CI writes them', () => {
   }
 });
 
-test('protected tests: the repo money list wins over a plain name, and plain tests stay plain', () => {
-  const word = (n) => protectedWhy({ dir: 'packages/i18n', file: 'packages/i18n/src/x.test.ts', name: n }, { moneyDirs });
-  for (const n of ['the fee is shown', 'fees are kept', 'tax lots', 'access control', 'an otp code', 'roles', 'a payout'])
-    assert.ok(word(n), `${n} is protected`);
-  for (const n of ['the notice feed', 'accessible names', 'taxonomy', 'options', 'repaints']) assert.equal(word(n), null, `${n} is not`);
-  assert.match(
-    protectedWhy({ dir: 'services/svc-bank', file: 'services/svc-bank/src/a.test.ts', name: 'formats a date' }, { moneyDirs }),
-    /money code/,
-  );
-  assert.equal(
-    protectedWhy(
-      {
-        dir: 'packages/contracts',
-        file: 'packages/contracts/src/procedure-registry.test.ts',
-        name: 'the registry is every `defineProcedure`',
-      },
-      { moneyDirs },
-    ),
-    null,
-  );
-  // a word inside another word is not that word
-  assert.equal(
-    protectedWhy({ dir: 'packages/i18n', file: 'packages/i18n/src/x.test.ts', name: 'repaints the display' }, { moneyDirs }),
-    null,
-  );
-  assert.match(
-    protectedWhy({ dir: 'packages/i18n', file: 'packages/i18n/src/x.test.ts', name: 'shows the payout copy' }, { moneyDirs }),
-    /money/,
-  );
+test('protected tests: a journey test by its folder, file or step id, and nothing else', () => {
+  const at = (file, name) => protectedWhy({ dir: 'apps/customer', file, name });
+  assert.equal(at('apps/customer/tests/real-app/j-x.pw.mjs', 'step 1'), 'a journey test');
+  assert.equal(at('apps/customer/src/x.test.ts', 'J-wallet-13 #2 > sends'), 'a journey test');
+  for (const n of ['the fee is shown', 'a payout', 'the sign-in form', 'roles'])
+    assert.equal(at('apps/customer/src/x.test.ts', n), null, n);
 });
-
 // ── the Tests job's wiring (ci.yml), read as text ───────────────────────────────────────────────────────────────────
 
 const CI = readFileSync(join(process.cwd(), '.github/workflows/ci.yml'), 'utf8');
@@ -501,22 +443,6 @@ test("the Tests job: main's own run fails on every failing test; only a pull req
   assert.ok(JSON.parse(readFileSync(join(process.cwd(), 'turbo.json'), 'utf8')).globalPassThroughEnv.includes('INTAFACED_TEST_RESULTS'));
 });
 
-test("money code here is the repo's list, as the journeys run reads it, at the head and through git at a commit", () => {
-  const here = moneyDirsOf(manifestsOf(process.cwd()));
-  assert.deepEqual([...here].sort(), [...moneyCodeDirs(manifestsAt(process.cwd()))].sort());
-  assert.ok(here.has('services/svc-pay') && here.has('packages/ledger-client') && here.has('services/svc-edge'));
-  const files = {
-    'services/svc-x/package.json': { name: '@intafaced/svc-x', dependencies: { '@intafaced/ledger-client': 'workspace:*' } },
-    'packages/y/package.json': { name: '@intafaced/y' },
-  };
-  const git = (args) =>
-    args[0] === 'ls-tree' ? `${Object.keys(files).join('\n')}\ncrates/svc-z/Cargo.toml\n` : JSON.stringify(files[args[1].split(':')[1]]);
-  const at = manifestsAtRev('abc', git);
-  assert.deepEqual([...at.keys()], ['services/svc-x', 'packages/y']);
-  assert.ok(moneyDirsOf(at).has('services/svc-x'));
-  assert.ok(!moneyDirsOf(at).has('packages/y'));
-});
-
 // ── the nearest finished record on main, when the base has none ─────────────────────────────────────────────────────
 
 /** A line of main: the base, then `n - 1` commits before it, newest first. */
@@ -555,7 +481,7 @@ test('(ancestor a) the base has no run and the nearest recorded commit before it
   assert.equal(main.run.id, 45133724681);
   assert.equal(main.pending.sha, line[2], 'a run above the record that is still going is named');
   main.changed = new Set();
-  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main, moneyDirs });
+  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main });
   assert.equal(v.pass, true, JSON.stringify(v.held));
   const text = verdictText({
     verdict: v,
@@ -572,7 +498,7 @@ test('(ancestor a) the base has no run and the nearest recorded commit before it
     readAt: reader(line, { 0: (sha) => recorded(sha, []), 3: (sha) => recorded(sha, [REGISTRY]) }).readAt,
   });
   assert.equal(own.sha, BASE);
-  assert.equal(compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: own, moneyDirs }).pass, false);
+  assert.equal(compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main: own }).pass, false);
 });
 
 test('(ancestor b) no finished record within the walk excuses nothing, and the walk stops at WALK commits', async () => {
@@ -582,7 +508,7 @@ test('(ancestor b) no finished record within the walk excuses nothing, and the w
   assert.equal(main.known, false);
   assert.equal(asked.length, WALK);
   assert.match(main.why, new RegExp(`none of ${BASE} and the ${WALK - 1} commit\\(s\\) before it on main has a finished record`));
-  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main, moneyDirs });
+  const v = compare({ pr: prRecord(pkg, dir, [[file, name, reason]]), main });
   assert.equal(v.pass, false);
   assert.equal(v.excused.length, 0);
   assert.match(v.held[0].why, /^main's result is unknown: none of/);
@@ -609,7 +535,7 @@ test('(ancestor c) a recorded commit before the base that passed the test, or ma
     readAt: reader(line, { 2: (sha) => recorded(sha, []), 4: (sha) => recorded(sha, [REGISTRY]) }).readAt,
   });
   assert.equal(passed.sha, line[2], 'the nearest record, not the one that would excuse');
-  const v = compare({ pr, main: { ...passed, changed: new Set() }, moneyDirs });
+  const v = compare({ pr, main: { ...passed, changed: new Set() } });
   assert.equal(v.pass, false);
   assert.deepEqual(
     v.held.map((h) => h.why),
@@ -620,7 +546,7 @@ test('(ancestor c) a recorded commit before the base that passed the test, or ma
   const diffOf = (files) => (args) => (args[0] === 'diff' ? files.join('\n') : '');
   same.changed = changedDirs(same.sha, BASE, [dir], diffOf([`${dir}/src/x.ts`]), MANIFESTS);
   assert.deepEqual([...same.changed], [dir]);
-  const w = compare({ pr, main: same, moneyDirs });
+  const w = compare({ pr, main: same });
   assert.equal(w.pass, false);
   assert.match(w.held[0].why, new RegExp(`^main changed ${dir} after the record it has \\(${line[2]}\\)`));
   assert.equal(
@@ -663,13 +589,13 @@ test('(ancestor d) a protected test is never excused by a record before the base
   const p = '@intafaced/customer';
   const d = 'apps/customer';
   const f = 'apps/customer/src/features/pay/x.test.tsx';
-  const n = 'the payout form > saves';
+  const n = 'J-pay-04 #2 > the payout form saves';
   const why = 'AssertionError: expected null not to be null';
   const main = await nearestRecord({ base: BASE, line, readAt: reader(line, { 2: (sha) => recorded(sha, [[p, d, f, n, why]]) }).readAt });
   assert.equal(main.known, true);
-  const v = compare({ pr: prRecord(p, d, [[f, n, why]]), main: { ...main, changed: new Set() }, moneyDirs });
+  const v = compare({ pr: prRecord(p, d, [[f, n, why]]), main: { ...main, changed: new Set() } });
   assert.equal(v.pass, false);
-  assert.match(v.held[0].why, /^never excused: a money test/);
+  assert.match(v.held[0].why, /^never excused: a journey test/);
   assert.equal(needsMain(v.held), false, 'nothing to wait for');
 });
 
@@ -695,7 +621,6 @@ test('the wait: never once main has a known record; only while main has none nea
       repo: 'o/r',
       base: BASE,
       pr,
-      moneyDirs,
       read: async () => (reads++, typeof answer === 'function' ? answer() : answer),
       sleep: async (ms) => ((now += ms), sleeps++),
       ...extra,

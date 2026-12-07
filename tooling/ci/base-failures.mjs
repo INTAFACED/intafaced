@@ -14,9 +14,8 @@
  * back). Main's CI runs one run at a time and a newer push cancels a queued one (ci.yml `concurrency`), so most of main's
  * commits never get a record: on 23 Nov, 11 of 12 pushes in 07:42-08:33 UTC were cancelled. Never excused:
  *   - a failure main did not record, or recorded for another reason;
- *   - a test of money, custody, sign-in or permissions, or a journey test (owner decision d76, ci-review/REVIEW.md):
- *     every test in money code (moneyDirsOf, the repo's money code list, at the head or the base), in packages/auth or
- *     apps/admin, any test whose file or name says money, sign-in or permissions (PROTECTED_WORDS), and any journey test;
+ *   - a journey test: under Theo's rule (project-state row d76, project-state decision PR #4544, 7 Dec 2026) only journey
+ *     tests keep every protection they had; tests of money, custody, sign-in and permissions are read like any other;
  *   - a package whose failure is not read test by test: a run that crashed or reported nothing, an unhandled error, a
  *     command after its tests that did not run, a build or other task that failed, a test script this can't read;
  *   - a failure in a package whose folder a commit of main after that record changed (git diff record..base): what
@@ -199,69 +198,11 @@ export function recordOf({ summary, reports, scriptOf, outcome, sha, event, shar
 
 // ── which tests are never excused ───────────────────────────────────────────────────────────────────────────────────
 
-const LEDGER_CLIENT = '@intafaced/ledger-client';
-const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
-/** The money code services AGENTS.md names beside the ledger client's dependents. */
-export const MONEY_NAMED = ['services/svc-edge', 'services/svc-ops', 'services/svc-protocol'];
-
-/**
- * The repo's money code, its TypeScript part (`manifests`: folder -> package.json): packages/ledger-client, every package
- * that depends on it directly, and MONEY_NAMED. The same list as journey-verdict.mjs moneyCodeDirs, which the journeys
- * run reads (base-failures.test.mjs fails when they differ); not imported from there, so the Tests job, which runs this
- * file, reaches none of the journeys run's code (tooling-reach.mjs).
- */
-export function moneyDirsOf(manifests) {
-  const out = new Set(MONEY_NAMED);
-  for (const [dir, m] of manifests)
-    if (m?.name === LEDGER_CLIENT || DEP_KEYS.some((k) => m?.[k] && Object.hasOwn(m[k], LEDGER_CLIENT))) out.add(dir);
-  return out;
-}
-
-/** Packages whose every test is a sign-in or permissions test, beside money code (moneyDirsOf). */
-export const PROTECTED_DIRS = ['packages/auth', 'apps/admin'];
-/**
- * Words in a test's file path or full name that make it a test of money, custody, sign-in or permissions, matched at
- * the start of a word (`pay` is pay, payment or payout; never repay); one ending `$` is that whole word or its plural
- * (`fee$` is fee or fees, never feed). Wide on purpose: a test wrongly held stays red as it was before this rule; a
- * money test wrongly excused would not.
- */
-// prettier-ignore
-export const PROTECTED_WORDS = {
-  money: [
-    'ledger', 'money', 'balance', 'pay', 'deposit', 'withdraw', 'transfer', 'wallet', 'custod', 'escrow', 'settle', 'fund',
-    'refund', 'fee$', 'bank', 'card', 'p2p', 'price', 'pricing', 'order', 'trade', 'trading', 'tax$', 'taxes$', 'earn',
-    'loan', 'lend', 'collateral', 'margin', 'invoice', 'spend', 'swap', 'vault', 'stak', 'usd', 'account', 'limit', 'cash',
-    'treasury', 'reserve', 'portfolio', 'venue',
-  ],
-  'sign-in': [
-    'auth', 'sign-in', 'signin', 'sign-up', 'signup', 'login', 'log-in', 'logout', 'session', 'password', 'passkey',
-    'webauthn', 'otp$', '2fa', 'mfa', 'totp', 'jwt', 'oauth', 'credential',
-  ],
-  permissions: [
-    'permission', 'grant', 'role', 'rbac', 'acl$', 'polic', 'admin', 'access$', 'deny', 'denied', 'forbid', 'kyc',
-    'sanction', 'freeze', 'frozen', 'kill-switch', 'killswitch', 'approv', 'operator', 'identity',
-  ],
-};
-const wordRe = (w) =>
-  w.endsWith('$')
-    ? `${w.slice(0, -1).replace(/[- ]/g, '[- _]?')}s?(?![a-z0-9])`
-    : w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[- ]/g, '[- _]?');
-const WORD_RE = Object.fromEntries(
-  Object.entries(PROTECTED_WORDS).map(([k, words]) => [k, new RegExp(`(?:^|[^a-z0-9])(${words.map(wordRe).join('|')})`, 'i')]),
-);
 const JOURNEY = /(^|\/)tests\/real-app\/|\.pw\.[cm]?[jt]sx?$|(^|[^a-z0-9])J-[a-z][a-z0-9-]*-\d+/i;
 
-/** Why a failure is never excused (money, custody, sign-in, permissions, journey), or null. `moneyDirs`: a Set of folders. */
-export function protectedWhy(f, { moneyDirs }) {
-  if (moneyDirs.has(f.dir)) return `a test in money code (${f.dir})`;
-  if (PROTECTED_DIRS.includes(f.dir)) return `a test in ${f.dir}, sign-in and permissions code`;
-  const text = `${f.file} ${f.name}`;
-  if (JOURNEY.test(text)) return 'a journey test';
-  for (const [kind, re] of Object.entries(WORD_RE)) {
-    const m = re.exec(text);
-    if (m) return `a ${kind} test (its file or name says "${m[1]}")`;
-  }
-  return null;
+/** Why a failure is never excused (a journey test), or null. */
+export function protectedWhy(f) {
+  return JOURNEY.test(`${f.file} ${f.name}`) ? 'a journey test' : null;
 }
 
 // ── main's record and the verdict ───────────────────────────────────────────────────────────────────────────────────
@@ -300,14 +241,14 @@ export function mainState({ base, run, jobs, records }) {
  * The verdict (pure): { pass, excused: [{ f, mainReason }], held: [{ f?, what, why }] }. `main` is mainState's answer, or
  * null when it was not read (something is held whatever main says).
  */
-export function compare({ pr, main, moneyDirs }) {
+export function compare({ pr, main }) {
   const excused = [];
   const held = [];
   for (const p of pr.problems) held.push({ what: 'this job', why: p });
   for (const pkg of pr.packages) {
     if (!pkg.explained) held.push({ what: pkg.name, why: `its failure is not read test by test: ${pkg.why}` });
     for (const f of pkg.failures) {
-      const prot = protectedWhy(f, { moneyDirs });
+      const prot = protectedWhy(f);
       if (prot) held.push({ f, what: failureId(f), why: `never excused: ${prot}` });
       else if (!pkg.explained) held.push({ f, what: failureId(f), why: 'its package is held (above)' });
       // byMain: only an unknown record of main is waited for (needsMain); a known one is final
@@ -552,20 +493,7 @@ export async function readMain(repo, base, dirs, cache, git = defaultGit) {
 
 const PACKAGE_JSON = /^((?:apps|services|packages|tooling)\/[^/]+)\/package\.json$/;
 
-/** Each workspace package's package.json in the checkout at `root`, by folder. */
-export function manifestsOf(root) {
-  const manifests = new Map();
-  for (const top of ['apps', 'services', 'packages', 'tooling']) {
-    if (!existsSync(join(root, top))) continue;
-    for (const d of readdirSync(join(root, top), { withFileTypes: true })) {
-      const f = join(root, top, d.name, 'package.json');
-      if (d.isDirectory() && existsSync(f)) manifests.set(`${top}/${d.name}`, JSON.parse(readFileSync(f, 'utf8')));
-    }
-  }
-  return manifests;
-}
-
-/** The same at commit `rev`, read through git. */
+/** Each workspace package's package.json at commit `rev`, read through git, by folder. */
 export function manifestsAtRev(rev, git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })) {
   const manifests = new Map();
   for (const f of git(['ls-tree', '-r', '--name-only', rev, '--', 'apps', 'services', 'packages', 'tooling']).split('\n')) {
@@ -592,8 +520,7 @@ async function verdictMain(args) {
     say([`Verdict: red. No base commit to compare with (BASE_SHA=${base ?? ''}), so nothing is excused.`]);
     return 1;
   }
-  const moneyDirs = new Set([...moneyDirsOf(manifestsOf(process.cwd())), ...moneyDirsOf(manifestsAtRev(base))]);
-  const { verdict, runUrl, record } = await judge({ repo, base, pr, moneyDirs });
+  const { verdict, runUrl, record } = await judge({ repo, base, pr });
   for (const e of verdict.excused)
     console.log(`::warning title=Excused: main fails it too::${failureId(e.f)}: ${e.f.reason} (${runUrl ?? record.sha})`);
   for (const h of verdict.held) console.log(`::error title=Held::${h.what}: ${h.why}`);
@@ -609,12 +536,11 @@ export async function judge({
   repo,
   base,
   pr,
-  moneyDirs,
   waitMin = Number(process.env.BASE_FAILURES_WAIT_MIN) || WAIT_MIN,
   read: readFn = (dirs, cache) => readMain(repo, base, dirs, cache),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
-  let verdict = compare({ pr, main: null, moneyDirs });
+  let verdict = compare({ pr, main: null });
   let runUrl = null;
   let record = { sha: base, behind: 0 };
   if (!needsMain(verdict.held)) return { verdict, runUrl, record };
@@ -628,7 +554,7 @@ export async function judge({
     } catch (e) {
       read = { state: { known: false, why: e.message } };
     }
-    verdict = compare({ pr, main: read.state, moneyDirs });
+    verdict = compare({ pr, main: read.state });
     runUrl = read.run ? `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repo}/actions/runs/${read.run.id}` : null;
     record = read.state.known ? { sha: read.state.sha, behind: read.state.behind } : { sha: base, behind: 0 };
     const pending = read.state.pending;
