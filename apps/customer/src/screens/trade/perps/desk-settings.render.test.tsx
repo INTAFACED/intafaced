@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe('the perp desk’s settings menu', () => {
-  it('lists Settings, Privacy mode, Keyboard shortcuts and Help, inside the desk’s palette', () => {
+  it('lists Settings, Connect mobile device, Privacy mode, Keyboard shortcuts and Help, inside the desk’s palette', () => {
     draw();
     openMenu();
     const menu = q('[role="menu"]')!;
@@ -92,6 +92,7 @@ describe('the perp desk’s settings menu', () => {
     const items = [...menu.querySelectorAll('[role^="menuitem"]')];
     expect(items.map((el) => el.querySelector('.lt-menu-words')?.textContent ?? el.textContent)).toEqual([
       'Settings',
+      'Connect mobile device',
       'Privacy mode',
       'Keyboard shortcuts',
       'Help',
