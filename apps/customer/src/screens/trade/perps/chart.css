@@ -678,6 +678,17 @@
   padding-inline: 0.125rem;
   text-align: center;
 }
+/* The order size reacts as the redesign's (issue 14433): pressing it puts the caret in it and its own edge stays as it is;
+   the ring that shows where focus is goes round the stepper it sits in. */
+.pd .rd .pdc-size[data-lit-keys='stepper'] input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.pd .rd .pdc-size[data-lit-keys='stepper']:has(input:focus-visible) {
+  border-radius: var(--lit-radius-chip);
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 1px;
+}
 /* Prices sit in the ladder's middle, on either side of the spread. */
 .pdc-book .lt-book [data-testid='perps-book-price'] {
   text-align: center;

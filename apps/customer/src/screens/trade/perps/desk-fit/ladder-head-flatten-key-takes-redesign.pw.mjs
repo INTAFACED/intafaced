@@ -49,12 +49,12 @@ test('desk at 1710x985: the book and the ladder panel each have the redesign’s
   await page.mouse.move(1, 1);
   const rest = await look(key);
   expect(rest).toEqual(SQUARE);
-  // Its fill alone changes under the pointer, at once.
+  // Its fill stays under the pointer, as the redesign's (its stylesheets have no rule for it: issue 14433's parity reading).
   await key.hover();
   const over = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
   await page.mouse.move(1, 1);
   const before = await key.evaluate((el) => `${getComputedStyle(el).backgroundColor} ${getComputedStyle(el).backgroundImage}`);
-  expect(over, 'its fill changes under the pointer').not.toBe(before);
+  expect(over, 'its fill stays under the pointer').toBe(before);
 
   // The ladder panel: the same square between the figures and the position and order lines; its foot Flatten stays.
   await page.getByTestId('perps-panel-add').click();
