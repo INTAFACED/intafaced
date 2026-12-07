@@ -652,9 +652,15 @@ export function PerpsChart({
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
-              ) : !onMark && !replaying && older.atStart && loaded !== null && loaded.length > 0 ? (
-                // At the oldest candle the chart states its depth: how many bars it holds and from when, and whether the
-                // venue has more (J-charts-desk-01 #4); while a read is out or failed, it says that instead.
+              ) : !onMark &&
+                !replaying &&
+                older.atStart &&
+                (older.state !== 'idle' || older.readBack) &&
+                loaded !== null &&
+                loaded.length > 0 ? (
+                // At the oldest candle, once older candles were asked for, the chart states its depth: how many bars it
+                // holds and from when, and whether the venue has more (J-charts-desk-01 #4); while a read is out or
+                // failed, it says that instead. A chart that opens on its whole history says nothing until it is moved.
                 <p
                   className="older-note"
                   role="status"

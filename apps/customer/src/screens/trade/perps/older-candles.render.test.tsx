@@ -93,6 +93,8 @@ describe('older candles on the desk chart', () => {
     await draw(bars(1760, 2000));
     await view(0, 246);
     expect(asked).toEqual([]);
+    // Opened on its whole window, it has read nothing back, so the desk states no depth over it.
+    expect(seen).toMatchObject({ state: 'idle', readBack: false });
   });
 
   it('a drag back reads page after page until the venue has no more, then says so and asks no more', async () => {
@@ -112,6 +114,7 @@ describe('older candles on the desk chart', () => {
     await view(-3, 90);
     expect(asked.map((iso) => Date.parse(iso) / M)).toEqual([1760]);
     whole(1040, 2000);
+    expect(seen).toMatchObject({ state: 'idle', readBack: true });
   });
 
   it('keeps every candle between the older ones and the polled window as it moves on', async () => {

@@ -180,5 +180,6 @@ export function useOlderCandles({
     if (moved.current === chartKey && left(Math.floor(range.from) - READ_AHEAD) === null) void load();
   });
 
-  return { bars, state: held.state, reach, ...view };
+  // `readBack`: older candles were read in front of the polled window, so the chart holds more than it opened on.
+  return { bars, state: held.state, readBack: held.bars.length > 0, reach, ...view };
 }
