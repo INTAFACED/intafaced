@@ -595,7 +595,7 @@ const venueAccount = async (owner) => ({ venueId: (await testVenue('/venue')).ve
 const venueAgents = async (owner) => (await testVenue('/agents', { account: await venueAccount(owner) })).value;
 /** The names svc-trade approves session keys under, one per sign-in (session-key.ts `SESSION_KEY_NAMES`): the venue
  * takes an expiry only on a named agent, and a new key under a name replaces the last one under it. */
-const SESSION_KEY_NAMES = ['trading-session', 'trading-session-2', 'trading-session-3'];
+const SESSION_KEY_NAMES = ['trading-session', 'trading-session2', 'trading-session3'];
 /** The session keys the venue lists on the person's main account, in address order. */
 const sessionAgents = async (owner) =>
   (await venueAgents(owner))

@@ -26,7 +26,7 @@ const SHEETS = [
   '../../../../../../packages/ui/src/theme/tokens.css',
   '../../../../../../packages/ui/src/lit/lit.css',
   '../../../app/volt.css',
-  '../../../app/today-names.css',
+  '../../../app/market-pair.css',
   '../perps/desk-settings.css',
 ].map((path) => readFileSync(join(here, path), 'utf8'));
 

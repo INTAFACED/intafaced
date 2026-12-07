@@ -99,8 +99,6 @@
         // sign.html starts it: the separate signing page.
         "src/features/protocol/post-quantum/signing/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
-        // Main's look gate, run from its own copy on a pull request (look-pr.yml), imports the room list from here.
-        "tests/real-app/routes.mjs",
         // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
         "src/features/pay/PayRoutes.tsx",
         // Started by path: home-pro.pw.mjs opens pro.html, which loads pro.tsx; the More tests' Playwright config starts

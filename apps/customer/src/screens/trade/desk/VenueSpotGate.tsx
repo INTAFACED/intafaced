@@ -65,18 +65,17 @@ export function settledAddress(
 }
 
 /**
- * The spot page in venue mode: loading, the new desk's "not on the venue" state for a pair the venue doesn't list (never
- * today's custodial desk), the Verify desk, the venue's notice when its markets can't be read, else the venue desk
- * in the new desk's shell and frame (as Futures).
+ * The spot page in venue mode: loading, today's desk for a pair the venue doesn't list, the Verify desk, the venue's
+ * notice when its markets can't be read, else the venue desk in the new desk's shell and frame (as Futures).
  */
 export function spotGateChoice(
   available: boolean,
   markets: { status: 'loading' } | { status: 'failed'; code?: string } | { status: 'ready'; listed: boolean },
-): 'loading' | 'unlisted' | 'down' | 'verify' | 'venue' {
+): 'loading' | 'today' | 'down' | 'verify' | 'venue' {
   if (!available) return 'down';
   if (markets.status === 'loading') return 'loading';
   if (markets.status === 'failed') return markets.code === KYC_REQUIRED ? 'verify' : 'down';
-  return markets.listed ? 'venue' : 'unlisted';
+  return markets.listed ? 'venue' : 'today';
 }
 
 /**
@@ -101,11 +100,13 @@ export function VenueSpotGate({
   pair,
   bare = false,
   search = '',
+  fallback,
 }: {
   mode: Extract<VenueMode, { mode: 'on' }>;
   pair: string;
   bare?: boolean;
   search?: string;
+  fallback: React.ReactNode;
 }) {
   const v = venueCopy.useCopy().t;
   const d = deskCopy.useCopy().t;
@@ -124,30 +125,7 @@ export function VenueSpotGate({
         ? { status: 'failed', code: r.failure.code }
         : { status: 'loading' },
   );
-  if (choice === 'unlisted' && r.status === 'ready') {
-    // A pair the venue doesn't list: the new desk's own empty state, with a way to a pair it lists open; never today's
-    // custodial desk, which could take a custodial order.
-    const listed = pickVenueSpotMarket(r.data.value, defaultDeskPair, true);
-    return (
-      <div data-testid="if-desk" data-venue="on" data-unlisted={symbol}>
-        <DeskTemplate
-          title={d('Spot desk')}
-          mode="pro"
-          state={{
-            kind: 'empty',
-            title: d('Not on venue title', { pair: symbol }),
-            body: d('Not on venue body', { pair: symbol }),
-            action: listed
-              ? { label: d('Open listed pair', { pair: listed.symbol }), href: `/trade/spot/${listed.symbol}` }
-              : { label: d('See all markets'), href: '/trade' },
-          }}
-          instrument={null}
-          chart={null}
-          ticket={null}
-        />
-      </div>
-    );
-  }
+  if (choice === 'today') return <>{fallback}</>;
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>

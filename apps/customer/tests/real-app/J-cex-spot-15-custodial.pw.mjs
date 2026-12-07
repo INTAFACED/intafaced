@@ -149,12 +149,12 @@ test(`${J}, part of #10, checked on our own book: historical tick, book and trad
     await restartService('trade', { [HISTORY_BOOK_SWITCH]: null });
   }
 
-  // ── Customer Data downloads room under Markets shows the published windows, checksums and download links ────────────
-  // Sign in so All services (/more) is available, then click Data downloads as a trader does rather than deep-linking.
+  // ── Customer Data downloads room under Developers shows the published windows, checksums and download links ────────────
+  // Sign in, then open the Developers home and press its Open data downloads link as a trader does rather than deep-linking.
   await signIn(page, s.who);
-  await page.goto('/more');
-  await page.getByRole('main').getByRole('link', { name: 'Data downloads', exact: true }).click();
-  await expect(page).toHaveURL(/\/trade\/markets\/downloads$/);
+  await page.goto('/developers');
+  await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
+  await expect(page).toHaveURL(/\/developers\/downloads$/);
   await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();

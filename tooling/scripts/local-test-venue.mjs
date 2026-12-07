@@ -91,7 +91,7 @@ export function userVenueCount(raw) {
 
 /**
  * `LOCAL_STACK_VENUE_SIM_STRICT` / `TEST_VENUE_STRICT` (#12367): `on` runs `venue-sim` in strict real-venue mode
- * (5 sig figs, `null` price bands and per-market fees, `not_offered` arrivals, cancel visible one poll later,
+ * (what the Hyperliquid adapter refuses `not_offered`, 5 sig figs, `null` price bands and per-market fees, cancel visible one poll later,
  * per-minute weight cap answering 429); `off` runs the permissive simulator mode. Unset or blank takes `defaultOn`
  * (`true` on custody-off launch-desk stacks in `local-test-stack.mjs`, `false` elsewhere). Anything else throws.
  */
@@ -198,6 +198,7 @@ export async function serveTestVenue({
     throw new Error(`${path.relative(REPO, VENUE_SIM_DIST)} is not built: pnpm --filter @intafaced/venue-sim... build`);
   }
   const sim = await import(pathToFileURL(VENUE_SIM_DIST).href);
+  const realVenue = strict && !second ? await hyperliquidNotOffered() : null;
   const deposit = second ? null : testVenueDepositRoute({ rpcUrl, token: depositToken });
   // The first TEST venue takes several orders in one signed action, as the venue it stands for does (J-derivatives-03 #9);
   // the second takes one order per signature, so the app's other branch runs against a venue too. The second also offers
@@ -223,7 +224,8 @@ export async function serveTestVenue({
     betaPosture,
     chainId,
     deposit,
-    ...(strict && !second ? { realVenue: true } : {}),
+    // Strict real-venue mode refuses what the Hyperliquid adapter refuses, read from its code (sim-parity.test.ts there).
+    ...(realVenue ? { realVenue } : {}),
     ...which,
   });
   const seeded = await sim.seedTestVenue(started.sim, second ? { levelSize: SECOND_TEST_VENUE.levelSize } : {});
@@ -295,6 +297,14 @@ export function testVenueKind(raw) {
  * gets the recorded answer of its kind, and a read it has no kind for is the venue down. `hl-testnet` reaches the live
  * test network (api.hyperliquid-testnet.xyz); the customer's own wallet signs, so the venue holds no key.
  */
+/** What the Hyperliquid adapter refuses `not_offered` (packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), from its build. */
+async function hyperliquidNotOffered() {
+  if (!fs.existsSync(VENUE_HL_DIST)) {
+    throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);
+  }
+  return (await import(pathToFileURL(VENUE_HL_DIST).href)).HYPERLIQUID_NOT_OFFERED;
+}
+
 async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, recording = null, trader = null }) {
   if (!fs.existsSync(VENUE_HL_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_HL_DIST)} is not built: pnpm --filter @intafaced/venue-hyperliquid... build`);

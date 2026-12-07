@@ -1069,13 +1069,13 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
       .first()
       .evaluate((node) => getComputedStyle(node).color);
   expect(await colour('[data-testid="money-act"][data-kind="transfer_in"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--if-up-text'),
+    await tokenColour(page, '--market-up-text'),
   );
   expect(await colour('[data-testid="money-act"][data-kind="transfer_out"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--if-down-text'),
+    await tokenColour(page, '--market-down-text'),
   );
   // Up and down are told apart by colour, and neither is the plain text colour.
-  expect(await tokenColour(page, '--if-up-text')).not.toBe(await tokenColour(page, '--if-down-text'));
+  expect(await tokenColour(page, '--market-up-text')).not.toBe(await tokenColour(page, '--market-down-text'));
   // Time in the viewer's zone (the test browser runs in UTC), same year without the year.
   expect(await texts(page.getByTestId('money-act__time'))).toEqual([
     '14 Oct, 09:15',
