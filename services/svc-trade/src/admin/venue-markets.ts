@@ -345,10 +345,7 @@ export class VenueMarketsAdmin {
     requireOperatorWrite(principal);
     const { venueSymbol } = this.symbolOf(input);
     const reason = requireReason(input.reason);
-    if (input.opensAt === null || input.opensAt === undefined || input.opensAt.trim() === '') {
-      throw new TradeOpsError('trade.venue_listing_opening_window_blank', 'a listing needs its opening time; nothing was written');
-    }
-    const opensAt = canonicalVenueTime(input.opensAt);
+    const opensAt = canonicalVenueTime(input.opensAt?.trim() ? input.opensAt : this.deps.now().toISOString());
     if (!opensAt) throw new TradeOpsError('trade.venue_listing_opening_window_invalid', 'opensAt is an ISO time');
     const venue = await this.connected();
     await this.venueMarket(venue, venueSymbol);
