@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { SHARD_COUNT } from './ci-affected.mjs';
 import { GATES } from './gates.mjs';
 import {
   CI_WORKFLOW_PATH,
@@ -144,8 +145,8 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   const full = ['packages/ledger-client/src/a.ts', '.github/workflows/ci.yml'];
   const one = judgeCiJobs({ run: run(1), jobs: green(['Tests (changed)']), files: full });
   assert.equal(one.ok, false);
-  assert.match(one.lines.join('\n'), /16 shards never ran|of its 16 shards never ran/);
-  const all = Array.from({ length: 16 }, (_, i) => `Tests (${i + 1}/16)`);
+  assert.match(one.lines.join('\n'), /of its \d+ shards never ran/);
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `Tests (${i + 1}/${SHARD_COUNT})`);
   // ci.yml is in the change, so its Rust job runs too (ci-affected.mjs classify `rust`).
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, 'Rust']), files: full }).ok, true);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all.slice(1), 'Rust']), files: full }).ok, false, 'one shard short');
