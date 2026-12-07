@@ -45,7 +45,7 @@ export const CI_JOBS = {
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
- *  `Look / Look gate on the rooms it changes (1/3)` …, and only a Look job skipped by its `if:` is named `Look`. */
+ *  `Look / Look gate on the rooms it changes (1/12)` …, and only a Look job skipped by its `if:` is named `Look`. */
 export const LOOK_JOB = /^Look( \/ .+)?$/;
 /** ci.yml's jobs that are not CI's verdict on the head: its own seal job (`CI jobs` on a pull request, which runs the pull
  *  request's copy and which a factory pause turns red until merge-seal.yml's seal is re-run) and START_JOB. */
@@ -137,10 +137,12 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
   }
   const problems = [...sealNeeded(flags, results), ...otherRedJobs(jobs)];
   // The full suite is the whole matrix: a pull request's own ci.yml can't narrow it to one passing shard.
+  // A pull request that splits the suite into more shards than main's SHARD_COUNT (this file runs from main) passes on a
+  // whole matrix of its own: every `Tests (k/n)` for k = 1..n, n at least SHARD_COUNT. Never fewer than main's.
   if (flags.full) {
     const names = new Set((jobs ?? []).map((j) => j?.name));
     const missing = shardMatrix(flags).filter((sh) => !names.has(`Tests (${sh})`));
-    if (missing.length)
+    if (missing.length && !wholeWiderMatrix(names))
       problems.push(
         `the change needs the full suite, but ${missing.length} of its ${SHARD_COUNT} shards never ran (Tests (${missing[0]}) …)`,
       );
@@ -148,6 +150,16 @@ export function judgeCiJobs({ run, jobs, files, tree = null, betaPull = false })
   const notes = advisory.map((p) => `${id}: ${p}`);
   if (!problems.length) return { ok: true, wait: false, lines: [`${id}: required jobs succeeded`, ...notes] };
   return { ok: false, wait: false, lines: [...problems.map((p) => `${id}: ${p}`), ...notes] };
+}
+
+/** True when the job names hold every shard of one matrix wider than main's: `Tests (1/n)` to `Tests (n/n)`, n > SHARD_COUNT. */
+export function wholeWiderMatrix(names) {
+  const widths = new Set();
+  for (const name of names) {
+    const m = /^Tests \((\d+)\/(\d+)\)$/.exec(name ?? '');
+    if (m && Number(m[2]) > SHARD_COUNT) widths.add(Number(m[2]));
+  }
+  return [...widths].some((n) => Array.from({ length: n }, (_, i) => `Tests (${i + 1}/${n})`).every((sh) => names.has(sh)));
 }
 
 export const MONEY_JOB = 'Money browser checks';

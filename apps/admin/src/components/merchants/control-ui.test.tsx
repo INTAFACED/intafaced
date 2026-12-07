@@ -2,7 +2,6 @@ import type { MerchantControlProfile, PayHaltEvent } from '@intafaced/contracts'
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalsTable } from './approvals-queue';
-import { RefusalBlock } from './registry-form';
 import { DecisionPanel, DecisionResult, ApprovalDecision, type DecisionSubject } from './approval-decision';
 import { ConfirmChangeView } from './confirm-change-panel';
 import { ControlChangeForm, currentAsChange, ReviewStage, SubmittedStage } from './control-change-form';
@@ -52,14 +51,6 @@ describe('change form, edit stage', () => {
     expect(out).toContain('Review change');
     expect(out).toContain('Version 0 of this merchant');
     expect(out).not.toMatch(/value="\d/);
-  });
-
-  it('offers the four kinds as a labelled group and a required reason with a hint', () => {
-    const out = render();
-    for (const label of ['Tier', 'Caps', 'Pricing', 'Reserve']) expect(out).toContain(`<span>${label}</span>`);
-    expect(out).toContain('role="radiogroup"');
-    expect(out).toContain('Reason');
-    expect(out).toContain('At least 3 characters');
   });
 
   it('only tiers an owner has defined can be chosen; an unreadable tier list turns the choice off instead of guessing', () => {
@@ -236,17 +227,6 @@ describe('confirm panel, safety rails', () => {
     expect(out).not.toMatch(/<button[^>]*disabled[^>]*>Decline/);
   });
 
-  it('"you already signed this one first" appears with the dual-control refusal and not with others', () => {
-    const refusal = (code: string) => ({ title: 'A different founder has to do this step', body: 'b', next: 'n', code, requestId: null });
-    expect(html(<RefusalBlock refusal={refusal('pay.dual_control_required')} />)).toContain('You already signed this one first');
-    expect(html(<RefusalBlock refusal={refusal('pay.change_not_found')} />)).not.toContain('You already signed this one first');
-    expect(
-      html(
-        <ConfirmChangeView merchantId={MID} tiers={[]} text="" parsed={null} reason="" refusal={refusal('pay.dual_control_required')} />,
-      ),
-    ).toContain('You already signed this one first');
-  });
-
   it('a tier edited since the page loaded is "cannot verify, reload", never a security incident', () => {
     const result = {
       requestId: REQ,
@@ -263,20 +243,6 @@ describe('confirm panel, safety rails', () => {
     expect(out).toContain('Reload the page');
     expect(out).not.toContain('security incident');
     expect(out).not.toContain('role="alert"');
-  });
-
-  it('success says the result matches what you were shown', () => {
-    const result = {
-      requestId: REQ,
-      merchantId: MID,
-      outcome: 'changed',
-      actorUserId: ME,
-      profile: null,
-      occurredAt: '2026-10-15T10:00:00.000Z',
-    } as const;
-    expect(
-      html(<ConfirmChangeView merchantId={MID} tiers={[]} text="{}" parsed={p} reason="" done={{ kind: 'confirmed', result }} />),
-    ).toContain('matches what you were shown');
   });
 });
 

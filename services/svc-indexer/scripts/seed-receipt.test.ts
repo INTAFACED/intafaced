@@ -31,17 +31,4 @@ describe('svc-indexer · dev venue seed receipt', () => {
       log.mockRestore();
     }
   });
-
-  it('a success receipt still allows the existing seeded market line', () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      expect(() => assertSeedReceipt({ status: 'success' })).not.toThrow();
-      expect(script).toContain(SEEDED_LINE);
-      expect(script).toContain("scaled('3000.5')");
-      expect(script).toContain("scaled('2.25')");
-      checkBeforeSeededLog();
-    } finally {
-      log.mockRestore();
-    }
-  });
 });

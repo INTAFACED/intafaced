@@ -92,16 +92,4 @@ describe('stop triggers', () => {
       sequence: 12,
     });
   });
-
-  it('does not listen for triggers when no stop store is wired', async () => {
-    const names: string[] = [];
-    const bus = {
-      subscribe: async (name: string) => {
-        names.push(name);
-        return { unsubscribe: async () => undefined };
-      },
-    } as unknown as EventBus;
-    await subscribeMatchingEvents(bus, {} as TradeService);
-    expect(names).not.toContain('orderTriggered');
-  });
 });

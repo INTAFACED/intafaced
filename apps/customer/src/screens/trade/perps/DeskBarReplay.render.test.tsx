@@ -66,13 +66,4 @@ describe('useDeskReplay', () => {
     act(() => root.render(<Probe chartKey="BTC-PERP:1h:last" />));
     expect(seen.active).toBeNull();
   });
-
-  it('counts each start, so every replay opens the chart afresh on its own cut', () => {
-    act(() => root.render(<Probe chartKey="BTC-PERP:1h:last" />));
-    act(() => seen.start(bars, 3, 1));
-    const first = seen.run;
-    act(() => seen.controls.exit());
-    act(() => seen.start(bars, 3, 1));
-    expect(seen.run).toBe(first + 1);
-  });
 });

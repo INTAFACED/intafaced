@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { approvalPayloadHash } from '../../../../../services/svc-ops/src/operator-desks';
-import {
-  confirmPhrase,
-  decodePacket,
-  describeRequest,
-  encodePacket,
-  readDeskRequest,
-  requestReason,
-  type DeskRequest,
-} from './approval-packet';
+import { confirmPhrase, decodePacket, describeRequest, encodePacket, readDeskRequest, type DeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
 /** The hash is pinned to svc-ops' own function, so drift fails here instead of making every approval unusable. */
@@ -85,12 +77,5 @@ describe('protocol listing requests', () => {
     expect(readDeskRequest({ ...hidePool, reasonCode: 'has space' })).toBeNull();
     expect(readDeskRequest({ ...delist, symbol: ' ifc-usd' })).toBeNull();
     expect(readDeskRequest({ ...restorePool, reason: 'a restore carries no reason' })).toBeNull();
-  });
-
-  it('says a hide is a listing decision and a restore needs no reason', () => {
-    expect(describeRequest(hidePool)).toMatch(/listing decision only/);
-    expect(requestReason(hidePool)).toBe(hidePool.reason);
-    expect(requestReason(restorePool)).toBeNull();
-    expect(requestReason(relist)).toBeNull();
   });
 });

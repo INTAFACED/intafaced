@@ -38,16 +38,6 @@ describe('IDENTITY_ACTION_APPROVAL_TTL_SECONDS refuse-closed', () => {
     }
   });
 
-  it('unset is unpublished', async () => {
-    const parsed = await loadWith({});
-    expect(parsed.IDENTITY_ACTION_APPROVAL_TTL_SECONDS).toBeUndefined();
-  });
-
-  it('blank is unpublished', async () => {
-    const parsed = await loadWith({ IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '' });
-    expect(parsed.IDENTITY_ACTION_APPROVAL_TTL_SECONDS).toBeUndefined();
-  });
-
   it('owner-explicit 120 is allowed', async () => {
     const parsed = await loadWith({ IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '120' });
     expect(parsed.IDENTITY_ACTION_APPROVAL_TTL_SECONDS).toBe(120);

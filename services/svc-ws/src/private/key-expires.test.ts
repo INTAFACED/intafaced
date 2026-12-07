@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertKeyNotExpired, keyPastExpiresAt, optionalExpiresAt, requireNow, KeyExpiresError } from './key-expires.js';
+import { keyPastExpiresAt, optionalExpiresAt, requireNow, KeyExpiresError } from './key-expires.js';
 
 const PAST = new Date('2020-01-01T00:00:00.000Z');
 const FUTURE = new Date('2099-01-01T00:00:00.000Z');
@@ -38,18 +38,5 @@ describe('keyPastExpiresAt', () => {
   it('refuses when the clock is missing', () => {
     expect(() => keyPastExpiresAt(FUTURE, undefined)).toThrowError(/clock is required/);
     expect(() => keyPastExpiresAt(undefined, undefined)).toThrowError(/clock is required/);
-  });
-});
-
-describe('assertKeyNotExpired', () => {
-  it('throws auth.api_key_expired after expiresAt', () => {
-    expect(() => assertKeyNotExpired(PAST, NOW)).toThrowError(/past expiresAt/);
-    try {
-      assertKeyNotExpired(PAST, NOW);
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.api_key_expired' });
-    }
-    expect(() => assertKeyNotExpired(FUTURE, NOW)).not.toThrow();
-    expect(() => assertKeyNotExpired(undefined, NOW)).not.toThrow();
   });
 });

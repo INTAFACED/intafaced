@@ -5,7 +5,7 @@
  * correct when only the layout is missing; only someone looking at the picture sees it.
  *
  * CI's `look` job (ci.yml, look-pr.yml) shoots every room on both sides and keeps each reached room's before, after and
- * diff pictures in the `look-pr-<k>` artifacts, named in `pictures-<k>-of-3.json`. The CI review's diff step waits here
+ * diff pictures in the `look-pr-<k>` artifacts, named in `pictures-<k>-of-<n>.json`. The CI review's diff step waits here
  * for those jobs on the pull request's exact head (`lookState`), unpacks the artifacts (`fetchLook`) and gives the
  * reviewer one band of each picture, cut where the two sides first differ (`changedBand`, `lookImages`): a whole room is
  * up to 12,000 pixels tall, and the API both refuses an image over 8,000 on a side and shrinks a tall one past reading.

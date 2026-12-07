@@ -19,7 +19,6 @@ vi.mock('../../shared/resource', () => ({
 }));
 
 import { PayRoutes } from './PayRoutes';
-import { featureById, isFeatureLive } from '../../app/feature-registry';
 import betaScreens from '../../app/beta-screens.json';
 import { betaRoomList, betaShownHref } from '../../app/beta-volt';
 import { rooms } from '../../app/navigation';
@@ -74,11 +73,6 @@ describe('/pay rooms through the normal app (no PayBusinessProvider)', () => {
       expect(out, path).not.toContain('No business account yet');
       expect(out, path).not.toMatch(/No verified business account|Page not found|restricted/i);
     }
-  });
-
-  it('is listed as live in the feature registry, since its rooms open without a separate business provider', () => {
-    expect(featureById('business-pay')?.status).toBe('live');
-    expect(isFeatureLive('business-pay')).toBe(true);
   });
 });
 

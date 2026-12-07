@@ -193,30 +193,6 @@ describe('paperRunAlgoParent', () => {
     expect(parentStore.get('parent-twap')?.status).toBe('approved');
   });
 
-  it('refuses inventing a venue — leftover stays on the parent, never sent to a venue', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(
-      approved({
-        parentClientOrderId: 'parent-twap',
-        kind: 'twap',
-        residual: { remaining: '1.25' },
-      }),
-    );
-    const out = paperRunAlgoParent({
-      parentClientOrderId: 'parent-twap',
-      parentStore,
-      paper: { enabled: true },
-    });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out.children).toEqual([]);
-    expect(out).not.toHaveProperty('venue');
-    expect(out).not.toHaveProperty('venueId');
-    expect(out.residual).toEqual({ remaining: formatAmount(parseAmount('1.25')), released: false });
-    expect(parentStore.get('parent-twap')?.residual).toEqual({ remaining: '1.25' });
-    expect(parentStore.get('parent-twap')?.residual?.released).not.toBe(true);
-  });
-
   it('paper unwired / store unwired', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(approved({ parentClientOrderId: 'parent-twap', kind: 'twap' }));

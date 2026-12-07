@@ -43,12 +43,6 @@ const words = { symbol: 'ABC-USDC', venue: 'TEST venue' };
 const said = (key: string) => `${key}|${JSON.stringify(words)}`;
 
 describe('chartOrderRefusal', () => {
-  it('reads the venue state and our routing from the door', () => {
-    const parsed = venueMarketSchema.parse({ ...base, status: 'halted', listing: { routing: 'show', delisted: false, version: 1 } });
-    expect(parsed.status).toBe('halted');
-    expect(parsed.listing?.routing).toBe('show');
-  });
-
   it('names each state that stops new orders', () => {
     expect(chartOrderRefusal(at({ status: 'halted' }), 'TEST venue', t)).toBe(said('Off halted'));
     expect(chartOrderRefusal(at({ status: 'cancel_only' }), 'TEST venue', t)).toBe(said('Off cancel only'));

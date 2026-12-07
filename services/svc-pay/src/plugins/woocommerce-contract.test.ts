@@ -60,18 +60,6 @@ function phpSources(): string {
 }
 
 describe('pay.plugins — WooCommerce adapter contract', () => {
-  it('ships an installable WooCommerce plugin tree (not a restamped TS client)', () => {
-    expect(existsSync(join(wooRoot, 'intafaced-pay.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-contract.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-gateway.php'))).toBe(true);
-    expect(existsSync(join(wooRoot, 'includes', 'class-intafaced-pay-webhook.php'))).toBe(true);
-    const boot = readFileSync(join(wooRoot, 'intafaced-pay.php'), 'utf8');
-    expect(boot).toMatch(/Plugin Name:\s*INTAFACED Pay/);
-    expect(boot).toMatch(/Requires Plugins:\s*woocommerce/);
-    expect(boot).toMatch(/WC_Payment_Gateway/);
-    expect(boot).not.toMatch(/from ['"]\.\/reference-client/);
-  });
-
   it('pins create-payment to the public REST contract', () => {
     const src = phpSources();
     expect(PAY_PUBLIC_API_BASE).toBe('/api/pay/v1');

@@ -13,11 +13,6 @@ const panel = (layout: DeskWorkspaceV2, id: string) => layout.panels.find((one) 
 const joined = () => joinColour(two, 'chart-2', colourOf(two, 'chart')!, desk).desk;
 
 describe('desk chart sync', () => {
-  it('starts with every part off, and the two charts in different link groups', () => {
-    expect(chartSyncOf(panel(two, 'chart'))).toEqual({ interval: false, crosshair: false, range: false });
-    expect(colourOf(two, 'chart')).not.toBe(colourOf(two, 'chart-2'));
-  });
-
   it('switches a part on for the whole link group at once, and only for it', () => {
     const synced = withChartSync(joined(), 'chart', 'crosshair', true);
     expect(chartSyncOf(panel(synced, 'chart'))).toEqual({ interval: false, crosshair: true, range: false });

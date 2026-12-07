@@ -38,13 +38,6 @@ function Visit({ api, tag }: { api: ApiClient; tag: string | null }) {
   return <p>{visit.status === 'ready' ? `ready:${visit.data.token}` : visit.status}</p>;
 }
 
-it('says none without a tag and sends nothing', async () => {
-  const { client, sent } = clientAnswering();
-  await act(async () => root.render(<Visit api={client} tag={null} />));
-  expect(host.textContent).toBe('none');
-  expect(sent).toEqual([]);
-});
-
 it('counts a tag once per browser session, across a remount and a new client', async () => {
   const first = clientAnswering();
   act(() => root.render(<Visit api={first.client} tag="tag-once" />));

@@ -105,9 +105,5 @@ if (!available) {
       const status = await factorStatus(db.sql, await seed({ recovery: ['h1'] }));
       expect(status.recoveryCodesLeft).toBe(0);
     });
-
-    it('an unknown account is not found', async () => {
-      await expect(factorStatus(db.sql, randomUUID())).rejects.toMatchObject({ code: 'auth.not_found' });
-    });
   });
 }

@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT } from './test-shards.mjs';
+import { SPLIT, shardCount, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 
 /** Run-everything list: a change here can break a consumer in any package, so the whole suite runs. */
@@ -325,13 +325,16 @@ export function runsEverything(env) {
   return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
-export const SHARD_COUNT = 16;
+// One shard per piece of each SPLIT package, and as many for the whole packages as keep each near WHOLE_SHARD_SECONDS
+// (test-shards.mjs shardCount, by the measured seconds in test-seconds.json; #14466, #14586). Read from this checkout's
+// own files, so the seal, which runs from main, holds a pull request to main's count.
+export const SHARD_COUNT = shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
  * the first shards, then one shard per piece of each package in its SPLIT); an affected run is one job, `changed`,
  * unless it is wide: its tests include a SPLIT package (one too slow for one job), or turbo could not say which packages
- * it tests (`tested` null). A wide run takes the sixteen shards, which run every test the `changed` job would, and the rest.
+ * it tests (`tested` null). A wide run takes all the shards, which run every test the `changed` job would, and the rest.
  * (Failure it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
  * 43594422205, 43586760106, 43599805754 and 43616068781, against 1.8 to 6.5 for the others and 6.3 to 8.8 minutes wall
  * time for all sixteen shards.) The seal reads the matrix as one job: it is green only when every shard is.
@@ -440,7 +443,7 @@ function githubOutput(flags, tested = []) {
   const dest = process.env.GITHUB_OUTPUT;
   if (dest) writeFileSync(dest, `${lines.join('\n')}\n`, { flag: 'a' });
   for (const line of lines) console.log(line);
-  if (tested === null) console.log('turbo could not list the tested packages: the sixteen shards run');
+  if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
   const shards = `shards=${JSON.stringify(shardMatrix(flags, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n`, { flag: 'a' });

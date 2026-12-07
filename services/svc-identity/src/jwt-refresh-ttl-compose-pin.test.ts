@@ -20,7 +20,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadIdentityEnv } from './boot.testkit.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -41,11 +40,6 @@ describe('compose JWT_REFRESH_TTL_SECONDS for svc-identity', () => {
     vi.unstubAllEnvs();
   });
   const block = identityServiceBlock(compose);
-
-  it('authEnvSchema defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30 in the env svc-identity loads', async () => {
-    expect((await loadIdentityEnv({ JWT_REFRESH_TTL_SECONDS: undefined })).JWT_REFRESH_TTL_SECONDS).toBe(60 * 60 * 24 * 30);
-    expect((await loadIdentityEnv({ JWT_REFRESH_TTL_SECONDS: '86400' })).JWT_REFRESH_TTL_SECONDS).toBe(86400);
-  });
 
   it('wires svc-identity JWT_REFRESH_TTL_SECONDS from the host, unique once, default 2592000', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

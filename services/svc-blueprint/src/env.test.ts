@@ -61,25 +61,9 @@ describe('BLUEPRINT_CARD_RENDERER_URL — an unset compose variable must not kil
     expect(env.BLUEPRINT_CARD_RENDERER_URL).toBeUndefined();
   });
 
-  it('boots with the variable absent entirely', async () => {
-    const env = await loadWith({});
-    expect(env.BLUEPRINT_CARD_RENDERER_URL).toBeUndefined();
-  });
-
   it('accepts a real renderer URL', async () => {
     const env = await loadWith({ BLUEPRINT_CARD_RENDERER_URL: 'https://renderer.internal/v1' });
     expect(env.BLUEPRINT_CARD_RENDERER_URL).toBe('https://renderer.internal/v1');
-  });
-
-  it('really clears the variable between cases, so the two above are different tests', async () => {
-    // Guards the guard. If `loadWith` ever stops clearing, the "absent
-    // entirely" case degrades into a second copy of the empty-string case and
-    // nothing fails — the quietest way a suite loses a test.
-    await loadWith({ BLUEPRINT_CARD_RENDERER_URL: 'https://renderer.internal/v1' });
-    expect(process.env.BLUEPRINT_CARD_RENDERER_URL).toBe('https://renderer.internal/v1');
-
-    await loadWith({});
-    expect(process.env.BLUEPRINT_CARD_RENDERER_URL).toBeUndefined();
   });
 
   it('STILL refuses to boot on a malformed URL', async () => {

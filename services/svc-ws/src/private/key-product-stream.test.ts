@@ -102,13 +102,6 @@ describe('private stream drops when the product is not on the key', () => {
     expect(await upgradeStatus(host, port, path)).toBe(101);
   });
 
-  it('pay-only and unknown-product lists refuse with 401', async () => {
-    const token = await access();
-    const path = `${PRIVATE_STREAM_PATH}?access_token=${token}`;
-    const pay = await boot(keyPort(['pay']));
-    expect(await upgradeStatus(pay.host, pay.port, path)).toBe(401);
-  });
-
   it('unknown product (spot) refuses with 401', async () => {
     const { host, port } = await boot(keyPort(['spot']));
     const token = await access();

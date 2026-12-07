@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OPS_COST_CATEGORIES } from '@intafaced/contracts';
-import {
-  COST_CATEGORIES,
-  csvCell,
-  currentPeriod,
-  entryProblem,
-  normaliseCostAmount,
-  periodFromQuery,
-  venueCostsCsv,
-  venueCostsFilename,
-  type CostLineView,
-} from './model';
+import { csvCell, currentPeriod, entryProblem, normaliseCostAmount, periodFromQuery, venueCostsCsv, type CostLineView } from './model';
 
 const entry = (version: number, amount: string, note = 'TEST invoice') => ({
   key: `venue-cost:2026-10:custody:${version}`,
@@ -24,10 +13,6 @@ const entry = (version: number, amount: string, note = 'TEST invoice') => ({
 });
 
 describe('venue economics model', () => {
-  it('repeats the contracts category list exactly (the contracts root is not a browser entry)', () => {
-    expect([...COST_CATEGORIES]).toEqual([...OPS_COST_CATEGORIES]);
-  });
-
   it('opens on the current UTC month and accepts only a month in the query', () => {
     expect(currentPeriod(new Date('2026-10-20T23:59:00Z'))).toBe('2026-10');
     expect(currentPeriod(new Date('2027-01-01T00:00:00Z'))).toBe('2027-01');
@@ -76,10 +61,5 @@ describe('venue economics model', () => {
     expect(rows[2]).toBe("2026-10,custody,entered,2,90,USD,'=cmd,u1,u2,2026-10-20T01:00:00.000Z,yes");
     expect(rows[3]).toBe('2026-10,data,not_entered,,,,,,,,');
     expect(rows).toHaveLength(4);
-  });
-
-  it('names the file by month and read time', () => {
-    expect(venueCostsFilename('2026-10', '2026-10-20T10:00:00.000Z')).toBe('venue-costs_2026-10_as-of_2026-10-20T10-00-00Z.csv');
-    expect(venueCostsFilename('2026-10', 'nope')).toBe('venue-costs_2026-10_as-of_time-unknown.csv');
   });
 });

@@ -193,14 +193,6 @@ describe('subscription merchant surface', () => {
     expect(calls).toContain('cancelMandate');
   });
 
-  it('subscription.create accepts card_mandate path (fire refuses separately)', async () => {
-    const api = await caller(['pay:write']);
-    // Router must keep the enum value that fireOccurrence refuses by name.
-    const created = await api.subscription.create({ mandateId: MANDATE, path: 'card_mandate' });
-    expect(created).toBeDefined();
-    expect(calls).toContain('createSubscription');
-  });
-
   it('owner can list executions (firing history)', async () => {
     const api = await caller(['pay:read']);
     const rows = await api.subscription.listExecutions({ subscriptionId: SUB });

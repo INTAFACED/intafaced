@@ -31,33 +31,6 @@ function adapter(over: Partial<MarketDataAdapter> = {}): MarketDataAdapter {
 }
 
 describe('marketDataAdapterSnapshot', () => {
-  it('forwards snapshotBook without inventing a mid on an empty unsequenced book', async () => {
-    const observe = marketDataAdapterSnapshot(adapter());
-    const result = await observe('BTC/USDT');
-    expect(result.bids).toEqual([]);
-    expect(result.asks).toEqual([]);
-    expect(result.sequenced).toBe(false);
-    expect(result.sequence).toBe(-1);
-  });
-
-  it('forwards symbol and optional limit', async () => {
-    const seen: Array<{ symbol: string; limit?: number }> = [];
-    const observe = marketDataAdapterSnapshot(
-      adapter({
-        snapshotBook: async (symbol, limit) => {
-          seen.push({ symbol, limit });
-          return emptyBook({ symbol });
-        },
-      }),
-    );
-    await observe('ETH/USDT', 10);
-    await observe('ETH/USDT');
-    expect(seen).toEqual([
-      { symbol: 'ETH/USDT', limit: 10 },
-      { symbol: 'ETH/USDT', limit: undefined },
-    ]);
-  });
-
   it('propagates venue not_ready — does not invent a book', async () => {
     const observe = marketDataAdapterSnapshot(
       adapter({

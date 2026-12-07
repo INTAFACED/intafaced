@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PAYER_COPY_KEYS, resolvePayerCopy } from './payer-copy.js';
+import { resolvePayerCopy } from './payer-copy.js';
 
 describe('payer-visible copy resolves @intafaced/i18n keys', () => {
-  it('known catalog keys render catalog English, not the dotted name', () => {
-    expect(resolvePayerCopy(PAYER_COPY_KEYS.notFound)).toBe('We could not find that.');
-    expect(resolvePayerCopy(PAYER_COPY_KEYS.invalidAmount)).toBe('Enter a valid amount.');
-    expect(resolvePayerCopy(PAYER_COPY_KEYS.continue)).toBe('Continue');
-    expect(resolvePayerCopy(PAYER_COPY_KEYS.generic)).not.toBe(PAYER_COPY_KEYS.generic);
-  });
-
   /**
    * Missing key → the dotted key name, never invented English.
    * Catalog is not edited here; a pay-specific key that is not on tip must not

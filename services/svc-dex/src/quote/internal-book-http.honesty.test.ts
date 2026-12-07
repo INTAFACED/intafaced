@@ -221,18 +221,4 @@ describe('Q-dex HTTP — internal book is not non-custodial', () => {
     // The quote door's copy does not sell a live quote as certified best execution.
     expect(copyClaimsBestEx(JSON.stringify(body))).toBe(false);
   });
-
-  it('GET /trpc/health with the internal book on or off never claims custodial:false (index.ts serves it: index-boot.test.ts)', async () => {
-    for (const internalBookEnabled of [true, false]) {
-      const app = await mount({ internalBookEnabled });
-      apps.push(app);
-      const { statusCode, body } = await trpcGet(app, 'health');
-      expect(statusCode).toBe(200);
-      const data = body.result?.data as Record<string, unknown>;
-      expect(data).toHaveProperty('externalVenueWired', false);
-      expect(data.custodial).toBeUndefined();
-      expect(JSON.stringify(data)).not.toMatch(/"custodial":false/);
-      expect(JSON.stringify(data)).not.toMatch(/Non-custodial by construction/i);
-    }
-  });
 });

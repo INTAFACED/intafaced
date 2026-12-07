@@ -877,6 +877,30 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
   );
 });
 
+test('sealPull holds a pull request to the browser-kept pick its run was given (#13815): the list from io, none without it', async () => {
+  const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
+  const ran = ['J-bank-13.pw.mjs', ...CANARY];
+  const io = (belowBrowser, extra = []) => ({
+    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' }),
+    runs: async () => [run(1)],
+    reportOf: reports({ 1: { states: green.states, ran: [...ran, ...extra] } }),
+    files: async () => shared,
+    verdictOf: async () => clean,
+    journeyFiles: async () => new Set(['J-bank-13.pw.mjs', 'J-lend-02.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY]),
+    belowBrowser,
+  });
+  // No list: the bounded set (its named journey and the CANARY), as before.
+  const before = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(undefined) });
+  assert.equal(before.ok, true, before.lines.join('\n'));
+  // With it, a full change runs every browser-kept journey file at the head: J-wallet-01 too, never J-lend-02.
+  const short = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
+  assert.equal(short.ok, false, 'a run without a browser-kept journey of its pick fails');
+  assert.match(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
+  const whole = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02']), ['J-wallet-01.pw.mjs']) });
+  assert.equal(whole.ok, true, whole.lines.join('\n'));
+});
+
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
   const p = (number, title) => ({ number, title, state: 'open', head: { sha: HEAD }, base: { repo: { full_name: REPO } } });
   const pulls = [p(1, 'stack: staff roster'), p(2, 'svc-support: chat'), p(3, 'x (J-bank-13 #1)')];

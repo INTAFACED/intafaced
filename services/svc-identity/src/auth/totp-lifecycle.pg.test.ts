@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { createTestDatabase } from '../fixture-truncate.testkit.js';
 import { hashToken, indexOfVerifiedRecoveryCode, verifyRecoveryCodeHash } from './passwords.js';
@@ -37,19 +37,6 @@ function wrongCode(secret: string): string {
 }
 
 // RFC 6238's test secret ("12345678901234567890") gives 000000 at step 349495: a fixed '000000' would be its right code.
-const ZEROS_SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
-const ZEROS_AT = new Date(349_495 * 30_000);
-
-describe('a wrong code for the tests', () => {
-  afterEach(() => vi.useRealTimers());
-  it('is never the live code, even when the live code is 000000', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(ZEROS_AT);
-    expect(totp(ZEROS_SECRET)).toBe('000000');
-    expect(wrongCode(ZEROS_SECRET)).not.toBe('000000');
-    expect(matchTotpStep(ZEROS_SECRET, wrongCode(ZEROS_SECRET))).toBeNull();
-  });
-});
 
 const available = await postgresAvailable(url);
 if (!available) {

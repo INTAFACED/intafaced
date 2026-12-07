@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { SHARD_COUNT } from './ci-affected.mjs';
 import { GATES } from './gates.mjs';
 import {
   CI_WORKFLOW_PATH,
@@ -144,11 +145,18 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   const full = ['packages/ledger-client/src/a.ts', '.github/workflows/ci.yml'];
   const one = judgeCiJobs({ run: run(1), jobs: green(['Tests (changed)']), files: full });
   assert.equal(one.ok, false);
-  assert.match(one.lines.join('\n'), /16 shards never ran|of its 16 shards never ran/);
-  const all = Array.from({ length: 16 }, (_, i) => `Tests (${i + 1}/16)`);
+  assert.match(one.lines.join('\n'), /of its \d+ shards never ran/);
+  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `Tests (${i + 1}/${SHARD_COUNT})`);
   // ci.yml is in the change, so its Rust job runs too (ci-affected.mjs classify `rust`).
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, 'Rust']), files: full }).ok, true);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all.slice(1), 'Rust']), files: full }).ok, false, 'one shard short');
+  // A pull request that splits the suite wider than main's count passes on its own whole matrix, never on a narrower one.
+  const width = SHARD_COUNT + 4;
+  const wider = Array.from({ length: width }, (_, i) => `Tests (${i + 1}/${width})`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider, 'Rust']), files: full }).ok, true, 'a whole wider matrix');
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
+  const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {

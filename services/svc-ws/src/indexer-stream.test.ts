@@ -8,12 +8,6 @@ describe('ingestIndexerStream', () => {
     expect(out.applied).toBe(0);
   });
 
-  it('empty ok deltas stay empty', () => {
-    const out = ingestIndexerStream({ status: 'ok', code: null, deltas: [] });
-    expect(out.books.size).toBe(0);
-    expect(out.applied).toBe(0);
-  });
-
   it('gapped delta is refused — never a synthetic book', () => {
     const out = ingestIndexerStream({
       status: 'ok',

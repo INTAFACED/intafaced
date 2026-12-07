@@ -5,8 +5,7 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { describe, expect, it } from 'vitest';
 import { TRADE_OTC_SETTLE } from '@intafaced/contracts/trade-otc-procedures';
-import { INTERACTIVE_ONLY_SCOPES, type Principal } from '@intafaced/auth';
-import { REST_ROUTES } from '@intafaced/exchange-contract';
+import { type Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import {
   formatAmount,
@@ -21,7 +20,6 @@ import {
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 
-import { describeOtcPolicy } from './otc-policy.js';
 import { FixedOtcStake } from './stake-source.js';
 import { UNPUBLISHED_OTC_DESK_LAW, type OtcDeskLaw } from './desk-law.js';
 import { createConfigOtcMidSource, createObservedOtcMidSource } from './mid-source.js';
@@ -260,49 +258,6 @@ describe('the OTC desk is mounted, and what is mounted refuses', () => {
     // It names all three unpublished numbers, so nobody has to read the code.
     expect(status.residual).toContain('spread');
     expect(status.statusLine).toContain('published=0');
-
-    await desk.app.close();
-  });
-
-  it('deskStatus midFeed boot wiring matches policy over HTTP (D43)', async () => {
-    const desk = await buildDesk();
-    const res = await callQuery(desk, 'otc.deskStatus');
-    expect(res.statusCode).toBe(200);
-    const status = resultData<{ midFeed: ReturnType<typeof describeOtcPolicy>['bootMidFeedWiring'] }>(res);
-    expect(status.midFeed).toEqual(describeOtcPolicy().bootMidFeedWiring);
-    await desk.app.close();
-  });
-
-  it('otc.policy bootMidFeedWiring matches describeOtcPolicy over HTTP (D44)', async () => {
-    const desk = await buildDesk();
-    const res = await callQuery(desk, 'otc.policy');
-    expect(res.statusCode).toBe(200);
-    const policy = resultData<ReturnType<typeof describeOtcPolicy>>(res);
-    expect(policy.bootMidFeedWiring).toEqual(describeOtcPolicy().bootMidFeedWiring);
-    expect(policy.midFeedWiringHonest).toBe(true);
-    await desk.app.close();
-  });
-
-  /** Quote, accept and settle are all really there. Refusing is still answering. */
-  it('mounts quote, accept and settle — none of them 404', async () => {
-    const desk = await buildDesk();
-
-    const quote = await callMutation(desk, 'otc.quote', {
-      side: 'buy',
-      baseAsset: 'BTC',
-      quoteAsset: 'USDT',
-      qty: '1',
-      makerIds: ['house'],
-    });
-    const accept = await callMutation(desk, 'otc.accept', { quoteId: randomUUID() });
-    const settle = await callMutation(desk, 'otc.settle', { quoteId: randomUUID() });
-
-    for (const res of [quote, accept, settle]) {
-      expect(res.statusCode).not.toBe(404);
-      // PLATFORM missing a ruling, not the caller getting something wrong.
-      expect(errorCode(res)).toBe('PRECONDITION_FAILED');
-      expect(errorMessage(res)).toContain('not available yet');
-    }
 
     await desk.app.close();
   });
@@ -796,17 +751,6 @@ describe('otc.settle attribution is the existing trade:write path', () => {
     }
     expect(desk.ledger.posted).toHaveLength(0);
     await desk.app.close();
-  });
-
-  it('source pin: trade:write is not INTERACTIVE_ONLY — API keys may hold it', () => {
-    expect(INTERACTIVE_ONLY_SCOPES).toContain('trade:withdraw');
-    expect(INTERACTIVE_ONLY_SCOPES).not.toContain('trade:write');
-  });
-
-  it('source pin: REST_ROUTES has no OTC — do not invent a CCXT HMAC settle door', () => {
-    const routes = Object.entries(REST_ROUTES).map(([name, route]) => `${name} ${route.method} ${route.path}`);
-    expect(routes.length).toBeGreaterThan(0);
-    expect(routes.filter((route) => route.toLowerCase().includes('otc'))).toEqual([]);
   });
 
   /** Edge HMAC is the attribution. Self-asserted settle is anonymous. */

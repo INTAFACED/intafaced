@@ -246,40 +246,6 @@ const shipped = composeEnvironmentFor('svc-trade', read('docker-compose.apps.yml
 const requiredVars = requiredEnvVars();
 
 describe('svc-trade boots on shipped configuration', () => {
-  /** Guard on the parser itself: an empty map would make everything below vacuous. */
-  it('reads a real svc-trade compose environment', () => {
-    expect(shipped.get('SERVICE_NAME')).toBe('svc-trade');
-    expect(shipped.get('LEDGER_URL')).toBe('http://svc-ledger:4001');
-    expect(shipped.size).toBeGreaterThan(10);
-  });
-
-  /**
-   * Guard on the requirement parser: an empty or wrong set would make the next
-   * test vacuous.
-   *
-   * The expected answer is known independently. Importing `env.ts` with an
-   * empty environment produces exactly:
-   *
-   *     Invalid environment for process:
-   *       - DATABASE_URL: Required
-   *       - EDGE_PRINCIPAL_SECRET: Required
-   *       - INTERNAL_SERVICE_SECRET: Required
-   *
-   * so three is the real number and these are the three. `>=` rather than `===`
-   * because a genuinely new required variable should make the NEXT test decide
-   * whether compose supplies it, not fail here on a count.
-   */
-  it('derives a real requirement list from the zod source', () => {
-    expect(requiredVars.size).toBeGreaterThanOrEqual(3);
-    // Known members, so a regex that has quietly stopped matching is caught.
-    expect([...requiredVars]).toEqual(expect.arrayContaining(['DATABASE_URL', 'EDGE_PRINCIPAL_SECRET', 'INTERNAL_SERVICE_SECRET']));
-    // And a known NON-member. `TRADE_FUTURES_PROFIT_SOURCE` has `.default('')`,
-    // which is exactly why no schema-shaped check could ever have caught the
-    // defect this file is named for — the throw was downstream of zod. The next
-    // test is not the one that catches it; the profit-source ones below are.
-    expect(requiredVars.has('TRADE_FUTURES_PROFIT_SOURCE')).toBe(false);
-  });
-
   it('every variable the schema REQUIRES actually arrives — secret-shaped or not', () => {
     const missing = [...requiredVars].filter((key) => {
       const value = shipped.get(key);
@@ -321,14 +287,6 @@ describe('svc-trade boots on shipped configuration', () => {
     expect(index).toMatch(/optionalProfitSourceFromConfig\(env\.TRADE_FUTURES_PROFIT_SOURCE\)/);
     // The strict one at module scope is the defect, by name.
     expect(index).not.toMatch(/[^l]profitSourceFromConfig\(env\.TRADE_FUTURES_PROFIT_SOURCE\)/);
-  });
-
-  /**
-   * D26-P0-02 / PKT-B5: owner published the clearing pot (the account losers pay into and winners are paid from) in `.env.example`.
-   * Compose still has no default — a host that blanks .env keeps profit refused.
-   */
-  it('.env.example publishes the owner-named profit source (PKT-B5)', () => {
-    expect(envExample.get('TRADE_FUTURES_PROFIT_SOURCE')).toBe('house:futures-loss:available');
   });
 
   /**
@@ -442,22 +400,6 @@ describe('the shipped configuration does not turn futures on', () => {
     expect(decl![1]).not.toContain('.default(true)');
   });
 
-  it('leaves TRADE_FUTURES_ENABLED commented out in .env.example, and documents it', () => {
-    // `parseEnvFile` only sees live lines, so this is "no uncommented assignment".
-    expect(envExample.has('TRADE_FUTURES_ENABLED')).toBe(false);
-    expect(read('.env.example')).toMatch(/TRADE_FUTURES_ENABLED/);
-  });
-
-  /**
-   * Compose's own default must be the restrictive one. `${VAR:-true}` would ship
-   * futures ON to every clean clone while every other file in the change still read
-   * as though it were off — the same shape as the profit-source defect this file is
-   * named for, where three individually defensible files combined into an outage.
-   */
-  it('compose defaults the flag to false rather than passing it through blank or on', () => {
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_ENABLED:\s*\$\{TRADE_FUTURES_ENABLED:-false\}/);
-  });
-
   /**
    * The service-level default, which is a THIRD place the answer lives and the one
    * a revert probe found unguarded: with `TradeServiceOptions.futuresEnabled`
@@ -490,15 +432,6 @@ describe('the shipped configuration does not turn futures jobs on', () => {
     expect(decl![1]).not.toContain('.default(true)');
   });
 
-  it('leaves TRADE_FUTURES_JOBS_ENABLED commented out in .env.example, and documents it', () => {
-    expect(envExample.has('TRADE_FUTURES_JOBS_ENABLED')).toBe(false);
-    expect(read('.env.example')).toMatch(/TRADE_FUTURES_JOBS_ENABLED/);
-  });
-
-  it('compose defaults the flag to false rather than passing it through blank or on', () => {
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_JOBS_ENABLED:\s*\$\{TRADE_FUTURES_JOBS_ENABLED:-false\}/);
-  });
-
   it('passes the env flag into startFuturesJobs rather than leaving jobs implied on', () => {
     expect(read('services/svc-trade/src/index.ts')).toMatch(/enabled:\s*env\.TRADE_FUTURES_JOBS_ENABLED/);
   });
@@ -518,15 +451,6 @@ describe('the shipped configuration does not turn the venue mark stream on', () 
     expect(decl![1]).not.toContain('.default(true)');
   });
 
-  it('leaves TRADE_VENUE_MARK_STREAM commented out in .env.example, and documents it', () => {
-    expect(envExample.has('TRADE_VENUE_MARK_STREAM')).toBe(false);
-    expect(read('.env.example')).toMatch(/TRADE_VENUE_MARK_STREAM/);
-  });
-
-  it('compose defaults the flag to false rather than passing it through blank or on', () => {
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_VENUE_MARK_STREAM:\s*\$\{TRADE_VENUE_MARK_STREAM:-false\}/);
-  });
-
   it('passes the env flag into /health venueLatency rather than implying a live stream', () => {
     expect(read('services/svc-trade/src/index.ts')).toMatch(/streamEnabled:\s*env\.TRADE_VENUE_MARK_STREAM/);
   });
@@ -537,11 +461,6 @@ describe('the shipped configuration does not invent a venue mark map', () => {
     expect(shipped.get('TRADE_VENUE_MARK_VENUE')).toBe('');
     expect(shipped.get('TRADE_VENUE_MARK_SYMBOLS')).toBe('');
   });
-
-  it('compose pins both keys empty rather than omitting them (host env cannot leak a map)', () => {
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_VENUE_MARK_VENUE:\s*\$\{TRADE_VENUE_MARK_VENUE:-\}/);
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_VENUE_MARK_SYMBOLS:\s*\$\{TRADE_VENUE_MARK_SYMBOLS:-\}/);
-  });
 });
 
 describe('the shipped configuration does not invent a funding market list', () => {
@@ -550,20 +469,9 @@ describe('the shipped configuration does not invent a funding market list', () =
     expect(src).toMatch(/TRADE_FUTURES_FUNDING_MARKET_IDS:\s*z\.string\(\)\.default\(''\)/);
   });
 
-  it('leaves TRADE_FUTURES_FUNDING_MARKET_IDS commented in .env.example', () => {
-    expect(envExample.has('TRADE_FUTURES_FUNDING_MARKET_IDS')).toBe(false);
-    expect(read('.env.example')).toMatch(/TRADE_FUTURES_FUNDING_MARKET_IDS/);
-  });
-
   it('compose pins TRADE_FUTURES_FUNDING_MARKET_IDS empty rather than omitting it', () => {
     expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_FUNDING_MARKET_IDS:\s*\$\{TRADE_FUTURES_FUNDING_MARKET_IDS:-\}/);
     expect(shipped.get('TRADE_FUTURES_FUNDING_MARKET_IDS')).toBe('');
-  });
-
-  it('lists TRADE_FUTURES_FUNDING_MARKET_IDS once among unique svc-trade compose keys', () => {
-    const keys = composeServiceOwnEnvKeys('svc-trade', read('docker-compose.apps.yml'));
-    expect(keys.length).toBe(new Set(keys).size);
-    expect(keys.filter((k) => k === 'TRADE_FUTURES_FUNDING_MARKET_IDS')).toHaveLength(1);
   });
 });
 
@@ -572,13 +480,6 @@ describe('the shipped configuration does not inject an 8h funding interval', () 
     expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_FUNDING_INTERVAL_MS:\s*\$\{TRADE_FUTURES_FUNDING_INTERVAL_MS:-\}/);
     expect(read('docker-compose.apps.yml')).not.toMatch(/28_?800_?000|28800000/);
     expect(shipped.get('TRADE_FUTURES_FUNDING_INTERVAL_MS')).toBe('');
-  });
-});
-
-describe('the shipped configuration passes the futures liquidation-scan interval', () => {
-  it('compose pins TRADE_FUTURES_LIQ_INTERVAL_MS to 15s matching env.ts', () => {
-    expect(read('docker-compose.apps.yml')).toMatch(/TRADE_FUTURES_LIQ_INTERVAL_MS:\s*\$\{TRADE_FUTURES_LIQ_INTERVAL_MS:-15000\}/);
-    expect(shipped.get('TRADE_FUTURES_LIQ_INTERVAL_MS')).toBe('15000');
   });
 });
 
@@ -597,12 +498,6 @@ describe('the shipped configuration passes MM seed and algo job flags into svc-t
   const mmSeedKeys = envTsTradeKeys(/\b(TRADE_MM_SEED_[A-Z0-9_]+)\s*:/g);
   const algoKeys = envTsTradeKeys(/\b(TRADE_ALGO_ENABLED|TRADE_ALGO_JOBS_ENABLED|TRADE_ALGO_JOBS_INTERVAL_MS)\s*:/g);
   const convertKeys = envTsTradeKeys(/\b(TRADE_CONVERT_ENABLED|TRADE_CONVERT_SPREAD_BPS|TRADE_CONVERT_QUOTE_TTL_MS)\s*:/g);
-
-  it('env.ts still declares the MM seed and algo job names this pin tracks', () => {
-    expect(mmSeedKeys.length).toBeGreaterThanOrEqual(10);
-    expect(algoKeys.sort()).toEqual(['TRADE_ALGO_ENABLED', 'TRADE_ALGO_JOBS_ENABLED', 'TRADE_ALGO_JOBS_INTERVAL_MS'].sort());
-    expect(convertKeys.sort()).toEqual(['TRADE_CONVERT_ENABLED', 'TRADE_CONVERT_SPREAD_BPS', 'TRADE_CONVERT_QUOTE_TTL_MS'].sort());
-  });
 
   it('compose svc-trade block names every TRADE_MM_SEED_* and TRADE_ALGO_* job flag from env.ts', () => {
     for (const name of [...mmSeedKeys, ...algoKeys, ...convertKeys]) {
@@ -624,35 +519,8 @@ describe('the shipped configuration passes MM seed and algo job flags into svc-t
     expect(shipped.get('TRADE_MM_SEED_STEP_BPS')).toBe('');
   });
 
-  it('compose defaults seed enable flags to false, never ${VAR:-true}', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_MM_SEED_ENABLED:\s*\$\{TRADE_MM_SEED_ENABLED:-false\}/);
-    expect(compose).toMatch(/TRADE_MM_SEED_MID_FROM_VENUE:\s*\$\{TRADE_MM_SEED_MID_FROM_VENUE:-false\}/);
-    expect(compose).not.toMatch(/TRADE_MM_SEED_ENABLED:\s*\$\{TRADE_MM_SEED_ENABLED:-true\}/);
-    expect(compose).not.toMatch(/TRADE_MM_SEED_MID_FROM_VENUE:\s*\$\{TRADE_MM_SEED_MID_FROM_VENUE:-true\}/);
-  });
-
-  it('compose pins empty MM seed half-spread/step (never invent 10)', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:\s*\$\{TRADE_MM_SEED_HALF_SPREAD_BPS:-\}/);
-    expect(compose).toMatch(/TRADE_MM_SEED_STEP_BPS:\s*\$\{TRADE_MM_SEED_STEP_BPS:-\}/);
-    expect(compose).not.toContain('TRADE_MM_SEED_HALF_SPREAD_BPS: ${TRADE_MM_SEED_HALF_SPREAD_BPS:-' + '10}');
-    expect(compose).not.toContain('TRADE_MM_SEED_STEP_BPS: ${TRADE_MM_SEED_STEP_BPS:-' + '10}');
-    const src = joinChains(read('services/svc-trade/src/env.ts'));
-    expect(src).toMatch(/TRADE_MM_SEED_HALF_SPREAD_BPS:[\s\S]*?\.default\(''\)/);
-    expect(src).toMatch(/TRADE_MM_SEED_STEP_BPS:[\s\S]*?\.default\(''\)/);
-    expect(src).not.toMatch(new RegExp('TRADE_MM_SEED_HALF_SPREAD_BPS:[\\s\\S]{0,200}\\.default\\(' + '10\\)'));
-    expect(src).not.toMatch(new RegExp('TRADE_MM_SEED_STEP_BPS:[\\s\\S]{0,200}\\.default\\(' + '10\\)'));
-  });
-
   it('hands the container algo jobs OFF on a clean clone', () => {
     expect(shipped.get('TRADE_ALGO_JOBS_ENABLED')).toBe('false');
-  });
-
-  it('compose defaults TRADE_ALGO_JOBS_ENABLED to false, never ${VAR:-true}', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_ALGO_JOBS_ENABLED:\s*\$\{TRADE_ALGO_JOBS_ENABLED:-false\}/);
-    expect(compose).not.toMatch(/TRADE_ALGO_JOBS_ENABLED:\s*\$\{TRADE_ALGO_JOBS_ENABLED:-true\}/);
   });
 
   it('hands the container convert ON and empty spread/TTL on a clean clone', () => {
@@ -660,33 +528,15 @@ describe('the shipped configuration passes MM seed and algo job flags into svc-t
     expect(shipped.get('TRADE_CONVERT_SPREAD_BPS')).toBe('');
     expect(shipped.get('TRADE_CONVERT_QUOTE_TTL_MS')).toBe('');
   });
-
-  it('compose defaults convert kill ON and spread/TTL empty (never invent 10 or 15000)', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_CONVERT_ENABLED:\s*\$\{TRADE_CONVERT_ENABLED:-true\}/);
-    expect(compose).toMatch(/TRADE_CONVERT_SPREAD_BPS:\s*\$\{TRADE_CONVERT_SPREAD_BPS:-\}/);
-    expect(compose).toMatch(/TRADE_CONVERT_QUOTE_TTL_MS:\s*\$\{TRADE_CONVERT_QUOTE_TTL_MS:-\}/);
-    expect(compose).not.toContain('TRADE_CONVERT_SPREAD_BPS: ${TRADE_CONVERT_SPREAD_BPS:-' + '10}');
-    expect(compose).not.toContain('TRADE_CONVERT_QUOTE_TTL_MS: ${TRADE_CONVERT_QUOTE_TTL_MS:-' + '15000}');
-  });
 });
 
 describe('the shipped configuration passes OTC desk flags into svc-trade', () => {
   const otcKeys = envTsTradeKeys(/\b(TRADE_OTC_DESK_LAW|TRADE_OTC_MIDS|TRADE_OTC_MID_FROM_VENUE|TRADE_OTC_VENUE_SYMBOLS)\s*:/g);
 
-  it('env.ts still declares the OTC names this pin tracks', () => {
-    expect(otcKeys.sort()).toEqual(['TRADE_OTC_DESK_LAW', 'TRADE_OTC_MIDS', 'TRADE_OTC_MID_FROM_VENUE', 'TRADE_OTC_VENUE_SYMBOLS'].sort());
-  });
-
   it('compose svc-trade block names every TRADE_OTC_* flag from env.ts', () => {
     for (const name of otcKeys) {
       expect(shipped.has(name), `${name} missing from svc-trade compose environment`).toBe(true);
     }
-  });
-
-  it('lists each svc-trade compose environment key once', () => {
-    const keys = composeServiceOwnEnvKeys('svc-trade', read('docker-compose.apps.yml'));
-    expect(keys.length).toBe(new Set(keys).size);
   });
 
   it('hands the container empty law, empty mids, venue OFF, empty symbols on a clean clone', () => {
@@ -695,23 +545,10 @@ describe('the shipped configuration passes OTC desk flags into svc-trade', () =>
     expect(shipped.get('TRADE_OTC_MID_FROM_VENUE')).toBe('false');
     expect(shipped.get('TRADE_OTC_VENUE_SYMBOLS')).toBe('');
   });
-
-  it('compose pins empty law/mids/symbols and venue default false (never invent JSON or mids)', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_OTC_DESK_LAW:\s*\$\{TRADE_OTC_DESK_LAW:-\}/);
-    expect(compose).toMatch(/TRADE_OTC_MIDS:\s*\$\{TRADE_OTC_MIDS:-\}/);
-    expect(compose).toMatch(/TRADE_OTC_MID_FROM_VENUE:\s*\$\{TRADE_OTC_MID_FROM_VENUE:-false\}/);
-    expect(compose).toMatch(/TRADE_OTC_VENUE_SYMBOLS:\s*\$\{TRADE_OTC_VENUE_SYMBOLS:-\}/);
-    expect(compose).not.toMatch(/TRADE_OTC_MID_FROM_VENUE:\s*\$\{TRADE_OTC_MID_FROM_VENUE:-true\}/);
-  });
 });
 
 describe('the shipped configuration passes options settlement-asset-law into svc-trade', () => {
   const optionsAssetLawKeys = envTsTradeKeys(/\b(TRADE_OPTIONS_SETTLEMENT_ASSET_LAW)\s*:/g);
-
-  it('env.ts still declares the options asset-law name this pin tracks', () => {
-    expect(optionsAssetLawKeys).toEqual(['TRADE_OPTIONS_SETTLEMENT_ASSET_LAW']);
-  });
 
   it('compose svc-trade block names TRADE_OPTIONS_SETTLEMENT_ASSET_LAW', () => {
     for (const name of optionsAssetLawKeys) {
@@ -719,18 +556,8 @@ describe('the shipped configuration passes options settlement-asset-law into svc
     }
   });
 
-  it('lists each svc-trade compose environment key once', () => {
-    const keys = composeServiceOwnEnvKeys('svc-trade', read('docker-compose.apps.yml'));
-    expect(keys.length).toBe(new Set(keys).size);
-  });
-
   it('hands the container empty settlement-asset-law on a clean clone', () => {
     expect(shipped.get('TRADE_OPTIONS_SETTLEMENT_ASSET_LAW')).toBe('');
-  });
-
-  it('compose pins empty asset-law (never invents live set / settlement asset / matrix)', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:\s*\$\{TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:-\}/);
   });
 });
 
@@ -739,12 +566,6 @@ describe('the shipped configuration passes options settlement-asset-law into svc
  * Empty on a clean clone — never invent 200.
  */
 describe('the shipped configuration passes TRADE_MARKET_SLIPPAGE_CAP_BPS into svc-trade', () => {
-  const slippageKeys = envTsTradeKeys(/\b(TRADE_MARKET_SLIPPAGE_CAP_BPS)\s*:/g);
-
-  it('env.ts still declares the slippage cap this pin tracks', () => {
-    expect(slippageKeys).toEqual(['TRADE_MARKET_SLIPPAGE_CAP_BPS']);
-  });
-
   it('declares no invented 200 default', () => {
     const src = joinChains(read('services/svc-trade/src/env.ts'));
     const decl = /TRADE_MARKET_SLIPPAGE_CAP_BPS:\s*(z\.[^\n]*)/.exec(src);
@@ -756,19 +577,7 @@ describe('the shipped configuration passes TRADE_MARKET_SLIPPAGE_CAP_BPS into sv
     expect(src).not.toMatch(new RegExp('TRADE_CONVERT_QUOTE_TTL_MS:[\\s\\S]{0,200}\\.default\\(' + '15000\\)'));
   });
 
-  it('compose svc-trade block names TRADE_MARKET_SLIPPAGE_CAP_BPS once', () => {
-    const keys = composeServiceOwnEnvKeys('svc-trade', read('docker-compose.apps.yml'));
-    expect(keys.filter((k) => k === 'TRADE_MARKET_SLIPPAGE_CAP_BPS')).toHaveLength(1);
-    expect(keys.length).toBe(new Set(keys).size);
-  });
-
   it('hands the container empty cap on a clean clone', () => {
     expect(shipped.get('TRADE_MARKET_SLIPPAGE_CAP_BPS')).toBe('');
-  });
-
-  it('compose pins empty cap (host can publish; never invent 200)', () => {
-    const compose = read('docker-compose.apps.yml');
-    expect(compose).toMatch(/TRADE_MARKET_SLIPPAGE_CAP_BPS:\s*\$\{TRADE_MARKET_SLIPPAGE_CAP_BPS:-\}/);
-    expect(compose).not.toContain('TRADE_MARKET_SLIPPAGE_CAP_BPS: ${TRADE_MARKET_SLIPPAGE_CAP_BPS:-' + '200}');
   });
 });

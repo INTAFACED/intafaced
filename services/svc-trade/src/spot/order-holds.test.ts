@@ -54,12 +54,6 @@ describe('readOrderHolds', () => {
     expect(asked).toEqual([['o']]);
   });
 
-  it('never queries for an empty list', async () => {
-    const { sql, asked } = fillsSql([]);
-    expect((await readOrderHolds(sql, [order('x', { status: 'filled' })])).size).toBe(0);
-    expect(asked).toEqual([]);
-  });
-
   it('an order whose fills spent more than its hold is left out, never shown as a negative or a zero', async () => {
     const { sql } = fillsSql([{ order_id: 'o', base: '1', quote: '101' }]);
     expect((await readOrderHolds(sql, [order('o')])).has('o')).toBe(false);

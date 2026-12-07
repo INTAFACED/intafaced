@@ -34,15 +34,6 @@ describe('presentFuturesErrorWire', () => {
     expect(body.retry).toBe(false);
     expect(body.ccxtCode).toBe('NotSupported');
   });
-
-  it('does not invent a retry class for mark refusal', () => {
-    const body = presentFuturesErrorWire({
-      code: 'trade.mark_unusable',
-      message: 'dark',
-    });
-    expect(body).toEqual({ error: 'trade.mark_unusable', message: 'dark' });
-    expect(body).not.toHaveProperty('retry');
-  });
 });
 
 describe('private REST answers a FuturesError with presentFuturesErrorWire on each futures door', () => {

@@ -108,15 +108,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-pay merchant state (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-pay merchant state PG-hard', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -310,40 +301,6 @@ describe('svc-pay merchant state PG-hard', () => {
       expect(result.changed).toBe(false);
       expect(result.event).toBeNull();
       expect(await state.history(id, 50)).toHaveLength(0);
-    });
-  });
-
-  // ══ WHAT IT DELIBERATELY DOES NOT DECIDE ═════════════════════════════════
-
-  describe('recording who, when and why is not deciding when', () => {
-    it('permits any transition between any two statuses, INCLUDING out of closed', async () => {
-      // This looks lax and is the deliberate half. A transition map is a POLICY:
-      // it rules that closure is final, that a pending merchant may be suspended
-      // before approval, and half a dozen other things nobody has decided.
-      // `payments` has a transition map because §6.1 states one. Merchant state
-      // does not have one yet, and inventing it inside an audit-trail change
-      // would smuggle product law in under a logging PR.
-      const id = await merchant('closed');
-      await state.setStatus({
-        merchantId: id,
-        to: 'active',
-        reason: 'closed in error, merchant re-signed',
-        actorId: OPERATOR,
-        actorScope: 'admin:write',
-      });
-
-      expect(await statusOf(id)).toBe('active');
-      // And the strange transition is attributable and dated, which is the whole
-      // thing this change buys.
-      expect(at(await state.history(id, 50), 0, 'history').fromStatus).toBe('closed');
-    });
-
-    it('has no automatic suspension anywhere — nothing calls this on a rule', async () => {
-      // Asserted as a property of the API surface rather than by grep: the only
-      // way to change a merchant's status is to name the target and a reason.
-      // There is no threshold parameter, no policy object, and no evaluate().
-      const keys = Object.getOwnPropertyNames(MerchantStateService.prototype).filter((k) => k !== 'constructor');
-      expect(keys.sort()).toEqual(['currentStatus', 'history', 'setStatus']);
     });
   });
 

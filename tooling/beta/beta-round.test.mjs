@@ -30,6 +30,7 @@ import {
   syncFront,
   venueReadied,
 } from './beta-host.mjs';
+import * as host from './beta-host.mjs';
 import { frontApp, holdOf } from './beta-front.mjs';
 import { readKernelStart } from '../scripts/local-test-state.mjs';
 
@@ -940,16 +941,6 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
 });
 
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
-    });
-  });
-
 const portOpen = (port) =>
   new Promise((resolve) => {
     const s = net.connect({ host: '127.0.0.1', port });
@@ -958,20 +949,22 @@ const portOpen = (port) =>
     s.setTimeout(500, () => (s.destroy(), resolve(false)));
   });
 
+/** Resolves with the port the fake container bound (`--port 0` asks the OS for a free one, so no two tests race for it). */
 const waitReady = (child) =>
   new Promise((resolve, reject) => {
     let buf = '';
     const onData = (chunk) => {
       buf += chunk;
-      if (buf.includes('READY')) {
+      const m = /READY (\d+)/.exec(buf);
+      if (m) {
         child.stdout.off('data', onData);
         child.off('exit', onExit);
-        resolve();
+        resolve(Number(m[1]));
       }
     };
     const onExit = (code) => {
       child.stdout.off('data', onData);
-      reject(new Error(`fake docker exited (${code}) before listening`));
+      reject(new Error(`fake docker exited (${code}) before listening: ${buf.trim() || 'no output'}`));
     };
     child.stdout.on('data', onData);
     child.once('exit', onExit);
@@ -1013,17 +1006,24 @@ if (args[0] === 'run') {
   const port = Number(m[1]);
   const child = spawn(
     process.execPath,
-    ['-e', 'import("node:net").then((n) => n.createServer().listen(' + port + ', "127.0.0.1", () => process.stdout.write("READY")))'],
+    [
+      '-e',
+      'import("node:net").then((n) => { const s = n.createServer(); s.once("error", (e) => { process.stdout.write("FAILED " + e.code); process.exit(1); }); s.listen(' +
+        port +
+        ', "127.0.0.1", () => process.stdout.write("READY " + s.address().port)); })',
+    ],
     { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
   );
-  child.stdout.once('data', () => {
+  child.stdout.once('data', (chunk) => {
+    const m = /READY (\\d+)/.exec(String(chunk));
+    if (!m) { process.stdout.write(String(chunk)); process.exit(1); }
     child.stdout.destroy();
     child.unref();
     const id = crypto.randomBytes(6).toString('hex');
     const rows = read().filter((r) => alive(r.pid));
-    rows.push({ id, pid: child.pid, labels, port });
+    rows.push({ id, pid: child.pid, labels, port: Number(m[1]) });
     write(rows);
-    process.stdout.write('READY');
+    process.stdout.write('READY ' + m[1]);
   });
   const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
   process.on('SIGTERM', stop).on('SIGINT', stop);
@@ -1080,6 +1080,45 @@ if (args[0] === 'run') {
   return { env, sh, containers, cleanup };
 }
 
+test('#14488: the fake docker binds the port the OS gives it, and a port already taken fails with its reason, not a silent exit', async () => {
+  const paths = home();
+  const docker = makeFakeDocker(paths.root);
+  const children = [];
+  const held = net.createServer();
+  try {
+    const start = (port) => {
+      const c = spawn('docker', ['run', '--rm', 'img', `anvil --port ${port}`], { env: docker.env, stdio: ['ignore', 'pipe', 'ignore'] });
+      children.push(c);
+      return waitReady(c);
+    };
+    // The race of the flaky run, made certain: the container's port is held by someone else when it binds.
+    await new Promise((resolve) => held.listen(0, '127.0.0.1', resolve));
+    await assert.rejects(start(held.address().port), /FAILED EADDRINUSE/);
+    // Port 0 is what the tests use instead: two containers, two distinct ports, both bound and recorded.
+    const a = await start(0);
+    const b = await start(0);
+    assert.notEqual(a, b);
+    for (const p of [a, b]) assert.equal(await portOpen(p), true, `container bound ${p}`);
+    assert.deepEqual(
+      docker
+        .containers()
+        .map((c) => c.port)
+        .sort(),
+      [a, b].sort(),
+    );
+  } finally {
+    held.close();
+    for (const c of children) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {
+        // already dead
+      }
+    }
+    docker.cleanup();
+  }
+});
+
 test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
   // Read new exports at run time, so this file loads on the code before the fix and fails here by its own assert.
   const { stopLeftoverAnvils } = await import('./beta-host.mjs');
@@ -1087,18 +1126,19 @@ test('#12445: after a host kill leaves a beta TEST chain container on the slot p
   const { CHAIN_PORTS } = await import('../scripts/local-test-chain.mjs');
   const paths = home();
   const docker = makeFakeDocker(paths.root);
-  const port = await freePort();
+  let port = 0;
   const children = [];
   const stranger = net.createServer();
   try {
     // Previous beta round writes its labelled anvil launcher and starts a container holding the slot port.
     assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
-    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '84532'], {
+    // Port 0: the OS picks a free slot port, held from here on by this container and then its replacement.
+    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', '0', '--chain-id', '84532'], {
       env: docker.env,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(prevClient);
-    await waitReady(prevClient);
+    port = await waitReady(prevClient);
     assert.equal(await portOpen(port), true, 'previous beta container bound the slot port');
     const first = docker.containers().find((c) => c.port === port);
     assert.ok(first, 'previous beta container recorded');
@@ -1197,58 +1237,48 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
   const children = [];
   try {
     assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
-    const pUnlabeled = await freePort();
-    const pOtherDir = await freePort();
-    const pOtherSlot = await freePort();
-    const pOwn = await freePort();
-
-    const startFakeContainer = async (args, port) => {
+    // Each container binds port 0 and reports the port the OS gave it (#14488: ports picked first could be taken before the bind).
+    const startFakeContainer = async (args) => {
       const c = spawn('docker', args, { env: docker.env, stdio: ['ignore', 'pipe', 'ignore'] });
       children.push(c);
-      await waitReady(c);
+      const port = await waitReady(c);
       assert.equal(await portOpen(port), true, `container bound ${port}`);
-      return c;
+      return port;
     };
 
-    await startFakeContainer(['run', '--rm', 'img', `anvil --port ${pUnlabeled}`], pUnlabeled);
-    await startFakeContainer(
-      [
-        'run',
-        '--rm',
-        '--label',
-        `${ANVIL_DIR_LABEL}=/tmp/some-other-beta`,
-        '--label',
-        `${ANVIL_SLOT_LABEL}=${BETA_SLOT}`,
-        'img',
-        `anvil --port ${pOtherDir}`,
-      ],
-      pOtherDir,
-    );
-    await startFakeContainer(
-      [
-        'run',
-        '--rm',
-        '--label',
-        `${ANVIL_DIR_LABEL}=${path.resolve(paths.root)}`,
-        '--label',
-        `${ANVIL_SLOT_LABEL}=${BETA_SLOT + 1}`,
-        'img',
-        `anvil --port ${pOtherSlot}`,
-      ],
-      pOtherSlot,
-    );
+    const pUnlabeled = await startFakeContainer(['run', '--rm', 'img', 'anvil --port 0']);
+    const pOtherDir = await startFakeContainer([
+      'run',
+      '--rm',
+      '--label',
+      `${ANVIL_DIR_LABEL}=/tmp/some-other-beta`,
+      '--label',
+      `${ANVIL_SLOT_LABEL}=${BETA_SLOT}`,
+      'img',
+      'anvil --port 0',
+    ]);
+    const pOtherSlot = await startFakeContainer([
+      'run',
+      '--rm',
+      '--label',
+      `${ANVIL_DIR_LABEL}=${path.resolve(paths.root)}`,
+      '--label',
+      `${ANVIL_SLOT_LABEL}=${BETA_SLOT + 1}`,
+      'img',
+      'anvil --port 0',
+    ]);
 
     // None of the three strangers match this beta's anvil directory + slot.
     assert.deepEqual(stopLeftoverAnvils(paths, { sh: docker.sh }), { stopped: [], line: null });
     for (const p of [pUnlabeled, pOtherDir, pOtherSlot]) assert.equal(await portOpen(p), true, `stranger on ${p} kept running`);
 
     // Start this beta's own container, and record a live chain supervisor process: stopLeftoverAnvils must leave it alone.
-    const ownClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(pOwn), '--chain-id', '84532'], {
+    const ownClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', '0', '--chain-id', '84532'], {
       env: docker.env,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     children.push(ownClient);
-    await waitReady(ownClient);
+    const pOwn = await waitReady(ownClient);
     assert.equal(await portOpen(pOwn), true);
 
     const chainArgv = [process.execPath, '-e', 'setInterval(() => {}, 1000)'];
@@ -1343,4 +1373,45 @@ test("a keep moves the beta to a commit of main and holds it while a tester's da
   fs.writeFileSync(stuck.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   askKeep(stuck, { sha: OLD, until: '2027-01-01T00:00:00Z' }, new Date(Date.parse('2026-11-23T09:00:00Z') - KEEP_MAX_H * 3_600_000));
   assert.equal((await round(stuck, fakes(stuck, { head: OLD, target: NEW }).io)).sha, NEW);
+});
+
+test('a keep written mid-wait starts the next round within 15 s; a keep the last round read waits out the interval (#14577)', async () => {
+  // The serve loop's wait between rounds; before #14577 it was inline and woke only for a move or a move back.
+  const { waitForRound } = host;
+  assert.equal(typeof waitForRound, 'function', 'the wait between rounds is its own function, so a keep can wake it');
+  const paths = home();
+  const at = new Date('2026-11-23T08:00:00Z');
+  const ms = 30 * 60_000;
+  // A fake clock the wait's sleeps advance; `onSleep` runs at each one, as another process would between them.
+  const run = async (since, onSleep = () => {}) => {
+    let t = 0;
+    let wrote = null;
+    await waitForRound(paths, {
+      ms,
+      since,
+      clock: () => t,
+      sleep: async (d) => {
+        if (onSleep(t)) wrote = t;
+        t += d;
+      },
+    });
+    return { took: t, wrote };
+  };
+
+  // The keep the last round already read (written before it started) does not wake the wait.
+  askKeep(paths, { sha: OLD, until: '2026-11-24T10:00:00Z' }, at);
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(paths.keep, old, old);
+  assert.equal((await run(Date.now())).took, ms, 'an old keep waits the whole interval');
+
+  // A keep asked two minutes into the wait starts the next round at the next look, within 15 s.
+  const since = Date.now();
+  const { took, wrote } = await run(since, (t) => {
+    if (t !== 120_000) return false;
+    askKeep(paths, { sha: NEW, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, at);
+    return true;
+  });
+  assert.equal(wrote, 120_000);
+  assert.ok(took - wrote <= 15_000, `the round started ${took - wrote} ms after the keep`);
+  assert.ok(took < ms);
 });

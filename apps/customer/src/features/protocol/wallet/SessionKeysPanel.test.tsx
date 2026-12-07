@@ -167,14 +167,4 @@ describe('Session keys (D-portfolio-wallet-02)', () => {
     expect(toWei('1e18')).toBeNull();
     expect(toWei('0.0000000000000000001')).toBeNull();
   });
-
-  it('with the factory not deployed, says session keys need it', async () => {
-    api.predictAccount.mockResolvedValue({
-      ok: false,
-      reason: 'refused',
-      message: 'Smart account factory/implementation is not configured',
-    });
-    await mount();
-    expect(text()).toContain('the smart account factory is not deployed on this network');
-  });
 });

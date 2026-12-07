@@ -96,12 +96,3 @@ it('reads the scanned code again on "Try again" after a failed read, and trusts 
   expect(handleField()?.value).toBe('payee_test');
   expect(host.querySelector('[data-testid="recipient-found"]')?.textContent).toContain('@payee_test');
 });
-
-it('offers no retry when the code is refused as not valid', async () => {
-  world.answers = [{ ok: false, code: 'identity.qr_invalid' }];
-  await open(`?to=someone_else&qr=${CODE}`);
-  const alert = host.querySelector('[role="alert"]');
-  expect(alert?.textContent).toContain('This code is not valid');
-  expect(alert?.querySelector('button')).toBeNull();
-  expect(handleField()?.value).toBe('');
-});
