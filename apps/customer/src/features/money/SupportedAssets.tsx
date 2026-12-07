@@ -40,7 +40,7 @@ export function SupportedAssets() {
   return <SupportedAssetsView resource={resource} reload={reload} sourceRecords={sourceRecords} />;
 }
 
-function SupportedAssetsView({
+export function SupportedAssetsView({
   resource,
   reload,
   sourceRecords = false,

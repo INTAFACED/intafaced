@@ -49,7 +49,7 @@ export function DepositAddresses({ asset, network }: { asset: string; network: D
   );
 }
 
-function DepositAddressesView({
+export function DepositAddressesView({
   network,
   list,
   reload,

@@ -5,7 +5,7 @@
  */
 import { oauthAuthorizeRequestSchema, oauthRedirectUrlProblem, type OAuthAuthorizeRequest } from '@intafaced/contracts/oauth';
 
-type AuthorizeProblem =
+export type AuthorizeProblem =
   | 'missing_client_id'
   | 'missing_redirect_uri'
   | 'missing_state'

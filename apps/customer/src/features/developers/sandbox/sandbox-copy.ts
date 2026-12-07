@@ -137,7 +137,7 @@ const en = {
 } as const;
 
 export const sandboxCopy = defineCopy('developers.sandbox', en);
-type SandboxCopyKey = keyof typeof en;
+export type SandboxCopyKey = keyof typeof en;
 type RefusalKey = Extract<SandboxCopyKey, `${'identity' | 'env' | 'auth'}.${string}`>;
 
 /** The room's sentence for a typed service code, or null when none is written (the page then shows the code). */

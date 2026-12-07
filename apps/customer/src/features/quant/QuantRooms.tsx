@@ -2,7 +2,7 @@ import { Tabs } from '@intafaced/ui/lit/templates';
 import { preservePaperHref } from '../more';
 import { algoCopy } from './algo-copy';
 
-type QuantRoomId =
+export type QuantRoomId =
   | 'home'
   | 'strategies'
   | 'shared'

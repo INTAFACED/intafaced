@@ -8,7 +8,7 @@ import { useSession } from '../session';
 export const INTERNAL_RAIL = 'internal';
 
 /** svc-pay `withdrawal.destination`, by its record: where an address leads. It never names the other account. */
-type WithdrawDestination = ProcedureOutput<typeof PAY_WITHDRAWAL_DESTINATION>;
+export type WithdrawDestination = ProcedureOutput<typeof PAY_WITHDRAWAL_DESTINATION>;
 
 export type DestinationRead = { state: 'idle' } | { state: 'checking' } | { state: 'failed' } | ({ state: 'known' } & WithdrawDestination);
 

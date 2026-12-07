@@ -27,7 +27,7 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type MethodScope = 'trade:read' | 'trade:write';
 export type Scope = MethodScope | 'admin:read' | 'copy:lead';
 /** Who may call a route, as its registration declares: anyone, a signed caller, or another service only. */
-type Access = 'public' | 'private' | 'internal';
+export type Access = 'public' | 'private' | 'internal';
 
 /** What svc-trade answers a caller with no credential: 401, with `code` in the body field `field`. */
 export type SignedOut = { status: 401; field: 'intafacedCode' | 'error' | 'code'; code: string };
