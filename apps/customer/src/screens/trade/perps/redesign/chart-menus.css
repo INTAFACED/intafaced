@@ -206,7 +206,7 @@
   font-weight: 700;
 }
 :where(.rd) .lo-indicators .lo-fly-row {
-  min-height: 2.5rem;
-  font-size: 0.928571429rem;
+  min-height: 2.857142857rem;
+  font-size: 1rem;
   font-weight: 400;
 }

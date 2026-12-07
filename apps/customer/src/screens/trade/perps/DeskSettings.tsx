@@ -34,6 +34,7 @@ import { useDeskPlace } from './places';
 import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
 import { ConnectDevice } from '../../../features/account';
+import { MODIFIERS } from './modifier-keys';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
@@ -120,7 +121,7 @@ export function DeskSettingsKey({
             key: 'shortcuts',
             icon: <OverlayIcon name="keyboard" />,
             label: t('Menu shortcuts'),
-            hint: t('Menu shortcuts key'),
+            hint: `${MODIFIERS.mod} /`,
             onSelect: () => setShortcuts(true),
             testId: 'perps-menu-shortcuts',
           },
