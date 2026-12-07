@@ -131,7 +131,7 @@ export function LedgerReversal({
   );
 }
 
-interface LedgerReversalViewProps {
+export interface LedgerReversalViewProps {
   readonly txId: string;
   readonly userId: string;
   readonly list: ListView;
@@ -146,7 +146,7 @@ interface LedgerReversalViewProps {
 }
 
 /** The reversal control in each state it can hold, with no fetching of its own. */
-function LedgerReversalView({
+export function LedgerReversalView({
   txId,
   userId,
   list,

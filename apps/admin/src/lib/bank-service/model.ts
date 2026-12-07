@@ -55,7 +55,7 @@ export function parseRampMetrics(raw: unknown): { partner: RampMetrics | null } 
   };
 }
 
-interface MandateLine {
+export interface MandateLine {
   readonly mandateId: string;
   readonly userId: string;
   readonly state: 'active' | 'blocked';

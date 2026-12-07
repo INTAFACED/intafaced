@@ -9,12 +9,12 @@ const str = (v: unknown): v is string => typeof v === 'string';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const dec = (v: unknown): v is string => str(v) && DECIMAL.test(v);
 
-interface RailFigures {
+export interface RailFigures {
   readonly credits: string;
   readonly reversals: string;
 }
 
-interface SalaryRailLine {
+export interface SalaryRailLine {
   readonly currency: string;
   /** The network's own word; null when it keeps no record ("not known", never zero). */
   readonly network: RailFigures | null;
