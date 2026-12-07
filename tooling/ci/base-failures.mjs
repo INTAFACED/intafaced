@@ -494,7 +494,7 @@ export async function readMain(repo, base, dirs, cache, git = defaultGit) {
 const PACKAGE_JSON = /^((?:apps|services|packages|tooling)\/[^/]+)\/package\.json$/;
 
 /** Each workspace package's package.json at commit `rev`, read through git, by folder. */
-export function manifestsAtRev(rev, git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })) {
+function manifestsAtRev(rev, git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })) {
   const manifests = new Map();
   for (const f of git(['ls-tree', '-r', '--name-only', rev, '--', 'apps', 'services', 'packages', 'tooling']).split('\n')) {
     const m = PACKAGE_JSON.exec(f);

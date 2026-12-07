@@ -15,7 +15,6 @@ import {
   failureId,
   latestSummary,
   mainState,
-  manifestsAtRev,
   judge,
   mainLine,
   nearestRecord,
