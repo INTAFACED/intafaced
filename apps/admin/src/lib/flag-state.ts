@@ -99,7 +99,7 @@ export const CONTROL_EFFECT_LABEL: Readonly<Record<ControlEffect, string>> = {
  * capability. Every other row may speak only about the registry, and now says
  * which it is doing.
  */
-type StateAuthority =
+export type StateAuthority =
   /** Read back from svc-edge — the perimeter is refusing this module right now. */
   | 'perimeter'
   /** Resolved from `FLAG_REGISTRY`. Nothing on this page read the capability. */

@@ -11,7 +11,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * the edge restarts (filed in admin-BACKEND-NEEDS.md).
  */
 
-type QueueKind = 'screening_hit' | 'kyc_review' | 'network_flag' | 'manual';
+export type QueueKind = 'screening_hit' | 'kyc_review' | 'network_flag' | 'manual';
 const KINDS: readonly string[] = ['screening_hit', 'kyc_review', 'network_flag', 'manual'];
 
 export interface QueueItem {
@@ -21,7 +21,7 @@ export interface QueueItem {
   readonly openedAt: string;
 }
 
-interface QueueAuditEntry {
+export interface QueueAuditEntry {
   readonly at: string;
   readonly itemId: string;
   readonly ok: boolean;

@@ -37,7 +37,7 @@ export interface OAuthReviewRequest {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const isAppId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+export const isAppId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
 export const isReviewStatus = (value: unknown): value is OAuthReviewStatus =>
   typeof value === 'string' && (OAUTH_REVIEW_STATUSES as readonly string[]).includes(value);

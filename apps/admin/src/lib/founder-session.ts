@@ -63,7 +63,7 @@ export class AdminSessionError extends Error {
  * The waiting sign-in identity attached to an `auth.device_authorisation_required` refusal, or undefined. Each field is
  * checked for its exact shape, so nothing else in a service's error body can reach the browser this way.
  */
-function deviceAuthorisationOf(body: unknown): DeviceAuthorisation | undefined {
+export function deviceAuthorisationOf(body: unknown): DeviceAuthorisation | undefined {
   if (upstreamCodeOf(body) !== 'auth.device_authorisation_required') return undefined;
   const root = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const error = root.error && typeof root.error === 'object' ? (root.error as Record<string, unknown>) : {};
@@ -90,7 +90,7 @@ function deviceAuthorisationOf(body: unknown): DeviceAuthorisation | undefined {
  * trusts a browser by this key, so the console sends it on every sign-in and keeps it in its own host-only cookie
  * (`Set-Cookie` value returned with it, renewed on each use). It is never shown to the page.
  */
-const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
+export const ADMIN_DEVICE_COOKIE = '__Host-intafaced-admin-device';
 const DEVICE_COOKIE_MAX_AGE_SECONDS = 400 * 86_400;
 export function adminDeviceKey(cookieHeader: string | null): { key: string; cookie: string } {
   const values = (cookieHeader ?? '')
@@ -228,7 +228,7 @@ export function assertAdminCsrf(request: Request, session: FounderSession): void
 }
 
 /** End-user Bearer transport only: never substitute a configured operator token. */
-async function founderEdgeCall(
+export async function founderEdgeCall(
   config: AdminSessionConfig,
   module: 'identity' | 'ops' | 'trade' | 'pay',
   procedure: string,
@@ -361,7 +361,7 @@ export async function founderEdgeRecordRead<R extends EdgeRecord>(
  * Returns who was admitted: a founder, or a TEST staff member with the staff areas their session may read (the console
  * lists only those areas' pages, `operator-access.ts`).
  */
-async function assertCurrentFounder(
+export async function assertCurrentFounder(
   session: FounderSession,
   config: AdminSessionConfig,
   env: Record<string, string | undefined> = process.env,

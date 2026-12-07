@@ -9,14 +9,14 @@ export const LAUNCH_ID = /^[a-z0-9][a-z0-9-]{2,62}$/;
 export const LAUNCH_ISSUER_STATES = ['applied', 'reviewing', 'onboarded', 'suspended'] as const;
 export type LaunchIssuerState = (typeof LAUNCH_ISSUER_STATES)[number];
 const LAUNCH_STATUSES = ['draft', 'announced', 'snapshot', 'open', 'closed', 'allocated', 'distributing', 'complete', 'cancelled'] as const;
-type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
+export type LaunchStatus = (typeof LAUNCH_STATUSES)[number];
 /** The statuses an operator can move a launch to from this console. Past closed needs a ledger recipe that is not wired. */
 export const LAUNCH_MOVE_TARGETS = ['announced', 'snapshot', 'open', 'closed', 'cancelled'] as const;
 export type LaunchMoveTarget = (typeof LAUNCH_MOVE_TARGETS)[number];
 export const LAUNCH_TYPES = ['token_sale', 'whitelist_drop', 'primary_subscription'] as const;
-type LaunchType = (typeof LAUNCH_TYPES)[number];
+export type LaunchType = (typeof LAUNCH_TYPES)[number];
 export const ALLOCATION_METHODS = ['pro_rata', 'tickets', 'tiered'] as const;
-type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
+export type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
 
 /** Issuer review, as svc-token allows it: one step at a time, and a suspended issuer goes back through review. */
 export const ISSUER_NEXT: Record<LaunchIssuerState, readonly LaunchIssuerState[]> = {

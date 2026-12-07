@@ -14,7 +14,7 @@ export function railName(railId: string): string {
   return RAIL_NAMES[railId] ?? railId;
 }
 
-const RAIL_NO_REASON = 'The rail did not report a reason.';
+export const RAIL_NO_REASON = 'The rail did not report a reason.';
 
 /**
  * svc-pay's typed rail-health reasons (`services/svc-pay/src/rails/rail-adapter.ts`:

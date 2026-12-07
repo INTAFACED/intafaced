@@ -32,7 +32,7 @@ const VENUE_STATUS_LABEL: Readonly<Record<string, string>> = {
 export const venueStatusText = (status: string | null): string =>
   status === null ? 'Not reported by the venue' : (VENUE_STATUS_LABEL[status] ?? status);
 
-interface VenueListingRow {
+export interface VenueListingRow {
   readonly version: number;
   readonly change: string;
   readonly opensAt: string;
@@ -45,11 +45,11 @@ interface VenueListingRow {
   readonly reason: string;
   readonly recordedAt: string;
 }
-interface VenueCurrentListing extends VenueListingRow {
+export interface VenueCurrentListing extends VenueListingRow {
   readonly open: boolean;
   readonly delisted: boolean;
 }
-interface VenueLimitRow {
+export interface VenueLimitRow {
   readonly version: number;
   readonly maxOrderQty: string;
   readonly maxOrderNotional: string;
