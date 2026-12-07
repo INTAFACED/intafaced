@@ -21,7 +21,6 @@ import {
 export {
   DEPTH_MARKET_DELISTED,
   DEPTH_MARKET_EXPIRED,
-  DEPTH_MARKET_HALTED,
   DEPTH_MARKET_PRELAUNCH,
   DEPTH_VENUE_HALTED,
   ORDERS_MARKET_DELISTED,
@@ -32,7 +31,7 @@ export {
 };
 
 /** Mirrors `depth/hub.ts` — named unavailability, not a priced empty ladder. */
-export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
+const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
 /**
  * Matching native L3/queue is missing or was an L2-shaped body.
@@ -59,7 +58,7 @@ export const DEPTH_ENTITLEMENT_UNAUTHORIZED = 'depth.entitlement_unauthorized' a
  * push on those doors must not get a snapshot that reads as live push.
  * Public trades / private / drop-copy are bus push — not this code.
  */
-export const DEPTH_PUSH_UNAVAILABLE = 'depth.push_unavailable' as const;
+const DEPTH_PUSH_UNAVAILABLE = 'depth.push_unavailable' as const;
 
 export const DEPTH_TRANSPORT_POLL = 'poll' as const;
 export const TRADES_TRANSPORT_PUSH = 'push' as const;
@@ -293,7 +292,7 @@ export function writeMarketDataFeedRefuse(
 export const ORDERS_ENGINE_UNAVAILABLE = 'orders.engine_unavailable' as const;
 
 /** HTTP + WS refuse/close codes on the public depth door. */
-export const GATEWAY_DEPTH_REFUSE_CODES = [
+const GATEWAY_DEPTH_REFUSE_CODES = [
   'NoBook',
   'MarketNotFound',
   DEPTH_ENGINE_UNAVAILABLE,
@@ -310,7 +309,7 @@ export const GATEWAY_DEPTH_REFUSE_CODES = [
 ] as const;
 
 /** Named unavailability on the authenticated private orders/fills stream. */
-export const GATEWAY_PRIVATE_REFUSE_CODES = [
+const GATEWAY_PRIVATE_REFUSE_CODES = [
   ORDERS_ENGINE_UNAVAILABLE,
   ORDERS_MARKET_HALTED,
   ORDERS_VENUE_HALTED,
@@ -326,14 +325,14 @@ export const DROP_COPY_COMMON_UPSTREAM_FAILURE = 'drop_copy.common_upstream_fail
 /** A live seat missed an execution (slow consumer). Not invented. */
 export const DROP_COPY_GAP = 'drop_copy.gap' as const;
 
-export const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
+const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP] as const;
 
 /** PX-S03 §11 — owner lease range blank; client clock is not a substitute. */
-export const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
+const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
 export const COD_TRADE_NOT_REACHED = 'cod.trade_not_reached' as const;
 export const COD_SESSION_SCOPE_NOT_MAPPED = 'cod.session_scope_not_mapped' as const;
 
-export const GATEWAY_COD_REFUSE_CODES = [
+const GATEWAY_COD_REFUSE_CODES = [
   'cod.malformed',
   COD_LEASE_RANGE_UNCONFIGURED,
   'cod.write_required',
@@ -394,33 +393,4 @@ export function describeGatewayPolicy() {
     inventsQuietMarket: false as const,
     inventsFuturesPositions: false as const,
   };
-}
-
-/**
- * First depth frame on connect. Absence beats bids/asks `[]` — a listed never-traded
- * market stays open with no frames until resting depth exists.
- */
-export function allowsConnectDepthSnapshot(hasRestingDepth: boolean, hasPriorBook: boolean): boolean {
-  return hasRestingDepth || hasPriorBook;
-}
-
-/**
- * seq-0 (or any snapshot) with empty sides reads as a priced zero book when there
- * was no prior hub book. That is invention, not honest empty.
- */
-export function wouldInventInitialEmptyLadder(snapshot: DepthSnapshotSides, hasPriorBook: boolean): boolean {
-  return !hasPriorBook && !snapshotHasRestingDepth(snapshot);
-}
-
-/**
- * Matching-down / seed-fail must disclose `depth.engine_unavailable`, not a silent
- * seq-0 empty ladder that looks like a quiet market.
- */
-export function wouldInventQuietMarketFromEngineDown(wouldSendEmptySnapshot: boolean, engineAvailable: boolean): boolean {
-  return !engineAvailable && wouldSendEmptySnapshot;
-}
-
-/** A resting ladder on the wire while matching refuses submits looks tradable. */
-export function wouldInventTradableWhileMatchingClosed(hasRestingDepth: boolean, matchingNotTradable: boolean): boolean {
-  return hasRestingDepth && matchingNotTradable;
 }
