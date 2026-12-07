@@ -314,9 +314,25 @@ export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: Phon
   return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
 }
 
-/** The part a layout opens on: its chart, else its positions, else its first. */
-export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
-  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+/** The part a layout made for one panel opens on: the Scanner layout on its scanner, the Options layout on its chain. */
+const LEAD_TAB: Partial<Record<DeskPerpPresetId, PhoneTab>> = { scanner: 'markets', options: 'options' };
+
+/**
+ * The part a layout opens on: the part its preset is made for (issue 14541: on a phone the Scanner layout opened on its
+ * chart and showed no scanner), else its chart, else its positions, else its first.
+ */
+export const firstTab = (tabs: readonly { tab: PhoneTab }[], desk?: DeskWorkspaceV2): PhoneTab => {
+  const lead = desk ? LEAD_TAB[presetOf(desk) ?? 'trade'] : undefined;
+  if (lead && tabs.some((one) => one.tab === lead)) return lead;
+  return (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+};
+
+/** A phone part the person picked, in the layout they picked it in. */
+export type PickedPart = { layout: string; tab: PhoneTab };
+
+/** The part shown: the one picked in this layout while the layout still has it, else the part the layout opens on. */
+export const shownTab = (picked: PickedPart | null, layout: string, tabs: readonly { tab: PhoneTab }[], desk: DeskWorkspaceV2): PhoneTab =>
+  picked && picked.layout === layout && tabs.some((one) => one.tab === picked.tab) ? picked.tab : firstTab(tabs, desk);
 
 /** The part a panel of this type is shown in. */
 export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>

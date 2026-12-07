@@ -52,6 +52,8 @@ import {
   type PerpLayouts,
   type Tree,
 } from './layouts';
+// shownTab is new with the fix for issue 14541: read through the module so this file loads on the code before it.
+import * as layouts from './layouts';
 
 const ctx = (symbol: string): DeskLinkContext => ({ symbol, venue: 'hyperliquid', kind: 'perpetual' });
 const BTC = ctx('BTC-PERP');
@@ -599,6 +601,30 @@ describe('the phone parts', () => {
       const tabs = phoneTabs(desk).map((one) => one.tab);
       expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
     }
+  });
+  // Issue 14541 (desk walk S03): on a phone the Scanner layout opened on its chart, and no scanner showed.
+  it('J-desk-walk S03: the Scanner layout opens on its scanner, the Options layout on its chain', () => {
+    const scanner = DESK_PERP_PRESETS.scanner;
+    const options = DESK_PERP_PRESETS.options;
+    expect(firstTab(phoneTabs(scanner), scanner)).toBe('markets');
+    expect(
+      phoneTabs(scanner)
+        .find((one) => one.tab === 'markets')
+        ?.panels.map((one) => one.type),
+    ).toContain('scanner');
+    expect(firstTab(phoneTabs(options), options)).toBe('options');
+    expect(firstTab(phoneTabs(DESK_PERP_PRESETS.trade), DESK_PERP_PRESETS.trade)).toBe('chart');
+  });
+  it('J-desk-walk S03: a part picked in one layout does not follow into the next', () => {
+    const { shownTab } = layouts;
+    const scanner = DESK_PERP_PRESETS.scanner;
+    const tabs = phoneTabs(scanner);
+    expect(shownTab({ layout: 'trade', tab: 'chart' }, 'scanner', tabs, scanner)).toBe('markets');
+    expect(shownTab({ layout: 'scanner', tab: 'chart' }, 'scanner', tabs, scanner)).toBe('chart');
+    expect(shownTab({ layout: 'scanner', tab: 'book' }, 'scanner', tabs, scanner)).toBe(
+      tabs.some((one) => one.tab === 'book') ? 'book' : 'markets',
+    );
+    expect(shownTab(null, 'scanner', tabs, scanner)).toBe('markets');
   });
 });
 
