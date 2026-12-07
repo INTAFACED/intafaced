@@ -19,7 +19,18 @@ let host: HTMLDivElement;
 let root: Root;
 const layer = createRef<HTMLDivElement>();
 const record: DeskSettingsRecord = { record: { status: 'ready', value: {} }, change: async () => ({ ok: true }) };
-const parts = { status: { venue: { displayName: 'TEST Venue' }, test: true }, owner: null } as unknown as DeskParts;
+const parts: Pick<DeskParts, 'status' | 'owner'> = {
+  status: {
+    enabled: true,
+    available: true,
+    venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
+    chainId: 84532,
+    builder: null,
+    test: true,
+    routes: false,
+  },
+  owner: null,
+};
 
 beforeEach(() => {
   // A phone: 390 wide, narrower than the desk's wide bar.
