@@ -1405,10 +1405,14 @@ export function laterEdgeBudget(prev, next) {
  * request per order, 7.7 in one request for all six, and 4.7 at three per request in two lanes. svc-trade places a
  * batch's items one after another, so a lane waits on each of its markets in turn: on main run 2708 (9 Nov, shard 22)
  * two lanes of three took 173 s for 1680 requests, about 10 a second, with 5954 of Edge's 6000 left, so svc-trade's
- * time per order, not Edge, set the pace. Two per request makes three lanes: more side by side, while 2520 requests stay
- * well inside Edge's budget (one per request, six lanes, would send 5040 and end waiting for Edge's window).
+ * time per order, not Edge, set the pace. Two per request made three lanes then. One per request now (project-state#4535):
+ * the build job's seed on main run 47777313017 (7 Dec 2026) wrote the journeys' four markets in two lanes of two, 1680
+ * requests in 236 s (about 7 a second, 5797 of Edge's 6000 left), 4 of the seed's 7 minutes, on the path of every main
+ * journeys run, so of every break's closing run. A lane per market keeps each market's own trades in the same order and
+ * waits on no other market's orders. Edge's budget no longer binds the lane count: HISTORY_REQUESTS_PER_SECOND holds
+ * every lane together to 2400 a minute (six markets alone send 5040 over at least two minutes).
  */
-export const HISTORY_MARKETS_PER_REQUEST = 2;
+export const HISTORY_MARKETS_PER_REQUEST = 1;
 
 /**
  * The waits before each new try of a tape trade a service refused as unavailable (failure it prevents: on 10 Nov,
