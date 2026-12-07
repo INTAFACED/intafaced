@@ -1,4 +1,5 @@
 // volt-room: /view
+export { ApplyView } from './ApplyView';
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Segmented, Select } from '@intafaced/ui/lit';
@@ -6,7 +7,6 @@ import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { UI_DISPLAY_CURRENCIES, type UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import {
   usePreferences,
-  useResolvedTheme,
   savePreferences,
   type Preferences,
   type PreferencePersistence,
@@ -18,24 +18,9 @@ import { useVenueMode } from '../trade';
 import { TradingSettings } from './TradingSettings';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
-import { customerCopyCoverage, renderedUiLanguage, useCopyRevision } from '../../shared/i18n';
+import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
-import { useRootView } from '../../shared/root-view';
 
-export function ApplyView() {
-  const preferences = usePreferences();
-  const theme = useResolvedTheme(preferences.theme);
-  useCopyRevision();
-  const rendered = renderedUiLanguage(preferences.language);
-  useRootView({
-    theme,
-    upColor: preferences.upColor,
-    phoneChart: preferences.phoneChart,
-    lang: rendered,
-    dir: uiDirection(rendered),
-  });
-  return null;
-}
 /** The futures desk keeps its own settings (its display, order and chart pages): the way there, where the desk is on. */
 function DeskSettingsLink() {
   const { t } = tradingSettingsCopy.useCopy();

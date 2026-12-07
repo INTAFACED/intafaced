@@ -1,8 +1,6 @@
 import { held, useResource } from '../shared/resource';
-import type { ApiClient } from '../shared/api';
 import { useApi } from '../features/session/session';
 import { type Payment } from '../features/pay/schemas';
-import { PAY_PAYMENT_GET } from '@intafaced/contracts/pay-payment-procedures';
 
 /**
  * The Payments group of the header search (J-home-ia-02 #7). In Business mode a merchant payment id typed or pasted in
@@ -28,17 +26,6 @@ export const paymentId = (query: string): string | null => {
 export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(id)}`;
 
 /**
- * One lookup. Only svc-pay's own not found reads as none (it answers another owner's payment the same way, so the search
- * never says whose an id is). Anything else, a refusal with a named blocker, a route the gateway has not wired or a
- * lost answer, is a failure the panel names, never "no results".
- */
-export async function findPayment(api: Pick<ApiClient, 'call'>, id: string, signal: AbortSignal): Promise<PaymentState> {
-  const answer = await api.call(PAY_PAYMENT_GET, { paymentId: id }, { signal });
-  if (answer.ok) return answer.data.id.toLowerCase() === id ? { status: 'ready', payment: answer.data } : { status: 'none' };
-  return answer.status === 404 && answer.code === 'NOT_FOUND' ? { status: 'none' } : { status: 'failed' };
-}
-
-/**
  * The lookup for the search box. `scope` names the profile in view: a new profile asks again. An answer is kept with the
  * id and profile it answers, so until the next answer arrives an older one reads as loading, never as this id's payment.
  */
@@ -47,7 +34,12 @@ export function usePaymentSearch(query: string, scope: string | null): PaymentSt
   const id = scope ? paymentId(query) : null;
   const key = id ? `${scope}:${id}` : null;
   const { resource } = useResource<PaymentState>(
-    (signal) => (id ? findPayment(api, id, signal).then((state) => ({ ok: true as const, data: state })) : held<PaymentState>()),
+    (signal) =>
+      id
+        ? import('./search-payment-find')
+            .then(({ findPayment }) => findPayment(api, id, signal))
+            .then((state) => ({ ok: true as const, data: state }))
+        : held<PaymentState>(),
     key ? `search-payment:${key}` : 'search-payment:idle',
   );
   if (!key) return { status: 'idle' };

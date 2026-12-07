@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiClient, ApiResult } from '../shared/api';
 import { PAY_PAYMENT_GET } from '@intafaced/contracts/pay-payment-procedures';
-import { findPayment, paymentHref, paymentId } from './search-payment';
+import { paymentHref, paymentId } from './search-payment';
+import { findPayment } from './search-payment-find';
 
 const ID = '042f94a7-5249-42de-8db9-c71db25a5fa0';
 const payment = {

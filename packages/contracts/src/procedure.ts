@@ -201,6 +201,7 @@ export type ProcedureInput<R extends ProcedureRecord> = z.input<R['input']>;
 export type ProcedureOutput<R extends ProcedureRecord> = z.output<R['output']>;
 
 /** Declares a call. Frozen, so a caller cannot swap the schema it is checked against. */
+/*@__NO_SIDE_EFFECTS__*/
 export function defineProcedure<const R extends ProcedureRecord>(record: R): R {
   if (record.transport === 'http') {
     const inTemplate = [...record.path.matchAll(/:(?<name>[A-Za-z]\w*)/g)].map((m) => m.groups?.name ?? '').sort();
