@@ -148,7 +148,8 @@
 }
 /* No layout's name shows cut (issue 14309): a tab is never wider than the strip, its name ending in an ellipsis when it
    would be, and a tab the strip's edge cuts (`data-cut`, LayoutTabs.tsx) is hidden until it is scrolled whole into view.
-   Hidden, it stays in the strip, so keys and screen readers still reach it and focus scrolls it whole. */
+   Hidden, it stays in the strip and takes its press, so a finger, keys and screen readers still reach it the moment it
+   scrolls into view, before the scroll's own event shows it again. */
 .workspace-tabs > .tab-pill {
   flex: none;
   max-inline-size: 100%;
@@ -166,7 +167,6 @@
 }
 .workspace-tabs > .tab-pill[data-cut] {
   opacity: 0;
-  pointer-events: none;
 }
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
