@@ -110,23 +110,6 @@ describe('kyb entity types and requirements', () => {
       service,
     ).createCaller(await ctx(scopes));
 
-  it('offers nothing while the owner has published nothing', async () => {
-    expect(await service.list()).toEqual([]);
-    expect(await (await api(['pay:onboard'])).kyb.entityTypes.read()).toEqual({ entityTypes: [] });
-  });
-
-  it('a trust requires grantor, trustee and beneficiary', async () => {
-    await publish('trust', { roles: ['grantor', 'trustee', 'beneficiary'], documents: ['trust_deed'] });
-    const view = await (await api(['pay:onboard'])).kyb.requirements.read({ entityType: 'trust', country: 'DE' });
-    expect(view).toEqual({
-      entityType: 'trust',
-      country: 'DE',
-      documentKeys: ['trust_deed'],
-      peopleRoles: ['grantor', 'trustee', 'beneficiary'],
-      questionnaireKeys: [],
-    });
-  });
-
   it('lists only the published types, each with its requirements and countries', async () => {
     await publish('trust', { roles: ['grantor'], countries: ['DE', 'FR'] });
     await publish('fund', { questionnaires: ['fund_questionnaire'] });

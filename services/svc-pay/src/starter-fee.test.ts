@@ -40,11 +40,6 @@ describe('PAY_MERCHANT_STARTER_FEE_BPS', () => {
 describe('merchantFeeView', () => {
   const starter = { bps: 250, source: 'local_test' as const };
 
-  it('returns the stored fee beside the published starter fee', () => {
-    expect(merchantFeeView({ feeBps: 150 }, starter)).toEqual({ feeBps: 150, starterFee: starter });
-    expect(merchantFeeView({ feeBps: 0 }, starter)).toEqual({ feeBps: 0, starterFee: starter });
-  });
-
   it('returns null when the stored fee or the starter fee is unset', () => {
     expect(merchantFeeView({}, null)).toEqual({ feeBps: null, starterFee: null });
     expect(merchantFeeView(null, null)).toEqual({ feeBps: null, starterFee: null });

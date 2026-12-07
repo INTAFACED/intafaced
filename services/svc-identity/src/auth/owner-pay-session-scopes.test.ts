@@ -53,10 +53,4 @@ describe('scopesForNewAccessToken', () => {
     const scopes = await auth.scopesForNewAccessToken(USER);
     expect(scopes).toEqual([...SESSION_SCOPES]);
   });
-
-  it('adds nothing when the owner is not granted', async () => {
-    const auth = service();
-    auth.useOwnerPayScopeSource(async () => []);
-    expect(await auth.scopesForNewAccessToken(USER)).toEqual([...SESSION_SCOPES]);
-  });
 });

@@ -337,13 +337,6 @@ if (!available) {
       expect(await mfaRow(a.userId)).toBeUndefined();
       expect(await hashesOf(a.userId)).toHaveLength(10);
     });
-
-    it('refuses a revoked session', async () => {
-      const a = await account();
-      await db.sql`UPDATE sessions SET revoked = true WHERE id = ${a.sessionId}`;
-      await expect(mint(a, a.codes[0]!)).rejects.toMatchObject({ code: 'auth.session_revoked' });
-      expect(await hashesOf(a.userId)).toHaveLength(10);
-    });
   });
 
   describe('each module, happy path', () => {

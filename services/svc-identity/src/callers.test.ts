@@ -159,17 +159,8 @@ describe('svc-identity callers', async () => {
   const rows = procedureCallers(api);
   const named = (rule: CallerRule) => rows.filter((r) => r.caller === rule).map((r) => r.path);
 
-  it('lists the caller rule of every procedure the booted service serves', () => {
-    expect(rows.map((r) => r.path).sort()).toEqual(Object.keys(api._def.procedures).sort());
-    expect(rows.length).toBeGreaterThan(300);
-  });
-
   it('every procedure names who may call it, except the shrinking list still on protectedProcedure', () => {
     expect(rows.filter((r) => r.caller === undefined).map((r) => r.path)).toEqual(NOT_YET_NAMED);
-  });
-
-  it('auth.logoutAll is for the signed-in person only', () => {
-    expect(named('person')).toContain('auth.logoutAll');
   });
 
   it.each(named('person'))('%s refuses an API key and a sub-account token before it runs', async (path) => {

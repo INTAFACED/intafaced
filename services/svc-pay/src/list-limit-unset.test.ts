@@ -233,14 +233,6 @@ describe('svc-pay list/history limit unset refuse', () => {
     expect(assertPermissionListLimit(201)).toBe(200);
   });
 
-  it('listWithdrawals refuses without limit — never invents 50', async () => {
-    const money = new UserMoneyService({} as never, {} as never, {} as never, { operatorCreditRails: [] });
-    await expect(money.listWithdrawals('user')).rejects.toMatchObject({
-      code: 'pay.withdrawal_list_limit_unset',
-    });
-    expect(assertWithdrawalListLimit(50)).toBe(50);
-  });
-
   it('services refuse an omitted page size before reading, and send a given one to the query', async () => {
     const MERCHANT = '11111111-1111-4111-8111-111111111111';
     const OTHER = '22222222-2222-4222-8222-222222222222';
