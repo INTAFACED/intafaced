@@ -1290,7 +1290,7 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
   }
 });
 
-test("a keep holds the beta on the commit it serves while a tester's day runs there, then main moves (project-state#4286)", async () => {
+test("a keep moves the beta to a commit of main and holds it while a tester's day runs there, then main moves (project-state#4286)", async () => {
   // The clock of fakes(): 2026-11-23 09:00 UTC. Nobody invited, so without the keep each round follows main.
   const at = new Date('2026-11-23T08:00:00Z');
   const paths = home();
@@ -1311,11 +1311,22 @@ test("a keep holds the beta on the commit it serves while a tester's day runs th
   assert.equal(freed.kept ?? null, null);
   assert.equal(fs.existsSync(paths.keep), false, 'a spent keep is removed');
 
-  // Another commit's keep (the beta moved before the tester asked) holds nothing.
+  // A keep on another commit of main (the launch candidate) moves the beta there, though main is newer, and keeps it.
   const other = home();
   fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
-  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, at);
-  assert.equal((await round(other, fakes(other, { head: OLD, target: NEW }).io)).sha, NEW);
+  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, at);
+  const went = await round(other, fakes(other, { head: OLD, target: NEW }).io);
+  assert.equal(went.sha, THIRD, 'moved to the kept commit, not main');
+  assert.match(went.why, /^kept on ccccccccc until 2026-11-24 10:00 UTC for the launch candidate/);
+  assert.equal((await round(other, fakes(other, { head: THIRD, target: NEW }).io)).sha, THIRD, 'and stays while main moves on');
+  // A kept commit that fails to come up is refused, and the keep goes: the beta follows main again.
+  const bad = home();
+  fs.writeFileSync(bad.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  fs.writeFileSync(bad.served, JSON.stringify({ good: OLD, refused: { sha: THIRD, reason: 'x' } }));
+  askKeep(bad, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, at);
+  const after = await round(bad, fakes(bad, { head: OLD, target: NEW }).io);
+  assert.equal(after.sha, NEW);
+  assert.equal(fs.existsSync(bad.keep), false);
 
   // A move on demand ends a keep.
   const asked = home();

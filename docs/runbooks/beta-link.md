@@ -23,10 +23,11 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
   testers: within 15 seconds it goes back to `<sha>`, a commit on main (default: the one before the commit served), and
   holds there until main moves past the main of that moment; `status` names the held commit and why, and `move` ends the
   hold at once (#11065).
-- **Keep it for a tester:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour tester script
-  asks once its first visit passes: the beta stays on `<sha>`, the commit it serves, until `<until>` (at most 30 hours
-  from the ask), so the tester's later visits and the build's count read the same build; `keep <sha> now` or `move`
-  ends it.
+- **Keep it for the launch candidate:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour
+  tester script asks for the build whose own run proves every launch journey: within 15 seconds the beta moves to
+  `<sha>`, a commit on main, and stays there until `<until>` (at most 30 hours from the ask), so a tester's whole day and
+  the build's count read the same build; `keep <sha> now` or `move` ends it, and a kept commit that fails to come up
+  ends it too.
 
 ## How it works
 
