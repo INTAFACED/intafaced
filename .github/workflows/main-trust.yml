@@ -38,9 +38,9 @@ name: Main trust
 # outright with the culprit still in is closed, and a revert of main's CI red once main's newest CI run is green on its
 # first attempt with the culprit still in (tooling/ci/journeys-revert.mjs spent).
 #
-# After PR checks on main, on a push whose subject is an automatic journeys revert's (`back`): the journeys it names start
-# alone on that commit (tooling/ci/journeys-revert.mjs confirm). It was journeys-back.yml, whose run on every push to main
-# skipped on all but about one a day; PR checks is the quickest workflow that runs on every push (about 30 seconds).
+# After PR checks on each push to main (`back`): an automatic journeys revert, or any change landing while main's newest
+# finished journeys run is red, has the broken steps run alone on that commit (tooling/ci/journeys-revert.mjs confirm).
+# PR checks is the quickest workflow that runs on every push (about 30 seconds).
 #
 # After each Real-app journeys run on main (`held`): an open, armed pull request red only on steps main was red on and is
 # no longer red on gets its branch updated from main, once per main recovery, so it runs again on its own and merges if it
@@ -255,28 +255,29 @@ jobs:
           MODE: ${{ github.event_name == 'schedule' && 'all' || 'main' }}
         run: node tooling/ci/journeys-revive.mjs "$MODE"
 
-  # When the automatic journeys revert (main-bisect.yml, tooling/ci/journeys-revert.mjs open) merges into main, start the
-  # journeys it names alone on that commit (main-bisect.yml with `confirm`, in its own group), so the proof that the break
-  # is back waits behind no full run. Main's full Real-app journeys run still runs to its end and must pass them; the break
-  # issue closes only then (post-merge-trust.mjs). A main journeys run still going on a commit that holds the reverted one
-  # and not the revert is cancelled, so that full run starts at once instead of behind it (plant 2, #7957: 39 minutes,
-  # 13:39 to 14:18 UTC on 11 Nov 2026). Only the App's own revert/auto- pull request, merged as this very commit, counts
-  # (journeys-revert.mjs confirm). It follows PR checks, which runs on every push to main: a run of it replaced while
-  # waiting ends cancelled and still starts this, on the revert's commit. The first attempt only, so Main trust's re-run of
-  # a red PR checks starts nothing twice. (Failure it prevents: plant 1 on 11 Nov 2026 waited 43 minutes after its revert
-  # merged for a full run to prove it green.)
+  # When a change lands on main (Nino, 8 Dec 2026, his chat on project-state#4535: "affected journeys first on main"; "I
+  # tell you green light and you just run it"): the automatic journeys revert (main-bisect.yml, journeys-revert.mjs open)
+  # has the journeys it names run alone on that commit, and any other change landing while main's newest finished journeys
+  # run is red has the broken steps run alone on it (main-bisect.yml with `confirm`, in its own group), so the proof that
+  # the break is back waits behind no full run. Their pass is main repaired (project-state tooling/board/four.mjs). Main's
+  # full Real-app journeys run still runs to its end and must pass them; a red there reopens the break, and the break issue
+  # closes only on its pass (post-merge-trust.mjs). No main journeys run is cancelled. On a green main it reads one list
+  # and starts nothing. It follows PR checks, which runs on every push to main: a run of it replaced while waiting ends
+  # cancelled and still starts this, on its commit. The first attempt only, so Main trust's re-run of a red PR checks
+  # starts nothing twice. (Failure it prevents: plant 1 on 11 Nov 2026 waited 43 minutes after its revert merged for a
+  # full run to prove it green; a fix or a person's revert landing on a red main had no such run at all, so its break read
+  # as red until a whole full run passed: the fastest repair in the 30 days to 7 Dec 2026 took 42 minutes.)
   back:
     name: Start the journeys alone on main
     if: >-
       github.event.workflow_run.name == 'PR checks' && github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.run_attempt == 1 &&
-      (startsWith(github.event.workflow_run.head_commit.message, 'Revert #') ||
-      startsWith(github.event.workflow_run.head_commit.message, 'ci: revert #'))
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # healthy run: seconds
     permissions:
       contents: read
-      actions: write # start main-bisect.yml, cancel main's journeys run on a commit the revert undoes
+      actions: write # start main-bisect.yml; read main's red journeys run's report
       pull-requests: read # the revert's own pull request
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

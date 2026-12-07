@@ -14,11 +14,12 @@
  *            its job ends and, on a step that passed in the run before and failed outright in that shard, starts the same
  *            revert jobs at once, before the other shards and the whole run end (plant 1, project-state #2065: its failing
  *            shard ended 7 minutes before its run). `trigger` at the run's end starts nothing a run already started.
- *   confirm  After a revert this opened merges (main-trust.yml `back`, after PR checks on the push): starts main-bisect.yml's `confirm` job,
- *            which runs the failing journeys alone on main's head in their own group, so the break shows as back in one
- *            journey's time instead of behind main's queue and a full run. Main's full run still runs to its end. A
- *            main journeys run still going on a commit that holds the culprit and not the revert is cancelled, so the
- *            full run on the revert's head starts at once (plant 2: it waited 39 minutes behind such a run).
+ *   confirm  After each push to main (main-trust.yml `back`, after PR checks on the push): when it is a revert this
+ *            opened, or any other change landing while main's newest finished journeys run is red (a fix, a person's
+ *            revert), starts main-bisect.yml's `confirm` job, which runs the broken steps' journeys alone on main's new
+ *            head in their own group, so the break shows as back in one journey's time instead of behind main's queue
+ *            and a full run (Nino, 8 Dec 2026: "affected journeys first on main"). Main's full run still runs to its
+ *            end, and a red there reopens the break. It cancels no main journeys run.
  *   back     The `confirm` job's result on each journey's break issue. It closes nothing: main trust closes the issue
  *            when main's full run passes the steps.
  *   spent    After each journeys run on main: an open revert whose failing steps all passed outright on a head that still
@@ -440,7 +441,7 @@ export function bisectDispatches({ good, bad, steps, redRun, confirm = false, re
     journeys: list.join(','),
     red_run: String(redRun),
     base: 'main',
-    ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
+    ...(confirm ? { confirm: 'true', ...(revertPr ? { revert_pr: String(revertPr) } : {}) } : {}),
     ...(settle ? { confirm: 'settle' } : {}),
   });
   const fits = (list) => bisectGroup(inputs(list)).length <= BISECT_GROUP_MAX;
@@ -1369,59 +1370,93 @@ export function culpritOf(body) {
   return /^- Culprit: .*?commit `([0-9a-f]{7,40})`/m.exec(String(body ?? '').replace(/\r/g, ''))?.[1] ?? null;
 }
 
-/** Main's journeys runs still going on another commit than the revert's: the ones that may hold the culprit. Pure. */
-export function goingElsewhere(runs, headSha) {
-  return (runs ?? []).filter(
-    (r) => r.head_branch === 'main' && r.event !== 'pull_request' && r.status !== 'completed' && r.head_sha !== headSha,
+/** A journeys revert's or settle's main-bisect run title: `Main bisect <bad> <steps>[ settle]` (bisectTitle), never a
+ *  confirm's. { bad, steps } or null. Pure. */
+export function breakTitle(title) {
+  const m = /^Main bisect ([0-9a-f]{40}) (\S+)( settle)?$/.exec(String(title ?? ''));
+  return m ? { bad: m[1], steps: m[2].split(',').filter((x) => STEP.test(x)) } : null;
+}
+
+/**
+ * The steps a change landing on a red main is run for (confirm's repair): each step a journeys revert or settle was
+ * started for (main-bisect's titles: trigger's steps, which passed in the run before and failed outright) that still
+ * fails outright in main's newest finished journeys run. A step that fails only on its retry is not here, and one never
+ * seen passing on main (not built yet) is not either. Sorted. Pure.
+ */
+export function repairSteps(titles, failed) {
+  const out = new Set();
+  for (const t of titles ?? []) for (const step of breakTitle(t)?.steps ?? []) if (failed.has(step)) out.add(step);
+  return [...out].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** Main's newest finished journeys run: a push, schedule or run by hand on main that ended green or red (a replaced,
+ *  cancelled run says nothing). Pure. */
+export function newestMainRun(runs) {
+  return (
+    (runs ?? [])
+      .filter(
+        (r) =>
+          r.head_branch === 'main' &&
+          ['push', 'workflow_dispatch', 'schedule'].includes(r.event) &&
+          ['success', 'failure', 'timed_out'].includes(r.conclusion),
+      )
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null
   );
 }
 
 /**
- * When the automatic revert merges, main's journeys run still going on a commit that holds the culprit and not the
- * revert can only end red on the reverted steps, and the run on the revert's head waits behind it in main's one group.
- * Plant 2 (#7957, 11 Nov 2026): #7980 merged 13:39:12 UTC and its head's full run waited until 14:18 behind run 3970 on
- * `671421a0f`. Those runs are cancelled; a cancelled run says nothing (post-merge-trust.mjs, journey-verdict.mjs), and
- * the run on the revert's head (or a newer one) runs every journey. A run whose head the compare can't place is left.
+ * A change that is not the automatic revert, landing on main while main's newest finished journeys run is red: run the
+ * broken steps alone on it (Nino, 8 Dec 2026, his chat on project-state#4535's F3: "affected journeys first on main";
+ * "I tell you green light and you just run it"). The change's own journeys already ran on its pull request's head
+ * (journey-touch.mjs, the seal), so what this run adds is the broken steps on main's new head. Its pass is main repaired
+ * for project-state tooling/board/four.mjs; main's full run still runs, and a red there on those steps reopens the break.
  */
-export async function cancelDoomed(gh, repo, { headSha, culprit }) {
-  const lines = [];
-  const going = [];
-  for (const status of ['in_progress', 'queued']) {
-    const { json } = await gh(
-      'GET',
-      `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=${status}&per_page=50`,
-    );
-    going.push(...goingElsewhere(json?.workflow_runs, headSha));
-  }
-  for (const run of going) {
-    const holds = (await gh('GET', `/repos/${repo}/compare/${culprit}...${run.head_sha}`)).json?.status;
-    const before = (await gh('GET', `/repos/${repo}/compare/${run.head_sha}...${headSha}`)).json?.status;
-    const name = `run ${run.run_number} on \`${run.head_sha.slice(0, 10)}\``;
-    if (!['ahead', 'identical'].includes(holds) || before !== 'ahead') {
-      lines.push(`${name}: left (holds the culprit: ${holds ?? 'unknown'}; before the revert: ${before ?? 'unknown'})`);
-      continue;
-    }
-    const r = await gh('POST', `/repos/${repo}/actions/runs/${run.id}/cancel`);
-    lines.push(
-      `${name}: holds the culprit and not the revert, ${r.status === 202 || r.status === 0 ? 'cancelled' : `cancel not taken (${r.status})`}`,
-    );
-  }
-  return lines;
+export async function confirmRepair(gh, repo, env, { readReport = runReport } = {}) {
+  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`);
+  const red = newestMainRun(json?.workflow_runs);
+  if (!red) return summary(["Journeys repair: main's newest finished journeys run could not be read; nothing to do."]);
+  if (red.conclusion === 'success')
+    return summary([`Journeys repair: main's newest finished journeys run ${red.id} is green; nothing to do.`]);
+  if (red.head_sha === env.HEAD_SHA) return summary([`Journeys repair: run ${red.id} is red on this very commit; nothing new to run.`]);
+  const ahead = (await gh('GET', `/repos/${repo}/compare/${red.head_sha}...${env.HEAD_SHA}`)).json?.status;
+  if (ahead !== 'ahead')
+    return summary([
+      `Journeys repair: \`${env.HEAD_SHA.slice(0, 10)}\` is not after red run ${red.id}'s \`${red.head_sha.slice(0, 10)}\` (${ahead ?? 'unknown'}); nothing to do.`,
+    ]);
+  const report = await readReport(gh, repo, red.id, env.GH_TOKEN);
+  if (!report) return summary([`Journeys repair: red run ${red.id} kept no journey report; nothing to run.`]);
+  const { json: bisects } = await gh('GET', `/repos/${repo}/actions/workflows/main-bisect.yml/runs?per_page=100`);
+  const steps = repairSteps(
+    (bisects?.workflow_runs ?? []).map((r) => r.display_title ?? r.name),
+    outrightFailures(report),
+  );
+  if (!steps.length)
+    return summary([
+      `Journeys repair: no step a revert or settle was started for still fails outright in red run ${red.id}; nothing to run.`,
+    ]);
+  const { started, missed } = await startRevert(gh, repo, { good: env.HEAD_SHA, bad: env.HEAD_SHA, steps, redRun: red.id, confirm: true });
+  summary([
+    '### Journeys repair: the broken steps first',
+    '',
+    `Main's journeys run ${red.id} is red on \`${red.head_sha.slice(0, 10)}\`; \`${env.HEAD_SHA.slice(0, 10)}\` landed after it.`,
+    started.length ? `main-bisect.yml runs ${started.join(', ')} alone on it.` : '',
+    missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+    "Main's full run still runs; a red there on these steps reopens the break.",
+  ]);
+  if (missed.length) return 1;
 }
 
 async function confirm(env) {
   need(env, 'GITHUB_REPOSITORY', 'HEAD_SHA', 'SUBJECT');
   const repo = env.GITHUB_REPOSITORY;
   if (!SHA.test(env.HEAD_SHA)) throw new Error('HEAD_SHA must be a full commit sha');
-  const n = revertMergePull(env.SUBJECT);
-  if (!n) return summary(['Journeys revert, confirm: this push is not an automatic revert; nothing to do.']);
   const gh = client(env.GH_TOKEN);
+  const n = revertMergePull(env.SUBJECT);
+  if (!n) return confirmRepair(gh, repo, env);
   const { json: pr } = await gh('GET', `/repos/${repo}/pulls/${n}`);
   // Only the revert this job opened: the App's revert/auto- branch, merged as this very commit.
   if (pr?.user?.login !== APP_LOGIN || !String(pr?.head?.ref ?? '').startsWith(BRANCH_PREFIX) || pr?.merge_commit_sha !== env.HEAD_SHA)
-    return summary([
-      `Journeys revert, confirm: #${n} is not an automatic revert merged as \`${env.HEAD_SHA.slice(0, 10)}\`; nothing to do.`,
-    ]);
+    return confirmRepair(gh, repo, env);
   const steps = parseSteps(failingSteps(pr.body).join(','));
   const redRun = /actions\/runs\/(\d+)/.exec(String(pr.body ?? ''))?.[1];
   if (!steps.length || !redRun) return summary([`Journeys revert, confirm: #${n} names no failing step or red run; nothing to do.`]);
@@ -1433,10 +1468,8 @@ async function confirm(env) {
     confirm: true,
     revertPr: n,
   });
-  const culprit = culpritOf(pr.body);
-  const cancelled = culprit
-    ? await cancelDoomed(gh, repo, { headSha: env.HEAD_SHA, culprit })
-    : ['no culprit commit in the body; no run cancelled'];
+  // No main journeys run is cancelled (Nino, 8 Dec 2026, project-state#4535: "A main journeys run is still never
+  // cancelled"): main counts as repaired when this run passes, so the full run on the revert's head may wait its turn.
   summary([
     `### Journeys revert, confirm`,
     '',
@@ -1446,8 +1479,6 @@ async function confirm(env) {
     ]
       .filter(Boolean)
       .join(' '),
-    '',
-    `Main's journeys runs still going: ${cancelled.length ? cancelled.join('; ') : 'none on another commit'}.`,
   ]);
   if (missed.length || !started.length) return 1;
 }
@@ -1464,10 +1495,10 @@ export function backNotes({ steps, back, sha, runUrl }) {
       .join(', ');
     const said =
       back === true
-        ? `${list} pass again on ${at}, run alone after the revert merged ${link}: the break is back. Main's full run still has to pass them, and this issue closes when it does.`
+        ? `${list} pass again on ${at}, run alone after the repair landed ${link}: the break is back. Main's full run still has to pass them, a red there reopens the break, and this issue closes when it does.`
         : back === false
-          ? `The revert merged, but ${list} still fail on ${at}, run alone ${link}. The break is not back.`
-          : `The revert merged, but the run of ${list} alone on ${at} did not finish ${link}, so it says nothing; main's full run decides.`;
+          ? `A repair landed, but ${list} still fail on ${at}, run alone ${link}. The break is not back.`
+          : `A repair landed, but the run of ${list} alone on ${at} did not finish ${link}, so it says nothing; main's full run decides.`;
     return {
       title: `${BREAK_ISSUE_PREFIX}${journey}`,
       labels: [],
