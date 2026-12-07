@@ -14,7 +14,7 @@ import { compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/m
  * payments refuse", never a placeholder.
  */
 
-interface Threshold {
+export interface Threshold {
   readonly assetCode: string;
   readonly amount: string;
 }

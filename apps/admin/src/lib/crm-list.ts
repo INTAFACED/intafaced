@@ -2,7 +2,7 @@ import type { CrmContact, CrmOpportunity } from '@intafaced/contracts';
 
 /** Columns the enquiry list can be sorted by. `due` is the next action's due time. */
 export type CrmSortKey = 'received' | 'due' | 'amount' | 'name';
-type CrmSortDirection = 'asc' | 'desc';
+export type CrmSortDirection = 'asc' | 'desc';
 export type CrmSort = { key: CrmSortKey; direction: CrmSortDirection };
 
 /** The server already returns newest first, so this is also "no re-ordering". */

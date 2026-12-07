@@ -23,7 +23,7 @@ type Advance = Omit<(typeof crmErasureAdvanceInputSchema)['_output'], 'requestId
 type RetentionStatus = (typeof crmRetentionStatusSchema)['_output'];
 type RetentionReview = (typeof crmRetentionReviewSchema)['_output'];
 type RetentionReviewDraft = Omit<(typeof crmRetentionReviewInputSchema)['_output'], 'requestId'>;
-type PendingRetentionReview = { inputKey: string; body: string };
+export type PendingRetentionReview = { inputKey: string; body: string };
 class RetentionReviewRefused extends Error {}
 function RetentionPolicySummary({ status }: { status: RetentionStatus | 'loading' | 'unavailable' }) {
   let summary = 'Retention status unavailable. Automatic deletion has not been confirmed.';

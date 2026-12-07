@@ -11,7 +11,7 @@ export const LOOKUP_TX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 export const LOOKUP_KEY_MAX = 512;
 const DECIMAL = /^-?\d+(\.\d{1,18})?$/;
 
-interface LedgerPosting {
+export interface LedgerPosting {
   readonly entryId: string;
   readonly accountId: string;
   readonly assetId: string;
@@ -30,7 +30,7 @@ interface LedgerPosting {
  * database time of the booking (when its database transaction began), the reference the request carried, and the
  * `tx.posted` event record.
  */
-interface LedgerBooking {
+export interface LedgerBooking {
   readonly seq: string;
   readonly bookedAt: string | null;
   readonly reference: string | null;

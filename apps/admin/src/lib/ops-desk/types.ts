@@ -154,7 +154,7 @@ export interface ReadSpec {
   };
 }
 
-type RowAction =
+export type RowAction =
   | 'market.vendor.vet'
   | 'market.listing.takedown'
   | 'academy.ambassador'
@@ -175,11 +175,11 @@ type RowAction =
   | 'pay.deposit_travel_rule';
 
 /** A control that belongs to a whole section rather than to a row (it needs a typed target). */
-type SectionAction =
+export type SectionAction =
   'academy.ambassador.appoint' | 'bank.card.status' | 'bank.card.funding' | 'pay.transfer.lookup' | 'bank.customer.balances';
 
 /** A section that is drawn by its own component from the reads above it, not as a list or facts. */
-type SectionPanel = 'protocol.blockers' | 'protocol.trust' | 'agents.routes';
+export type SectionPanel = 'protocol.blockers' | 'protocol.trust' | 'agents.routes';
 
 /** Something the desk cannot show, and exactly why. Never rendered as a zero. */
 export interface Unavailable {
@@ -191,7 +191,7 @@ export interface Unavailable {
 }
 
 /** An action that is switched off, and why. */
-interface DisabledAction {
+export interface DisabledAction {
   readonly id: string;
   readonly label: string;
   readonly reason: string;

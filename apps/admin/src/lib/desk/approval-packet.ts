@@ -358,6 +358,8 @@ function isRunInstant(value: unknown): value is string {
   return new Date(value).toISOString() === value;
 }
 
+export type DeskRequestKind = DeskRequest['kind'];
+
 export interface ApprovalPacket {
   readonly request: DeskRequest;
   readonly approvalId: string;

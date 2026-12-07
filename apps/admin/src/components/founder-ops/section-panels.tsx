@@ -65,7 +65,7 @@ const when = (iso: string | null): ReactNode => (iso === null ? dash : <time dat
 const whenText = (iso: string | null): string => iso ?? '';
 const orDash = (value: string | null | undefined): ReactNode => (value === null || value === undefined || value === '' ? dash : value);
 /** A payment without a pricing snapshot. The snapshot is written at capture, so the words depend on whether capture happened. */
-function NoFee({ status }: { status: string }) {
+export function NoFee({ status }: { status: string }) {
   if (status === 'failed') {
     return (
       <span className="mp-muted" title="The payment failed, so no pricing snapshot was written.">

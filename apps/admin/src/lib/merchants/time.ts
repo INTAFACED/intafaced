@@ -26,7 +26,7 @@ export function formatLag(seconds: number | null): string {
   return `lag ${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
 }
 
-type FreshnessState = 'live' | 'stale' | 'unknown';
+export type FreshnessState = 'live' | 'stale' | 'unknown';
 
 export interface FreshnessView {
   readonly state: FreshnessState;

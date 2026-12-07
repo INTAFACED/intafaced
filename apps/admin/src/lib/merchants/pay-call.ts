@@ -27,7 +27,7 @@ export interface PayCallContext {
   readonly config: AdminSessionConfig;
 }
 
-interface PayRefusal {
+export interface PayRefusal {
   /** Typed code from `error.data.cause.code`, or null when the service named none. */
   readonly code: string | null;
   /** The service's own sentence. Never shown without going through the plain-English map. */

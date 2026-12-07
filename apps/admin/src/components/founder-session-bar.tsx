@@ -8,7 +8,7 @@ import { founderName, useFounderOwners } from './founder-names';
 
 const WARN_MS = 10 * 60_000;
 /** What the bar says about the session clock. `now` is null until the browser has mounted, so server and browser markup match. */
-function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
+export function sessionStatus(expiresAt: string, now: number | null): { text: string; warning: boolean; expired?: boolean } | null {
   if (now === null) return null;
   const left = Date.parse(expiresAt) - now;
   if (!Number.isFinite(left)) return null;

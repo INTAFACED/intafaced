@@ -52,7 +52,7 @@ function groupedAmount(value: string): string {
 }
 
 /** Everything a founder needs to recognise an enquiry at a glance. */
-type EnquiryBrief = {
+export type EnquiryBrief = {
   id: string;
   contactId: string;
   contactName: string;
@@ -142,7 +142,7 @@ function useTaskBriefs(opportunityIds: string[]) {
 
 type TaskItem = Result<'listTasks'>['items'][number];
 /** Overdue pending tasks first, then the rest by due date, soonest first. Finished tasks go last. */
-function sortTasks<T extends { task: { status: string; dueAt: string } }>(items: T[], now = Date.now()): T[] {
+export function sortTasks<T extends { task: { status: string; dueAt: string } }>(items: T[], now = Date.now()): T[] {
   const rank = (item: T) => (item.task.status !== 'pending' ? 2 : Date.parse(item.task.dueAt) < now ? 0 : 1);
   return [...items].sort((a, b) => rank(a) - rank(b) || Date.parse(a.task.dueAt) - Date.parse(b.task.dueAt));
 }
@@ -150,13 +150,13 @@ function sortTasks<T extends { task: { status: string; dueAt: string } }>(items:
  * "2 days overdue", "Overdue today" or "Due in 3 days"; null for tasks that are no longer pending. The words come from
  * lib/crm-due, the same wording the enquiry list and the open enquiry use.
  */
-function dueText(task: { status: string; dueAt: string }, now = Date.now()): { text: string; overdue: boolean } | null {
+export function dueText(task: { status: string; dueAt: string }, now = Date.now()): { text: string; overdue: boolean } | null {
   if (task.status !== 'pending') return null;
   const due = describeDue(task.dueAt, now);
   return due.overdue ? { text: due.overdue, overdue: true } : { text: due.when, overdue: false };
 }
 /** Inline hint under a date field; a past date is still allowed. */
-function PastDateWarning({ value, now = Date.now() }: { value: string; now?: number }) {
+export function PastDateWarning({ value, now = Date.now() }: { value: string; now?: number }) {
   if (!value || Number.isNaN(Date.parse(value)) || Date.parse(value) >= now) return null;
   return (
     <small className="crm-wf-warn" role="status">
@@ -244,7 +244,7 @@ function useRead<K extends keyof CrmWorkflowsContract>(view: K, input: Record<st
   return { value, error, staleError, loading, refresh };
 }
 /** Shown beside figures that stayed on screen after a failed reload. */
-function StaleNote({ error }: { error: string }) {
+export function StaleNote({ error }: { error: string }) {
   if (!error) return null;
   return (
     <small className="adm-subtle" role="status" title={error}>
@@ -422,7 +422,7 @@ export function CrmMetrics({
     </section>
   );
 }
-function TaskRow({
+export function TaskRow({
   item,
   brief,
   loading,
@@ -1236,7 +1236,7 @@ export function CrmCampaigns({ csrf, owners, version = 0 }: { csrf: string; owne
 }
 type DuplicateItem = Result<'listDuplicates'>['items'][number];
 /** Candidates that share an email address belong together; each group is one merge decision. */
-function groupDuplicates<T extends { contact: { email: string } }>(items: T[]): T[][] {
+export function groupDuplicates<T extends { contact: { email: string } }>(items: T[]): T[][] {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const key = item.contact.email.trim().toLowerCase();
@@ -1252,7 +1252,7 @@ function recordSummary(contact: { createdAt: string; interests: readonly string[
     : `received ${dayOnly(contact.createdAt)}${contact.interests.length ? `, ${contact.interests.map(label).join(' / ')}` : ''}`;
 }
 /** Plain-English consequence shown before the merge button. Undo is not offered by the backend, so it says so. */
-function mergeSummary(
+export function mergeSummary(
   keep: DuplicateItem['contact'],
   keepBriefs: EnquiryBrief[],
   fold: DuplicateItem['contact'],
@@ -1263,7 +1263,7 @@ function mergeSummary(
     : `${fold.name}'s enquiries will move to ${keep.name}`;
   return `Keep ${keep.name} (${recordSummary(keep, keepBriefs)}). Fold in ${fold.name} (${recordSummary(fold, foldBriefs)}). ${moved}. Both original sign-ups and all answers stay saved. This can't be undone.`;
 }
-function MergeCard({
+export function MergeCard({
   contact,
   briefs,
   owners,
@@ -1336,12 +1336,15 @@ function MergeCard({
  * The card the founder clicks is the contact that is KEPT (`target`, the canonical record the enquiries move to). With exactly two
  * records the other one is folded in (`source`); with more, the founder picks which to fold in, one merge at a time.
  */
-function chooseKeep(group: Array<{ contact: { id: string } }>, clicked: { contact: { id: string } }): { target: string; source: string } {
+export function chooseKeep(
+  group: Array<{ contact: { id: string } }>,
+  clicked: { contact: { id: string } },
+): { target: string; source: string } {
   const others = group.filter((other) => other.contact.id !== clicked.contact.id);
   return { target: clicked.contact.id, source: others.length === 1 ? (others[0]?.contact.id ?? '') : '' };
 }
 /** The merge request body, named as the contract names it (`crmMergeInputSchema`). */
-function mergeInput(source: string, target: string, sourceRevision: number, targetRevision: number, reason: string) {
+export function mergeInput(source: string, target: string, sourceRevision: number, targetRevision: number, reason: string) {
   return {
     sourceContactId: source,
     targetContactId: target,
@@ -1537,7 +1540,7 @@ export function CrmDuplicates({
   );
 }
 /** One CSV cell: quoted when needed, and neutralised so a spreadsheet never runs it as a formula. */
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   let text = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
@@ -1561,7 +1564,7 @@ const CSV_COLUMNS = [
   'answers_json',
 ] as const;
 /** The same rows as the JSON download, flattened: one line per original submission. Answers stay as JSON in the last column. */
-function submissionsToCsv(page: Pick<Result<'exportSubmissions'>, 'items'>): string {
+export function submissionsToCsv(page: Pick<Result<'exportSubmissions'>, 'items'>): string {
   const lines = page.items.map(({ submission, initialContact, firstCompletedAt, canonicalContact, attribution }) =>
     [
       submission.submissionId,
