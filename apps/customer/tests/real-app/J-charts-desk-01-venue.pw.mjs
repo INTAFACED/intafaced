@@ -4,17 +4,7 @@ import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
-import {
-  STEP_MS,
-  drawnOf,
-  drawsAs,
-  heikinAshiOf,
-  keepsRightEdgeOf,
-  libraryPointsOf,
-  near,
-  settledViewOf,
-  viewOf,
-} from './charts-desk-01.mjs';
+import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, libraryPointsOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
@@ -49,7 +39,6 @@ const view = (page) => viewOf(canvas(page));
 const settledView = (page) => settledViewOf(canvas(page));
 const drawn = (page, symbol = SYMBOL) => drawnOf(canvas(page, symbol));
 const libraryPoints = (page) => libraryPointsOf(canvas(page));
-const keepsRightEdge = (page, interval) => keepsRightEdgeOf(canvas(page), async () => (await expectedWindow(interval)).last);
 
 async function openChart(page, path = CHART, symbol = SYMBOL) {
   await page.goto(path);
@@ -339,17 +328,58 @@ test(`${J} #2 picks 1h on the launch model, then another interval from More, and
   page,
   stepPicture,
 }) => {
-  await openChart(page);
-  await page.getByRole('group', { name: 'Chart intervals', exact: true }).first().getByRole('button', { name: '1h', exact: true }).click();
-  await expect(title(page)).toHaveText(`${SYMBOL} · 1h`);
-  await expect(pressedInterval(page)).toHaveText('1h');
-  await keepsRightEdge(page, '1h');
-  await page.getByRole('button', { name: /More/ }).first().click();
-  await page.getByRole('menuitem', { name: '30m', exact: true }).click();
-  await expect(title(page)).toHaveText(`${SYMBOL} · 30m`);
-  await expect(page.locator('[data-testid="cw-more"][data-active]').first()).toContainText('30m');
-  await expect(pressedInterval(page)).toHaveCount(0);
-  await keepsRightEdge(page, '30m');
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout, the address `/charts/:symbol` is to
+  // forward to (`chartFocusHref`, places.ts). On the desk the interval chips are the person's favourite intervals and
+  // every other interval is in the interval menu, the room's More. The desk reads the venue door only for a signed-in
+  // person, so this file's account signs in, and stars 1h so it is a chip (the menu's star, kept with the account).
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const host = desk.getByTestId('pc-host');
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  const chip = desk.getByTestId('perps-chart-favourite-1h');
+  if ((await chip.count()) === 0) {
+    await desk.getByTestId('perps-chart-favourites-edit').click();
+    await page.getByTestId('perps-chart-favourite-edit-1h').click();
+    await expect(page.getByTestId('perps-chart-favourite-edit-1h')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+  }
+  const shownInterval = async () => ((await desk.getByTestId('perps-chart-interval').textContent()) ?? '').trim();
+  /** The chart redrew at `interval`: its newest bar is the venue's current bucket, and that bar stays at the right edge. */
+  const keepsDeskRightEdge = async (interval) => {
+    await expect
+      .poll(async () => Number(await host.getAttribute('data-last')), { timeout: 30_000 })
+      .toBe((await expectedWindow(interval)).last);
+    const bars = Number(await host.getAttribute('data-bars'));
+    await expect
+      .poll(async () => Number(await host.getAttribute('data-first')) % STEP_MS[interval], { message: `bars open on ${interval} buckets` })
+      .toBe(0);
+    const v = await settledViewOf(host);
+    expect(v.to).toBeGreaterThanOrEqual(bars - 1);
+    expect(v.from).toBeLessThan(bars - 1);
+  };
+
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(shownInterval).toBe('1h');
+  await keepsDeskRightEdge('1h');
+
+  await desk.getByTestId('perps-chart-interval').click();
+  await page.getByTestId('perps-chart-interval-30m').click();
+  await expect.poll(shownInterval).toBe('30m');
+  await keepsDeskRightEdge('30m');
+  // The pressed one is marked: 30m is the menu's chosen interval and the trigger names it; no chip is pressed.
+  await expect(desk.getByRole('group', { name: 'Favourite intervals', exact: true }).locator('button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await desk.getByTestId('perps-chart-interval').click();
+  await expect(page.getByTestId('perps-chart-interval-30m')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('perps-chart-interval-1h')).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('Escape');
   await stepPicture();
 });
 

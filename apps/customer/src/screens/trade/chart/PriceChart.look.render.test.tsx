@@ -81,7 +81,11 @@ beforeEach(() => {
         subscribeCrosshairMove: () => undefined,
         unsubscribeCrosshairMove: () => undefined,
         applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
-        timeScale: () => ({ fitContent: () => undefined }),
+        timeScale: () => ({
+          fitContent: () => undefined,
+          subscribeVisibleLogicalRangeChange: () => undefined,
+          unsubscribeVisibleLogicalRangeChange: () => undefined,
+        }),
         remove: () => undefined,
       };
     },
