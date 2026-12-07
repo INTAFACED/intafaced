@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
@@ -35,8 +36,8 @@ import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
-// this repo's own builds. The deployed hosts are their own #5 test, red by name (BLOCKED deployed_hosts) until a
-// deployment names the hosts; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
+// they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
@@ -614,14 +615,14 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     Object.entries(want).map(([role, host]) => [role, host, 'served']),
   );
   expect(JSON.parse(readFileSync(HOST_RECEIPT, 'utf8'))).toEqual(served);
-  // Each build id is the stack's own build: the apex stand-in's descriptor and the Customer descriptor as built on disk,
-  // and the invitation index as served at /join, which loads the invitation build's own assets.
+  // Each build id is the stack's own build: the apex stand-in's descriptor, and the Customer and invitation descriptors as
+  // built on disk; the invitation index served at /join loads the invitation build's own assets.
   const buildIds = Object.fromEntries(served.hosts.map((host) => [host.role, host.buildId]));
   expect(buildIds.apex).toBe(buildIdOf(readFileSync(path.join(STATE, 'apex-test', 'apex-deployment.json'))));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(customerDist(), 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'invitation-deployment.json'))));
   const join = await page.request.get(`${INVITATION}/join`);
   const joinBody = await join.text();
-  expect(buildIds.join).toBe(buildIdOf(joinBody));
   const builtAssets = readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'index.html'), 'utf8').match(/\/assets\/[^"']+/g);
   expect(builtAssets?.length, 'the invitation build references its assets').toBeGreaterThan(0);
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
@@ -641,27 +642,35 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// The check runs in its deployment mode with the hosts the run is given (none on the stack), so this stays red by name
-// until a deployment names the hosts.
+// They are private behind a sign-in, and each publishes to anyone only what this check reads: its build descriptor, and
+// on the join host one api probe. So the check runs on every run with no secret, red by name (BLOCKED deployed_hosts)
+// until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
+/** The hosts the owner named for the deployment. */
+const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const hosts = Object.fromEntries(
-    ['INTAFACED_APEX_HOST', 'INTAFACED_APP_HOST', 'INTAFACED_JOIN_HOST'].map((name) => [name, process.env[name] ?? '']),
-  );
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], hosts);
+  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+  });
   const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
-  // Red only for this clause: a failure here is the check's own typed host refusal (a blank host, a dark one, the wrong
-  // build, each with its detail), never a crash. This test also carries the apex's own build: the real apex is built
-  // outside this repo, so the stack's TEST stand-in in the test above proves the check, never the apex's build.
-  if (deployed.status !== 0)
-    expect(deployed.out).toMatch(/^host dispatch: (apex|app|join) (\(not checked\)|\S+) host\.[a-z_]+( \(.*\))?$/m);
+  // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
+  // its detail), never a crash.
+  for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
   expect(
     deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
     `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
   ).toBe(true);
-  expect(receipt.hosts.map((host) => [host.role, host.result])).toEqual([
-    ['apex', 'served'],
-    ['app', 'served'],
-    ['join', 'served'],
+  expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
+    ['apex', DEPLOYED_HOSTS.apex, 'served'],
+    ['app', DEPLOYED_HOSTS.app, 'served'],
+    ['join', DEPLOYED_HOSTS.join, 'served'],
   ]);
+  // The right builds, byte for byte: the apex serves its agreed descriptor (APEX_DESCRIPTOR, built outside this repository),
+  // and the app and join hosts serve this repository's own Customer and invitation descriptors.
+  const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.apex).toBe(buildIdOf(JSON.stringify(APEX_DESCRIPTOR)));
+  expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

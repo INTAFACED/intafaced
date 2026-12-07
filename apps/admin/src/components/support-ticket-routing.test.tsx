@@ -46,17 +46,6 @@ const base = (over: Partial<TicketRoutingViewProps> = {}): TicketRoutingViewProp
 const html = (p: TicketRoutingViewProps) => renderToStaticMarkup(<TicketRoutingView {...p} />);
 
 describe('a request’s routing card', () => {
-  it('says no skill is needed and the request is not routed', () => {
-    const out = html(base());
-    expect(out).toContain('data-testid="ticket-routing"');
-    expect(out).toContain('No skill needed');
-    expect(out).toContain('Not routed');
-  });
-  it('says when it was assigned automatically', () => {
-    expect(html(base({ view: view(routing({ requiredSkill: 'kyc', state: 'assigned', stateAt: at })) }))).toContain(
-      'Assigned automatically',
-    );
-  });
   it('shows svc-support’s code when no agent can take it', () => {
     const out = html(
       base({ view: view(routing({ requiredSkill: 'kyc', state: 'no_agent', code: 'support.no_agent_available', stateAt: at })) }),

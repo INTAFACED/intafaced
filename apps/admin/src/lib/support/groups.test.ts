@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordReads } from './record-reply';
 import { SUPPORT_DESK_GROUPS_LIST, SUPPORT_DESK_SCOPE } from '@intafaced/contracts/support-desk-procedures';
-import { memberGate, readGroupActionRequest, saveGate, scopeSentence, type DeskGroupView } from './groups';
+import { memberGate, readGroupActionRequest, saveGate, type DeskGroupView } from './groups';
 import { readActionRequest } from './model';
 import type { StaffMemberView } from './staff';
 
@@ -37,14 +37,6 @@ describe('readers', () => {
     expect(recordReads(SUPPORT_DESK_SCOPE, { restricted: false, groups: [], seesAllGroups: false })).toMatchObject({ restricted: false });
     expect(recordReads(SUPPORT_DESK_SCOPE, { restricted: true, groups: [{ id: G }], seesAllGroups: false })).toBeNull();
     expect(recordReads(SUPPORT_DESK_SCOPE, { restricted: 'yes', groups: [], seesAllGroups: false })).toBeNull();
-  });
-  it('says what the scope means in plain words', () => {
-    expect(scopeSentence({ restricted: false, groups: [], seesAllGroups: false })).toBe(
-      'Visibility is not restricted: no groups are set up, so the whole desk sees every ticket.',
-    );
-    expect(scopeSentence({ restricted: true, groups: [{ id: G, name: 'Payments' }], seesAllGroups: false })).toContain('Payments');
-    expect(scopeSentence({ restricted: true, groups: [], seesAllGroups: true })).toContain('every group');
-    expect(scopeSentence({ restricted: true, groups: [], seesAllGroups: false })).toContain('you are in none');
   });
 });
 

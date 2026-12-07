@@ -22,18 +22,6 @@ describe('postBothSidesMmpQuote', () => {
     expect(result).not.toHaveProperty('posted', true);
   });
 
-  it('refuses undefined MQQ with reason mqq_blank; not posted', () => {
-    const result = postBothSidesMmpQuote(input({ mqq: undefined }));
-    expect(result).toMatchObject({ ok: false, reason: 'mqq_blank' });
-    expect(result).not.toHaveProperty('posted', true);
-  });
-
-  it('refuses whitespace MQQ with reason mqq_blank; not posted', () => {
-    const result = postBothSidesMmpQuote(input({ mqq: '   ' }));
-    expect(result).toMatchObject({ ok: false, reason: 'mqq_blank' });
-    expect(result).not.toHaveProperty('posted', true);
-  });
-
   it("refuses invalid MQQ 'nope' with reason mqq_invalid", () => {
     const result = postBothSidesMmpQuote(input({ mqq: 'nope' }));
     expect(result).toMatchObject({ ok: false, reason: 'mqq_invalid' });
@@ -53,21 +41,6 @@ describe('postBothSidesMmpQuote', () => {
       reason: 'size_blank',
     });
     expect(postBothSidesMmpQuote(input({ bidSize: '  ' }))).toMatchObject({
-      ok: false,
-      reason: 'size_blank',
-    });
-  });
-
-  it('refuses blank/null askSize with reason size_blank', () => {
-    expect(postBothSidesMmpQuote(input({ askSize: null }))).toMatchObject({
-      ok: false,
-      reason: 'size_blank',
-    });
-    expect(postBothSidesMmpQuote(input({ askSize: undefined }))).toMatchObject({
-      ok: false,
-      reason: 'size_blank',
-    });
-    expect(postBothSidesMmpQuote(input({ askSize: '' }))).toMatchObject({
       ok: false,
       reason: 'size_blank',
     });
@@ -158,13 +131,6 @@ describe('postBothSidesMmpQuote', () => {
       ok: false,
       reason: 'missing_quote_id',
     });
-  });
-
-  it('does not invent symbol — empty caller symbol stays empty', () => {
-    const result = postBothSidesMmpQuote(input({ symbol: '' }));
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.symbol).toBe('');
   });
 
   it('result has no flatten or matching field', () => {

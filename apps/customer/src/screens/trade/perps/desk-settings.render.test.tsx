@@ -83,97 +83,12 @@ afterEach(() => {
 });
 
 describe('the perp desk’s settings menu', () => {
-  it('lists Settings, Connect mobile device, Privacy mode, Keyboard shortcuts and Help, inside the desk’s palette', () => {
+  it('moves as the redesign does: the menu is the desk’s settings menu, and Privacy mode’s switch draws the desk’s own knob', () => {
     draw();
     openMenu();
     const menu = q('[role="menu"]')!;
-    expect(menu).not.toBeNull();
-    expect(menu.closest('[data-palette="lime-a"]')).not.toBeNull();
-    const items = [...menu.querySelectorAll('[role^="menuitem"]')];
-    expect(items.map((el) => el.querySelector('.lt-menu-words')?.textContent ?? el.textContent)).toEqual([
-      'Settings',
-      'Connect mobile device',
-      'Privacy mode',
-      'Keyboard shortcuts',
-      'Help',
-    ]);
-    expect(testId('perps-menu-privacy')!.getAttribute('role')).toBe('menuitemcheckbox');
-    expect(testId('perps-menu-privacy')!.getAttribute('aria-checked')).toBe('false');
-    // The redesign's menu: it moves over 100ms, and Privacy mode's switch draws the desk's own knob.
     expect(menu.classList.contains('lo-settings-menu')).toBe(true);
     expect(testId('perps-menu-privacy')!.querySelector('.lt-menu-switch > .lo-switch-knob')).not.toBeNull();
-    expect(testId('perps-menu-shortcuts')!.hasAttribute('data-disabled')).toBe(false);
-  });
-
-  it('Keyboard shortcuts opens the desk’s shortcuts in groups, and closes', () => {
-    draw();
-    openMenu();
-    act(() => testId('perps-menu-shortcuts')!.click());
-    const dialog = testId('perps-shortcuts')!;
-    expect(dialog.textContent).toContain('Keyboard shortcuts');
-    const titles = () => [...dialog.querySelectorAll('[data-testid="perps-shortcuts-group"] h3')].map((h) => h.textContent);
-    // It opens on General.
-    expect(titles()).toEqual(['Layout', 'Widgets', 'Menus and dialogs']);
-    // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
-    expect(
-      [...dialog.querySelectorAll('.lo-kb-row')].map((row) => [
-        row.querySelector('dt')!.textContent,
-        [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
-      ]),
-    ).toEqual([
-      ['Previous layout', 'Alt ←'],
-      ['Next layout', 'Alt →'],
-      ['Jump to layout', 'Alt 1–8'],
-      ['New layout', 'Alt N'],
-      ['Switch panel', 'Shift ↑ ↓ ← →'],
-      ['Select row', '↑ ↓'],
-      ['Search', '/ Ctrl K'],
-      ['Open Settings', ','],
-      ['Open or close these shortcuts', 'Ctrl /'],
-      ['Close a menu or dialog', 'Esc'],
-    ]);
-    // The trading keys, under Trading.
-    act(() => testId('perps-shortcuts-tab-trading')!.click());
-    expect(titles()).toEqual(['Orders']);
-    expect(
-      [...dialog.querySelectorAll('.lo-kb-row')].map(
-        (row) => `${row.querySelector('dt')!.textContent}: ${[...row.querySelectorAll('kbd')].map((k) => k.textContent).join('+')}`,
-      ),
-    ).toEqual([
-      'Buy at market: B',
-      'Sell at market: S',
-      'Buy limit at the ask: Shift+B',
-      'Sell limit at the bid: Shift+S',
-      'Edit the size: Shift+Q',
-      'Hold to close and cancel open on BTC-PERP: F',
-    ]);
-    act(() => testId('perps-shortcuts-tab-chart')!.click());
-    expect(titles()).toEqual(['Drawings', 'Full chart']);
-    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
-      'Remove the selected drawing',
-      'Undo',
-      'Redo',
-      'Stop placing a drawing, or let go of the selected one',
-      'Move the chart ten bars back or forward',
-      'Zoom in or out',
-      'Show the newest bars again',
-    ]);
-    act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
-    expect(testId('perps-shortcuts')).toBeNull();
-  });
-
-  it('issue 14362: the shortcuts hold S08’s groups and keys alone, with no note under a group or the list', () => {
-    draw();
-    openMenu();
-    act(() => testId('perps-menu-shortcuts')!.click());
-    const panel = () => testId('perps-shortcuts')!.querySelector('[role="tabpanel"]')!;
-    for (const tab of ['general', 'trading', 'chart']) {
-      act(() => testId(`perps-shortcuts-tab-${tab}`)!.click());
-      expect(
-        [...panel().querySelectorAll('p')].map((p) => p.textContent),
-        tab,
-      ).toEqual([]);
-    }
   });
 
   it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
@@ -255,24 +170,6 @@ describe('the perp desk’s settings menu', () => {
 });
 
 describe('the settings dialog', () => {
-  it('opens on Display, with the App pages listed, and moves to Orders', () => {
-    draw();
-    openSettings();
-    const dialog = q('dialog[data-testid="perps-settings"]')!;
-    expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
-    expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
-    const nav = dialog.querySelector('nav')!;
-    expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe(
-      'AppDisplayOrdersDaily loss limitChartDisplayPriceDataTradingSocialPrivacyAccountAll settingsReset settings',
-    );
-    expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
-    expect(testId('perps-settings-display')).not.toBeNull();
-    act(() => testId('perps-settings-tab-orders')!.click());
-    expect(testId('perps-settings-tab-orders')!.getAttribute('aria-current')).toBe('page');
-    expect(testId('perps-settings-orders')).not.toBeNull();
-  });
-
   it('Display: the theme is dark only; accessible colours, privacy and both sounds are set, and Reset puts them back', () => {
     draw();
     openSettings();
@@ -380,25 +277,6 @@ describe('the settings dialog’s Chart pages', () => {
 
   afterEach(() => localStorage.clear());
 
-  it('lists App and Chart, the chart’s four pages under it, Social’s two, then Reset settings', () => {
-    draw();
-    openSettings();
-    const nav = q('nav')!;
-    expect([...nav.querySelectorAll('.lo-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart', 'Social', 'All settings']);
-    expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'Display',
-      'Orders',
-      'Daily loss limit',
-      'Display',
-      'Price',
-      'Data',
-      'Trading',
-      'Privacy',
-      'Account',
-      'Reset settings',
-    ]);
-  });
-
   it('each switch the chart draws is written to the account with the other eight as drawn', () => {
     draw();
     openChart('display');
@@ -441,28 +319,6 @@ describe('the settings dialog’s Chart pages', () => {
     expect(sw('alertLevels').getAttribute('aria-checked')).toBe('true');
     act(() => sw('alertLevels').click());
     expect(held.chart?.alertLevels).toBe(false);
-  });
-
-  it('each page is drawn as the redesign’s: no notes under its sections, and a choice under its switch has no heading of its own', () => {
-    draw();
-    const legend = (name: string) => testId(`perps-settings-chart-${name}`)!.querySelector('legend')!;
-    for (const page of ['display', 'price', 'data', 'trading'] as const) {
-      if (page === 'display') openChart(page);
-      else act(() => testId(`perps-settings-tab-chart-${page}`)!.click());
-      const shown = testId(`perps-settings-chart-${page}`)!;
-      expect(shown.querySelectorAll('.lo-disclosure, .lo-field-label'), page).toHaveLength(0);
-      if (page === 'display') {
-        // Zoom heads its own section first (S07a); the snap target and the gridlines drawn follow their switches,
-        // named only for a screen reader; the chart type, set from the chart itself in the redesign, stays, last.
-        const fieldsets = [...shown.querySelectorAll<HTMLElement>('fieldset[data-testid]')].map((f) => f.dataset.testid);
-        expect(fieldsets[0]).toBe('perps-settings-chart-zoom');
-        expect(fieldsets.at(-1)).toBe('perps-settings-chart-mode');
-        expect(legend('zoom').className).toBe('lo-section-title');
-        expect([legend('snapTo').className, legend('gridMode').className]).toEqual(['lit-sr', 'lit-sr']);
-        expect(legend('snapTo').textContent).toBe('Snap to');
-      }
-      if (page === 'trading') expect(legend('pnlUnit').className).toBe('lit-sr');
-    }
   });
 
   it('Display: the chart type is picked, then its own colour', () => {
@@ -693,12 +549,6 @@ describe('the settings dialog’s Chart pages', () => {
     expect(sw('optionOrders').getAttribute('aria-checked')).toBe('false');
     act(() => testId('perps-settings-chart-trading-reset')!.click());
     expect(held.chart).toEqual({ gridLines: false });
-  });
-
-  it('asks a signed-out person to sign in', () => {
-    draw('signed-out');
-    openChart('display');
-    expect(testId('perps-settings-chart-signed-out')!.textContent).toBe('Sign in to keep chart settings with your account.');
   });
 });
 

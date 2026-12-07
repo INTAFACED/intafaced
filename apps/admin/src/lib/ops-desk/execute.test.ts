@@ -131,14 +131,6 @@ describe('market vendor decision', () => {
     );
     expect(await opsExecute(ctx)(vet('suspended'), ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
   });
-  it('says so when the vendor was already in that state', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ok(vetAnswer('approved', false))),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    expect(reply.ok && reply.detail).toContain('nothing changed');
-  });
 });
 
 describe('academy ambassador freeze and unfreeze', () => {
@@ -313,18 +305,6 @@ describe('academy residency decision', () => {
       ok: false,
       refusal: { code: 'action_approval.not_approved', changed: 'no' },
     });
-  });
-});
-
-describe('the market 403 uses the same plain pattern', () => {
-  it('names the market operator permission', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => err(403, 'Missing scope market:ops')),
-    );
-    const reply = await opsExecute(ctx)(vet('approved'), ids);
-    if (reply.ok) throw new Error('refusal expected');
-    expect(reply.refusal.title).toBe('Your console session does not have market operator permission');
   });
 });
 

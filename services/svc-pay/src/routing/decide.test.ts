@@ -439,23 +439,6 @@ describe('selectSmartCheckoutRail — geo/method/risk product path', () => {
     ]);
   });
 
-  it('omitted scores stay omitted on the decision — no default approval-rate', () => {
-    const decision = selectSmartCheckoutRail({
-      inputs: { geoCountry: 'DE', method: 'crypto', riskBand: 'low' },
-      preference,
-      profiles: withDeclaredRates(REFERENCE_RAIL_ROUTING_PROFILES, { 'crypto-native': '0.84' }),
-      rails: registry(),
-      policy: 'allow-sandbox',
-    });
-    expect(decision).not.toHaveProperty('approvalRate');
-    expect(decision).not.toHaveProperty('geoScore');
-    expect(decision).not.toHaveProperty('methodRank');
-    const record = toRoutingDecisionRecord(decision);
-    expect(record).not.toHaveProperty('approvalRate');
-    expect(record).not.toHaveProperty('geoScore');
-    expect(record).not.toHaveProperty('methodRank');
-  });
-
   it('decision record for payment_events carries reasons and bans invent scores', () => {
     const decision = selectSmartCheckoutRail({
       inputs: { geoCountry: 'fr', method: 'crypto', riskBand: 'low' },

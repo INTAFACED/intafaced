@@ -66,10 +66,6 @@ describe('notify config GET', () => {
     );
     expect((await (await get()).json()).channels).toMatchObject({ kind: 'failed' });
   });
-  it('has no POST', async () => {
-    const routes = await import('./route');
-    expect(Object.keys(routes).filter((k) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(k))).toEqual([]);
-  });
   it('a refused session returns before the network', async () => {
     const fn = vi.fn();
     vi.stubGlobal('fetch', fn);

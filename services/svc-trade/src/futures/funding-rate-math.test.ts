@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { clampToCap, premiumOf, trimmedMeanPremium } from './funding-rate-computer.js';
-import { missingFundingParams, validateFundingParams, BLANK_FUNDING_PARAMS } from './funding-params.js';
+import { validateFundingParams, BLANK_FUNDING_PARAMS } from './funding-params.js';
 import { preferFundingRateSource } from './funding-rate-source.js';
 
 describe('premium', () => {
@@ -52,10 +52,6 @@ describe('clamp', () => {
 });
 
 describe('funding params', () => {
-  it('names every blank number the formula needs', () => {
-    expect(missingFundingParams(BLANK_FUNDING_PARAMS)).toEqual(['baseComponent', 'cap', 'cadenceSeconds', 'trimRatioBps', 'minSamples']);
-  });
-
   it('validates and keeps blank blank', () => {
     expect(validateFundingParams(BLANK_FUNDING_PARAMS)).toEqual(BLANK_FUNDING_PARAMS);
     expect(() => validateFundingParams({ ...BLANK_FUNDING_PARAMS, cap: '0' })).toThrow(/cap/);

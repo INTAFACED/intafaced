@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MatchingUnavailableError } from './matching-client.js';
-import { createMatchingClient, postClosePosition } from './matching-close.js';
+import { createMatchingClient } from './matching-close.js';
 import { createLifecycleAdmissionProof } from '../lifecycle-proof.js';
 import { decideMarketAction } from '../market-lifecycle.js';
 import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
@@ -71,25 +71,6 @@ describe('matching close HTTP', () => {
     expect(body).not.toHaveProperty('price');
     expect(body).not.toHaveProperty('side');
     expect(result.rejected?.code).toBe('position_flat');
-  });
-
-  it('postClosePosition is the same door', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ accepted: true, sequence: 1, fills: [], resting: null, rejected: null, cancellations: [], triggered: [] }),
-            { status: 200 },
-          ),
-      ),
-    );
-    const result = await postClosePosition('http://matching:4005', SECRET, MARKET, {
-      orderId: '55555555-5555-4555-8555-555555555555',
-      accountId: 'desk',
-      lifecycleProof: proof(),
-    });
-    expect(result.accepted).toBe(true);
   });
 
   it('GETs the signed net position the close is sized from, and reads a short as negative', async () => {

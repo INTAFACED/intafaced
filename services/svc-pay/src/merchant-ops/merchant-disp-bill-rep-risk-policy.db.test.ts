@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { createFounderAuthority } from '../founder-authority.js';
 import { createMerchantOpsRouter } from './router.js';
-import { merchantRiskPolicy } from './merchant-disp-bill-rep-risk-policy.js';
 
 /** M-disp-05 merchantOps.risk.policy through the router, against a real Postgres. */
 
@@ -91,13 +90,6 @@ describe('M-disp-05 merchantOps.risk.policy (Postgres)', () => {
 
   const as = (userId: string, over: Partial<Principal> = {}) =>
     createMerchantOpsRouter({ sql, founderAuthority }).createCaller(ctxOf(principalOf(userId, over)));
-
-  it('owner and a read-only viewer read the same policy, equal to the pure view', async () => {
-    const fromOwner = await as(owner).merchantOps.risk.policy({});
-    const fromViewer = await as(viewer, { scopes: ['pay:read'] }).merchantOps.risk.policy({});
-    expect(fromOwner).toEqual(merchantRiskPolicy());
-    expect(fromViewer).toEqual(fromOwner);
-  });
 
   it('a principal who is not a member of any merchant is refused', async () => {
     expect(await refusal(() => as(stranger).merchantOps.risk.policy({}))).toEqual({

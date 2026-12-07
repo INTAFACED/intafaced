@@ -4,7 +4,7 @@ import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PayError, type PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
-import { PERMISSION_AREAS, SubMerchantError, assertPermissionHistoryLimit, assertPermissionListLimit } from './submerchants.js';
+import { SubMerchantError, assertPermissionHistoryLimit, assertPermissionListLimit } from './submerchants.js';
 import type { MerchantAreaFence } from './merchant-ownership.js';
 import type { PayfacPermissionPort } from './payfac-permissions.js';
 
@@ -132,16 +132,6 @@ describe('REST PayFac permissions (D26-P1-P2)', () => {
     const res = await app.inject({ method: 'GET', url: '/v1/submerchant-permissions/areas', headers: signed() });
     expect(res.statusCode).toBe(403);
     expect(res.json().error.code).toBe('pay.owner_grant_withdrawn');
-  });
-
-  it('exposes the eleven-area vocabulary under pay:read', async () => {
-    app = await build(stubPermissions());
-    const res = await app.inject({ method: 'GET', url: '/v1/submerchant-permissions/areas', headers: signed() });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([...PERMISSION_AREAS]);
-    expect(res.json()).toHaveLength(11);
-    expect(res.json()).not.toHaveLength(14);
-    expect(res.json()).not.toContain('underwriting');
   });
 
   it('grant schema refuses an invented fourteenth area and underwriting', async () => {

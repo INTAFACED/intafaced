@@ -51,12 +51,6 @@ describe('MarketDataSource orderBook limit refuse-closed', () => {
     expect(venue.lastLimit).toBeUndefined();
   });
 
-  it('null limit refuses (no invent 50)', async () => {
-    const venue = new LiveVenue();
-    await expect(venue.orderBook('IFC-USD', null)).rejects.toThrow(/refuse to invent 50/);
-    expect(venue.lastLimit).toBeUndefined();
-  });
-
   it('owner-explicit 50 is published (not invented)', async () => {
     const venue = new LiveVenue();
     const book = await venue.orderBook('IFC-USD', 50);

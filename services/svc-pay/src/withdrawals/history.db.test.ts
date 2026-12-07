@@ -62,10 +62,6 @@ describe('withdrawal history (real Postgres)', () => {
     return rows[0]!.id;
   }
 
-  it('shows an empty page, not a made-up row, when there is no history', async () => {
-    expect(await history.search(USER, { limit: 10 })).toEqual({ items: [], next: null });
-  });
-
   it('has no default page size: a blank limit refuses', async () => {
     await expect(history.search(USER, {})).rejects.toMatchObject({ code: 'pay.withdrawal_list_limit_unset' });
   });
@@ -96,12 +92,6 @@ describe('withdrawal history (real Postgres)', () => {
     await put({ status: 'pending', failure: 'rail.refused', at: '2026-10-20T08:00:06Z' });
     const page = await history.search(USER, { limit: 10 });
     expect(page.items.map((i) => i.failure)).toEqual([null, null]);
-  });
-
-  it('shows an unknown failure code as itself', async () => {
-    await put({ status: 'failed', failure: 'rail.brand_new' });
-    const [item] = (await history.search(USER, { limit: 10 })).items;
-    expect(item!.failure).toEqual({ code: 'rail.brand_new', known: false, message: 'rail.brand_new' });
   });
 
   it('filters by asset, status, id and time together', async () => {

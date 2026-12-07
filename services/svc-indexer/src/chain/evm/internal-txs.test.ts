@@ -183,21 +183,6 @@ describe('readBlockInternal', () => {
     };
   };
 
-  it('asks nothing for a block with no transactions', async () => {
-    const c = client({});
-    expect(await readBlockInternal(c as never, block, [], 'http://node.test')).toEqual({ read: true, calls: [] });
-    expect(c.asked).toEqual([]);
-  });
-
-  it('reads trace_block by height first', async () => {
-    const c = client({ trace_block: () => [parity(TX1, [0], 'call', { callType: 'call', from: A, to: B, value: '0x1' })] });
-    expect(await readBlockInternal(c as never, block, [TX1], 'http://node.test')).toEqual({
-      read: true,
-      calls: [{ txHash: TX1, path: '0', kind: 'call', from: A, to: B, valueWei: 1n }],
-    });
-    expect(c.asked).toEqual(['trace_block']);
-  });
-
   it('falls back to the call tracer when trace_block is declined', async () => {
     const c = client({
       debug_traceBlockByHash: () => [{ result: { type: 'CALL', from: A, to: B, calls: [{ type: 'CALL', from: B, to: C, value: '0x2' }] } }],

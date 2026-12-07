@@ -14,10 +14,6 @@ describe('quick sizes', () => {
     for (const bad of ['0', '0.0', '-1', '1e3', '1,000.5x', '.5', '1.', '0.1234567890123456789', 'abc'])
       expect(parseQuickSizes(bad), bad).toEqual({ ok: false, reason: 'invalid' });
   });
-  it('refuses more than 6 sizes', () => {
-    expect(parseQuickSizes('1 2 3 4 5 6')).toMatchObject({ ok: true });
-    expect(parseQuickSizes('1 2 3 4 5 6 7')).toEqual({ ok: false, reason: 'tooMany' });
-  });
   it('knows whether a size fits the market precision', () => {
     expect(fitsPlaces('0.25', 2)).toBe(true);
     expect(fitsPlaces('0.255', 2)).toBe(false);

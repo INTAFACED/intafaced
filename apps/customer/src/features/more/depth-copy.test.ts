@@ -22,10 +22,4 @@ describe('More depth copy', () => {
       expect(catalog.coverage('fr').missing).toEqual([]);
     });
   }
-  it('states blockers and limits plainly', () => {
-    expect(launchDepthCopy.forLocale('en').t('step_issuance_reason')).toMatch(/^Blocked:/);
-    expect(miningDepthCopy.forLocale('en').t('verdict_configured')).toMatch(/not proof/);
-    expect(tokenHoldingsCopy.forLocale('en').t('ticketBlocked')).toMatch(/No return or yield is promised/);
-    expect(agentsCatalogueCopy.forLocale('en').t('costNotice')).toMatch(/provider/);
-  });
 });

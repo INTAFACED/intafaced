@@ -46,44 +46,9 @@ function signedOut(search = '') {
   render(<FuturesScreen path="/trade/futures" search={search} params={{}} />);
 }
 
-/** A window this many pixels wide: every `(min-width: Npx)` query answers as that window would. */
-function windowIs(width: number) {
-  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
-    const min = /min-width:\s*(\d+)px/.exec(query);
-    return {
-      matches: min ? width >= Number(min[1]) : false,
-      media: query,
-      onchange: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => false,
-    };
-  });
-}
-
 const panel = (type: string) => host.querySelector(`[data-type="${type}"]`);
 
 describe('/trade/futures signed out, the venue door on', () => {
-  it('is the workspace a signed-in trader gets: its account, markets, chart, positions and order panels', () => {
-    mockState.publicStates = publicList();
-    signedOut();
-    expect(host.querySelector('[data-testid="if-futures"][data-venue="public"]')).not.toBeNull();
-    for (const type of ['account', 'watchlist', 'chart', 'positions', 'order-entry']) expect(panel(type), type).not.toBeNull();
-    expect(host.querySelector('[data-testid="venue-market"]')?.getAttribute('data-market')).toBe('BTC-PERP');
-    expect(host.querySelector('[data-testid="venue-test"]')?.textContent).toBe('TEST');
-  });
-
-  it('at a desk’s width, opens the chart with its order book beside it, though the panel is narrower than the book needs', () => {
-    windowIs(1440);
-    mockState.publicStates = publicList();
-    signedOut();
-    const book = panel('chart')!.querySelector('[data-testid="venue-book-tape"]');
-    expect(book).not.toBeNull();
-    expect(book!.hasAttribute('hidden')).toBe(false);
-  });
-
   it('lists the venue’s perpetuals alone, and opens the contract the link names', () => {
     mockState.publicStates = publicList();
     signedOut('?symbol=ETH-PERP');

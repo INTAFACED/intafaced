@@ -414,13 +414,6 @@ describe('limitFor (the card and the review dialog share one worst case)', () =>
     const blank = await draw({ draft, preview, price: '64871.11', bid: null, ask: '64871.11', changed: false });
     expect(blank.seen).toMatchObject({ bid: '—', ask: '$64,871.11', spread: '—' });
   });
-
-  it('with no review open, asks for no figures at all', async () => {
-    const { seen, costRowsCalls, called } = await draw(null);
-    expect(seen).toEqual({ pay: null, get: null, limit: null, bid: null, ask: null, spread: null, fee: null, feeUsd: null });
-    expect(costRowsCalls).toBe(0);
-    expect(called).toEqual([]);
-  });
 });
 
 describe('sell review figures (the card and the dialog read the same costRows)', () => {

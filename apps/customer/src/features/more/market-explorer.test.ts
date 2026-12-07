@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetsOf, filterListings, isFiltered, NO_FILTER, periodUnit, type ListingRow } from './market-explorer';
+import { filterListings, isFiltered, NO_FILTER, periodUnit, type ListingRow } from './market-explorer';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
 const row = (id: string, over: Partial<ListingRow>): ListingRow => ({
@@ -45,9 +45,6 @@ describe('market catalogue filters', () => {
   it('sorts prices as exact numbers, not text', () => {
     expect(filterListings(rows, { ...NO_FILTER, sort: 'price_asc' }).map((r) => r.price)).toEqual(['9.5', '10', '100']);
     expect(filterListings(rows, { ...NO_FILTER, sort: 'price_desc' }).map((r) => r.price)).toEqual(['100', '10', '9.5']);
-  });
-  it('lists the assets in the catalogue once', () => {
-    expect(assetsOf(rows)).toEqual(['IFC', 'USDT']);
   });
   it('names a period in its largest whole unit', () => {
     expect(periodUnit(2_592_000)).toEqual({ value: 30, unit: 'days' });

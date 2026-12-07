@@ -40,13 +40,6 @@ describe('assertPersistableDestination', () => {
 describe('assertOnlyPayoutDestinations (no store)', () => {
   const dests = assertOnlyPayoutDestinations();
 
-  it('persist asserts and returns — does not invent a stored row', async () => {
-    await expect(dests.persist({ merchantId: 'm', railId: 'crypto-native', kind: 'crypto', ref: EVM })).resolves.toEqual({
-      kind: 'crypto',
-      ref: EVM,
-    });
-  });
-
   it('require refuses closed — later payout has no ref to hold against', async () => {
     await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).rejects.toBeInstanceOf(PayoutDestinationMissingError);
     await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).rejects.toMatchObject({

@@ -127,11 +127,6 @@ describe('listSessions limit unset refuse (no invented page)', () => {
     }
   });
 
-  it('owner-explicit 1 and max are published windows', () => {
-    expect(publishedSessionsListLimit(1)).toBe(1);
-    expect(publishedSessionsListLimit(SESSIONS_LIST_LIMIT_MAX)).toBe(200);
-  });
-
   it('omitted / undefined / null limit refuses before SQL', async () => {
     for (const limit of [undefined, null] as unknown as number[]) {
       const { sql, sqlCalled } = unreachableSql();

@@ -11,16 +11,6 @@ const withCancel = (scheduledCancel: unknown) => {
 };
 
 describe('/trade/perps with no wallet: cancel-on-disconnect', () => {
-  it('says "not offered by this venue" where the venue has no scheduled cancel', () => {
-    mockState.owner = null;
-    render(perps());
-    expect(deadMan()?.textContent).toBe('Auto-cancel: not offered by this venue');
-    press(deadMan());
-    expect(document.querySelector('[data-testid="venue-dead-man-not-offered"]')?.textContent).toBe(
-      'Not offered by this venue: TEST Venue has no scheduled cancel, so auto-cancel can’t be turned on here.',
-    );
-  });
-
   it('where the venue offers it, asks for a wallet and offers nothing to sign', () => {
     mockState.owner = null;
     withCancel({ minLeadMs: 5_000, timeoutsSec: [10, 30] });

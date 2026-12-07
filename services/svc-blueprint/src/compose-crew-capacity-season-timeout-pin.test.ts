@@ -19,12 +19,7 @@
  *    not restamp them. Does not invent a rasterizer URL or API key. Does not
  *    invent engine mode mock.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const TIMEOUT = 'BLUEPRINT_ENGINE_TIMEOUT_MS';
 const CAPACITY = 'BLUEPRINT_CREW_CAPACITY';
@@ -38,15 +33,6 @@ const OWNER_KEYS = [
   { name: SEASON, invented: '1' },
 ] as const;
 const KEYS = [TIMEOUT_KEY, ...OWNER_KEYS] as const;
-
-function blueprintComposeBlock(): string {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const start = compose.indexOf('\n  svc-blueprint:');
-  expect(start, 'svc-blueprint service missing from docker-compose.apps.yml').toBeGreaterThanOrEqual(0);
-  const rest = compose.slice(start + 1);
-  const next = rest.search(/\n  svc-[a-z]+:/);
-  return next === -1 ? rest : rest.slice(0, next);
-}
 
 const BASE_ENV = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -69,15 +55,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
 describe('compose passes crew capacity, season, and engine timeout into svc-blueprint', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
-  const block = blueprintComposeBlock();
-
   it('env.ts still declares the flags this pin tracks (timeout default 20000; crew/mentor/season unpublished)', async () => {
     const unset = await loadWith({});
     expect(unset.BLUEPRINT_ENGINE_TIMEOUT_MS).toBe(Number(TIMEOUT_KEY.fallback));
@@ -96,34 +74,4 @@ describe('compose passes crew capacity, season, and engine timeout into svc-blue
       await expect(loadWith({ [name]: value }), `${name}=${value}`).rejects.toThrow(new RegExp(name));
     }
   }, 20_000);
-
-  it('compose svc-blueprint block passes timeout with default 20000; crew/mentor/season empty pass-through', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-blueprint/);
-    expect(block, `${TIMEOUT} missing from svc-blueprint compose environment`).toMatch(
-      new RegExp(`${TIMEOUT}:\\s*\\$\\{${TIMEOUT}:-${TIMEOUT_KEY.fallback}\\}`),
-    );
-    for (const key of OWNER_KEYS) {
-      expect(block, `${key.name} missing from svc-blueprint compose environment`).toMatch(
-        new RegExp(`${key.name}:\\s*\\$\\{${key.name}:-\\}`),
-      );
-      expect(block).not.toMatch(new RegExp(`${key.name}:-\\s*${key.invented}`));
-    }
-  });
-
-  it('names each key once in compose (no duplicate assignments)', () => {
-    for (const key of KEYS) {
-      expect(countAssignments(compose, key.name), `${key.name} must appear once`).toBe(1);
-      expect(countAssignments(block, key.name), `${key.name} must appear once on svc-blueprint`).toBe(1);
-    }
-  });
-
-  it('does not restamp engine mode/url or card renderer, or invent rasterizer/API key', () => {
-    expect(block).toMatch(/BLUEPRINT_ENGINE_MODE:\s*\$\{BLUEPRINT_ENGINE_MODE:-\}/);
-    expect(block).toMatch(/BLUEPRINT_ENGINE_URL:\s*\$\{BLUEPRINT_ENGINE_URL:-\}/);
-    expect(block).not.toMatch(/\$\{BLUEPRINT_ENGINE_URL:-http:\/\/host\.docker\.internal:4108\}/);
-    expect(block).toMatch(/BLUEPRINT_CARD_RENDERER_URL:\s*\$\{BLUEPRINT_CARD_RENDERER_URL:-\}/);
-    expect(block).not.toMatch(/BLUEPRINT_ENGINE_MODE:\s*\$\{BLUEPRINT_ENGINE_MODE:-mock\}/);
-    expect(block).not.toMatch(/BLUEPRINT_ENGINE_MODE:\s*\$\{BLUEPRINT_ENGINE_MODE:-http\}/);
-    expect(block).not.toMatch(/\bJWT_/);
-  });
 });

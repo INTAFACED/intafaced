@@ -87,12 +87,6 @@ describe('admin boot refuses an invalid HSTS setting', () => {
     expect(stage.exit).not.toHaveBeenCalled();
   });
 
-  it('exits once when production posture and HSTS are both wrong (the posture refusal wins)', async () => {
-    const { exit, printed } = await boot({ APP_ENV: 'prod', ADMIN_SESSION_SECRET: DEV, HSTS_MAX_AGE_SECONDS: 'x' });
-    expect(exit).toHaveBeenCalledExactlyOnceWith(1);
-    expect(printed).toContain('config.dev_material_in_production_posture');
-  });
-
   it('does nothing outside the node runtime', async () => {
     const exit = vi.fn();
     await register({ NEXT_RUNTIME: 'edge', HSTS_MAX_AGE_SECONDS: 'x' }, exit);

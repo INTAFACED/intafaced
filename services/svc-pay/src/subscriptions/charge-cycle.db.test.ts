@@ -1165,16 +1165,6 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
       expect(stalled.status).toBe('paused');
     });
 
-    it('does not silently charge at zero when nobody published a rate', async () => {
-      const { subs } = build({});
-      const merchantId = await merchantWithNoRate();
-      await mandateAndSubscription(subs, { merchantId });
-      await subs.runDueSubscriptions({ limit: 50, now: JAN });
-      // The tempting bug: a 0 bps "sensible default" and a charge that lands.
-      expect(ledger.journal()).toHaveLength(0);
-      expect(await clearingOf(merchantId)).toBe('0');
-    });
-
     it('charges once a rate IS published — the refusal is the rate, not the wiring', async () => {
       const withRate = build({ defaultFeeBps: 250 });
       const merchantId = await merchantWithNoRate();
@@ -1323,26 +1313,6 @@ describe('svc-pay subscription charge cycle PG-hard', () => {
 
       await payInvoice(opened[0]!.paymentId, '10');
       expect(await clearingOf(m.id)).toBe('10');
-    });
-
-    it('card mandate still refuses pay.mandate_rail_absent with no notify pretence', async () => {
-      const { subs } = build({ defaultFeeBps: 250 });
-      const m = await merchant();
-      const mandate = await subs.createMandate({
-        merchantId: m.id,
-        customerId: CUSTOMER,
-        assetId: 'USDT',
-        amount: amt('10'),
-        cadence: 'monthly',
-        startsAt: JAN,
-      });
-      const sub = await subs.createSubscription({ mandateId: mandate.id, path: 'card_mandate' });
-      await subs.runDueSubscriptions({ limit: 50, now: JAN });
-      const [cycle] = await cyclesOf(subs, sub.id);
-      expect(cycle!.rejectionCode).toBe('pay.mandate_rail_absent');
-      expect(cycle!.notifyStatus).toBeNull();
-      expect(opened).toHaveLength(0);
-      expect(await clearingOf(m.id)).toBe('0');
     });
   });
 

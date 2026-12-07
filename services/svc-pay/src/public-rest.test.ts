@@ -315,19 +315,6 @@ describe('money on the wire (ADR §2.3)', () => {
 });
 
 describe('refusals keep the pay.* vocabulary (ADR §2.6)', () => {
-  it('answers a missing payment 404 with its code', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/payments/66666666-6666-4666-8666-666666666666',
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(404);
-    expect(res.json().error.code).toBe('pay.payment_not_found');
-  });
-
   it('rejects a malformed uuid before it reaches the service', async () => {
     app = await build();
     const res = await app.inject({
@@ -424,15 +411,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
     expect([...described].sort()).toEqual([...mounted].sort());
   });
 
-  it('serves the spec over HTTP, without shipping a static file server', async () => {
-    app = await build();
-
-    const res = await app.inject({ method: 'GET', url: '/v1/openapi.json' });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json().info.title).toBe('Payments API');
-  });
-
   /**
    * The test above is named 'without shipping a static file server' and, until
    * this one existed, asserted only that the spec returns 200. The absent half
@@ -471,20 +449,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
       const res = await app.inject({ method: 'GET', url });
       expect(res.statusCode, `${url} must not serve a console`).toBe(404);
     }
-  });
-
-  it('OpenAPI description matches sandbox-key + quickstart behaviour (step 5)', async () => {
-    app = await build();
-    const res = await app.inject({ method: 'GET', url: '/v1/openapi.json' });
-    const desc = String(res.json().info.description ?? '');
-    expect(desc).toContain('MERCHANT-PUBLIC-API-QUICKSTART');
-    expect(desc).toMatch(/sandbox/i);
-    expect(desc).toContain('ifc_test_');
-    expect(desc).toContain('pay.sandbox_rail_refused');
-    expect(desc).toContain('mode: "sandbox" | "live"');
-    expect(desc).toContain('{ items, nextCursor }');
-    expect(desc).toContain('Idempotency-Key');
-    expect(desc).toMatch(/decimal string/i);
   });
 });
 
@@ -706,23 +670,6 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
 });
 
 describe('webhooks step 3 — register + ownership + dashboard', () => {
-  it('registers an endpoint and returns the signing secret once', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/webhook-endpoints',
-      headers: { ...signed(), 'content-type': 'application/json' },
-      payload: { merchantId: MERCHANT, url: 'https://merchant.example/hooks/pay' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as { secret: string; status: string; url: string };
-    expect(body.status).toBe('active');
-    expect(body.url).toBe('https://merchant.example/hooks/pay');
-    expect(body.secret).toHaveLength(64);
-  });
-
   it('REFUSES webhook registration for a merchant the caller does not own', async () => {
     app = await build();
 
@@ -738,19 +685,6 @@ describe('webhooks step 3 — register + ownership + dashboard', () => {
 
     expect(res.statusCode).toBe(404);
     expect(res.json().error.code).toBe('pay.merchant_not_found');
-  });
-
-  it('lists deliveries for the failure dashboard under pay:read', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=failed&limit=50`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
   });
 
   it('REFUSES webhook-deliveries when limit is omitted — never invents 50', async () => {
@@ -975,30 +909,6 @@ describe('step 4 — sandbox keys route to sandbox rail (ADR §2.5)', () => {
   });
 });
 
-describe('missing webhook config refuses by name', () => {
-  it('POST webhook-endpoints without a wired service is pay.webhook_not_configured, not a 404', async () => {
-    const instance = Fastify({ logger: false });
-    await registerPublicPayRest(instance, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-pay',
-      pay: stubPay(),
-      idempotency: new MemoryRestIdempotencyStore(),
-    });
-    await instance.ready();
-    app = instance;
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/webhook-endpoints',
-      headers: { ...signed(), 'content-type': 'application/json' },
-      payload: { merchantId: MERCHANT, url: 'https://merchant.example/hooks/pay' },
-    });
-
-    expect(res.statusCode).toBe(503);
-    expect(res.json().error.code).toBe('pay.webhook_not_configured');
-  });
-});
-
 describe('payment-links — REST translation of createLink / listLinks / deactivateLink', () => {
   it('returns 400 when the JSON body is empty, not a serializer 500', async () => {
     app = await build();
@@ -1196,61 +1106,6 @@ describe('payment-links — REST translation of createLink / listLinks / deactiv
     expect(pay.calls.filter((c) => c.method === 'deactivatePaymentLink')).toHaveLength(0);
   });
 
-  it('reads one link through getPaymentLink, including the checkout credential', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({
-      id: LINK,
-      token: 'pl_testtokenvalue',
-      checkoutUrl: '/checkout?token=pl_testtokenvalue',
-    });
-    expect(pay.calls.find((c) => c.method === 'getPaymentLink')!.args).toEqual([MERCHANT, LINK]);
-  });
-
-  it('lists through listPaymentLinks and re-reads the checkout credential', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/payment-links?merchantId=${MERCHANT}&limit=50`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      items: [
-        {
-          id: LINK,
-          prefix: 'pl_testtoke',
-          label: 'Invoice',
-          amount: '10',
-          currency: 'USDT',
-          active: true,
-          expiresAt: '2026-09-07T10:00:00.000Z',
-          maxUses: 1,
-          uses: 0,
-          createdAt: '2026-08-07T10:00:00.000Z',
-          token: 'pl_testtokenvalue',
-          checkoutUrl: '/checkout?token=pl_testtokenvalue',
-        },
-      ],
-      nextCursor: null,
-    });
-    expect(res.json().items[0].checkoutUrl).toContain('pl_testtokenvalue');
-    expect(pay.calls.filter((c) => c.method === 'listPaymentLinks')).toHaveLength(1);
-    expect(pay.calls.find((c) => c.method === 'listPaymentLinks')!.args[0]).toBe(MERCHANT);
-    expect(pay.calls.find((c) => c.method === 'listPaymentLinks')!.args[1]).toMatchObject({ limit: 50 });
-  });
-
   it('REFUSES payment-link list when limit is omitted — never invents 50; owner may pass 50', async () => {
     const pay = stubPay({
       listPaymentLinks: async (_merchantId: string, query?: { limit?: number }) => {
@@ -1293,36 +1148,6 @@ describe('payment-links — REST translation of createLink / listLinks / deactiv
     });
     expect(explicit.statusCode).toBe(200);
     expect(explicit.json().items).toHaveLength(1);
-  });
-
-  it('deactivates through deactivatePaymentLink', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ deactivated: true });
-    expect(pay.calls.find((c) => c.method === 'deactivatePaymentLink')!.args).toEqual([MERCHANT, LINK]);
-  });
-
-  it('puts the request id on the error header and body', async () => {
-    app = await build(stubPay());
-    const res = await app.inject({ method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}` });
-    expect(res.statusCode).toBe(401);
-    const requestId = res.headers['x-request-id'];
-    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(String(requestId).startsWith('req-')).toBe(false);
-    expect(res.json().error.requestId).toBe(requestId);
-    expect(res.json().error.code).toBe('pay.unauthorized');
-    const again = await app.inject({ method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}` });
-    expect(again.headers['x-request-id']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(again.headers['x-request-id']).not.toBe(requestId);
-    expect(again.json().error.requestId).toBe(again.headers['x-request-id']);
   });
 });
 

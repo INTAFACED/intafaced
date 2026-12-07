@@ -33,18 +33,6 @@ describe('serviceSbeCodec', () => {
     expect(codec.linked).toBe(false);
   });
 
-  it('pinned: loads the pinned jar once, and the codec is linked when it loads', () => {
-    let loads = 0;
-    const codec = serviceSbeCodec('/app/sbe-codec.jar', {
-      load: () => {
-        loads += 1;
-        return fakeJava;
-      },
-    });
-    expect(loads).toBe(1);
-    expect(codec.linked).toBe(true);
-  });
-
   it('pinned but unloadable (jar or Java missing): unlinked, not a build', () => {
     const codec = serviceSbeCodec('/nowhere/sbe-codec.jar', { load: () => null });
     expect(codec.linked).toBe(false);

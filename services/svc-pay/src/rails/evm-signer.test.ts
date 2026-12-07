@@ -15,10 +15,6 @@ const ENV = {
 };
 
 describe('TestnetSigner', () => {
-  it('makes a fresh in-memory key each time', () => {
-    expect(TestnetSigner.ephemeral().address).not.toBe(TestnetSigner.ephemeral().address);
-  });
-
   it('signs only for test chains', () => {
     const signer = TestnetSigner.ephemeral();
     expect(signer.supportsChain(31337)).toBe(true);

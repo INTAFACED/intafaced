@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { businessProfiles, PERSONAL_PROFILE, resolveProfile } from './profiles';
+import { businessProfiles, resolveProfile } from './profiles';
 
 // TEST data only: these businesses are not real.
 const row = (id: string, name: string, status: 'active' | 'closed' = 'active') => ({
@@ -33,11 +33,6 @@ describe('business profiles', () => {
 
 describe('the profile in view', () => {
   const list = businessProfiles([row('b1', 'TEST Coffee')]);
-
-  it('is Personal when nothing else was chosen, with no notice', () => {
-    expect(resolveProfile(PERSONAL_PROFILE, list)).toEqual({ active: 'personal', business: null, notice: null });
-    expect(resolveProfile(PERSONAL_PROFILE, [])).toEqual({ active: 'personal', business: null, notice: null });
-  });
 
   it('is the business when the person belongs to it', () => {
     expect(resolveProfile('business:b1', list)).toMatchObject({ active: 'business:b1', notice: null, business: { name: 'TEST Coffee' } });

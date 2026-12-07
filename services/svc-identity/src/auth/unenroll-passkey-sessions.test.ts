@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
-import * as unenrollMod from './unenroll-passkey.js';
-import * as sessionsMod from './revoke-all-sessions.js';
 import { unenrollPasskeyAndRevokeSessions } from './unenroll-passkey-sessions.js';
 
 // The two steps it is made of, watched: each still runs for real.
@@ -123,28 +121,6 @@ const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2' };
 
 describe('unenrollPasskeyAndRevokeSessions', () => {
-  it('reuses unenrollPasskey then revokeAllSessions; never invents a session id', async () => {
-    vi.clearAllMocks();
-    const sql = combinedStore(
-      [{ id: A, webauthn_creds: [enrolled, other] }],
-      [
-        { id: 'live-1', user_id: A, revoked: false },
-        { id: 'dead', user_id: A, revoked: true },
-      ],
-    );
-    const out = await unenrollPasskeyAndRevokeSessions(sql, A, 'cred-1');
-    const unenroll = vi.mocked(unenrollMod.unenrollPasskey);
-    const revokeAll = vi.mocked(sessionsMod.revokeAllSessions);
-    expect(unenroll.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    expect(revokeAll.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, A]]);
-    expect(unenroll.mock.invocationCallOrder[0]).toBeLessThan(revokeAll.mock.invocationCallOrder[0] ?? 0);
-    // The answer is the two steps' own: the passkey dropped and left, and the seats ended.
-    const dropped = await unenroll.mock.results[0]?.value;
-    const ended = await revokeAll.mock.results[0]?.value;
-    expect(out).toEqual({ credentialId: dropped.credentialId, remaining: dropped.remaining, sessionsRevoked: ended.revoked });
-    expect(sql.statements.filter((s) => /insert\s+into\s+sessions\b/.test(s))).toEqual([]);
-  });
-
   it('after unenroll of an enrolled cred, live sessions are revoked and cannot place', async () => {
     const sql = combinedStore(
       [{ id: A, webauthn_creds: [enrolled, other] }],

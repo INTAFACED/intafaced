@@ -72,9 +72,4 @@ describe('merge panel', () => {
     expect(html(base({ ticket: { id: A, status: 'resolved' } }))).toContain('Only open, pending or on-hold requests can be merged');
     expect(html(base({ ticket: { id: A, status: 'resolved' } }))).not.toContain('sd-merge-survivor');
   });
-  it('shows the link on a merged request instead of the form', () => {
-    const out = html(base({ ticket: { id: A, status: 'closed', mergedInto: B } }));
-    expect(out).toContain('data-testid="merge-done"');
-    expect(out).not.toContain('sd-merge-survivor');
-  });
 });

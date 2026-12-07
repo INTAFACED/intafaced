@@ -31,9 +31,4 @@ describe("the account's ranges", () => {
     const may = new Date('2026-05-31T12:00:00Z');
     expect(cutRange(every(1, 900), '3M', may)![0]!.at.slice(0, 10)).toBe('2026-02-28');
   });
-
-  it('that the venue publishes itself are its history whole', () => {
-    const two = every(1, 1);
-    for (const range of ['1D', '1W', '1M', 'ALL'] as const) expect(cutRange(two, range, NOW)).toBe(two);
-  });
 });

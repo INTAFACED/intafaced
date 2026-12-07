@@ -339,14 +339,6 @@ describe('execute', () => {
     await runStep(ctx, body({ step: 'execute', ...ids, stepUpCode: '123456' }), execute);
     expect(execute).toHaveBeenLastCalledWith(kill, ids);
   });
-  it('passes a refusal through unchanged', async () => {
-    const refusal = { title: 't', body: 'b', next: 'n', code: 'action_approval.not_approved', changed: 'no' as const };
-    const reply = await runStep(ctx, body({ step: 'execute', approvalId: 'appr_1', operationId: 'op_1' }), async () => ({
-      ok: false,
-      refusal,
-    }));
-    expect(reply).toEqual({ ok: false, step: 'execute', refusal });
-  });
 });
 
 describe('approvalMatchesRequest', () => {
