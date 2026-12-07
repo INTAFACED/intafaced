@@ -644,11 +644,11 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
 // They are private behind Cloudflare Access, so only main's own Deployed hosts workflow (.github/workflows/deployed-hosts.yml)
-// checks them, with CI's Access pass, which no pull request's code sees (project-state decision PR #4539). Its check is
+// checks them, with CI's Access pass, which no pull request's code sees. Its check is
 // this repo's host-dispatch.mjs in deployment mode, which refuses a TEST apex; this test reads that check's newest receipt
 // on main, the same on every run, a pull request's included, and stays red by name until the deployment serves all three.
 const DEPLOYED_WORKFLOW = 'deployed-hosts.yml';
-/** The hosts the owner named (project-state decision PR #4539). */
+/** The hosts the owner named for the deployment. */
 const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 /** The newest receipt counts only while fresh: the workflow runs hourly and on every push to main. */
 const RECEIPT_HOURS = 6;
@@ -671,13 +671,12 @@ test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a 
     '-L',
     '1',
     '--json',
-    'databaseId,headBranch,event,createdAt',
+    'databaseId,headBranch,createdAt',
   ]);
   const newest = listed.status === 0 ? JSON.parse(listed.stdout || '[]')[0] : undefined;
   expect(newest, blocked(`no completed ${DEPLOYED_WORKFLOW} run on main: ${listed.stderr || listed.stdout}`)).toBeTruthy();
-  // Main's own run: a push, the hourly schedule or a dispatch on main, never a pull request's.
+  // Main's own run: the workflow has no pull request trigger, and its one job runs only on main.
   expect(newest.headBranch).toBe('main');
-  expect(['push', 'schedule', 'workflow_dispatch']).toContain(newest.event);
   const dir = mkdtempSync(path.join(tmpdir(), 'deployed-hosts-'));
   const got = gh(['run', 'download', String(newest.databaseId), '-R', repo, '-n', 'deployed-hosts', '-D', dir]);
   const file = path.join(dir, 'host-dispatch.json');
@@ -689,7 +688,7 @@ test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a 
   const lines = receipt.hosts
     .map((h) => `${h.role} ${h.host ?? '(not checked)'} ${h.result}${h.detail ? ` (${h.detail})` : ''}`)
     .join('\n');
-  if (receipt.status !== 'served') for (const h of receipt.hosts) expect(h.result).toMatch(/^(served|host\.[a-z_]+)$/);
+  for (const h of receipt.hosts.filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
   expect(receipt.status === 'served' && receipt.test === undefined && receipt.schemaVersion === 1, blocked(lines)).toBe(true);
   expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
     ['apex', DEPLOYED_HOSTS.apex, 'served'],
