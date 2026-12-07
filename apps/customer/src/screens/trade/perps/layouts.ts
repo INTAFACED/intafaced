@@ -465,7 +465,7 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
  * holds the chart, and on a spot desk the ticket's strip and the book beside it, which run into each other narrower than
  * this (issue 14563).
  */
-export const LEAST_PANEL_REM: Partial<Record<string, number>> = { chart: 32 };
+const LEAST_PANEL_REM: Partial<Record<string, number>> = { chart: 32 };
 
 /**
  * The least each panel beside a column border keeps, in grid columns, for a grid `cellPx` wide a column and a rem of
