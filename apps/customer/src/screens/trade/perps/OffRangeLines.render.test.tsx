@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ChartOrderLine } from '../chart/PriceChart';
-import { edgeOf, OffRangeLines, type OffRangeHost } from './OffRangeLines';
+import { edgeOf, OffRangeLines, tagPlaces, type OffRangeHost } from './OffRangeLines';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,9 +21,12 @@ let box: HTMLDivElement;
 let root: Root;
 let attached: Painted[];
 let host: OffRangeHost;
+/** The prices of the lines the chart draws itself. */
+let drawnLines: number[];
 
 beforeEach(() => {
   attached = [];
+  drawnLines = [];
   box = document.createElement('div');
   const stage = document.createElement('div');
   const element = document.createElement('div');
@@ -39,6 +42,7 @@ beforeEach(() => {
       detachPrimitive: (p) => void attached.splice(attached.indexOf(p as Painted), 1),
       priceScale: () => ({ width: () => 64 }),
       priceToCoordinate: (price) => yOf(price),
+      priceLines: () => drawnLines.map((price) => ({ options: () => ({ price, axisLabelVisible: true }) })),
       getPane: () => ({ paneIndex: () => 0 }),
     },
   } as OffRangeHost;
@@ -90,12 +94,23 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
   it('lines above and below take their own edges, a second at one edge stacked after the first', () => {
     draw([LIMIT_LONG, NEAR, HIGH, { ...HIGH, price: '95000' }]);
     paint();
-    const edges = shown().map((el) => [el.dataset.edge, el.style.getPropertyValue('--orl-nth')]);
+    const edges = shown().map((el) => [el.dataset.edge, el.style.insetBlockStart]);
+    // A tag is 20px; 4px from the edge and between tags (the test DOM has no order strip's band).
     expect(edges).toEqual([
-      ['below', '0'],
-      ['above', '0'],
-      ['above', '1'],
+      ['below', '276px'],
+      ['above', '4px'],
+      ['above', '28px'],
     ]);
+  });
+
+  it('a tag never covers the label of a line drawn in view: it stands past it (the phone desk’s position line near the bottom)', () => {
+    // A position line drawn by the chart at 45,200 (about 286px down a 300px pane): its label covers 276 to 296.
+    drawnLines = [45_200];
+    draw([LIMIT_LONG]);
+    paint();
+    const tag = shown()[0]!;
+    expect(tag.dataset.edge).toBe('below');
+    expect(tag.style.insetBlockStart).toBe('252px');
   });
 
   it('with no price scale drawn yet, nothing is named', () => {
@@ -103,6 +118,18 @@ describe('a line outside the chart’s view is named at its edge (#14551, #14548
     draw([LIMIT_LONG]);
     paint();
     expect(shown()).toHaveLength(0);
+  });
+});
+
+describe('tagPlaces', () => {
+  const band = { height: 300, clearTop: 44, tag: 20 };
+  it('starts under the order strip’s band at the top, and at the bottom edge below', () => {
+    expect(tagPlaces('above', 2, band, [])).toEqual([48, 72]);
+    expect(tagPlaces('below', 2, band, [])).toEqual([276, 252]);
+  });
+  it('steps past each label in view, and hides a tag with no room left', () => {
+    expect(tagPlaces('below', 1, band, [286, 262])).toEqual([228]);
+    expect(tagPlaces('above', 1, { ...band, height: 70 }, [58])).toEqual([null]);
   });
 });
 

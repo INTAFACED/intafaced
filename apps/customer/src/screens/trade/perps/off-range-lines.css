@@ -1,7 +1,6 @@
 /* A line priced outside the chart's view, named at the plot's top or bottom edge just inside the price scale
-   (OffRangeLines); its place comes from the chart's paint. A tag at the top stands under the order strip's band. */
+   (OffRangeLines); its place comes from the chart's paint, under the order strip's band and clear of in-view labels. */
 .off-range-line {
-  --orl-step: 1.5rem;
   position: absolute;
   z-index: 2;
   display: flex;
@@ -19,12 +18,6 @@
 }
 .off-range-line[hidden] {
   display: none;
-}
-.off-range-line[data-edge='above'] {
-  inset-block-start: calc(var(--orl-pane-top) + var(--pc-clear-top, 0rem) + 0.25rem + var(--orl-nth) * var(--orl-step));
-}
-.off-range-line[data-edge='below'] {
-  inset-block-start: calc(var(--orl-pane-top) + var(--orl-pane-height) - 1.5rem - var(--orl-nth) * var(--orl-step));
 }
 .off-range-line[data-tone='up'] {
   color: var(--market-up-text);
