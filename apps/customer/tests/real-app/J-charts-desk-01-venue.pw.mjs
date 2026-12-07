@@ -5,6 +5,7 @@ import { approverSessions, makeContext } from '../../../../tooling/scripts/local
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
 import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, libraryPointsOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
+import { drawnChart, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
@@ -411,25 +412,59 @@ test(`${J} #3 switches between candles, bars, line, area, columns and Heikin Ash
   page,
   stepPicture,
 }) => {
-  await openChart(page);
-  const styles = page.getByRole('group', { name: 'Chart style', exact: true }).first();
-  const pick = async (label, id) => {
-    await styles.getByRole('button', { name: label, exact: true }).click();
-    await expect(canvas(page)).toHaveAttribute('data-style', id);
-    await expect(styles.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts). On the
+  // desk the chart type is the chart settings' Display page's Chart type, kept with the account's desk settings, so it
+  // is kept on this device across a reload. The desk reads the venue door only for a signed-in person, so this file's
+  // account signs in. What is drawn is read back from the drawing library's own chart (chart-drawn.mjs).
+  await spyOnCharts(page);
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=15m');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const host = desk.getByTestId('pc-host');
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await host.getAttribute('data-first')) % STEP_MS['15m']).toBe(0);
+  /** The chart's main series as the library holds it: pane 0's one series that is not the volume columns. */
+  const main = async () => {
+    const drawnNow = await drawnChart(host);
+    const found = drawnNow.series.filter((s) => s.pane === 0 && s.options?.priceFormat?.type !== 'volume');
+    expect(found.length, 'one main series on the price pane').toBe(1);
+    return found[0];
+  };
+  const held = async () => ({
+    bars: Number(await host.getAttribute('data-bars')),
+    first: Number(await host.getAttribute('data-first')),
+  });
+  const pick = async (id) => {
+    const key = page.getByTestId('perps-settings-key');
+    if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
+    await key.click();
+    await page.getByTestId('perps-menu-settings').click();
+    await page.getByTestId('perps-settings-tab-chart-display').click();
+    const choice = page.getByTestId(`perps-settings-chart-mode-${id}`);
+    await choice.click();
+    await expect(choice).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('perps-settings')).toHaveCount(0);
   };
 
   // The plain bars match the TEST venue's own 15m candles, open, high, low and close.
-  await pick('Candles', 'candles');
+  await pick('candles');
   let bars = [];
   await expect
-    .poll(async () => {
-      const got = await libraryPoints(page);
-      const held = await drawn(page);
-      bars = got.points;
-      return [got.type, got.own, got.points.length === held.held, got.points[0]?.time * 1000 === held.heldFirst];
-    })
-    .toEqual(['Candlestick', true, true, true]);
+    .poll(
+      async () => {
+        const [series, h] = [await main(), await held()];
+        bars = series.bars;
+        return [series.type, bars.length === h.bars, bars[0]?.time * 1000 === h.first];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual(['Candlestick', true, true]);
   const venueRows = (await venueCandles(SYMBOL, '15m', 240)).value;
   const byTime = new Map(venueRows.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
   const shared = bars.slice(0, -1).filter((b) => byTime.has(b.time));
@@ -449,53 +484,46 @@ test(`${J} #3 switches between candles, bars, line, area, columns and Heikin Ash
       .some((ha, i) => !near(ha.close, bars[i].close) || !near(ha.open, bars[i].open)),
   ).toBe(true);
 
-  for (const [label, id, kind] of [
-    ['Bars', 'bars', 'Bar'],
-    ['Line', 'line', 'Line'],
-    ['Area', 'area', 'Area'],
-    ['Columns', 'columns', 'Histogram'],
-    ['Heikin Ashi', 'heikin-ashi', 'Candlestick'],
-    ['Candles', 'candles', 'Candlestick'],
+  /** The same bars re-drawn with the glyph of `id`: the library's series of `kind`, point by point over the plain bars. */
+  const drawsWith = async (id, kind) =>
+    expect
+      .poll(
+        async () => {
+          const [series, h] = [await main(), await held()];
+          return [series.type, series.bars.length === h.bars, series.bars[0]?.time * 1000 === h.first, drawsAs(id, series.bars, bars)];
+        },
+        { timeout: 30_000, message: `drawn as ${id}` },
+      )
+      .toEqual([kind, true, true, 'ok']);
+
+  for (const [id, kind] of [
+    ['bars', 'Bar'],
+    ['line', 'Line'],
+    ['area', 'Area'],
+    ['columns', 'Histogram'],
+    ['heikin-ashi', 'Candlestick'],
+    ['candles', 'Candlestick'],
   ]) {
-    await pick(label, id);
-    await expect
-      .poll(async () => {
-        const held = await drawn(page);
-        const got = await libraryPoints(page);
-        return [
-          held.type,
-          held.bars === held.held,
-          held.first === held.heldFirst,
-          held.last === held.heldLast,
-          got.type,
-          got.own,
-          drawsAs(id, got.points, bars),
-        ];
-      })
-      .toEqual([kind, true, true, true, kind, true, 'ok']);
+    await pick(id);
+    await drawsWith(id, kind);
   }
 
-  // Choice persists across a reload on this device.
-  await pick('Heikin Ashi', 'heikin-ashi');
+  // The choice is kept on this device across a reload.
+  await pick('heikin-ashi');
+  await drawsWith('heikin-ashi', 'Candlestick');
   await page.reload();
-  await expect(canvas(page)).toHaveAttribute('data-style', 'heikin-ashi');
-  await expect(styles.getByRole('button', { name: 'Heikin Ashi', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect
-    .poll(async () => {
-      const held = await drawn(page);
-      const got = await libraryPoints(page);
-      return [
-        held.type,
-        held.bars === held.held,
-        held.first === held.heldFirst,
-        held.last === held.heldLast,
-        got.type,
-        got.own,
-        drawsAs('heikin-ashi', got.points, bars),
-      ];
-    })
-    .toEqual(['Candlestick', true, true, true, 'Candlestick', true, 'ok']);
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await drawsWith('heikin-ashi', 'Candlestick');
+  const key = page.getByTestId('perps-settings-key');
+  if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
+  await key.click();
+  await page.getByTestId('perps-menu-settings').click();
+  await page.getByTestId('perps-settings-tab-chart-display').click();
+  await expect(page.getByTestId('perps-settings-chart-mode-heikin-ashi')).toBeChecked();
+  await page.keyboard.press('Escape');
   await stepPicture();
+  // TEST clean-up (not a step): the account's chart goes back to candles for this file's other steps.
+  await pick('candles');
 });
 
 test(`${J} #4 scrolls back to the oldest bar on the launch model, more history loads with a stated depth, and keys zoom and pan`, async ({
