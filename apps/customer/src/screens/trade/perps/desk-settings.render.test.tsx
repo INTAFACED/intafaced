@@ -289,8 +289,11 @@ describe('the settings dialog', () => {
     expect(currentPreferences()).toMatchObject({ accessibleColours: true, hideBalances: true, soundLoading: true, soundTrading: true });
     expect(testId('perps-settings-accessible')!.getAttribute('aria-checked')).toBe('true');
     expect(testId('perps-settings-display')!.textContent).not.toContain('plays no sounds');
+    act(() => testId<HTMLInputElement>('perps-settings-sound-loading')!.click());
+    expect(currentPreferences().soundLoading).toBe(false);
+    // Reset puts the redesign's App Display back: Loading's sound on, Trading's off (desk-defaults.render.test.tsx).
     act(() => testId('perps-settings-display-reset')!.click());
-    expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false });
+    expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: true, soundTrading: false });
   });
 
   it('Orders: a block per market kind; each kind’s time in force is written to the account, Reset forgets them', async () => {
@@ -708,7 +711,7 @@ describe('Reset settings (#13832)', () => {
     },
   };
   const changeView = () =>
-    savePreferences({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
+    savePreferences({ hideBalances: true, accessibleColours: true, soundLoading: false, soundTrading: true, deskKeys: false });
   const view = () => {
     const { hideBalances, accessibleColours, soundLoading, soundTrading, deskKeys } = currentPreferences();
     return { hideBalances, accessibleColours, soundLoading, soundTrading, deskKeys };
@@ -734,7 +737,7 @@ describe('Reset settings (#13832)', () => {
     expect(testId('perps-settings-orders')).not.toBeNull();
     expect(change).not.toHaveBeenCalled();
     expect(held).toEqual(changed);
-    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
+    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: false, soundTrading: true, deskKeys: false });
   });
 
   it('confirmed, puts Display, Orders, the chart’s settings, comparisons and favourite intervals back in one write, keeping the drawings (#12967)', async () => {
@@ -751,7 +754,7 @@ describe('Reset settings (#13832)', () => {
     expect(held.chart?.compare).toBeUndefined();
     expect(held.chart?.intervalFavourites).toBeUndefined();
     expect(held.chart?.drawings).toEqual(changed.chart?.drawings);
-    expect(view()).toEqual({ hideBalances: false, accessibleColours: false, soundLoading: false, soundTrading: false, deskKeys: true });
+    expect(view()).toEqual({ hideBalances: false, accessibleColours: false, soundLoading: true, soundTrading: false, deskKeys: true });
     expect(testId('perps-settings-reset')).toBeNull();
     expect(testId('perps-settings-display')).not.toBeNull();
   });
@@ -766,6 +769,6 @@ describe('Reset settings (#13832)', () => {
     await act(async () => testId<HTMLButtonElement>('perps-settings-reset-confirm')!.click());
     expect(testId('perps-settings-reset-problem')?.textContent).toBe('Not saved: preferences.conflict. Your last saved choice stands.');
     expect(testId('perps-settings-reset')).not.toBeNull();
-    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: true, soundTrading: true, deskKeys: false });
+    expect(view()).toEqual({ hideBalances: true, accessibleColours: true, soundLoading: false, soundTrading: true, deskKeys: false });
   });
 });
