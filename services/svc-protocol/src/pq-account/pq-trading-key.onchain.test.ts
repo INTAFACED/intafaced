@@ -82,7 +82,11 @@ describe.skipIf(!reachable)('PqAccount.approveTradingKey on chain (J-wallet-27 #
     const writer = loadArtifact('TestCoreWriter');
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
-    setting = { factory: await deploy('PqAccountFactory', [verifier, 60n]), relayUrl: 'http://relayer.invalid', relaySendsPerDay: 1000 };
+    setting = {
+      factory: await deploy('PqAccountFactory', [verifier, 60n, 50n * 10n ** 8n]),
+      relayUrl: 'http://relayer.invalid',
+      relaySendsPerDay: 1000,
+    };
     sent = [];
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };

@@ -3,7 +3,7 @@ import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/ap
 import { walletReader, type WalletRead, type WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
-import { venueAgentsSchema } from '@intafaced/contracts/protocol-venue-account';
+import { venueAgentsSchema, venueDeparturesSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import type { TypedDataDocument } from '../protocol';
 import {
@@ -527,6 +527,8 @@ export function venueApi(api: ApiClient) {
       ownRead('balances', '/balances', asOf(z.array(venueBalanceSchema)), { owner, subAccount, venueId }, signal),
     /** The keys the venue lists as trading for the account, each with when it ends (J-wallet-27 #4). */
     agents: (owner: string, signal?: AbortSignal) => ownRead('agents', '/agents', venueAgentsSchema, { owner }, signal),
+    /** The sends out of the account to another address, as the venue records them (J-wallet-27 #6). */
+    departures: (owner: string, signal?: AbortSignal) => ownRead('departures', '/departures', venueDeparturesSchema, { owner }, signal),
     openOrders: (owner: string, signal?: AbortSignal) =>
       ownRead('openOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
     /** The orders this person's door kept on the owner's accounts, oldest first, a page at a time (J-agents-21 #7). */

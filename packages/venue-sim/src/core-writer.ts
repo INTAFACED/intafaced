@@ -10,24 +10,34 @@ import type { CoreWriterAction, TestVenueSimulator } from './simulator.js';
  * stack puts a TEST CoreWriter there (svc-protocol contracts/pq/TestCoreWriter.sol) that logs exactly that. This reads
  * those logs and hands each action to the simulator for the account of the contract that sent it
  * (`TestVenueSimulator.coreWriterAction`), once per log. `data` is Hyperliquid's encoding: one version byte (1), a
- * three-byte action id, then the action's ABI-encoded fields. Only action 9, add API wallet `(address, string)`, is
- * taken; any other action, version or a malformed one is skipped and logged, never guessed at, as HyperCore fails one
- * silently. INTAFACED moves nothing and the ledger posts nothing.
+ * three-byte action id, then the action's ABI-encoded fields. Two actions are taken: 9, add API wallet `(address, string)`,
+ * and 6, spot send `(address destination, uint64 token, uint64 wei)` (J-wallet-27 #6); any other action, version or a
+ * malformed one is skipped and logged, never guessed at, as HyperCore fails one silently. INTAFACED moves nothing and the
+ * ledger posts nothing.
  */
 
 export const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';
 const RAW_ACTION = parseAbiItem('event RawAction(address indexed user, bytes data)');
 const ADD_API_WALLET = 9;
+const SPOT_SEND = 6;
 
 /** One CoreWriter log's payload as an action the TEST venue takes; null for anything else. */
 export function decodeCoreWriterAction(data: string): CoreWriterAction | null {
   if (!/^0x[0-9a-fA-F]*$/.test(data) || data.length < 10) return null;
   const version = Number.parseInt(data.slice(2, 4), 16);
   const action = Number.parseInt(data.slice(4, 10), 16);
-  if (version !== 1 || action !== ADD_API_WALLET) return null;
+  if (version !== 1) return null;
+  const fields = `0x${data.slice(10)}` as const;
   try {
-    const [agent, name] = decodeAbiParameters([{ type: 'address' }, { type: 'string' }], `0x${data.slice(10)}`);
-    return { kind: 'add_api_wallet', agent: agent.toLowerCase(), name };
+    if (action === ADD_API_WALLET) {
+      const [agent, name] = decodeAbiParameters([{ type: 'address' }, { type: 'string' }], fields);
+      return { kind: 'add_api_wallet', agent: agent.toLowerCase(), name };
+    }
+    if (action === SPOT_SEND) {
+      const [destination, token, wei] = decodeAbiParameters([{ type: 'address' }, { type: 'uint64' }, { type: 'uint64' }], fields);
+      return { kind: 'spot_send', destination: destination.toLowerCase(), token: String(token), wei: String(wei) };
+    }
+    return null;
   } catch {
     return null;
   }

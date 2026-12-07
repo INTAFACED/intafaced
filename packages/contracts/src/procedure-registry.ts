@@ -2325,6 +2325,8 @@ import {
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -5323,6 +5325,8 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [

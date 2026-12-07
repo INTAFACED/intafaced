@@ -9,6 +9,8 @@ import {
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { getAddress, type Address, type Hex } from 'viem';
 import { classifyChainError } from '../chain/availability.js';
@@ -21,9 +23,11 @@ import {
   pqRefusal,
   readPqAccount,
   readWithdrawalAddresses,
+  sendPqWithdrawal,
   sendWithdrawalAddress,
   tradingKeyToSign,
   withdrawalAddressToSign,
+  withdrawToSign,
   turnOnPqAccount,
   turnOnTypedData,
   type PqAccountChain,
@@ -156,6 +160,28 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
         return sendWithdrawalAddress({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    withdrawPrepare: mountProtocolRecord(PROTOCOL_PQ_WITHDRAW_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawPrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return withdrawToSign({
+          chain,
+          chainId: deps.chainId(),
+          account: getAddress(account.address),
+          to: getAddress(input.to),
+          amount: input.amount,
+        });
+      });
+    }),
+    withdrawSend: mountProtocolRecord(PROTOCOL_PQ_WITHDRAW_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendPqWithdrawal({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
       });
     }),
   });

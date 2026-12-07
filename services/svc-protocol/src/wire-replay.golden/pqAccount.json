@@ -18,6 +18,14 @@
       "sample": "{\"mainKey\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"backupKey\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"deadline\":\"1\",\"signature\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
       "sample-nulls": "{\"mainKey\":null,\"backupKey\":null,\"deadline\":null,\"signature\":null}"
     },
+    "pqAccount.withdrawPrepare": {
+      "sample": "{\"to\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.50\"}",
+      "sample-nulls": "{\"to\":null,\"amount\":null}"
+    },
+    "pqAccount.withdrawSend": {
+      "sample": "{\"to\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.50\",\"deadline\":\"1\",\"by\":\"main\",\"signature\":\"x\"}",
+      "sample-nulls": "{\"to\":null,\"amount\":null,\"deadline\":null,\"by\":null,\"signature\":null}"
+    },
     "pqAccount.withdrawalAddressPrepare": {
       "sample": "{\"action\":\"add\",\"to\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
       "sample-nulls": "{\"action\":null,\"to\":null}"
@@ -70,6 +78,24 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"mainKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"backupKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"deadline\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"signature\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.turnOn\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"protocol.pq_account_unset: the post-quantum account is not set up on this network.\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"pqAccount.turnOn\",\"requestId\":\"req-replay\",\"cause\":{\"code\":\"protocol.pq_account_unset\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"mainKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"backupKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"deadline\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"signature\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.turnOn\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"protocol:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"amount\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"protocol.pq_account_unset: the post-quantum account is not set up on this network.\",\"code\":-32012,\"data\":{\"code\":\"PRECONDITION_FAILED\",\"httpStatus\":412,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\",\"cause\":{\"code\":\"protocol.pq_account_unset\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"amount\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawPrepare\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"Scope \\\"protocol:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"The United States is not served at launch.\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\",\"intafacedCode\":\"denied.region_blocked\",\"cause\":{\"code\":\"denied.region_blocked\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"amount\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"deadline\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"main\\\",\\n      \\\"backup\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"by\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"main\\\\\\\"|\\\\\\\"backup\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"signature\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"origin\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_format\\\",\\n    \\\"format\\\": \\\"regex\\\",\\n    \\\"pattern\\\": \\\"/^0x[0-9a-f]{15712}$/\\\",\\n    \\\"path\\\": [\\n      \\\"signature\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid string: must match pattern /^0x[0-9a-f]{15712}$/\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"to\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"amount\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"deadline\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"main\\\",\\n      \\\"backup\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"by\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"main\\\\\\\"|\\\\\\\"backup\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"signature\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawSend\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"Authentication required\",\"code\":-32001,\"data\":{\"code\":\"UNAUTHORIZED\",\"httpStatus\":401,\"path\":\"pqAccount.withdrawalAddressPrepare\",\"requestId\":\"req-replay\"}}}",
     "{\"error\":{\"message\":\"Scope \\\"protocol:read\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"pqAccount.withdrawalAddressPrepare\",\"requestId\":\"req-replay\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"pqAccount.withdrawalAddressPrepare\",\"requestId\":\"req-replay\"}}}",
@@ -250,7 +276,7 @@
       "sample-nulls all": [400, 40],
       "sample-nulls all-US": [403, 35]
     },
-    "pqAccount.withdrawalAddressPrepare": {
+    "pqAccount.withdrawPrepare": {
       "absent anon": [401, 41],
       "absent no-scope": [403, 42],
       "absent all": [400, 43],
@@ -276,7 +302,7 @@
       "sample-nulls all": [400, 49],
       "sample-nulls all-US": [403, 44]
     },
-    "pqAccount.withdrawalAddressSend": {
+    "pqAccount.withdrawSend": {
       "absent anon": [401, 50],
       "absent no-scope": [403, 51],
       "absent all": [400, 52],
@@ -302,31 +328,83 @@
       "sample-nulls all": [400, 58],
       "sample-nulls all-US": [403, 53]
     },
-    "pqAccount.withdrawalAddresses": {
+    "pqAccount.withdrawalAddressPrepare": {
       "absent anon": [401, 59],
       "absent no-scope": [403, 60],
-      "absent all": [412, 61],
+      "absent all": [400, 61],
       "absent all-US": [403, 62],
       "null anon": [401, 59],
       "null no-scope": [403, 60],
-      "null all": [412, 61],
+      "null all": [400, 63],
       "null all-US": [403, 62],
       "wrong-type anon": [401, 59],
       "wrong-type no-scope": [403, 60],
-      "wrong-type all": [412, 61],
+      "wrong-type all": [400, 64],
       "wrong-type all-US": [403, 62],
       "empty anon": [401, 59],
       "empty no-scope": [403, 60],
-      "empty all": [412, 61],
+      "empty all": [400, 65],
       "empty all-US": [403, 62],
       "sample anon": [401, 59],
       "sample no-scope": [403, 60],
-      "sample all": [412, 61],
+      "sample all": [412, 66],
       "sample all-US": [403, 62],
       "sample-nulls anon": [401, 59],
       "sample-nulls no-scope": [403, 60],
-      "sample-nulls all": [412, 61],
+      "sample-nulls all": [400, 67],
       "sample-nulls all-US": [403, 62]
+    },
+    "pqAccount.withdrawalAddressSend": {
+      "absent anon": [401, 68],
+      "absent no-scope": [403, 69],
+      "absent all": [400, 70],
+      "absent all-US": [403, 71],
+      "null anon": [401, 68],
+      "null no-scope": [403, 69],
+      "null all": [400, 72],
+      "null all-US": [403, 71],
+      "wrong-type anon": [401, 68],
+      "wrong-type no-scope": [403, 69],
+      "wrong-type all": [400, 73],
+      "wrong-type all-US": [403, 71],
+      "empty anon": [401, 68],
+      "empty no-scope": [403, 69],
+      "empty all": [400, 74],
+      "empty all-US": [403, 71],
+      "sample anon": [401, 68],
+      "sample no-scope": [403, 69],
+      "sample all": [400, 75],
+      "sample all-US": [403, 71],
+      "sample-nulls anon": [401, 68],
+      "sample-nulls no-scope": [403, 69],
+      "sample-nulls all": [400, 76],
+      "sample-nulls all-US": [403, 71]
+    },
+    "pqAccount.withdrawalAddresses": {
+      "absent anon": [401, 77],
+      "absent no-scope": [403, 78],
+      "absent all": [412, 79],
+      "absent all-US": [403, 80],
+      "null anon": [401, 77],
+      "null no-scope": [403, 78],
+      "null all": [412, 79],
+      "null all-US": [403, 80],
+      "wrong-type anon": [401, 77],
+      "wrong-type no-scope": [403, 78],
+      "wrong-type all": [412, 79],
+      "wrong-type all-US": [403, 80],
+      "empty anon": [401, 77],
+      "empty no-scope": [403, 78],
+      "empty all": [412, 79],
+      "empty all-US": [403, 80],
+      "sample anon": [401, 77],
+      "sample no-scope": [403, 78],
+      "sample all": [412, 79],
+      "sample all-US": [403, 80],
+      "sample-nulls anon": [401, 77],
+      "sample-nulls no-scope": [403, 78],
+      "sample-nulls all": [412, 79],
+      "sample-nulls all-US": [403, 80]
     }
   }
 }

@@ -81,7 +81,11 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     const writer = loadArtifact('TestCoreWriter');
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
-    setting = { factory: await deploy('PqAccountFactory', [verifier, DELAY]), relayUrl: 'http://relayer.invalid', relaySendsPerDay: 1000 };
+    setting = {
+      factory: await deploy('PqAccountFactory', [verifier, DELAY, 50n * 10n ** 8n]),
+      relayUrl: 'http://relayer.invalid',
+      relaySendsPerDay: 1000,
+    };
     sent = [];
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
@@ -94,7 +98,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
 
   it('a factory refuses a wait shorter than a minute', async () => {
     const verifier = await deploy('PqSignatureVerifier', []);
-    await expect(deploy('PqAccountFactory', [verifier, 59n])).rejects.toThrow();
+    await expect(deploy('PqAccountFactory', [verifier, 59n, 50n * 10n ** 8n])).rejects.toThrow();
   }, 120_000);
 
   it('adds an address under the backup passkey: usable only after the wait, as the chain reports it', async () => {

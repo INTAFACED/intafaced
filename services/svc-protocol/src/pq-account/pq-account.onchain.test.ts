@@ -70,7 +70,7 @@ describe.skipIf(!reachable)('PqAccountFactory on chain (J-wallet-27)', () => {
       return (await clients.publicClient.waitForTransactionReceipt({ hash })).contractAddress!;
     };
     setting = {
-      factory: await deploy('PqAccountFactory', [await deploy('PqSignatureVerifier', []), 60n]),
+      factory: await deploy('PqAccountFactory', [await deploy('PqSignatureVerifier', []), 60n, 50n * 10n ** 8n]),
       relayUrl: 'http://relayer.invalid',
       relaySendsPerDay: 1000,
     };

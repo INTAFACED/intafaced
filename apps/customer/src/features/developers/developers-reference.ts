@@ -1116,6 +1116,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Credits into your venue account from outside it (deposits and transfers in), as the venue records them',
   },
   {
+    name: 'venueDepartures',
+    method: 'GET',
+    path: '/api/v1/venue/departures',
+    product: 'accounts',
+
+    summary: 'Sends out of your venue account to another address, as the venue records them, with any fee to open the receiving account',
+  },
+  {
     name: 'venueDepositRoutes',
     method: 'GET',
     path: '/api/v1/venue/deposit-routes',

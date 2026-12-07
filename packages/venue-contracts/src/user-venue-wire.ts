@@ -210,6 +210,8 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'triggeredAt',
   // UserVenueArrival (J-portfolio-02 #6)
   'arrivedAt',
+  // UserVenueDeparture (J-wallet-27 #6)
+  'leftAt',
   // UserVenueBuilderClaim (J-derivatives-17)
   'claimedAt',
   // VenuePrint and VenueCandle (J-cex-spot-01 #5)

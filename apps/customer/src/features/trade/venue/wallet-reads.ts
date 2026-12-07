@@ -52,7 +52,8 @@ export type WalletRead =
   | 'isolatedMargin'
   | 'fundingPayments'
   | 'feeTier'
-  | 'agents';
+  | 'agents'
+  | 'departures';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -159,6 +160,9 @@ export function walletReader(
           }
         } else if (read === 'agents') {
           value = await reads.agents(account);
+        } else if (read === 'departures') {
+          // The venue's adapter reads no list of sends out yet: refused as the door refuses it, never a guessed list.
+          return refused('error', 'trade.venue.not_offered', `${reads.venue.displayName} publishes no list of sends out here`, 422);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);

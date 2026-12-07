@@ -42,6 +42,7 @@ import {
   type UserVenueLockSplit,
   type UserVenueScheduledCancel,
   type UserVenueArrival,
+  type UserVenueDeparture,
   type UserVenueWithdrawalTerms,
   type UserVenueAssetRoute,
   type UserVenueDeposit,
@@ -203,13 +204,26 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
-/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet. */
-export interface CoreWriterAction {
-  readonly kind: 'add_api_wallet';
-  readonly agent: string;
-  /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
-  readonly name: string;
-}
+/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet, or action 6, spot send. */
+export type CoreWriterAction =
+  | {
+      readonly kind: 'add_api_wallet';
+      readonly agent: string;
+      /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
+      readonly name: string;
+    }
+  | {
+      readonly kind: 'spot_send';
+      readonly destination: string;
+      /** The venue's token index, as a decimal string: 0 is USDC. */
+      readonly token: string;
+      /** The amount in the token's wei, as a decimal string: USDC counts 8 decimals. */
+      readonly wei: string;
+    };
+
+/** HyperCore's USDC: spot token 0, counted in wei of 8 decimals. */
+const USDC_TOKEN = '0';
+const USDC_WEI_DECIMALS = 8;
 
 export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
 
@@ -650,6 +664,8 @@ interface AccountState {
   readonly deposits: Set<string>;
   /** Every credit from outside the account (a deposit), oldest first: the venue's own record of it (J-portfolio-02 #6). */
   readonly arrivals: UserVenueArrival[];
+  /** Every send out of the account to another address, oldest first: the venue's own record of it (J-wallet-27 #6). */
+  readonly departures: UserVenueDeparture[];
   readonly leverage: Map<string, { leverageBps: number; marginMode: VenueMarginMode }>;
   /** Main account only: its sub-accounts, by venue id. */
   readonly subAccounts: Map<string, UserVenueSubAccount>;
@@ -1349,16 +1365,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * A HyperEVM contract's action on its own account, as HyperCore takes it from CoreWriter (core-writer.ts; J-wallet-27
-   * #4): `user` is the contract, and its main account is the one acted on. Only action 9, add API wallet, is taken here;
-   * its name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does. Once per `actionRef` (the log's id), so
-   * a log read twice does nothing more. A refused action changes nothing and only says why, as HyperCore fails one
-   * silently: the account's own list of agents is what tells whether it took.
+   * #4, #6): `user` is the contract, and its main account is the one acted on. Two actions are taken here: action 9, add
+   * API wallet, whose name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does; and action 6, spot send
+   * (`spotSend`). Once per `actionRef` (the log's id), so a log read twice does nothing more. A refused action changes
+   * nothing and only says why, as HyperCore fails one silently: the account's own list of agents, or of sends out, is
+   * what tells whether it took.
    */
   coreWriterAction(user: string, action: CoreWriterAction, actionRef: string): { taken: boolean; refused: string | null } {
     const account: UserVenueAccount = { venueId: this.venue.id, owner: user.toLowerCase(), subAccount: null };
     const state = this.account(account);
     if (this.coreActionsTaken.has(actionRef)) return { taken: false, refused: null };
     this.coreActionsTaken.add(actionRef);
+    if (action.kind === 'spot_send') return this.coreSpotSend(state, action, actionRef);
     const [, name = action.name, until] = /^(.*) valid_until (\d+)$/.exec(action.name) ?? [];
     const validUntil = until === undefined ? null : new Date(Number(until));
     try {
@@ -1375,6 +1393,55 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     state.agents.set(address, { address, name, validUntil });
     return { taken: true, refused: null };
+  }
+
+  /**
+   * CoreWriter's spot send from a contract's own account (J-wallet-27 #6): only USDC (token 0), a positive amount, to
+   * another address. TEST: a send that opens the destination's account (it has never held anything) costs the sender the
+   * venue's one-time account fee (TEST_VENUE_ACCOUNT_FEE) on top of the amount, so the destination gets the whole amount;
+   * free USDC must cover both, or nothing moves. The sender's record of it is `departures`; the destination's, a credit
+   * in `arrivals`.
+   */
+  private coreSpotSend(
+    state: AccountState,
+    action: Extract<CoreWriterAction, { kind: 'spot_send' }>,
+    actionRef: string,
+  ): { taken: boolean; refused: string | null } {
+    if (action.token !== USDC_TOKEN) return { taken: false, refused: `token ${action.token} is not sent here: only USDC (token 0)` };
+    if (!/^[1-9][0-9]*$/.test(action.wei)) return { taken: false, refused: 'a spot send must be positive' };
+    const destination = action.destination.toLowerCase();
+    if (destination === state.owner) return { taken: false, refused: 'a spot send goes to another address' };
+    const whole = action.wei.padStart(USDC_WEI_DECIMALS + 1, '0');
+    const amount = parseAmount(`${whole.slice(0, -USDC_WEI_DECIMALS)}.${whole.slice(-USDC_WEI_DECIMALS)}`);
+    const to = this.account({ venueId: this.venue.id, owner: destination, subAccount: null });
+    const fee = this.isOpen(to) ? ZERO : parseAmount(TEST_VENUE_ACCOUNT_FEE);
+    const from = state.mode === 'standard' ? this.spotOf(state, 'USDC') : this.balance(state, 'USDC');
+    if (compare(from.free, add(amount, fee)) < 0)
+      return {
+        taken: false,
+        refused: `free USDC (${formatAmount(from.free)}) does not cover the send of ${formatAmount(amount)}${fee === ZERO ? '' : ` and the account fee of ${formatAmount(fee)}`}`,
+      };
+    from.free = sub(from.free, add(amount, fee));
+    const into = to.mode === 'standard' ? this.spotOf(to, 'USDC') : this.balance(to, 'USDC');
+    into.free = add(into.free, amount);
+    const at = this.clock();
+    to.arrivals.push({ arrivalId: `core-send:${actionRef}`, kind: 'transfer_in', asset: 'USDC', amount, arrivedAt: at });
+    state.departures.push({
+      departureId: `core-send:${actionRef}`,
+      kind: 'transfer_out',
+      asset: 'USDC',
+      amount,
+      destination,
+      leftAt: at,
+      ...(fee === ZERO ? {} : { accountFee: fee }),
+    });
+    return { taken: true, refused: null };
+  }
+
+  /** The coins this account sent out to another address, oldest first (J-wallet-27 #6). */
+  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    this.up();
+    return this.asOf([...this.account(account).departures]);
   }
 
   /**
@@ -4233,6 +4300,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         agents: new Map(),
         deposits: new Set(),
         arrivals: [],
+        departures: [],
         leverage: new Map(),
         subAccounts: new Map(),
         transfers: new Map(),

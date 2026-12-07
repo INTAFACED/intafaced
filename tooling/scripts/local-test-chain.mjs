@@ -34,9 +34,9 @@
 // partner that delivers a purchase to the buyer's own wallet. svc-bank's pay-in stand-in calls it once the payer
 // approved; it sends TEST USD (the TEST chain's USDC) from the TEST partner's own address, impersonated on this anvil and
 // minted only what it delivers, and answers the mined transfer's hash.
-// `serve` also runs the TEST post-quantum account relayer at /pq-relay (J-wallet-27): it sends two calls only, the seeded
-// PqAccountFactory's turnOn() and approveTradingKey() on an account that factory made, from the same seeded TEST relayer,
-// and pays their gas. The factory checks the person's wallet signature, the account their post-quantum one.
+// `serve` also runs the TEST post-quantum account relayer at /pq-relay (J-wallet-27): it sends only the seeded
+// PqAccountFactory's turnOn() and, to an account that factory made, the calls PQ_ACCOUNT_SELECTORS names, from the same
+// seeded TEST relayer, and pays their gas. The factory checks the person's wallet signature, the account their post-quantum one.
 // `serve` also runs the TEST bridge attester at /bridge-attestation (D-bridge-chain-03, J-dex-protocol-05 #6): a stand-in
 // for a bridge provider's attestation service. For a burn of the TEST bridge token (TestBridgeToken, installed at
 // BRIDGE_TOKEN on both TEST chains by `installTestBridge`) with BRIDGE_CONFIRMATIONS blocks on top, it answers the
@@ -88,9 +88,9 @@ export const PQ_RELAY_URL = `http://${HOST}:${CHAIN_PORTS.relay}/pq-relay`;
 const PQ_TURN_ON_SELECTOR = '0x12dec501';
 /**
  * The calls that relayer sends to an account, each only under the person's post-quantum signature: approveTradingKey,
- * addWithdrawalAddress and cancelWithdrawalAddress.
+ * addWithdrawalAddress, cancelWithdrawalAddress and withdraw.
  */
-const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775']);
+const PQ_ACCOUNT_SELECTORS = new Set(['0x08014598', '0x76776c58', '0x36ec6775', '0xed99f5dc']);
 /** PqAccountFactory.made(address): true only for an account that factory made. */
 const PQ_MADE_SELECTOR = '0x64909623';
 /** The largest call the relayer takes: an approval carries a 7,856-byte post-quantum signature, hex in JSON. */
@@ -389,7 +389,7 @@ async function relay(req, res) {
 
 /**
  * POST /pq-relay {to, data} (hex): sent from the seeded TEST relayer when it is the seeded factory's turnOn(), or
- * approveTradingKey() on an account the factory says it made. Answers {hash} or {error}.
+ * one of PQ_ACCOUNT_SELECTORS on an account the factory says it made. Answers {hash} or {error}.
  */
 async function pqRelay(req, res) {
   const answer = (status, body) => {

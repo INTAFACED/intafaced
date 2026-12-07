@@ -1567,6 +1567,28 @@ export interface UserVenueArrival {
   readonly accountFee?: Amount;
 }
 
+/**
+ * One send of coins out of an account to another address, as the venue records it (J-wallet-27 #6): the post-quantum
+ * account's withdrawal to one of its waited addresses. INTAFACED keeps no copy and the ledger posts nothing.
+ */
+export interface UserVenueDeparture {
+  /** The venue's own id for the send: the same send always has the same id. */
+  readonly departureId: string;
+  readonly kind: 'transfer_out';
+  readonly asset: string;
+  /** What left for the destination, the fee apart. */
+  readonly amount: Amount;
+  /** The address it went to. */
+  readonly destination: string;
+  /** The venue's own time for the send. */
+  readonly leftAt: Date;
+  /**
+   * On a send that opened the destination's account: the one-time fee the venue took from this account on top of
+   * `amount`. Absent on every other send.
+   */
+  readonly accountFee?: Amount;
+}
+
 /** The venue's id for one on-chain deposit: the same transfer always gives the same id, so a replay credits nothing. */
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`deposit chain id must be a positive integer, got ${chainId}`);
@@ -2618,6 +2640,12 @@ export interface UserVenue {
    * venue whose adapter does not read them leaves it out, and a coin that arrived that way stays unknown in the lot book.
    */
   arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
+  /**
+   * The coins this account sent out to another address, oldest first, as the venue records them (J-wallet-27 #6). Not a
+   * withdrawal to a chain and not a move between the person's own accounts. Optional: a venue whose adapter does not read
+   * them leaves it out, and the door refuses the read `not_offered`.
+   */
+  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /**
    * The owner's balance in the margin account a market's deployer keeps for it (`UserVenueMarket.marginAccount`), read on
    * the main account. A market with none refuses `not_offered`. Absent on an adapter that does not read it.
