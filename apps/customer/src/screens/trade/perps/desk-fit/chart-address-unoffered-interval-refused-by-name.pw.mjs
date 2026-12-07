@@ -43,6 +43,9 @@ for (const [width, height] of [
     const box = await note.boundingBox();
     expect(box, 'the refusal is drawn').not.toBeNull();
     expect(box.x + box.width, 'the refusal ends inside the window').toBeLessThanOrEqual(width + 0.5);
+    // It stands clear of the strip of Long and Short over the chart, never under its keys.
+    const strip = await chart.getByTestId('perps-chart-long').boundingBox();
+    expect(box.y, 'the refusal starts below the Long key').toBeGreaterThanOrEqual(strip.y + strip.height - 0.5);
 
     // The interval is not offered: the menu lists the chart's intervals, and no 3d.
     await chart.getByTestId('perps-chart-interval').click();
