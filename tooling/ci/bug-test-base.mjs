@@ -878,6 +878,9 @@ function check(issue, base, { onFix = false } = {}) {
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
+  // What goes back: the code, and every file the fix deleted, a helper under a tests/ folder too, since base code may
+  // import it (#14406). A deleted test is not in `tests`, so it never runs; it does not make the fix more than tests.
+  const back = proof ? [] : changed.filter((c) => !isTestPath(c.path) || c.status === 'D');
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
@@ -888,7 +891,7 @@ function check(issue, base, { onFix = false } = {}) {
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
   const testOnly = !proof && code.length === 0;
   try {
-    for (const c of code) {
+    for (const c of back) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', base, '--', c.path]);
     }
@@ -905,7 +908,7 @@ function check(issue, base, { onFix = false } = {}) {
     }
     for (const { pkg, files } of vitest.values()) results.push(...runVitestPackage(pkg, files, out));
   } finally {
-    for (const c of code) {
+    for (const c of back) {
       if (c.status === 'D') rmSync(join(ROOT, c.path), { force: true });
       else git(['checkout', 'HEAD', '--', c.path]);
     }
