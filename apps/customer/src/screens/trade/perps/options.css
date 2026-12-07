@@ -84,6 +84,26 @@
   line-height: 1.1;
   text-align: center;
 }
+/* The underlying's price between the strikes, as the reference draws it (issue 13829): its row sticks to the chain's top or
+   foot while the strikes around it are scrolled away, and its price is a round key 32 tall, 13/700 with 12 at each end and
+   no motion, which brings those strikes back into the chain's middle. Only the key takes the pointer. */
+.pdo .chain-atm {
+  position: sticky;
+  inset-block: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pdo .chain-atm .chain-atm-price {
+  pointer-events: auto;
+  block-size: 2.2857rem;
+  min-block-size: 2.2857rem;
+  padding-block: 0;
+  padding-inline: 0.8571rem;
+  border-radius: 71.357142857rem;
+  font-size: 0.928571429rem;
+  font-weight: 700;
+  transition: none;
+}
 .pdo-asof {
   display: block;
   color: var(--muted);
