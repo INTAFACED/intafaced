@@ -1039,7 +1039,7 @@ function Modes({
               {v.modes.includes('hedge') ? t('modeOffered', { venue: v.name }) : t('modeHedgeNotOffered', { venue: v.name })}
             </dd>
           </dl>
-          {v.modes.length > 1 && v.down === null && perpsOf(v.id).length > 0 ? (
+          {v.modes.length > 0 && v.down === null && perpsOf(v.id).length > 0 ? (
             <ModeSwitch owner={owner} venue={v} symbols={perpsOf(v.id)} run={run} />
           ) : null}
         </div>
