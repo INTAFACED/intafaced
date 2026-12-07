@@ -25,7 +25,7 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   // Agents (/agents*) and contract-escrow P2P (/p2p, /uc/order) are live on the beta (#12371).
   assert.equal(profileOff('agents', desk), false);
   assert.equal(profileOff('p2p', desk), false);
-  // The join host serves the beta's invitation site (project-state#4286).
+  // The join host serves the beta's invitation site (project-state decision PR #4539).
   assert.equal(profileOff('invitation', desk), false);
   for (const name of [
     'matching',

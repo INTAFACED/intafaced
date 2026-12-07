@@ -75,7 +75,7 @@ const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
 /** The site a new tester starts from, where TOUR_ON_PATH sends the viewer when it names no beta path. */
 export const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
-/** The join host: the stack's invitation site, behind the same Access sign-in as the beta. */
+/** The join host: the stack's invitation site, behind the same Access sign-in as the beta (project-state decision PR #4539). */
 export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
 const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
 const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];

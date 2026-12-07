@@ -4,8 +4,8 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
 
 - **Link:** `https://beta.intafaced.com/`, behind a login only invited emails pass
 - **TEST mailbox** (the codes the app sends): `https://beta-mail.intafaced.com/`, behind the same login
-- **Join host** (the stack's invitation site): `https://join.intafaced.com/`, behind the same login (owner decision,
-  project-state#4539, 7 Dec 2026)
+- **Join host** (the stack's invitation site): `https://join.intafaced.com/`, behind the same login
+  (project-state decision PR #4539, 7 Dec 2026)
 - **On the box itself:** `http://localhost:6210/` and `http://localhost:6290/`
 - **State now:** `node tooling/beta/beta-host.mjs status` on the box (`~/.intafaced/beta/status.json`): its first line
   names the state, the commit served, main's commit when it differs, and why (`up`, `updating` while a round moves it,
@@ -84,8 +84,9 @@ changes, so the TEST funds check below stays as strict as before. Test: `node --
 tooling/beta/beta-round.test.mjs`.
 
 **The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the Access apps and their invite list,
-and CI's Access service token, the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, which J-home-ia-11 #5's
-deployed host check sends to the apex, app and join hosts only) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
+and CI's Access service token, the secrets `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, which only main's
+Deployed hosts workflow (`deployed-hosts.yml`) holds and sends to the apex, app and join hosts,
+project-state decision PR #4539) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
 
 **TEST funds only, shown by a check:** after every round, `beta-host.mjs check` reads the environment of every process
 the stack started and fails when any address names a host other than this machine, so no service has a route to a real

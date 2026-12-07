@@ -1,0 +1,51 @@
+# The deployment's own hosts, checked from main's own code only: the apex https://intafaced.com, the app
+# https://beta.intafaced.com and the join host https://join.intafaced.com, all private behind Cloudflare Access (the
+# owner named them and let CI read them with its own Access service token, project-state decision PR #4539). The check is
+# apps/customer/deployment/host-dispatch.mjs in its deployment mode; its receipt is this run's artifact
+# `deployed-hosts`, which J-home-ia-11 #5's deployed test reads from the newest run on main (any shard, any run). No pull
+# request runs this file, and its secrets reach no other job or step: a pull request's code never sees the token.
+# Red when any host refuses; the receipt is kept either way, so the test reads the refusal by name.
+name: Deployed hosts
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deployed-hosts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Apex, app and join hosts are served
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/customer/deployment
+      - name: Check the three hosts
+        env:
+          INTAFACED_APEX_HOST: https://intafaced.com
+          INTAFACED_APP_HOST: https://beta.intafaced.com
+          INTAFACED_JOIN_HOST: https://join.intafaced.com
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: node apps/customer/deployment/host-dispatch.mjs --out "$RUNNER_TEMP/deployed-hosts/host-dispatch.json"
+      - name: Keep the receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deployed-hosts
+          path: ${{ runner.temp }}/deployed-hosts/host-dispatch.json
+          if-no-files-found: ignore
+          retention-days: 7
