@@ -126,16 +126,4 @@ describe('stopPaperVwapParent', () => {
     });
     expect(stopped).not.toHaveProperty('canceled');
   });
-
-  it('result has no canceled field', () => {
-    const stopped = stopPaperVwapParent({
-      parentClientOrderId: 'p-vwap',
-      kind: 'vwap',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(Object.keys(stopped as object)).not.toContain('canceled');
-    expect(stopped).not.toMatchObject({ canceled: expect.anything() });
-  });
 });

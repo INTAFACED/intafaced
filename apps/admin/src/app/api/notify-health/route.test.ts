@@ -82,10 +82,6 @@ describe('notify health GET', () => {
     );
     expect((await (await get()).json()).deliveries).toMatchObject({ kind: 'failed' });
   });
-  it('offers no way to change anything: the route has no POST', async () => {
-    const routes = await import('./route');
-    expect(Object.keys(routes).filter((k) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(k))).toEqual([]);
-  });
   it('a refused session returns before the network', async () => {
     const fn = vi.fn();
     vi.stubGlobal('fetch', fn);

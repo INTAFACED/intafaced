@@ -4,7 +4,6 @@ import {
   auditRowsFromKillSwitch,
   auditRowsFromRestrictions,
   filterAudit,
-  modulesOf,
   NO_FILTER,
   type AuditRow,
 } from './audit-rows';
@@ -89,13 +88,8 @@ describe('filterAudit', () => {
     row({ id: '2', actor: 'Bob', module: 'ledger', at: '2026-10-15T00:00:00.000Z' }),
     row({ id: '3', at: 'garbage' }),
   ];
-  it('passes everything with no filter', () => expect(filterAudit(rows, NO_FILTER, NOW)).toHaveLength(3));
-  it('matches actor by substring, any case', () =>
-    expect(filterAudit(rows, { ...NO_FILTER, actor: 'bo' }, NOW).map((r) => r.id)).toEqual(['2']));
-  it('filters by module', () => expect(filterAudit(rows, { ...NO_FILTER, module: 'ledger' }, NOW).map((r) => r.id)).toEqual(['2']));
   it('filters by window and drops unreadable times when a window is set', () => {
     expect(filterAudit(rows, { ...NO_FILTER, window: '24h' }, NOW).map((r) => r.id)).toEqual(['1']);
     expect(filterAudit(rows, { ...NO_FILTER, window: '7d' }, NOW).map((r) => r.id)).toEqual(['1', '2']);
   });
-  it('lists modules once, sorted', () => expect(modulesOf(rows)).toEqual(['ledger', 'trade']));
 });

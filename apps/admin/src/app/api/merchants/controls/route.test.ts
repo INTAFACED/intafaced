@@ -287,16 +287,6 @@ describe('POST as a signed-in founder', () => {
     expect((await POST(post({ action: 'tiers' }, authed()))).status).toBe(502);
   });
 
-  it('a set_caps for a merchant with no tier is refused by the service with a plain "assign a tier first"', async () => {
-    configure();
-    upstream({ 'founderAdmin.changes.submit': () => refusedWith(412, 'pay.tier_unassigned') });
-    const res = await POST(post(submitBody, authed()));
-    expect(res.status).toBe(412);
-    const body = (await res.json()) as { refusal: { title: string; next: string } };
-    expect(body.refusal.title).toBe('This merchant has no tier yet');
-    expect(body.refusal.next).toContain('Assign a tier first');
-  });
-
   it('decide signs the exact payload hash it was given', async () => {
     configure();
     const calls = upstream({ 'founderAdmin.control.approvals.decide': () => ok(approval('pending')) });

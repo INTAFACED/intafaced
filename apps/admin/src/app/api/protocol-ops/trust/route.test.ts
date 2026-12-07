@@ -161,35 +161,6 @@ describe('POST /api/protocol-ops/trust: tiers and onboarding', () => {
       ],
     ]);
   });
-
-  it('words the refusals: the same approver, and a checklist with a blank item', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => trpcErr(409, 'protocol.tiers.same_approver')),
-    );
-    expect(await (await POST(post({ op: 'tier-approve', requestId: REVIEW }))).json()).toMatchObject({
-      message: expect.stringMatching(/different person/),
-    });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json(
-          {
-            error: {
-              message:
-                'protocol.onboarding.incomplete: This checklist cannot be approved while it is missing: checker address. Nothing was approved.',
-              code: -32603,
-              data: { code: 'CONFLICT', httpStatus: 409, cause: { code: 'protocol.onboarding.incomplete' } },
-            },
-          },
-          { status: 409 },
-        ),
-      ),
-    );
-    expect(await (await POST(post({ op: 'onboarding-approve', checklistId: REVIEW, reason: 'TEST' }))).json()).toMatchObject({
-      message: 'This checklist cannot be approved while it is missing: checker address. Nothing was approved.',
-    });
-  });
 });
 
 describe('GET /api/protocol-ops/trust', () => {

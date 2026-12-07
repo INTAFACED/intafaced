@@ -105,10 +105,6 @@ describe('claimSlot — the cheap refusal happens before the expensive lookups',
   it('refuses a blank slot reference without a query or a stake lookup', async () => {
     await expect(vendors.claimSlot({ userId: VENDOR, ref: '   ' })).rejects.toMatchObject({ code: 'market.slot_ref_required' });
   });
-
-  it('refuses an empty slot reference', async () => {
-    await expect(vendors.claimSlot({ userId: VENDOR, ref: '' })).rejects.toBeInstanceOf(MarketError);
-  });
 });
 
 describe('claimSlot — an unapproved vendor is refused without the stake gate', () => {

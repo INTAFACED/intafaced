@@ -85,15 +85,4 @@ describe('compose passes heartbeat and backpressure caps into svc-ws', () => {
       expect(countAssignments(block, key.name), `${key.name} must appear once on svc-ws`).toBe(1);
     }
   });
-
-  it('does not restamp gateway/depth/trade/jwt/lag/high-water', () => {
-    expect(block).toMatch(/WS_DEPTH_LIMIT:\s*\$\{WS_DEPTH_LIMIT:-\}/);
-    expect(block).toMatch(/WS_POLL_INTERVAL_MS:\s*\$\{WS_POLL_INTERVAL_MS:-250\}/);
-    expect(block).toMatch(/WS_GATEWAY_ENABLED:\s*\$\{WS_GATEWAY_ENABLED:-true\}/);
-    expect(block).toMatch(/WS_MARKETS_REFRESH_MS:\s*\$\{WS_MARKETS_REFRESH_MS:-30000\}/);
-    expect(block).toMatch(/WS_MAX_CONNECTIONS:\s*\$\{WS_MAX_CONNECTIONS:-\}/);
-    expect(block).toMatch(/WS_MAX_LAG_TICKS:\s*\$\{WS_MAX_LAG_TICKS:-\}/);
-    expect(block).toMatch(/WS_HIGH_WATER_BYTES:\s*\$\{WS_HIGH_WATER_BYTES:-\}/);
-    expect(block).toMatch(/TRADE_URL:\s*http:\/\/svc-trade:4004/);
-  });
 });

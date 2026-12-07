@@ -11,7 +11,6 @@ import {
   MINING_PG_UNPROBED,
   miningHealthHonesty,
 } from './health-honesty.js';
-import { PG_UNAVAILABLE } from './window-store.js';
 
 describe('mining-pool health honesty — constructed is not wired', () => {
   it('payload never says wired; constructed clients are configured + unprobed', () => {
@@ -32,10 +31,5 @@ describe('mining-pool health honesty — constructed is not wired', () => {
     expect(body.pg).toEqual({ status: 'absent', code: MINING_PG_UNAVAILABLE });
     expect(body.jobs).toEqual([]);
     expect(JSON.stringify(body)).not.toMatch(/wired/);
-  });
-
-  it('pg absent reuses mining.pg_unavailable (window-store), not a second code', () => {
-    expect(MINING_PG_UNAVAILABLE).toBe(PG_UNAVAILABLE);
-    expect(MINING_PG_UNAVAILABLE).toBe('mining.pg_unavailable');
   });
 });

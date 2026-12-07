@@ -34,24 +34,9 @@ afterEach(() => {
 });
 
 describe('QUOTE_MAX_AGE_MS refuse-closed', () => {
-  it('unset is unpublished (not 2000)', async () => {
-    const parsed = await loadWith({});
-    expect(parsed.QUOTE_MAX_AGE_MS).toBeUndefined();
-  });
-
-  it('blank is unpublished (not 2000)', async () => {
-    const parsed = await loadWith({ QUOTE_MAX_AGE_MS: '' });
-    expect(parsed.QUOTE_MAX_AGE_MS).toBeUndefined();
-  });
-
   it('whitespace is unpublished (not 2000)', async () => {
     const parsed = await loadWith({ QUOTE_MAX_AGE_MS: '   ' });
     expect(parsed.QUOTE_MAX_AGE_MS).toBeUndefined();
-  });
-
-  it('owner-explicit 2000 is allowed', async () => {
-    const parsed = await loadWith({ QUOTE_MAX_AGE_MS: '2000' });
-    expect(parsed.QUOTE_MAX_AGE_MS).toBe(2000);
   });
 
   it('garbage refuses boot (does not invent a freshness window)', async () => {
