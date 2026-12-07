@@ -112,6 +112,21 @@
   height: 2.2857rem;
   border-radius: 0.2857rem;
 }
+/* A Recent orders or Positions table's settings key (sliders) in its panel's head, before ⋮, as the redesign draws it
+   (S01): a 16px mark in the ⋮'s grey whose middle sits 28 before the ⋮'s, and as tall as the ⋮'s key. */
+:where(.rd) .pd-head-table-key {
+  display: contents;
+}
+:where(.rd) .widget-chrome .pd-head-table-key .lt-table-key {
+  inline-size: 1.7143rem;
+  block-size: 2.2857rem;
+  border-radius: 0.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .widget-chrome .pd-head-table-key .lt-table-key svg {
+  inline-size: 1.1429rem;
+  block-size: 1.1429rem;
+}
 :where(.rd) .topbar .add-widget {
   padding-inline: 0.8571rem;
   border-radius: 0.2857rem;
