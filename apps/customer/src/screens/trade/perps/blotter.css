@@ -366,28 +366,19 @@
     }
   }
 }
-@container blotter (max-width: 32rem) {
-  [data-type='positions'] .pd-blotter > :first-child {
-    padding-block-start: 1.5714rem;
-  }
-}
-
 /* A panel wide enough holds its TEST mark beside its title. */
 @container blotter (min-width: 32rem) {
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
-    inset-block-start: 0.3571rem;
+    inset-block-start: 1.3214rem;
     inset-inline-end: 0;
   }
 }
-/* A narrow panel's TEST mark ends the title's line too, in the room the kit's title tabs leave. */
+/* A narrow panel's TEST mark ends the title's line too. */
 @container blotter (max-width: 32rem) {
-  [data-type='positions'] .pd-blotter > :first-child {
-    padding-block-start: 1.5714rem;
-  }
   .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
     position: absolute;
-    inset-block-start: 1.9286rem;
+    inset-block-start: 1.3214rem;
     inset-inline-end: -0.5714rem;
     padding-inline: 0.2143rem;
   }

@@ -229,7 +229,13 @@ export function Blotter({
     empty: <DeskEmpty kind={kind} text={text} asset={narrowed?.asset ?? market.baseAsset} onTrade={desk.onTrade} />,
   });
   return (
-    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="title">
+    <section className="lt-panel pd-blotter" data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'} data-lit-segmented="tabs">
+      {/* The panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it. */}
+      {only ? null : (
+        <h2 className="widget-title" data-panel-title="">
+          {t('Positions')}
+        </h2>
+      )}
       {only ? null : (
         <Segmented
           options={[

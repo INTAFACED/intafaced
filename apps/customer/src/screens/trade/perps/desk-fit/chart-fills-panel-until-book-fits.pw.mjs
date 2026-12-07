@@ -18,7 +18,8 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   };
   for (const [id, title] of [
     ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
-    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('button', { name: 'Positions', exact: true })],
+    // The positions' title is its plain heading, its lists' tabs under it (issue 14361).
+    ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
   ]) {
     const panel = page.getByTestId(id);
     const mark = panel.getByTestId('venue-test').first();
@@ -41,7 +42,14 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
       `${id}: nothing covers the mark`,
     ).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
-    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112);
+    // Under its title, and under the tabs row the positions keep between their title and their table (issue 14361).
+    const tabs = panel.locator('.pd-blotter > .lit-segmented');
+    const row = (await tabs.count())
+      ? (await tabs.boundingBox()).y +
+        (await tabs.boundingBox()).height -
+        ((await title.boundingBox()).y + (await title.boundingBox()).height)
+      : 0;
+    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112 + row);
   }
 
   await page.setViewportSize({ width: 1710, height: 985 });

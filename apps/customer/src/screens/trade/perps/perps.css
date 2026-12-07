@@ -291,6 +291,36 @@
 [data-type='scanner'] > .widget-title {
   margin-block-end: 0.5714rem;
 }
+/* A panel's title, one rule for every desk panel (issue 14361), as the redesign's S01 draws each: the pane's type, 21 on
+   a 27 line at 400, its box 16 under the panel's head, whether the panel draws its name (orders, ticket), opens on its
+   own heading (account, positions) or on its list's switch (markets). */
+.pd-panel [data-panel-title] {
+  font-size: var(--lit-type-pane-size);
+  font-weight: 400;
+  line-height: 1.928571429rem;
+  letter-spacing: -0.007142857rem;
+  padding-block: 0;
+}
+.pd-panel .widget-title,
+.pd-panel .account-head,
+.pd-panel .pdm-head {
+  margin-block-start: 1.142857143rem;
+}
+/* The positions' list draws its panel's edge 1px above its title: the title comes that much nearer. */
+.pd-panel .pd-blotter > .widget-title {
+  margin-block-start: calc(1.142857143rem - 1px);
+  margin-inline: 0;
+}
+.pd-panel .account-head > h2 {
+  margin: 0;
+}
+.pd-panel .pdm-head {
+  min-block-size: 0;
+}
+.pd-panel .pdm .watchlist-title {
+  block-size: auto;
+  padding: 0;
+}
 /* The orders title's TEST mark hangs a pixel below its line: room enough to keep it off the note under it, the table
    still starting where chart-fills-panel-until-book-fits expects it. */
 [data-type='orders'] > .widget-title {
@@ -648,4 +678,21 @@
 .pd-panel-head > .pd-panel-grip:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: -2px;
+}
+
+/* The desk's secondary keys are filled, as the redesign's S01 draws its Deposit and Trade keys (issue 14361): the chart's
+   Short key's fill and no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
+.pd .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']),
+.pd .account-head .deposit,
+.pd .lo-btn,
+.pd .lo-reset {
+  border: 0;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  box-shadow: none;
+}
+.pd .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']),
+.pd .lo-btn:hover:not(:disabled),
+.pd .lo-reset:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  box-shadow: none;
 }
