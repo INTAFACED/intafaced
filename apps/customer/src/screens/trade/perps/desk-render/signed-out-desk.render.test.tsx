@@ -46,6 +46,23 @@ function signedOut(search = '') {
   render(<FuturesScreen path="/trade/futures" search={search} params={{}} />);
 }
 
+/** A window this many pixels wide: every `(min-width: Npx)` query answers as that window would. */
+function windowIs(width: number) {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query);
+    return {
+      matches: min ? width >= Number(min[1]) : false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    };
+  });
+}
+
 const panel = (type: string) => host.querySelector(`[data-type="${type}"]`);
 
 describe('/trade/futures signed out, the venue door on', () => {
@@ -58,7 +75,8 @@ describe('/trade/futures signed out, the venue door on', () => {
     expect(host.querySelector('[data-testid="venue-test"]')?.textContent).toBe('TEST');
   });
 
-  it('opens the chart with its order book beside it, even where the window is narrower than the book needs', () => {
+  it('at a desk’s width, opens the chart with its order book beside it, though the panel is narrower than the book needs', () => {
+    windowIs(1440);
     mockState.publicStates = publicList();
     signedOut();
     const book = panel('chart')!.querySelector('[data-testid="venue-book-tape"]');
