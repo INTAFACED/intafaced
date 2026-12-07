@@ -18,8 +18,8 @@ import type { ActionApprovalService } from './action-approval-service.js';
 import { requirePrivilegedDualControl, PrivilegedDualControlError } from './privileged-dual-control.js';
 
 export const LEGACY_KEY_ID = 'legacy';
-const AUTH_KEY_ROTATE_TARGET = 'identity.auth_key_rotate';
-const AUTH_KEY_REMOVE_OLD_TARGET = 'identity.auth_key_remove_old';
+export const AUTH_KEY_ROTATE_TARGET = 'identity.auth_key_rotate';
+export const AUTH_KEY_REMOVE_OLD_TARGET = 'identity.auth_key_remove_old';
 
 export type AuthKeyErrorCode =
   | 'auth_key.material_missing'
