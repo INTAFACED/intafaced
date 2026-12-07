@@ -5,9 +5,9 @@
 //   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://beta.intafaced.com \
 //   INTAFACED_JOIN_HOST=https://join.intafaced.com node apps/customer/deployment/host-dispatch.mjs [--out file]
 //
-// Only GET requests go out, to hosts the owner named, and only to the paths each host publishes to anyone: the apex and
-// invitation descriptors, the customer descriptor and the join host's one api probe. No secret is read and the receipt
-// holds no user data. Every other path of the deployed hosts stays behind their sign-in.
+// Only GET requests go out, to hosts the owner named, and in deployment mode only to each host's build descriptor (the
+// apex, customer and invitation descriptors), the one path a deployed host publishes outside its sign-in. No secret is
+// read and the receipt holds no user data. LOCAL TEST mode also probes the join host's api path on the stack's own sites.
 //
 // LOCAL TEST (`--local-test --out <file>`, the local test stack only): the hosts are the stack's own loopback sites,
 // http://127.0.0.1:<port>, and the receipt says `test: true`. It refuses unless APP_ENV is exactly dev or test, never
@@ -100,6 +100,11 @@ const notServed = (role, origin, why) => ({ role, host: origin, result: hostCode
 /** What the apex build publishes at APEX_DESCRIPTOR_PATH, as the customer build publishes /customer-deployment.json. */
 export const APEX_DESCRIPTOR_PATH = '/apex-deployment.json';
 export const APEX_PRODUCT = 'intafaced-apex';
+/**
+ * The deployed apex's descriptor, byte for byte: the apex is built outside this repository, and it answers
+ * APEX_DESCRIPTOR_PATH with exactly this object as compact JSON (JSON.stringify), so its build id is known here.
+ */
+export const APEX_DESCRIPTOR = Object.freeze({ product: APEX_PRODUCT, schemaVersion: 1 });
 
 /**
  * The apex serves its own build: its descriptor names the apex product. Only the descriptor is read: the deployed hosts
@@ -137,8 +142,11 @@ async function checkApp(fetchImpl, origin, timeoutMs) {
 export const INVITATION_DESCRIPTOR_PATH = '/invitation-deployment.json';
 export const INVITATION_PRODUCT = 'intafaced-invitation';
 
-/** The join host serves the invitation build: its descriptor names the invitation product, and its api path reaches Edge. */
-async function checkJoin(fetchImpl, origin, timeoutMs) {
+/**
+ * The join host serves the invitation build: its descriptor names the invitation product. With `probe` (LOCAL TEST mode,
+ * the stack's own sites), its api path also reaches Edge; a deployed host keeps its api behind its sign-in.
+ */
+async function checkJoin(fetchImpl, origin, timeoutMs, probeApi) {
   const got = await readDescriptor(fetchImpl, origin, INVITATION_DESCRIPTOR_PATH, timeoutMs);
   if (got.failed) return notServed('join', origin, got.failed);
   const { descriptor } = got;
@@ -150,6 +158,7 @@ async function checkJoin(fetchImpl, origin, timeoutMs) {
       detail: 'the join host publishes no invitation descriptor',
     };
   }
+  if (!probeApi) return { role: 'join', host: origin, result: 'served', buildId: buildIdOf(got.body) };
   // An unknown procedure still answers with a tRPC error that names the path the edge received.
   // A changed prefix shows up there. The answer's status is not the proof, so any status is read.
   const probe = await get(fetchImpl, origin, `/api/ops/trpc/${PROXY_PROBE}`, timeoutMs, { anyStatus: true });
@@ -212,6 +221,7 @@ export async function runHostDispatch({
   now = () => new Date(),
   timeoutMs = TIMEOUT_MS,
   localTest = false,
+  probe = localTest,
 } = {}) {
   const checkedAt = now().toISOString();
   if (localTest && (!LOCAL_TEST_APP_ENVS.includes(env.APP_ENV) || resolve(receiptFile) === DEFAULT_RECEIPT)) {
@@ -236,7 +246,7 @@ export async function runHostDispatch({
     hosts = await Promise.all([
       checkApex(fetchImpl, origins.apex, timeoutMs, localTest),
       checkApp(fetchImpl, origins.app, timeoutMs),
-      checkJoin(fetchImpl, origins.join, timeoutMs),
+      checkJoin(fetchImpl, origins.join, timeoutMs, probe),
     ]);
   }
   const ok = hosts.length === ROLES.length && hosts.every((host) => host.result === 'served');

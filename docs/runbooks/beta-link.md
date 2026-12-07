@@ -85,8 +85,7 @@ tooling/beta/beta-round.test.mjs`.
 
 **The Cloudflare side** (the `intafaced.com` zone, the tunnel `intafaced-beta`, the Access apps and their invite list,
 and the Bypass apps that open exactly the host check's paths to anyone: the apex's `/apex-deployment.json`, the
-beta's `/customer-deployment.json`, and the join host's `/invitation-deployment.json` and
-`/api/ops/trpc/host-dispatch.probe`, each also routed by the tunnel without the Access check; every other path stays
+beta's `/customer-deployment.json`, and the join host's `/invitation-deployment.json`, each also routed by the tunnel without the Access check; every other path stays
 behind the login, so J-home-ia-11 #5 reads the live hosts with no secret,
 project-state decision PR #4539) is set by the owner's agents with his Cloudflare key, which lives outside this repository.
 

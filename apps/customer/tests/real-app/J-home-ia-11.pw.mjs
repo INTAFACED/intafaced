@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
+import { APEX_DESCRIPTOR } from '../../deployment/host-dispatch.mjs';
 import { founderTotp, makeContext, stackFounderScopes } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 import { FOUNDER_VAULT_NAME, foundersEnrolled } from '../../../../tooling/scripts/local-test-founders.mjs';
@@ -665,8 +666,11 @@ test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a 
     ['apex', DEPLOYED_HOSTS.apex, 'served'],
     ['app', DEPLOYED_HOSTS.app, 'served'],
     ['join', DEPLOYED_HOSTS.join, 'served'],
-  ]); // The right builds: the app and join hosts serve this repository's own Customer and invitation descriptors, byte for byte.
+  ]);
+  // The right builds, byte for byte: the apex serves its agreed descriptor (APEX_DESCRIPTOR, built outside this repository),
+  // and the app and join hosts serve this repository's own Customer and invitation descriptors.
   const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.apex).toBe(buildIdOf(JSON.stringify(APEX_DESCRIPTOR)));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
   expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

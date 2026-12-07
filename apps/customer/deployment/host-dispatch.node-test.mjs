@@ -7,13 +7,13 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_RECEIPT, runHostDispatch } from './host-dispatch.mjs';
+import { APEX_DESCRIPTOR, DEFAULT_RECEIPT, runHostDispatch } from './host-dispatch.mjs';
 
 const script = fileURLToPath(new URL('./host-dispatch.mjs', import.meta.url));
 const customerIndex = '<!doctype html><html><body><div id="root"></div></body></html>';
 const inviteIndex = '<!doctype html><html><body><div id="app"></div></body></html>';
 const descriptor = JSON.stringify({ product: 'intafaced-customer', frontend: 'react', transport: 'same-origin', schemaVersion: 1 });
-const apexDescriptor = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1 });
+const apexDescriptor = JSON.stringify(APEX_DESCRIPTOR);
 const apexStandIn = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1, test: true });
 const inviteDescriptor = JSON.stringify({ product: 'intafaced-invitation', schemaVersion: 1 });
 const edgeError = (path) => JSON.stringify([{ error: { message: 'No procedure', code: -32004, data: { code: 'NOT_FOUND', path } } }]);
@@ -235,13 +235,13 @@ test('a host that does not resolve, answers an error, redirects or times out is 
   });
 });
 
-test('an api path whose prefix was rewritten is host.proxy_prefix_changed; a non-edge answer is host.proxy_unproven', async () => {
+test('probing (the LOCAL TEST default), an api path whose prefix was rewritten is host.proxy_prefix_changed; a non-edge answer is host.proxy_unproven', async () => {
   const rewritten = {
     ...healthy,
     join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError('ops/trpc/host-dispatch.probe')] : healthy.join(path)),
   };
   await withRun(rewritten, undefined, async ({ run }) => {
-    const { ok, hosts } = await run();
+    const { ok, hosts } = await run({ probe: true });
     assert.equal(ok, false);
     const join = hosts.find((host) => host.role === 'join');
     assert.equal(join.result, 'host.proxy_prefix_changed');
@@ -250,7 +250,7 @@ test('an api path whose prefix was rewritten is host.proxy_prefix_changed; a non
   // The index fallback answering the api path means the edge was never reached.
   const fallback = (path) => (path === '/invitation-deployment.json' ? [200, inviteDescriptor] : [200, inviteIndex]);
   await withRun({ ...healthy, join: fallback }, undefined, async ({ run }) => {
-    const { hosts } = await run();
+    const { hosts } = await run({ probe: true });
     assert.equal(hosts.find((host) => host.role === 'join').result, 'host.proxy_unproven');
   });
 });
@@ -442,13 +442,13 @@ test('LOCAL TEST: the command checks loopback sites with the real fetch and exit
   });
 });
 
-test("each host is read only at the paths it publishes to anyone: its descriptor, and the join host's one api probe", async () => {
+test('each deployed host is read only at its build descriptor, never its api', async () => {
   await withRun(healthy, undefined, async ({ run, stub }) => {
     assert.equal((await run()).ok, true);
     assert.deepEqual(stub.hits, {
       apex: ['GET /apex-deployment.json'],
       app: ['GET /customer-deployment.json'],
-      join: ['GET /invitation-deployment.json', 'GET /api/ops/trpc/host-dispatch.probe'],
+      join: ['GET /invitation-deployment.json'],
     });
   });
 });
@@ -459,4 +459,8 @@ test('the join host serving an index but no invitation descriptor is host.join_w
     const { hosts } = await run();
     assert.equal(hosts.find((host) => host.role === 'join').result, 'host.join_wrong_build');
   });
+});
+
+test('the deployed apex descriptor is the one the apex answers, compact, so its build id is known', () => {
+  assert.equal(JSON.stringify(APEX_DESCRIPTOR), '{"product":"intafaced-apex","schemaVersion":1}');
 });
