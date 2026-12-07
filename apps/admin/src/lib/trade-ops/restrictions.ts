@@ -104,7 +104,7 @@ export const stateWords = (s: Pick<AccountControlState, 'restricted'>): string =
   s.restricted ? 'Restricted: new orders are blocked, cancels still work' : 'Not restricted: trading normally';
 
 /** One sentence per history row. */
-function describeResult(r: AccountControlResult): string {
+export function describeResult(r: AccountControlResult): string {
   const verb = r.action === 'restrict' ? 'restrict trading' : 'lift the restriction';
   switch (r.outcome) {
     case 'changed':

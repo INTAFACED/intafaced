@@ -65,7 +65,7 @@ export function statusLabel(status: OrderStatusWord): string {
   }
 }
 
-interface OrderReadFill {
+export interface OrderReadFill {
   readonly id: string;
   readonly price: string;
   readonly qty: string;
@@ -277,7 +277,7 @@ export function venueStatusLabel(status: VenueStatusWord): string {
   }
 }
 
-interface VenueOrderFill {
+export interface VenueOrderFill {
   readonly fillId: string;
   readonly price: string;
   readonly amount: string;
@@ -288,7 +288,7 @@ interface VenueOrderFill {
   readonly filledAt: string;
 }
 
-interface VenueOrderView {
+export interface VenueOrderView {
   readonly symbol: string;
   readonly side: string;
   readonly type: string;

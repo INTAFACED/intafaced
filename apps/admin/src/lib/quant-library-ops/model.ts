@@ -7,7 +7,7 @@ import type { Part } from '@/lib/part';
  *
  * The proxy names its actions one by one: any other `op` is refused before anything reaches svc-quant.
  */
-const LIBRARY_DESK_OPS = ['hide', 'unhide', 'remove', 'dispute-open', 'dispute-resolve'] as const;
+export const LIBRARY_DESK_OPS = ['hide', 'unhide', 'remove', 'dispute-open', 'dispute-resolve'] as const;
 export type LibraryDeskOp = (typeof LIBRARY_DESK_OPS)[number];
 export const isLibraryDeskOp = (op: unknown): op is LibraryDeskOp => (LIBRARY_DESK_OPS as readonly unknown[]).includes(op);
 

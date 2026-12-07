@@ -214,7 +214,7 @@ export function publishApprovalOf(raw: unknown): PublishApproval | null {
   return { approvalId, operationId, targetId, status, requesterId, approverId, createdAt };
 }
 
-type IncidentState = 'draft' | 'open' | 'resolved';
+export type IncidentState = 'draft' | 'open' | 'resolved';
 
 export interface Incident {
   readonly root: OperatorNotice;

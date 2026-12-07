@@ -60,7 +60,7 @@ export function matchingEdgePath(a: MatchingActionSpec, marketId: string | null)
 export const matchingIdempotencyKey = (a: MatchingActionSpec, marketId: string | null, approvalId: string): string =>
   `desk-${a.name}-${marketId ?? 'venue'}-${approvalId}`.slice(0, 200);
 
-type MatchingStep = 'propose' | 'status' | 'run';
+export type MatchingStep = 'propose' | 'status' | 'run';
 
 export type MatchingCheck =
   | {

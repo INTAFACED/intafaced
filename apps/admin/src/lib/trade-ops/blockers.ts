@@ -69,3 +69,5 @@ export const BLOCKERS = {
     'TRD-0209',
   ),
 } as const satisfies Record<string, Blocker>;
+
+export type BlockerKey = keyof typeof BLOCKERS;

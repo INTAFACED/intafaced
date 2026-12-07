@@ -29,14 +29,14 @@ import {
 } from '@intafaced/contracts/ledger-reconciliation';
 
 export type { ReconciliationControlRunList, ReconciliationControlRunView, ReconciliationControlView, ReconciliationLifecycle };
-type ControlTemplate = (typeof RECONCILIATION_TEMPLATES)[number];
-type ControlSeverity = (typeof RECONCILIATION_SEVERITIES)[number];
+export type ControlTemplate = (typeof RECONCILIATION_TEMPLATES)[number];
+export type ControlSeverity = (typeof RECONCILIATION_SEVERITIES)[number];
 export const CONTROL_TEMPLATES = RECONCILIATION_TEMPLATES;
 export const CONTROL_SEVERITIES = RECONCILIATION_SEVERITIES;
 export const OWNER_TYPES = ['user', 'subaccount', 'module', 'house', 'treasury'] as const;
 export const ACCOUNT_KINDS = ['available', 'hold', 'escrow', 'stake', 'collateral'] as const;
 export const CADENCES = ['hourly', 'daily', 'weekly', 'monthly'] as const;
-type Cadence = (typeof CADENCES)[number];
+export type Cadence = (typeof CADENCES)[number];
 
 /** svc-ledger's list answer, or null when it is not exactly that shape. */
 export function parseControlList(raw: unknown): ReconciliationControlView[] | null {

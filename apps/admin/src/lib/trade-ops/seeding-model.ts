@@ -8,7 +8,7 @@ import { canonicalJson } from './fees-hash';
  * svc-trade hashes when it writes the version.
  */
 
-const MM_SEED_UNSET = 'mm.seed_unset';
+export const MM_SEED_UNSET = 'mm.seed_unset';
 export const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
 export const MM_SEED_TARGET_SERVICE = 'svc-trade';
 export const MM_SEED_POLICY_VERSION = 'trade-mm-seed-config-v1';
@@ -38,7 +38,7 @@ export interface SeedConfigRow extends SeedConfigDraft {
 const blank = (v: string | null | undefined): boolean => v == null || v.trim() === '';
 
 /** The first blank value of an enabled configuration, as svc-trade names it; null when none. */
-function firstUnset(c: SeedConfigDraft): string | null {
+export function firstUnset(c: SeedConfigDraft): string | null {
   if (!c.enabled) return null;
   if (blank(c.halfSpreadBps)) return 'half spread';
   if (blank(c.stepBps)) return 'step';
