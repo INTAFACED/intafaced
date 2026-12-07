@@ -671,7 +671,7 @@ export function PerpsChart({
                 >
                   {older.state === 'reading' || older.state === 'failed'
                     ? t(`Older ${older.state}`)
-                    : `${t('Older depth', { bars: String(loaded.length), from: statusTime(loaded[0]!.t) })} ${t(
+                    : `${t('Older depth', { count: loaded.length, from: statusTime(loaded[0]!.t) })} ${t(
                         older.state === 'ended' ? 'Older ended' : 'Older more',
                       )}`}
                 </p>

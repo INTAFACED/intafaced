@@ -7,7 +7,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Older reading': 'Reading older candles…',
   'Older failed': 'Older candles could not be read. Drag back to try again.',
   'Older ended': 'The venue has no older candles.',
-  'Older depth': '{bars} bars loaded, from {from}.',
+  'Older depth': { one: '{count} bar loaded, from {from}.', other: '{count} bars loaded, from {from}.' },
   'Older more': 'Drag back for more.',
   'Chart keys': 'Arrow keys move the chart, plus and minus zoom, Home shows the newest bars.',
   'Go to date': 'Go to date',
