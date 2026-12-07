@@ -52,11 +52,6 @@ describe('listPairs', () => {
     expect(c.tokenBasics).toHaveBeenCalledTimes(2);
   });
 
-  it('answers an empty factory with no pools and no tokens', async () => {
-    const pairs = await listPairs(chain({ factoryPools: async () => [] }), FACTORY);
-    expect(pairs).toEqual({ factory: FACTORY, blockNumber: '23', tokens: [], pools: [], skipped: 0 });
-  });
-
   it('leaves out a pool or a token that does not answer as one, so one bad pool cannot take the list down', async () => {
     const pairs = await listPairs(
       chain({

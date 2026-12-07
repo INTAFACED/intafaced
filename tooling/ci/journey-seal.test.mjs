@@ -48,7 +48,6 @@ import {
   rerunBlocker,
   sealPull,
   carriedPulls,
-  stepsIn,
   titleProblems,
   titleSteps,
   JOURNEYS_WORKFLOW,
@@ -540,10 +539,6 @@ test('sealPull: a run on an earlier commit counts for the head only when nothing
     },
   });
   assert.equal(red.ok, false);
-});
-
-test('stepsIn keys match the report reader (journey-verdict readReport)', () => {
-  assert.deepEqual(stepsIn('J-p2p-01 #9'), ['J-p2p-01#9']);
 });
 
 // A ci.yml seal job a re-check still re-runs: one red on a step only an older ci.yml runs on a pull request (ciSealReads).

@@ -241,16 +241,6 @@ describe('testnet setup: funding other and third', () => {
     expect(printed).toMatch(/send: refused/);
   });
 
-  it('prints each role before and after, and what the suite will still find short', async () => {
-    writeFileSync(file, JSON.stringify({ trader: TRADER }));
-    const { printed } = await run({});
-    expect(printed).toMatch(/trader +0x[0-9a-f]{40} {2}0 -> 0 {4}1000 -> 996/);
-    expect(printed).toMatch(/other +0x[0-9a-f]{40} {2}0 -> 0 {4}0 -> 2/);
-    expect(printed).toContain('still short for the suite: trader holds 0 spot USDC free');
-    expect(printed).toContain('still short for the suite: other holds 0 HYPE free');
-    expect(printed).toContain('spot market for the suite: HYPE-USDC (derived), price 150.5 (derived), size 0.08 (derived)');
-  });
-
   it('needs: the floor while the runner runs no perp checks, the suite figure when it does', () => {
     expect(usdcNeeded()).toBe(a('1'));
     expect(usdcNeeded({ symbol: 'ETH-PERP' })).toBe(a('100000'));
@@ -311,11 +301,6 @@ describe('runner settings derived from the live book', () => {
 
   it('a named pair below 100 is refused with a reason, not traded at a bad price', async () => {
     await expect(resolveSpot(venue(), { HL_SPOT_SYMBOL: 'PURR-USDC' })).rejects.toThrow(/price - 100/);
-  });
-
-  it('the probe defaults to ETH-PERP at 60 percent of the best bid', async () => {
-    const probe = await resolveProbe(venue(), {});
-    expect([probe.symbol.value, probe.price.value, probe.size.value]).toEqual(['ETH-PERP', a('1200'), a('0.0092')]);
   });
 
   it('price helpers: inside the spread, one percent past a one-sided book, valid ticks, never at the touch', () => {

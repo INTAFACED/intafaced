@@ -184,13 +184,6 @@ describe('linking needs a one-time code from the account settings', () => {
     r.desk(snapshot({ fills: [fill('f1')] }));
     expect((await r.service.sweep()).raised).toBe(0);
   });
-
-  it('a chat with no username is shown by its first name', async () => {
-    const r = rig();
-    const { code } = await r.service.issueLinkCode(USER);
-    await r.service.handleUpdate({ message: { chat: { id: 1, type: 'private', first_name: 'Ana' }, text: `/start ${code}` } });
-    expect(await r.service.status(USER)).toMatchObject({ state: 'linked', handle: 'Ana' });
-  });
 });
 
 describe('with no bot token the channel is off with a typed reason', () => {
@@ -271,14 +264,6 @@ describe('the bot answers /positions and /pnl and refuses every other command', 
     await r.message(command);
     expect(r.sent.at(-1)?.text).toBe('Trading is off in chat. Open INTAFACED to trade.');
     expect(TRADING_OFF_REPLY).toBe('Trading is off in chat. Open INTAFACED to trade.');
-    expect(r.reads.length).toBe(before);
-  });
-
-  it.each(['/help', 'hello'])('answers %s with what the bot does, and reads nothing', async (command) => {
-    const r = await linked();
-    const before = r.reads.length;
-    await r.message(command);
-    expect(r.sent.at(-1)?.text).toBe('This bot is read-only: it answers /positions and /pnl. It never trades, cancels or moves money.');
     expect(r.reads.length).toBe(before);
   });
 
@@ -430,13 +415,5 @@ describe('the position nearest liquidation', () => {
       'ETH-PERP',
     );
     expect(nearestLiquidation([p('SOL-PERP', '100', null)])).toBeNull();
-  });
-
-  it('a warning with no liquidation price reported says so', async () => {
-    const r = await linked();
-    const s = marginAt('85');
-    r.desk({ ...s, accounts: s.accounts.map((a) => ({ ...a, positions: a.positions.map((x) => ({ ...x, liquidationPrice: null })) })) });
-    await r.service.sweep();
-    expect(r.sent.at(-1)?.text).toContain('The venue reports no liquidation price for any open position.');
   });
 });

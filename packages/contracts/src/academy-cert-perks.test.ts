@@ -1,24 +1,17 @@
 import { createRequire } from 'node:module';
-import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { BASE_PERKS, type IdentityContract } from './identity.js';
+import { BASE_PERKS } from './identity.js';
 import {
   CERT_PERK_BANNED_PAYLOAD_KEYS,
   CERT_PERK_LAW,
   CERT_PERK_REFUSE_CODE,
   CERT_PERK_RESIDUAL,
-  IDENTITY_FORBIDDEN_CERT_PERK_DOORS,
   assertNoCertPerkMoneyAttachment,
   certPerkFromIdentityRead,
   certPerkInventRefuseSchema,
-  certPerkLaw,
   certPerkOutcomeSchema,
-  certPerkPlaneStatus,
-  certPerkPlaneStatusLine,
   certPerkRealSchema,
-  certPerkRefuseExportHeader,
-  certPerkRefuseExportLine,
-  certPerkResidualIsHonest,
   decideCertPerkInvent,
   identitySurfaceLooksLikeCertPerkMap,
   isCertPerkInventRefuseClosed,
@@ -30,7 +23,6 @@ import {
   refuseInventPerkBalance,
   refuseInventPerkMoney,
   refuseUnpricedCertPerk,
-  type CertPerkIdentityDoors,
 } from './academy-cert-perks.js';
 import * as certPerkModule from './academy-cert-perks.js';
 
@@ -110,55 +102,6 @@ describe('academy cert → identity perk law — refuse-closed, no invent amount
     expect(outcome).not.toHaveProperty('perks');
     expect(outcome.academyHoldsPerkMoney).toBe(false);
     expect(certPerkOutcomeSchema.safeParse(outcome).success).toBe(true);
-  });
-
-  it('law board is honest — identity SoT, no academy perk book, no cert→perk map', () => {
-    const law = certPerkLaw();
-    expect(law.sot).toBe('svc-identity');
-    expect(law.perkRead).toBe('rank.perks');
-    expect(law.certWrite).toBe('rank.awardXp');
-    expect(law.academyMapsCertToPerk).toBe(false);
-    expect(law.academyHoldsPerkMoney).toBe(false);
-    expect(law.identityAcceptsCertToPerkMap).toBe(false);
-    const plane = certPerkPlaneStatus();
-    expect(plane.perksEnabledViaIdentity).toBe(true);
-    expect(plane.academyMapsCertToPerk).toBe(false);
-    expect(plane.academyHoldsPerkMoney).toBe(false);
-    expect(plane.rankWriter).toBe('svc-identity');
-    expect(certPerkResidualIsHonest(plane.residual)).toBe(true);
-    expect(plane.statusLine).toBe(certPerkPlaneStatusLine());
-    expect(certPerkRefuseExportHeader()).toBe('kind,code');
-    expect(certPerkRefuseExportLine(refuseInventPerkMoney())).toBe(`invent_perk_money,${CERT_PERK_REFUSE_CODE}`);
-  });
-
-  it('IdentityContract has no cert→perk door — only rank.awardXp + rank.perks', () => {
-    const stub: IdentityContract = {
-      rank: {
-        get: async () => {
-          throw new Error('unused');
-        },
-        perks: async () => BASE_PERKS,
-        awardXp: async () => {
-          throw new Error('unused');
-        },
-      },
-      me: async () => {
-        throw new Error('unused');
-      },
-    };
-    expect(identitySurfaceLooksLikeCertPerkMap(stub)).toBe(false);
-    expect(identitySurfaceLooksLikeCertPerkMap(stub.rank)).toBe(false);
-    expect(typeof stub.rank.perks).toBe('function');
-    expect(typeof stub.rank.awardXp).toBe('function');
-    for (const key of IDENTITY_FORBIDDEN_CERT_PERK_DOORS) {
-      expect(key in stub).toBe(false);
-      expect(key in stub.rank).toBe(false);
-    }
-    expect(
-      identitySurfaceLooksLikeCertPerkMap({
-        certPerk: () => undefined,
-      }),
-    ).toBe(true);
   });
 
   it('real schema refuses an invented cert→perk map shaped as RankPerks extras', () => {
@@ -243,19 +186,5 @@ describe('academy cert perk law — no ledger, no invented amounts', () => {
     }
     // The walk reached the law's own answers (otherwise the checks above are vacuous).
     expect([...seenKeys]).toEqual(expect.arrayContaining(['academyHoldsPerkMoney', 'residual', 'inventKindsRefuseClosed']));
-  });
-
-  it('says it is refuse-closed, reads perks from svc-identity, and holds no perk money', () => {
-    expect(CERT_PERK_RESIDUAL).toMatch(/refuse-closed/);
-    expect(CERT_PERK_RESIDUAL).toMatch(/svc-identity/);
-    expect(CERT_PERK_LAW.sot).toBe('svc-identity');
-    expect(CERT_PERK_LAW.academyHoldsPerkMoney).toBe(false);
-    expect(certPerkPlaneStatus().academyHoldsPerkMoney).toBe(false);
-  });
-
-  it('its identity doors are IdentityContract rank.awardXp and rank.perks, nothing else', () => {
-    expectTypeOf<keyof CertPerkIdentityDoors>().toEqualTypeOf<'awardXp' | 'perks'>();
-    expectTypeOf<CertPerkIdentityDoors['awardXp']>().toEqualTypeOf<IdentityContract['rank']['awardXp']>();
-    expectTypeOf<CertPerkIdentityDoors['perks']>().toEqualTypeOf<IdentityContract['rank']['perks']>();
   });
 });

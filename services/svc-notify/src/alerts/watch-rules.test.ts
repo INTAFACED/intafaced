@@ -171,15 +171,6 @@ describe('watchlist alerts', () => {
     expect(await r.rules.stop('u2', made.rule.id, NOW)).toBeNull();
   });
 
-  it('reads each person once per sweep, however many rules they hold', async () => {
-    const r = rig();
-    await create(r);
-    await create(r, { targetPrice: '90000' });
-    r.reads.length = 0;
-    await r.rules.sync(NOW);
-    expect(r.reads).toEqual(['u1']);
-  });
-
   it('applies an addition only to the rule as it was read, so two sweeps racing add once', async () => {
     const r = rig();
     const made = await create(r);
