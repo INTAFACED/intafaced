@@ -614,7 +614,7 @@ test(`${J} #4 scrolls back to the oldest bar on the launch model, more history l
   // The stated depth is what the chart holds: its count and its first bar.
   await expect(note).toHaveAttribute('data-bars', String(after));
   await expect(note).toHaveAttribute('data-from', String(first));
-  await expect(note).toContainText(`${after} bars loaded, from `);
+  await expect(note).toContainText(`${after.toLocaleString('en-GB')} bars loaded, from `);
   await expect(note).toContainText(/Drag back for more\.|The venue has no older candles\./);
 
   // The mouse pans too: zoomed in at the newest bars (Home, then +), a drag right moves the view back by the same width.
