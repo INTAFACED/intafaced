@@ -87,23 +87,21 @@ class FakeSocket implements SocketLike {
 }
 
 describe('the quotes adapter', () => {
-  it('answers markets.quotes from svc-trade, every absent field null and the contract parsing it', () => {
+  it('answers markets.quotes from svc-trade, only sourced fields, the contract parsing it', () => {
     const quotes = quotesFromVenue(tickers, states, ['BTC-PERP', 'ETH-PERP', 'NOPE-PERP']);
     expect(marketsQuotesResponse.safeParse(quotes).success).toBe(true);
-    expect(quotes.results.map((q) => q.symbol)).toEqual(['BTC-PERP', 'ETH-PERP']);
-    const [btc, eth] = quotes.results;
+    expect(quotes.quotes.map((q) => q.symbol)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    const [btc, eth] = quotes.quotes;
     expect(btc).toMatchObject({
-      lastTradePrice: '100',
-      bidPrice: '99.5',
-      askPrice: '100.5',
-      previousClose: '80',
-      bidSize: null,
-      askSize: null,
-      tradingHalted: null,
-      state: null,
-      updatedAt: AS_OF,
+      last: '100',
+      bid: '99.5',
+      ask: '100.5',
+      price24hAgo: '80',
+      halted: null,
+      status: null,
+      asOf: AS_OF,
     });
-    expect(eth).toMatchObject({ tradingHalted: true, state: 'halted' });
+    expect(eth).toMatchObject({ halted: true, status: 'halted' });
   });
 
   it('turns svc-ws book, trade and candle updates into contract frames', () => {
@@ -112,13 +110,10 @@ describe('the quotes adapter', () => {
         kind: 'quote',
         symbol: 'BTC-PERP',
         time: 5,
-        bidPrice: '99',
+        bid: '99',
         bidSize: '2',
-        askPrice: '101',
+        ask: '101',
         askSize: '3',
-        lastTradePrice: null,
-        previousClose: null,
-        volume: null,
       },
     ]);
     const print = { tradeId: 't1', price: '101.5', amount: '0.2', takerSide: 'buy' as const, tradedAt: '2026-12-07T00:00:01.000Z' };
@@ -131,7 +126,7 @@ describe('the quotes adapter', () => {
     });
     expect(
       framesFromLive('BTC-PERP', { ch: 'candles', candle: { t: 0, o: '1', h: '2', l: '1', c: '2', v: '3' }, at: 7 }, '1m')[0],
-    ).toMatchObject({ kind: 'candle', vwap: null, count: null });
+    ).toMatchObject({ kind: 'candle', tradeCount: null });
   });
 });
 

@@ -35,7 +35,7 @@ export function liveReducer(state: LiveQuotes, action: LiveAction): LiveQuotes {
   if (f.kind === 'quote')
     return {
       ...state,
-      [f.symbol]: { ...had, bid: f.bidPrice, bidSize: f.bidSize, ask: f.askPrice, askSize: f.askSize, quoteAt: f.time, live: true },
+      [f.symbol]: { ...had, bid: f.bid, bidSize: f.bidSize, ask: f.ask, askSize: f.askSize, quoteAt: f.time, live: true },
     };
   if (f.kind === 'trade') {
     if (had.lastAt !== null && f.time < had.lastAt) return state;
@@ -47,7 +47,7 @@ export function liveReducer(state: LiveQuotes, action: LiveAction): LiveQuotes {
 export interface QuoteRow {
   readonly symbol: string;
   readonly last: string | null;
-  readonly previousClose: string | null;
+  readonly price24hAgo: string | null;
   readonly bid: string | null;
   readonly bidSize: string | null;
   readonly ask: string | null;
@@ -59,22 +59,22 @@ export interface QuoteRow {
 
 /** One row per symbol, in order: the snapshot's figures, each replaced by the stream's where the stream's is newer. */
 export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | null, live: LiveQuotes): QuoteRow[] {
-  const bySymbol = new Map((snapshot?.results ?? []).map((q) => [q.symbol, q]));
+  const bySymbol = new Map((snapshot?.quotes ?? []).map((q) => [q.symbol, q]));
   return symbols.map((symbol) => {
     const q = bySymbol.get(symbol);
     const l = live[symbol] ?? NONE;
-    const at = q ? Date.parse(q.updatedAt) : -Infinity;
+    const at = q ? Date.parse(q.asOf) : -Infinity;
     const book = l.quoteAt !== null && l.quoteAt >= at;
     const print = l.lastAt !== null && l.lastAt >= at;
     return {
       symbol,
-      last: print ? l.last : (q?.lastTradePrice ?? null),
-      previousClose: q?.previousClose ?? null,
-      bid: book ? l.bid : (q?.bidPrice ?? null),
+      last: print ? l.last : (q?.last ?? null),
+      price24hAgo: q?.price24hAgo ?? null,
+      bid: book ? l.bid : (q?.bid ?? null),
       bidSize: book ? l.bidSize : null,
-      ask: book ? l.ask : (q?.askPrice ?? null),
+      ask: book ? l.ask : (q?.ask ?? null),
       askSize: book ? l.askSize : null,
-      halted: q?.tradingHalted ?? null,
+      halted: q?.halted ?? null,
       live: l.live,
     };
   });
@@ -85,7 +85,7 @@ const HUNDRED = dec('100');
 /** The move since the price 24 hours ago, as a signed percentage with two places; null when either side is missing. */
 export function changePct(row: QuoteRow): string | null {
   const last = dec(row.last);
-  const prev = dec(row.previousClose);
+  const prev = dec(row.price24hAgo);
   if (last === null || prev === null || HUNDRED === null) return null;
   const move = ratio(sub(last, prev), prev);
   if (move === null) return null;

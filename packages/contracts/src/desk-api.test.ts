@@ -9,20 +9,21 @@ import { DESK_WRITES } from './desk-api-writes.js';
 interface Leaf {
   readonly path: string;
   readonly source: string;
-  readonly reason?: string;
 }
 
 /** Every field of a schema, each with the source its schema carries (or `missing`). */
 function leaves(schema: z.core.$ZodType, path = ''): Leaf[] {
   if (!(schema instanceof z.ZodType)) return [{ path, source: 'missing' }];
   const src = sourceOf(schema);
-  if (src) return [{ path, source: src.source, ...('reason' in src ? { reason: src.reason } : {}) }];
+  if (src) return [{ path, source: src }];
   if (schema instanceof z.ZodObject) return Object.entries(schema.shape).flatMap(([k, v]) => leaves(v, path ? `${path}.${k}` : k));
   if (schema instanceof z.ZodArray) return leaves(schema.element, `${path}[]`);
   if (schema instanceof z.ZodRecord) return leaves(schema.valueType, `${path}{}`);
   if (schema instanceof z.ZodOptional || schema instanceof z.ZodNullable) return leaves(schema.unwrap(), path);
   return [{ path, source: 'missing' }];
 }
+const fieldsOf = (routes: readonly DeskRoute[]) =>
+  routes.flatMap((r) => (r.response ? leaves(r.response).map((l) => ({ route: r.id, ...l })) : []));
 
 describe('the desk contract', () => {
   it('has the 75 routes the design calls, each once', () => {
@@ -55,6 +56,7 @@ describe('the desk contract', () => {
       if (r.mapping.label === 'none') {
         expect(r.source.kind, r.id).toBe('none');
         expect(r.errors, r.id).toContain('notOffered');
+        expect({ response: r.response, query: r.query }, r.id).toEqual({ response: null, query: [] });
       } else {
         expect(r.source.kind, r.id).not.toBe('none');
         expect(r.mapping.call, r.id).toMatch(/^(GET \/api\/v1\/|tRPC svc-)/);
@@ -62,37 +64,41 @@ describe('the desk contract', () => {
     }
   });
 
-  it('gives every field a source: ours, or none with a reason', () => {
-    const all = DESK_ROUTES.flatMap((r) => leaves(r.response).map((l) => ({ route: r.id, ...l })));
-    expect(all.filter((l) => l.source === 'missing')).toEqual([]);
-    expect(all.filter((l) => l.source === 'none' && !l.reason)).toEqual([]);
-    const ours = all.filter((l) => l.source !== 'none').length;
-    expect({ fields: all.length, ours, none: all.length - ours }).toEqual({ fields: 1394, ours: 187, none: 1207 });
+  it('holds only fields with a source, in our names: 187 of the 75 routes, 4 outside', () => {
+    const listed = fieldsOf(DESK_ROUTES);
+    const outside = fieldsOf(DESK_ROUTES_OUTSIDE_75);
+    expect([...listed, ...outside].filter((l) => l.source === 'missing')).toEqual([]);
+    expect({ listed: listed.length, outside: outside.length }).toEqual({ listed: 187, outside: 4 });
+    for (const l of [...listed, ...outside])
+      for (const seg of l.path.replace(/\[\]/g, '').split('.')) expect(seg, `${l.route} ${l.path}`).toMatch(/^[a-z][A-Za-z0-9]*$/);
   });
 
-  it('serves a route only where some field has a source, and refuses the rest as not offered', () => {
-    for (const r of DESK_ROUTES) {
-      const ours = leaves(r.response).filter((l) => l.source !== 'none');
-      if (r.source.kind === 'none') {
-        expect(ours, r.id).toEqual([]);
-        expect(r.errors, r.id).toContain('notOffered');
-      } else expect(ours.length, r.id).toBeGreaterThan(0);
+  it('answers a served route with its fields and lists the rest as not offered, with no fields', () => {
+    for (const r of [...DESK_ROUTES, ...DESK_ROUTES_OUTSIDE_75] as readonly DeskRoute[]) {
+      if (r.source.kind === 'none') expect(r.response, r.id).toBeNull();
+      else if (r.response) expect(leaves(r.response).length, r.id).toBeGreaterThan(0);
     }
+    const notOffered = (list: readonly DeskRoute[]) => list.filter((r) => r.source.kind === 'none').length;
+    expect({ listed: notOffered(DESK_ROUTES), outside: notOffered(DESK_ROUTES_OUTSIDE_75) }).toEqual({ listed: 40, outside: 8 });
   });
 
-  it('parses each route vector, and refuses a value where the contract says absent', () => {
+  it('parses each route vector, and refuses a field the contract does not hold', () => {
     let parsed = 0;
-    for (const r of DESK_ROUTES) {
+    for (const r of [...DESK_ROUTES, ...DESK_ROUTES_OUTSIDE_75] as readonly DeskRoute[]) {
       const vector = DESK_API_VECTORS[r.id];
-      if (vector === null || vector === undefined) continue;
+      if (!r.response) {
+        expect(vector, r.id).toBeUndefined();
+        continue;
+      }
       expect(r.response.safeParse(vector).success, r.id).toBe(true);
       parsed++;
     }
-    expect(parsed).toBe(70);
-    const quotes = DESK_API_VECTORS['markets.quotes'] as { results: Record<string, unknown>[] };
-    const row = quotes.results[0]!;
+    expect(parsed).toBe(Object.keys(DESK_API_VECTORS).length);
+    const quotes = DESK_API_VECTORS['markets.quotes'] as { quotes: Record<string, unknown>[] };
+    const row = quotes.quotes[0]!;
     const route = DESK_ROUTES.find((r) => r.id === 'markets.quotes')!;
-    expect(route.response.safeParse({ results: [{ ...row, askSize: 20 }] }).success).toBe(false);
+    expect(route.response.safeParse({ quotes: [row] }).success).toBe(true);
+    expect(route.response.safeParse({ quotes: [{ ...row, askSize: '20' }] }).success).toBe(false);
   });
 
   it('designs all five writes, each with its back end or the reason it has none', () => {
@@ -104,7 +110,7 @@ describe('the desk contract', () => {
       if (read) expect(read.write, w.id).toBe(true);
     }
     const settings = DESK_WRITES.find((w) => w.id === 'desk.updateSettings')!;
-    expect(settings.request.safeParse({ appSettings: {} }).success).toBe(true);
+    expect(settings.request.safeParse({ privacy: true }).success).toBe(true);
     const widget = DESK_WRITES.find((w) => w.id === 'desk.updateWidgetSettings')!;
     expect(widget.request.safeParse(DESK_API_VECTORS['desk.updateWidgetSettings']).success).toBe(true);
     const logs = DESK_WRITES.find((w) => w.id === 'telemetry.logEvents')!;
@@ -115,7 +121,8 @@ describe('the desk contract', () => {
     expect(DESK_STREAMS.map((s) => s.id)).toEqual(['marketData', 'accountEvents']);
     const fields = DESK_STREAMS.flatMap((s) => s.frame.options.flatMap((o: z.ZodType) => leaves(o).filter((l) => l.path !== 'kind')));
     expect(fields.filter((l) => l.source === 'missing')).toEqual([]);
-    expect(fields).toHaveLength(46);
+    expect(fields).toHaveLength(36);
+    expect(DESK_STREAMS.flatMap((s) => s.notOffered.map((f) => f.frame))).toEqual(['indicatorAlert']);
     expect(
       marketDataFrameSchema.safeParse({
         kind: 'trade',
@@ -125,7 +132,6 @@ describe('the desk contract', () => {
         price: '100.5',
         size: '0.1',
         side: 'buy',
-        extendedHours: null,
       }).success,
     ).toBe(true);
     expect(

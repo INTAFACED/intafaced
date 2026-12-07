@@ -35,8 +35,8 @@ export const deskTracesRequest = batch(
   z.object({ name: z.string().max(100), startedAt: isoDateTime, durationMs: z.number().nonnegative() }).strict(),
 );
 
-/** The settings document's own fields, any of them: the ones with no source are null-typed, so only null is accepted there. */
-export const deskUpdateSettingsRequest = z.object({ appSettings: deskSettingsResponse.shape.appSettings.partial() }).strict();
+/** The settings document's own fields, any of them (only the fields with a source exist). */
+export const deskUpdateSettingsRequest = deskSettingsResponse.partial();
 export const deskUpdateWidgetSettingsRequest = deskUpdateWidgetSettingsResponse;
 
 const telemetryNone = (what: string) =>

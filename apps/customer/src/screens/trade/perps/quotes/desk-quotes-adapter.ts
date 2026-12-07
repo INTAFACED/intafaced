@@ -7,8 +7,8 @@
  * - WebSocket market data: from svc-ws's multiplexed door (`/ws/stream`) through the tab's one live market: a book
  *   update becomes a `quote` frame, each venue print a `trade` frame, a candle a `candle` frame.
  *
- * Every answer is parsed by the contract before a screen sees it, so a field the contract marks absent is null here
- * and a field it sources carries our value or nothing at all.
+ * Every answer is parsed by the contract before a screen sees it. The contract holds only fields our back end has a
+ * source for, so every figure here is ours or null.
  */
 import { marketsQuotesResponse } from '@intafaced/contracts/desk-api-routes.generated';
 import { marketDataFrameSchema, type MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
@@ -23,7 +23,7 @@ import type { ApiResult } from '../../../../shared/api';
 import type { LiveMarket, LiveUpdate } from '../../../../features/trade/venue/live-market';
 
 export type DeskQuotes = z.infer<typeof marketsQuotesResponse>;
-export type DeskQuote = DeskQuotes['results'][number];
+export type DeskQuote = DeskQuotes['quotes'][number];
 
 /** What the adapter reads from our back end. */
 export interface DeskQuotesBackend {
@@ -52,40 +52,27 @@ export type MarketStatuses = {
 /** The contract's `markets.quotes` answer for `symbols`, from our two reads (market states optional: null fields without them). */
 export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuses | null, symbols: readonly string[]): DeskQuotes {
   const status = new Map((states?.value.markets ?? []).map((m) => [m.symbol, m.status ?? null]));
-  const results = symbols.flatMap((symbol) => {
+  const quotes = symbols.flatMap((symbol) => {
     const t = tickers.value[symbol];
     if (!t) return [];
     const last = t.last ?? t.mark ?? null;
     const s = status.get(symbol) ?? null;
     return [
       {
-        askPrice: t.ask,
-        askSize: null,
-        venueAskTime: null,
-        bidPrice: t.bid,
-        bidSize: null,
-        venueBidTime: null,
-        lastTradePrice: last,
-        venueLastTradeTime: null,
-        lastExtendedHoursTradePrice: null,
-        lastNonRegTradePrice: null,
-        venueLastNonRegTradeTime: null,
-        previousClose: t.open ?? null,
-        adjustedPreviousClose: null,
-        previousCloseDate: null,
+        ask: t.ask,
+        bid: t.bid,
+        last,
+        price24hAgo: t.open ?? null,
         symbol,
-        tradingHalted: s === null ? null : s === 'halted',
-        hasTraded: last !== null,
-        lastTradePriceSource: null,
-        lastNonRegTradePriceSource: null,
-        updatedAt: tickers.asOf,
-        instrument: null,
-        instrumentId: symbol,
-        state: s,
+        halted: s === null ? null : s === 'halted',
+        traded: last !== null,
+        asOf: tickers.asOf,
+        marketId: symbol,
+        status: s,
       },
     ];
   });
-  return marketsQuotesResponse.parse({ results });
+  return marketsQuotesResponse.parse({ quotes });
 }
 
 /** One live update from svc-ws as the contract's market-data frames (none for an update the contract has no frame for). */
@@ -97,13 +84,10 @@ export function framesFromLive(symbol: string, update: LiveUpdate, interval?: st
             kind: 'quote',
             symbol,
             time: update.at,
-            bidPrice: update.bids[0]?.[0] ?? null,
+            bid: update.bids[0]?.[0] ?? null,
             bidSize: update.bids[0]?.[1] ?? null,
-            askPrice: update.asks[0]?.[0] ?? null,
+            ask: update.asks[0]?.[0] ?? null,
             askSize: update.asks[0]?.[1] ?? null,
-            lastTradePrice: null,
-            previousClose: null,
-            volume: null,
           },
         ]
       : update.ch === 'trades'
@@ -115,7 +99,6 @@ export function framesFromLive(symbol: string, update: LiveUpdate, interval?: st
             price: p.price,
             size: p.amount,
             side: p.takerSide,
-            extendedHours: null,
           }))
         : [
             {
@@ -128,8 +111,7 @@ export function framesFromLive(symbol: string, update: LiveUpdate, interval?: st
               low: update.candle.l,
               close: update.candle.c,
               volume: update.candle.v,
-              vwap: null,
-              count: null,
+              tradeCount: null,
             },
           ];
   return frames.map((f) => marketDataFrameSchema.parse(f));

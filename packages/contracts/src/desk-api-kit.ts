@@ -2,17 +2,15 @@
  * The desk contract's parts: what every generated route and frame is built from.
  *
  * The desk's screens were designed against a recorded set of REST routes and two WebSocket surfaces. Their contract,
- * in our names, is generated into `desk-api-routes.generated.ts` and `desk-api-streams.generated.ts`. Every field
- * there says where its value comes from:
- *
- * - `sourced(schema, ref)`: our venue read or our service fills it (`ref` names which).
- * - `absent(reason, recorded)`: nothing in our back end holds it, so the contract types it `null` and no adapter can
- *   put a value there. `recorded` keeps the type the design expected; `reason` says why we have none.
+ * in our names and our shape, is generated into `desk-api-routes.generated.ts` and `desk-api-streams.generated.ts`.
+ * It holds only what our back end can answer: every field is `sourced(schema, ref)`, filled by our venue read or our
+ * service (`ref` names which). A route with no source at all is listed with its reason and no response (`notOffered`);
+ * fields with no source are not in the contract.
  */
 import { z } from 'zod';
 import { signedAmountSchema } from './wire-amount.js';
 
-/** Why a field or route has no source in our back end. */
+/** Why a route, frame or field has no source in our back end. */
 export const DESK_ABSENT_REASONS = [
   /** Held by sign-in or identity verification, never served to the desk (a session token, a home address). */
   'auth',
@@ -37,9 +35,6 @@ export const DESK_ABSENT_REASONS = [
 ] as const;
 export type DeskAbsentReason = (typeof DESK_ABSENT_REASONS)[number];
 
-export type DeskFieldSource =
-  { readonly source: string } | { readonly source: 'none'; readonly reason: DeskAbsentReason; readonly recorded: string };
-
 /** A decimal as a string, signed (the design sends every price and amount this way). */
 export const decimal = signedAmountSchema;
 export const isoDateTime = z.string().datetime({ offset: true });
@@ -48,20 +43,10 @@ export const isoDate = z.string().date();
 /** A field our venue read or service fills; `ref` names which. */
 export const sourced = <T extends z.ZodType>(schema: T, ref: string): T => schema.meta({ source: ref });
 
-/** A field nothing in our back end holds: always null. */
-export const absent = (reason: DeskAbsentReason, recorded: string) => z.null().meta({ source: 'none', reason, recorded });
-
 /** Reads a field's source back from its schema. */
-const isReason = (value: unknown): value is DeskAbsentReason => DESK_ABSENT_REASONS.some((r) => r === value);
-
-export function sourceOf(schema: z.ZodType): DeskFieldSource | undefined {
-  const meta = schema.meta();
-  const source = meta?.['source'];
-  if (typeof source !== 'string') return undefined;
-  if (source !== 'none') return { source };
-  const reason = meta?.['reason'];
-  const recorded = meta?.['recorded'];
-  return isReason(reason) ? { source: 'none', reason, recorded: typeof recorded === 'string' ? recorded : 'unknown' } : undefined;
+export function sourceOf(schema: z.ZodType): string | undefined {
+  const source = schema.meta()?.['source'];
+  return typeof source === 'string' ? source : undefined;
 }
 
 /** Every refusal a desk route can give, one shape for all. */
@@ -118,6 +103,7 @@ export interface DeskRoute {
   readonly errors: readonly DeskErrorCode[];
   readonly source: DeskRouteSource;
   readonly mapping: DeskMapping;
-  readonly response: z.ZodType;
+  /** The answer's shape; null for a route not offered (no source) or served with no recorded body. */
+  readonly response: z.ZodType | null;
   readonly write?: true;
 }

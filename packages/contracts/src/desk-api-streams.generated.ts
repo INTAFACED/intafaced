@@ -2,12 +2,12 @@
 // private contract generator. Do not edit by hand: change the route table and generate again.
 
 import { z } from 'zod';
-import { absent, decimal, isoDateTime, sourced } from './desk-api-kit.js';
+import { decimal, isoDateTime, sourced } from './desk-api-kit.js';
 
 /**
  * Market data: one socket to svc-ws's multiplexed door; svc-ws reads the venue's own stream once for everybody.
- * Candle and trade fields from the design's recorded frame spec; the quote frame from its quote model (designed: no quote
- * frame was recorded); the extended-hours trade is absent (equities-only).
+ * Candle and trade fields from the design's frame spec; the quote frame from its quote model (designed: no quote frame
+ * was recorded). Only fields with a source are here.
  */
 export const marketDataFrameSchema = z.discriminatedUnion('kind', [
   z
@@ -21,8 +21,7 @@ export const marketDataFrameSchema = z.discriminatedUnion('kind', [
       low: sourced(decimal, 'svc-ws:candle.l'),
       close: sourced(decimal, 'svc-ws:candle.c'),
       volume: sourced(decimal, 'svc-ws:candle.v'),
-      vwap: absent('not-offered', 'decimal'),
-      count: sourced(z.number().int().nullable(), 'hyperliquid:candle.n (svc-ws does not relay it yet)'),
+      tradeCount: sourced(z.number().int().nullable(), 'hyperliquid:candle.n (svc-ws does not relay it yet)'),
     })
     .strict(),
   z
@@ -34,7 +33,6 @@ export const marketDataFrameSchema = z.discriminatedUnion('kind', [
       price: sourced(decimal, 'svc-ws:trade.price'),
       size: sourced(decimal, 'svc-ws:trade.quantity'),
       side: sourced(z.enum(['buy', 'sell']).nullable(), "svc-ws:trade.side (the taker's)"),
-      extendedHours: absent('equities-only', 'bool'),
     })
     .strict(),
   z
@@ -42,13 +40,10 @@ export const marketDataFrameSchema = z.discriminatedUnion('kind', [
       kind: z.literal('quote'),
       symbol: sourced(z.string(), 'svc-ws:book channel market'),
       time: sourced(z.number().int().nonnegative(), 'svc-ws:book frame arrival'),
-      bidPrice: sourced(decimal.nullable(), 'svc-ws:book bids[0] price'),
+      bid: sourced(decimal.nullable(), 'svc-ws:book bids[0] price'),
       bidSize: sourced(decimal.nullable(), 'svc-ws:book bids[0] size'),
-      askPrice: sourced(decimal.nullable(), 'svc-ws:book asks[0] price'),
+      ask: sourced(decimal.nullable(), 'svc-ws:book asks[0] price'),
       askSize: sourced(decimal.nullable(), 'svc-ws:book asks[0] size'),
-      lastTradePrice: absent('not-offered', 'decimal'),
-      previousClose: absent('not-offered', 'decimal'),
-      volume: absent('not-offered', 'decimal'),
     })
     .strict(),
 ]);
@@ -73,14 +68,13 @@ export const accountEventSchema = z.discriminatedUnion('kind', [
       id: sourced(z.string(), 'hyperliquid:orderUpdates.order.oid'),
       symbol: sourced(z.string(), 'hyperliquid:orderUpdates.order.coin'),
       side: sourced(z.enum(['buy', 'sell']), 'hyperliquid:orderUpdates.order.side'),
-      type: sourced(z.string(), 'hyperliquid:orderUpdates.order.orderType'),
-      quantity: sourced(decimal, 'hyperliquid:orderUpdates.order.origSz'),
+      orderType: sourced(z.string(), 'hyperliquid:orderUpdates.order.orderType'),
+      size: sourced(decimal, 'hyperliquid:orderUpdates.order.origSz'),
       limitPrice: sourced(decimal, 'hyperliquid:orderUpdates.order.limitPx'),
       timeInForce: sourced(z.string().nullable(), 'hyperliquid:orderUpdates.order.tif'),
-      session: absent('equities-only', 'string'),
       status: sourced(z.string(), 'hyperliquid:orderUpdates.status (mapOrderStatus)'),
       createdAt: sourced(z.number().int().nonnegative(), 'hyperliquid:orderUpdates.order.timestamp'),
-      filledQuantity: sourced(decimal, 'hyperliquid:orderUpdates origSz - sz'),
+      filledSize: sourced(decimal, 'hyperliquid:orderUpdates origSz - sz'),
       averagePrice: sourced(decimal.nullable(), 'hyperliquid:userFills (size-weighted px)'),
     })
     .strict(),
@@ -93,25 +87,23 @@ export const accountEventSchema = z.discriminatedUnion('kind', [
       triggeredAt: sourced(isoDateTime, 'svc-notify:alert trigger time'),
     })
     .strict(),
-  z
-    .object({
-      kind: z.literal('indicatorAlert'),
-      alertId: absent('not-offered', 'string'),
-      symbol: absent('not-offered', 'string'),
-      indicator: absent('not-offered', 'string'),
-      triggeredAt: absent('not-offered', 'datetime'),
-    })
-    .strict(),
 ]);
 export type AccountEvent = z.infer<typeof accountEventSchema>;
 
-/** The two WebSocket surfaces and where each is carried in our back end. */
+/** The two WebSocket surfaces, where each is carried in our back end, and the frames with no source at all. */
 export const DESK_STREAMS = [
-  { id: 'marketData', carriedBy: 'svc-ws /ws/stream (book, trades and candles channels)', relayed: true, frame: marketDataFrameSchema },
+  {
+    id: 'marketData',
+    carriedBy: 'svc-ws /ws/stream (book, trades and candles channels)',
+    relayed: true,
+    frame: marketDataFrameSchema,
+    notOffered: [],
+  },
   {
     id: 'accountEvents',
     carriedBy: 'hyperliquid user stream (orderUpdates, userFills) and svc-notify alert triggers',
     relayed: false,
     frame: accountEventSchema,
+    notOffered: [{ frame: 'indicatorAlert', reason: 'not-offered' }],
   },
 ] as const;
