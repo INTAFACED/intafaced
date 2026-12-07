@@ -897,6 +897,7 @@ export function OrdersTable({
   select,
   desk,
   hidden: hiddenProp,
+  read,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -913,18 +914,27 @@ export function OrdersTable({
   /** The new perp desk's look. */
   desk?: DeskTableLook;
   hidden?: boolean;
+  /**
+   * The open-orders read's last failure and the venue's name: shown in the venue's words, and a failed read with no
+   * answer kept is never drawn as "No open orders".
+   */
+  read?: { failure: { message: string; code?: string } | null; venueName: string };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const rows = finished ?? orders?.value ?? [];
+  const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
       <TestMark test={test} />
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
       {rows.length === 0 ? (
-        (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        failure && !orders ? null : (
+          (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        )
       ) : (
         <Table
           caption={finished ? t('Finished orders') : t('Open orders')}
