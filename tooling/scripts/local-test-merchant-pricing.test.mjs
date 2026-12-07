@@ -1,7 +1,10 @@
 // Proves, without starting or touching anything: the merchant-pricing script refuses bad arguments and anything outside
 // the local test stack, and its planners only change what differs. Run: node --test tooling/scripts/local-test-merchant-pricing.test.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   JOURNEY_CAPPED_DAILY_PAYOUT,
   JOURNEY_OPEN_ASSETS,
@@ -18,6 +21,7 @@ import {
   tierUpsertRequestId,
 } from './local-test-merchant-pricing.mjs';
 
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'local-test-merchant-pricing.mjs');
 const MERCHANT = '1b2c3d4e-0000-4000-8000-000000000001';
 
 test('arguments: a merchant id, one tier kind, an optional payout flag; anything else is refused', () => {
@@ -38,6 +42,12 @@ test('arguments: a merchant id, one tier kind, an optional payout flag; anything
     [MERCHANT, '--tier', 'priced', '--payout-fee', '1'],
   ])
     assert.equal(pricingArgs(argv), null, JSON.stringify(argv));
+});
+
+test('the command refuses bad arguments with exit 2 and touches nothing', () => {
+  const run = spawnSync(process.execPath, [SCRIPT, MERCHANT, '--tier', 'charged'], { encoding: 'utf8' });
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /usage: local-test-merchant-pricing\.mjs/);
 });
 
 test('each business gets its own tier, off the shared ladder; only the flag publishes a payout fee, and only not_charged', () => {

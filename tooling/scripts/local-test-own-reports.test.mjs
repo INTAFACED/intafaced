@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { OwnReportError, ownReport, recordOwnReport } from './local-test-own-reports.mjs';
-import { OWN_REPORTS_VENUE_ID, answerStatement } from './local-test-rail-statements.mjs';
+import { OWN_REPORTS_VENUE_ID, answerStatement, serveRailStatements } from './local-test-rail-statements.mjs';
 
 const fresh = () => mkdtempSync(path.join(tmpdir(), 'own-reports-'));
 const q = (reporter, place, asOf) => `/report?reporter=${reporter}&place=${place}&asOf=${asOf}`;
@@ -104,4 +104,50 @@ test('GET /venue and POST /report serve the same outside reports in the venueRec
     })[0],
     400,
   );
+});
+
+test('the loopback hold gate pauses one GET /report until released, reporting arrival before answering', async () => {
+  const state = fresh();
+  recordOwnReport(state, { reporter: 'venue', place: 'v-hold', key: 'k1', assetId: 'USDT', amount: '-4', at: '2026-11-24T10:00:00.000Z' });
+  let markArrived;
+  const arrived = new Promise((resolve) => {
+    markArrived = resolve;
+  });
+  const server = serveRailStatements({ host: '127.0.0.1', port: 0, stateDir: state, onHoldArrived: markArrived });
+  await new Promise((resolve) => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const armed = await fetch(`${base}/test/hold-report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reporter: 'venue', place: 'v-hold' }),
+    });
+    assert.equal(armed.status, 200);
+
+    let done = false;
+    const inflight = fetch(`${base}/report?reporter=venue&place=v-hold&asOf=2026-11-24T10:05:00.000Z`).then(async (res) => {
+      done = true;
+      return { status: res.status, body: await res.json() };
+    });
+
+    await arrived;
+    const held = await (await fetch(`${base}/test/hold-report?reporter=venue&place=v-hold`)).json();
+    assert.deepEqual(held, { held: true, arrived: true, asOf: '2026-11-24T10:05:00.000Z' });
+    assert.equal(done, false, 'GET /report must stay held until released');
+
+    const released = await fetch(`${base}/test/release-report`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ reporter: 'venue', place: 'v-hold' }),
+    });
+    assert.equal(released.status, 200);
+    const answer = await inflight;
+    assert.equal(answer.status, 200);
+    assert.deepEqual(answer.body.balances, [{ assetId: 'USDT', amount: '-4' }]);
+
+    const after = await (await fetch(`${base}/test/hold-report?reporter=venue&place=v-hold`)).json();
+    assert.deepEqual(after, { held: false, arrived: false, asOf: null });
+  } finally {
+    server.close();
+  }
 });

@@ -23,6 +23,10 @@ async function serverDropping(t, drop, answer = (res) => res.end(JSON.stringify(
 }
 const socketClosed = (error) => error?.cause?.code === 'UND_ERR_SOCKET';
 
+test('a plain fetch whose socket closes before any answer fails as the step did', async (t) => {
+  await assert.rejects(fetch(await serverDropping(t, 1)), socketClosed);
+});
+
 test('a signed-out read whose socket closes before any answer is sent once more, and answers', async (t) => {
   assert.deepEqual(await signedOutRead(await serverDropping(t, 1)), { status: 200, body: { ok: true } });
 });

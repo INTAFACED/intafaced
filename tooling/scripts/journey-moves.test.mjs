@@ -64,6 +64,17 @@ test('known-good: a click from a room the step reached is a move; goto, reload, 
   assert.deepEqual(moves.end(seen), moved(['/agents/0f9a7c', '/agents'], ['/agents/new', '/agents/0f9a7c']));
 });
 
+test('planted fault: a room entered by page.goto is no move, from anywhere', async () => {
+  const moves = makeMoves(customer);
+  const page = fakePage();
+  moves.watch(page);
+  const seen = moves.begin();
+  await page.goto('/home');
+  await page.goto('/unreached'); // typed: never the app's own move
+  await page.goto('/agents/0f9a7c');
+  assert.equal(moves.end(seen), null);
+});
+
 test('a typed query or fragment set its own state: no move counts until the next plain typed entry', async () => {
   const moves = makeMoves(customer);
   const page = fakePage();

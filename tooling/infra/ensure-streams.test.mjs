@@ -4,6 +4,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ensureAll } from './ensure-streams.mjs';
 
 const natsError = (code, message) => Object.assign(new Error(message), { name: 'NatsError', code });
@@ -69,4 +71,12 @@ test('a timeout that lasts past the deadline stops with that timeout', async () 
     (err) => err.code === 'TIMEOUT',
   );
   assert.equal(b.opened, 6, 'tried at 0, 1, 2, 3, 4 and 5 s, then gave up');
+});
+
+test('run as a script without NATS_URL it refuses by name', () => {
+  const env = { ...process.env };
+  delete env.NATS_URL;
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./ensure-streams.mjs', import.meta.url))], { env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /NATS_URL is unset/);
 });

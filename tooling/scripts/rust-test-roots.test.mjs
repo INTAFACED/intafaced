@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { manifestSource, plan } from './rust-test-roots.mjs';
+import { manifestSource, plan, rootSource } from './rust-test-roots.mjs';
 
 const SCRIPT = new URL('./rust-test-roots.mjs', import.meta.url).pathname;
 const run = (cwd, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
@@ -86,4 +86,15 @@ test('the manifest gets autotests = false at the end of [package] and one [[test
     '[package]\nname = "svc-x"\nedition.workspace = true\nautotests = false\n\n[lints]\nworkspace = true\n\n[dependencies]\nurl = "2"\n\n[[test]]\nname = "it"\npath = "tests/it.rs"\n',
   );
   assert.equal(manifestSource(once), once);
+});
+
+test('a file whose name is not a Rust module name is refused by name', () => {
+  assert.throws(
+    () =>
+      rootSource([
+        ['ok', 'ok.rs'],
+        ['bad-name', 'bad-name.rs'],
+      ]),
+    /bad-name\.rs/,
+  );
 });

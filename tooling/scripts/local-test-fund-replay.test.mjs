@@ -46,3 +46,9 @@ test('a definite answer is never asked again: a booking, a refusal', async () =>
     assert.equal(ledger.sent.length, 1, `status ${status}`);
   }
 });
+
+test('it pauses before asking again', async () => {
+  const waited = [];
+  await replayLostReply(ledgerOf(500, 200).send, { pauseMs: 7, wait: async (ms) => waited.push(ms) });
+  assert.deepEqual(waited, [7]);
+});

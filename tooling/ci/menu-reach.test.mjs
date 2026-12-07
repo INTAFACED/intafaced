@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { BETA_MOVES, BETA_SCREENS, menuReach, pathsOf, readReport } from './menu-reach.mjs';
+import { BETA_MOVES, BETA_SCREENS, menuReach, pathsOf, readReport, stepOf } from './menu-reach.mjs';
 import { MENU_REACH, crawlFrom, linkPath } from '../scripts/menu-crawl.mjs';
 import { makeMoves } from '../scripts/journey-moves.mjs';
 
@@ -142,6 +142,13 @@ test('no record, a broken crawl, a crawl missing a side, or no screens: unread, 
   assert.match(menuReach({ crawl: { unread: 'boom' }, screens: s, roomOf, hidden: new Set() }).unread, /broke: boom/);
   assert.match(menuReach({ crawl: { signedOut: {} }, screens: s, roomOf, hidden: new Set() }).unread, /lacks/);
   assert.match(menuReach({ crawl: crawl(EDGES), screens: {}, roomOf, hidden: new Set() }).unread, /recorded its screens/);
+});
+
+test('stepOf: a step and a part of a step; setup is none', () => {
+  assert.equal(stepOf('J-tax-01 #3 the person files'), 'J-tax-01#3');
+  assert.equal(stepOf('J-identity-15, part of #1: the code'), 'J-identity-15#1');
+  assert.equal(stepOf('J-tax-01 starts: an account'), null);
+  assert.equal(stepOf('menu reach: the links'), null);
 });
 
 const report = (crawlRecord, steps) => ({

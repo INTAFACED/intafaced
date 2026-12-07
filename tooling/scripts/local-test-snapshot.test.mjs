@@ -115,6 +115,21 @@ test('a new import of a file nobody listed makes that file an input', () => {
   assert.notEqual(snapshotKey({ root }), before);
 });
 
+test("a change to a service's runtime code or the app keeps the key: main's fresh seed judges those", () => {
+  const { root, write } = repo();
+  const before = snapshotKey({ root });
+  write('services/svc-trade/src/router.ts', 'export const router = 2;\n');
+  write('apps/customer/src/app.tsx', 'export const app = 2;\n');
+  assert.equal(snapshotKey({ root }), before);
+});
+
+test('an untracked file under a glob is not an input (build outputs never count)', () => {
+  const { root, write } = repo();
+  const before = snapshotKey({ root });
+  write('services/svc-trade/drizzle/meta.generated.json', '{}\n');
+  assert.equal(snapshotKey({ root }), before);
+});
+
 test("this repository's inputs hold every seed entry and the TypeScript and Rust migrations", () => {
   const inputs = snapshotInputs();
   for (const e of SEED_ENTRIES) assert.ok(inputs.includes(e), e);

@@ -829,6 +829,16 @@ test('p2p: apply twice leaves one row; unseed disables it; enabledMethodKeys fol
   assert.equal((await instruments.enabledMethodKeys()).has(P2P_METHOD_ID), false);
 });
 
+test('status on an empty fixture says nothing seeded', async () => {
+  const { deps } = world();
+  const lines = await statusReport(deps, new Date('2026-10-17T00:00:00.000Z'));
+  const text = lines.join('\n');
+  assert.match(text, /nothing seeded/);
+  assert.match(text, /as of 2026-10-17T00:00:00.000Z/);
+  assert.match(text, new RegExp(FUNDS_LABEL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.doesNotMatch(text, /BTC|ETH|USDT|USDC|IFC|local_test_bank|created/);
+});
+
 test('status after apply names the TEST rows and the house balances it read back', async () => {
   const { deps } = world();
   await applyAll(deps);

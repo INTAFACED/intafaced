@@ -171,6 +171,12 @@ test('interrupted: the child is killed, the stack it started is stopped, and the
   assert.deepEqual(w.said, ['local:stack journey: interrupted; stopping what it started']);
 });
 
+test('a name with no journey file is a usage error before anything starts', async () => {
+  const w = world();
+  assert.equal(await journeyLocal({ ids: ['J-nope-01'] }, w.io), 2);
+  assert.deepEqual(w.calls, []);
+});
+
 test('parts', () => {
   assert.deepEqual(parseArgs(['J-a-01', '--only', 'bank,pay', '--keep']), { ids: ['J-a-01'], only: 'bank,pay', keep: true });
   assert.match(parseArgs([]).error, /name at least one journey/);

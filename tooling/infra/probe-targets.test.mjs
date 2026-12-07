@@ -13,7 +13,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -56,6 +56,30 @@ test('probe-targets.json is what docker-compose.apps.yml gives today, and holds 
   assert.deepEqual([...probed].sort(), withHealthcheck.sort());
   // The ones #10250 names: services no scrape job sees.
   for (const s of ['svc-bank', 'svc-pay', 'svc-identity', 'postgres', 'redis']) assert.ok(probed.has(s), `${s} is not probed`);
+});
+
+test('a new service with a healthcheck is probed; one outside the beta is not; an unknown check refuses by name', () => {
+  const node = { test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs'] };
+  const services = {
+    'svc-new': { healthcheck: node, environment: { HTTP_PORT: '4099' } },
+    'svc-next': { healthcheck: node, environment: { HEALTHCHECK_PORT: '3200', HEALTHCHECK_PATH: '/', HTTP_PORT: '1' } },
+    'svc-curl': { healthcheck: { test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4098/health'] } },
+    'svc-beta': { profiles: ['beta'], healthcheck: node, environment: { HTTP_PORT: '4097' } },
+    'svc-fix': { profiles: ['fix'], healthcheck: node, environment: { HTTP_PORT: '4096' } },
+    'svc-off': { healthcheck: { disable: true, test: ['NONE'] } },
+    'no-check': {},
+  };
+  assert.deepEqual(targetsOf({ services }), [
+    { targets: ['http://svc-beta:4097/health'], labels: { service: 'svc-beta', __param_module: 'http_2xx' } },
+    { targets: ['http://svc-curl:4098/health'], labels: { service: 'svc-curl', __param_module: 'http_2xx' } },
+    { targets: ['http://svc-new:4099/health'], labels: { service: 'svc-new', __param_module: 'http_2xx' } },
+    { targets: ['http://svc-next:3200/'], labels: { service: 'svc-next', __param_module: 'http_2xx' } },
+  ]);
+  assert.throws(
+    () => targetsOf({ services: { 'svc-odd': { healthcheck: { test: ['CMD', '/bin/check-me'] } } } }),
+    /svc-odd: its healthcheck \(CMD \/bin\/check-me\) has no probe: translate it in tooling\/infra\/probe-targets\.mjs/,
+  );
+  assert.throws(() => targetsOf({ services: { 'no-check': {} } }), /refusing to write an empty probe list/);
 });
 
 test('Prometheus reads the probe list, the compose file mounts it, and the exporter runs in profile beta', () => {
@@ -125,4 +149,19 @@ test('each probe module passes a live target and fails a dead one, in the pinned
   assert.equal(probe('tcp_connect', '127.0.0.1:1'), 0);
   assert.equal(probe('evm_rpc', 'http://127.0.0.1:8545/cgi-bin/rpc'), 1);
   assert.equal(probe('evm_rpc', 'http://127.0.0.1:8545/cgi-bin/rpc-error'), 0);
+});
+
+const promtool = (dir, args) =>
+  run(['run', '--rm', '--entrypoint', 'promtool', '-v', `${dir}:/cfg:ro`, '-w', '/cfg', imageOf('prometheus'), ...args]);
+
+test('the rule tests fail on a planted fault: ServiceDown no longer reading the probes', () => {
+  const dir = tempDir('alerts-probe-planted-');
+  copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
+  const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
+  const planted = rules.replace(/(expr: up\{job!~"prometheus\|app-health"\} == 0) or probe_success\{job="app-health"\} == 0\n/, '$1\n');
+  assert.notEqual(planted, rules, 'the plant did not apply');
+  writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
+  const r = promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+  assert.notEqual(r.status, 0, 'promtool passed a planted fault');
+  assert.match(r.stdout + r.stderr, /svc-bank is down/);
 });

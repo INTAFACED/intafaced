@@ -245,4 +245,13 @@ describe('outreach preview fixture, founder CRM wave 2', { skip: built ? false :
     assert.equal(page.items.length, 0);
     assert.equal(page.aliasMatches, undefined);
   });
+
+  it('every reply it gives is parsed with the shared contract', () => {
+    const { f, enquire, list } = setup();
+    const opportunity = enquire('Ada', 'ada@example.invalid');
+    const saved = f['outreach.updateNextAction'](edit(opportunity));
+    assert.ok(contracts.crmOpportunitySchema.safeParse(saved).success);
+    assert.ok(contracts.crmOpportunityPageSchema.safeParse(list('ada')).success);
+    assert.ok(contracts.crmActivitySchema.safeParse(f['outreach.getOpportunity']({ opportunityId: saved.id }).activities.at(-1)).success);
+  });
 });

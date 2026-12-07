@@ -12,7 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, testFiles } from './tooling-tests.mjs';
+import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsAlone, runsFirst, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -69,6 +69,46 @@ test('replay of CI run 43623577056: the failed file and its rule come first, wit
   assert.match(summary, /^FAILED TOOLING TESTS \(1\)/);
   assert.match(summary, /✖ tooling\/scripts\/journey-navigation\.test\.mjs\n/);
   assert.doesNotMatch(summary, /triggerUncaughtException/);
+});
+
+test('a failed subtest is named with its message and its place in the test file; its parent is not listed again', () => {
+  const tap = [
+    '# Subtest: outer',
+    '    # Subtest: inner breaks',
+    '    not ok 1 - inner breaks',
+    '      ---',
+    "      location: '/repo/tooling/ci/x.test.mjs:3:38'",
+    "      failureType: 'testCodeFailure'",
+    '      error: |-',
+    '        one is not two',
+    '',
+    '        1 !== 2',
+    "      code: 'ERR_ASSERTION'",
+    '      stack: |-',
+    '        TestContext.<anonymous> (file:///repo/tooling/ci/x.test.mjs:3:72)',
+    '        Test.runInAsyncScope (node:async_hooks:226:14)',
+    '      ...',
+    '    1..1',
+    'not ok 1 - outer',
+    '  ---',
+    "  location: '/repo/tooling/ci/x.test.mjs:3:1'",
+    "  failureType: 'subtestsFailed'",
+    "  error: '1 subtest failed'",
+    '  ...',
+    '# Subtest: quoted',
+    'not ok 2 - quoted',
+    '  ---',
+    "  error: 'it''s red'",
+    '  ...',
+  ].join('\n');
+  assert.deepEqual(failedTests(tap), [
+    {
+      name: 'inner breaks',
+      location: '/repo/tooling/ci/x.test.mjs:3:38',
+      error: ['one is not two', '1 !== 2', 'TestContext.<anonymous> (file:///repo/tooling/ci/x.test.mjs:3:72)'],
+    },
+    { name: 'quoted', location: null, error: ["it's red"] },
+  ]);
 });
 
 test('output with no `not ok` line (a timeout, a crash) says so instead of naming nothing', () => {
@@ -217,6 +257,16 @@ test('a file stopped at its own limit is not named as stopped by the run', async
   }
 });
 
+test('a file starts first only by its own mark in its first lines; the slowest files carry it', () => {
+  const mark = ['// tooling-tests', 'first. It takes about 95 s.'].join(': ');
+  assert.equal(runsFirst(`${mark}\nimport test from 'node:test';\n`), true);
+  assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
+  assert.equal(runsFirst(`const s = '${mark}';\n`), false);
+  const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  for (const f of ['tooling/scripts/local-test-market.test.mjs', 'tooling/ci/look-gate/look-gate.test.mjs'])
+    assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
+});
+
 test('end to end: a planted hang turns the gate red and names the file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'tooling-tests-'));
   try {
@@ -267,6 +317,14 @@ test("end to end: no test file sees the run's branch or event, so a beta/ pull r
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a file is run alone only by its own mark in its first lines, never by a mention further down', () => {
+  const mark = ['// tooling-tests', 'alone. It takes the checkout index.lock.'].join(': ');
+  assert.equal(runsAlone(`${mark}\nimport test from 'node:test';\n`), true);
+  assert.equal(runsAlone(`// a header\n${mark}\n`), true);
+  assert.equal(runsAlone(`${'\n'.repeat(20)}${mark}\n`), false);
+  assert.equal(runsAlone(`const s = '${mark}';\n`), false);
 });
 
 // CI's build job runs a NEEDS_BUILD file only when its output was built (.github/workflows/ci.yml, "Tooling tests that

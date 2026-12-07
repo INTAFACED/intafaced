@@ -13,7 +13,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync, chmodSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
@@ -213,4 +214,24 @@ test('promtool loads prometheus.yaml with its alert rules, and the rules pass th
   assert.match(config.stdout, /SUCCESS: 7 rules found/);
   const rules = promtool(INFRA, ['test', 'rules', 'prometheus-alerts.test.yaml']);
   assert.equal(rules.status, 0, rules.stdout + rules.stderr);
+});
+
+test('the rule tests fail on a planted fault: a down service waiting 10 minutes instead of 2', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
+  chmodSync(dir, 0o755); // promtool runs as `nobody` in its image
+  try {
+    copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
+    const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');
+    const planted = rules.replace(
+      /(expr: up\{job!~"prometheus\|app-health"\} == 0 or probe_success\{job="app-health"\} == 0\n\s+for: )2m/,
+      '$110m',
+    );
+    assert.notEqual(planted, rules, 'the plant did not apply');
+    writeFileSync(join(dir, 'prometheus-alerts.yaml'), planted);
+    const r = promtool(dir, ['test', 'rules', 'prometheus-alerts.test.yaml']);
+    assert.notEqual(r.status, 0, 'promtool passed a planted fault');
+    assert.match(r.stdout + r.stderr, /alertname: ServiceDown/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

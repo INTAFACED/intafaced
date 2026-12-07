@@ -12,6 +12,17 @@ const refused = (message) => ({
 });
 const SHORT = refused('Insufficient BTC: requested 0.001, available 0.000999');
 
+test('a sell short of what a buy left says the fee is taken in the asset bought, and how to sell what is held', () => {
+  const out = withFeeNote('/api/v1/orders', { symbol: 'BTC/USDT', side: 'sell', type: 'market', amount: '0.001' }, SHORT);
+  assert.equal(
+    out.body.message,
+    "Insufficient BTC: requested 0.001, available 0.000999 (journey helper: a buy's fee is taken in the asset bought, so a sell of what was bought asks for more than the buy left; sell what the balance holds, (await api(who).balances()).BTC.free)",
+  );
+  assert.equal(out.status, 400);
+  assert.equal(out.body.intafacedCode, 'ledger.insufficient_funds');
+  assert.equal(SHORT.body.message, 'Insufficient BTC: requested 0.001, available 0.000999', 'the answer itself is not changed');
+});
+
 test("every other answer is the app's own, untouched", () => {
   const sell = { side: 'sell', amount: '0.001' };
   assert.equal(withFeeNote('/api/v1/orders', { side: 'buy' }, SHORT), SHORT);

@@ -34,6 +34,12 @@ test('#8589: a bar appended mid-sweep that the sweep reached is indexed after th
   assert.equal(byIndex.get(211).time, at(211));
 });
 
+test('a still chart is indexed from its first loaded bar', () => {
+  const byIndex = indexSweep(view(211), view(211), swept(0, 210));
+  assert.equal(byIndex.get(0).time, at(0));
+  assert.equal(byIndex.get(80).time, at(80));
+});
+
 test('#7978: a left edge just past 0 still shows bar 0, indexed by its own time', () => {
   const v = view(215, { from: 0.3, to: 220 });
   assert.equal(indexSweep(v, v, swept(0, 214)).get(50).time, at(50));

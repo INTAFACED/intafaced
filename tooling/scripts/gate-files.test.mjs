@@ -32,6 +32,19 @@ test('gate files: the four things the brief names, plus the tools themselves', (
   assert.ok(!touched('docs/roadmap/slices.json'));
 });
 
+test('gate files: ordinary files are not gate files', () => {
+  for (const f of [
+    'services/svc-pay/src/a.ts',
+    'tooling/scripts/worktree.mjs',
+    'tooling/cia/x.mjs',
+    'github/workflows/x.yml',
+    'docs/ci.md',
+    'apps/admin/package.json',
+  ]) {
+    assert.equal(gateFilesTouched([f]).length, 0, f);
+  }
+});
+
 test('gate-gh: 403 and 429 throw a refusal; other failures throw plain errors; success passes through', () => {
   const spawn = (r) => () => r;
   assert.throws(() => makeGh({ spawn: spawn({ status: 1, stderr: 'HTTP 403: forbidden', stdout: '' }) })(['api', 'x']), GitHubRefusalError);
