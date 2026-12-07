@@ -19,6 +19,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { countCall } from './api-count.mjs';
+import { runJobsSync } from './run-jobs.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const SECONDS_FILE = join(ROOT, 'tooling/ci/test-seconds.json');
@@ -70,6 +72,7 @@ export function secondsByDir(jobs) {
 }
 
 function gh(args) {
+  countCall();
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 << 20 });
 }
 
@@ -108,9 +111,9 @@ function measure(count) {
   ).map((r) => r.databaseId);
   const jobs = [];
   for (const run of runs) {
-    const list = gh(['api', '--paginate', `repos/${REPO}/actions/runs/${run}/jobs?per_page=100`, '--jq', '.jobs[] | [.id, .name] | @tsv']);
-    for (const line of list.trim().split('\n')) {
-      const [id, name] = line.split('\t');
+    const all = runJobsSync(`repos/${REPO}/actions/runs/${run}/jobs`, (page) => JSON.parse(gh(['api', page])));
+    if (!all) throw new Error(`run ${run}: no jobs list`);
+    for (const { id, name } of all) {
       const m = /^Tests (a year ahead )?\((\d+\/\d+)\)$/.exec(name ?? '');
       if (!m) continue;
       const log = gh(['api', `repos/${REPO}/actions/jobs/${id}/logs`, '--allow-escape-sequences']);
