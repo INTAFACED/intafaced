@@ -293,6 +293,25 @@ describe('poller: request budget', () => {
     poller.dispose();
   });
 
+  it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
+    // The demo world freezes the page's Date (page.clock.setFixedTime) while time passes; the desk's Scanner opened its
+    // chart cards after the first 20 reads and their candle reads waited forever, the cards stuck on loading.
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
+    const stops: Array<() => void> = [];
+    for (let i = 0; i < 20; i += 1)
+      stops.push(poller.source(`k${i}`, async () => ok(i), { intervalMs: 60_000 }).subscribe(() => undefined));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poller.stats().totalRequests).toBe(20);
+    const late = poller.source('chart-card', async () => ok('drawn'), { intervalMs: 60_000 });
+    stops.push(late.subscribe(() => undefined));
+    // Past the burst a read waits its turn at the budget's rate (100 more a minute: 600 ms each), then starts.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(late.getSnapshot()).toMatchObject({ status: 'ready', data: 'drawn', asOf: 1_800_000_000_000 });
+    stops.forEach((s) => s());
+    poller.dispose();
+  });
+
   it('the rolling window forgets old requests', () => {
     const budget = new RequestBudget(2);
     expect(budget.tryAcquire(0)).toBe(0);

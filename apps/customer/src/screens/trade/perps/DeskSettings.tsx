@@ -265,7 +265,6 @@ function DisplayPage() {
           label={t('Theme')}
           value="dark"
           options={[{ value: 'dark', label: t('Theme dark') }]}
-          disabled
           title={t('Theme note')}
           testId="perps-settings-theme"
         />

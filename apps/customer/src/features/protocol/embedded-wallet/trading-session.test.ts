@@ -261,7 +261,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     };
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
     // A second device's key is approved under its own session key name.
-    for (const agentName of ['trading-session-2 valid_until 1762675200000', 'trading-session-3 valid_until 1762675200000']) {
+    for (const agentName of ['trading-session2 valid_until 1762675200000', 'trading-session3 valid_until 1762675200000']) {
       expect(
         matchesOwnerActionTypedData(
           { ...valid, message: { ...valid.message, agentName } },
@@ -270,7 +270,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         ),
       ).toBe(true);
     }
-    for (const agentName of ['trading-session-4 valid_until 1762675200000', 'trading-session-1', 'trading-session-2x']) {
+    for (const agentName of ['trading-session4 valid_until 1762675200000', 'trading-session1', 'trading-session2x', 'trading-session-2']) {
       expect(
         matchesOwnerActionTypedData(
           { ...valid, message: { ...valid.message, agentName } },
@@ -372,16 +372,16 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     ).toBe(false);
     // Each device's key has its own name, and the stand-in takes the revoked key's own name: never another
     // device's, which would end that device's session, and never a name that is no session key's.
-    const second = { ...valid, message: { ...valid.message, agentName: `trading-session-2 valid_until ${Number(nonce) + 86_400_000}` } };
+    const second = { ...valid, message: { ...valid.message, agentName: `trading-session2 valid_until ${Number(nonce) + 86_400_000}` } };
     expect(
-      matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
+      matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session2' }, TEST_CTX),
     ).toBe(true);
     expect(matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
       false,
     );
-    expect(
-      matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
-    ).toBe(false);
+    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session2' }, TEST_CTX)).toBe(
+      false,
+    );
     const assistant = { ...valid, message: { ...valid.message, agentName: `assistant valid_until ${Number(nonce) + 86_400_000}` } };
     expect(matchesOwnerActionTypedData(assistant, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'assistant' }, TEST_CTX)).toBe(
       false,
