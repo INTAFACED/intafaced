@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 3200",
+    "slice:quotes": "vite --config src/screens/trade/perps/quotes/quotes.harness.vite.config.mjs",
     "build": "node ../../tooling/scripts/tsc.mjs --noEmit && vite build",
     "typecheck": "node ../../tooling/scripts/tsc.mjs --noEmit",
     "build:image": "node ../../tooling/scripts/tsc.mjs --noEmit -p tsconfig.build.json && vite build",
