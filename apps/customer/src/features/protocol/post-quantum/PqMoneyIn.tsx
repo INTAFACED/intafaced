@@ -118,7 +118,7 @@ export function PqMoneyIn(props: { api: ApiClient; userId: string; account: Prot
   }
 
   const held = balance.resource.status === 'ready' ? balance.resource.data : null;
-  const usdc = held?.value.find((b) => b.asset === ASSET || b.asset === `${ASSET}-PERP`) ?? null;
+  const usdc = held?.value.find((b) => b.asset === `${ASSET}-PERP`) ?? null;
   const credits = arrivals.resource.status === 'ready' ? (arrivals.resource.data?.value ?? []) : [];
   return (
     <section data-pq-money aria-label={t('moneyTitle')}>
