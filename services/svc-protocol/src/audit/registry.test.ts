@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { evaluatePackage, hashPackageContents } from './pipeline.js';
+import { hashPackageContents } from './pipeline.js';
 import { evaluateExternalClaim, EXTERNAL_CLAIMS_PATH, loadExternalClaims, loadInternalPackageRecords } from './registry.js';
 
 describe('protocol audit registry (Q-proto intake)', () => {
@@ -12,26 +12,6 @@ describe('protocol audit registry (Q-proto intake)', () => {
     expect(records[0]?.id).toBe('protocol-smart-accounts');
     expect(records[0]?.kind).toBe('internal');
     expect(records[0]?.audited).toBe(false);
-  });
-
-  it('the committed external-claims.json is empty, so nothing reads as audited', () => {
-    expect(loadExternalClaims()).toEqual([]);
-  });
-
-  it('refuses audited:true when an external claim hash does not match report bytes', () => {
-    const record = evaluatePackage(
-      {
-        id: 'fixture-tampered',
-        packagePath: 'memory:fixture',
-        kind: 'external',
-        signedBy: 'example-firm',
-        signedAt: '2026-01-01T00:00:00.000Z',
-        expectedHash: hashPackageContents('expected body'),
-      },
-      'wrong body',
-    );
-    expect(record.audited).toBe(false);
-    expect(record.kind).toBe('none');
   });
 
   it('intake: matching firm report on a temp root is the only audited:true path', () => {

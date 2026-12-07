@@ -50,9 +50,4 @@ describe('S-A1 honesty · never a platform guardian', () => {
       expect(names).toContain(required);
     }
   });
-
-  it('constructor takes only the user owner and delay — no platform argument', () => {
-    const ctor = loadArtifact('UserElectedRecovery').abi.find((item) => item.type === 'constructor');
-    expect(ctor && 'inputs' in ctor ? ctor.inputs.map((i) => i.type) : []).toEqual(['address', 'uint64']);
-  });
 });

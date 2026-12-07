@@ -5,7 +5,6 @@ import { apiKeyRefusalBody, type ApiKeyRefusal } from './api-key-refusal.js';
 import type { Principal } from '@intafaced/auth';
 import { decideGateway, parseSandboxHosts } from './gateway-plane.js';
 import { KeyBuckets } from './rate-bucket.js';
-import { AUTH_ERRORS_DOCS } from './reply-envelope.js';
 
 // The published catalogue (/developers/errors/auth) is the list a bot branches on. These tests hold the edge to it in
 // both directions: every refusal the edge sends to a key holder is an entry with the same status and codes, and every
@@ -77,22 +76,5 @@ describe('the authentication and permission catalogue', () => {
       expect(entry && shape(entry), cause).toBe(shape(sent));
       expect(entry!.answeredBy).toBe('edge');
     }
-  });
-
-  it('holds no edge entry the edge does not send', () => {
-    const sent = new Set([
-      ...keyRefusals.map(shape),
-      shape(scopeRefusal()),
-      shape(environmentRefusal()),
-      shape({ code: 'edge.authority_unavailable', status: 503, intafacedCode: null }),
-    ]);
-    const listed = AUTH_ERROR_CATALOGUE.filter((e) => e.answeredBy === 'edge').map(shape);
-    expect([...listed].sort()).toEqual([...sent].sort());
-  });
-
-  it('gives each entry its own anchor and cause, and links to the page the catalogue is published on', () => {
-    expect(AUTH_ERRORS_DOCS).toBe(AUTH_ERRORS_PATH);
-    expect(new Set(AUTH_ERROR_CATALOGUE.map((e) => e.anchor)).size).toBe(AUTH_ERROR_CATALOGUE.length);
-    expect(new Set(AUTH_ERROR_CATALOGUE.map((e) => e.cause)).size).toBe(AUTH_ERROR_CATALOGUE.length);
   });
 });

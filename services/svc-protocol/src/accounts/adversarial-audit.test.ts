@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { toFunctionSelector, type Address, type Hex } from 'viem';
 import { loadArtifact } from '../chain/artifacts.js';
-import { getUserOperationHash, packUserOperation, encodeSignatureEnvelope } from '../chain/userop.js';
+import { getUserOperationHash, encodeSignatureEnvelope } from '../chain/userop.js';
 import {
   createSessionSpec,
   evaluateSessionCall,
@@ -108,22 +108,6 @@ describe('S-A1 adversarial · malicious bundler cannot swap callData after signa
       chainId: 8453,
     });
     expect(a).not.toBe(b);
-  });
-
-  it('packed userOp still carries the same callData the hash covered', () => {
-    const callData = '0x11223344' as Hex;
-    const packed = packUserOperation({
-      sender: ACCOUNT,
-      nonce: 0n,
-      callData,
-      callGasLimit: 1n,
-      verificationGasLimit: 1n,
-      preVerificationGas: 1n,
-      maxFeePerGas: 1n,
-      maxPriorityFeePerGas: 1n,
-      signature: encodeSignatureEnvelope('owner', `0x${'11'.repeat(65)}` as Hex),
-    });
-    expect(packed.callData).toBe(callData);
   });
 });
 

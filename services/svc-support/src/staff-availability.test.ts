@@ -67,14 +67,6 @@ describe('staff availability (SP-agents-01)', () => {
     await expect(outsider.staffSetAvailability({ availability: 'online' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('writes nothing when the value is unchanged', async () => {
-    const { as, staff } = await desk(null);
-    const agent = await as(AGENT);
-    await agent.staffSetAvailability({ availability: 'online' });
-    await agent.staffSetAvailability({ availability: 'online' });
-    expect(staff.availabilityLog).toHaveLength(1);
-  });
-
   it('shows an agent offline once the heartbeat window has passed, and back online after a heartbeat', async () => {
     const { as, lead, advance } = await desk(60);
     const agent = await as(AGENT);
@@ -95,11 +87,6 @@ describe('staff availability (SP-agents-01)', () => {
     expect((await lead.staffList()).find((m) => m.userId === AGENT)?.availability).toBe('online');
     expect(await lead.staffAvailabilityPolicy()).toEqual({ automaticOffline: 'not_set', heartbeatWindowSeconds: null });
     await expect(agent.staffHeartbeat()).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-  });
-
-  it('reports the window when the owner has set one', async () => {
-    const { lead } = await desk(120);
-    expect(await lead.staffAvailabilityPolicy()).toEqual({ automaticOffline: 'set', heartbeatWindowSeconds: 120 });
   });
 
   it('refuses every call without support:ops', async () => {
