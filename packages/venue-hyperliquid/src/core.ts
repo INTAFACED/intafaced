@@ -456,6 +456,8 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      // `subAccountTransfer` moves only the perpetual account's USDC (venue.ts, case `sub_account_transfer`).
+      subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
       withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
