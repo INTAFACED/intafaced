@@ -29,6 +29,7 @@ import {
   joinColour,
   jump,
   marketOf,
+  leastCellsAt,
   MIN_CELLS,
   moveBorder,
   movePanel,
@@ -181,6 +182,20 @@ describe('borders', () => {
     expect(moveBorder(trade, '', Number.NaN)).toBe(trade);
     expect(moveBorder(trade, '', Number.POSITIVE_INFINITY)).toBe(trade);
     for (const to of [-10, 0, 7, 12, 30]) expect(drawable(moveBorder(trade, '', to))).toBe(true);
+  });
+
+  it("keep a panel's least width in this window's grid columns, and never squeeze one already under it (#14563)", () => {
+    // 1440 wide: a column 60px, a rem 16px; the chart keeps 32rem, 9 columns, so the order column's border stops at 15.
+    const at1440 = leastCellsAt(60, 16);
+    expect(at1440(panel(trade, 'chart'))).toBe(9);
+    expect(at1440(panel(trade, 'orders'))).toBe(MIN_CELLS);
+    expect(panel(moveBorder(trade, '', 0, at1440), 'chart').grid.w).toBe(9);
+    // Unmeasured, the least is MIN_CELLS, as before.
+    expect(leastCellsAt(0, 16)(panel(trade, 'chart'))).toBe(MIN_CELLS);
+    // A chart already narrower than its least (a small window) stays as it is pressed smaller, and still grows.
+    const narrow = moveBorder(trade, '', 10);
+    expect(panel(moveBorder(narrow, '', 9, at1440), 'chart').grid.w).toBe(4);
+    expect(panel(moveBorder(narrow, '', 11, at1440), 'chart').grid.w).toBe(5);
   });
 
   it('one is put back where the preset has it, or all of them', () => {

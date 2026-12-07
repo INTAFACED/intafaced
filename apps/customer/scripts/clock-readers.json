@@ -279,6 +279,7 @@
     "src/screens/trade/perps/desk-render/markets-unread.render.test.tsx",
     "src/screens/trade/perps/desk-render/no-wallet-dead-man.render.test.tsx",
     "src/screens/trade/perps/desk-render/option-contract.render.test.tsx",
+    "src/screens/trade/perps/desk-render/order-column-keeps-chart-least-width.render.test.tsx",
     "src/screens/trade/perps/desk-render/panel-choices.render.test.tsx",
     "src/screens/trade/perps/desk-render/panel-gallery.render.test.tsx",
     "src/screens/trade/perps/desk-render/partial-fill-recent-orders.render.test.tsx",

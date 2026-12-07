@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { SplitBorder } from '@intafaced/ui/lit';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { perpsCopy } from '../copy';
-import { MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
+import { leastCellsAt, MIN_CELLS, moveBorder, resetBorder, sharesOf, treeOf, type Tree } from '../layouts';
 import { usePanelName } from './panel-names';
 
 /** The border's spoken name: the order column, the markets column, the chart over the positions, else its two panels'. */
@@ -45,6 +45,17 @@ function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
   return drawn;
 }
 
+/**
+ * The least each panel keeps beside a column border drawn in `grid`, `span` grid cells across: its `LEAST_PANEL_REM` in
+ * this window's cells; beside a row border, `MIN_CELLS`.
+ */
+function leastBeside(grid: Element | null, axis: 'cols' | 'rows', span: number) {
+  if (axis !== 'cols' || !grid || typeof window === 'undefined') return leastCellsAt(0, 0);
+  // A rem is the page's own font size; unread, the browsers' 16px.
+  const remPx = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('font-size')) || 16;
+  return leastCellsAt(grid.getBoundingClientRect().width / span, remPx);
+}
+
 /** A border's drag: where it was pressed, the split's place then, the grid's size, the desk it draws and the room it draws in. */
 type BorderDrag = {
   from: number;
@@ -55,6 +66,7 @@ type BorderDrag = {
   moved: boolean;
   kept: boolean;
   room: HTMLElement | null;
+  least: (panel: DeskPanel) => number;
 };
 
 /**
@@ -102,12 +114,13 @@ export function Border({
           moved: false,
           kept: false,
           room: e.currentTarget.closest<HTMLElement>('.pd-room'),
+          least: leastBeside(e.currentTarget.parentElement, axis, span),
         };
       }}
       onPointerMove={(e) => {
         const d = held.current;
         if (!d || !(d.size > 0)) return;
-        const next = moveBorder(desk, split.path, d.at + ((along(e) - d.from) / d.size) * span);
+        const next = moveBorder(desk, split.path, d.at + ((along(e) - d.from) / d.size) * span, d.least);
         if (next === d.desk) return;
         d.desk = next;
         d.moved = true;
@@ -133,7 +146,8 @@ export function Border({
         const shortcut = e.altKey || e.ctrlKey || e.metaKey;
         if ((e.key !== back && e.key !== on) || shortcut) return;
         e.preventDefault();
-        settle(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1)));
+        const least = leastBeside(e.currentTarget.parentElement, axis, span);
+        settle(moveBorder(desk, split.path, split.at + (e.key === on ? 1 : -1), least));
       }}
     />
   );
