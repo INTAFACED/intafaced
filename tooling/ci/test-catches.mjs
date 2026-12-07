@@ -47,11 +47,18 @@ const DAY = 86_400_000;
  * The test files a job log names as failed: node:test's `test at <file>:<line>:<col>` (spec and dot reporters), or the
  * `location:` of a TAP `not ok` (the tap reporter).
  */
+const ESC = String.fromCharCode(27);
+const noColour = (line) =>
+  line
+    .split(ESC)
+    .map((part, i) => (i ? part.replace(/^\[[0-9;]*m/, '') : part))
+    .join('');
+
 export function failedInLog(log) {
   const files = new Set();
   let notOk = false;
   for (const raw of String(log ?? '').split('\n')) {
-    const l = raw.replace(/\x1b\[[0-9;]*m/g, '').replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '');
+    const l = noColour(raw).replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '');
     if (/^\s*(?:not )?ok \d+/.test(l)) notOk = /^\s*not ok/.test(l);
     const m = /\btest at (?:file:\/\/)?(\S+?):\d+:\d+/.exec(l) ?? (notOk ? /^\s*location: '(?:file:\/\/)?(.+?):\d+:\d+'/.exec(l) : null);
     if (!m) continue;
@@ -69,7 +76,7 @@ export function failedInAnnotations(ann) {
   const named = (a) => /› (\S+) ›/.exec(a.message ?? '')?.[1];
   const excused = new Set(
     ann
-      .filter((a) => /^Excused/.test(a.title ?? ''))
+      .filter((a) => (a.title ?? '').startsWith('Excused'))
       .map(named)
       .filter(Boolean),
   );
@@ -126,7 +133,7 @@ async function gh(args, { cache, key, input } = {}) {
 }
 
 async function pool(items, n, fn) {
-  const out = new Array(items.length);
+  const out = Array.from({ length: items.length });
   let i = 0;
   await Promise.all(
     Array.from({ length: n }, async () => {
