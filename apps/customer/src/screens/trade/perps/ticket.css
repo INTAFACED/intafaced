@@ -36,6 +36,37 @@
   color: var(--lit-text-2);
 }
 
+/* Over the desk it holds the order alone, as S13 (issue 14362): what the docked panel shows under the order (the wallet,
+   the trading session, margin and leverage, the venue's balances) folds under one key at its foot, drawn only when the
+   box has them. The order takes the height of its own rows, no more than the window's room less the card's top, title
+   and key (9rem); past that only its fields scroll, never under 12rem, so its foot and Review stay in view (issue 12756). */
+.pd [data-testid='perps-floating-ticket']:not([data-more='open']) [data-testid='venue-ticket'] ~ * {
+  display: none;
+}
+@container room (min-width: 1024px) {
+  .pd [data-testid='perps-floating-ticket'] [data-testid='perps-ticket'] [data-testid='venue-ticket'] {
+    min-block-size: 0;
+    max-block-size: calc(var(--pdt-room) - 9rem);
+  }
+  .pd [data-testid='perps-floating-ticket'] [data-testid='venue-ticket'] > .pdt-fields {
+    flex: 0 1 auto;
+    min-block-size: 12rem;
+  }
+}
+.pd [data-testid='perps-floating-ticket']:not(:has([data-testid='venue-ticket'] ~ *)) > .lo-ticket-more {
+  display: none;
+}
+.pd [data-testid='perps-floating-ticket'] > .lo-ticket-more {
+  flex: none;
+  justify-content: flex-start;
+  inline-size: 100%;
+  padding-block: 0.8571rem 0.2857rem;
+  border-block-start: 1px solid var(--lit-line);
+  font-size: var(--lit-type-body-size);
+  font-weight: 400;
+  color: var(--lit-text-1);
+}
+
 /* The ticket lies flat in its panel, its fields in one tight column. */
 .pd [data-testid='venue-ticket'],
 .pd .pdt-fields {

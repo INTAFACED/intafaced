@@ -136,6 +136,15 @@ describe("the perp desk's Options layout", () => {
     expect(api.place).not.toHaveBeenCalled();
   });
 
+  it('the ticket says plainly that options are paper and no live option order is offered, on a paper and a live contract (#14387)', async () => {
+    const PAPER_ONLY = 'Options here are paper: no live option order is offered.';
+    await trade('TEST-BTC-25DEC26-60000-C');
+    expect(part(TICKET).querySelector('[data-testid="perps-option-paper-only"]')!.textContent).toBe(PAPER_ONLY);
+    await click(host.querySelector('[aria-label="Close the option ticket"]'));
+    await trade('TEST-BTC-LIVE-65000-C');
+    expect(part(TICKET).querySelector('[data-testid="perps-option-paper-only"]')!.textContent).toBe(PAPER_ONLY);
+  });
+
   it('an option order starts on the time in force the account keeps for options', async () => {
     act(() => root.render(<Desk kept={{ orders: { option: { timeInForce: 'IOC' } } }} />));
     await trade('TEST-BTC-25DEC26-60000-C');

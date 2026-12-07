@@ -75,6 +75,33 @@
 :where(.rd) .tab-pill--active .tab-main {
   padding-inline: 0.8571rem 0;
 }
+/* The layout tab's outer box draws no padding and no corners of its own, as the reference's outer tab does (issue 14333):
+   its end padding sits on the parts inside it, and the shown tab's fill and its 8px corners are drawn by a layer under
+   them, so the tab looks as before. */
+:where(.rd) .workspace-tabs > .tab-pill {
+  position: relative;
+  isolation: isolate;
+  padding-inline: 0;
+  border-radius: 0;
+}
+:where(.rd) .workspace-tabs > .tab-pill:not(.tab-pill--active) > .tab-main > span {
+  padding-inline-end: 0.8571rem;
+}
+:where(.rd) .workspace-tabs > .tab-pill--active {
+  background: none;
+}
+:where(.rd) .workspace-tabs > .tab-pill--active::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0;
+  z-index: -1;
+  border-radius: 0.571428571rem;
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
+}
+:where(.rd) .workspace-tabs > .tab-pill--active > .tab-glyph {
+  margin-inline-end: 0.214285714rem;
+}
 :where(.rd) .tab-pill .tab-glyph {
   width: 1.7143rem;
   height: 1.7143rem;
