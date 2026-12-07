@@ -2,7 +2,7 @@ import type { ComplianceCase, ComplianceCaseStatus, ComplianceInboxFilter, Compl
 
 // Client components reach this file, and the contracts entry point pulls in Node-only code, so only types are imported above and
 // the two closed lists are repeated here. model.test.ts pins them to the contracts lists.
-export const REVIEW_LEVELS = ['green', 'yellow', 'red'] as const;
+const REVIEW_LEVELS = ['green', 'yellow', 'red'] as const;
 export const ENTITY_TYPES = ['user', 'business', 'account', 'transfer'] as const;
 
 /**

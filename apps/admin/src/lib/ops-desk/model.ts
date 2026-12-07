@@ -147,7 +147,7 @@ export function formatDuration(seconds: number): string {
 }
 
 /** Whole basis points as a percent with two decimals, using integers only: 1250 is "12.50%". */
-export function formatBps(bps: number): string {
+function formatBps(bps: number): string {
   const sign = bps < 0 ? '-' : '';
   const abs = Math.abs(bps);
   return `${sign}${Math.trunc(abs / 100)}.${String(abs % 100).padStart(2, '0')}%`;

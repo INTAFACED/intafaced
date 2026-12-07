@@ -46,7 +46,7 @@ export type DeskModule =
 /** A module a console action can call that has no desk reads: svc-ops, reached at `/api/ops`. */
 export type CallModule = DeskModule | 'ops';
 
-export interface ServiceRefusal {
+interface ServiceRefusal {
   /** Typed code from `error.data.cause.code`, or from a `[code]` suffix in the message, or null. */
   readonly code: string | null;
   readonly message: string;

@@ -8,7 +8,7 @@ import type { Outcome } from './outcome';
  * No network, no clock, no browser: safe to run in tests. Counts are whole numbers; money stays a decimal string elsewhere.
  */
 
-export type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
+type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
 
 export interface LifecycleLook {
   readonly word: string;
@@ -94,12 +94,6 @@ export function sumTallies(orders: readonly AdminOrderRow[]): OrderTally {
   for (const o of orders)
     if (o.status === 'open') t = { open: t.open + 1, seeded: t.seeded + (o.seeded ? 1 : 0), held: t.held + (o.held ? 1 : 0) };
   return t;
-}
-
-/** Whole-number percent of open orders that are seeded. null when there are no open orders (not 0%). */
-export function seededPercent(t: OrderTally | null): number | null {
-  if (!t || t.open === 0) return null;
-  return Math.round((t.seeded * 100) / t.open);
 }
 
 const SCALE_DIGITS = 18;

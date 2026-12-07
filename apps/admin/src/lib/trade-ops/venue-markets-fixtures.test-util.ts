@@ -1,5 +1,5 @@
 // The shape svc-trade `admin.venueMarkets.list` answers (services/svc-trade/src/admin/venue-markets.ts). TEST figures.
-export const LISTED = {
+const LISTED = {
   version: 2,
   change: 'routing',
   opensAt: '2026-11-09T12:00:00.000Z',

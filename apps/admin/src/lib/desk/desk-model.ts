@@ -1,4 +1,4 @@
-import { confirmPhrase, packetExpired, type ApprovalPacket, type DeskRequest } from './approval-packet';
+import { confirmPhrase, packetExpired, type ApprovalPacket } from './approval-packet';
 import { REASON_MAX, REASON_MIN } from '@/lib/approval-fields';
 import type { StepName } from '../approval-types';
 
@@ -89,4 +89,3 @@ export function describePacketStatus(role: Role): string {
 }
 
 /** Re-exported so views import one place. */
-export type { DeskRequest };

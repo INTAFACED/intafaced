@@ -23,21 +23,6 @@ export interface FreezeResult {
   readonly code?: string;
   readonly upstreamStatus?: number;
 }
-export interface FreezeIntent {
-  readonly frozen: boolean;
-  readonly reason?: string;
-}
-export interface FreezeCommandResult {
-  readonly ok: false;
-  readonly status: number;
-  readonly state: null;
-  readonly detail: string;
-  readonly code: string;
-  readonly uncertain: boolean;
-  /** Original input only. No original actor/operation binding is published. */
-  readonly intent: FreezeIntent;
-  readonly returnedState?: FreezeState;
-}
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
@@ -128,55 +113,4 @@ export function decodeFreezeRead(body: unknown, status: number, envelope: boolea
     };
   }
   return { ok: true, status, kind: 'reachable', state, detail: null };
-}
-export function freezeUnresolved(
-  intent: FreezeIntent,
-  message: string,
-  status = 502,
-  errorCode = 'admin.ledger_outcome_unresolved',
-): FreezeCommandResult {
-  return { ok: false, status, state: null, detail: message, code: errorCode, uncertain: true, intent };
-}
-/** Exact pre-effect boundaries in the mounted BFF/Edge/Ledger path. No status-wide inference. */
-const PRE_EFFECT_STATUS: Readonly<Record<string, number>> = {
-  'admin.ledger_unconfigured': 503,
-  'admin.bff_gate_unconfigured': 503,
-  'admin.bff_gate': 401,
-  'admin.bff_gate_origin': 403,
-  'admin.ledger_invalid_request': 400,
-  'edge.ledger_unreachable': 503,
-  'action_approval.missing': 400,
-  'action_approval.identity_unwired': 400,
-};
-export function decodeFreezeCommand(body: unknown, status: number, intent: FreezeIntent, envelope: boolean): FreezeCommandResult {
-  const errorCode = code(body, 'admin.ledger_outcome_unresolved');
-  if (
-    (status < 200 || status >= 300) &&
-    PRE_EFFECT_STATUS[errorCode] === status &&
-    record(body) &&
-    (body.ok === undefined || body.ok === false) &&
-    body.uncertain !== true &&
-    (body.state === undefined || body.state === null) &&
-    body.returnedState === undefined
-  ) {
-    return {
-      ok: false,
-      status,
-      state: null,
-      detail: detail(body, 'The ledger command was refused before dispatch.'),
-      code: errorCode,
-      uncertain: false,
-      intent,
-    };
-  }
-  // Approval consumption, storage writes or event publication may precede a 4xx/5xx.
-  // Even a valid standing record lacks an original operation and human binding.
-  const result = freezeUnresolved(
-    intent,
-    detail(body, 'The original ledger command outcome is unresolved. A standing record is not a receipt.'),
-    status,
-    errorCode,
-  );
-  const returnedState = status >= 200 && status < 300 ? decodeFreezeState(envelope && record(body) ? body.returnedState : body) : null;
-  return returnedState ? { ...result, returnedState } : result;
 }

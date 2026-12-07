@@ -96,7 +96,7 @@ export interface DisputeSummary {
   } | null;
   readonly createdAt: string;
 }
-export interface DisputeEvent {
+interface DisputeEvent {
   readonly sequence: number;
   readonly kind: EventKind;
   readonly fromState: DisputeState | null;
@@ -161,7 +161,7 @@ function parseSummary(raw: unknown): DisputeSummary | null {
   };
 }
 
-export function parseQueue(raw: unknown): DisputeSummary[] | null {
+function parseQueue(raw: unknown): DisputeSummary[] | null {
   if (!Array.isArray(raw)) return null;
   const rows = raw.map(parseSummary);
   return rows.every((r): r is DisputeSummary => r !== null) ? rows : null;

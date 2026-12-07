@@ -14,7 +14,7 @@ import {
   IDENTITY_ACTION_APPROVAL_REVOKE,
 } from '@intafaced/contracts/identity-action-approval-records';
 
-export type { ApprovalView, ExecuteReply, StepName, StepReply } from '../approval-types';
+export type { StepReply } from '../approval-types';
 
 /**
  * `stepUpCode` is the running founder's fresh authenticator code, sent only with an execute step whose service asks for
@@ -143,7 +143,7 @@ function failureReply(step: StepName, failure: FounderCallFailure<unknown>): Ste
 const parseApproval = parseWith(actionApprovalSchema);
 
 /** The row identity returned must be for the request this founder read: same action, target, version and hash. */
-export function approvalMatchesRequest(approval: ActionApproval, request: DeskRequest): boolean {
+function approvalMatchesRequest(approval: ActionApproval, request: DeskRequest): boolean {
   const expected = proposeInputFor(request);
   return (
     approval.actionType === expected.actionType &&

@@ -71,7 +71,7 @@ export function entryProblem(draft: EntryDraft): string | null {
   return null;
 }
 
-export interface CostEntryView {
+interface CostEntryView {
   readonly key: string;
   readonly version: number;
   readonly amount: string;
@@ -92,7 +92,7 @@ export interface CostLineView {
 const FORMULA_START = /^[=+\-@\t\r]/;
 
 /** One CSV cell as text: a leading = + - @ is guarded so a spreadsheet does not run it, and edge characters are quoted. */
-export function csvCell(text: string): string {
+function csvCell(text: string): string {
   const guarded = FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(guarded) || guarded !== guarded.trim() ? `"${guarded.replace(/"/g, '""')}"` : guarded;
 }
