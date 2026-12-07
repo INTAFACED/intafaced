@@ -24,10 +24,10 @@
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
-    "@trpc/server": "^11.32.0",
+    "@trpc/server": "^11.36.3",
     "fastify": "^5.12.8",
-    "postgres": "^3.4.5",
-    "viem": "^2.58.8",
+    "postgres": "^3.4.10",
+    "viem": "^2.58.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {

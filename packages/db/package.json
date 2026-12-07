@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
-    "postgres": "^3.4.5"
+    "postgres": "^3.4.10"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "11.14.0",
