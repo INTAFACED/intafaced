@@ -1,5 +1,6 @@
 // World: book, market, gates, restart, stack
 import { randomBytes } from 'node:crypto';
+import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, restartWith, toUnits } from './stack.mjs';
 import { confirm, deskPath, reviewSheet, signUp, verify } from './desk.mjs';
@@ -16,6 +17,7 @@ import {
 } from './venue.mjs';
 import { otherVenueTrader, venueBook, VENUE_SPOT } from './venue-reads.mjs';
 import { localMinuteField, minuteStart } from './clock.mjs';
+import { cancelLeftovers } from './leftovers.mjs';
 
 // J-cex-spot-03 on the person's own venue account (B1, project-state #1789), in the running app against the stack's TEST
 // venue simulator. One test per step, titled "J-cex-spot-03 #<n>", run in order on one TEST account: #1 makes the verified
@@ -41,9 +43,45 @@ function state() {
 }
 async function desk(page) {
   const s = state();
+  await startFromNothingResting(s);
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   await expect(page.getByTestId('venue-account')).toBeVisible();
   return { ...s, wallet, owner: wallet.address.toLowerCase() };
+}
+
+/**
+ * The step starts with none of the person's orders resting on the venue: one an earlier, failed try left is cancelled
+ * from the person's own TEST wallet, straight on the venue as another device would, and named on the step's report.
+ * A step that rests an order still cancels it in the app and checks that at its own end.
+ */
+async function startFromNothingResting(s) {
+  const key = privateKeyToAccount(s.walletKey);
+  const owner = key.address.toLowerCase();
+  const left = await cancelLeftovers({
+    read: () => openOrders(owner),
+    cancel: async (orders) => {
+      const account = await venueAccount(owner);
+      const intent = {
+        kind: 'cancel_orders',
+        orders: orders.map((o) => ({ symbol: VENUE_SPOT, venueClientOrderId: o.venueClientOrderId })),
+      };
+      const prepared = await testVenue('/prepare', { account, signer: { role: 'owner', address: owner }, intent });
+      expect(prepared.status, JSON.stringify(prepared.body)).toBe(200);
+      const t = prepared.body.typedData;
+      const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+      const sent = await testVenue('/submit', {
+        prepared: prepared.body,
+        signature: { digest: prepared.body.digest, signature, signedBy: owner },
+      });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+      return sent.body.legs.every((l) => l.accepted);
+    },
+  });
+  if (left.length > 0)
+    test.info().annotations.push({
+      type: 'leftover',
+      description: `an earlier try left ${left.map((o) => o.venueClientOrderId).join(', ')} resting; cancelled before this step`,
+    });
 }
 
 const buyForm = (page) => page.locator('form[data-testid="dk-form"][data-side="buy"]');
@@ -125,7 +163,8 @@ async function notOfferedSignsNothing(page, wallet) {
   for (const x of missingTypes) {
     const button = types.getByRole('button', { name: `${TYPE_NAMES[x]}: not offered by this venue`, exact: true });
     await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    // Pressed on itself, never a forced click on a screen point: the strip may sit outside the viewport or move.
+    await button.dispatchEvent('click');
   }
   const TIF_NAMES = { FOK: 'Fill or kill', GTD: 'Good till date' };
   const missingTifs = Object.keys(TIF_NAMES).filter((x) => !m.timeInForce.includes(x));
@@ -244,7 +283,7 @@ async function marketOffWithoutProtection(earlier, side, setting = PRICE_PROTECT
     await expect(note).toContainText('protection not set', { timeout: 30_000 });
     const button = form.getByRole('button', { name: side === 'buy' ? 'Buy BTC' : 'Sell BTC' });
     await expect(button).toBeDisabled();
-    await button.click({ force: true });
+    await button.dispatchEvent('click');
     await expect(reviewSheet(page)).toHaveCount(0);
     // The door refuses it too: a market preview with the protection blank is refused by that code, before any venue call.
     const client = await api(account);
@@ -550,7 +589,7 @@ test(`${J} #7 picks good-till-date with an expiry, then a past time: the review 
   await expect(page.getByText('Pick a time in the future.', { exact: true })).toBeVisible();
   const buy = form.getByRole('button', { name: 'Buy BTC', exact: true });
   await expect(buy).toBeDisabled();
-  await buy.click({ force: true });
+  await buy.dispatchEvent('click');
   await expect(reviewSheet(page)).toHaveCount(0);
 
   // A whole minute at least 60 seconds away (the field is to the minute): the review shows that expiry.
