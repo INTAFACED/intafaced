@@ -1619,7 +1619,7 @@ test('the reviewer-call check fails on each planted fault', async () => {
 /** The steps that run the reviewer CLI whose env lacks the 5-minute cache: each is one call, minutes long, and the 1-hour
  *  cache a subscription writes by default costs $8/M against $5/M, for reads that never come (project-state#4480). */
 function cacheFaults(wf) {
-  const steps = wf.split(/\n(?= {6}- (?:name|uses):)/).filter((s) => /node_modules\/\.bin\/claude/.test(s));
+  const steps = wf.split(/\n(?= {6}- (?:name|uses):)/).filter((s) => /node_modules\/\.bin\//.test(s));
   const faults = steps.length === 2 ? [] : [`${steps.length} steps run the reviewer, not the review's and the reader's`];
   for (const s of steps)
     if (!/\n {8}env:\n(?: {10}.*\n)*? {10}CLAUDE_CODE_PROMPT_CACHE_TTL: 5m\n/.test(s))
