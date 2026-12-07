@@ -781,6 +781,22 @@ export function viewerRows(rows, token) {
   });
 }
 
+/** The mailed codes a tour may fill (beta-front.mjs TOUR_CODE_PATH): the sign-up, sign-in and new-device codes. */
+const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
+
+/**
+ * The one code the tour fills (#14350): of `viewer`'s own rows (viewerRows, the rows their mailbox page shows), the newest
+ * still-unexpired code mailed for one of `purposes`; null for anything else, and always null without a viewer.
+ */
+function tourCode(text, viewer, purposes, now = Date.now()) {
+  const wanted = [].concat(purposes).filter((p) => TOUR_CODE_PURPOSES.includes(p));
+  if (!viewer || wanted.length === 0) return null;
+  const row = mailboxRows(text, { now, hours: 0, max: Infinity, viewer }).find(
+    (r) => wanted.includes(r.purpose) && /^\d{4,12}$/.test(r.code ?? '') && Date.parse(r.expires) > now,
+  );
+  return row ? { purpose: row.purpose, email: row.email, code: row.code, expires: row.expires } : null;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
@@ -851,11 +867,23 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
     try {
       text = fs.readFileSync(path.join(paths.state, 'email-outbox.log'), 'utf8');
     } catch {}
+    // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
+    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
+    const url = new URL(req.url ?? '/', 'http://mailbox.invalid');
+    if (url.pathname === '/code') {
+      // The tour's one code (#14350), behind every gate above: only a named viewer's own newest code, never every row.
+      const found = viewer === undefined ? null : tourCode(text, String(viewer), (url.searchParams.get('purpose') ?? '').split(','));
+      const body = JSON.stringify(found ?? { code: null });
+      res.writeHead(viewer === undefined ? 403 : found ? 200 : 404, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
     // Through the public front, each viewer sees only their own addresses' mail (beta-front.mjs VIEWER_HEADER); on the
     // box's own loopback, without the header, every row.
-    // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
-    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
     res.end(
       mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
         status: readJson(paths.status),
