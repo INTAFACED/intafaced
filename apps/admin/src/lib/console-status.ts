@@ -126,6 +126,11 @@ export function readConsoleStatus(env: NodeJS.ProcessEnv = process.env): Console
   };
 }
 
+/** Legacy predicate: deployment presence never establishes all-green action availability. */
+export function consoleLooksFullyGreen(status: ConsoleStatus): boolean {
+  return status.moduleActionAvailable;
+}
+
 /**
  * One sentence an operator can act on, for the banner and for the `detail` field
  * of a control-plane read.
@@ -140,4 +145,17 @@ export function describeUnconfigured(status: AuthorityStatus): string {
     return consoleCopy('admin.console.unconfigured.one', { reach, name: status.missing[0]! });
   }
   return consoleCopy('admin.console.unconfigured.many', { reach, names: status.missing.join(' and ') });
+}
+
+/**
+ * The deployment transport prerequisite, or null when those fields are present.
+ * A null result grants no human authority or approval and is not action readiness.
+ *
+ * Every control that reaches the platform asks this and renders the answer NEXT
+ * TO ITSELF. A control that cannot act must not look like one that can, and a
+ * disabled attribute alone does not say why — an operator at 3am reads "greyed
+ * out" as "broken console", not as "this deployment has no treasury token".
+ */
+export function haltBlockedReason(status: AuthorityStatus): string | null {
+  return status.configured ? null : describeUnconfigured(status);
 }

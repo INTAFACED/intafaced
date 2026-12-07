@@ -8,7 +8,14 @@ import {
   type ToggleInput,
   type ToggleResult,
 } from './control-plane-contract';
-export type { ControlPlaneState, ToggleInput, ToggleResult } from './control-plane-contract';
+export type {
+  AuditEntry,
+  ControlPlaneState,
+  ControlPlaneStatus,
+  KillSwitchSnapshot,
+  ToggleInput,
+  ToggleResult,
+} from './control-plane-contract';
 import { describeUnconfigured, readConsoleStatus, type Authority } from '@/lib/console-status';
 import { treasuryWriteTransport } from '@/lib/ledger';
 import type { RefusalView } from '@/lib/refusal-copy';
@@ -131,8 +138,15 @@ export async function setKillSwitch(input: ToggleInput, approval?: { approvalId:
   }
 }
 
-import { decodeFreezeRead, freezeUnavailable, type FreezeResult } from './ledger-freeze-contract';
-export type { FreezeResult } from './ledger-freeze-contract';
+import {
+  decodeFreezeRead,
+  decodeFreezeCommand,
+  freezeUnavailable,
+  freezeUnresolved,
+  type FreezeResult,
+  type FreezeCommandResult,
+} from './ledger-freeze-contract';
+export type { FreezeState, FreezeResult, FreezeCommandResult } from './ledger-freeze-contract';
 
 export async function readFreeze(): Promise<FreezeResult> {
   const cfg = config('treasury');
@@ -146,6 +160,25 @@ export async function readFreeze(): Promise<FreezeResult> {
     return decodeFreezeRead(await res.json().catch(() => null), res.status, false);
   } catch {
     return freezeUnavailable('unreachable', 'svc-edge did not answer the ledger posting read.', 'admin.ledger_read_unreachable', 502);
+  }
+}
+
+/** Retained transport only. This desk has no human/session/approval/original-operation acquisition path. */
+export async function setFreeze(frozen: boolean, reason?: string): Promise<FreezeCommandResult> {
+  const intent = Object.freeze(frozen ? { frozen: true, ...(reason === undefined ? {} : { reason }) } : { frozen: false });
+  const cfg = config('treasury');
+  if (!isConfigured(cfg)) return decodeFreezeCommand({ code: 'admin.ledger_unconfigured', detail: cfg.reason }, 503, intent, false);
+  try {
+    const res = await fetch(`${cfg.edgeUrl}/admin/ledger/${frozen ? 'freeze' : 'unfreeze'}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(frozen ? { reason } : {}),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return decodeFreezeCommand(await res.json().catch(() => null), res.status, intent, false);
+  } catch {
+    return freezeUnresolved(intent, 'The connection ended before the original ledger command outcome was verified.');
   }
 }
 
