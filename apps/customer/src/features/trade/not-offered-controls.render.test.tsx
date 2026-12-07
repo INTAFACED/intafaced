@@ -73,7 +73,15 @@ const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
 const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts run={run} onMoved={() => undefined} />);
+  const el = draw(
+    <SubAccountsPanel
+      owner="0xowner"
+      balances={null}
+      status={{ test: true, subAccountActions: true }}
+      run={run}
+      onMoved={() => undefined}
+    />,
+  );
   expect(el.querySelector('[data-line="not-published"]')?.textContent).toBe('This venue offers no sub-accounts.');
   expect(buttons(el)).not.toContain('Open sub-account');
   expect(fields(el)).not.toContain('Name for a new sub-account');
@@ -81,7 +89,15 @@ it('the venue room offers no sub-account to open where the venue refuses sub-acc
 
 it('the venue room still offers a sub-account to open where the venue answers its sub-accounts and opens them', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts run={run} onMoved={() => undefined} />);
+  const el = draw(
+    <SubAccountsPanel
+      owner="0xowner"
+      balances={null}
+      status={{ test: true, subAccountActions: true }}
+      run={run}
+      onMoved={() => undefined}
+    />,
+  );
   expect(buttons(el)).toContain('Open sub-account');
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
   expect(el.querySelector('[data-line="not-opened"]')).toBeNull();
@@ -89,7 +105,15 @@ it('the venue room still offers a sub-account to open where the venue answers it
 
 it('the venue room offers no sub-account to open where the venue lists its sub-accounts but opens none, and says so', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts={false} run={run} onMoved={() => undefined} />);
+  const el = draw(
+    <SubAccountsPanel
+      owner="0xowner"
+      balances={null}
+      status={{ test: true, subAccountActions: false }}
+      run={run}
+      onMoved={() => undefined}
+    />,
+  );
   expect(el.querySelector('[data-line="not-opened"]')?.textContent).toBe(
     'This venue opens no sub-account and moves nothing into one from here.',
   );

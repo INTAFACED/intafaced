@@ -1,7 +1,7 @@
 import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance } from '../venue-api';
+import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance, type VenueUp } from '../venue-api';
 import {
   AsOfLine,
   BalanceTable,
@@ -24,20 +24,21 @@ import { venueCopy } from './venue-copy';
 export function SubAccountsPanel({
   owner,
   balances,
-  test,
-  opensSubAccounts,
+  status,
   run,
   onMoved,
 }: {
   owner: string;
   balances: AsOf<VenueBalance[]> | null;
-  test: boolean;
-  /** True where the venue declares it opens sub-accounts and moves coins into them (its `subAccountActions`). */
-  opensSubAccounts: boolean;
+  /** Whether the venue is a TEST one, and whether it opens sub-accounts and moves coins into them. */
+  status: Pick<VenueUp, 'test' | 'subAccountActions'>;
   run: RunAction;
   onMoved: () => void;
 }) {
   const { t } = venueCopy.useCopy();
+  const { test } = status;
+  // Opening one and moving into one only where the venue declares both: listing them says nothing about either.
+  const opensSubAccounts = status.subAccountActions === true;
   const venue = useVenueApi();
   const subs = useVenueRead((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
   const [name, setName] = useState('');

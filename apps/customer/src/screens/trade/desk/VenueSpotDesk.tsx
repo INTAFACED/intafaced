@@ -463,16 +463,7 @@ export function VenueSpotDesk({
         }}
         withdrawal={owner && withdrawalNonce ? <WithdrawalTracker owner={owner} nonce={withdrawalNonce} /> : null}
       />
-      {owner && (
-        <SubAccountsPanel
-          owner={owner}
-          balances={account.balances.data}
-          test={status.test}
-          opensSubAccounts={status.subAccountActions === true}
-          run={run}
-          onMoved={account.reload}
-        />
-      )}
+      {owner && <SubAccountsPanel owner={owner} balances={account.balances.data} status={status} run={run} onMoved={account.reload} />}
     </>
   );
   const pendingPart =
