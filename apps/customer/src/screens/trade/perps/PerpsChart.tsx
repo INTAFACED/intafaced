@@ -55,7 +55,7 @@ import { useDeskView } from '../futures/desk-view';
 import { engineProtectionLines } from '../futures/chart-lines';
 import { smallestSize } from '../futures/value-size';
 import { futuresVenueCopy } from '../futures/venue-copy';
-import { BOOK_ZOOM, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
+import { BOOK_ZOOM, BOOK_ZOOM_OPEN, CHART_RANGES, rangeRead, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { spotVenueCopy } from '../desk/venue-copy';
@@ -632,6 +632,7 @@ export function PerpsChart({
                   opensAt={range ? undefined : OPENS_AT}
                   behind={behind}
                   stopsAtFirst={!onMark && !replaying && older.state === 'ended'}
+                  keys={t('Chart keys')}
                 />
               )}
               {chart !== null && chart.length > 0 && !onMark ? (
@@ -654,9 +655,28 @@ export function PerpsChart({
                 <p className="lt-note chart-reading" role="status">
                   {t('Reading the venue')}
                 </p>
-              ) : !onMark && !replaying && older.atStart && older.state !== 'idle' ? (
-                <p className="older-note" role="status" data-testid="perps-chart-older" data-state={older.state}>
-                  {t(`Older ${older.state}`)}
+              ) : !onMark &&
+                !replaying &&
+                older.atStart &&
+                (older.state !== 'idle' || older.readBack) &&
+                loaded !== null &&
+                loaded.length > 0 ? (
+                // At the oldest candle, once older candles were asked for, the chart states its depth: how many bars it
+                // holds and from when, and whether the venue has more (J-charts-desk-01 #4); while a read is out or
+                // failed, it says that instead. A chart that opens on its whole history says nothing until it is moved.
+                <p
+                  className="older-note"
+                  role="status"
+                  data-testid="perps-chart-older"
+                  data-state={older.state}
+                  data-bars={loaded.length}
+                  data-from={loaded[0]!.t}
+                >
+                  {older.state === 'reading' || older.state === 'failed'
+                    ? t(`Older ${older.state}`)
+                    : `${t('Older depth', { count: loaded.length, from: statusTime(loaded[0]!.t) })} ${t(
+                        older.state === 'ended' ? 'Older ended' : 'Older more',
+                      )}`}
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
@@ -946,7 +966,8 @@ export function BookColumn({
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const [tab, setTab] = useState<'book' | 'tape'>(only ?? 'book');
-  const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
+  // The futures book opens one step in; the spot desk's opens at every level it reads, as its journeys read them.
+  const [zoom, setZoom] = useState<number>(spot ? BOOK_ZOOM.length - 1 : BOOK_ZOOM_OPEN);
   const symbol = market.symbol;
   const [ownSize, setSize] = useState<string | null>(null);
   const [sizeFor, setSizeFor] = useState(symbol);

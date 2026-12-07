@@ -90,7 +90,8 @@ describe('Business banking renders outside the older wrapper', () => {
   });
 
   it('a room not yet on the kit keeps the older wrapper', async () => {
-    const room = await open('/bank/ramps');
+    // The address approval page from the new-address email: a money room still on the older wrapper.
+    const room = await open('/approveAddress');
     expect(room.closest('.legacy-room')).not.toBeNull();
   });
 });
@@ -106,7 +107,7 @@ describe('the trading tools and the Blueprint crew render outside the older wrap
     '/copy/lead/apply',
     '/trade/calendar',
     '/trade/copy',
-    '/trade/markets/downloads',
+    '/developers/downloads',
     '/trade/news',
     '/trade/orders',
     '/trade/orders?product=futures',

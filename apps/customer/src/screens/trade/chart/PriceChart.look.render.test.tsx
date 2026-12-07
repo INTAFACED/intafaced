@@ -15,18 +15,18 @@ import type { Candle } from '../../../data/types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOKENS = [
-  '--if-bg',
-  '--if-fg-2',
-  '--if-grid',
-  '--if-line',
-  '--if-up',
-  '--if-down',
-  '--if-vol-up',
-  '--if-vol-down',
-  '--if-lime',
-  '--if-ma-1',
-  '--if-ma-2',
-  '--if-ma-3',
+  '--lit-page',
+  '--lit-text-2',
+  '--lit-line',
+  '--lit-line-strong',
+  '--market-up',
+  '--market-down',
+  '--market-vol-up',
+  '--market-vol-down',
+  '--lit-text-1',
+  '--lit-study-1',
+  '--lit-study-2',
+  '--lit-study-3',
 ];
 const UP = 'rgb(4, 4, 4)';
 const DOWN = 'rgb(5, 5, 5)';

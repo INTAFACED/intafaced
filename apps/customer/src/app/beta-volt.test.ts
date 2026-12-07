@@ -47,15 +47,7 @@ describe("the beta's menus", () => {
   it("give the phone a More tile for each trading record the computer's Money and Trade menus reach (#11941)", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     // The phone's bottom tabs are plain links with no dropdown, so More is the phone's one menu (tap More, tap the tile).
-    const records = [
-      '/money/activity',
-      '/money/pnl',
-      '/trade/orders',
-      '/trade/positions',
-      '/trade/journal',
-      '/trade/risk/rules',
-      '/trade/markets/downloads',
-    ];
+    const records = ['/money/activity', '/money/pnl', '/trade/orders', '/trade/positions', '/trade/journal', '/trade/risk/rules'];
     for (const path of records) expect(shownRooms.has(path), path).toBe(true);
     // Positions reads the person's venue account, so like every venue room it waits for the venue door.
     setBetaAccess({ business: false, venue: true });
@@ -227,7 +219,7 @@ describe("the beta's menus", () => {
   it('shows the developer portal and the market data downloads on the beta, so J-cex-spot-15 can be proven there (#11177)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
-    // Every page J-cex-spot-15's steps open (#1 to #4, #6, #7 on /developers, #10 on /trade/markets/downloads), and a
+    // Every page J-cex-spot-15's steps open (#1 to #4, #6, #7 on /developers, #10 on /developers/downloads, where /trade/markets/downloads forwards), and a
     // section still waiting for its slice (/developers/fix), which shows that slice rather than being hidden.
     for (const path of [
       '/developers',
@@ -240,6 +232,7 @@ describe("the beta's menus", () => {
       '/developers/hosts',
       '/developers/status',
       '/developers/fix',
+      '/developers/downloads',
       '/trade/markets/downloads',
     ]) {
       expect(betaHides(path, betaList), path).toBe(false);
@@ -444,6 +437,23 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     };
     const screens = orderOneScreens(report, [{ id: 'J-portfolio-18', order: 2 }]);
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
+  });
+
+  it('names the post-quantum account, which joined the launch on 4 Dec, so its room is on the beta (#14446)', () => {
+    // Main's run 20788 named J-wallet-27 #1 to #5 (/uc/safe/post-quantum) and J-home-ia-01 #4 (/bank/cards) in notOnBeta.
+    expect(LAUNCH_NAMED).toContain('J-wallet-27');
+    for (const route of ['/uc/safe/post-quantum', '/bank/cards']) expect(betaScreens.rooms).toContain(route);
+  });
+
+  it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
+    const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
+    expect(Object.keys(kept)).toEqual(['/account/investing']);
+    for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
+    const rooms4 = roomsOf as (...args: unknown[]) => string[];
+    const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);
+    expect(rooms4(screens, findRoom, [], ['/account/investing'])).toEqual(['/account/investing', '/bank/spaces']);
+    expect(rooms4(screens, findRoom, ['/account/investing'], ['/account/investing'])).toEqual(['/bank/spaces']);
+    expect(rooms4(screens, findRoom, [], ['/no-such-room'])).toEqual(['/bank/spaces']);
   });
 
   it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {

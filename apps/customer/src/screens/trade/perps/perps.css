@@ -249,7 +249,7 @@
 }
 .pd-room > .bmq-strip h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
 }
 .pd-room > .bmq-strip form {
   flex-direction: row;
@@ -269,7 +269,7 @@
   padding-block: 0.25rem;
   padding-inline: 1rem;
   color: var(--lit-warn-text);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 
 /* A panel: the redesign's thin row, its title, then its body scrolling on its own. */
@@ -373,7 +373,7 @@
 .pd :is([data-type='asset'], [data-type='option-chain']) .pd-panel-search [data-part='box'] input {
   padding: 0;
   color: var(--text);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pd .pd-panel-search:focus-within [data-part='box'] {
@@ -419,7 +419,7 @@
 /* A panel's own TEST mark, small enough to sit between its title and its figures. */
 .pd-room [data-testid='venue-test'] {
   padding: 0 0.4286rem;
-  font-size: 0.7143rem;
+  font-size: var(--lit-type-caption-size);
   line-height: 1.0714rem;
 }
 
@@ -674,7 +674,7 @@
   position: absolute;
   inset: 0 0 -0.0714rem;
   padding-inline: 0 0.8571rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 .pd-panel-head > .pd-panel-grip:focus-visible {

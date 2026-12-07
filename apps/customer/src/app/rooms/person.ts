@@ -11,6 +11,8 @@ export const personCopy = areaCopy({
     Account: 'Account',
     'Your account and security': 'Your account and security',
     'Your profile and account ID': 'Your profile and account ID',
+    'Account overview': 'Account overview',
+    'Your trading account’s value, holdings and programmes': 'Your trading account’s value, holdings and programmes',
     'Passkeys, sign-in checks and your devices': 'Passkeys, sign-in checks and your devices',
     'Create an API key': 'Create an API key',
     'Keys for your own programs to read and trade': 'Keys for your own programs to read and trade',
@@ -129,6 +131,7 @@ export const personCopy = areaCopy({
 /** The person area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const personRooms = areaRooms('person', personCopy, [
   { path: '/uc', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
+  { path: '/account', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
   {
     path: '/oauth/authorize',
     title: 'Authorise an app',
@@ -137,6 +140,14 @@ export const personRooms = areaRooms('person', personCopy, [
     hidden: true,
   },
   { path: '/uc/account', title: 'Account', description: 'Your profile and account ID', area: 'person', screen: 'account' },
+  // The account overview (intafaced issue 14390, the redesign's S23): the trading account's value, holdings and programmes.
+  {
+    path: '/account/investing',
+    title: 'Account overview',
+    description: 'Your trading account’s value, holdings and programmes',
+    area: 'person',
+    screen: 'account',
+  },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
   {
     path: '/uc/safe/compromised',

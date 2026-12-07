@@ -53,10 +53,10 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     drawn: (l) => chartLookOptions(l, true).grid,
     expected: { vertLines: { visible: false }, horzLines: { visible: true } },
   },
-  { name: 'mode', patch: { mode: 'line' }, drawn: (l) => chartColourToken(l), expected: '--if-lime' },
-  { name: 'lineColour', patch: { mode: 'line', lineColour: 'amber' }, drawn: (l) => chartColourToken(l), expected: '--if-ma-1' },
-  { name: 'areaColour', patch: { mode: 'area', areaColour: 'cyan' }, drawn: (l) => chartColourToken(l), expected: '--if-ma-3' },
-  { name: 'barColour', patch: { mode: 'bars', barColour: 'white' }, drawn: (l) => chartColourToken(l), expected: '--if-fg' },
+  { name: 'mode', patch: { mode: 'line' }, drawn: (l) => chartColourToken(l), expected: '--lit-text-1' },
+  { name: 'lineColour', patch: { mode: 'line', lineColour: 'amber' }, drawn: (l) => chartColourToken(l), expected: '--lit-study-1' },
+  { name: 'areaColour', patch: { mode: 'area', areaColour: 'cyan' }, drawn: (l) => chartColourToken(l), expected: '--lit-study-3' },
+  { name: 'barColour', patch: { mode: 'bars', barColour: 'white' }, drawn: (l) => chartColourToken(l), expected: '--lit-text-1' },
   { name: 'highLow', patch: { highLow: true }, drawn: (l) => l.highLow, expected: true },
   {
     name: 'mainMarkers',
@@ -150,11 +150,11 @@ const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLo
     },
     drawn: (l) => mainSeriesLook(l, 'BTC-PERP', { ...COLOURS, parts: candleColoursIn(l, (token) => `var(${token})`, false) }),
     expected: expect.objectContaining({
-      upColor: 'var(--if-ma-3)',
-      downColor: 'var(--if-ma-2)',
-      borderUpColor: 'var(--if-up)',
-      wickUpColor: 'var(--if-fg)',
-      wickDownColor: 'var(--if-down)',
+      upColor: 'var(--lit-study-3)',
+      downColor: 'var(--lit-study-2)',
+      borderUpColor: 'var(--market-up)',
+      wickUpColor: 'var(--lit-text-1)',
+      wickDownColor: 'var(--market-down)',
     }),
   },
 ];
@@ -278,13 +278,13 @@ describe('candle colours (#12903)', () => {
   const picked = (body: { up: string; down: string }) => chartLookOf(stored(withChartLook({}, { candleColours: { body } as never })));
 
   it('draws the app’s own up and down by default', () => {
-    expect(candleColoursIn(DEFAULT_CHART_LOOK, read, false).body).toEqual({ up: 'var(--if-up)', down: 'var(--if-down)' });
+    expect(candleColoursIn(DEFAULT_CHART_LOOK, read, false).body).toEqual({ up: 'var(--market-up)', down: 'var(--market-down)' });
   });
 
   it('keeps the accessible pair while Accessible colours is on, whatever was picked', () => {
     const l = picked({ up: 'cyan', down: 'pink' });
-    expect(candleColoursIn(l, read, false).body).toEqual({ up: 'var(--if-ma-3)', down: 'var(--if-ma-2)' });
-    expect(candleColoursIn(l, read, true).body).toEqual({ up: 'var(--if-up)', down: 'var(--if-down)' });
+    expect(candleColoursIn(l, read, false).body).toEqual({ up: 'var(--lit-study-3)', down: 'var(--lit-study-2)' });
+    expect(candleColoursIn(l, read, true).body).toEqual({ up: 'var(--market-up)', down: 'var(--market-down)' });
   });
 
   it('never reads a pair whose up and down are the same: that part keeps its default', () => {

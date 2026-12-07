@@ -240,6 +240,19 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(review.querySelector('[data-line="slippage-cap"]')?.textContent).toBe('50 bps');
   });
 
+  it('states the slippage the typed worst price allows, never the 50 bps cap beside a worst price 498 bps away (issue 14397)', async () => {
+    mockState.best = { bid: '60000', ask: '60010' };
+    render();
+    await chooseType('Market');
+    type(ticketField('Size (BTC)'), '0.001');
+    type(ticketField('Worst price (slippage limit)'), '63000');
+    await press(button(ticket(), 'Review long'));
+    expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '63000' });
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+    expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('63,000 USDC');
+    expect(review.querySelector('[data-line="slippage-cap"]')?.textContent).toBe('498.26 bps, wider than the desk’s 50 bps');
+  });
+
   it('re-fills the worst price from the best bid less the cap when a market order turns to Short, and refuses one above the bid', async () => {
     render();
     await chooseType('Market');
@@ -496,5 +509,31 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
   ] as const)('refuses a %s at %s with %o, and sends nothing', async (side, price, exits, words) => {
     expect(await reviewAt(side, price, exits)).toBe(`Refused: ${words}. Nothing was sent.`);
     expect(preview).not.toHaveBeenCalled();
+  });
+});
+
+// S13, issue 14400: the venue's refusal of a first order with no leverage set offers the way to set it, below the ticket.
+describe('a first order refused for want of leverage', () => {
+  it('names the venue’s refusal and takes the trader to the leverage setting', async () => {
+    preview.mockResolvedValue({
+      ok: false,
+      reason: 'error',
+      status: 422,
+      code: 'trade.venue.leverage_not_set',
+      message: 'no leverage is set on BTC-PERP for this account: set it first',
+    });
+    render();
+    await chooseType('Limit');
+    type(ticketField('Price'), '40000');
+    type(ticketField('Size (BTC)'), '0.001');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector<HTMLElement>('[role="alert"][data-code="trade.venue.leverage_not_set"]')!;
+    expect(refusal.textContent).toContain('no leverage is set on BTC-PERP for this account: set it first');
+    const go = button(refusal, 'Set leverage');
+    expect(go).toBeDefined();
+    await press(go);
+    const box = document.activeElement as HTMLInputElement;
+    expect(box.id).toBe('venue-leverage-BTC-PERP');
+    expect(box.closest('[data-testid="venue-margin"]')).not.toBeNull();
   });
 });

@@ -6,8 +6,8 @@
 .pd[data-accessible-colours='on'] {
   --lit-down: var(--lit-link-2);
   --lit-down-text: var(--lit-link-2);
-  --if-vol-up: color-mix(in srgb, var(--if-up) 45%, var(--lit-page));
-  --if-vol-down: color-mix(in srgb, var(--if-down) 45%, var(--lit-page));
+  --market-vol-up: color-mix(in srgb, var(--market-up) 45%, var(--lit-page));
+  --market-vol-down: color-mix(in srgb, var(--market-down) 45%, var(--lit-page));
 }
 
 /* Chart colours (S07a): a row's name or check, then its up and down squares; a square opens the palette's grid under it. */
@@ -20,7 +20,7 @@
 }
 :where(.pd) .lo-color-label {
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-swatches {
   display: flex;

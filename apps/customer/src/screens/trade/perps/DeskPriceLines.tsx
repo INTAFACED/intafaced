@@ -37,7 +37,7 @@ export function DeskPriceLinesDrawn({ host, lines }: { host: ChartHost | null; l
   const { t } = chartsCopy.useCopy();
   useChartPriceLines(
     host,
-    lines.map((line) => ({ price: chartValue(line.price), token: '--if-fg-2', lineWidth: 1, lineStyle: 2, title: line.label })),
+    lines.map((line) => ({ price: chartValue(line.price), token: '--lit-text-2', lineWidth: 1, lineStyle: 2, title: line.label })),
     lines.map((line) => `${line.price}|${line.label}`).join(','),
     // What the library holds for each line just drawn, read back from the line itself ("<price>|<title>", one per row),
     // so a check on it is a check on the drawing.

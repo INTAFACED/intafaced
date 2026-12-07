@@ -77,8 +77,17 @@ describe('developer portal pages', () => {
   });
   it('home links the market data downloads, which sit under Developers rather than the Trade menu', () => {
     const html = renderToString(<DevelopersRoutes path="/developers" />);
-    expect(html).toContain('href="/trade/markets/downloads"');
+    expect(html).toContain('href="/developers/downloads"');
     expect(visible(html)).toContain('Open data downloads');
+  });
+  it('opens the market data downloads at /developers/downloads (issue 14349)', () => {
+    expect(developersRoute('/developers/downloads')).toEqual({ kind: 'downloads' });
+    const html = renderToString(
+      <SessionProvider>
+        <DevelopersRoutes path="/developers/downloads" />
+      </SessionProvider>,
+    );
+    expect(visible(html)).toContain('Data downloads');
   });
   it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
     const html = renderToString(

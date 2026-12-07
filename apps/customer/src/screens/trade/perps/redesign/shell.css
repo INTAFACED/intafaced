@@ -6,7 +6,7 @@
   --muted: var(--lit-text-3);
   --green: var(--lit-up);
   --red: var(--lit-down);
-  --hover: var(--if-overlay-hover);
+  --hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
   --chip: var(--lit-link-3);
 }
 :where(.rd) *,
@@ -25,7 +25,7 @@
   background: radial-gradient(175rem 60.7143rem at 50% 0, var(--lit-top-glow), transparent) var(--bg);
   color: var(--text);
   font-family: var(--lit-font-ui);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -48,8 +48,14 @@
    a background image, so a control's own fill stays under it and the two stack. Icons and words keep their colour. A
    disabled control keeps its fill, takes text 3 and the normal pointer, and doesn't react. */
 .pd {
-  --pd-over: linear-gradient(var(--if-overlay-hover), var(--if-overlay-hover));
-  --pd-press: linear-gradient(var(--if-overlay-press), var(--if-overlay-press));
+  --pd-over: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent)
+  );
+  --pd-press: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent)
+  );
 }
 .pd
   .rd
@@ -91,6 +97,25 @@
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
   background-image: var(--pd-press);
 }
+/* Where the redesign's control changes nothing under the pointer or pressed (its stylesheets have no rule for it), ours
+   takes no layer either (issue 14433): the trading-kind tabs, the chart foot's interval and auto-scale keys, the book's
+   Flatten, the account's range segments, the scanner's chosen tab, a moving dialog's title and the indicators' icon keys.
+   A narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays.
+   The scanner's other tabs (Volatility, Fundamentals) do react in the redesign, so they keep the layer (issue 14437). */
+.pd
+  .rd
+  :is(
+    .tab-main,
+    .interval-btn:not([data-testid='perps-chart-range-menu']),
+    .autoscale,
+    [data-testid='perps-book-head-flatten'],
+    .account-timeframes button[aria-label],
+    .scan-tab.is-active,
+    .lt-dialog-move,
+    .lo-fly-icon
+  ):not(:disabled):is(:hover, :active, [data-highlighted]) {
+  background-image: none;
+}
 /* A solid text-1 fill (a ticked box, a switch that is on) can't take more text 1: it thins to 68% over, 56% pressed. */
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate):not(:disabled):hover,
 .pd .rd :is(.lo-alert-save, .search-chip.is-active):not(:disabled):hover,
@@ -128,7 +153,7 @@
   block-size: 1.2857rem;
   border: 0;
   border-radius: 0.2857rem;
-  background-color: var(--if-overlay-hover);
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate) {
   background-color: var(--lit-text-1);
@@ -272,7 +297,7 @@
   padding: 0 0.857142857rem;
   border-radius: 0.571428571rem;
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -293,7 +318,7 @@
   height: 2.285714286rem;
   padding: 0 0.285714286rem 0 0;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .tab-main .icon {
@@ -336,7 +361,7 @@
   border-radius: 1.285714286rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -355,7 +380,7 @@
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 40%, var(--lit-line));
   border-radius: 0.571428571rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -490,13 +515,13 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .account-balance {
   margin-block-start: 0.571428571rem;
   padding: 0 1rem;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   line-height: 1.714285714rem;
   font-weight: 400;
   letter-spacing: -0.007142857rem;
@@ -508,7 +533,7 @@
   gap: 0.357142857rem;
   margin-block-start: 0;
   padding: 0 1rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.714285714rem;
 }
 :where(.rd) .account-change .pos {
@@ -549,7 +574,7 @@
 :where(.rd) .overview-title {
   margin: 0.428571429rem 0 0.285714286rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .overview-row {
@@ -558,7 +583,7 @@
   justify-content: space-between;
   gap: 0.714285714rem;
   min-height: 1.571428571rem;
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .overview-value {
   font-weight: 500;
@@ -571,7 +596,7 @@
   background: none;
   color: var(--green);
   font: inherit;
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
   cursor: pointer;
 }
@@ -585,7 +610,7 @@
   border: 1px solid transparent;
   border-radius: 0.357142857rem;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   letter-spacing: 0.007142857rem;
 }
@@ -604,7 +629,7 @@
   margin: 0 1rem;
   padding: 0.285714286rem 0 0;
   color: var(--text);
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   letter-spacing: -0.007142857rem;
   text-align: start;
@@ -628,7 +653,7 @@
   border-block-end: 1px solid var(--border);
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   white-space: nowrap;
 }
 :where(.rd) .watch-head .watch-cell {
@@ -647,7 +672,7 @@
   height: 2.928571429rem;
   padding: 0 0 0 1rem;
   overflow: hidden;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   white-space: nowrap;
 }
 :where(.rd) .watch-cell {
@@ -656,7 +681,7 @@
 }
 :where(.rd) .watch-row .idx {
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
 }
 :where(.rd) .watch-row .sym {
   font-weight: 500;
@@ -677,7 +702,7 @@
   height: 2.928571429rem;
   padding: 0 1rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .add-row .icon {
   color: var(--text);
@@ -709,20 +734,20 @@
 }
 :where(.rd) .chart-symbol {
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   letter-spacing: 0.007142857rem;
 }
 :where(.rd) .chart-price {
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chart-change {
   display: flex;
   align-items: center;
   gap: 0.285714286rem;
   color: var(--green);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chart-tools {
   margin-inline-start: auto;
@@ -754,7 +779,7 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-up) 40%, var(--lit-solid-bg));
   color: var(--lit-text-1);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
 :where(.rd) .short-btn {
@@ -763,7 +788,7 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
 :where(.rd) .position-pill {
@@ -812,11 +837,11 @@
 }
 :where(.rd) .price-label {
   fill: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
 }
 :where(.rd) .time-label {
   fill: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
 }
 :where(.rd) .wick-up {
   stroke: var(--green);
@@ -848,7 +873,7 @@
 }
 :where(.rd) .last-tag-text {
   fill: var(--lit-page);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
 }
 :where(.rd) .chart-footer {
@@ -866,7 +891,7 @@
 :where(.rd) .chart-footer .tf {
   height: 1.571428571rem;
   padding: 0 0.357142857rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .interval {
   display: flex;
@@ -875,7 +900,7 @@
   margin-inline-start: 1.571428571rem;
   margin-inline-end: auto;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .interval-btn {
@@ -885,7 +910,7 @@
   height: 1.571428571rem;
   padding: 0 0.214285714rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .interval-btn .icon {
@@ -900,7 +925,7 @@
   gap: 0.428571429rem;
   height: 1.571428571rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -939,7 +964,7 @@
   overflow: hidden;
   border-block-end: 1px solid var(--border);
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   white-space: nowrap;
 }
 :where(.rd) .data-cell {
@@ -964,7 +989,7 @@
   padding: 0 1rem;
   overflow: hidden;
   border-block-end: 1px solid var(--border);
-  font-size: 0.892857143rem;
+  font-size: var(--lit-type-body-size);
   white-space: nowrap;
 }
 :where(.rd) .order-row .pos {
@@ -974,7 +999,7 @@
   display: inline-block;
   padding: 1px 0.571428571rem;
   border-radius: 0.714285714rem;
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   line-height: 1.214285714rem;
 }
 :where(.rd) .status-canceled {
@@ -1003,7 +1028,7 @@
   max-width: 15.714285714rem;
   margin: 0;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.428571429rem;
   text-align: center;
 }
@@ -1062,7 +1087,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   outline: none;
 }
 :where(.rd) .search-clear {
@@ -1086,7 +1111,7 @@
   border-radius: 0.857142857rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 500;
 }
 :where(.rd) .search-chip.is-active {
@@ -1114,7 +1139,7 @@
   padding: 0 0.428571429rem;
   border-radius: 0.357142857rem;
   color: var(--text);
-  font-size: 0.892857143rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
 :where(.rd) .search-item[aria-selected='true'] {
@@ -1150,7 +1175,7 @@
 :where(.rd) .search-empty {
   margin: 0.857142857rem 0.285714286rem;
   color: var(--muted);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .search-empty[hidden] {
   display: none !important;

@@ -90,7 +90,7 @@
 </header>
 <main id="main" tabindex="-1">
 <p class="room-blocker" role="note" data-room-blocker="withdraw">Waits for: custody withdrawals to be connected</p>
-<div class="legacy-room">
+<div class="money-room">
 <div lang="en" style="display: contents;">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -111,13 +111,15 @@
 </div>
 <form class="lt-stack" novalidate="">
 <label class="lt-field">
-<span>Asset</span>
-<select>
+<span id="_r_4_-label">Asset</span>
+<select aria-labelledby="_r_4_-label" aria-describedby="withdraw-asset-hint">
 <option value="USDT">USDT</option>
 <option value="BTC">BTC</option>
 <option value="ETH">ETH</option>
 </select>
-<small>Only coins you hold are listed.</small>
+<small>
+<span id="withdraw-asset-hint">Only coins you hold are listed.</span>
+</small>
 </label>
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">
@@ -139,20 +141,22 @@
 <span lang="en" dir="ltr" data-i18n="shared.ui.retry">Try again</span>
 </button>
 </div>
-<label class="lt-field">
-<span>Or enter a new address</span>
-<input autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid="false" aria-describedby="withdraw-new-hint" value="">
-<small id="withdraw-new-hint" class="">Paste an address to check it. Another INTAFACED account’s address can be sent to at once; any other address must be in your address book.</small>
+<label class="lt-field" for="field-_r_5_">
+<span id="field-_r_5_-label">Or enter a new address</span>
+<input autocomplete="off" autocapitalize="off" spellcheck="false" id="field-_r_5_" aria-labelledby="field-_r_5_-label" aria-invalid="false" aria-describedby="field-_r_5_-help" data-slot="input" value="">
+<small id="field-_r_5_-help">
+<span id="withdraw-new-hint">Paste an address to check it. Another INTAFACED account’s address can be sent to at once; any other address must be in your address book.</span>
+</small>
 </label>
 </fieldset>
-<label class="lt-field">
-<span>Amount</span>
-<input inputmode="decimal" autocomplete="off" aria-invalid="false" aria-describedby="withdraw-amount-help" value="">
-<small id="withdraw-amount-help" class="">Available: 4,100 USDT</small>
+<label class="lt-field" for="withdraw-amount">
+<span id="withdraw-amount-label">Amount</span>
+<input inputmode="decimal" autocomplete="off" id="withdraw-amount" aria-labelledby="withdraw-amount-label" aria-invalid="false" data-slot="input" value="" aria-describedby="withdraw-amount-help">
+<small id="withdraw-amount-help">Available: 4,100 USDT</small>
 </label>
 <p class="lt-muted" data-testid="withdraw-locked-rewards" data-state="failed">Campaign rewards could not be read just now, so any locked reward is not shown.</p>
 <div>
-<button type="button" class="bd-link">Use all available</button>
+<button type="button" class="lit-bare bd-link" data-slot="button" data-variant="bare" data-tone="bare" data-size="md">Use all available</button>
 </div>
 <div class="lt-stack" data-testid="withdraw-limit">
 <strong>Your limit</strong>
@@ -171,8 +175,8 @@
 </div>
 </form>
 </section>
-<section class="bd-panel" aria-labelledby="_r_4_">
-<h3 id="_r_4_">Review</h3>
+<section class="bd-panel" aria-labelledby="_r_6_">
+<h3 id="_r_6_">Review</h3>
 <p class="lt-muted">Check these details, then confirm it is you.</p>
 <dl class="bd-facts" data-testid="withdraw-review">
 <div class="bd-fact">
@@ -193,8 +197,8 @@
 </div>
 </dl>
 <div class="bd-disabled">
-<button disabled="" aria-describedby="_r_5_" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review withdrawal</button>
-<p id="_r_5_" class="lt-muted">Choose a saved address that is ready, an amount within your balance and limit, and get the fee first.</p>
+<button disabled="" aria-describedby="_r_7_" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Review withdrawal</button>
+<p id="_r_7_" class="lt-muted">Choose a saved address that is ready, an amount within your balance and limit, and get the fee first.</p>
 </div>
 </section>
 </div>
@@ -210,15 +214,17 @@
 </header>
 <div class="withdrawal-filters" data-testid="withdrawal-filters">
 <label class="lt-field">
-<span>Coin</span>
-<select name="withdrawal-coin" aria-describedby="withdrawal-coins-unread">
+<span id="_r_8_-label">Coin</span>
+<select aria-labelledby="_r_8_-label" name="withdrawal-coin" aria-describedby="withdrawal-coins-unread">
 <option value="">Every coin</option>
 </select>
-<small id="withdrawal-coins-unread">The coin list could not be read, so History shows every coin.</small>
+<small>
+<span id="withdrawal-coins-unread">The coin list could not be read, so History shows every coin.</span>
+</small>
 </label>
 <label class="lt-field">
-<span>Status</span>
-<select name="withdrawal-status">
+<span id="_r_9_-label">Status</span>
+<select aria-labelledby="_r_9_-label" name="withdrawal-status">
 <option value="">Every status</option>
 <option value="requested">Requested</option>
 <option value="pending_review">In review</option>
@@ -255,11 +261,11 @@
 </div>
 </header>
 <form class="withdrawal-lookup">
-<label class="lt-field" for="field-_r_6_">
-<span id="field-_r_6_-label">
+<label class="lt-field" for="field-_r_10_">
+<span id="field-_r_10_-label">
 <span lang="en">Withdrawal ID</span>
 </span>
-<input autocomplete="off" spellcheck="false" lang="und" id="field-_r_6_" aria-labelledby="field-_r_6_-label" aria-invalid="false" data-slot="input" value="">
+<input autocomplete="off" spellcheck="false" lang="und" id="field-_r_10_" aria-labelledby="field-_r_10_-label" aria-invalid="false" data-slot="input" value="">
 </label>
 <button type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Open record</button>
 </form>

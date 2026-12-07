@@ -63,4 +63,5 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'You pay': 'Estimated cost',
   'You receive': 'Estimated premium',
   'Per contract': '{size} a contract',
+  'Paper only': 'Options here are paper: no live option order is offered.',
 });

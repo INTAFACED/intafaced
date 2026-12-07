@@ -139,7 +139,7 @@ export function ChartTrading({
   useEffect(() => {
     if (!host) return;
     const read = boxColours(host.element);
-    const colour = (s: Side) => read(s === 'buy' ? '--if-up' : '--if-down');
+    const colour = (s: Side) => read(s === 'buy' ? '--market-up' : '--market-down');
     const lines: unknown[] = [];
     if (projected)
       lines.push(

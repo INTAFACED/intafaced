@@ -80,7 +80,6 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
       ['/trade/positions'],
       ['/trade/journal'],
       ['/trade/risk/rules', true],
-      ['/trade/markets/downloads', true],
       ['/trade/margin', true],
       ['/trade/options', true],
       ['/trade/copy', true],
@@ -236,7 +235,8 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await expect(page).toHaveURL(/\/more$/);
 
   // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  // The window is tall enough for the whole open dropdown, so the step's picture shows every row, the last Advanced ones too.
+  await page.setViewportSize({ width: 1440, height: 1400 });
   await page.goto('/home');
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
   const trade = await dropdown(page, 'Trade');

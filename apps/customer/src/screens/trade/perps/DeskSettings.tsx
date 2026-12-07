@@ -15,6 +15,7 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
+  DISPLAY_DEFAULTS,
   keptSettings,
   useDeskSettingsRecord,
   withOrderDefault,
@@ -35,9 +36,10 @@ import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
 import { ConnectDevice } from '../../../features/account';
 import { MODIFIERS } from './modifier-keys';
+import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
+type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
 
 /**
  * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
@@ -163,8 +165,13 @@ type PageLabel =
   | 'Page chart price'
   | 'Page chart data'
   | 'Page chart trading'
+  | 'Page social privacy'
+  | 'Page social account'
   | 'Page reset';
-const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items: readonly { id: Page; label: PageLabel }[] }[] = [
+const PAGES: readonly {
+  group: 'Group app' | 'Group chart' | 'Group social' | 'Group all';
+  items: readonly { id: Page; label: PageLabel }[];
+}[] = [
   {
     group: 'Group app',
     items: [
@@ -180,6 +187,13 @@ const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items:
       { id: 'chart-price', label: 'Page chart price' },
       { id: 'chart-data', label: 'Page chart data' },
       { id: 'chart-trading', label: 'Page chart trading' },
+    ],
+  },
+  {
+    group: 'Group social',
+    items: [
+      { id: 'social-privacy', label: 'Page social privacy' },
+      { id: 'social-account', label: 'Page social account' },
     ],
   },
   { group: 'Group all', items: [{ id: 'reset', label: 'Page reset' }] },
@@ -245,6 +259,10 @@ function SettingsDialog({
             <OrdersPage record={record} />
           ) : page === 'daily-loss' ? (
             <DailyLossPage owner={owner} />
+          ) : page === 'social-privacy' ? (
+            <SocialPrivacyPage />
+          ) : page === 'social-account' ? (
+            <SocialAccountPage />
           ) : page === 'reset' ? (
             <ResetPage record={record} back={() => setPage(before)} />
           ) : (
@@ -341,9 +359,6 @@ function DisplayPage() {
     </div>
   );
 }
-
-/** Every App Display choice as shipped: Display's own Reset and Reset settings put these back. */
-const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true };
 
 /**
  * Reset settings, for the whole desk: what it puts back and what it keeps, then a confirm. Confirmed, the desk settings go back first

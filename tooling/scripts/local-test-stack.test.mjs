@@ -2863,12 +2863,14 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
     if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
     if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
     if (routePath === '/uc/safe') return at('features/account/Security.tsx');
     if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
     if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
     if (routePath === '/uc/safe/api-keys/:keyId') return at('features/account/ApiKeyDetail.tsx');
     if (routePath === '/uc/safe/compromised') return at('features/account/Compromised.tsx');
     if (routePath === '/uc/safe/staff-access') return at('features/account/StaffAccess.tsx');
+    if (routePath === '/uc/safe/post-quantum') return at('features/protocol/post-quantum/PostQuantumRoom.tsx');
     if (routePath === '/verification') return at('features/account/Verification.tsx');
     if (routePath === '/view') return at('features/account/View.tsx');
     if (routePath === '/identbusiness') return at('features/account/BusinessVerification.tsx');
@@ -2878,10 +2880,13 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
     if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
     if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
+    if (routePath === '/bank/cards') return at('features/money/cards-room/CardsRoom.tsx');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
     if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
-    if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
+    // The old Trade address forwards to the room under Developers (issue 14349).
+    if (routePath === '/developers/downloads' || routePath === '/trade/markets/downloads')
+      return at('features/developers/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
       return at(
         'features/trade/orders/OrderHistoryRoom.tsx',

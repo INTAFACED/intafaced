@@ -48,6 +48,7 @@ import { PanelBody, totalsHost } from './PanelBody';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../shared/chart-sync';
+import { SocialInfo } from '../DeskSocial';
 
 export type PanelProps = {
   parts: DeskParts;
@@ -309,7 +310,9 @@ export function LayoutPanel({
       views={views}
       account={onAccount(panel)}
       title={TITLED.includes(panel.type) ? name : undefined}
-      mark={isRecent(desk, panel) || ordersHere ? <TestMark test={parts.status.test} /> : undefined}
+      mark={
+        panel.type === 'social' ? <SocialInfo /> : isRecent(desk, panel) || ordersHere ? <TestMark test={parts.status.test} /> : undefined
+      }
       figures={panel.type === 'option-chain' ? <span ref={setBar} /> : undefined}
       tools={
         panel.type === 'account' ? (
@@ -344,7 +347,7 @@ export function LayoutPanel({
 
 /** The panels whose name is drawn as their title; the others' bodies open with a heading of their own, or none, as the
     ladder's opens on its P&L lines under its head (the redesign's ladder, S18). */
-const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff'];
+const TITLED: readonly string[] = ['orders', 'order-entry', 'tape', 'pnl', 'closed-trades', 'option-payoff', 'social'];
 
 const SYNC_WORD: Record<ChartSyncPart, 'Sync interval' | 'Sync crosshair' | 'Sync range'> = {
   interval: 'Sync interval',
