@@ -80,6 +80,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   Account: 'Account',
   'Order ticket': '{symbol} order ticket',
   'Close order ticket': 'Close order ticket',
+  'Ticket more': 'Wallet and margin',
   'Add panel': 'Add panel',
   'On the desk': 'On the desk',
   'No room': 'No room: remove a panel first',
