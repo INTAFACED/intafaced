@@ -105,7 +105,7 @@
 .chart-figures > .chart-price {
   flex: none;
 }
-/* The interval the chart draws, first of the figures beside the market's name: the last of them to give way. */
+/* The interval the chart draws, after the price: it gives way after the change and before the price. */
 .chart-figures > .chart-head-interval {
   flex: none;
   color: var(--text);
