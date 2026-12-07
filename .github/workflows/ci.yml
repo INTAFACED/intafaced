@@ -457,11 +457,38 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
-      # The same copy of main's script the step above read.
+      # The same copy of main's script the step above read. One judging step per bug the pull request fixes, each named
+      # after its bug, so project-state's escaped-bugs count credits each (#14294); a red one leaves the next still judged.
+      # A job's steps are fixed before it runs: bug-test-base.mjs BUG_SLOTS is their number, and --which refuses more.
       - name: The test for issue ${{ steps.bug.outputs.issue }} on the code before the fix
+        id: judge
         if: steps.bug.outputs.issue != ''
         env:
           ISSUE: ${{ steps.bug.outputs.issue }}
+          SCRIPT: ${{ steps.bug.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
+      - name: The test for issue ${{ steps.bug.outputs.issue_2 }} on the code before the fix
+        if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_2 != '' }}
+        env:
+          ISSUE: ${{ steps.bug.outputs.issue_2 }}
+          SCRIPT: ${{ steps.bug.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
+      - name: The test for issue ${{ steps.bug.outputs.issue_3 }} on the code before the fix
+        if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_3 != '' }}
+        env:
+          ISSUE: ${{ steps.bug.outputs.issue_3 }}
+          SCRIPT: ${{ steps.bug.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
+      - name: The test for issue ${{ steps.bug.outputs.issue_4 }} on the code before the fix
+        if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_4 != '' }}
+        env:
+          ISSUE: ${{ steps.bug.outputs.issue_4 }}
+          SCRIPT: ${{ steps.bug.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
+      - name: The test for issue ${{ steps.bug.outputs.issue_5 }} on the code before the fix
+        if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_5 != '' }}
+        env:
+          ISSUE: ${{ steps.bug.outputs.issue_5 }}
           SCRIPT: ${{ steps.bug.outputs.script }}
         run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1
 

@@ -33,8 +33,21 @@ const added =
     assert.equal(typeof script[name], 'function', `bug-test-base.mjs has no ${name}`);
     return script[name](...args);
   };
-const [agreed, closerOf, closerQuery, commandData, isDependencyFile, judgeVitestRuns, mergedFix, foundFix, foundVerdict] = [
+const [
+  agreed,
+  bugsOf,
+  closerOf,
+  closerQuery,
+  commandData,
+  isDependencyFile,
+  judgeVitestRuns,
+  mergedFix,
+  foundFix,
+  foundVerdict,
+  whichOutputs,
+] = [
   'agreed',
+  'bugsOf',
   'closerOf',
   'closerQuery',
   'commandData',
@@ -43,6 +56,7 @@ const [agreed, closerOf, closerQuery, commandData, isDependencyFile, judgeVitest
   'mergedFix',
   'foundFix',
   'foundVerdict',
+  'whichOutputs',
 ].map(added);
 
 const SCRIPT = fileURLToPath(new URL('./bug-test-base.mjs', import.meta.url));
@@ -98,6 +112,41 @@ test('which candidate is a bug; one that cannot be read, refused or unreachable,
     'could not read #4 (GitHub answered 502); the bug test runs for it',
     'could not read #5 (fetch failed); the bug test runs for it',
   ]);
+});
+
+// #14294: a pull request that fixes several bugs had only the first judged; the others went out with no test shown failing.
+test('every candidate that is a bug, in order; one that cannot be read is a bug too, and the rest are still read', async () => {
+  const answer = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
+  const issues = {
+    1: answer({ labels: [{ name: 'bug' }] }),
+    2: answer({ labels: [{ name: 'hunt' }] }),
+    3: answer({ labels: ['bug'] }),
+    4: answer({}, false, 502),
+    5: answer({ labels: [{ name: 'bug' }], pull_request: {} }),
+    6: answer({ labels: [{ name: 'bug' }] }),
+  };
+  const warned = [];
+  assert.deepEqual(
+    await bugsOf(
+      [1, 2, 3, 4, 5, 6],
+      async (n) => issues[n],
+      (l) => warned.push(l),
+    ),
+    ['1', '3', '4', '6'],
+  );
+  assert.deepEqual(warned, ['could not read #4 (GitHub answered 502); the bug test runs for it']);
+  assert.deepEqual(await bugsOf([2, 5], async (n) => issues[n]), []);
+  // The pre-push check's one claim branch still reads the first.
+  assert.equal(await bugOf([2, 3, 6], async (n) => issues[n]), '3');
+});
+
+test("--which names each bug in its own judging step's slot, and refuses more bugs than ci.yml has steps", () => {
+  assert.deepEqual(whichOutputs(['14294', '12', '7']).lines, ['issue=14294', 'issue_2=12', 'issue_3=7', 'issue_4=', 'issue_5=']);
+  assert.deepEqual(whichOutputs([]).lines, ['issue=', 'issue_2=', 'issue_3=', 'issue_4=', 'issue_5=']);
+  assert.equal(whichOutputs(['1', '2', '3', '4', '5']).refusal, undefined);
+  const six = whichOutputs(['1', '2', '3', '4', '5', '6']);
+  assert.equal(six.lines, undefined);
+  assert.match(six.refusal, /fixes 6 bugs \(#1, #2, #3, #4, #5, #6\).*at most 5.*split it/);
 });
 
 test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {

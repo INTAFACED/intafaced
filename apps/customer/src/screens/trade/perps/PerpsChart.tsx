@@ -1165,7 +1165,7 @@ export function BookColumn({
       )}
       {only === 'tape' ? null : (
         <div className="pdc-book-foot">
-          <span className="lt-note" data-testid="perps-book-as-of">
+          <span className="lt-note pdc-book-at" data-testid="perps-book-as-of">
             {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
           </span>
           {layers.flatten ? <LadderFlatten market={market} layers={layers} flatten={layers.flatten} /> : null}
