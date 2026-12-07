@@ -13,14 +13,14 @@
  * Apart from those, `rust` says whether CI's Rust job runs (format, clippy, tests: `pnpm rust:check`): a change to a
  * Rust file (isRustFile), to a TypeScript service a crate replaces (its code and the recorded answers the crate's tests
  * read: rustCrates), to what defines that job, and every run-everything run. A change to Rust files alone runs no
- * TypeScript tests.
+ * TypeScript tests. `rust_crates` (rustScope) says which crates that job builds and tests.
  *
  *   node tooling/ci/ci-affected.mjs --files services/svc-protocol/src/x.ts
  *   node tooling/ci/ci-affected.mjs --github-output
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` and a merge queue's commit (`merge_group`, what main becomes) always classify as full (the trunk seal).
+ * `push:main` always classifies as full (the trunk seal).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -181,8 +181,6 @@ const RUST_READS = new Set([
   'packages/config/src/jurisdiction.ts',
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
-  // crates/svc-blueprint/src/card/compose.rs: the share card's colours and font stacks, the design system's own.
-  'packages/ui/src/tokens.ts',
 ]);
 /** Source the Rust ledger's recorded tables come from (crates/svc-ledger/scripts/record-posting.mjs, checked in the Rust job). */
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
@@ -194,8 +192,32 @@ export const reachesRust = (file, crates = rustCrates()) =>
   RUST_READS_UNDER.some((dir) => posix(file).startsWith(dir)) ||
   crates.includes(RECORDS_FILE.exec(posix(file))?.[1] ?? '') ||
   crates.some((name) => posix(file).startsWith(`services/${name}/`));
-/** What defines the Rust job (its steps, and the `rust:check` script it runs): a change to one runs it too. */
-const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json'];
+/** What defines the Rust jobs (their steps, the `rust:check` script, and rust-scope.mjs's parts): a change to one runs them too. */
+const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json', 'tooling/ci/rust-scope.mjs'];
+/** What the year-ahead jobs run (`ahead`, `rust-ahead`): the clock script, its compiled shift and the year-ahead Postgres.
+ *  A change to one runs every shard of both, so it is proven on its own head; narrowed alone, a change to clock-ahead.sh
+ *  ran only its tooling test and neither job (#12089). */
+export const AHEAD_JOB_FILES = ['tooling/ci/clock-ahead.sh', 'tooling/ci/clock-shift.c', 'tooling/ci/postgres-ahead.sh'];
+/**
+ * Which crates the Rust jobs build and test (#12185): `workspace`, or the crate folders the change touched
+ * (`crates/<crate>`, `crates/vendor/<crate>`), which tooling/ci/rust-scope.mjs widens to every crate that depends on
+ * them, read from `cargo metadata`. Only a file inside one crate's folder narrows: crates/service-kit (every crate
+ * depends on it), the lock file, the workspace's own config, a file the crates read from outside crates/, the job's own
+ * definition and every run-everything run test the whole workspace, as main always does.
+ */
+const CRATE_DIR = /^(crates\/(?:vendor\/)?[^/]+)\//;
+export function rustScope(files, { forceFull = false, crates = rustCrates() } = {}) {
+  const list = (files || []).map(posix).filter(Boolean);
+  if (forceFull || list.some((f) => AHEAD_JOB_FILES.includes(f))) return 'workspace';
+  const dirs = new Set();
+  for (const f of list) {
+    if (!reachesRust(f, crates) && !RUST_JOB_FILES.includes(f)) continue;
+    const dir = CRATE_DIR.exec(f)?.[1];
+    if (!dir || dir === 'crates/vendor' || dir === 'crates/service-kit') return 'workspace';
+    dirs.add(dir);
+  }
+  return [...dirs].sort().join(' ');
+}
 
 function posix(p) {
   return String(p || '')
@@ -247,6 +269,7 @@ export function mergeEdges(a, b) {
 export function classify(files, { forceFull = false, crates = rustCrates(), edges, reach, readers, tree } = {}) {
   if (forceFull) return { full: true, affected: false, rust: true };
   const list = (files || []).map(posix).filter(Boolean);
+  if (list.some((f) => AHEAD_JOB_FILES.includes(f))) return { full: true, affected: false, rust: true };
   const rust = list.some((f) => reachesRust(f, crates) || RUST_JOB_FILES.includes(f));
   const narrow = new Set(narrowed(list, { reach, tree }));
   let affected = false;
@@ -297,21 +320,20 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/**
- * A run that tests everything whatever changed: a push to main, and a merge queue's commit (`merge_group`), which is the
- * next main itself, holding several pull requests at once, so the affected selection of any one of them says too little.
- */
+/** A run that tests everything whatever changed: a push to main. */
 export function runsEverything(env) {
-  return (env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push') || env.GITHUB_EVENT_NAME === 'merge_group';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
-export const SHARD_COUNT = 16;
+// Four shards for the whole packages beside the 26 pieces of the SPLIT ones (test-shards.mjs, by measured seconds:
+// each shard's tests near PIECE_SECONDS; #14466). A shard count below the pieces fails test-shards.test.mjs.
+export const SHARD_COUNT = 30;
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
  * the first shards, then one shard per piece of each package in its SPLIT); an affected run is one job, `changed`,
  * unless it is wide: its tests include a SPLIT package (one too slow for one job), or turbo could not say which packages
- * it tests (`tested` null). A wide run takes the sixteen shards, which run every test the `changed` job would, and the rest.
+ * it tests (`tested` null). A wide run takes all the shards, which run every test the `changed` job would, and the rest.
  * (Failure it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
  * 43594422205, 43586760106, 43599805754 and 43616068781, against 1.8 to 6.5 for the others and 6.3 to 8.8 minutes wall
  * time for all sixteen shards.) The seal reads the matrix as one job: it is green only when every shard is.
@@ -356,6 +378,12 @@ export function sealNeeded(flags, results) {
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   // The look gate, when a pull request changes what a Customer room draws: skipped or missing is a failure then.
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  // The guards that judge a pull request by main's rules (ci.yml's Rules from main job, project-state#4413), on every pull
+  // request: skipped or missing is a failure then. A run made before ci.yml had the job has none: merge origin/main and push.
+  if (flags.rules && results.rules !== 'success')
+    problems.push(
+      `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
+    );
   // A job that ran and did not succeed is red whatever this classification says. The run's own `changes` job may judge
   // a different tree (the pull request merged onto main) and ask for tests this one doesn't; a red there must never
   // pass. (The CI review on 21b74e6e, 22 Nov 2026: a reader main gained after the branch point.)
@@ -364,6 +392,7 @@ export function sealNeeded(flags, results) {
     ['tests-full', testsNeeded],
     ['rust', flags.rust],
     ['look', flags.look],
+    ['rules', flags.rules],
   ]) {
     if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
   }
@@ -413,7 +442,7 @@ function githubOutput(flags, tested = []) {
   const dest = process.env.GITHUB_OUTPUT;
   if (dest) writeFileSync(dest, `${lines.join('\n')}\n`, { flag: 'a' });
   for (const line of lines) console.log(line);
-  if (tested === null) console.log('turbo could not list the tested packages: the sixteen shards run');
+  if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
   const shards = `shards=${JSON.stringify(shardMatrix(flags, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n`, { flag: 'a' });
@@ -426,10 +455,12 @@ function runSeal() {
     affected: process.env.AFFECTED === 'true',
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
+    rules: process.env.RULES === 'true',
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
     rust: process.env.RUST_RESULT,
@@ -468,9 +499,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     process.exit(0);
   }
   const flags = classify(files, { forceFull });
-  // Only a pull request's run: main's look is the daily look gate, and a merge queue's commit was sealed on its pull requests.
+  // Written whether or not the Rust jobs run; they read it only when they do.
+  const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
+  if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
+    writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
+  // Only a pull request's run: main's look is the daily look gate.
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
-  if (args.includes('--github-output'))
+  if (args.includes('--github-output')) {
     githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);
-  else console.log(JSON.stringify({ files, flags }, null, 2));
+    console.log(rustCratesLine);
+  } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

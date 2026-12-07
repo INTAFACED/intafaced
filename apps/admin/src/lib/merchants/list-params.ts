@@ -9,7 +9,7 @@ import { KYB_STATUSES, MERCHANT_STATUSES } from './chips';
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 export const PAGE_SIZES = [25, 50, 100] as const;
-export const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 50;
 const CURSOR = /^[A-Za-z0-9_-]{1,256}$/;
 const MAX_TRAIL = 40;
 

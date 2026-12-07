@@ -18,6 +18,7 @@ import { PayHaltStore } from '../halts/store.js';
 import { createPayNamespaces } from './index.js';
 import { loadTreasuryLimits } from '../treasury/config.js';
 import { UNWIRED_CONVERSION_INVENTORY } from '../treasury/exposure.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
@@ -96,7 +97,7 @@ describe('payHalts.* with a real halt store', () => {
     adminStop = admin.stop;
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
-    pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
+    pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), { payoutDestinations: memoryPayoutDestinations() });
   }, 120_000);
 
   beforeEach(async () => {

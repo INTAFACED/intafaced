@@ -194,6 +194,11 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
     }
     return held;
   };
+  const buysResting = (symbol: string): number => {
+    let n = 0;
+    for (const r of resting.values()) if (r.side === 'buy' && r.symbol === symbol) n += 1;
+    return n;
+  };
   const sellsReserved = (symbol: string): Amount => {
     let held = 0n;
     for (const r of resting.values()) if (r.side === 'sell' && r.symbol === symbol) held = add(held, r.qty);
@@ -233,7 +238,9 @@ export function createPaperBook(options: PaperBookOptions): PaperBook {
   /** The pre-trade checks, in order. Returns the rejection, or null when the order may go on. */
   const check = (base: Base, qty: Amount, price: Amount): ((b: Base) => OrderAck) | null => {
     if (base.side === 'buy') {
-      if (pyramiding !== null && positionOf(base.symbol) > 0n && (entries.get(base.symbol) ?? 0) >= pyramiding) {
+      // A resting buy is an entry the position may still take, so it counts toward the limit while it rests.
+      const filled = positionOf(base.symbol) > 0n ? (entries.get(base.symbol) ?? 0) : 0;
+      if (pyramiding !== null && filled + buysResting(base.symbol) >= pyramiding) {
         return (b) => reject(b, 'limit hit');
       }
       const notional = mul(qty, price, 'half-up');

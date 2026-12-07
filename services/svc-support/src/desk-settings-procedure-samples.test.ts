@@ -1,10 +1,12 @@
 import Fastify from 'fastify';
+import { TRPCError } from '@trpc/server';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { NO_INPUT, REFUSAL_HTTP_STATUS, type ProcedureSample } from '@intafaced/contracts/procedure';
 import { SUPPORT_DESK_SETTINGS_PROCEDURES } from '@intafaced/contracts/support-desk-settings-procedures';
+import { ActionApprovalConsumeError } from './action-approval-consume.js';
 import type { AttachmentSettingsBook } from './attachment-settings.js';
 import type { ContactBook } from './contact-channels.js';
 import type { HelpCentreBook } from './help-centre.js';
@@ -12,6 +14,7 @@ import { KbAuthoringError, type KbAuthoring } from './kb-authoring.js';
 import type { KbLibraryBook } from './kb-library.js';
 import { createSupportRouter } from './router.js';
 import { SupportError, type SupportService } from './support-service.js';
+import { founderApproves } from './survey-approval.fixture.js';
 import { userCopy } from './user-copy.js';
 import type { ReadGrants } from './read-grants.js';
 import type { VerificationChecks } from './verification-checks.js';
@@ -155,9 +158,14 @@ const METHOD: Record<DeskRecord['path'], string> = {
   helpCentreTranslations: 'helpCentre.listTranslations',
 };
 
-/** The typed error svc-support makes each refusal from: help article moves from `KbAuthoringError`, the rest a `SupportError`. */
+/** The typed error svc-support makes each refusal from: help article moves from `KbAuthoringError`, action approvals from `ActionApprovalConsumeError`, the rest a `SupportError`. */
 function typedError(code: string): Error {
-  return code.startsWith('support.kb_') ? new KbAuthoringError(code) : new SupportError(`refused: ${code}`, code);
+  if (code.startsWith('support.kb_')) return new KbAuthoringError(code);
+  if (code === 'action_approval.missing' || code === 'action_approval.consume_failed' || code === 'action_approval.identity_unwired') {
+    const err = new ActionApprovalConsumeError(code, code);
+    return new TRPCError({ code: 'PRECONDITION_FAILED', message: code, cause: err });
+  }
+  return new SupportError(`refused: ${code}`, code);
 }
 
 /** The one refusal a part throws next, by `<part>.<method>`; none means it answers. */
@@ -179,7 +187,7 @@ const supportRouter = createSupportRouter(
   part<ContactBook>('contact'),
   part<AttachmentSettingsBook>('attachments'),
   u,
-  u,
+  founderApproves(),
   part<HelpCentreBook>('helpCentre'),
   part<KbLibraryBook>('library'),
   u,
@@ -265,8 +273,8 @@ describe("svc-support's desk settings routes are mounted from their records", ()
     next.set(METHOD[record.path], typedError(code));
     try {
       const res = await send(record, accepted.input);
-      // A help article refusal is sent as its code; every other in its words (`userCopy`), which name it or not.
-      const words = code.startsWith('support.kb_') ? code : userCopy(code);
+      // A help article or action-approval refusal is sent as its code; every other in its words (`userCopy`), which name it or not.
+      const words = code.startsWith('support.kb_') || code.startsWith('action_approval.') ? code : userCopy(code);
       expect((JSON.parse(res.body) as { error: { message: string } }).error.message).toBe(words);
       expect(res.statusCode, res.body).toBe(REFUSAL_HTTP_STATUS[status]);
     } finally {

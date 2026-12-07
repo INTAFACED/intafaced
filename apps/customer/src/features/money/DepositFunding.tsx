@@ -1,11 +1,12 @@
 import { useId, useState, type ReactNode } from 'react';
+import { Checkbox, Select } from '@intafaced/ui/lit';
 import { Button } from '../../shared/ui';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
 import { displayAmount } from '../../shared/money';
 import { useSession } from '../session';
-import { CopyButton } from '../../screens/account/CopyButton';
-import { QrCode } from '../../screens/pay/QrCode';
+import { CopyButton } from '../account';
+import { QrCode } from '../pay';
 import type { Resource } from '../../shared/resource';
 import { depositCopy } from './deposit-copy';
 import { DepthPanel, Fact } from './DepthParts';
@@ -21,12 +22,12 @@ import {
 } from './deposit-reads';
 
 /** The networks custody published for one asset. Empty when the asset is not published at all. */
-export function networksFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositNetworkView[] {
+function networksFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositNetworkView[] {
   return catalogue?.assets.find((row) => row.assetId === asset)?.networks ?? [];
 }
 
 /** The networks of one asset the owner switched off. */
-export function haltedFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositHaltedView[] {
+function haltedFor(catalogue: DepositCatalogue | null, asset: string): readonly DepositHaltedView[] {
   return catalogue?.halted?.filter((row) => row.assetId === asset) ?? [];
 }
 
@@ -68,34 +69,36 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
           : null;
   const choices = networks.length + halted.length;
   return (
-    <label className="lt-field">
-      <span>{t('network')}</span>
-      <select value={networkId} onChange={(event) => onNetwork(event.target.value)} disabled={choices === 0} aria-describedby={why}>
-        {choices === 0 ? (
-          <option value="">{t('networkNone')}</option>
-        ) : (
-          <>
-            <option value="">{t('networkPick')}</option>
-            {networks.map((network) => (
-              <option key={network.id} value={network.id}>
-                {network.label}
-              </option>
-            ))}
-            {halted.map((row) => (
-              <option key={row.networkId} value={row.networkId} data-halted="true">
-                {t('networkOffOption', { network: row.label })}
-              </option>
-            ))}
-          </>
-        )}
-      </select>
-      <small id={why}>{reason}</small>
-      {catalogue.status === 'failed' && catalogue.failure.code !== 'bank.deposit_custody_unset' && !needsVerification(catalogue) && (
-        <Button variant="ghost" onClick={reload}>
-          {t('networkRetry')}
-        </Button>
-      )}
-    </label>
+    <Select
+      label={t('network')}
+      value={networkId}
+      onChange={onNetwork}
+      disabled={choices === 0}
+      aria-describedby={why}
+      options={
+        choices === 0
+          ? [{ value: '', label: t('networkNone') }]
+          : [
+              { value: '', label: t('networkPick') },
+              ...networks.map((network) => ({ value: network.id, label: network.label })),
+              ...halted.map((row) => ({
+                value: row.networkId,
+                label: t('networkOffOption', { network: row.label }),
+                marks: { 'data-halted': 'true' },
+              })),
+            ]
+      }
+      hint={
+        <>
+          <span id={why}>{reason}</span>
+          {catalogue.status === 'failed' && catalogue.failure.code !== 'bank.deposit_custody_unset' && !needsVerification(catalogue) && (
+            <Button variant="ghost" onClick={reload}>
+              {t('networkRetry')}
+            </Button>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -133,7 +136,7 @@ export function DepositAddressPanel({ asset, catalogue, networkId }: Omit<Props,
                     : t('registryNotAllowed', { asset, network: off.label })}
               </p>
               <a className="text-link" href="/uc/assets">
-                {t('registryLink')} ↗
+                {t('registryLink')} <span aria-hidden="true">↗</span>
               </a>
             </>
           ) : (
@@ -195,7 +198,7 @@ function VerifyFirst({ code }: { code: string }) {
 }
 
 /** What the service published about one network, as written, plus the standard wrong-network line. Empty lists add nothing. */
-export function NetworkNotes({ asset, network }: { asset: string; network: DepositNetworkView }) {
+function NetworkNotes({ asset, network }: { asset: string; network: DepositNetworkView }) {
   const { t } = depositCopy.useCopy();
   const groups = [
     { key: 'requirements', title: t('notesRequirements'), items: network.requirements ?? [] },
@@ -221,7 +224,7 @@ export function NetworkNotes({ asset, network }: { asset: string; network: Depos
 
 type Issue = { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed' } | { kind: 'issued'; value: DepositAddressView };
 
-export function IssuedAddress({
+function IssuedAddress({
   asset,
   network,
   issue,
@@ -278,10 +281,9 @@ export function IssuedAddress({
   return (
     <div className="bd-address">
       <NetworkNotes asset={asset} network={network} />
-      <label className="lt-field">
-        <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-        <span>{t(hasNotes ? 'ackLabelNotes' : 'ackLabel', { asset, network: network.label })}</span>
-      </label>
+      <Checkbox checked={acknowledged} onCheckedChange={setAcknowledged}>
+        {t(hasNotes ? 'ackLabelNotes' : 'ackLabel', { asset, network: network.label })}
+      </Checkbox>
       <Button variant="primary" disabled={!acknowledged || state.kind === 'loading'} onClick={() => void show()}>
         {t('showAddress')}
       </Button>

@@ -7,7 +7,7 @@ import {
   TEST_PRICES,
 } from '../../../../tooling/scripts/local-test-market.mjs';
 import { MAX_AGE_HOURS } from '../../../../tooling/scripts/local-test-snapshot.mjs';
-import { RESAMPLE_WINDOW_MINUTES, roundTrips } from './resample-window.mjs';
+import { FIRST_BACKTEST_WAIT, RESAMPLE_WINDOW_MINUTES, roundTrips } from './resample-window.mjs';
 
 // J-algo-dev-16 #3's window against the TEST chart history a shard's stack holds, with no live trade at all (the market
 // held still): the window must hold the 3 round trips #3 waits for however old the stack's seeding is. Flaky issues
@@ -76,5 +76,35 @@ describe('J-algo-dev-16 #3 window', () => {
       }
     }
     expect(fewest.trips, JSON.stringify(fewest)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('J-algo-dev-01 #5 window', () => {
+  // 1m bars at one minute apart from a whole minute, closing at these prices.
+  const tape = (closes) => closes.map((close, i) => [Date.parse('2026-11-23T08:00:00Z') + i * MINUTE, close, close, close, close, '1']);
+  const fixes = (bars) => FIRST_BACKTEST_WAIT.count(bars) >= FIRST_BACKTEST_WAIT.least;
+
+  it("is not fixed on a window whose one signal is a buy left open, run 45160163327's failure", () => {
+    // Eight closed bars (the old wait's whole condition): a rise after a fall buys, and no close below the one before sells.
+    const bars = tape(['100', '99', '98', '99', '100', '101', '102', '103']);
+    expect(bars).toHaveLength(8);
+    expect(roundTrips(bars)).toBe(0);
+    expect(fixes(bars)).toBe(false);
+  });
+
+  it('is not fixed while the sale is signalled only on the last bar, which fills nothing', () => {
+    expect(fixes(tape(['100', '99', '98', '97', '96', '99', '101', '100']))).toBe(false);
+  });
+
+  it('is not fixed on a round trip in fewer than the 8 closed bars #6 waits for on the same window', () => {
+    const bars = tape(['100', '99', '100', '101', '100', '100']);
+    expect(roundTrips(bars)).toBe(1);
+    expect(fixes(bars)).toBe(false);
+  });
+
+  it('is fixed once 8 closed bars hold a buy closed by a sale that fills', () => {
+    const bars = tape(['100', '99', '100', '101', '100', '100', '100', '100']);
+    expect(roundTrips(bars)).toBe(1);
+    expect(fixes(bars)).toBe(true);
   });
 });

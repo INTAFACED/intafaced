@@ -3,7 +3,7 @@
 // measured with every answer held (a return visit: the Get started list was closed last time), and every block's box
 // must match within TOLERANCE. Section heads and the label row are text-wide in Home, so only their top and height count.
 import { expect, test } from '@playwright/test';
-import { trpc } from '../screens/home/home.fixtures.mjs';
+import { trpc } from '../shared/wire.fixtures.mjs';
 
 const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -11,28 +11,25 @@ const USER = '11111111-1111-4111-8111-111111111111';
 /** [name, frame selector under #boot-frame, Home selector under #root, every match] */
 const BLOCKS = [
   ['top bar', '.bf-top', 'header.tb'],
-  ['title row', '.lt-room > .lt-title-row', '.lt-room > .lt-title-row'],
-  ['title head', '.bf-title', '.lt-room > .lt-title-row h1'],
-  ['room key', '.bf-key', '.lt-room-action'],
-  ['hero', '[data-region="hero"]', '[data-region="hero"]'],
+  ['hero', '.hm-hero', '.hm-hero'],
   ['label', '.bf-label', '[data-testid="home-label"]'],
   ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
   ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
   ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['actions', '[data-region="actions"]', '[data-region="actions"]'],
+  ['ranges', '.bf-ranges', '.hm-hero .lit-segmented'],
+  ['chart', '.hm-chart', '.hm-chart'],
   ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
   ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
-  ['needs you', '[data-region="needs-you"]', '[data-region="needs-you"]'],
-  ['needs head', '.bf-work-head', '#home-work-title'],
-  ['needs card', '.bf-work', '[data-testid="home-work__rows"]'],
-  ['needs bar', '.bf-work .lt-ghost-item', '[data-testid="home-work__rows"] .lt-ghost-item', true],
-  ['money object', '.lit-stack', '.lit-stack'],
-  ['stack card', '.lit-stack > .lit-stack__card', '.lit-stack > .lit-stack__card', true],
-  ['stack figure bar', '.lit-stack [data-part="skeleton"]', '.lit-stack [data-part="skeleton"]'],
-  ['markets head', '.bf-markets-head', '#home-markets-title'],
-  ['card', '.bf-cards .lt-ghost-item', '[data-testid="home-cards"] .lt-ghost-item', true],
-  ['watching', '[data-region="watching"]', '[data-region="watching"]'],
-  ['side card', '.bf-side > *', '[data-testid="home-side"] > section', true],
+  // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
+  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
+  // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
+  // the centre's sections under the markets (open positions and orders, recent activity), drawn as the rail's are
+  ['centre section', '.bf-centre > .hm-rail-sec', '[data-testid="home-centre"] > .hm-rail-sec', true],
+  ['centre bar', '.bf-centre .lt-ghost-item', '[data-testid="home-centre"] .lt-ghost-item', true],
+  ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
+  ['side head', '.bf-side .bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['centre head', '.bf-centre .bf-side-head', '[data-testid="home-centre"] > .hm-rail-sec h2:not([data-sr-only])', true],
+  ['markets', '.hm-markets', '.hm-markets'],
   ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
 ];
 

@@ -71,7 +71,7 @@ pub fn require_scope(p: &Principal, scope: &str) -> Result<(), Refused> {
     }
     let key_forbidden =
         INTERACTIVE_ONLY_SCOPES.contains(&scope) || PERSON_ONLY_SCOPES.contains(&scope);
-    if p.kid.is_some() && key_forbidden {
+    if p.kid.as_deref().is_some_and(|k| !k.is_empty()) && key_forbidden {
         return Err(Refused {
             message: format!(
                 "Scope \"{scope}\" requires an interactive session and cannot be used from an API key"
@@ -174,13 +174,13 @@ pub struct Jurisdiction {
 const SANCTIONS_REGIONS_ENV: &str = "INTAFACED_SANCTIONS_REGIONS";
 const SANCTIONS_SOURCE_ENV: &str = "INTAFACED_SANCTIONS_LIST_SOURCE";
 const UNSIGNED_SANCTIONS_ROWS_ENV: &str = "INTAFACED_UNSIGNED_SANCTIONS_ROWS";
-const TEST_BUSINESS_BLOCKS_ENV: &str = "INTAFACED_TEST_BUSINESS_BLOCKS";
+pub(crate) const TEST_BUSINESS_BLOCKS_ENV: &str = "INTAFACED_TEST_BUSINESS_BLOCKS";
 const REGION_FAIL_CLOSED_ENV: &str = "INTAFACED_REGION_FAIL_CLOSED";
-const SCREENING_FAIL_CLOSED_ENV: &str = "INTAFACED_SCREENING_FAIL_CLOSED";
+pub(crate) const SCREENING_FAIL_CLOSED_ENV: &str = "INTAFACED_SCREENING_FAIL_CLOSED";
 const UNRESOLVED_REGION: &str = "XX";
 
 /// `SANCTIONED_LIST_ROWS` (`packages/config/src/screening.ts`): unsigned, so used only when APP_ENV is dev or test.
-const SANCTIONED_LIST_ROWS: [(&str, &str); 8] = [
+const SANCTIONED_LIST_ROWS: [(&str, &str); 10] = [
     (
         "CU",
         "Cuba: comprehensively sanctioned (OFAC Cuba sanctions)",
@@ -212,6 +212,14 @@ const SANCTIONED_LIST_ROWS: [(&str, &str); 8] = [
     (
         "UA-09",
         "Luhansk region of Ukraine: comprehensively sanctioned (OFAC Ukraine-/Russia-related sanctions)",
+    ),
+    (
+        "UA-65",
+        "Kherson region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions",
+    ),
+    (
+        "UA-23",
+        "Zaporizhzhia region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions",
     ),
 ];
 const SANCTIONED_ROWS_SOURCE_UNSIGNED: &str = "config:SANCTIONED_LIST_ROWS (unsigned, agents' reading, not Hyperliquid's text; dev/test only)";
@@ -353,6 +361,74 @@ fn unset() -> ScreeningList {
         declaration: Declaration::Unset,
         source: "unconfigured".to_owned(),
     }
+}
+
+fn has_local_test_marker(text: &str) -> bool {
+    text.trim().to_ascii_lowercase().starts_with("local-test:")
+}
+
+fn looks_like_fixture(text: &str) -> bool {
+    if has_local_test_marker(text) {
+        return true;
+    }
+    let lower = text.to_lowercase();
+    FIXTURE_MARKERS.iter().any(|marker| lower.contains(marker))
+}
+
+pub(crate) fn screening_fail_closed_is_explicitly_off(env: &BTreeMap<String, String>) -> bool {
+    matches!(
+        env_lower(env, SCREENING_FAIL_CLOSED_ENV).as_str(),
+        "0" | "false" | "no" | "off"
+    )
+}
+
+/// `screeningListStandInIssues(envScreeningList(env))` for a non-dev/test process (`packages/config/src/local-test-guard.ts`).
+pub(crate) fn screening_list_stand_in_issues(
+    env: &BTreeMap<String, String>,
+) -> Result<Vec<String>, String> {
+    let raw = env
+        .get(SANCTIONS_REGIONS_ENV)
+        .map(|v| v.trim().to_owned())
+        .unwrap_or_default();
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list = parse_screening(&raw, env.get(SANCTIONS_SOURCE_ENV))?;
+    let mut issues = Vec::new();
+    let codes: Vec<&str> = list.regions.iter().map(|r| r.region.as_str()).collect();
+    if codes.iter().any(|c| c.eq_ignore_ascii_case("ZZ")) {
+        issues.push(
+            "the screening list contains the user-assigned code ZZ (a local-test stand-in)"
+                .to_owned(),
+        );
+    }
+    let local_test_marked = has_local_test_marker(&list.source)
+        || list
+            .regions
+            .iter()
+            .any(|r| r.reason.as_deref().is_some_and(has_local_test_marker));
+    let fixture_marked = looks_like_fixture(&list.source)
+        || list
+            .regions
+            .iter()
+            .any(|r| r.reason.as_deref().is_some_and(looks_like_fixture));
+    if local_test_marked {
+        issues.push(
+            "the screening list carries a local-test: marker in its source or reasons".to_owned(),
+        );
+    } else if fixture_marked {
+        issues.push(
+            "the screening list is marked as a placeholder/test fixture in its source or reasons"
+                .to_owned(),
+        );
+    }
+    if !codes.is_empty() && codes.iter().all(|c| is_user_assigned(c)) {
+        issues.push(format!(
+            "every code in the screening list is user-assigned ({}), so none is a real jurisdiction",
+            codes.join(", ")
+        ));
+    }
+    Ok(issues)
 }
 
 impl Jurisdiction {
@@ -605,6 +681,12 @@ mod tests {
                 .message
                 .starts_with("Crimea")
         );
+        for (region, name) in [("UA-65", "Kherson"), ("UA-23", "Zaporizhzhia")] {
+            let refused = test.check_open(region).unwrap_err();
+            assert_eq!(refused.code, "denied.region_blocked", "{region}");
+            assert!(refused.message.starts_with(name), "{region}");
+            assert_eq!(test.blocked_by(region), Some("screening"), "{region}");
+        }
         assert_eq!(test.check_open("XX"), Ok(()));
         let prod = Jurisdiction::from_env(&env(&[
             ("APP_ENV", "prod"),

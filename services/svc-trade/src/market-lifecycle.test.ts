@@ -293,6 +293,25 @@ describe('svc-trade PX-S01 lifecycle authority', () => {
     });
   });
 
+  it('opens a paper option with no book in matching while any plane is on, and no live option (#12722)', async () => {
+    const paper = fakeMarket({ id: 'market-sql-paper-option', kind: 'options', paper: true });
+    const down = {
+      listMarkets: async () => {
+        throw new Error('matching down');
+      },
+    } as never;
+    const state = async (market: typeof paper, futuresEnabled: boolean) =>
+      (
+        await new SqlMarketLifecycleAuthority(fakeSql(publication(market.id)), down, { spotEnabled: false, futuresEnabled }).snapshot(
+          market,
+          { now: '2026-08-24T12:01:00.000Z' },
+        )
+      ).reasonCode;
+    expect(await state(paper, true)).toBe('trade.lifecycle.ready');
+    expect(await state(paper, false)).toBe('trade.product_disabled');
+    expect(await state({ ...paper, paper: false }, true)).toBe('trade.product_disabled');
+  });
+
   it('keeps a version-mismatched publication refused', async () => {
     const market = fakeMarket({ id: 'market-sql-stale' });
     const stale = { ...publication(market.id), dossier: { ...publication(market.id).dossier, ruleVersion: 'rules:v2' } };

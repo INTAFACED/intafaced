@@ -7,7 +7,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { EngineSubmitRequest } from '../matching-client.js';
 import { TradeError, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import type { PlaceOrderInput } from '../trade-service.js';
 
@@ -38,6 +39,41 @@ export function replacementRequestHash(originalId: string, input: PlaceOrderInpu
   return createHash('sha256').update(canonical).digest('hex');
 }
 
+function amountString(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'bigint') return formatAmount(raw);
+  if (typeof raw === 'string' && raw.length > 0) return formatAmount(parseAmount(raw));
+  return null;
+}
+
+function samePlacementExtras(params: {
+  readonly stored: EngineSubmitRequest;
+  readonly input: PlaceOrderInput;
+  readonly orderType: OrderType;
+  readonly tif: TimeInForce;
+}): boolean {
+  const { stored, input, orderType, tif } = params;
+  const trail = Reflect.get(input, 'trail');
+  if ((stored.trail ?? null) !== amountString(trail)) return false;
+
+  const effectiveTif = orderType === 'market' ? (tif === 'FOK' ? 'FOK' : 'IOC') : tif;
+  const expireAt = Reflect.get(input, 'expireAt');
+  const inputExpireAt =
+    (effectiveTif === 'GTD' || effectiveTif === 'GTT') && typeof expireAt === 'string' && expireAt.length > 0 ? expireAt : null;
+  if ((stored.expireAt ?? null) !== inputExpireAt) return false;
+
+  const iceberg = Reflect.get(input, 'iceberg');
+  const displayQty = Reflect.get(input, 'displayQty');
+  const inputIceberg = iceberg === true || displayQty !== undefined;
+  if ((stored.iceberg === true) !== inputIceberg) return false;
+  if ((stored.displayQty ?? null) !== amountString(displayQty)) return false;
+
+  const aon = Reflect.get(input, 'aon');
+  if ((stored.aon === true) !== (aon === true)) return false;
+
+  return true;
+}
+
 /**
  * A caller-owned identity is an idempotency fence, not permission to reinterpret
  * the command. Persisted fields are the fingerprint so retries need no second
@@ -60,7 +96,8 @@ export function assertSamePlaceCommand(
     order.tif === tif &&
     order.seeded === seeded &&
     order.replacementOf === (input.replacementOf ?? null) &&
-    order.replacementRequestHash === (input.replacementRequestHash ?? null);
+    order.replacementRequestHash === (input.replacementRequestHash ?? null) &&
+    (order.engineRequest == null || samePlacementExtras({ stored: order.engineRequest, input, orderType, tif }));
   if (!same) {
     throw new TradeError('clientOrderId was already used for a different order request', 'trade.client_order_id_conflict');
   }

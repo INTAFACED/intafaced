@@ -10,6 +10,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes } from '@intafa
 
 import type { Market } from './types.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * Seed / mm honesty (brand-clean finish) (Spec SD-2, SD-3, SD-4 · Plan P4-2/P4-3 · chaos F8).
@@ -123,7 +124,7 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -184,7 +185,7 @@ describe('svc-trade order-route-seed (H8a PG-hard)', () => {
 
   describe('SD-4 seed kill-switch', () => {
     it('refuses seeded place when seedPlaceEnabled is off', async () => {
-      const off = new TradeService(sql, ledger, matching, perks, bus, {
+      const off = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,

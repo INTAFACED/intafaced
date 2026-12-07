@@ -18,12 +18,15 @@ import {
   SUPPORT_CUSTOMER_BALANCE_READ,
   SUPPORT_READ_DESTINATIONS_MAX,
   SUPPORT_READ_LIST_MAX,
+  SUPPORT_VENUE_LINKS_READ,
+  SUPPORT_VENUE_WITHDRAWALS_READ,
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
 } from '@intafaced/contracts/support-read-grants';
 import { SUPPORT_DISCLOSURE_KINDS, SUPPORT_DISCLOSURE_OWNER } from '@intafaced/contracts/support-verification-checks';
 import { identitySecretSet } from './identity-grounding-honesty.js';
 import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
+import type { VenueLinkOwner, VenueWithdrawalOwner } from './ticket-links.js';
 
 /**
  * A CUSTOMER'S GRANT FOR SUPPORT TO READ (J-support-public-20 #2, RC-support-public-01; owner row d115, 17 Nov 2026).
@@ -34,7 +37,8 @@ import type { VerificationAuditRow } from './verification-checks.js';
  * and nothing is asked of any owner.
  *
  * Under a live grant the figure comes from its owner, asked for the request's own customer (never one the agent names):
- * the balance from svc-trade, the destination of each withdrawal linked to the request from svc-pay. An owner that is
+ * the balance from svc-trade, the destination of each withdrawal linked to the request from svc-pay (from svc-trade, a
+ * venue withdrawal, with the custody layer off). An owner that is
  * not wired, or gave no answer, refuses `support.disclosure_unwired` naming it. Fills have no door yet and refuse the
  * same way. svc-support stores no figure.
  *
@@ -229,8 +233,18 @@ export class ReadGrants {
 
 type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
 
-/** svc-trade's balance door and svc-pay's destination door, each signed as svc-support. Any failure is no answer (null). */
-export function createReadOwners(input: { tradeUrl?: string; payUrl?: string; internalSecret: string; s2s?: S2s }): ReadOwners {
+/**
+ * svc-trade's balance door and svc-pay's destination door, each signed as svc-support. Any failure is no answer (null).
+ * With the custody layer off (`venueWithdrawals` given), a linked withdrawal is a venue withdrawal and its destination is
+ * svc-trade's answer instead; svc-trade's balance door answers from the venue on its own switch.
+ */
+export function createReadOwners(input: {
+  tradeUrl?: string;
+  payUrl?: string;
+  internalSecret: string;
+  s2s?: S2s;
+  venueWithdrawals?: VenueWithdrawalOwner | null;
+}): ReadOwners {
   if (!identitySecretSet(input.internalSecret)) return {};
   const refusal = (path: string, status: number) => new Error(`${path} refused (${status})`);
   const within =
@@ -256,7 +270,9 @@ export function createReadOwners(input: { tradeUrl?: string; payUrl?: string; in
       }
     };
   }
-  if (input.payUrl) {
+  if (input.venueWithdrawals !== undefined) {
+    if (input.venueWithdrawals) owners.destinations = input.venueWithdrawals;
+  } else if (input.payUrl) {
     const baseUrl = input.payUrl;
     const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-pay', legacySecret: input.internalSecret, s2s: input.s2s });
     owners.destinations = async (ask) => {
@@ -275,4 +291,54 @@ export function createReadOwners(input: { tradeUrl?: string; payUrl?: string; in
     };
   }
   return owners;
+}
+
+/**
+ * svc-trade's venue withdrawals door (`SUPPORT_VENUE_WITHDRAWALS_READ`), signed as svc-support: of these keys, the
+ * customer's own signed venue withdrawals with where each goes. Any failure is no answer (null). Null with no URL or
+ * no secret.
+ */
+export function createVenueWithdrawalsClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueWithdrawalOwner | null {
+  if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
+  const baseUrl = input.tradeUrl;
+  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
+  return async (ask) => {
+    try {
+      const reply = await callHttpRecord(SUPPORT_VENUE_WITHDRAWALS_READ, {
+        baseUrl,
+        input: ask,
+        sign,
+        errorOf: (path, status) => new Error(`${path} refused (${status})`),
+        fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
+      });
+      return reply.withdrawals;
+    } catch {
+      return null;
+    }
+  };
+}
+
+/**
+ * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`), signed as svc-support: of these keys, the customer's own
+ * venue orders or deposits, each with whether its outcome is unresolved. Any failure is no answer (null). Null with no
+ * URL or no secret.
+ */
+export function createVenueLinksClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueLinkOwner | null {
+  if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
+  const baseUrl = input.tradeUrl;
+  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
+  return async (ask) => {
+    try {
+      const reply = await callHttpRecord(SUPPORT_VENUE_LINKS_READ, {
+        baseUrl,
+        input: ask,
+        sign,
+        errorOf: (path, status) => new Error(`${path} refused (${status})`),
+        fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
+      });
+      return reply.records;
+    } catch {
+      return null;
+    }
+  };
 }

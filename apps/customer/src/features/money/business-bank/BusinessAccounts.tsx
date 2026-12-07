@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
 import {
   BANK_BUSINESS_LIST,
   BANK_BUSINESS_APPROVE,
@@ -180,14 +182,11 @@ function Approvals({
 }) {
   const { t } = businessCopy.useCopy();
   const { api, userId } = useSession();
-  const [myHandle, setMyHandle] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (!controller.signal.aborted && me.kind === 'ok') setMyHandle(me.handle);
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const me = useResource<string | null>(
+    (signal) => fetchMe(api, signal).then((read) => ({ ok: true as const, data: read.kind === 'ok' ? read.handle : null })),
+    `business-me:${userId}`,
+  );
+  const myHandle = useKept(me.resource.status === 'ready' ? me.resource.data : null);
   const [limit, setLimit] = usePageLimit();
   const query = useBankRecordAs(BANK_BUSINESS_PENDING, { accountId, limit }, pendingApprovalsSchema);
   return (

@@ -3,7 +3,8 @@ import { TradeError } from '../spot/types.js';
 
 /**
  * Identity-verification gate for bots (CB-bots-10, copy-bots-otc-bots-021). Every bot create (today: TWAP, VWAP and POV
- * through `createTwap`) runs it first inside `gateAlgoCreate`, before any read or write, so a refusal leaves no parent row.
+ * through `createTwap`) runs it before any market or book read, and again first inside `gateAlgoCreate`, so a refusal
+ * leaves no parent row and no market state answers in its place.
  *
  * The verification level is the caller's KYC tier carried on the identity-signed principal (`principal.tier`), the same
  * read every svc-trade order gate uses; no second identity call is made.

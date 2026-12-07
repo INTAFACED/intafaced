@@ -9,9 +9,11 @@
  * #8378 fixed by #8417) and two first deposit-address calls (svc-pay, `(network_id, lower(address))` beside the key
  * the insert named, #8526 fixed by #8792).
  *
- * The check reads every service's unique keys from its migrations (`services/<service>/drizzle/*.sql`, in the order
- * they run) and every `INSERT … ON CONFLICT (<target>)` in that service's code, and fails an insert when its table has
- * another unique key that the statement does not absorb. An insert absorbs a key when:
+ * The check reads every service's unique keys from its migrations (`services/<service>/drizzle/*.sql`, and a Rust
+ * crate's `crates/<crate>/migrations/*.sql`, in the order they run) and every `INSERT … ON CONFLICT (<target>)` in that
+ * service's code (TypeScript, or the SQL strings in the `.rs` files under the crate's `src/`), and fails an insert when its table has
+ * another unique key that the statement does not absorb. A third case showed why both are read: #8907's race survived
+ * svc-academy's port to Rust because the check read only `services/` (#11797). An insert absorbs a key when:
  *   - it has no conflict target (`ON CONFLICT DO NOTHING` absorbs every key);
  *   - its target is that key (Postgres uses every unique index the target matches);
  *   - the key holds a column the insert does not write that the database fills with a fresh value (a serial, an
@@ -365,9 +367,9 @@ function applyStatement(schema, stmt) {
   }
 }
 
-/** Up migrations in the order the service's runner applies them (by name). */
-export function migrationFiles(serviceDir) {
-  const dir = join(serviceDir, 'drizzle');
+/** Up migrations in the order the service's runner applies them (by name): `drizzle/`, or a crate's `migrations/`. */
+export function migrationFiles(serviceDir, folder = 'drizzle') {
+  const dir = join(serviceDir, folder);
   if (!existsSync(dir)) return [];
   const up = (d) =>
     readdirSync(d)
@@ -445,9 +447,8 @@ export function blankJsComments(src) {
  * Every `INSERT INTO <table> (<columns>) … ON CONFLICT (<target>) [WHERE …] DO …` in one source file.
  * `ON CONFLICT ON CONSTRAINT <name>` is a target too. `ON CONFLICT DO …` (no target) absorbs every key and is skipped.
  */
-export function insertsWithTarget(original) {
+export function insertsWithTarget(original, source = blankJsComments(original)) {
   const out = [];
-  const source = blankJsComments(original);
   const re = /ON\s+CONFLICT\s*(\(|ON\s+CONSTRAINT\s+("[^"]+"|\w+))/g;
   let m;
   while ((m = re.exec(source))) {
@@ -477,8 +478,10 @@ export function insertsWithTarget(original) {
       out.push({ ...entry, insertLine: null, table: null, reason: 'no INSERT INTO in the same SQL text', target });
       continue;
     }
-    const head = /^INSERT\s+INTO\s+(\$\{[^}]*\}|[\w$."]+)\s*(?:AS\s+\w+\s*)?(\(([^)]*)\))?/i.exec(between);
-    const rawTable = resolveTable(head?.[1] ?? '', source);
+    // A Rust `format!` schema (`"{}"."event_outbox"`) is a segment of the name; the table after it is still read.
+    const head = /^INSERT\s+INTO\s+(\$\{[^}]*\}|(?:[\w$."]|\{[^}]*\})+)\s*(?:AS\s+\w+\s*)?(\(([^)]*)\))?/i.exec(between);
+    let rawTable = resolveTable(head?.[1] ?? '', source);
+    if (!rawTable.startsWith('${') && /[{}]/.test(bareName(rawTable) || '{}')) rawTable = `\${${rawTable}}`;
     const columns = head?.[3] ? splitTopLevel(head[3]).map((c) => unquote(c).toLowerCase()) : null;
     const values = (() => {
       if (!columns) return null;
@@ -492,7 +495,7 @@ export function insertsWithTarget(original) {
     const prevLineStart = source.lastIndexOf('\n', lineStart - 1);
     const endOfStatement = (() => {
       const semi = tail.search(/;|`/);
-      return m.index + m[0].length + (semi === -1 ? tail.length : semi);
+      return source.length - tail.length + (semi === -1 ? tail.length : semi);
     })();
     const near = original.slice(prevLineStart + 1, endOfStatement);
     const allowed = [...near.matchAll(/conflict-keys-ok:\s*([\w$.]+)\s*[—-]+\s*(\S[^\n`]*)/g)].map((a) => ({
@@ -508,9 +511,73 @@ export function insertsWithTarget(original) {
       values,
       target,
       allowed,
+      end: endOfStatement,
     });
   }
   return out;
+}
+
+/**
+ * A Rust source as the insert reader reads it: the same length and lines, every string literal's text kept between
+ * backticks (so the insert and its ON CONFLICT must sit in one literal, as in one JS template), and everything else —
+ * code, comments, char literals — blanked to spaces. A `\` that continues a string onto the next line becomes a space.
+ */
+export function rustSqlText(src) {
+  const out = src.split('').map((c) => (c === '\n' ? c : ' '));
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+    } else if (c === '/' && src[i + 1] === '*') {
+      // Rust block comments nest.
+      let depth = 0;
+      for (; i < src.length; i++) {
+        if (src[i] === '/' && src[i + 1] === '*') {
+          depth++;
+          i++;
+        } else if (src[i] === '*' && src[i + 1] === '/') {
+          i++;
+          if (--depth === 0) break;
+        }
+      }
+    } else if (c === "'") {
+      // A char literal ('x', '\n', '\u{..}') is skipped; a lifetime ('a) is code.
+      const ch = /^'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\\n])'/u.exec(src.slice(i, i + 12));
+      if (ch) i += ch[0].length - 1;
+    } else if (/[rb]/.test(c) && !/[\w]/.test(src[i - 1] ?? '') && /^(?:br|rb|r|b)?#*"/.test(src.slice(i, i + 40))) {
+      const raw = /^(?:br|rb|r)(#*)"/.exec(src.slice(i, i + 40));
+      const open = src.indexOf('"', i);
+      if (raw) {
+        const close = src.indexOf(`"${raw[1]}`, open + 1);
+        const stop = close === -1 ? src.length : close;
+        out[open] = '`';
+        for (let j = open + 1; j < stop; j++) out[j] = src[j];
+        if (close !== -1) out[close] = '`';
+        i = stop + raw[1].length;
+      } else i = quoted(src, out, open);
+    } else if (c === '"') i = quoted(src, out, i);
+  }
+  return out.join('');
+}
+
+/** Copies the plain Rust string that opens at `open` into `out` between backticks; the index of its closing quote. */
+function quoted(src, out, open) {
+  out[open] = '`';
+  let j = open + 1;
+  for (; j < src.length && src[j] !== '"'; j++) {
+    if (src[j] === '\\') {
+      if (src[j + 1] === '\n') out[j] = ' ';
+      else {
+        out[j] = ' ';
+        if (src[j + 1] !== '"' && src[j + 1] !== '\\' && src[j + 1] !== '`') out[j + 1] = src[j + 1];
+        j++;
+      }
+      continue;
+    }
+    out[j] = src[j] === '`' ? ' ' : src[j];
+  }
+  if (j < src.length) out[j] = '`';
+  return j;
 }
 
 /** A template's text with each `${…}` removed (nested braces and nested templates included). */
@@ -575,7 +642,36 @@ function stringsIn(source) {
   return names;
 }
 
-const RANDOM = /\b(?:randomUUID|uuidv[47]|ulid|nanoid|randomBytes|gen_random_uuid|uuid_generate_v4)\s*\(/;
+const RANDOM =
+  /\b(?:randomUUID|uuidv[47]|ulid|nanoid|randomBytes|gen_random_uuid|uuid_generate_v4|random_uuid|random_hex|random_public_id|new_v4)\s*(?:::<[^>]*>\s*)?\(/;
+
+/**
+ * A Rust insert's VALUES read through its bound arguments: `$n` is the n-th element of the first `&[…]` after the
+ * statement. A bare name (`&id`) whose nearest `let` before the insert is a random call (`random_uuid()`) reads as that
+ * call, so the key it fills cannot clash; a field (`&card.id`) or anything else is kept as written and is not fresh.
+ */
+export function rustBoundValues(insert, rustText, source) {
+  if (!insert.values || insert.end == null) return insert.values;
+  const from = source.indexOf('&[', insert.end);
+  if (from === -1 || rustText.slice(insert.end + 1, from).includes('`')) return insert.values;
+  let args = null;
+  for (let i = from + 1, depth = 0; i < source.length && !args; i++) {
+    if ('[({'.includes(source[i])) depth++;
+    else if (')]}'.includes(source[i]) && --depth === 0) args = splitTopLevel(source.slice(from + 2, i).replace(/[[\]{}]/g, ' '));
+  }
+  if (!args) return insert.values;
+  const before = source.slice(0, insert.end);
+  return Object.fromEntries(
+    Object.entries(insert.values).map(([col, v]) => {
+      const n = /^\$(\d+)\b/.exec(v.trim());
+      const name = n && /^&?\s*([A-Za-z_]\w*)$/.exec((args[Number(n[1]) - 1] ?? '').trim());
+      if (!name) return [col, v];
+      const lets = [...before.matchAll(new RegExp(String.raw`\blet\s+(?:mut\s+)?${name[1]}\s*(?::[^=]+)?=\s*([^;]+)`, 'g'))];
+      const last = lets[lets.length - 1];
+      return [col, last && RANDOM.test(last[1]) ? last[1].trim() : v];
+    }),
+  );
+}
 
 /** Names the file assigns a fresh random value to (`const id = randomUUID()`), so each call writes a new one. */
 export function freshNames(source) {
@@ -618,33 +714,57 @@ export function unabsorbedKeys(insert, table, fileStrings, fresh = new Set()) {
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.turbo', 'coverage', 'build', 'test', 'tests', '__tests__', 'fixtures']);
 const CODE = /\.(?:[cm]?[jt]s)$/;
+const RUST = /\.rs$/;
 const TEST = /\.(?:test|spec)\.[cm]?[jt]s$|\.db\.test\./;
 
-function codeFiles(dir) {
+function codeFiles(dir, kind = CODE) {
   const out = [];
   if (!existsSync(dir)) return out;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name)) out.push(...codeFiles(join(dir, e.name)));
-    } else if (CODE.test(e.name) && !TEST.test(e.name) && !e.name.endsWith('.d.ts')) out.push(join(dir, e.name));
+      if (!SKIP_DIRS.has(e.name)) out.push(...codeFiles(join(dir, e.name), kind));
+    } else if (kind.test(e.name) && !TEST.test(e.name) && !e.name.endsWith('.d.ts')) out.push(join(dir, e.name));
   }
   return out;
 }
 
+/** Each service the scan reads: a TypeScript service under `services/`, or a Rust crate under `crates/`. */
+function units(root) {
+  const list = (dir) =>
+    existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => e.name)
+          .sort()
+      : [];
+  return [
+    ...list(join(root, 'services')).map((svc) => ({
+      svc,
+      dir: join(root, 'services', svc),
+      migrations: 'drizzle',
+      code: CODE,
+      rust: false,
+    })),
+    ...list(join(root, 'crates'))
+      .filter((c) => c !== 'vendor')
+      .map((svc) => ({ svc, dir: join(root, 'crates', svc), migrations: 'migrations', code: RUST, rust: true })),
+  ];
+}
+
 export function scan(root) {
-  const services = join(root, 'services');
   const rows = [];
-  for (const svc of readdirSync(services).sort()) {
-    const dir = join(services, svc);
-    const files = migrationFiles(dir);
+  for (const { svc, dir, migrations, code, rust } of units(root)) {
+    const files = migrationFiles(dir, migrations);
     const schema = schemaFromSql(files.map((f) => readFileSync(f, 'utf8')));
-    for (const file of codeFiles(join(dir, 'src'))) {
+    for (const file of codeFiles(join(dir, 'src'), code)) {
       const source = readFileSync(file, 'utf8');
       if (!/ON\s+CONFLICT/i.test(source)) continue;
       const rel = relative(root, file).split(sep).join('/');
       const fileStrings = stringsIn(source);
-      const fresh = freshNames(source);
-      for (const ins of insertsWithTarget(source)) {
+      const fresh = rust ? new Set() : freshNames(source);
+      const text = rust ? rustSqlText(source) : undefined;
+      for (const read of insertsWithTarget(source, text)) {
+        const ins = rust ? { ...read, values: rustBoundValues(read, text, source) } : read;
         const row = { file: rel, line: ins.insertLine ?? ins.line, service: svc, table: ins.table, target: ins.target, action: ins.action };
         if (!ins.table) rows.push({ ...row, status: 'unread', why: ins.reason });
         else if (!schema.tables.has(ins.table))
@@ -713,7 +833,9 @@ function main() {
   }
   const rows = scan(root);
   if (rows.length === 0) {
-    console.error('CONFLICT KEYS FAILED: read zero inserts with a conflict target under services/*/src; the scan reads nothing');
+    console.error(
+      'CONFLICT KEYS FAILED: read zero inserts with a conflict target under services/*/src and crates/*/src; the scan reads nothing',
+    );
     process.exitCode = 1;
     return;
   }

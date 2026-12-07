@@ -12,6 +12,7 @@
  */
 import type { Sql } from 'postgres';
 import { formatAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { EventBus } from '@intafaced/events';
 import type { MatchingClient } from '../spot/matching-client.js';
 import { createJobHost, type JobHost } from './job-host.js';
@@ -41,12 +42,11 @@ import { markSourceWithConstruction, type MarkConstruction, type MarkConstructio
 import type { VenueLatencyHealth } from './venue-latency-health.js';
 import {
   sqlDatedSettlementMarketLoader,
-  sqlDatedSettlementPositionLoader,
+  sqlDatedSettlementPorts,
   sqlFundingPositionLoader,
   sqlLiquidationPositionLoader,
 } from './position-loaders.js';
 import {
-  sqlDatedSettlementCloser,
   sqlFundingMarginApplier,
   sqlFundingPeriodStore,
   sqlLiquidationAttemptStore,
@@ -57,8 +57,10 @@ import {
 import {
   runDatedFuturesSettlementScan,
   type DatedFuturesSettlementJobResult,
+  type DatedSettlementClaim,
   type DatedSettlementMarkets,
   type DatedSettlementPositions,
+  type DatedSettlementRestingOrders,
 } from './dated-futures-settlement.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import { sqlAcceptedMarkStore } from './accepted-mark.js';
@@ -71,7 +73,6 @@ import {
 } from './mark-policy.js';
 import { liquidationJobAlerts } from './futures-jobs-health.js';
 import { runPayoutTick } from './futures-payouts.js';
-export { runDatedFuturesExpiryTick } from './dated-futures.js';
 
 export interface FuturesJobsConfig {
   /** Master kill — false = host created but no intervals started. */
@@ -113,7 +114,7 @@ export interface FuturesJobsConfig {
 
 export interface FuturesJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   matching: MatchingClient;
   bus: EventBus | null;
   config: FuturesJobsConfig;
@@ -180,6 +181,8 @@ export interface FuturesJobsDeps {
     markets?: DatedSettlementMarkets;
     positions?: DatedSettlementPositions;
     markClosed?: (positionId: string) => Promise<void>;
+    claim?: DatedSettlementClaim;
+    restingOrders?: DatedSettlementRestingOrders;
   };
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
@@ -318,6 +321,12 @@ export function reportDatedSettlement(
   onError: (name: string, err: unknown) => void,
 ): void {
   for (const result of results) {
+    if (result.status === 'resting_cancel_failed') {
+      for (const item of result.failed) {
+        onError('futures.dated_settlement', new Error(`${item.code} marketId=${result.marketId} orderId=${item.orderId}: ${item.message}`));
+      }
+      continue;
+    }
     if (result.status !== 'settled') continue;
     for (const item of result.unsettled) {
       onError('futures.dated_settlement', new Error(`${item.code} positionId=${item.positionId}: ${item.message}`));
@@ -436,10 +445,14 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   };
 
   const datedMarkets = deps.datedSettlement?.markets ?? sqlDatedSettlementMarketLoader(deps.sql);
-  const datedPositions = deps.datedSettlement?.positions ?? sqlDatedSettlementPositionLoader(deps.sql);
-  const datedCloser = deps.datedSettlement?.markClosed ?? sqlDatedSettlementCloser(deps.sql);
+  const dated = deps.datedSettlement?.positions
+    ? { positions: deps.datedSettlement.positions, claim: deps.datedSettlement.claim }
+    : { ...sqlDatedSettlementPorts(deps.sql), ...(deps.datedSettlement?.claim && { claim: deps.datedSettlement.claim }) };
+
+  const reportError = deps.onError ?? ((name: string, err: unknown) => console.error(`[job-host] ${name}`, err));
 
   host.every('futures.dated_settlement', deps.config.liqIntervalMs, async () => {
+    const restingOrders = deps.datedSettlement?.restingOrders ?? deps.matchedLiquidation?.current?.expiredOrders;
     const results = await runDatedFuturesSettlementScan({
       now: deps.now ? deps.now() : new Date(),
       settlementFixingConfigured: deps.config.settlementFixing ?? '',
@@ -447,19 +460,20 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
       lastTradePrice: deps.lastTradePrice ?? null,
       markPrice: deps.markPrice ?? null,
       markets: datedMarkets,
-      positions: datedPositions,
+      positions: dated.positions,
       ledger: deps.ledger,
-      markClosed: datedCloser,
+      markClosed: deps.datedSettlement?.markClosed,
+      claim: dated.claim,
+      ...(restingOrders ? { restingOrders } : {}),
     });
-    reportDatedSettlement(results, deps.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err)));
+    reportDatedSettlement(results, reportError);
   });
 
   // Owed winners are paid as soon as the clearing pot holds their profit
   // (docs/adr/2026-10-20-futures-matched-traders.md section 4).
   host.every('futures.payouts', deps.config.liqIntervalMs, async () => {
     const tick = await runPayoutTick({ sql: deps.sql, ledger: deps.ledger });
-    const onError = deps.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err));
-    for (const item of tick.errored) onError('futures.payouts', new Error(`profitId=${item.profitId}: ${item.message}`));
+    for (const item of tick.errored) reportError('futures.payouts', new Error(`profitId=${item.profitId}: ${item.message}`));
   });
 
   host.every('futures.liquidation', deps.config.liqIntervalMs, async () => {
@@ -487,7 +501,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
         ? { matched: deps.matchedLiquidation.current, increasingOrders: deps.matchedLiquidation.current.increasingOrders }
         : {}),
     });
-    reportLiquidationTick(tick, deps.onError ?? ((name, err) => console.error(`[job-host] ${name}`, err)));
+    reportLiquidationTick(tick, reportError);
   });
 
   // Funding rate computer (D-instruments-01). Off unless a poll interval is set. Its rates go into their own book,
@@ -527,7 +541,7 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
     for (const marketId of deps.config.fundingMarketIds) {
       if (!marketId.trim()) continue;
       host.every(`futures.funding.${marketId}`, fundingIntervalMs, async () => {
-        await runFundingTick(
+        const result = await runFundingTick(
           {
             rates: fundingSource,
             positions: fundLoader,
@@ -539,6 +553,22 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
           },
           marketId,
         );
+        if (result?.shortfalls && result.shortfalls.length > 0) {
+          const detail = result.shortfalls.map((s) => `${s.payerPositionId}->${s.payeePositionId}:${s.amount}(${s.reason})`).join(',');
+          reportError(
+            `futures.funding.${marketId}`,
+            new Error(`trade.funding_shortfall: period=${result.periodId ?? 'unknown'} count=${result.shortfalls.length} legs=${detail}`),
+          );
+        }
+        if (result?.unrecoverablePeriods && result.unrecoverablePeriods.length > 0) {
+          const detail = result.unrecoverablePeriods
+            .map((p) => `${p.periodId}(${p.reason};members=${p.memberPositionIds.join('|')})`)
+            .join(',');
+          reportError(
+            `futures.funding.${marketId}`,
+            new Error(`trade.funding_unrecoverable_period: count=${result.unrecoverablePeriods.length} periods=${detail}`),
+          );
+        }
       });
     }
   }

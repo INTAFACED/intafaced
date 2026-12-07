@@ -182,7 +182,7 @@ async function serve(s: Settings, routes: Route[]) {
     }),
   );
   const internal = { internalSecret: SHARED, installRawBody: false } as const;
-  registerInternalStake(app, { ...internal, accessOf: (userId) => token.accessOf(userId), bodyBind: 'accept-both' });
+  registerInternalStake(app, { ...internal, accessOf: (userId) => token.stakeAccessOf(userId), bodyBind: 'accept-both' });
   registerInternalEmissions(app, { ...internal, emissionsEnabled: s.on, mintNextEpoch: () => token.mintNextEpoch(), bodyBind: 'require' });
   registerInternalYield(app, { ...internal, yieldJobEnabled: s.on, runWindow: stub('runYieldWindow'), bodyBind: 'require' });
   registerInternalBuyback(app, { ...internal, buybackJobEnabled: s.on, runWindow: stub('runBuybackWindow'), bodyBind: 'require' });

@@ -154,7 +154,7 @@ export type TextToken = keyof typeof textStyles;
  * Letter-spacing -0.02em on the 48 px hero only. Inter at 24 and 28 px with -0.02em looks pinched
  * next to body text, and OKX measures `normal` everywhere (critic round 1, tokens table).
  */
-export const trackingTight = '-0.02em';
+const trackingTight = '-0.02em';
 export const tightTextTokens: readonly TextToken[] = ['hero'];
 
 /** Radius (UI-SPEC §2.4). */
@@ -173,7 +173,7 @@ export const radii = {
  * Tailwind (`space-3` = 3 units = 12 px today; `-0-5`, `-1-5`, `-2-5`, `-3-5` are the half steps). The names are
  * stable; a look may retune the values. tooling/scripts/look-codemod.mjs moves hand-typed px onto this scale.
  */
-export const space = {
+const space = {
   '0-5': '2px',
   '1': '4px',
   '1-5': '6px',
@@ -193,7 +193,7 @@ export const space = {
   '24': '96px',
 } as const;
 
-export const shadows = {
+const shadows = {
   /** Menus, popovers and dialogs. No other shadow exists. */
   menu: '0 8px 24px rgba(0, 0, 0, 0.5)',
 } as const;
@@ -206,6 +206,30 @@ export const motion = {
   tab: '150ms',
   flash: '600ms',
 } as const;
+
+/**
+ * The overlay motion the redesign moves with: menus, popovers, tooltips, dialogs and toggles. Overlays move,
+ * data does not. Five durations, all 0 ms under prefers-reduced-motion; three curves, medium the default; an overlay
+ * enters by fading in while it drops `enterDrop` into place, and leaves the same way in reverse.
+ */
+const overlayMotion = {
+  durations: { '50': '50ms', '100': '100ms', '200': '200ms', '300': '300ms', '600': '600ms' },
+  curves: {
+    short: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    medium: 'cubic-bezier(0.05, 0.39, 0.42, 0.94)',
+    long: 'cubic-bezier(0, 0.55, 0.45, 1)',
+  },
+  enterDrop: '2.5rem',
+} as const;
+
+/** Every duration token, each 0 ms under prefers-reduced-motion. */
+const motionDurationNames = [
+  '--if-t-fast',
+  '--if-t-menu',
+  '--if-t-tab',
+  '--if-t-flash',
+  ...Object.keys(overlayMotion.durations).map((k) => `--if-dur-${k}`),
+] as const;
 
 /**
  * Layout sizes in px (critic round 1, from MEASURED-TOKENS). Emitted as `--if-<key>`.
@@ -227,12 +251,12 @@ export const sizes = {
   'ctl-h': '44px',
   /** Kit density, dense (pro desk): 32 px control height, OKX declared sm (MT §8 L159). */
   'ctl-h-dense': '32px',
-  /** Table row, comfortable. DESIGN.md 44 px target; the measured 60 px markets row stays as `row-h` for two-line list rows (conflict C3). */
-  'table-row-h': '44px',
+  /** Table row, comfortable: the redesign's 40 px data row (1 Dec); the measured 60 px markets row stays as `row-h` for two-line list rows (conflict C3). */
+  'table-row-h': '40px',
   /** Table row, dense. Derived (OKX declared control sm 32), not measured. */
   'table-row-h-dense': '32px',
-  /** Table header row, comfortable: MT §9 L172 (39 px). */
-  'table-head-h': '39px',
+  /** Table header row, comfortable: the redesign's 30 px header (1 Dec). */
+  'table-head-h': '30px',
   /** Table header row, dense: MT §9 L173 (28 px list column header). */
   'table-head-h-dense': '28px',
 } as const;
@@ -255,42 +279,17 @@ export const aliases = {
 } as const;
 
 /**
- * The customer app's older names. They lived in apps/customer/src/shared/tokens.css until 26 Oct 2026 and are
- * generated into `customer-legacy.css` (customer app only, so they never reach the founder console), with
- * today's values, so that file could go. Where a value is a kit token's in the same role (page background,
- * accent) it points at that token, so a look change reaches it; the rest keep their own value until their
- * uses move to `--if-*` names area by area. Write no new uses.
+ * The customer app's older names still read: weights, two line heights and one radius. They lived in
+ * apps/customer/src/shared/tokens.css until 26 Oct 2026 and are generated into `customer-legacy.css` (customer app
+ * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
+ * moved to the kit's roles (tooling/scripts/lit-roles-codemod.mjs, intafaced issue 14330). Write no new uses.
  */
 export const legacyVars = {
-  '--color-background': 'var(--if-bg)',
-  '--color-shell': '#111111',
-  '--color-surface': '#0D0D0D',
-  '--color-surface-raised': '#171717',
-  '--color-selected': '#202020',
-  '--color-accent': 'var(--if-lime)',
-  '--color-text': '#F5F5F5',
-  '--color-muted': '#A3A3A3',
-  '--color-unavailable-text': '#B8B8B8',
-  '--color-mix-secondary': '#858585',
-  '--color-divider': '#262626',
-  '--color-border': '#303030',
-  '--color-destination-border': '#30352B',
-  '--font-sans': 'Inter',
-  '--text-14': '14px',
-  '--text-15': '15px',
-  '--text-18': '18px',
   '--font-weight-regular': '400',
   '--font-weight-medium': '500',
   '--font-weight-semibold': '600',
   '--leading-22': '22px',
   '--leading-32': '32px',
-  '--spacing-2': '2px',
-  '--spacing-4': '4px',
-  '--spacing-8': '8px',
-  '--spacing-12': '12px',
-  '--spacing-28': '28px',
-  '--spacing-44': '44px',
-  '--spacing-72': '72px',
   '--radius-28': '28px',
 } as const;
 
@@ -320,6 +319,9 @@ export function cssVars(): Record<string, string> {
   out['--if-t-menu'] = motion.menu;
   out['--if-t-tab'] = motion.tab;
   out['--if-t-flash'] = motion.flash;
+  for (const [k, v] of Object.entries(overlayMotion.durations)) out[`--if-dur-${k}`] = v;
+  for (const [k, v] of Object.entries(overlayMotion.curves)) out[`--if-ease-${k}`] = v;
+  out['--if-enter-drop'] = overlayMotion.enterDrop;
   return out;
 }
 
@@ -378,10 +380,7 @@ ${decl(redUp)}
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --if-t-fast: 0ms;
-    --if-t-menu: 0ms;
-    --if-t-tab: 0ms;
-    --if-t-flash: 0ms;
+${motionDurationNames.map((name) => `    ${name}: 0ms;`).join('\n')}
   }
 }
 `;

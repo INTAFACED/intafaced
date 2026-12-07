@@ -9,8 +9,8 @@ const messages = {
   'Buy crypto in a few steps': 'Buy crypto in a few steps',
   'Sell crypto': 'Sell crypto',
   'Sell crypto in a few steps': 'Sell crypto in a few steps',
-  'Sell crypto intro': 'Sell Bitcoin, Ether and more for USDT or USDC, added to your balance.',
-  'Buy crypto intro': 'Bitcoin, Ether and more, paid from your USDT or USDC balance.',
+  'Sell crypto intro': 'Sell a coin offered here for USDT or USDC, added to your balance.',
+  'Buy crypto intro': 'Buy a coin offered here, paid from your USDT or USDC balance.',
   // Card
   'Buy or sell': 'Buy or sell',
   Buy: 'Buy',
@@ -120,6 +120,9 @@ const messages = {
   'No coins title': 'No coins to buy right now',
   'No coins body': 'Markets will show here when they open.',
   'Go to Markets': 'Go to Markets',
+  'Venue spot title': 'Buy on the spot desk',
+  'Venue spot body': 'These coins trade on the spot desk, at the venue’s own prices.',
+  'Buy {coin} on the spot desk': 'Buy {coin} on the spot desk',
   // Your orders
   'Your orders': 'Your orders',
   'Your orders hint': 'Open orders first, then your latest finished ones.',

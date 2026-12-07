@@ -241,6 +241,9 @@ describe('checkout page rendering', () => {
     expect(renderCheckoutPage({ kind: 'expired' }).status).toBe(410);
     expect(renderCheckoutPage({ kind: 'expired' }).html).toContain('expired');
     expect(renderCheckoutPage({ kind: 'exhausted' }).status).toBe(410);
+    expect(renderCheckoutPage({ kind: 'payment_waiting' }).status).toBe(409);
+    expect(renderCheckoutPage({ kind: 'payment_waiting' }).html).toContain('waiting to be paid');
+    expect(renderCheckoutPage({ kind: 'payment_waiting' }).html).not.toContain('already been paid');
     expect(renderCheckoutPage({ kind: 'busy' }).status).toBe(429);
   });
 
@@ -325,6 +328,7 @@ describe('stateForError', () => {
     expect(nastyHtml).not.toContain('<script>');
     expect(stateForError(payErr('pay.link_expired', '')).kind).toBe('expired');
     expect(stateForError(payErr('pay.link_exhausted', '')).kind).toBe('exhausted');
+    expect(stateForError(payErr('pay.link_payment_waiting', '')).kind).toBe('payment_waiting');
     expect(stateForError(payErr('pay.checkout_busy', '')).kind).toBe('busy');
     // A posture refusal and a suspended merchant land on the same page: telling
     // an anonymous payer which one it is discloses our rail estate.

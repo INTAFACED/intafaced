@@ -1,9 +1,7 @@
 /**
  * WHEN THE CHAIN CANNOT BE READ, SAY SO — with a code, not an empty answer.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO PREVENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `ChainSource.head()` returns `null` to mean "this source has no chain to
  * report", and the ingest loop treats that as *nothing to do* — no error, no
@@ -24,7 +22,7 @@
  * next to the cursor it explains. `null` from this adapter means one thing only:
  * the chain answered, and there is no block at that height yet.
  *
- * ── Why this is not svc-protocol's `chain/availability.ts` ──────────────────
+ * ── Why this is not svc-protocol's `chain/availability.ts`
  *
  * Because that file classifies `ContractFunctionZeroDataError` — the "you called
  * a view function on an address with no code" case — and this service never
@@ -125,6 +123,24 @@ function messageOf(value: unknown): string {
 }
 
 /**
+ * An RPC URL as it may be shown: scheme and host only. A provider's key often sits in the path, the query or the
+ * user part, and every refusal message here ends up in the public `status.chain` answer.
+ */
+export function rpcUrlForShow(raw: string): string {
+  try {
+    const u = new URL(raw);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return '(unparseable url, not shown)';
+  }
+}
+
+/** A transport error's own text, with every URL in it cut to its scheme and host (viem quotes the request URL). */
+function shownMessageOf(value: unknown): string {
+  return messageOf(value).replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (url) => rpcUrlForShow(url));
+}
+
+/**
  * "There is no block at that height (yet)" — the one negative answer that is
  * information rather than a failure.
  *
@@ -147,8 +163,9 @@ export function isBlockNotFound(err: unknown): boolean {
  * cursor says which question went unanswered — "blockAt(1841)" is actionable,
  * "request failed" is not.
  */
-export function classifyChainError(err: unknown, what: string, rpcUrl: string): ChainUnavailableError {
+export function classifyChainError(err: unknown, what: string, rawRpcUrl: string): ChainUnavailableError {
   if (err instanceof ChainUnavailableError) return err;
+  const rpcUrl = rpcUrlForShow(rawRpcUrl);
 
   const chain = causeChain(err);
 
@@ -165,7 +182,7 @@ export function classifyChainError(err: unknown, what: string, rpcUrl: string): 
 
   return new ChainUnavailableError(
     'indexer.chain_unreachable',
-    `${what}: the EVM RPC at ${rpcUrl} did not return a usable answer (${messageOf(err) || 'unknown error'}). ` +
+    `${what}: the EVM RPC at ${rpcUrl} did not return a usable answer (${shownMessageOf(err) || 'unknown error'}). ` +
       `Refusing rather than advancing the projection past a block nobody read.`,
     err,
   );

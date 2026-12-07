@@ -2,14 +2,15 @@
 //! partner-held person's bank money, so their history is the partner's own record of its moves, each labelled with
 //! whose record it is. One move is a line on each of the person's accounts it touched.
 //!
-//! Only the filters the partner's record can answer are taken (asset, kind, direction, dates, account, text); any other
-//! filter or oldest first refuses `bank.partner_history_filter_unsupported`.
+//! Only the filters the partner's record can answer are taken (asset, kind, direction, dates, a UTC calendar year,
+//! account, text); the tax year refuses `portfolio.tax_year_start_unset` as the ledger's history does, and any other filter or oldest first
+//! refuses `bank.partner_history_filter_unsupported`.
 
 use std::collections::BTreeMap;
 
 use service_kit::time::js_date;
 
-use super::service::{FeedError, Found, Item, Page, PartnerBook, Query, Spaces, bank};
+use super::service::{FeedError, Found, Item, Page, PartnerBook, Query, Spaces, bank, year_range};
 use crate::partner::{AccountRef, FEES_OWNER, Move, MovesQuery, PAY_INS_OWNER, PAYOUTS_OWNER};
 
 const SCAN_WINDOW: usize = 100;
@@ -25,6 +26,11 @@ fn unsupported(name: &str) -> FeedError {
 }
 
 fn assert_supported(q: &Query) -> Result<(), FeedError> {
+    // The tax year is refused by name whoever holds the money, as the ledger's history refuses it (`read_filter`), while
+    // its start date is unset (J-portfolio-03 #2).
+    if q.tax_year.is_some() {
+        return Err(FeedError::TaxYearUnset);
+    }
     if q.sort.as_deref() == Some("asc") {
         return Err(unsupported("oldest first"));
     }
@@ -33,8 +39,6 @@ fn assert_supported(q: &Query) -> Result<(), FeedError> {
         (q.max_amount.is_some(), "amount"),
         (q.address.is_some(), "address"),
         (q.has_note.is_some_and(|h| h), "note"),
-        (q.year.is_some(), "year"),
-        (q.tax_year.is_some(), "tax year"),
     ];
     match set.iter().find(|(on, _)| *on) {
         Some((_, name)) => Err(unsupported(name)),
@@ -80,7 +84,7 @@ pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<I
         private_note: None,
         report_description: None,
         dispute: None,
-        address: None,
+        address: m.sent_to.as_ref().map(|t| t.address.clone()),
         held_at: Some(m.label.to_owned()),
         fees: None,
     };
@@ -173,6 +177,18 @@ pub fn page(
     limit: usize,
 ) -> Result<Page, FeedError> {
     assert_supported(q)?;
+    // A UTC calendar year narrows the dates exactly as the ledger's history does (`year_range`, J-portfolio-03 #2).
+    let (from, to) = year_range(q);
+    let q = &Query {
+        from,
+        to,
+        year: None,
+        ..q.clone()
+    };
+    // A partner that is down can't give its record now: the page fails rather than ending short.
+    if book.down(user_id) {
+        return Err(FeedError::Unavailable);
+    }
     let from = q.from.as_deref().filter(|f| !f.is_empty()).map(at);
     if let (Some(Some(f)), Some(Some(t))) =
         (from, q.to.as_deref().filter(|t| !t.is_empty()).map(at))

@@ -67,6 +67,12 @@ contract SovereignVenue {
     mapping(address => uint256) public quoteBal;
     mapping(address => uint256) public reservedBase;
     mapping(address => uint256) public reservedQuote;
+    /**
+     * Quote each resting bid still holds in `reservedQuote`. A bid reserves `floor(qty * price)` once; its fills each
+     * pay `floor(fill * price)`, which sum to no more than that, so the bid's last fill and its cancel release what is
+     * left here rather than recomputing it (#10333: recomputing per part stranded the rounding forever).
+     */
+    mapping(uint256 => uint256) public orderQuoteReserved;
 
     mapping(address => int256) public positionSize;
     mapping(address => uint256) public positionEntry;
@@ -197,8 +203,13 @@ contract SovereignVenue {
         }
         tailAt[side][price] = orderId;
         qtyAt[side][price] += remaining;
-        if (side == SIDE_ASK) reservedBase[msg.sender] += remaining;
-        else reservedQuote[msg.sender] += _quoteAmount(remaining, price);
+        if (side == SIDE_ASK) {
+            reservedBase[msg.sender] += remaining;
+        } else {
+            uint256 held = _quoteAmount(remaining, price);
+            reservedQuote[msg.sender] += held;
+            orderQuoteReserved[orderId] = held;
+        }
         emit BookLevel(marketId, side, price, qtyAt[side][price]);
     }
 
@@ -212,8 +223,12 @@ contract SovereignVenue {
         _unlink(orderId);
         o.remaining = 0;
         qtyAt[side][price] -= qty;
-        if (side == SIDE_ASK) reservedBase[msg.sender] -= qty;
-        else reservedQuote[msg.sender] -= _quoteAmount(qty, price);
+        if (side == SIDE_ASK) {
+            reservedBase[msg.sender] -= qty;
+        } else {
+            reservedQuote[msg.sender] -= orderQuoteReserved[orderId];
+            delete orderQuoteReserved[orderId];
+        }
         emit BookLevel(marketId, side, price, qtyAt[side][price]);
         if (qtyAt[side][price] == 0) _removeLevel(side, price);
     }
@@ -245,6 +260,7 @@ contract SovereignVenue {
             uint256 notional = _quoteAmount(fillQty, px);
             if (notional == 0) return remaining;
             _settle(taker, maker, takerSide, fillQty, notional, (notional * uint256(takerFeeBps)) / BPS);
+            if (makerSide == SIDE_BID) _releaseBidQuote(maker, oid, fillQty == orders[oid].remaining ? orderQuoteReserved[oid] : notional);
             remaining -= fillQty;
             orders[oid].remaining -= fillQty;
             qtyAt[makerSide][px] -= fillQty;
@@ -278,12 +294,17 @@ contract SovereignVenue {
             if (baseBal[taker] - reservedBase[taker] < fillQty) revert Insufficient();
             if (notional < fee) revert Insufficient();
             baseBal[taker] -= fillQty;
-            reservedQuote[maker] -= notional;
             quoteBal[maker] -= notional;
             baseBal[maker] += fillQty;
             quoteBal[taker] += notional - fee;
         }
         if (fee > 0) quoteBal[feeRecipient] += fee;
+    }
+
+    /** A bid's fill releases what it paid; its last fill releases all the bid still holds (`orderQuoteReserved`). */
+    function _releaseBidQuote(address maker, uint256 orderId, uint256 amount) internal {
+        orderQuoteReserved[orderId] -= amount;
+        reservedQuote[maker] -= amount;
     }
 
     function _applyPos(address account, int256 delta, uint256 price) internal {

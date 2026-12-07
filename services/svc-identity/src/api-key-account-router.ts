@@ -7,6 +7,7 @@ import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction, type ApiKeyFactorGate } from './auth/api-key-fresh-factor.js';
 import { assertApiKeyAccount, assertPortfolioKeyRoom, bindApiKeyAccount, requestAccountAls } from './auth/bind-api-key-account.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
+import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { mintApiKeyBoundToAccount } from './auth/mint-api-key-account.js';
 import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { userCopy } from './user-copy.js';
@@ -122,6 +123,7 @@ export function createApiKeyAccountRouter(
       .mutation(async ({ ctx, input }) => {
         try {
           assertDelegateCannotGrant(ctx.principal.kid);
+          assertNotOrderKeyOnLegacyDoor(input.scopes);
           return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
             mintApiKeyBoundToAccount(scope, scope.tx, {
               userId: ctx.principal.userId,

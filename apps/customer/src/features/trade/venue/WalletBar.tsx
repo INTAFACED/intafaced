@@ -17,7 +17,7 @@ export function WalletBar() {
           <dl className="lt-kv">
             <div>
               <dt>{t('Connected address')}</dt>
-              <dd className="lt-mono" data-testid="venue-wallet-address">
+              <dd className="lt-mono lt-wrap" data-testid="venue-wallet-address">
                 {wallet.address.toLowerCase()}
               </dd>
             </div>
@@ -41,7 +41,13 @@ export function WalletBar() {
           </div>
         </>
       ) : wallet.wallets.length === 0 ? (
-        <p className="lt-hint">{t('No wallet')}</p>
+        <>
+          <p className="lt-hint">{t('No wallet')}</p>
+          {/* With no browser wallet, the person makes the app's own here; it then shows above as a wallet to connect. */}
+          <a className="lt-link" href="/wallet/embedded" data-testid="venue-wallet-make">
+            {t('Make wallet')}
+          </a>
+        </>
       ) : (
         <div className="lt-actions">
           {wallet.wallets.map((entry) => (

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +11,10 @@ import {
   houseFees,
   parseAmount,
   recipes,
+  stampPostAttempts,
   rewardsEngine,
   userAvailable,
-  type LedgerClient,
+  type MemoryLedgerBook,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { CampaignParticipant } from '@intafaced/contracts';
@@ -128,13 +130,24 @@ const fill = (userId: string, over: Partial<FillEvent> = {}): FillEvent => ({
  * as svc-ledger does under the platform posting freeze, until it is set back.
  */
 function flaky(inner: MemoryLedger) {
-  const mode = { next: 'ok' as 'ok' | 'lose-reply' | 'never-sent', frozen: false };
-  const ledger: LedgerClient = {
+  const mode = { next: 'ok' as 'ok' | 'lose-reply' | 'never-sent' | 'short-after-retry', frozen: false };
+  const ledger: MemoryLedgerBook = {
     post: async (request: PostRequest) => {
-      if (mode.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+      if (mode.frozen) {
+        // One attempt, refused by the engine: the count the HTTP client stamps on it.
+        const frozen = new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        stampPostAttempts(frozen, 1);
+        throw frozen;
+      }
       const now = mode.next;
       mode.next = 'ok';
       if (now === 'never-sent') throw new Error('socket hang up');
+      if (now === 'short-after-retry') {
+        // The client's last attempt was refused for funds; its first may still be on its way to the book.
+        const short = new LedgerError('TEST short', 'ledger.insufficient_funds');
+        stampPostAttempts(short, 3);
+        throw short;
+      }
       const tx = await inner.post(request);
       if (now === 'lose-reply') throw new Error('reply lost after the post landed');
       return tx;
@@ -217,7 +230,7 @@ if (!db) {
       book = new MemoryLedger();
       wire = flaky(book);
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -703,6 +716,17 @@ if (!db) {
       await complete(c.id, YOU);
       await tasks.claim({ campaignId: c.id, accountId: ME });
       expect(await code(tasks.claim({ campaignId: c.id, accountId: YOU }))).toBe('campaigns.budget_exhausted');
+    });
+
+    it('a sweep refused for funds only after the client retried stays open, and the reconciler posts the same key', async () => {
+      await earnFees('5');
+      await tasks.requestFunding({ reference: 'TEST-pot-r', sourceModule: 'trade', asset: 'USDT', amount: '5', actor: A });
+      wire.mode.next = 'short-after-retry';
+      const out = await tasks.approveFunding({ reference: 'TEST-pot-r', actor: B });
+      expect(out).toMatchObject({ state: 'unknown', reason: 'ledger.insufficient_funds', ledgerTxId: null });
+      await reconcileLater();
+      const [row] = await db!.sql<{ state: string }[]>`SELECT state FROM campaigns.pot_fundings WHERE reference = 'TEST-pot-r'`;
+      expect(row?.state).toBe('posted');
     });
 
     it('a sweep the fee account cannot cover is refused once and final', async () => {
@@ -1203,5 +1227,23 @@ describe('task rules', () => {
 
   it('only a named engine refusal of a first single attempt is a failure; a lost answer is unknown', () => {
     expect(answerOf(new Error('socket hang up'), true)).toEqual({ state: 'unknown', reason: 'ledger.answer_lost' });
+  });
+
+  it('a funds refusal or the freeze after the client retried is unknown: an earlier attempt may still book', () => {
+    const retried = (code: string) => {
+      const err = new LedgerError('refused', code);
+      stampPostAttempts(err, 2);
+      return err;
+    };
+    const once = (code: string) => {
+      const err = new LedgerError('refused', code);
+      stampPostAttempts(err, 1);
+      return err;
+    };
+    for (const code of ['ledger.insufficient_funds', 'ledger.frozen', 'ledger.invalid_entry'])
+      expect(answerOf(retried(code), true)).toEqual({ state: 'unknown', reason: code });
+    expect(answerOf(once('ledger.insufficient_funds'), false)).toEqual({ state: 'pending_funding', reason: 'ledger.insufficient_funds' });
+    expect(answerOf(once('ledger.frozen'), false)).toEqual({ state: 'pending_retry', reason: 'ledger.frozen' });
+    expect(answerOf(once('ledger.invalid_entry'), true)).toEqual({ state: 'failed', reason: 'ledger.invalid_entry' });
   });
 });

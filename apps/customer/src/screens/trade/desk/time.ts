@@ -1,4 +1,5 @@
 import type { Preferences } from '../../../shared/preferences';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Zone = Preferences['timeZone'];
 
@@ -9,30 +10,36 @@ export function zoneName(zone: Zone): string | undefined {
 
 /** "19:29:05" in the person's zone (the order book's trade times). */
 export function clockSeconds(at: number, zone: Zone): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: zoneName(zone),
-  }).format(at);
+  return dateTimeFormatter(
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: zoneName(zone),
+    },
+    'en-GB',
+  ).format(at);
 }
 
 /** "14 Oct, 19:29" in the person's zone, naming the zone when it is not the device's own (critic H6). */
 export function dayTime(at: number, zone: Zone): string {
-  const text = new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: zoneName(zone),
-  }).format(at);
+  const text = dateTimeFormatter(
+    {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: zoneName(zone),
+    },
+    'en-GB',
+  ).format(at);
   return zone === 'device' ? text : `${text} ${zone}`;
 }
 
 /** "19:29", for "since 19:29" labels. */
 export function clockMinutes(at: number, zone: Zone): string {
-  const text = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zoneName(zone) }).format(at);
+  const text = dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zoneName(zone) }, 'en-GB').format(at);
   return zone === 'device' ? text : `${text} ${zone}`;
 }

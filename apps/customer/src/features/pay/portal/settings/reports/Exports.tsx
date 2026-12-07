@@ -1,7 +1,8 @@
 // volt-room: /pay/exports
 // volt-room: /pay/reports/exports
 // volt-room: portal:report-exports
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useInterval } from '../../../../../shared/outside';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import type { StatusTone } from '../../ui/StatusChip';
 import { DateTime, useDayText } from '../../ui/DateTime';
@@ -26,6 +27,7 @@ import {
   isBuilding,
   isKnownKind,
   rangeParts,
+  type JobFilters,
   statusesFor,
   statusWord,
   windowOf,
@@ -44,7 +46,7 @@ export function JobChip({ status }: { status: ExportStatus }) {
   const { t } = c.useCopy();
   return <ToneChip tone={tone[status]} label={t(`job_${status}`)} tip={t(`jobTip_${status}`)} />;
 }
-export const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
+const kindName = (t: ReturnType<typeof c.useCopy>['t'], kind: string) => (isKnownKind(kind) ? t(`kind_${kind}`) : kind);
 
 /** `/pay/reports/exports` (and `/pay/exports`) on the record-list template, for the account the access resolved. */
 export function ExportsRoom() {
@@ -80,11 +82,7 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   const busy = list.state.status === 'ready' && list.state.items.some(isBuilding);
   const { reload } = list;
   // A report that is still being built refreshes itself, quietly, until nothing is waiting.
-  useEffect(() => {
-    if (!busy) return;
-    const timer = setInterval(() => reload(true), 4000);
-    return () => clearInterval(timer);
-  }, [busy, reload]);
+  useInterval(() => reload(true), busy ? 4000 : null);
   const filtered = Boolean(kind || status || date || q);
   const shown = list.state.status === 'ready' ? list.state.items.length : 0;
   return (
@@ -232,7 +230,7 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   );
 }
 
-export function Covers({ job }: { job: Pick<ExportJob, 'filters' | 'kind'> }) {
+export function Covers({ job }: { job: { kind: ExportJob['kind']; filters: JobFilters } }) {
   const { t } = c.useCopy();
   const dayText = useDayText();
   const p = rangeParts(job);

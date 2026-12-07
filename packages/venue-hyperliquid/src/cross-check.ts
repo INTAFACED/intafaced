@@ -1,11 +1,15 @@
-import { createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
+import { canonicalize, createL1ActionHash, signUserSignedAction } from '@nktkas/hyperliquid/signing';
 import {
   ApproveAgentTypes,
   ApproveBuilderFeeTypes,
+  CreateSubAccountRequest,
   SendAssetTypes,
   SpotSendTypes,
+  SubAccountTransferRequest,
+  UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
   UsdSendTypes,
+  UserSetAbstractionTypes,
   Withdraw3Types,
 } from '@nktkas/hyperliquid/api/exchange';
 import type { Hex } from 'viem';
@@ -38,7 +42,36 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:UsdClassTransfer': UsdClassTransferTypes,
   'HyperliquidTransaction:ApproveAgent': ApproveAgentTypes,
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
+  'HyperliquidTransaction:UserSetAbstraction': UserSetAbstractionTypes,
 };
+
+/** The library's own schema for each L1 action the cross-check rebuilds from it rather than from our object. */
+const L1_ACTION_SCHEMAS: Readonly<Record<string, Parameters<typeof canonicalize>[0]>> = {
+  updateIsolatedMargin: UpdateIsolatedMarginRequest.entries.action,
+  createSubAccount: CreateSubAccountRequest.entries.action,
+  subAccountTransfer: SubAccountTransferRequest.entries.action,
+};
+
+/**
+ * An action the library has its own schema for, rebuilt in the library's key order: a key it does not know, or one it
+ * requires that is missing, refuses, and the hash then checks our key order and fields, not only our msgpack. The
+ * schema's `Integer` would turn a string into a number, while the library's own signer parses first, so an `ntli` must
+ * already be a whole number. Any other action is hashed as we built it.
+ */
+function libraryRebuilt(action: Record<string, unknown>): Record<string, unknown> {
+  const type = String(action.type);
+  const schema = L1_ACTION_SCHEMAS[type];
+  if (!schema) return action;
+  let rebuilt: Record<string, unknown>;
+  try {
+    rebuilt = canonicalize(schema, action);
+  } catch (error) {
+    throw new SigningCrossCheckError(`${type} fields: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if ('ntli' in rebuilt && !Number.isSafeInteger(rebuilt.ntli)) throw new SigningCrossCheckError(`${type} ntli is not a whole number`);
+  if ('usd' in rebuilt && !Number.isSafeInteger(action.usd)) throw new SigningCrossCheckError(`${type} usd is not a whole number`);
+  return rebuilt;
+}
 
 // A well-formed placeholder the capturing wallet answers with: the library parses it, nothing ever submits it.
 const PLACEHOLDER_SIGNATURE = `0x${'11'.repeat(64)}1b` as const;
@@ -54,7 +87,7 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
   if (built.typedData.primaryType === 'Agent') {
     const ours = (built.typedData as L1TypedData).message.connectionId.toLowerCase();
     const theirs = createL1ActionHash({
-      action: built.action,
+      action: libraryRebuilt(built.action),
       nonce: Number(built.nonce),
       ...(built.vaultAddress ? { vaultAddress: built.vaultAddress as Hex } : {}),
     }).toLowerCase();

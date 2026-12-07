@@ -1,26 +1,12 @@
 import { useState } from 'react';
-import {
-  Badge,
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  EmptyState,
-  Field,
-  Input,
-  Page,
-  PageHeader,
-  PageSection,
-  Table,
-  type TableColumn,
-} from '@intafaced/ui';
+import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Dialog } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../../../features/session/session';
 import { venueApi } from '../../../features/trade/venue-api';
 import { createVenueWalletApi } from '../../../features/protocol/venue-wallet/venue-wallet-api';
 import { createRoomApi, type SignalWebhook } from './api';
 import { roomCopy } from './copy';
+import { Badge, EmptyState, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
 import { Freshness, InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
@@ -75,10 +61,10 @@ export function WebhooksRoom() {
   }
 
   const columns: TableColumn<SignalWebhook>[] = [
-    { id: 'market', header: t('Market'), value: (w) => w.symbol, width: 140 },
-    { id: 'account', header: t('Venue account'), cell: (w) => <code className="cb-wrap">{w.venueOwner}</code>, width: 200 },
-    { id: 'url', header: t('Address'), cell: (w) => <code className="cb-wrap">{webhookAddress(origin, w.path)}</code>, width: 420 },
-    { id: 'token', header: t('Token'), cell: (w) => <code>{tokenShown(w.tokenPrefix)}</code>, width: 120 },
+    { id: 'market', header: t('Market'), value: (w) => w.symbol },
+    { id: 'account', header: t('Venue account'), cell: (w) => <code className="cb-wrap">{w.venueOwner}</code> },
+    { id: 'url', header: t('Address'), cell: (w) => <code className="cb-wrap">{webhookAddress(origin, w.path)}</code> },
+    { id: 'token', header: t('Token'), cell: (w) => <code>{tokenShown(w.tokenPrefix)}</code> },
     {
       id: 'state',
       header: t('State'),
@@ -87,16 +73,14 @@ export function WebhooksRoom() {
           {w.state === 'active' ? t('Active') : w.state === 'paused' ? t('Paused') : t('Ended')}
         </Badge>
       ),
-      width: 120,
     },
   ];
 
   return (
-    <Page landmark={false}>
-      <PageHeader
-        title={t('Chart alert webhooks')}
-        description={t('Turn a chart alert into an order on one venue market, ready for your wallet to sign.')}
-      />
+    <Page
+      title={t('Chart alert webhooks')}
+      description={t('Turn a chart alert into an order on one venue market, ready for your wallet to sign.')}
+    >
       <PageSection title={t('Your webhooks')} headingLevel={2} actions={<Freshness live={hooks} staleAfterMs={90_000} />}>
         {!session ? (
           <EmptyState variant="refused" title={t('You are signed out')} reason={t('Sign in to make a webhook.')} />
@@ -104,6 +88,7 @@ export function WebhooksRoom() {
           <>
             <div className="lt-actions">
               <Button
+                tone="primary"
                 onClick={() => {
                   setRequestKey(`wh-${crypto.randomUUID()}`);
                   setOpen(true);
@@ -131,10 +116,8 @@ export function WebhooksRoom() {
               status={hooks.status === 'loading' ? 'loading' : hooks.status === 'error' ? 'error' : 'ready'}
               onRetry={hooks.reload}
               errorState={hooks.failure ? <RefusalNote failure={hooks.failure} retry={hooks.reload} /> : undefined}
-              emptyState={
-                <EmptyState size="inline" title={t('You have no webhooks')} reason={t('Make one for the market your alert watches.')} />
-              }
-              minWidth={800}
+              emptyState={<EmptyState title={t('You have no webhooks')} reason={t('Make one for the market your alert watches.')} />}
+              scroll
             />
             <InfoNote>
               {t(
@@ -149,34 +132,32 @@ export function WebhooksRoom() {
           </>
         )}
       </PageSection>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="cb-dialog">
-          <DialogHeader>
-            <DialogTitle>{t('New webhook')}</DialogTitle>
-            <DialogDescription>{t('Each webhook prepares orders on one venue market, for your venue account.')}</DialogDescription>
-          </DialogHeader>
-          <label className="cb-selectfield">
-            <span className="cb-label">{t('Market')}</span>
-            <select aria-label={t('Market')} value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="">{t('Choose a market')}</option>
-              {spot.map((m) => (
-                <option key={m.symbol} value={m.symbol}>
-                  {m.symbol}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Field label={t('Venue account')} hint={t('The wallet address that signs your venue orders.')} required>
-            <Input kind="text" value={account} onValueChange={setOwner} maxLength={64} autoComplete="off" />
-          </Field>
+      {open ? (
+        <Dialog title={t('New webhook')} closeLabel={t('Close')} onClose={() => setOpen(false)}>
+          <p className="lt-hint">{t('Each webhook prepares orders on one venue market, for your venue account.')}</p>
+          <Select
+            label={t('Market')}
+            value={symbol}
+            onChange={setSymbol}
+            options={[{ value: '', label: t('Choose a market') }, ...spot.map((m) => ({ value: m.symbol, label: m.symbol }))]}
+          />
+          <Field
+            label={t('Venue account')}
+            hint={t('The wallet address that signs your venue orders.')}
+            required
+            value={account}
+            onChange={(event) => setOwner(event.target.value)}
+            maxLength={64}
+            autoComplete="off"
+          />
           {refused ? <p role="alert">{refused}</p> : null}
-          <div className="lt-actions">
-            <Button disabled={!symbol || !account || busy} onClick={() => void create()}>
+          <div className="lt-toolbar">
+            <Button tone="primary" disabled={!symbol || !account || busy} onClick={() => void create()}>
               {t('Create webhook')}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </Dialog>
+      ) : null}
     </Page>
   );
 }

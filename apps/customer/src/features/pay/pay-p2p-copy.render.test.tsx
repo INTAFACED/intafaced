@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApiClient } from '../../shared/api';
-import { globalCopy } from '../../screens/pay/global-copy';
+import { globalCopy } from './screen/global-copy';
 import { payCopy } from './copy';
 import { createPayMutationGuard, createPersonalPayApi, type PersonalPayApi } from './pay-api';
 import { MethodStatus, MethodsPages } from './personal/methods-parts';

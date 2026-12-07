@@ -5,7 +5,10 @@ import {
   sandboxGetInputSchema,
   sandboxGetOutputSchema,
   sandboxListOutputSchema,
+  sandboxKeyCreateInputSchema,
+  sandboxKeyCreateOutputSchema,
 } from './developer-sandboxes.js';
+import { optionalFactorProof } from './identity-call-schemas.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `developerSandboxes.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -57,5 +60,27 @@ export const IDENTITY_DEVELOPER_SANDBOXES_CREATE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { requestId: 'ethereum', name: 'USDC' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY = defineProcedure({
+  ...base,
+  name: 'identity.developerSandboxes.createKey',
+  kind: 'mutation',
+  path: 'developerSandboxes.createKey',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: sandboxKeyCreateInputSchema.extend({ factorProof: optionalFactorProof }),
+  checks: { iso_instant_holds: { at: 'input.expiresAt', says: 'ISO instant' } },
+  output: sandboxKeyCreateOutputSchema,
+  outputChecks: { api_key_record_holds: { at: 'output.record', says: 'an exact key record' } },
+  samples: [
+    { verdict: 'accept', input: { requestId: 'ethereum', name: 'USDC', scopes: [], sandboxId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'iso_instant_holds',
+      input: { requestId: 'ethereum', name: 'USDC', scopes: [], sandboxId: '11111111-1111-4111-8111-111111111111', expiresAt: 'ISO' },
+    },
   ],
 });

@@ -1374,3 +1374,76 @@ describe('the rail reference for a team member (M-adv-payments-core-01)', () => 
     expect(one.json().railRef).toBe('ref-1');
   });
 });
+
+describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
+  const sandboxKey = () => signed(principal({ key_env: 'sandbox', kid: 'k-sandbox-fence' }));
+  const json = { 'content-type': 'application/json' };
+  const ENDPOINT_URL = 'https://merchant.example/hooks/live';
+
+  /** Every merchant route that is not a payment route, as the issue lists them, with a request its schema accepts. */
+  const routes = (endpointId: string) =>
+    [
+      { method: 'GET', url: `/v1/balances?merchantId=${MERCHANT}&assetId=USDT` },
+      { method: 'POST', url: '/v1/webhook-endpoints', headers: json, payload: { merchantId: MERCHANT, url: 'https://holder.example/x' } },
+      { method: 'GET', url: `/v1/webhook-endpoints?merchantId=${MERCHANT}&limit=50` },
+      { method: 'DELETE', url: `/v1/webhook-endpoints/${endpointId}?merchantId=${MERCHANT}` },
+      { method: 'POST', url: `/v1/webhook-endpoints/${endpointId}/enable?merchantId=${MERCHANT}` },
+      { method: 'GET', url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&limit=50` },
+      {
+        method: 'POST',
+        url: '/v1/payment-links',
+        headers: { ...json, 'idempotency-key': 'fence:link' },
+        payload: { merchantId: MERCHANT, label: 'TEST link' },
+      },
+      { method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}&limit=50` },
+      { method: 'GET', url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}` },
+      { method: 'DELETE', url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}` },
+    ] as const;
+
+  it('refuses a sandbox key on every one of them, reading and changing nothing', async () => {
+    const store = new MemoryMerchantWebhookStore();
+    const webhooks = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
+    const live = await webhooks.registerEndpoint(MERCHANT, ENDPOINT_URL);
+    const pay = stubPay();
+    app = await build(pay, new MemoryRestIdempotencyStore(), webhooks);
+
+    const answers: Record<string, [number, string]> = {};
+    for (const route of routes(live.id)) {
+      const res = await app.inject({
+        method: route.method,
+        url: route.url,
+        headers: { ...sandboxKey(), ...('headers' in route ? route.headers : {}) },
+        ...('payload' in route ? { payload: route.payload } : {}),
+      });
+      answers[`${route.method} ${route.url.split('?')[0]}`] = [res.statusCode, res.json().error?.code];
+    }
+
+    for (const [route, answer] of Object.entries(answers)) {
+      expect(answer, route).toEqual([403, 'pay.sandbox_key_refused']);
+    }
+    // Refused before anything was read: no ownership lookup, no balance, no link.
+    expect(pay.calls).toEqual([]);
+    // The merchant's live receiver is still on, and no second endpoint was added.
+    const endpoints = await store.listEndpoints(MERCHANT, { limit: 50 });
+    expect(endpoints.map((e) => [e.id, e.status])).toEqual([[live.id, 'active']]);
+  });
+
+  it('still serves a live key on the same routes', async () => {
+    const pay = stubPay();
+    app = await build(pay);
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/balances?merchantId=${MERCHANT}&assetId=USDT`,
+      headers: signed(principal({ key_env: 'live', kid: 'k-live-fence' })),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ clearing: '2.5', available: '7.25' });
+  });
+
+  it('still serves a sandbox key on a payment route, scoped by mode', async () => {
+    app = await build();
+    const res = await app.inject({ method: 'GET', url: `/v1/payments/${PAYMENT}`, headers: sandboxKey() });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mode).toBe('sandbox');
+  });
+});

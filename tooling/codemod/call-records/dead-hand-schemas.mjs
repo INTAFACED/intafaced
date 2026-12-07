@@ -71,7 +71,7 @@ const copyKey = (p, n) => {
 };
 
 const appFiles = (repo) =>
-  execFileSync('git', ['ls-files', 'apps/customer/src'], { cwd: repo, encoding: 'utf8' })
+  execFileSync('git', ['ls-files', 'apps/customer/src'], { cwd: repo, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter((f) => /\.[cm]?[jt]sx?$/u.test(f))
     .map((f) => join(repo, f));

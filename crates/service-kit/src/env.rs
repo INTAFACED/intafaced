@@ -3,8 +3,9 @@
 //! messages, and what `loadEnv` does with them: every problem is listed at once, as `<NAME>: <message>`, in the order
 //! the fields are read.
 //!
-//! A service reads its environment through one `Fields`: first `posture::assert_production_posture` (as `loadEnv`
-//! runs it before any schema), then the slices it merges, in its schema's order, then its own fields, then `finish`.
+//! A service reads its environment through one `Fields`: first `posture::assert_production_posture` and
+//! `posture::assert_no_local_test_fixtures` (as `loadEnv` runs them before any schema), then the slices it merges, in
+//! its schema's order, then its own fields, then `finish`.
 //! A slice is called by its full path (`service_kit::env::edge(&mut f)`): `tooling/scripts/services-map.mjs` reads a
 //! Rust service's required env from those calls and from this file.
 
@@ -132,10 +133,12 @@ fn is_url(raw: &str) -> bool {
     url::Url::parse(raw).is_ok()
 }
 
-/// `z.string().url()`.
+/// `z.string().url()`: zod checks the trimmed value and hands it on with its tabs and newlines stripped (#10068), as
+/// `schema.rs`'s url check does.
 pub fn url_field(raw: &str) -> Check<String> {
-    if is_url(raw) {
-        Ok(raw.to_owned())
+    let trimmed = js_trim(raw);
+    if is_url(trimmed) {
+        Ok(trimmed.replace(['\t', '\n', '\r'], ""))
     } else {
         Err("Invalid URL".to_owned())
     }

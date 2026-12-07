@@ -34,8 +34,6 @@ function requirePositive(name: string, value: Amount): void {
   if (value <= 0n) throw new InvalidEntryError(`${name} must be positive`);
 }
 
-// ── Internal transfer (spaces) ───────────────────────────────────────────────
-
 export interface BankTransferInput {
   /** Business identity of the movement — a schedule id, or a one-off transfer id. */
   transferId: string;
@@ -174,8 +172,6 @@ export function bankTransfer(input: BankTransferInput): PostRequest {
     entries: [credit(input.from, input.amount), debit(input.to, input.amount)],
   };
 }
-
-// ── Earn (§8.1) ──────────────────────────────────────────────────────────────
 
 export interface EarnPositionInput {
   positionId: string;
@@ -372,8 +368,6 @@ export function earnInterest(input: EarnInterestInput): PostRequest {
   };
 }
 
-// ── Business dual-control holds (bank.business / §31:811) ────────────────────
-
 /** Hold pot paired to the debit available pot (primary user or named space). */
 function businessApprovalHoldFor(from: AccountRef, approvalId: string): AccountRef {
   const purpose = `business-approval:${approvalId}`;
@@ -454,8 +448,6 @@ export function businessApprovalSettle(input: BusinessApprovalSettleInput): Post
     entries: [credit(hold, input.amount), debit(input.to, input.amount)],
   };
 }
-
-// ── Business payroll (bank.business / §31:811) — all paid or none ────────────
 
 export interface BusinessPayrollRecipient {
   to: AccountRef;

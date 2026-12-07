@@ -6,7 +6,9 @@ import {
   assertSignatureMatches,
   assertSignerMaySign,
   refuseTestVenueOutsideTest,
+  tradesSignedByOf,
   venueClientOrderId,
+  withdrawalAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -37,6 +39,10 @@ describe('venueClientOrderId', () => {
     expect(a).toMatch(/^0x[0-9a-f]{32}$/);
     expect(venueClientOrderId('test-sim', 'order:user-1:desk-7:1')).toBe(a);
     expect(venueClientOrderId('test-sim', '  order:user-1:desk-7:1  ')).toBe(a);
+  });
+
+  it('is the first 128 bits of sha256(venue NUL key): the same id node:crypto gives', () => {
+    expect(venueClientOrderId('test-sim', 'order:user-1:desk-7:1')).toBe('0x658b6e9a073ea294dbc7e818a6a0342b');
   });
 
   it('gives a different id for a different intent, and per venue', () => {
@@ -106,7 +112,7 @@ describe('assertSignerMaySign', () => {
     },
   );
 
-  it('keeps withdrawal, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
+  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
     expect([...OWNER_ONLY_INTENTS].sort()).toEqual([
       'approve_agent',
       'approve_builder_fee',
@@ -120,6 +126,7 @@ describe('assertSignerMaySign', () => {
       'staking_delegate',
       'staking_transfer',
       'sub_account_transfer',
+      'usd_send',
       'vault_transfer',
       'withdraw',
     ]);
@@ -340,5 +347,24 @@ describe('needsReadBack', () => {
     expect(needsReadBack({ definite: true, accepted: false, refusal: { venueId: 'v', code: 'venue_rejected', detail: 'x' }, asOf })).toBe(
       false,
     );
+  });
+});
+
+describe("who signs a venue's trades (tradesSignedByOf)", () => {
+  it("a session key only where the venue declares it; the owner's wallet when it declares nothing or anything else", () => {
+    expect(tradesSignedByOf({ tradesSignedBy: 'session_key' })).toBe('session_key');
+    expect(tradesSignedByOf({ tradesSignedBy: 'owner_wallet' })).toBe('owner_wallet');
+    expect(tradesSignedByOf({})).toBe('owner_wallet');
+    expect(tradesSignedByOf({ tradesSignedBy: 'agent' as never })).toBe('owner_wallet');
+  });
+});
+
+describe('withdrawalAssetOf', () => {
+  it('returns the venue mapping when declared and non-blank, otherwise the ledger asset itself', () => {
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'USDC')).toBe('USDC-PERP');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'ETH')).toBe('ETH');
+    expect(withdrawalAssetOf({}, 'USDC')).toBe('USDC');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: '   ' } }, 'USDC')).toBe('USDC');
+    expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
   });
 });

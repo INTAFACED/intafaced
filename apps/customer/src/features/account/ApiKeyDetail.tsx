@@ -22,6 +22,7 @@ import {
   setDeveloperKeyExpiry,
   type Factor,
 } from './developer-keys-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The key id in `/uc/safe/api-keys/:keyId`, or null when the path names none. */
 export function keyIdFromPath(path: string): string | null {
@@ -109,7 +110,7 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const { resource, reload } = useResource((signal) => readDeveloperKey(api, keyId, signal), `developer-key:${userId}:${keyId}`);
   const [updated, setUpdated] = useState<Detail | null>(null);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;
@@ -190,16 +191,18 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
               ]}
             />
           </section>
-          <KeyUsage keyId={detail.key.id} />
+          {/* The key's own actions come straight after its detail, above every part that loads on its own (the rotation
+              request, usage and call log), so nothing arriving later moves them while a person reaches for them. */}
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
-              <RotationRequest keyId={detail.key.id} />
               <RotateKey keyId={detail.key.id} onRotated={() => undefined} />
               <ExpiryForm detail={detail} onSaved={setUpdated} />
+              <RotationRequest keyId={detail.key.id} />
             </>
           ) : (
             <p className="lt-hint">{t('notLive')}</p>
           )}
+          <KeyUsage keyId={detail.key.id} />
           <KeyCallLog keyId={detail.key.id} />
         </>
       )}

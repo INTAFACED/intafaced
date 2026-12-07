@@ -28,6 +28,7 @@ import { PositionService } from '../controls/test-admission.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -92,7 +93,7 @@ describe('futures open rollback and pending margin adjustment (Postgres)', () =>
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('100000'), rail: 'test', railRef: `fund-${randomUUID()}` }),
     );
-    service = new PositionService(sql, ledger, {
+    service = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -130,6 +131,62 @@ describe('futures open rollback and pending margin adjustment (Postgres)', () =>
     }
     const rows = await sql<{ id: string }[]>`SELECT id FROM trade.positions WHERE status = 'open'`;
     for (const r of rows) expect(await pot(r.id)).not.toBe('0');
+  });
+
+  it('a concurrent retry racing a failed open rollback never opens an unfunded position', async () => {
+    feed('50000');
+    const first = await open('first-long-race');
+    expect(await available()).toBe('95000');
+
+    let secondPromise!: Promise<unknown>;
+    let letSecondContinue!: () => void;
+    const secondCanPost = new Promise<void>((resolve) => {
+      letSecondContinue = resolve;
+    });
+    let secondEnteredPost!: () => void;
+    const secondReachedPost = new Promise<void>((resolve) => {
+      secondEnteredPost = resolve;
+    });
+    let lockCalls = 0;
+    const realPost = ledger.post.bind(ledger);
+    ledger.post = async (req) => {
+      if (req.reason === 'futures.margin.lock') {
+        lockCalls += 1;
+        if (lockCalls === 1) {
+          const res = await realPost(req);
+          secondPromise = open('race-second-long').catch((e: unknown) => e);
+          const waitForLock = async () => {
+            for (let i = 0; i < 20_000; i += 1) {
+              const [waiting] = await sql<{ n: number }[]>`
+                SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+              `;
+              if ((waiting?.n ?? 0) > 0) return;
+              await new Promise((resolve) => setImmediate(resolve));
+            }
+          };
+          await Promise.race([secondReachedPost, waitForLock()]);
+          return res;
+        }
+        if (lockCalls === 2) {
+          secondEnteredPost();
+          await secondCanPost;
+          return realPost(req);
+        }
+      }
+      return realPost(req);
+    };
+
+    await expect(open('race-second-long')).rejects.toBeTruthy();
+    await service.close(ALICE, first.id!);
+    letSecondContinue();
+    const secondResult = await secondPromise;
+    expect(secondResult).toBeInstanceOf(Error);
+    expect((secondResult as { code?: string }).code).toBe('trade.open_rolled_back');
+
+    const rows = await sql<{ id: string }[]>`SELECT id FROM trade.positions WHERE status = 'open'`;
+    expect(rows).toHaveLength(0);
+    expect(await available()).toBe('100000');
   });
 
   it('a close refuses while a margin adjustment has posted but not finalized, and succeeds once it is resumed', async () => {

@@ -1,4 +1,3 @@
-// hand-declared-ok: `factorStatus` is declared in svc-identity, not in a browser-safe @intafaced/contracts export
 import { z } from 'zod';
 
 const count = z.number().int().min(0);

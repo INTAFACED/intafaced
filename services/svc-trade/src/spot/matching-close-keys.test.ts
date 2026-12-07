@@ -37,7 +37,7 @@ function keys() {
   const signer = createServiceSigner({ service: 'svc-trade', kid: 'svc-trade.a', privateKey: pkcs8, keyring });
   return {
     s2s: (mode: ServiceAuthMode): { signer: ServiceSigner; mode: ServiceAuthMode } => ({ signer, mode }),
-    verifier: (self: 'svc-identity' | 'svc-token' | 'svc-fix' | 'svc-matching' | 'svc-ledger' = 'svc-matching') =>
+    verifier: (self: 'svc-identity' | 'svc-token' | 'svc-matching' | 'svc-ledger' = 'svc-matching') =>
       createServiceVerifier({ self, keyring, bootSecond: 0 }),
   };
 }

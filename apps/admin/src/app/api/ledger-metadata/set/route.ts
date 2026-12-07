@@ -2,7 +2,7 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { readAdminJson } from '@/lib/admin-json';
 import { adminSessionErrorResponse, AdminSessionError, authorizeAdminRequest, upstreamCodeOf } from '@/lib/founder-session';
 import { isAccountId, metadataSetBody, parseMetadataWrite } from '@/lib/ledger/account-metadata';
-import { postTreasury, treasuryParked } from '@/lib/ledger/reconciliation-server';
+import { postTreasury } from '@/lib/ledger/reconciliation-server';
 
 /**
  * Set or overwrite one metadata key on a ledger account (J-ops-console-03 #6). One founder's write, on the treasury
@@ -19,19 +19,17 @@ export async function POST(request: Request) {
   const disabled = moduleDisabledResponse('ledger');
   if (disabled) return disabled;
   try {
-    await authorizeAdminRequest(request);
+    const { session } = await authorizeAdminRequest(request);
     const raw = await readAdminJson(request);
     if (Object.keys(raw).sort().join(',') !== 'accountId,body' || !isAccountId(raw.accountId))
       throw new AdminSessionError('admin.request_invalid', 400);
     const body = metadataSetBody(raw.body);
     if (!body) throw new AdminSessionError('admin.request_invalid', 400, 'ledger.account_metadata_invalid');
-    const parked = treasuryParked();
-    if (parked) return Response.json({ code: 'admin.ledger_unconfigured', detail: parked }, { status: 503, headers: NO_STORE });
-    const answer = await postTreasury(`/admin/ledger/accounts/${raw.accountId}/metadata/set`, body);
+    const answer = await postTreasury(session.userId, `/admin/ledger/accounts/${raw.accountId}/metadata/set`, body);
     if (!answer.reached) {
       return answer.sent
         ? Response.json({ code: 'admin.upstream_unavailable', changed: 'unknown' }, { status: 502, headers: NO_STORE })
-        : Response.json({ code: 'admin.ledger_unconfigured', detail: answer.detail }, { status: 503, headers: NO_STORE });
+        : Response.json({ code: answer.refusal.code, detail: answer.detail }, { status: answer.status, headers: NO_STORE });
     }
     if (answer.status < 200 || answer.status >= 300) {
       const status = answer.status >= 400 && answer.status < 600 ? answer.status : 502;

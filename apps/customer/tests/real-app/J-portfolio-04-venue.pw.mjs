@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { confirm, signUp, verify } from './desk.mjs';
+import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { connectWhenAsked } from './dex.mjs';
 import {
@@ -174,6 +174,8 @@ test(`${J} #2 moves 1 TEST BTC from the main venue account to a venue sub-accoun
     await page.getByRole('textbox', { name: 'Amount' }).first().fill(buy.amount);
     expect((await preview).status()).toBe(200);
     await page.getByRole('button', { name: 'Buy BTC' }).click();
+    // confirm() reads a review that is not open yet as one already closed; wait for it first (run 46789225715, twice).
+    await expect(reviewSheet(page)).toBeVisible();
     await confirm(page, 'buy');
     await continueInWallet(page);
     await expect(page.getByTestId('venue-bottom').getByTestId('venue-outcome')).toContainText('Filled on the venue.');

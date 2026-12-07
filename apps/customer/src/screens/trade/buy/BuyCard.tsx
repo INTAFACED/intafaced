@@ -3,6 +3,7 @@ import { ChevronRight, ArrowDownUp } from 'lucide-react';
 import { AssetIcon, Button, HIDDEN_MASK, Segmented, Select } from '@intafaced/ui/lit';
 import { Skeleton, StatusChip, TextField } from '@intafaced/ui/lit/templates';
 import { AssetPicker, type PickerItem } from './AssetPicker';
+import './buy.css';
 import { BuyReview, type ReviewState } from './BuyReview';
 import { recheckCancel } from './cancel-recheck';
 import { CostBlock } from './CostBlock';
@@ -15,17 +16,22 @@ import {
   fmtPrice,
   fmtUsd,
   refusalCopy,
+  useMarketCatalogue,
   useMarkets,
   usePortfolio,
   useTicker,
   useTickers,
+  venueSpotMarkets,
   type MarketRow,
 } from '../../../data';
+import { isHiddenPath } from '../../../app/feature-registry';
+import { normalizePair } from '../../../app/navigation';
 import { createTradeApi, type TradeApi } from '../../../features/trade/trade-api';
 import { useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
 import { useRefreshPrivate } from '../desk/data';
 import { KitState, LinkButton, typedDecimal } from '../kit-parts';
+import { useTradeAccess } from '../markets/TradeAccess';
 import {
   buildDraft,
   checkOrder,
@@ -74,7 +80,7 @@ export interface BuyCardProps {
 const PRICE_STALE_AFTER_MS = 30_000;
 
 /** Where a finished order is listed. */
-export const ACTIVITY_HREF = '/money/activity?tab=trades';
+const ACTIVITY_HREF = '/money/activity?tab=trades';
 /** "Order history" opens the Orders tab; the receipt's "View in Activity" opens Trades. */
 export const ORDERS_HREF = '/money/activity?tab=orders';
 
@@ -92,6 +98,8 @@ export function BuyCard({
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const markets = useMarkets();
+  // With the venue door on, the venue's spot markets are traded on the spot desk, never through our own book.
+  const venueSpot = venueSpotMarkets(useMarketCatalogue());
   // Keeps the balance subscribed while the success card replaces the form, so "refresh the balance now" has someone listening.
   usePortfolio();
   const [base, setBase] = useState<string | null>(initialAsset ?? null);
@@ -102,7 +110,13 @@ export function BuyCard({
   const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
 
   const frame = (children: React.ReactNode) => (
-    <section data-testid="buy-card" className="lt-region lt-stack" data-compact={compact || undefined} aria-label={t('Buy or sell')}>
+    <section
+      data-testid="buy-card"
+      className="lt-region lt-stack"
+      data-compact={compact || undefined}
+      data-lit-ticket="dense"
+      aria-label={t('Buy or sell')}
+    >
       {children}
     </section>
   );
@@ -119,6 +133,7 @@ export function BuyCard({
     const copy = refusalCopy(markets.code);
     return frame(<KitState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />);
   }
+  if (!coin && venueSpot.length > 0) return frame(<VenueSpotDesks markets={venueSpot} />);
   if (!coin)
     return frame(
       <KitState
@@ -148,6 +163,30 @@ export function BuyCard({
       }}
       onReceipt={setReceipt}
     />,
+  );
+}
+
+/**
+ * Where our own book lists no coin and the venue door is on: each of the venue's open spot markets, linked to its spot
+ * desk, so Buy and sell offers what Markets offers. A desk the build hides is named with no link.
+ */
+function VenueSpotDesks({ markets }: { markets: MarketRow[] }) {
+  const { t } = buyCopy.useCopy();
+  return (
+    <div className="lt-stack" data-testid="buy-venue-desks">
+      <KitState kind="empty" title={t('Venue spot title')} body={t('Venue spot body')} />
+      <ul className="lt-row">
+        {markets.map((market) => {
+          const desk = `/trade/spot/${normalizePair(market.symbol)}`;
+          const words = t('Buy {coin} on the spot desk', { coin: market.base });
+          return (
+            <li key={market.symbol} data-testid="buy-venue-desk" data-symbol={market.symbol}>
+              {isHiddenPath(desk) ? words : <LinkButton href={desk}>{words}</LinkButton>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -315,14 +354,16 @@ function BuyForm({
     [unit, amount, price, market, limitRow, quote],
   );
 
+  // Before the trading checks have passed, that is the answer, never the balance (J-cex-spot-12 #8).
+  const uncleared = useTradeAccess()?.kind === 'verify';
   // The one cheap check before asking the service: more than the whole balance can never work.
   const insufficient = useMemo(() => {
-    if (available.state !== 'ready' || !plan.ok) return false;
+    if (uncleared || available.state !== 'ready' || !plan.ok) return false;
     const have = dec(available.value);
     if (have === null) return false;
     const needs = buying ? dec(plan.notional) : plan.baseScaled;
     return needs !== null && needs > have;
-  }, [available, plan, buying]);
+  }, [uncleared, available, plan, buying]);
   const insufficientText = useMemo(() => {
     if (!insufficient) return null;
     const words = refusalCopy('ledger.insufficient_funds', {
@@ -333,11 +374,13 @@ function BuyForm({
   }, [insufficient, spendAsset, available.value]);
 
   const request: OrderRequest | null =
-    plan.ok && !insufficient && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
-  const estimate = useEstimate(tradeApi, request, {
+    plan.ok && !insufficient && !uncleared && session && note.state === 'none' ? { symbol: market.symbol, side, base: plan.base } : null;
+  const asked = useEstimate(tradeApi, request, {
     asset: spendAsset,
     available: available.value === null ? undefined : fmtAmount(available.value, { places: 8, round: 'down' }),
   });
+  const estimate: typeof asked =
+    uncleared && plan.ok ? { state: 'refused', copy: refusalCopy('tier.insufficient'), code: 'tier.insufficient' } : asked;
 
   const reset = () => {
     setProblem(null);
@@ -540,6 +583,7 @@ function BuyForm({
       <div data-testid="buy-form__top">
         <Segmented
           label={t('Buy or sell')}
+          marks={{ 'data-lit-part': 'sides' }}
           value={side}
           onChange={(next) => {
             if (next === 'buy' || next === 'sell') onSide(next);

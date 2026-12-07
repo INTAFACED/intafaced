@@ -91,6 +91,8 @@ export function parseTyped(raw: string, { precision, decimalSeparator = '.' }: T
   return frac === undefined ? normalised : `${normalised}.${frac}`;
 }
 
+const GROUP_MARKS_NOT_LINE_BREAKS = /[\p{Zs}'’]/gu;
+
 const count = (text: string, ch: string) => text.split(ch).length - 1;
 
 /**
@@ -109,7 +111,7 @@ const count = (text: string, ch: string) => text.split(ch).length - 1;
 export function parsePasted(text: string, { precision, decimalSeparator = '.' }: TypedOptions): string | null {
   // Only leading and trailing text ("$", "BTC", "USDT ") is stripped. A letter or symbol left between
   // digits ("1e5", "1.5e-3", "1.5 BTC (2 orders)") is not an amount we can read: reject, never guess.
-  const compact = text.replace(/[\s   '’]/g, '');
+  const compact = text.replace(GROUP_MARKS_NOT_LINE_BREAKS, '');
   const core = compact.replace(/^[^0-9.,]+/, '').replace(/[^0-9.,]+$/, '');
   if (/[^0-9.,]/.test(core)) return null;
   const t = core;

@@ -14,8 +14,10 @@ import { placesOf } from './text';
 import { MarketRulesList } from './MarketRules';
 import { zoneName } from './time';
 import { flowCopy } from './order-flow-copy';
+import { chartsHref } from '../../charts/workbench';
 import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 import { CHART_SETTING_DEFAULT, CHART_SETTING_KEY, isChartSetting, type ChartSetting } from './chart-setting';
+import { Button } from '@intafaced/ui/lit';
 
 interface Props {
   market: DeskMarket;
@@ -33,6 +35,16 @@ interface Props {
 const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 /** Centre top (UI-SPEC 5.7): Chart and Info tabs, interval toolbar, candles or line, full screen. */
+/** The desk market's chart workbench, `/charts/<pair>`: the way from the spot desk (and so from Trade's Markets) to the full chart. */
+export function WorkbenchLink({ symbol }: { symbol: string }) {
+  const { t } = flowCopy.useCopy();
+  return (
+    <a className="lt-link" data-testid="dk-open-workbench" href={chartsHref(symbol.replace('/', '-'))}>
+      {t('Full chart')}
+    </a>
+  );
+}
+
 export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, domOpen, onToggleDom, trade, requestedInterval }: Props) {
   const { t } = deskCopy.useCopy();
   const flow = flowCopy.useCopy();
@@ -77,6 +89,7 @@ export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, 
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Vol'),
       change: t('Change'),
       chart: t('Chart of {pair}', { pair: market.symbol }),
     }),
@@ -133,9 +146,15 @@ export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, 
           <div className="lt-row lt-row-between">
             <div className="lt-chips" role="group" aria-label={t('Chart intervals')}>
               {CHART_INTERVALS.map((id) => (
-                <button key={id} type="button" aria-pressed={interval === id} onClick={() => setSetting({ ...setting, interval: id })}>
+                <Button
+                  tone="bare"
+                  key={id}
+                  type="button"
+                  aria-pressed={interval === id}
+                  onClick={() => setSetting({ ...setting, interval: id })}
+                >
                   {intervalLabel(id)}
-                </button>
+                </Button>
               ))}
               <Menu
                 size="sm"
@@ -156,27 +175,34 @@ export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, 
               />
             </div>
             <div className="lt-row">
+              <WorkbenchLink symbol={market.symbol} />
               {onToggleDom ? (
-                <button type="button" aria-pressed={domOpen === true} data-testid="dk-open-dom" onClick={onToggleDom}>
+                <Button tone="bare" type="button" aria-pressed={domOpen === true} data-testid="dk-open-dom" onClick={onToggleDom}>
                   {domOpen ? flow.t('Close DOM') : flow.t('Open DOM')}
-                </button>
+                </Button>
               ) : null}
               <div role="group" className="lt-chips" aria-label={t('Chart style')}>
-                <button type="button" aria-pressed={mode === 'candles'} onClick={() => setSetting({ ...setting, mode: 'candles' })}>
+                <Button
+                  tone="bare"
+                  type="button"
+                  aria-pressed={mode === 'candles'}
+                  onClick={() => setSetting({ ...setting, mode: 'candles' })}
+                >
                   {t('Candles')}
-                </button>
-                <button type="button" aria-pressed={mode === 'line'} onClick={() => setSetting({ ...setting, mode: 'line' })}>
+                </Button>
+                <Button tone="bare" type="button" aria-pressed={mode === 'line'} onClick={() => setSetting({ ...setting, mode: 'line' })}>
                   {t('Line')}
-                </button>
+                </Button>
               </div>
-              <button
+              <Button
+                tone="bare"
                 type="button"
                 className="lt-icon-button"
                 aria-label={full ? t('Exit full screen') : t('Full screen')}
                 onClick={toggleFull}
               >
                 {full ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-              </button>
+              </Button>
             </div>
           </div>
           <div className="lt-canvas">{body}</div>

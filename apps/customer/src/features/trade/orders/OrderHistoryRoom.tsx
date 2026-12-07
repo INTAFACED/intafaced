@@ -1,6 +1,7 @@
 // volt-room: /trade/orders
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, DateInput } from '@intafaced/ui/lit';
+import { SelectField } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useDataEnv } from '../../../data/hooks';
 import type { ApiResult } from '../../../shared/api';
@@ -34,8 +35,14 @@ const FILTER_CODES: Record<string, 'filter' | 'from' | 'to' | 'range' | 'cursor'
   'trade.invalid_cursor': 'cursor',
 };
 
+/** The spot half's address: `?product=spot` once the plain address may open the venue half. */
+function spotAddress(path: string, query: string): string {
+  if (new URL(path, location.origin).searchParams.get('product') !== 'spot') return `/trade/orders${query}`;
+  return query === '' ? '/trade/orders?product=spot' : `/trade/orders?product=spot&${query.slice(1)}`;
+}
+
 /**
- * Order history (`/trade/orders`): the orders that have ended, filtered by side, state, type and dates by the service
+ * Order history (`/trade/orders`, `/trade/orders?product=spot`): the orders that have ended, filtered by side, state, type and dates by the service
  * itself, a page at a time. The filters live in the address, so a link keeps them and a mistyped one is refused in words.
  */
 export function OrderHistoryRoom({ path }: { path: string }) {
@@ -77,7 +84,7 @@ export function OrderHistoryRoom({ path }: { path: string }) {
   }, [key]);
 
   function setParams(next: HistoryParams) {
-    navigate(`/trade/orders${writeParams(next)}`, true);
+    navigate(spotAddress(path, writeParams(next)), true);
   }
 
   async function older() {
@@ -160,16 +167,12 @@ export function OrderHistoryRoom({ path }: { path: string }) {
               <span>{t('filterTo')}</span>
               <DateInput type="date" value={params.to} onChange={(event) => setParams({ ...params, to: event.target.value })} />
             </label>
-            <label className="lt-field">
-              <span>{t('filterSize')}</span>
-              <select value={String(params.size)} onChange={(event) => setParams({ ...params, size: Number(event.target.value) })}>
-                {PAGE_SIZES.map((size) => (
-                  <option key={size} value={String(size)}>
-                    {size}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label={t('filterSize')}
+              value={String(params.size)}
+              onChange={(picked) => setParams({ ...params, size: PAGE_SIZES.find((size) => String(size) === picked) ?? params.size })}
+              options={PAGE_SIZES.map(String)}
+            />
             {filtering ? <Button onClick={() => setParams({ ...NO_PARAMS, size: params.size })}>{t('filterClear')}</Button> : null}
           </form>
           <p className="lt-hint">

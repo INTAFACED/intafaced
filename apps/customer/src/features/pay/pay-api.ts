@@ -77,13 +77,14 @@ import {
   P2P_TRADES_VALIDATE_PAYMENT,
 } from '@intafaced/contracts/p2p-procedures';
 import { payRefusal } from './copy';
-import { z, type ZodType } from 'zod';
+import { z } from 'zod';
 import type { ApiClient, ApiResult, AppProcedure } from '../../shared/api';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { parseAmount } from '../../shared/money';
 import { createMoneyClient } from '../money';
 import { createMerchantRefundApi } from './merchant-refund-api';
 import * as s from './schemas';
+import { checkoutOpenInputSchema, webhookDisabledSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { shareCopy } from './personal/p2p-share-copy';
 import {
   isOwnOffer,
@@ -412,7 +413,7 @@ export function createPayMutationGuard(storage?: JournalStorage, requirePersiste
 }
 export type PayMutationGuard = ReturnType<typeof createPayMutationGuard>;
 let browserGuard: PayMutationGuard | undefined;
-export function payMutationGuard() {
+function payMutationGuard() {
   if (!browserGuard)
     browserGuard = createPayMutationGuard(undefined, true, {
       durable: () => globalThis.localStorage,
@@ -471,7 +472,7 @@ function shareLinkRefusal<T>(result: ApiResult<T>): ApiResult<T> {
 }
 
 /** P-ads-merchant-08: how many to-do items the console reads at once (svc-p2p's most is 200). */
-export const TODOS_SHOWN = 100;
+const TODOS_SHOWN = 100;
 /** P-ads-merchant-06: closed ads My Ads lists, most recently closed first. */
 export const CLOSED_OFFERS_SHOWN = 50;
 
@@ -1475,16 +1476,18 @@ export function createBusinessPayApi(
     }
     return result;
   }
-  function query<T>(procedure: string, input: unknown, schema: ZodType<T>, signal?: AbortSignal): Promise<ApiResult<T>> {
-    return ownRead(() => api.query('pay', procedure, input, schema, { signal }), signal);
-  }
-  /** `query` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
+  /** A read by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
   function queryRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, signal?: AbortSignal) {
     return ownRead(() => api.call(record, input, { signal }), signal);
   }
   /** An outcome that names a merchant must name this one. */
   const ownOutcome = (data: unknown) =>
     !data || typeof data !== 'object' || !('merchantId' in data) || data.merchantId === authority!.merchantId;
+  /** A change by the call's written record: its path, input type and answer come from the record svc-pay mounts. An outcome naming another merchant is refused. */
+  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
+    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
+    return ownMutation(record.path, send, input, scope, operation, reference);
+  }
   /**
    * `subscription.create` and `merchant.createLink` take `idempotencyKey` on the procedure input.
    * `api.mutate` has no header slot, so this is not an Idempotency-Key header.
@@ -1495,22 +1498,6 @@ export function createBusinessPayApi(
    * on that mandate uses a fresh attempt id. An uncertain or aborted replay
    * keeps the stored id and original path.
    */
-  function mutate<T>(
-    procedure: string,
-    input: unknown,
-    schema: ZodType<T>,
-    scope: PayScope,
-    operation: string,
-    reference?: string,
-  ): Promise<ApiResult<T>> {
-    const outcome = schema.refine(ownOutcome, 'The mutation outcome belongs to another merchant.');
-    return ownMutation(procedure, (body) => api.mutate('pay', procedure, body, outcome), input, scope, operation, reference);
-  }
-  /** `mutate` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
-  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
-    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
-    return ownMutation(record.path, send, input, scope, operation, reference);
-  }
   async function ownMutation<T>(
     procedure: string,
     send: (body: unknown) => Promise<ApiResult<T>>,
@@ -1588,9 +1575,7 @@ export function createBusinessPayApi(
   }
   return {
     merchant,
-    query,
     queryRecord,
-    mutate,
     mutateRecord,
     refund: createMerchantRefundApi({ api, userId, authority, access, merchant, ports: refundPorts }),
     access,
@@ -1665,7 +1650,7 @@ export function createBusinessPayApi(
       if (!checked.ok) return checked;
       return action === 'disable'
         ? guard.run(`${userId}:webhook:${endpointId}`, () =>
-            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, z.object({ disabled: z.boolean() }), {
+            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, webhookDisabledSchema, {
               method: 'DELETE',
               query: { merchantId: authority!.merchantId },
             }),
@@ -1691,21 +1676,13 @@ export function createCheckoutApi(api: ApiClient, guard = payMutationGuard()) {
       token: string,
       input: { geoCountry: string; method: string; amount?: string; assetId?: string },
     ) {
-      const parsed = z
-        .object({
-          token: z.string().min(8).max(200),
-          geoCountry: z.string().length(2),
-          method: z.enum(['card', 'crypto']),
-          amount: s.positiveAmount.optional(),
-          assetId: s.asset.optional(),
-        })
-        .safeParse({
-          token,
-          geoCountry: input.geoCountry,
-          method: input.method,
-          ...(link.amount === null ? { amount: input.amount } : {}),
-          ...(link.currency === null ? { assetId: input.assetId } : {}),
-        });
+      const parsed = checkoutOpenInputSchema.safeParse({
+        token,
+        geoCountry: input.geoCountry,
+        method: input.method,
+        ...(link.amount === null ? { amount: input.amount } : {}),
+        ...(link.currency === null ? { assetId: input.assetId } : {}),
+      });
       if (!parsed.success || (link.amount === null && !parsed.data?.amount) || (link.currency === null && !parsed.data?.assetId))
         return payRefusal('enterTheRequiredCountryPaymentMethodAmount', { code: 'pay.checkout_input_invalid', reason: 'error' });
       return guard.run('checkout:open', () => api.call(PAY_CHECKOUT_OPEN, parsed.data));

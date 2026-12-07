@@ -14,6 +14,7 @@ import {
   TRADE_COPY_APPLY_TO_LEAD,
 } from '@intafaced/contracts/trade-copy-records';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Mine = ProcedureOutput<typeof TRADE_COPY_APPLY_TO_LEAD>;
 type Eligibility = ProcedureOutput<typeof TRADE_COPY_LEAD_ELIGIBILITY>;
@@ -190,7 +191,7 @@ export function LeadApplyRoom() {
             <p>
               {waitOver ? t('reapplyOpen') : t('reapplyAfter')}{' '}
               <time dateTime={reapplyAfter} data-testid="reapply-after">
-                {new Date(reapplyAfter).toLocaleString()}
+                {localeDateTime(new Date(reapplyAfter))}
               </time>
             </p>
           ) : null}
@@ -249,12 +250,12 @@ function LeadTerms({ terms, failed, t }: { terms: Eligibility | null; failed: bo
             ? {
                 label: t('termsVenue'),
                 value: `${formatMoney({ value: venue.usdc, asset: 'USDC' })}${venue.test ? ' TEST' : ''}`,
-                note: t('termsVenueAsOf', { at: new Date(venue.asOf).toLocaleString() }),
+                note: t('termsVenueAsOf', { at: localeDateTime(new Date(venue.asOf)) }),
               }
             : {
                 label: t('termsVenue'),
                 value: venue.state === 'unreadable' ? t('termsVenueUnreadable') : t('termsVenueNone'),
-                unset: true,
+                unset: venue.state === 'unreadable',
               },
         ]}
       />

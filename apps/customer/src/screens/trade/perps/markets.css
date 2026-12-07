@@ -1,0 +1,374 @@
+/*
+ * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, a
+ * 13px bold header row, 40px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
+ * search a 324.5px panel 4px under its key, one key in its field, 24px chips 4 apart, 13px bold group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
+ * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
+ */
+
+/* The column takes the panel's height left after the venue's information below it, never less than the head, three rows
+   and "+ Add"; the list scrolls inside it, so a row is never drawn over "+ Add" or what follows. */
+.pdm {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-block-size: 16rem;
+}
+
+/* The head: the list's name with its switcher, the search key at the end. */
+.pdm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-block-size: 2.43rem;
+}
+.pdm-add svg,
+.pdm-row-keys svg,
+.pdm-search svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+/* The panel's body already keeps the side gutters; the title switch is 28px high. */
+.pdm .watchlist-title {
+  block-size: 2rem;
+  margin-inline: 0;
+}
+
+/* The tabs under the head: All, Favourites, Gainers and Losers, one line, the shown one pressed. */
+.pdm-tabs {
+  align-self: flex-start;
+  margin-block-end: 0.25rem;
+}
+
+/* The switcher's list, under the head, in place. */
+.pdm-menu {
+  position: absolute;
+  inset-block-start: 2.43rem;
+  inset-inline-start: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-inline-size: 14rem;
+  padding: 0.25rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+}
+.pdm-menu > [aria-checked='true'] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-menu-note,
+.pdm-notice,
+.pdm-empty {
+  margin: 0;
+  padding-block: 0.4rem;
+  padding-inline: 0.5rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+
+/* The list: a 13px bold header row and 40px rows with no rules, the rank quiet, the picked row tinted with no bar. */
+.pdm-table {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+.pdm-table .lt-table thead th {
+  border-block-end: 0;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pdm-table .lt-table tbody td {
+  border-block-end: 0;
+}
+.pdm-table .lt-table tbody tr {
+  block-size: 2.8571rem;
+  cursor: pointer;
+}
+.pdm-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+/* The redesign's chosen market: its row tinted about 13% in the colour of the panel's link square. */
+[data-type='watchlist']:has(.color-chip[data-group='1']) {
+  --pdm-pick: var(--lit-link-3);
+}
+[data-type='watchlist']:has(.color-chip[data-group='2']) {
+  --pdm-pick: var(--lit-link-2);
+}
+[data-type='watchlist']:has(.color-chip[data-group='3']) {
+  --pdm-pick: var(--lit-link-1);
+}
+[data-type='watchlist']:has(.color-chip[data-group='4']) {
+  --pdm-pick: var(--lit-link-4);
+}
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected],
+[data-type='watchlist'] .pdm-table .lt-table tbody tr[data-selected] td {
+  background: color-mix(in srgb, var(--pdm-pick) 13%, var(--lit-solid-bg));
+}
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected],
+[data-type='watchlist']:has(.color-chip[data-group='none']) .pdm-table .lt-table tbody tr[data-selected] td {
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-table .lt-market-pick {
+  min-block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  align-items: center;
+}
+.pdm-table .lt-market-rank {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-body-size);
+}
+/* The redesign's watchlist: the market, its day change in money and percent, the mark and the volume lie whole in the
+   column with a live venue's figures; the rest scroll in from its end. */
+.pdm-table .lt-table-dense :is(th, td) {
+  padding-inline: 0.25rem;
+  white-space: nowrap;
+}
+.pdm-table .lt-market-name {
+  gap: 0.5rem;
+}
+.pdm-table [data-sign='up'] {
+  color: var(--lit-up-text);
+}
+.pdm-table [data-sign='down'] {
+  color: var(--lit-down-text);
+}
+.pdm-test {
+  margin: 0;
+  padding-block: 0.25rem;
+}
+
+/* At a computer's width, the redesign's list: one line a market, its header line lower, rules from edge to edge, the TEST
+   mark beside the list's name. */
+@container room (min-width: 1024px) {
+  .pdm-head {
+    min-block-size: 2.1429rem;
+  }
+  /* The heads follow the tabs at once: S01 has 28px from its title's line to the heads' words, so no gap is added here. */
+  .pdm-table {
+    margin-inline: -1rem;
+  }
+  /* S01 draws no rank heading and starts its ranks 16px in: the table's settings key takes the rank heading's place, its
+     14px icon (5px inside the 24px key) where the ranks start, and the heading "#" is said, not drawn. */
+  .pdm-table .lt-table-tools[data-corner] {
+    inset-inline-start: calc(1.1429rem - 0.3571rem);
+  }
+  .pdm-table .lt-table-view:has(.lt-table-tools[data-corner]) .lt-table[data-view] > thead > tr > th:first-child {
+    font-size: 0;
+  }
+  /* The first six columns fill the panel between them, so the next starts past its edge and no figure is cut there. */
+  .pdm-table {
+    container: markets / inline-size;
+  }
+  .pdm-table .lt-table-dense th:nth-child(1) {
+    min-inline-size: 9.4cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(2) {
+    min-inline-size: 22.4cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(3) {
+    min-inline-size: 17.1cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(4) {
+    min-inline-size: 18.3cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(5) {
+    min-inline-size: 15cqi;
+  }
+  .pdm-table .lt-table-dense th:nth-child(6) {
+    min-inline-size: 16.8cqi;
+  }
+  .pdm-table .lt-table-dense :is(th, td):nth-child(6) {
+    padding-inline-end: 0.25rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):first-child {
+    padding-inline-start: 1.1429rem;
+  }
+  .pdm-table .lt-table-dense :is(th, td):last-child {
+    padding-inline-end: 1rem;
+  }
+  /* Scrolled to its end, the last column lies whole inside the list's box: a pixel of room past it, so a column edge
+     between two pixels is never left just past the box by a scroll that moves in whole pixels. */
+  .pdm-table .lt-table-scroll {
+    padding-inline-end: 1px;
+  }
+  .pdm-table .lt-market-name > :not(.lt-market-text),
+  .pdm-table .lt-market-symbol {
+    display: none;
+  }
+  .pdm-table .lt-market-full {
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+    font-weight: 700;
+  }
+  /* In a narrow column (a 1440 window's quarter) the market keeps the table's smaller words, so Volume still lies whole
+     in view with nothing scrolled; wider, the redesign's 13px. */
+  @container markets (max-width: 26rem) {
+    .pdm-table .lt-market-full {
+      font-size: var(--lit-type-label-size);
+    }
+  }
+  .pdm-test {
+    position: absolute;
+    inset-block-start: 0.4286rem;
+    inset-inline-end: 0;
+    padding: 0;
+  }
+}
+
+/* The keys that move a row of a person's own list or take it off. With a pointer that hovers they lie over that row's
+   end, wherever the table is scrolled to, and take no width of their own; on a touch screen they are the table's last column. */
+.pdm-row-keys {
+  display: inline-flex;
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+}
+@media (hover: hover) and (pointer: fine) {
+  @container room (min-width: 600px) {
+    .pdm-table .lt-table td:has(.pdm-row-keys) {
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 0;
+      padding: 0;
+    }
+    /* Its header is said, not drawn. */
+    .pdm-table:has(.pdm-row-keys) .lt-table th:last-child {
+      inline-size: 0;
+      padding: 0;
+      font-size: 0;
+    }
+    .pdm-row-keys {
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-end: 0.5rem;
+      transform: translateY(-50%);
+    }
+  }
+}
+
+/* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. The
+   name and the mark lead; every other figure follows under its label, two to a line; the row's keys and menu take the free place beside the last. */
+@container room (max-width: 599px) {
+  .pdm-table .lt-table tbody tr {
+    block-size: auto;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table tr {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td[data-extra] {
+    display: flex;
+    grid-column: auto;
+    grid-row: auto;
+    white-space: normal;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(5) {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+  .pdm-table .lt-market-table[data-numbered]:not([data-change]) .lt-table td:has(.pdm-row-keys) {
+    display: block;
+    grid-column: auto;
+    text-align: end;
+  }
+}
+
+/* "+ Add" at the foot, a 40px row. */
+.pdm > .pdm-add {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.8571rem;
+}
+
+/* The market search: a 324.5px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
+   workspace, its field, its chips, then the groups; the groups scroll, the panel never does. */
+.pdm-search {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(23.1786rem, calc(100vw - 1rem));
+  max-inline-size: none;
+  max-block-size: min(31.4rem, var(--available-height, 70vh));
+  overflow: hidden;
+  padding: 0;
+}
+.pdm-search-field {
+  display: flex;
+  align-items: center;
+  margin: 0.7rem;
+}
+.pdm-chips {
+  padding-inline: 0.7rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+
+.pdm-results {
+  flex: 1 1 auto;
+  min-block-size: 4.3rem;
+  max-block-size: 25rem;
+  overflow-y: auto;
+  padding: 0.3rem;
+}
+.pdm-group {
+  padding-block-start: 0.3rem;
+}
+.pdm-group-title {
+  margin: 0;
+  padding-block: 0.4rem 0.15rem;
+  padding-inline: 0.6rem;
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+.pdm-group-note {
+  font-weight: 400;
+}
+.pdm-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdm-hit {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.29rem;
+}
+.pdm-hit-open {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  min-inline-size: 0;
+}
+.pdm-hit-symbol {
+  flex: 0 0 auto;
+  font-weight: 400;
+}
+.pdm-hit-kind {
+  overflow: hidden;
+  color: var(--lit-text-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Naming a list in the switcher: its field, then Save and Cancel. */
+.pdm-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+.pdm-name-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}

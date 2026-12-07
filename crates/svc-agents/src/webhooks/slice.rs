@@ -14,7 +14,7 @@ const CONFLICT: &str = "agents.webhook_endpoint_conflict";
 
 fn to_trpc(e: WebhookError) -> TrpcError {
     match e {
-        WebhookError::Url(_) => TrpcError::caused(
+        WebhookError::Url => TrpcError::caused(
             "BAD_REQUEST",
             url_guard::URL_INVALID,
             url_guard::URL_INVALID,

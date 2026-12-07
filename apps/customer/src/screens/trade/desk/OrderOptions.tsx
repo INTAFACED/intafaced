@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { deskCopy } from './copy';
-import { Menu } from '@intafaced/ui/lit';
-import { Select } from '@intafaced/ui/lit/templates';
+import { Field, Menu } from '@intafaced/ui/lit';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import type { OrderType } from './order-math';
 import type { TypeReasonKey } from './order-type-access';
@@ -12,7 +12,13 @@ import { REFUSED_TAB_KEY, tifLabelKey, tifsFor, TYPE_TAB_KEY, UNSUPPORTED_TYPES,
  * ticket types this market, its state or this account's mode refuses (`refusedTypes`), then the kinds the service
  * never takes (trailing stop). Each row is greyed and names its own reason.
  */
-export function MoreOrderTypes({ refused }: { refused: ReadonlyMap<OrderType, TypeReasonKey> }) {
+export function MoreOrderTypes({
+  refused,
+  regionReason,
+}: {
+  refused: ReadonlyMap<OrderType, TypeReasonKey>;
+  regionReason?: string | null;
+}) {
   const { t } = deskCopy.useCopy();
   return (
     <Menu
@@ -28,17 +34,23 @@ export function MoreOrderTypes({ refused }: { refused: ReadonlyMap<OrderType, Ty
       items={[
         ...SPOT_TICKET_ORDER_TYPES.flatMap((kind) => {
           const reason = refused.get(kind);
-          return reason === undefined ? [] : [{ kind, name: t(TYPE_TAB_KEY[kind]), reason: t(reason) }];
+          if (reason === undefined) return [];
+          const text = reason === 'Type reason region' && regionReason ? regionReason : t(reason);
+          return [{ kind, name: t(TYPE_TAB_KEY[kind]), reason: text }];
         }),
         ...UNSUPPORTED_TYPES.map((kind) => ({ kind, name: t(REFUSED_TAB_KEY[kind]), reason: t('Type reason trailing stop') })),
       ].map(({ kind, name, reason }) => ({
         key: kind,
         testId: `dk-type-off-${kind}`,
         label: (
-          <>
-            <span data-testid="dk-type-name">{name}</span>
-            <span data-testid="dk-type-reason">{reason}</span>
-          </>
+          <span className="lt-stack-tight">
+            <span data-testid="dk-type-name" className="lt-strong">
+              {name}
+            </span>
+            <span data-testid="dk-type-reason" className="lt-note">
+              {reason}
+            </span>
+          </span>
         ),
         disabled: true,
         onSelect: () => undefined,
@@ -62,7 +74,7 @@ export function SelfTradeSelect() {
       <span className="lt-label" id="dk-stp-label">
         {t('Self trade')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         className="lt-grow"
         labelledBy="dk-stp-label"
@@ -87,18 +99,17 @@ export function SelfTradeSelect() {
 export function TagField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const { t } = deskCopy.useCopy();
   return (
-    <label className="lt-field" title={t('Order tag help')}>
-      <span className="lt-label">{t('Order tag')}</span>
-      <input
-        type="text"
-        className="lt-grow"
-        value={value}
-        maxLength={16}
-        placeholder={t('Order tag placeholder')}
-        onChange={(event) => onChange(event.target.value)}
-        aria-label={t('Order tag')}
-      />
-    </label>
+    <Field
+      className="lt-grow"
+      title={t('Order tag help')}
+      label={t('Order tag')}
+      type="text"
+      value={value}
+      maxLength={16}
+      placeholder={t('Order tag placeholder')}
+      onChange={(event) => onChange(event.target.value)}
+      aria-label={t('Order tag')}
+    />
   );
 }
 
@@ -112,7 +123,7 @@ export function TifSelect({ type, tif, onTif }: { type: OrderType; tif: Tif; onT
       <span className="lt-label" id="lt-label">
         {t('Time in force')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         className="lt-grow"
         labelledBy="lt-label"

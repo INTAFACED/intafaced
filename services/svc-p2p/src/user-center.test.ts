@@ -12,6 +12,7 @@ import { rateOf } from './user-center.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-20: user center stats and the counterparty card, recomputed from trades.
@@ -48,7 +49,7 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       deadlines: {
@@ -317,6 +318,23 @@ describe('svc-p2p user center (P-ads-merchant-20)', () => {
     await expect(router.createCaller(sign(['p2p:read'], OTHER)).reputation.get({ userId: MAKER })).resolves.toMatchObject({
       tradesTotal: 0,
     });
+  });
+
+  // A blocked pair cannot see each other's ads, by id included, either direction (README: a blocked pair cannot see each other's ads).
+  it('refuses offers.get p2p.blocked to a viewer in a blocked pair, either direction', async () => {
+    const router = createP2pRouter(p2p, instruments);
+    const offer = await sell();
+    const otherOffer = await sell({ makerId: OTHER });
+    const refused = { code: 'FORBIDDEN', cause: expect.objectContaining({ code: 'p2p.blocked' }) };
+    await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: true, idempotencyKey: 'block-other-ad' });
+    // The blocked viewer reads the blocker's ad by id; the blocker reads the blocked one's.
+    await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).rejects.toMatchObject(refused);
+    await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: otherOffer.id })).rejects.toMatchObject(refused);
+    // The maker still reads their own ad; an unrelated viewer still sees it.
+    await expect(router.createCaller(sign(['p2p:read'], MAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
+    await expect(router.createCaller(sign(['p2p:read'], TAKER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
+    await p2p.setContact({ ownerId: MAKER, peerId: OTHER, kind: 'block', present: false, idempotencyKey: 'unblock-other-ad' });
+    await expect(router.createCaller(sign(['p2p:read'], OTHER)).offers.get({ offerId: offer.id })).resolves.toMatchObject({ id: offer.id });
   });
 });
 

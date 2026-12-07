@@ -19,6 +19,7 @@ import {
   BANK_CARDS_DISPUTES_EVIDENCE,
   BANK_CARDS_DISPUTES_WITHDRAW,
 } from '@intafaced/contracts/bank-cards-disputes-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * A cardholder's own card disputes (J-bank-15; BK-cdisp-01, svc-bank `cards.disputes.*`). Pressing Dispute this charge on
@@ -31,7 +32,7 @@ type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 const timeOf = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  localeDateTime(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function CardDisputesPanel({ card }: { card: CardRecord }) {
   const { t } = cardDisputesCopy.useCopy();

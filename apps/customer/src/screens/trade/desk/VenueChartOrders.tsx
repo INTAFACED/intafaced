@@ -35,12 +35,13 @@ import {
   type VenuePreview,
 } from '../../../features/trade/venue-api';
 import { useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { useDeskView } from '../futures/desk-view';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
 import { protectionCheck, samePrice, snapToTick } from '../../charts/trading/chart-orders';
 import { pricePane } from '../../charts/trading/ChartTrading';
 import { chartOrdersCopy } from './venue-chart-orders-copy';
-import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
+import { Button, ChartMark, ChartOverlay, Field, Select } from '@intafaced/ui/lit';
 
 type Side = 'buy' | 'sell';
 type T = ReturnType<typeof chartOrdersCopy.useCopy>['t'];
@@ -53,7 +54,7 @@ type Move =
   | { stage: 'review'; order: VenueOrder; price: string; intent: OrderIntent; actionKey: string; preview: VenuePreview };
 
 /** The code the chart's refusal carries, the same as the workbench chart's (C-ops-02). */
-export const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
+const ORDER_ENTRY_REFUSED = 'trade.chart.order_entry_refused' as const;
 
 /** A pointer that moves less than this many pixels between down and up is a click on the line, not a drag. */
 const DRAG_MIN_PX = 4;
@@ -143,7 +144,11 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
   const placeDraft = useRef<{ fields: string; id: string } | null>(null);
   const moveDraft = useRef<{ key: string; id: string } | null>(null);
 
-  const lineOrders = useMemo(() => (openOrders ?? []).filter((order) => isLineOrder(order, market.symbol)), [openOrders, market.symbol]);
+  const { hideBalances } = useDeskView();
+  const lineOrders = useMemo(
+    () => (hideBalances ? [] : (openOrders ?? []).filter((order) => isLineOrder(order, market.symbol))),
+    [hideBalances, openOrders, market.symbol],
+  );
 
   // The overlay follows the chart: the pointer's price on the price pane, the context menu, and a redraw on a pan, a
   // zoom, a resize and while the price scale moves with new bars.
@@ -169,10 +174,10 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     },
   });
 
-  const projected = open && !locked && onStep(price.trim(), market.tickSize) ? price.trim() : null;
+  const projected = open && !locked && !hideBalances && onStep(price.trim(), market.tickSize) ? price.trim() : null;
 
   // The lines on the library's own canvas: the projected order dashed, each open order solid with its side and size.
-  const token = (s: Side) => (s === 'buy' ? '--if-up' : '--if-down');
+  const token = (s: Side) => (s === 'buy' ? '--market-up' : '--market-down');
   useChartPriceLines(
     host,
     [
@@ -453,15 +458,15 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
             )}
             {menu && !locked && (
               <ChartMark kind="menu" y={menu.y} x={menu.x} role="menu" aria-label={t('Order menu')}>
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'buy')}>
                   {t('Menu buy', { price: displayAmount(menu.price) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => openTicketAt(menu.price, 'sell')}>
                   {t('Menu sell', { price: displayAmount(menu.price) })}
-                </button>
-                <button type="button" role="menuitem" onClick={() => setMenu(null)}>
+                </Button>
+                <Button tone="bare" type="button" role="menuitem" onClick={() => setMenu(null)}>
                   {t('Menu close')}
-                </button>
+                </Button>
               </ChartMark>
             )}
           </ChartOverlay>,
@@ -487,46 +492,41 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       {open && (
         <form className="lt-stack-tight lt-tight" aria-label={t('Ticket title')} onSubmit={place}>
           <fieldset className="lt-row" disabled={locked || busy}>
-            <label className="lt-field">
-              <span>{t('Side')}</span>
-              <select
-                value={side}
-                onChange={(event) => {
-                  setSide(event.target.value as Side);
-                  setReview(null);
-                }}
-              >
-                <option value="buy">{t('Buy')}</option>
-                <option value="sell">{t('Sell')}</option>
-              </select>
-            </label>
-            <label className="lt-field">
-              <span>{t('Limit price', { quote: market.quoteAsset })}</span>
-              <input
-                ref={priceField}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={price}
-                onChange={(event) => {
-                  setPrice(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
-            <label className="lt-field">
-              <span>{t('Amount', { base: market.baseAsset })}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={amount}
-                onChange={(event) => {
-                  setAmount(event.target.value);
-                  setReview(null);
-                }}
-              />
-            </label>
+            <Select
+              label={t('Side')}
+              value={side}
+              options={[
+                { value: 'buy', label: t('Buy') },
+                { value: 'sell', label: t('Sell') },
+              ]}
+              onChange={(value) => {
+                setSide(value as Side);
+                setReview(null);
+              }}
+            />
+            <Field
+              label={t('Limit price', { quote: market.quoteAsset })}
+              ref={priceField}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={price}
+              onChange={(event) => {
+                setPrice(event.target.value);
+                setReview(null);
+              }}
+            />
+            <Field
+              label={t('Amount', { base: market.baseAsset })}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={amount}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                setReview(null);
+              }}
+            />
             <Button tone="primary" size="sm" type="submit">
               {t('Place')}
             </Button>

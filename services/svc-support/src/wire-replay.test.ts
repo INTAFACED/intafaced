@@ -196,7 +196,7 @@ function build(sql: TestDatabase['sql']) {
     contactBook,
     attachmentSettings,
     new SqlSurveyBook(sql, undefined, null),
-    createIdentityApprovalClient(NOWHERE, INTERNAL),
+    createIdentityApprovalClient(NOWHERE, INTERNAL, undefined),
     new SqlHelpCentreBook(sql),
     new SqlKbLibraryBook(sql),
     new RequestForms(new SqlFormsStore(sql), { forms: null, fields: null }),

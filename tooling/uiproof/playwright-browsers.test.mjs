@@ -138,7 +138,7 @@ test('no harness finds a browser on its own: a Mac cache path or build name live
         '*.ts',
         '*.tsx',
       ],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] },
     );
   } catch (error) {
     if (error.status !== 1) throw error; // 1: no match

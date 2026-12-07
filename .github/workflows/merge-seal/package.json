@@ -1,0 +1,8 @@
+{
+  "name": "merge-seal-deps",
+  "private": true,
+  "description": "The YAML parser the merge seal reads workflow files with (tooling/ci/workflow-writes.mjs), installed by npm ci from this lock, the same version as the workspace's",
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
+}

@@ -18,6 +18,7 @@ import {
   sendLimitRequest,
   type LimitFormRefusal,
 } from './rate-limits-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const perSecond = (perMinute: number) => {
   const value = perMinute / 60;
@@ -192,7 +193,7 @@ function LimitRequests({ tiers, tiersSet }: { tiers: RateTiersOutput | null; tie
   const [sent, setSent] = useState(false);
   const submission = useRef<{ fields: string; id: string } | null>(null);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const now = Date.now();

@@ -18,7 +18,11 @@ export function rewrite(script, dir) {
 }
 
 function main() {
-  const files = execFileSync('git', ['ls-files', '*package.json', 'package.json'], { cwd: REPO, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', '*package.json', 'package.json'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean);
   const changed = [];

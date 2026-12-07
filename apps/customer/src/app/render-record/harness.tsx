@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { fixtureAnswer, SIGNED_OUT, VIEW } from '../../../../../tooling/ci/look-gate/fixture-answer.mjs';
 
 /** The look gate's frozen time (tooling/ci/look-gate/look-gate.mjs FROZEN), so a recording never depends on the day. */
-const FROZEN = Date.parse('2026-10-21T12:00:00Z');
+export const FROZEN = Date.parse('2026-10-21T12:00:00Z');
 const ORIGIN = 'http://127.0.0.1:3200';
 
 /** One call's answer, or null for the TEST account's own (fixtureAnswer, else the gate's typed refusal). */
@@ -60,7 +60,7 @@ function counted() {
  * Each part loads the whole app afresh, so a closed part leaves about 18 MB that nothing holds, and V8 lets the 203 parts
  * of the render recording pile up to 1.8 GB before it collects. Collected once the heap passes GC_AT (every 20 parts or
  * so, not every part: one collection takes about half a second), its worker stays under 1 GB. `gc` exists where
- * `--expose-gc` is set: vitest.render.config.ts, which render.compare.tsx requires. A unit test drawing a room or two
+ * `--expose-gc` is set: vitest.render.config.ts, which compare-parts.tsx requires. A unit test drawing a room or two
  * needs no collection.
  */
 const GC_AT = 512e6;
@@ -133,11 +133,11 @@ export async function renderPart(part: Part): Promise<string> {
   const settle = async () => {
     let last = '';
     let still = 0;
-    // A room still loading its code shows the room loader; nothing else says a lazy import is pending.
+    // A room still loading its code shows the room loader (RoomLoading, or a room's own Loading); nothing else says a lazy import is pending.
     for (let i = 0; i < 1500 && still < 8; i++) {
       await tick();
       const now = host.innerHTML;
-      still = inFlight === 0 && now === last && !host.querySelector('.loading--room') ? still + 1 : 0;
+      still = inFlight === 0 && now === last && !host.querySelector('.room-loading, .loading--room') ? still + 1 : 0;
       last = now;
     }
     return still >= 8;

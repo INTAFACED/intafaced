@@ -206,6 +206,45 @@ describe('founder custody / restore / alerts desks', () => {
     expect(read.watermarks).toMatchObject({ stamped: true, rows: [{ watermark: 'ledger-seq-9' }] });
   });
 
+  it('stores the integrity a service reports with the stamped position, and none when the live position differs or no read is wired (#7044)', async () => {
+    const reader = (position: string) => ({
+      read: async (service: string) =>
+        service === 'ledger'
+          ? {
+              ok: true as const,
+              value: {
+                service: 'ledger' as const,
+                kind: 'joint',
+                position,
+                integrity: 'hash-at-9',
+                lastWriteAt: null,
+                readAt: '2026-10-17T01:00:00.000Z',
+              },
+            }
+          : { ok: false as const, code: 'ops.restore_watermark_unavailable', message: `${service} is not wired` },
+    });
+    const record = async (restoreReader: ReturnType<typeof reader> | undefined, key: string) => {
+      const api = createOpsRouter(new OpsService(), undefined, {
+        now: () => '2026-10-17T01:00:00.000Z',
+        restoreArchiveUrl: 'https://archive.example/restore',
+        restoreStamps: createMemoryRestoreStore(),
+        ...(restoreReader ? { restoreReader } : {}),
+        approvals: founderApprovals(),
+      }).createCaller(await signed(principal({ scopes: ['admin:read', 'admin:treasury'], mfa: true })));
+      return api.restore.record({
+        service: 'svc-ledger',
+        kind: 'joint',
+        watermark: '9',
+        idempotencyKey: key,
+        approvalId: 'appr-9',
+        operationId: 'op-9',
+      });
+    };
+    expect(await record(reader('9'), 'restore-key-i1')).toMatchObject({ watermark: '9', integrity: 'hash-at-9' });
+    expect(await record(reader('10'), 'restore-key-i2')).toMatchObject({ watermark: '9', integrity: null });
+    expect(await record(undefined, 'restore-key-i3')).toMatchObject({ watermark: '9', integrity: null });
+  });
+
   it('refuses a restore stamp with no durable storage, before any approval, and says so on the read', async () => {
     const approvals = founderApprovals();
     const api = createOpsRouter(new OpsService(), undefined, {

@@ -9,24 +9,66 @@
  * 7. Collision: none — #1931 pins liquidated tick-stores; this pins open/close fan-out
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
+import { PositionService, type PositionRow } from './position-service.js';
+import { memoryMarkBook } from './mark-source.js';
+import { DOOR_NOW, storedPositionRow } from './testing/doors.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-const publish = src.match(/private async publishPositionUpdated[\s\S]*?^\s{2}\}/m)?.[0] ?? '';
+/** The one fan-out every open, close and margin move publishes through, called as the service calls it. */
+async function published(row: PositionRow, extras?: { markPrice?: string | null; realizedPnl?: string | null }) {
+  const bus = new MemoryEventBus('svc-trade');
+  const service = new PositionService((() => Promise.reject(new Error('no sql'))) as never, {} as never, {
+    marks: memoryMarkBook().source(),
+    profitSource: null,
+    now: () => DOOR_NOW,
+    bus,
+  });
+  await Reflect.apply(Reflect.get(service, 'publishPositionUpdated'), service, [row, extras]);
+  return bus.emitted('positionUpdated') as Array<Record<string, unknown>>;
+}
+
+const FIELDS = [
+  'positionId',
+  'userId',
+  'marketId',
+  'symbol',
+  'status',
+  'side',
+  'contracts',
+  'entryPrice',
+  'markPrice',
+  'notional',
+  'leverage',
+  'collateral',
+  'unrealizedPnl',
+  'realizedPnl',
+  'liquidationPrice',
+  'marginMode',
+  'fundingPaid',
+  'closingReason',
+  'ts',
+].sort();
 
 describe('open/close positionUpdated does not invent unrealized PnL', () => {
-  it('extracts publishPositionUpdated', () => {
-    expect(publish).toMatch(/private async publishPositionUpdated/);
-  });
-
-  it('hard-nulls unrealizedPnl and does not emit nextFundingTimestamp', () => {
-    expect(publish).toMatch(/unrealizedPnl:\s*null/);
-    expect(publish).not.toMatch(/unrealizedPnl:\s*extras/);
-    expect(publish).not.toMatch(/unrealizedPnl:\s*formatAmount/);
-    expect(publish).not.toMatch(/nextFundingTimestamp/);
+  it('hard-nulls unrealizedPnl and does not emit nextFundingTimestamp', async () => {
+    const rows = [
+      storedPositionRow(),
+      storedPositionRow({ side: 'short' }),
+      storedPositionRow({ status: 'closing', closing_reason: 'trade.mark_missing' }),
+      storedPositionRow({ status: 'closed', closed_at: DOOR_NOW }),
+    ];
+    // Whatever a caller hands it, a mark well off the entry included, the event never values the PnL.
+    for (const row of rows) {
+      for (const extras of [undefined, { markPrice: '51000' }, { markPrice: '51000', realizedPnl: '1000' }, { markPrice: null }]) {
+        const events = await published(row, extras);
+        expect(events).toHaveLength(1);
+        const payload = (events[0] as { payload?: Record<string, unknown> }).payload ?? events[0]!;
+        expect(payload.unrealizedPnl).toBeNull();
+        expect(Object.keys(payload).sort()).toEqual(FIELDS);
+        expect(payload).not.toHaveProperty('nextFundingTimestamp');
+        expect(payload.markPrice).toBe(extras?.markPrice ?? null);
+      }
+    }
   });
 });

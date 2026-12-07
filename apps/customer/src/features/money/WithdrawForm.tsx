@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useMounted, useTimeout } from '../../shared/outside';
 import { networkLabel as chainLabel } from '@intafaced/contracts/protocol-blockers';
 import type { ApiResult } from '../../shared/api';
-import { Button, Failure, Loading } from '../../shared/ui';
+import { Button as KitButton, Select } from '@intafaced/ui/lit';
+import { Button, Failure, Field, Loading } from '../../shared/ui';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
@@ -235,7 +237,7 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   const [walletEdited, setWalletEdited] = useState(false);
   // The wallet that filled the destination went away: the destination is cleared and the form says so.
   const [walletLost, setWalletLost] = useState(false);
-  const lastFill = useRef<WalletFill>(fill);
+
   const [quote, setQuote] = useState<
     { status: 'idle' } | { status: 'busy' } | { status: 'ready'; quote: WithdrawQuote } | { status: 'failed'; failure: Failed }
   >({ status: 'idle' });
@@ -260,32 +262,25 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   // One reference per send to an outside wallet: kept while the terms stay the same and the last answer was not definite,
   // so a retry after a lost answer resumes that withdrawal in svc-pay instead of opening a second one.
   const sendRef = useRef<{ terms: string; ref: string } | null>(openOut ? { terms: outTerms(openOut), ref: openOut.clientRef } : null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
   // The form looks at the clock again the moment the quote in hand expires, so confirm goes off on time.
-  useEffect(() => {
-    if (quote.status !== 'ready') return;
+  const quoteWait = useMemo(() => {
+    if (quote.status !== 'ready') return null;
     const wait = Date.parse(quote.quote.expiresAt) - Date.now();
-    if (!(wait > 0)) return;
-    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
-    return () => clearTimeout(timer);
+    return wait > 0 ? wait + 50 : null;
   }, [quote]);
+  useTimeout(() => setNow(Date.now()), quoteWait, quote);
   // And the moment the next saved address's cooling-off ends, so it can be chosen without a reload.
   const nextCoolingEnd =
     book.resource.status === 'ready'
       ? Math.min(...book.resource.data.map((row) => Date.parse(row.coolingOffEndsAt ?? '')).filter((end) => end > now))
       : Infinity;
-  useEffect(() => {
-    if (!Number.isFinite(nextCoolingEnd)) return;
-    // setTimeout holds at most about 24.8 days; a later end is looked at again then.
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(nextCoolingEnd - Date.now() + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-  }, [nextCoolingEnd]);
+  // setTimeout holds at most about 24.8 days; a later end is looked at again then.
+  const coolingWait = useMemo(
+    () => (Number.isFinite(nextCoolingEnd) ? Math.min(nextCoolingEnd - Date.now() + 50, 2 ** 31 - 1) : null),
+    [nextCoolingEnd],
+  );
+  useTimeout(() => setNow(Date.now()), coolingWait, nextCoolingEnd);
   // An unanswered send inside locks the form on its own terms: only finishing it is offered, whatever the address reads as now.
   // An unanswered send out locks what it sends (asset, network, address, amount) until svc-pay answers for its reference.
   const resuming = open?.unanswered === true;
@@ -295,16 +290,23 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   // wallet) and refuses `wallet.not_connected`: a confirmation it chose closes before anything is asked for. Once the step-up
   // has sent the withdrawal, its answer stands.
   const fillKey = fill.state === 'filled' ? `filled:${fill.address.toLowerCase()}` : fill.state;
-  useEffect(() => {
-    const before = lastFill.current;
-    lastFill.current = fill;
-    if (walletEdited) return;
-    if (fill.state === 'filled') setWalletLost(false);
-    if (!walletGone(before, fill)) return;
-    if (fill.state !== 'filled' && !locked) setWalletLost(true);
-    setConfirmingOut((current) => (current?.fromWallet && !sendingOut.current ? null : current));
-    // `fill` is read through fillKey, so a new object for the same account is not a change.
-  }, [fillKey, walletEdited]);
+  // `fill` is read through fillKey, so a new object for the same account is not a change.
+  const [lastFill, setLastFill] = useState<{ key: string; edited: boolean; fill: WalletFill }>({
+    key: fillKey,
+    edited: walletEdited,
+    fill,
+  });
+  if (lastFill.key !== fillKey || lastFill.edited !== walletEdited) {
+    const before = lastFill.fill;
+    setLastFill({ key: fillKey, edited: walletEdited, fill });
+    if (!walletEdited) {
+      if (fill.state === 'filled') setWalletLost(false);
+      if (walletGone(before, fill)) {
+        if (fill.state !== 'filled' && !locked) setWalletLost(true);
+        setConfirmingOut((current) => (current?.fromWallet && !sendingOut.current ? null : current));
+      }
+    }
+  }
 
   const asset = assets.some((entry) => entry.assetId === picked) ? picked : (assets[0]?.assetId ?? '');
   const available = assets.find((entry) => entry.assetId === asset)?.available ?? null;
@@ -581,6 +583,16 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
     return { ok: true, data: null };
   }
 
+  const typedBad = typedCheck === 'invalid' && place.state === 'known' && place.kind === 'external';
+  const newHint =
+    insideNow || place.state !== 'known' || place.kind !== 'external'
+      ? t('fNewHint')
+      : typedCheck === 'invalid'
+        ? t('fNewBad')
+        : typedSaved
+          ? typedSavedWords
+          : t('fNewNotSaved');
+  const amountHelp = available !== null && asset ? t('fAvailable', { amount: shown(available), asset }) : undefined;
   return (
     <div className="lt-stack" data-testid="withdraw-form">
       <DepthPanel title={t('formTitle')} lead={t('formLead')}>
@@ -594,43 +606,32 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
           ) : held.resource.status === 'failed' ? (
             <Failure result={held.resource.failure} retry={held.reload} />
           ) : (
-            <label className="lt-field">
-              <span>{t('fAsset')}</span>
-              <select
-                value={asset}
-                onChange={(event) => change(() => setPicked(event.target.value))}
-                disabled={assets.length === 0 || locked}
-              >
-                {assets.length === 0 && <option value="">—</option>}
-                {assets.map((entry) => (
-                  <option key={entry.assetId} value={entry.assetId}>
-                    {entry.assetId}
-                  </option>
-                ))}
-              </select>
-              <small>{assets.length === 0 ? t('fNoAssets') : t('fAssetHint')}</small>
-            </label>
+            <Select
+              label={t('fAsset')}
+              value={asset}
+              onChange={(value) => change(() => setPicked(value))}
+              disabled={assets.length === 0 || locked}
+              options={assets.length === 0 ? [{ value: '', label: '—' }] : assets.map((entry) => entry.assetId)}
+              aria-describedby="withdraw-asset-hint"
+              hint={<span id="withdraw-asset-hint">{assets.length === 0 ? t('fNoAssets') : t('fAssetHint')}</span>}
+            />
           )}
           {networks.resource.status === 'failed' ? (
             <Failure result={networks.resource.failure} retry={networks.reload} />
           ) : (
-            <label className="lt-field">
-              <span>{t('fNetwork')}</span>
-              <select
-                value={network}
-                onChange={(event) => change(() => setPickedNetwork(event.target.value))}
-                disabled={offered.length === 0 || insideNow || resumingOut || walletNetwork !== null}
-                aria-describedby="withdraw-network-why"
-              >
-                {offered.length === 0 && <option value="">{t('fNetworkNone')}</option>}
-                {offered.map((entry) => (
-                  <option key={entry.networkId} value={entry.networkId}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-              <small id="withdraw-network-why">{t('fNetworkWhy')}</small>
-            </label>
+            <Select
+              label={t('fNetwork')}
+              value={network}
+              onChange={(value) => change(() => setPickedNetwork(value))}
+              disabled={offered.length === 0 || insideNow || resumingOut || walletNetwork !== null}
+              aria-describedby="withdraw-network-why"
+              options={
+                offered.length === 0
+                  ? [{ value: '', label: t('fNetworkNone') }]
+                  : offered.map((entry) => ({ value: entry.networkId, label: entry.label }))
+              }
+              hint={<span id="withdraw-network-why">{t('fNetworkWhy')}</span>}
+            />
           )}
           {!insideNow && asset && network && (
             <div className="lt-stack" data-testid="withdraw-network-rules">
@@ -678,57 +679,50 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
             {book.resource.status === 'failed' ? (
               <Failure result={book.resource.failure} retry={book.reload} />
             ) : (
-              <label className="lt-field">
-                <span>{t('fSaved')}</span>
-                <select
-                  value={chosen?.destinationId ?? ''}
-                  onChange={(event) => change(() => setSavedId(event.target.value))}
-                  disabled={saved.length === 0 || insideNow || resumingOut || walletLocked}
-                  aria-describedby="withdraw-saved-why"
-                >
-                  <option value="">{saved.length === 0 ? t('fSavedNone') : t('fSavedPick')}</option>
-                  {saved.map((row) => {
+              <Select
+                label={t('fSaved')}
+                value={chosen?.destinationId ?? ''}
+                onChange={(value) => change(() => setSavedId(value))}
+                disabled={saved.length === 0 || insideNow || resumingOut || walletLocked}
+                aria-describedby="withdraw-saved-why"
+                options={[
+                  { value: '', label: saved.length === 0 ? t('fSavedNone') : t('fSavedPick') },
+                  ...saved.map((row) => {
                     const state = shownState(row.state ?? 'pending', coolingOf(row, now).state);
-                    return (
-                      <option key={row.destinationId} value={row.destinationId} disabled={state !== 'active'}>
-                        {`${row.label ?? t('aNoLabel')} · ${shortenAddress(row.ref)} · ${t(SAVED_STATE_WORDS[state])}`}
-                      </option>
-                    );
-                  })}
-                </select>
-                <small id="withdraw-saved-why">
-                  {t('fSavedWhy')}{' '}
-                  <a className="lt-link" href="/uc/withdraw/address">
-                    {t('fManage')}
-                  </a>
-                </small>
-              </label>
-            )}
-            <label className="lt-field">
-              <span>{walletLocked ? t('wLabel') : t('fNew')}</span>
-              <input
-                value={typed}
-                onChange={(event) => change(() => setAddress(event.target.value))}
-                readOnly={locked || walletLocked}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                aria-invalid={typedCheck === 'invalid' && place.state === 'known' && place.kind === 'external'}
-                aria-describedby="withdraw-new-hint"
+                    return {
+                      value: row.destinationId,
+                      label: `${row.label ?? t('aNoLabel')} · ${shortenAddress(row.ref)} · ${t(SAVED_STATE_WORDS[state])}`,
+                      disabled: state !== 'active',
+                    };
+                  }),
+                ]}
+                hint={
+                  <span id="withdraw-saved-why">
+                    {t('fSavedWhy')}{' '}
+                    <a className="lt-link" href="/uc/withdraw/address">
+                      {t('fManage')}
+                    </a>
+                  </span>
+                }
               />
-              <small
-                id="withdraw-new-hint"
-                className={typedCheck === 'invalid' && place.state === 'known' && place.kind === 'external' ? 'error-text' : ''}
-              >
-                {insideNow || place.state !== 'known' || place.kind !== 'external'
-                  ? t('fNewHint')
-                  : typedCheck === 'invalid'
-                    ? t('fNewBad')
-                    : typedSaved
-                      ? typedSavedWords
-                      : t('fNewNotSaved')}
-              </small>
-            </label>
+            )}
+            <Field
+              label={walletLocked ? t('wLabel') : t('fNew')}
+              value={typed}
+              onChange={(event) => change(() => setAddress(event.target.value))}
+              readOnly={locked || walletLocked}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              hint={<span id="withdraw-new-hint">{newHint}</span>}
+              error={
+                typedBad ? (
+                  <span id="withdraw-new-hint" className="error-text">
+                    {newHint}
+                  </span>
+                ) : undefined
+              }
+            />
             {walletLocked && (
               <div className="lt-actions">
                 <Button variant="secondary" onClick={editWallet}>
@@ -743,34 +737,30 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
             )}
             {typedSaved && !resumingOut && ready(typedSaved, now) && typedSaved.destinationId !== chosen?.destinationId && (
               <div>
-                <button type="button" className="bd-link" onClick={() => change(() => setSavedId(typedSaved.destinationId))}>
+                <KitButton tone="bare" className="bd-link" onClick={() => change(() => setSavedId(typedSaved.destinationId))}>
                   {t('fSavedPick')}
-                </button>
+                </KitButton>
               </div>
             )}
             <DestinationNote place={place} t={t} />
           </fieldset>
-          <label className="lt-field">
-            <span>{t('fAmount')}</span>
-            <input
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => change(() => setAmount(event.target.value))}
-              readOnly={locked}
-              autoComplete="off"
-              aria-invalid={Boolean(problem)}
-              aria-describedby="withdraw-amount-help"
-            />
-            <small id="withdraw-amount-help" className={problem ? 'error-text' : ''}>
-              {problem ?? (available !== null && asset ? t('fAvailable', { amount: shown(available), asset }) : undefined)}
-            </small>
-          </label>
+          <Field
+            label={t('fAmount')}
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => change(() => setAmount(event.target.value))}
+            readOnly={locked}
+            autoComplete="off"
+            id="withdraw-amount"
+            hint={amountHelp}
+            error={problem ?? undefined}
+          />
           {asset && <LockedRewards asset={asset} hidden={hideBalances} shown={shown} />}
           {available !== null && !hideBalances && !locked && (
             <div>
-              <button type="button" className="bd-link" onClick={() => change(() => setAmount(available))}>
+              <KitButton tone="bare" className="bd-link" onClick={() => change(() => setAmount(available))}>
                 {t('fMax')}
-              </button>
+              </KitButton>
             </div>
           )}
           <div className="lt-stack" data-testid="withdraw-limit">

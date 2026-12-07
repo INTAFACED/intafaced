@@ -32,6 +32,26 @@ function homeEnv(home, extra = {}) {
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
+// The founder console keeps an idle connection open: a server that will close one says when in its Keep-Alive header, and
+// a journey's request sent on it at that moment read ECONNRESET (J-campaigns-17 #6, #12845).
+{
+  const { consoleServer } = await import('./local-test-stack.mjs');
+  const server = consoleServer((_, res) => res.end('ok'));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const headers = await new Promise((done, failed) => {
+    const asked = httpRequest({ port: server.address().port, host: '127.0.0.1', headers: { connection: 'keep-alive' } }, (res) => {
+      res.resume();
+      res.on('end', () => done(res.headers));
+    });
+    asked.on('error', failed);
+    asked.end();
+  });
+  server.closeAllConnections();
+  server.close();
+  assert.equal(headers.connection, 'keep-alive');
+  assert.equal(headers['keep-alive'], undefined, 'the console announces when it will close an idle connection');
+}
+
 // Start order: a service waits for every earlier service its env names (matching checks resting-order holds against
 // the ledger as it boots), edge waits for every service, and services that call nothing start at once.
 {
@@ -48,7 +68,7 @@ const script = resolve(here, 'local-test-stack.mjs');
   assert.ok(waitsOf('matching').includes('ledger'), 'matching waits for the ledger');
   assert.ok(waitsOf('identity').includes('ledger'), 'identity waits for the ledger');
   // Every service. svc-ws is not behind the edge (the Customer server proxies /ws to it directly): the edge names its
-  // port only for the founder console's signed SBE consumer read (J-cex-spot-20 #3), never as a proxy upstream.
+  // port only for the founder console's signed SBE consumer read, never as a proxy upstream.
   assert.deepEqual(
     waitsOf('edge').sort(),
     defs
@@ -64,20 +84,13 @@ const script = resolve(here, 'local-test-stack.mjs');
     ['WS_STATUS_URL'],
     'the edge names the svc-ws port only for the signed SBE consumer read',
   );
-  // svc-fix (Java) runs LOCAL TEST sessions; the edge and svc-fix share its status read key, and svc-ws and the edge
-  // theirs, each different from the fleet secret.
-  const fixEnv = defs.find((d) => d.name === 'fix').env;
+  // svc-ws and the edge share its status read key, different from the fleet secret.
   const edgeEnv = defs.find((d) => d.name === 'edge').env;
-  assert.equal(fixEnv.FIX_STATUS_READ_SECRET, edgeEnv.FIX_STATUS_READ_SECRET);
   assert.equal(defs.find((d) => d.name === 'ws').env.WS_STATUS_READ_SECRET, edgeEnv.WS_STATUS_READ_SECRET);
-  assert.equal(fixEnv.FIX_DROPCOPY_INGEST_PORT, fixEnv.HTTP_PORT, 'the stack health-checks svc-fix on its HTTP listener');
-  assert.notEqual(fixEnv.FIX_SENDER_COMP_ID, fixEnv.FIX_DROPCOPY_SENDER_COMP_ID);
-  // svc-fix's FIX sockets are its own ports, never another service's (J-home-ia-11 #1 reads each port key as a service).
-  const servicePorts = defs.map((d) => d.env.HTTP_PORT);
-  for (const k of ['FIX_SOCKET_ACCEPT_PORT', 'FIX_DROPCOPY_SOCKET_ACCEPT_PORT']) assert.ok(!servicePorts.includes(fixEnv[k]), k);
-  assert.ok(/TEST/.test(fixEnv.FIX_COMPID_ACCOUNT_JSON), 'the CompID map is labelled TEST');
-  // svc-fix binds its FIX sockets and ingest listener to HTTP_HOST: loopback, never the home network (#10244).
-  assert.equal(fixEnv.HTTP_HOST, '127.0.0.1', 'svc-fix listens on loopback only');
+  assert.ok(
+    !defs.some((d) => d.name === 'fix'),
+    'svc-fix left the plan: the owner swapped it out (project-state decision PR #4409; its step words in #4387)',
+  );
   // Only services listed earlier are waited for, so the order can never deadlock.
   for (const def of defs) {
     for (const dep of startDependencies(defs, def, envOf)) assert.ok(defs.indexOf(dep) < defs.indexOf(def));
@@ -357,6 +370,23 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: the TEST blocked region switch');
 }
 
+// On a stack people reach on a public name only the stack's own tools fund or switch a person's TEST partner (#12422);
+// a builder or CI stack leaves it to the journeys.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS } = await import('./local-test-stack.mjs');
+  const prior = process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+  const bankEnv = () => localTestServiceEnvs(PLAN_SECRETS).find((d) => d.name === 'bank').env;
+  try {
+    delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, undefined);
+    process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
+    assert.equal(bankEnv().BANK_TEST_PARTNER_WRITES, 'tools');
+  } finally {
+    if (prior === undefined) delete process.env.LOCAL_STACK_PUBLIC_ORIGIN;
+    else process.env.LOCAL_STACK_PUBLIC_ORIGIN = prior;
+  }
+}
+
 // The blocked-region notice (J-bank-18 #1): the bank profile's TEST wording by default, blank with
 // `LOCAL_STACK_BANK_BLOCKED_REGION_NOTICE=off`, and any other value is a typo that refuses.
 {
@@ -578,6 +608,48 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: ws per-IP cap and ban TEST values come from the ws profile; the ban time can be blanked');
 }
 
+// LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws socket ceiling and seat pool, for the desk bench (#12188); unset, the
+// profile's TEST values stand, and a value that is not a whole number from 1 to 10000 refuses.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const { wsBenchCeiling } = await import('./local-stack-services/ws.mjs');
+  const profile = loadProfile().values;
+  const plain = localTestServiceEnvs().find((service) => service.name === 'ws');
+  assert.equal(plain.env.WS_MAX_CONNECTIONS, profile.WS_MAX_CONNECTIONS.value);
+  assert.equal(plain.env.WS_MUX_MAX_SEATS, profile.WS_MUX_MAX_SEATS.value);
+  process.env.LOCAL_STACK_WS_MAX_CONNECTIONS = '2000';
+  try {
+    const raised = localTestServiceEnvs().find((service) => service.name === 'ws');
+    assert.equal(raised.env.WS_MAX_CONNECTIONS, '2000');
+    assert.equal(raised.env.WS_MUX_MAX_SEATS, '2000');
+    assert.equal(raised.env.WS_PER_IP_MAX_CONNECTIONS, profile.WS_PER_IP_MAX_CONNECTIONS.value);
+  } finally {
+    delete process.env.LOCAL_STACK_WS_MAX_CONNECTIONS;
+  }
+  for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsBenchCeiling(bad), /LOCAL_STACK_WS_MAX_CONNECTIONS/);
+  console.log('local-test-stack: LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws ceilings, and refuses a bad value');
+}
+
+// LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, for the hosted beta's room of testers (#12400).
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const { wsPerIpCeiling } = await import('./local-stack-services/ws.mjs');
+  const profile = loadProfile().values;
+  process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS = '1000';
+  try {
+    const raised = localTestServiceEnvs().find((service) => service.name === 'ws');
+    assert.equal(raised.env.WS_PER_IP_MAX_CONNECTIONS, '1000');
+    assert.equal(raised.env.WS_PER_IP_STORMS_BEFORE_BAN, profile.WS_PER_IP_STORMS_BEFORE_BAN.value);
+    assert.equal(raised.env.WS_MAX_CONNECTIONS, profile.WS_MAX_CONNECTIONS.value);
+  } finally {
+    delete process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS;
+  }
+  for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsPerIpCeiling(bad), /LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS/);
+  console.log('local-test-stack: LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, and refuses a bad value');
+}
+
 // The token process carries the TEST proposer rule and proposal limit from the token profile, verbatim, so a governance
 // journey meets the rule instead of the unset refusal.
 {
@@ -625,6 +697,43 @@ const script = resolve(here, 'local-test-stack.mjs');
     else process.env.LOCAL_STACK_TRADE_COPY_JURISDICTION = before;
   }
   console.log('local-test-stack: the copy country list blank switch blanks only TRADE_COPY_JURISDICTION_LAW');
+}
+
+// The desk's outside sources (coin facts, headlines, option quotes) are read on the beta's stack alone: a journeys' or
+// builder's stack, and a CI run on the live test network (hl-venue-daily.yml), leave each blank, so its read refuses by
+// name and reaches no outside site.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
+  const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
+  const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const outside = (env) =>
+    Object.fromEntries(
+      ['TRADE_COIN_FACTS_SOURCE', 'TRADE_HEADLINES_SOURCE', 'TRADE_OPTIONS_QUOTE_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]),
+    );
+  const tradeEnvWith = (switches) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, switches);
+    return localTestServiceEnvs().find((service) => service.name === 'trade').env;
+  };
+  try {
+    const journeys = tradeEnvWith({});
+    assert.ok(Object.keys(outside(journeys)).length > 0, 'the stack names the outside sources');
+    for (const [key, value] of Object.entries(outside(journeys))) assert.equal(value, '', `${key} must be blank on a journeys' stack`);
+    // The daily venue run sets the live test network switch alone (hl-venue-daily.yml).
+    for (const [key, value] of Object.entries(outside(tradeEnvWith({ LOCAL_STACK_LIVE_TEST_NETWORK: 'on' })))) {
+      assert.equal(value, '', `${key} must be blank on the daily live test network run`);
+    }
+    const betaSwitches = Object.fromEntries(keys.map((k) => [k, stackEnv(betaPaths('/home/x'), {})[k]]));
+    for (const [key, value] of Object.entries(outside(tradeEnvWith(betaSwitches))))
+      assert.notEqual(value, '', `${key} must be set on the beta`);
+  } finally {
+    for (const k of keys) {
+      if (before[k] === undefined) delete process.env[k];
+      else process.env[k] = before[k];
+    }
+  }
+  console.log('local-test-stack: the desk reads its outside sources on the beta stack alone');
 }
 
 // LOCAL_STACK_TEST_MARKETS=off (the beta's stack) keeps the journeys' TEST listings off svc-trade's board (#10599):
@@ -896,11 +1005,6 @@ try {
   assert.equal(new Set(plan.services.map((x) => x.port)).size, names.length, 'two services share a port');
   for (const sv of plan.services) {
     assert.equal(sv.url, `http://127.0.0.1:${sv.port}`, `${sv.name} must bind loopback`);
-    if (sv.java) {
-      // svc-fix runs its shaded jar, which the stack builds from its Maven project (ensureFixJar).
-      assert.equal(existsSync(join(repo, 'services', `svc-${sv.name}`, 'pom.xml')), true, `no services/svc-${sv.name}/pom.xml`);
-      continue;
-    }
     if (sv.rust) {
       // A Rust service (svc-tax, svc-academy) runs its binary, which the stack builds from its crate (ensureRustBinaries).
       assert.equal(existsSync(join(repo, 'crates', `svc-${sv.name}`, 'Cargo.toml')), true, `no crates/svc-${sv.name}/Cargo.toml`);
@@ -1211,7 +1315,7 @@ console.log('local-test-stack: customer folder override checks passed');
   // the market check, and stops first.
   assert.match(
     source,
-    /if \(!only \|\| only\.includes\('customer'\)\) await startCustomer\(\);\s*if \(!only \|\| only\.includes\('invitation'\)\) await startInvitation\(\);\s*if \(!only \|\| only\.includes\('apex'\)\) await startApex\(\);\s*if \(!only \|\| HOST_SITES\.some\(\(name\) => only\.includes\(name\)\)\) await checkLocalTestHosts\(\);\s*if \(admin && \(!only \|\| only\.includes\('admin'\)\)\) await startAdmin\(secrets\);\s*if \(admin && \(!only \|\| only\.includes\('admin'\) \|\| only\.includes\('team-tls'\)\)\) await startTeamTls\(\);\s*ensureMarket\(\);/,
+    /if \(on\('customer'\) && \(!only \|\| only\.includes\('customer'\)\)\) await startCustomer\(\);\s*if \(on\('invitation'\) && \(!only \|\| only\.includes\('invitation'\)\)\) await startInvitation\(\);\s*if \(on\('apex'\) && \(!only \|\| only\.includes\('apex'\)\)\) await startApex\(\);\s*if \(!only \|\| HOST_SITES\.some\(\(name\) => only\.includes\(name\)\)\) await checkLocalTestHosts\(\);\s*if \(admin && \(!only \|\| only\.includes\('admin'\)\)\) await startAdmin\(secrets\);\s*if \(admin && \(!only \|\| only\.includes\('admin'\) \|\| only\.includes\('team-tls'\)\)\) await startTeamTls\(\);\s*ensureMarket\(\);/,
   );
   // The TEST chain (local-test-chain.mjs) stops after the services that read it (svc-protocol), before NATS. A second
   // worker (`second-worker`) stops before the services, so none outlives the database or bus it runs against. The TEST
@@ -1402,9 +1506,20 @@ console.log('local-test-stack: customer folder override checks passed');
   );
   assert.match(
     headers['Content-Security-Policy'],
-    /connect-src 'self' http:\/\/localhost:14500;/,
-    'the TEST sandbox address stands in for the sandbox API origin',
+    /connect-src 'self' http:\/\/localhost:14500 https:\/\/api\.turnkey\.com;/,
+    'the TEST sandbox address stands in for the sandbox API origin; the wallet provider is the fixed one (#10853)',
   );
+  // On the live test network the desk reads the person's own wallet from their browser; only that origin is added.
+  assert.match(
+    customerSecurityHeaders({ LOCAL_STACK_USER_VENUE: 'hl-testnet' })['Content-Security-Policy'],
+    /connect-src 'self' http:\/\/localhost:14500 https:\/\/api\.hyperliquid-testnet\.xyz https:\/\/api\.turnkey\.com;/,
+  );
+  for (const venue of ['hl-recorded', 'on', undefined])
+    assert.doesNotMatch(
+      customerSecurityHeaders({ LOCAL_STACK_USER_VENUE: venue })['Content-Security-Policy'],
+      /hyperliquid/,
+      String(venue),
+    );
   assert.match(headers['Content-Security-Policy'], /; report-uri \/__csp-report$/);
   assert.equal(headers['X-Frame-Options'], 'DENY');
   const legacy = cspReportRows(
@@ -1511,23 +1626,77 @@ console.log('local-test-stack: customer folder override checks passed');
   );
   assert.equal(buildStillFresh({ stampHead: 'h1' }, { repo: '/w/a', head: 'h1', edits: '' }, same), false, 'an older stamp builds once');
 
+  // #11041: a commit that changes only a service's start settings (tooling/scripts/local-stack-services/, #11230's
+  // once-a-minute sweep on the beta) moved no backend source, so the long-lived beta kept svc-trade on its old settings.
+  // A move there gives the services a new build id, which restarts them onto the new settings; tooling and docs elsewhere don't.
+  {
+    const { serviceSettingsMoved } = await import('./local-test-stack.mjs');
+    const repo = mkdtempSync(join(tmpdir(), 'settings-moved-'));
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    const commit = (file, text) => {
+      mkdirSync(dirname(join(repo, file)), { recursive: true });
+      writeFileSync(join(repo, file), text);
+      git('add', '-A');
+      git('commit', '-qm', file);
+      return git('rev-parse', 'HEAD');
+    };
+    try {
+      git('init', '-q');
+      const c1 = commit('tooling/scripts/local-stack-services/trade.mjs', "export default () => ({ SWEEP: '3000' });\n");
+      const c2 = commit('tooling/scripts/local-stack-services/trade.mjs', "export default () => ({ SWEEP: '60000' });\n");
+      const c3 = commit('docs/notes.md', 'a note\n');
+      const stampAt = (head) => ({ repo, head, settingsEdits: '' });
+      const now = (head) => ({ repo, head, edits: '' });
+      assert.equal(serviceSettingsMoved(stampAt(c1), now(c2)), true, "a service's settings changed: its services restart");
+      assert.equal(serviceSettingsMoved(stampAt(c2), now(c3)), false, 'a docs-only move restarts nothing');
+      assert.equal(serviceSettingsMoved(stampAt(c2), now(c2)), false, 'the same commit restarts nothing');
+      assert.equal(serviceSettingsMoved(stampAt(c2), { ...now(c2), edits: 'e1' }), true, 'an uncommitted settings edit restarts them');
+      assert.equal(serviceSettingsMoved({ repo, head: c2 }, now(c2)), true, 'a stamp from before settings counted restarts them once');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  }
+
   assert.equal(onCurrentBuild({ build: 'b1' }, 'b1'), true);
   assert.equal(onCurrentBuild({ build: 'b1' }, 'b2'), false, 'rebuilt since it started');
   assert.equal(onCurrentBuild({}, 'b2'), false, 'started before builds had ids');
   assert.equal(onCurrentBuild({}, undefined), true, 'no build id yet: nothing to compare');
 
-  // Each built part's start stops a process on another build first (services, console, Customer app, invitation site):
-  // its first act is the stop, for its own name and port. The stand-in stop ends the start there.
+  // Each built part's start stops a process on another build first (services, helpers, console, Customer app,
+  // invitation, apex, team-tls): its first act is the stop, for its own name and port. The stand-in stop ends it there.
   {
-    const { startNodeService, startCustomer, startInvitation, startAdmin, localTestServiceEnvs } = await import('./local-test-stack.mjs');
+    const {
+      startNodeService,
+      startCustomer,
+      startVideoStore,
+      startRailStatements,
+      startTestWalletProvider,
+      startTestVenue,
+      startInvitation,
+      startApex,
+      startAdmin,
+      startTeamTls,
+      localTestServiceEnvs,
+    } = await import('./local-test-stack.mjs');
     const { STACK_PORTS } = await import('./local-test-facts.mjs');
     const ledger = localTestServiceEnvs().find((d) => d.name === 'ledger');
     const halt = new Error('stopped here');
     for (const [part, port, start] of [
       ['ledger', Number(ledger.env.HTTP_PORT), (stop) => startNodeService({ name: 'ledger', env: () => ledger.env }, { stop })],
       ['customer', STACK_PORTS.customer, (stop) => startCustomer({ stop })],
+      ['video-store', STACK_PORTS['video-store'], (stop) => startVideoStore({}, { stop })],
+      ['rail-statements', STACK_PORTS['rail-statements'], (stop) => startRailStatements({ stop })],
+      ['test-wallet-provider', STACK_PORTS['test-wallet-provider'], (stop) => startTestWalletProvider({ stop })],
+      ['test-venue', STACK_PORTS['test-venue'], (stop) => startTestVenue('test-venue', { stop })],
+      ['test-venue-b', STACK_PORTS['test-venue-b'], (stop) => startTestVenue('test-venue-b', { stop })],
       ['invitation', STACK_PORTS.invitation, (stop) => startInvitation({ stop })],
+      ['apex', STACK_PORTS.apex, (stop) => startApex({ stop })],
       ['admin', STACK_PORTS.admin, (stop) => startAdmin({}, { stop })],
+      ['team-tls', STACK_PORTS['team-tls'], (stop) => startTeamTls({ stop })],
     ]) {
       const stops = [];
       await assert.rejects(
@@ -1544,6 +1713,123 @@ console.log('local-test-stack: customer folder override checks passed');
     }
   }
   console.log('local-test-stack: builds are fresh only for their own checkout and edits, and running parts restart onto a new build');
+}
+
+// 20a. A running service whose launch settings changed restarts onto them, as one on another build does. Before this, a
+// tooling-only commit kept the build fresh and the beta's svc-trade kept the TEST venue's 3 s own-funds sweep after
+// #11230 set a minute on the test network: 20 balance reads a minute went on (trade.venue_reads_minute, #11041).
+{
+  const { settingsMark, restartReason, startNodeService, localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const before = { TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '3000', HTTP_PORT: '17504' };
+  const after = { ...before, TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '60000' };
+  assert.equal(
+    settingsMark(before),
+    settingsMark({ HTTP_PORT: '17504', TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: '3000' }),
+    'key order is no change',
+  );
+  assert.notEqual(settingsMark(before), settingsMark(after), 'a changed value is a change');
+  assert.notEqual(
+    settingsMark(before),
+    settingsMark({ ...before, TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: '60000' }),
+    'a new key is a change',
+  );
+  const rec = { pid: 1, build: 'b1', settings: settingsMark(before) };
+  assert.equal(restartReason(rec, 'b1', settingsMark(before)), null, 'the same build and settings keep running');
+  assert.equal(restartReason(rec, 'b1', settingsMark(after)), 'new settings', 'a process on the old settings restarts');
+  assert.equal(restartReason(rec, 'b2', settingsMark(before)), 'the new build');
+  assert.equal(
+    restartReason({ pid: 1, build: 'b1' }, 'b1', settingsMark(before)),
+    'new settings',
+    'a record kept before settings restarts once',
+  );
+  assert.equal(restartReason({ pid: 1, build: 'b1' }, 'b1', undefined), null, 'a part that passes no settings restarts on its build only');
+  // With LOCAL_STACK_RESTART_ON_SETTINGS=on (the beta's), a service's start hands its own settings to the stop, so a live
+  // process on other settings is stopped first. Without it (a journey's stack), the stop judges the build alone, so a
+  // service keeps the one-off settings a `restart <service>` gave it through a later restart of another service.
+  const ledger = localTestServiceEnvs().find((d) => d.name === 'ledger');
+  const halt = new Error('stopped here');
+  const stopsWith = async (value) => {
+    const before = process.env.LOCAL_STACK_RESTART_ON_SETTINGS;
+    if (value === undefined) delete process.env.LOCAL_STACK_RESTART_ON_SETTINGS;
+    else process.env.LOCAL_STACK_RESTART_ON_SETTINGS = value;
+    const stops = [];
+    try {
+      await assert.rejects(
+        startNodeService(
+          { name: 'ledger', env: () => ledger.env },
+          {
+            stop: (...args) => {
+              stops.push(args);
+              throw halt;
+            },
+          },
+        ),
+        (err) => err === halt,
+      );
+    } finally {
+      if (before === undefined) delete process.env.LOCAL_STACK_RESTART_ON_SETTINGS;
+      else process.env.LOCAL_STACK_RESTART_ON_SETTINGS = before;
+    }
+    return stops[0];
+  };
+  assert.equal((await stopsWith('on'))[4], settingsMark(ledger.env), "on the beta the stop is given the start's settings");
+  assert.equal((await stopsWith(undefined))[4], undefined, "on a journey's stack the stop judges the build alone");
+  console.log('local-test-stack: a running service restarts onto changed launch settings');
+}
+
+// 20b. A banner site (customer, invitation, apex) still serving another banner restarts: before #10863's fix a start
+// kept a process that answered 200 with the old BANNER_TEXT, and the status table called the beta's apex DOWN.
+{
+  const { bannerSiteDecision } = await import('./local-test-stack.mjs');
+  const { BANNER_TEXT } = await import('../../apps/customer/deployment/test-banner.mjs');
+  const page = (banner) => `<html><body><div>${banner}</div></body></html>`;
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }), 'ready');
+  assert.equal(
+    bannerSiteDecision({ owned: true, status: 200, text: page('LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money') }),
+    'restart',
+    'a page with an older banner restarts its process',
+  );
+  assert.equal(bannerSiteDecision({ owned: true, status: 200, text: page(BANNER_TEXT) }, 'A NEWER BANNER'), 'restart');
+  assert.equal(bannerSiteDecision({ owned: true, status: 0, text: '' }), 'start');
+  assert.equal(bannerSiteDecision({ owned: false, status: 200, text: page(BANNER_TEXT) }), 'start');
+  // The check itself: a live process answering with the old banner is stopped and its port waited on; today's is kept.
+  const { bannerSiteReady, startCustomer, startInvitation, startApex } = await import('./local-test-stack.mjs');
+  const { STACK_PORTS } = await import('./local-test-facts.mjs');
+  const rec = { pid: 4242 };
+  for (const [banner, kept] of [
+    ['LOCAL TEST STACK — TEST PRICES · TEST FUNDS · not real money', false],
+    [BANNER_TEXT, true],
+  ]) {
+    const stops = [];
+    const answer = await bannerSiteReady('apex', rec, 'http://apex.test/', STACK_PORTS.apex, {
+      alive: (r) => r === rec,
+      get: async () => ({ status: 200, text: page(banner) }),
+      stop: async (...args) => stops.push(args),
+      open: async () => false,
+    });
+    assert.equal(answer, kept, kept ? "today's banner keeps the process" : 'the old banner does not');
+    assert.deepEqual(stops, kept ? [] : [['apex', rec]], kept ? 'nothing stopped' : 'the stale process is stopped');
+  }
+  // Each banner site's start asks that check first, for its own name and port. The stand-in ends the start there.
+  const halt = new Error('stopped here');
+  for (const [part, start] of [
+    ['customer', (ready) => startCustomer({ stop: async () => {}, ready })],
+    ['invitation', (ready) => startInvitation({ stop: async () => {}, ready })],
+    ['apex', (ready) => startApex({ stop: async () => {}, ready })],
+  ]) {
+    const asks = [];
+    await assert.rejects(
+      start((...args) => {
+        asks.push(args);
+        throw halt;
+      }),
+      (err) => err === halt,
+    );
+    assert.equal(asks.length, 1, `${part} asks the banner check once`);
+    assert.equal(asks[0][0], part);
+    assert.equal(asks[0][3], STACK_PORTS[part], `${part} checks its own port`);
+  }
+  console.log('local-test-stack: a banner site serving another banner restarts onto the current one');
 }
 
 // 21. A new TEST chain empties what services stored from the old one, so the indexer reads it from block 0 instead
@@ -1578,6 +1864,35 @@ console.log('local-test-stack: customer folder override checks passed');
     assert.deepEqual(did, [], 'a running chain keeps its record and its node');
     assert.equal(await startNewAnvil({}, '/bin/anvil', { ...io, alive: () => false }), true, 'a new anvil is renewed');
     assert.deepEqual(did, ['drop record', 'start anvil'], "the old node's record goes before the new node starts");
+  }
+  // #9873: on a slow runner the chain first answers after 30 s; the start waits for it to a deadline, and stops at once,
+  // naming its log, when the chain process has died. A fake clock moves 500 ms per pause, as the real one does.
+  {
+    const { waitForChain, CHAIN_START_BUDGET_MS } = await import('./local-test-stack.mjs');
+    const clock = () => {
+      let t = 0;
+      return { now: () => t, pause: async (ms) => void (t += ms) };
+    };
+    const stop = (msg) => {
+      throw new Error(msg);
+    };
+    const slow = clock();
+    const answersAt = (ms) => async () => (slow.now() >= ms ? '0x14a34' : null);
+    await waitForChain({ ...slow, ask: answersAt(35_000), alive: () => true, stop });
+    assert.equal(slow.now(), 35_000, 'a chain that first answers at 35 s (a slow runner, #9873) is waited for');
+    const dead = clock();
+    let asked = 0;
+    await assert.rejects(
+      waitForChain({ ...dead, ask: async () => (asked++, null), alive: () => asked < 3, stop }),
+      /the TEST chain stopped before it answered chain id 0x14a34 on http:\/\/127\.0\.0\.1:\d+ \(see .*chain\.log\)/,
+    );
+    assert.equal(dead.now(), 1_000, 'a chain whose process died fails at once, not at the deadline');
+    const never = clock();
+    await assert.rejects(
+      waitForChain({ ...never, ask: async () => '0x1', alive: () => true, stop }),
+      /the TEST chain never answered chain id 0x14a34 on .* in 120 s \(see .*chain\.log\)/,
+    );
+    assert.equal(never.now(), CHAIN_START_BUDGET_MS, 'a chain that never answers fails at the deadline');
   }
   // A failed seed stops the start before anything is forgotten; a seeded new chain forgets; a running chain never does.
   const stopped = (msg) => {
@@ -1756,6 +2071,11 @@ console.log('local-test-stack: customer folder override checks passed');
   const down = async () => ({ status: 0 });
   const absentRow = await serviceHealthRow('indexer', { procs: {}, chain: null, read: down });
   assert.equal(absentRow[3], 'absent (no TEST chain)');
+  // A service LOCAL_STACK_PROFILE leaves off reads off without being read, and doesn't fail the start (#11075).
+  const offRow = await serviceHealthRow('p2p', { procs: {}, chain, read: down, off: (n) => n === 'p2p' });
+  assert.equal(offRow[3], 'off (not in this profile)');
+  assert.equal(healthAllOk([offRow, ['market-maker', '-', '-', 'down']]), true);
+  assert.deepEqual(adaptersWanted({ LOCAL_STACK_PROFILE: 'launch-desk' })['test-wallet-provider'], true);
   assert.equal(
     (await serviceHealthRow('indexer', { procs: {}, chain, read: down }))[3],
     'DOWN (0)',
@@ -2017,6 +2337,40 @@ console.log('local-test-stack: customer folder override checks passed');
   console.log('local-test-stack: LOCAL_STACK_USER_VENUE reads the same in the stack and in trade env');
 }
 
+// On Hyperliquid's test network the seed lists no BTC-USDC spot pair (it has no bids, one stray ask at 6,100 and
+// no print since 10 Nov 2026, so it showed a BTC price ten times below the venue's BTC perpetual); the TEST venue keeps it.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const saved = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    const listings = (raw) => {
+      process.env.LOCAL_STACK_USER_VENUE = raw;
+      return localTestServiceEnvs()
+        .find((d) => d.name === 'trade')
+        .env.TRADE_USER_VENUE_TEST_LISTINGS.split(',');
+    };
+    // Live and replayed alike: a replay lists what the live run that wrote its recording listed.
+    for (const raw of ['hl-testnet', 'hl-recorded']) {
+      const testnet = listings(raw);
+      assert.ok(!testnet.includes('BTC-USDC'), `${raw} seeds no BTC-USDC`);
+      assert.ok(testnet.includes('PURR-USDC') && testnet.includes('BTC-PERP'), `${raw} keeps PURR-USDC and BTC-PERP`);
+    }
+    for (const raw of ['on', 'two']) assert.ok(listings(raw).includes('BTC-USDC'), `${raw} seeds BTC-USDC`);
+    // Every TEST perpetual the venue lists, one file each in packages/venue-sim/src/instruments/, is seeded, in file order.
+    const { testVenuePerpetuals } = await import('./local-test-venue.mjs');
+    const perps = testVenuePerpetuals();
+    assert.ok(perps.length >= 13 && perps[0] === 'BTC-PERP' && perps.includes('XJRN-PERP'), `the venue's perpetuals: ${perps}`);
+    assert.deepEqual(
+      listings('on').filter((s) => !s.startsWith('xyz:') && s.endsWith('-PERP')),
+      perps,
+    );
+  } finally {
+    if (saved === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = saved;
+  }
+  console.log('local-test-stack: the Hyperliquid test network seeds no BTC-USDC spot pair');
+}
+
 // A Hyperliquid start names its recording and the address it is for, never a key; a running venue that
 // answers for another source (the simulator where Hyperliquid is wanted, another recording or trader) is not kept.
 {
@@ -2041,7 +2395,46 @@ console.log('local-test-stack: customer folder override checks passed');
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, recording: 'J-y' }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, trader: `0x${'cd'.repeat(20)}` }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor('not json', 'sim', hl), true);
+  assert.equal(venueAnswersFor('not json', 'sim', hl, true), false, 'strict mode requires health.strict === true');
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: false }), 'sim', hl, true), false);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, true), true);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, false), false);
+  const { testVenueEnv } = await import('./local-test-stack.mjs');
+  const venueEnv = (env) => testVenueEnv({ kind: 'sim', hl: { recording: null, trader: null }, venueId: '', chain: null, env });
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'off' }).TEST_VENUE_STRICT, 'on', 'custody-off launch-desk defaults strict on');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'on' }).TEST_VENUE_STRICT, 'off', 'custody-on frozen shards default strict off');
+  assert.equal(venueEnv({}).TEST_VENUE_STRICT, 'off', 'unset custody defaults strict off');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'off', LOCAL_STACK_VENUE_SIM_STRICT: 'off' }).TEST_VENUE_STRICT, 'off');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'on', LOCAL_STACK_VENUE_SIM_STRICT: 'on' }).TEST_VENUE_STRICT, 'on');
+  assert.throws(() => venueEnv({ LOCAL_STACK_VENUE_SIM_STRICT: 'maybe' }), /LOCAL_STACK_VENUE_SIM_STRICT/);
   console.log('local-test-stack: a Hyperliquid start names its recording and trader, and a venue answering for another is not kept');
+}
+
+// #11061: the live Hyperliquid test network is the hosted beta's alone. A builder's or CI's stack shares the beta's box
+// and IP, and one live desk spent about 880 of the IP's 1,200 weight a minute (#11045), so `hl-testnet` alone refuses:
+// it reaches the live network only beside LOCAL_STACK_LIVE_TEST_NETWORK=on, which the beta host and the daily live run
+// set. The default (unset) starts no venue, and a flip of either default fails here.
+{
+  const { liveTestNetworkRefusal, serveTestVenue, userVenueKind } = await import('./local-test-venue.mjs');
+  assert.equal(userVenueKind(undefined), null, 'unset starts no venue');
+  for (const raw of [undefined, '', 'off', 'yes', '1', 'true', ' on-ish ']) {
+    const env = raw === undefined ? {} : { LOCAL_STACK_LIVE_TEST_NETWORK: raw };
+    assert.match(liveTestNetworkRefusal('hl-testnet', env) ?? '', /LOCAL_STACK_LIVE_TEST_NETWORK=on/, `refused: ${JSON.stringify(raw)}`);
+  }
+  assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), null);
+  assert.equal(liveTestNetworkRefusal('hl-testnet', { LOCAL_STACK_LIVE_TEST_NETWORK: ' on ' }), null);
+  // Nothing but the live kind needs the switch: the simulator and the recording make no network call.
+  for (const kind of [null, 'sim', 'hl-recorded']) assert.equal(liveTestNetworkRefusal(kind, {}), null, `kind ${kind}`);
+  // The venue process refuses on its own too, before it listens: a stack bypassed still never reaches the live network.
+  let started = null;
+  await assert.rejects(
+    (async () => {
+      started = await serveTestVenue({ host: '127.0.0.1', port: 0, appEnv: 'dev', kind: 'hl-testnet', env: {} });
+    })(),
+    /LOCAL_STACK_LIVE_TEST_NETWORK=on/,
+  );
+  if (started?.server) await new Promise((r) => started.server.close(r));
+  console.log('local-test-stack: the live test network needs LOCAL_STACK_LIVE_TEST_NETWORK=on beside hl-testnet');
 }
 
 // No stack service listens on a port the test chain uses: the TEST venue first took 14533, the chain's second gate, and
@@ -2050,9 +2443,9 @@ console.log('local-test-stack: customer folder override checks passed');
 {
   const { slotPorts } = await import('./local-test-facts.mjs');
   const held = [0, 1, 2, 3].flatMap((slot) => {
-    const { stack, fixSockets, hooks, chain } = slotPorts(slot);
+    const { stack, hooks, chain } = slotPorts(slot);
     const workers = Array.from({ length: 20 }, (_, i) => stack.edge + 400 + i);
-    return [...Object.values(stack), ...Object.values(fixSockets), ...Object.values(hooks), ...Object.values(chain), ...workers];
+    return [...Object.values(stack), ...Object.values(hooks), ...Object.values(chain), ...workers];
   });
   assert.ok(held.length > 4 * 40, 'the port tables were read');
   const clash = held.filter((port, i) => held.indexOf(port) !== i);
@@ -2305,4 +2698,792 @@ console.log('local-test-stack: customer folder override checks passed');
   );
 
   console.log('local-test-stack: a slot whose owner is gone is taken back, and a live owner keeps its own');
+}
+
+// The owner's vendor keys (the box's sealed vendors.local.json): a service gets them only when its own switch asks, and no
+// refusal ever carries a value.
+{
+  const { localTestServiceEnvs, PLAN_SECRETS, vendorKeys } = await import('./local-test-stack.mjs');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendor-keys-'));
+  const file = path.join(dir, 'vendors.local.json');
+  const names = ['TURNKEY_ORGANIZATION_ID', 'TURNKEY_API_PUBLIC_KEY', 'TURNKEY_API_PRIVATE_KEY'];
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      TURNKEY_ORGANIZATION_ID: ' org-SECRET ',
+      TURNKEY_API_PUBLIC_KEY: 'pub-SECRET',
+      TURNKEY_API_PRIVATE_KEY: 'priv-SECRET',
+    }),
+  );
+  assert.deepEqual(vendorKeys(names, file), {
+    TURNKEY_ORGANIZATION_ID: 'org-SECRET',
+    TURNKEY_API_PUBLIC_KEY: 'pub-SECRET',
+    TURNKEY_API_PRIVATE_KEY: 'priv-SECRET',
+  });
+  const refusal = (fn) => {
+    try {
+      fn();
+    } catch (err) {
+      return err.message;
+    }
+    assert.fail('expected a refusal');
+  };
+  const missing = refusal(() => vendorKeys([...names, 'OPENSANCTIONS_API_KEY'], file, 'the switch'));
+  assert.match(missing, /^the switch needs OPENSANCTIONS_API_KEY in .*vendors\.local\.json/);
+  assert.doesNotMatch(missing, /SECRET/, 'a refusal never carries a value');
+  fs.writeFileSync(file, '{"TURNKEY_ORGANIZATION_ID": "org-SECRET", broken');
+  const malformed = refusal(() => vendorKeys(names, file));
+  assert.doesNotMatch(malformed, /SECRET/, 'a malformed file is refused by its name alone');
+  assert.match(
+    refusal(() => vendorKeys(names, path.join(dir, 'none.json'))),
+    /needs TURNKEY_ORGANIZATION_ID, TURNKEY_API_PUBLIC_KEY/,
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  const envOf = (envs, name) => envs.find((d) => d.name === name).env;
+  const prior = { wallet: process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, screener: process.env.LOCAL_STACK_PAY_SCREENER };
+  try {
+    delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
+    delete process.env.LOCAL_STACK_PAY_SCREENER;
+    const plain = localTestServiceEnvs(PLAN_SECRETS);
+    for (const { name, env } of plain)
+      for (const key of [...names, 'OPENSANCTIONS_API_KEY']) assert.equal(env[key], undefined, `${name} gets no ${key} by default`);
+    assert.equal(envOf(plain, 'protocol').PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'TEST:test');
+    assert.equal(envOf(plain, 'pay').PAY_SCREENING_SCREENER, 'local-test');
+    // With the switch and no sealed file in this state folder, the start stops, naming the switch and the file.
+    process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET = 'turnkey';
+    assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey needs TURNKEY_ORGANIZATION_ID/);
+    delete process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET;
+    process.env.LOCAL_STACK_PAY_SCREENER = 'opensanctions';
+    assert.throws(() => localTestServiceEnvs(PLAN_SECRETS), /LOCAL_STACK_PAY_SCREENER=opensanctions needs OPENSANCTIONS_API_KEY/);
+  } finally {
+    for (const [key, value] of [
+      ['LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET', prior.wallet],
+      ['LOCAL_STACK_PAY_SCREENER', prior.screener],
+    ])
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
+}
+
+// 25. Beta-profile static invariants (#12371):
+// (1) every /api/<module> the shown rooms in beta-screens.json read is enabled in PROFILES['launch-desk'];
+// (2) every start* helper in local-test-stack.mjs calls stopForNewBuild and records its build;
+// (3) every outside host in the beta's stack settings passes BETA_ROUND_HOSTS.
+// Each invariant is also verified to fail on a planted fault.
+{
+  const { parseSync } = await import('oxc-parser');
+  const { PROFILES } = await import('./local-stack-profile.mjs');
+  const { recordName } = await import('../codemod/call-records/index.mjs');
+  const { UPSTREAMS } = await tsImport('../../services/svc-edge/src/routes.ts', import.meta.url);
+  const { betaRoomList } = await tsImport('../../apps/customer/src/app/beta-volt.ts', import.meta.url);
+  const { betaOffFeatureFor } = await tsImport('../../apps/customer/src/app/feature-registry.ts', import.meta.url);
+  const { BETA_OWN_HOSTS, BETA_ROUND_HOSTS, betaPaths, outsideAddresses, stackEnv } = await import('../beta/beta-host.mjs');
+  const { customerSiteEnv, localTestServiceEnvs, PLAN_SECRETS, testVenueEnv, testWalletProviderEnv } =
+    await import('./local-test-stack.mjs');
+  const { hlSource, testVenueId, userVenueKind } = await import('./local-test-venue.mjs');
+
+  const readTextFile = (file) => readFileSync(file, 'utf8');
+  const custSrc = join(repo, 'apps', 'customer', 'src');
+
+  // --- (1) Launch-desk profile covers every /api/<module> read by shown beta-screens.json rooms (#11940, #12371) ---
+  const betaRoomsJson = JSON.parse(readTextFile(join(custSrc, 'app', 'beta-screens.json'))).rooms;
+  const allRooms = [];
+  for (const area of ['public', 'home', 'money', 'trade', 'pay', 'more', 'person', 'team', 'web3']) {
+    const mod = await tsImport(`../../apps/customer/src/app/rooms/${area}.ts`, import.meta.url);
+    allRooms.push(...mod[`${area}Rooms`]);
+  }
+  const roomByPath = new Map(allRooms.map((r) => [r.path, r]));
+  const prevBeta = globalThis.__BETA_VOLT_ROOMS__;
+  let shownBetaRooms;
+  try {
+    globalThis.__BETA_VOLT_ROOMS__ = betaRoomList(betaRoomsJson, allRooms);
+    const EVERY_NEED = { business: true, venue: true, staking: true, vaults: true };
+    shownBetaRooms = betaRoomsJson.filter((p) => !betaOffFeatureFor(p, EVERY_NEED));
+  } finally {
+    if (prevBeta === undefined) delete globalThis.__BETA_VOLT_ROOMS__;
+    else globalThis.__BETA_VOLT_ROOMS__ = prevBeta;
+  }
+  assert.ok(shownBetaRooms.length >= 60, `expected beta rooms, got ${shownBetaRooms.length}`);
+
+  const resolveLocal = (fromFile, spec) => {
+    if (!spec.startsWith('.')) return null;
+    const base = resolve(dirname(fromFile), spec);
+    for (const c of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}.mjs`,
+      join(base, 'index.ts'),
+      join(base, 'index.tsx'),
+      join(base, 'index.js'),
+    ]) {
+      if (existsSync(c) && statSync(c).isFile()) return c;
+    }
+    return null;
+  };
+
+  // Screen id -> entry file from apps/customer/src/app/screens.ts
+  const screensFile = join(custSrc, 'app', 'screens.ts');
+  const screenEntry = new Map();
+  for (const m of readTextFile(screensFile).matchAll(/['"]?([a-z/-]+)['"]?\s*:\s*\(\)\s*=>\s*import\(['"]([^'"]+)['"]\)/g)) {
+    const resolved = resolveLocal(screensFile, m[2]);
+    if (resolved) screenEntry.set(m[1], resolved);
+  }
+
+  // Every non-screen (or AccountRoutes) room path -> its entry component file(s).
+  // Every shown room in beta-screens.json must resolve here or through screens.ts; an unmapped room fails the test.
+  const routeEntries = (routePath) => {
+    const room = roomByPath.get(routePath);
+    assert.ok(room, `beta-screens.json room ${routePath} is missing from apps/customer/src/app/rooms/`);
+    if (room.screen && room.screen !== 'account') {
+      const entry = screenEntry.get(room.screen);
+      assert.ok(entry, `screen ${room.screen} for ${routePath} is missing from screens.ts`);
+      return [entry];
+    }
+    const at = (...rels) => rels.map((rel) => join(custSrc, rel));
+    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
+    if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
+    if (routePath === '/login') return at('features/public/AuthForm.tsx');
+    if (routePath === '/findPwd' || routePath === '/completePasswordReset') return at('features/public/PasswordRecovery.tsx');
+    if (routePath === '/help' || routePath === '/helpdetail') return at('features/public/PublicHelp.tsx');
+    if (routePath === '/help/official-channels') return at('features/public/help/OfficialChannelsRoom.tsx');
+    if (routePath === '/help/mule-policy') return at('features/public/help/MulePolicyRoom.tsx');
+    if (routePath === '/developers' || routePath.startsWith('/developers/')) return at('features/developers/DevelopersRoutes.tsx');
+    if (routePath === '/status') return at('features/public/status-room/StatusRoom.tsx');
+    if (routePath === '/notice') return at('features/public/notices/NoticeRoom.tsx');
+    if (routePath === '/fees') return at('features/public/FeesPage.tsx');
+    if (routePath === '/fees/my-tier') return at('features/public/MyTierPage.tsx');
+    if (routePath === '/support/guest/request') return at('features/more/guest-request/GuestRequestRoom.tsx');
+    if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
+    if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
+    if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
+    if (routePath === '/uc/safe') return at('features/account/Security.tsx');
+    if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
+    if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
+    if (routePath === '/uc/safe/api-keys/:keyId') return at('features/account/ApiKeyDetail.tsx');
+    if (routePath === '/uc/safe/compromised') return at('features/account/Compromised.tsx');
+    if (routePath === '/uc/safe/staff-access') return at('features/account/StaffAccess.tsx');
+    if (routePath === '/uc/safe/post-quantum') return at('features/protocol/post-quantum/PostQuantumRoom.tsx');
+    if (routePath === '/verification') return at('features/account/Verification.tsx');
+    if (routePath === '/view') return at('features/account/View.tsx');
+    if (routePath === '/identbusiness') return at('features/account/BusinessVerification.tsx');
+    if (routePath === '/wallet') return at('features/protocol/wallet/WalletHomeRoom.tsx');
+    if (routePath === '/wallet/embedded') return at('features/protocol/embedded-wallet/EmbeddedWalletRoom.tsx');
+    if (routePath === '/wallet/send') return at('features/protocol/wallet/SendRoom.tsx');
+    if (routePath === '/wallet/venue') return at('features/protocol/venue-wallet/VenueWalletRoom.tsx');
+    if (routePath === '/uc/assets') return at('features/money/SupportedAssets.tsx');
+    if (routePath === '/bank/spaces') return at('features/money/spaces/SpacesRoom.tsx');
+    if (routePath === '/bank/cards') return at('features/money/cards-room/CardsRoom.tsx');
+    if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
+    if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
+    if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
+    // The old Trade address forwards to the room under Developers (issue 14349).
+    if (routePath === '/developers/downloads' || routePath === '/trade/markets/downloads')
+      return at('features/developers/data-downloads/DataDownloadsRoom.tsx');
+    if (routePath === '/trade/orders')
+      return at(
+        'features/trade/orders/OrderHistoryRoom.tsx',
+        'features/trade/orders/VenueOrders.tsx',
+        'features/trade/orders/FuturesOrdersRoom.tsx',
+      );
+    if (routePath === '/trade/orders/:id')
+      return at(
+        'features/trade/orders/OrderDetailRoom.tsx',
+        'features/trade/orders/VenueOrders.tsx',
+        'features/trade/orders/FuturesOrderDetail.tsx',
+      );
+    if (routePath === '/trade/positions')
+      return at(
+        'features/trade/positions/AllVenuesPositions.tsx',
+        'screens/trade/futures/VenueBlotter.tsx',
+        'screens/trade/perps/PerpsFrame.tsx',
+      );
+    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
+    if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
+    if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
+    if (routePath === '/agents') return at('features/more/agents-room/AgentsRoom.tsx');
+    if (routePath === '/agents/:agentId') return at('features/more/agent-room/OwnAgentRoom.tsx');
+    if (routePath === '/agents/connect') return at('features/more/AgentConnect.tsx');
+    if (routePath === '/agents/new') return at('features/more/AgentBuilder.tsx');
+    assert.fail(`unmapped shown beta-screens.json room: ${routePath}`);
+  };
+
+  // Published contracts record name -> module name
+  const recordModule = new Map();
+  const procDir = join(repo, 'packages', 'contracts', 'procedures');
+  for (const f of readdirSync(procDir).filter((x) => x.endsWith('.schema.json'))) {
+    const { procedures } = JSON.parse(readTextFile(join(procDir, f)));
+    for (const r of Object.values(procedures)) if (r.module && r.path) recordModule.set(recordName(r.module, r.path), r.module);
+  }
+
+  // Edge /api/<module> -> stack service name (from svc-edge UPSTREAMS + EDGE_UPSTREAMS)
+  const moduleToService = new Map([
+    ['v1', 'trade'],
+    ['edge', 'edge'],
+  ]);
+  for (const u of UPSTREAMS) {
+    if (!/^\/api\/[a-z0-9-]+$/.test(u.prefix)) continue;
+    moduleToService.set(u.prefix.slice('/api/'.length), u.envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-'));
+  }
+
+  // Symbol-aware AST analysis of a TS/TSX file: tracks which imports, property calls, and API modules each top-level
+  // declaration uses, so importing a small helper (e.g. positionPath) never pulls in unrelated components in that file.
+  const hiddenPathSegment = (node) => {
+    if (node?.type !== 'CallExpression') return null;
+    const callee = node.callee;
+    const name =
+      callee?.type === 'Identifier' ? callee.name : callee?.type === 'MemberExpression' && !callee.computed ? callee.property?.name : null;
+    if (name !== 'isHiddenPath' || node.arguments[0]?.type !== 'Literal' || typeof node.arguments[0].value !== 'string') return null;
+    return /^\/([a-z0-9-]+)/.exec(node.arguments[0].value)?.[1] ?? null;
+  };
+
+  const negatedHiddenSegments = (expr) => {
+    const out = new Set();
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.type === 'UnaryExpression' && n.operator === '!') {
+        const seg = hiddenPathSegment(n.argument);
+        if (seg) out.add(seg);
+        return;
+      }
+      if (n.type === 'LogicalExpression' && (n.operator === '&&' || n.operator === '||')) {
+        visit(n.left);
+        visit(n.right);
+      }
+    };
+    visit(expr);
+    return out;
+  };
+
+  const positiveHiddenSegments = (expr) => {
+    const out = new Set();
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      const seg = hiddenPathSegment(n);
+      if (seg) {
+        out.add(seg);
+        return;
+      }
+      if (n.type === 'LogicalExpression' && n.operator === '||') {
+        visit(n.left);
+        visit(n.right);
+      }
+    };
+    visit(expr);
+    return out;
+  };
+
+  const collectRefsAndCalls = (rootNode) => {
+    const refs = new Set();
+    const directMods = new Set();
+    const methodMods = new Map();
+    const calledProps = new Set();
+    const hiddenModules = new Set();
+
+    const walk = (node, propName, activeHidden) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item, propName, activeHidden);
+        return;
+      }
+      // Track early-return guard: `if (... || isHiddenPath('/token')) return ...;`
+      if (node.type === 'BlockStatement') {
+        let blockHidden = activeHidden;
+        for (const stmt of node.body) {
+          walk(stmt, propName, blockHidden);
+          if (stmt.type === 'IfStatement') {
+            const pos = positiveHiddenSegments(stmt.test);
+            const cons = stmt.consequent;
+            const returns =
+              cons?.type === 'ReturnStatement' || (cons?.type === 'BlockStatement' && cons.body.some((s) => s.type === 'ReturnStatement'));
+            if (pos.size && returns) blockHidden = new Set([...blockHidden, ...pos]);
+          }
+        }
+        return;
+      }
+      // Track ternary / if guard: `!isHiddenPath('/campaigns') ? <Campaigns /> : ...`
+      if (node.type === 'ConditionalExpression' || node.type === 'IfStatement') {
+        walk(node.test, propName, activeHidden);
+        const neg = negatedHiddenSegments(node.test);
+        const pos = positiveHiddenSegments(node.test);
+        // If guarded by `!isHiddenPath('/campaigns')` (where '/campaigns' is hidden on beta), skip the consequent for beta!
+        if (!neg.size) walk(node.consequent, propName, activeHidden);
+        else {
+          for (const seg of neg) hiddenModules.add(seg);
+        }
+        if (node.alternate) {
+          if (!pos.size) walk(node.alternate, propName, activeHidden);
+          else {
+            for (const seg of pos) hiddenModules.add(seg);
+          }
+        }
+        return;
+      }
+      if (node.type === 'Identifier') refs.add(node.name);
+      if (node.type === 'JSXIdentifier') refs.add(node.name);
+      let nextProp = propName;
+      if (
+        node.type === 'Property' &&
+        node.key?.type === 'Identifier' &&
+        (node.value?.type === 'ArrowFunctionExpression' || node.value?.type === 'FunctionExpression')
+      ) {
+        nextProp = node.key.name;
+      }
+      if (node.type === 'MemberExpression' && !node.computed && node.property?.type === 'Identifier') {
+        calledProps.add(node.property.name);
+      }
+      if (node.type === 'CallExpression') {
+        const seg = hiddenPathSegment(node);
+        if (seg) hiddenModules.add(seg);
+        const callee = node.callee;
+        const calleeName =
+          callee?.type === 'Identifier'
+            ? callee.name
+            : callee?.type === 'MemberExpression' && !callee.computed
+              ? callee.property?.name
+              : null;
+        const recordMod = (mod) => {
+          if (!mod || activeHidden.has(mod)) return;
+          if (nextProp) {
+            if (!methodMods.has(nextProp)) methodMods.set(nextProp, new Set());
+            methodMods.get(nextProp).add(mod);
+          } else {
+            directMods.add(mod);
+          }
+        };
+        if (
+          (calleeName === 'query' || calleeName === 'mutate' || calleeName === 'plain' || calleeName === 'scopedRest') &&
+          node.arguments[0]?.type === 'Literal' &&
+          typeof node.arguments[0].value === 'string'
+        ) {
+          recordMod(node.arguments[0].value);
+        }
+        if (calleeName === 'rest') recordMod('trade');
+        if (calleeName === 'call' && node.arguments[0]?.type === 'Identifier') recordMod(recordModule.get(node.arguments[0].name));
+        if (calleeName === 'callAs' && node.arguments[1]?.type === 'Identifier') recordMod(recordModule.get(node.arguments[1].name));
+        if (calleeName === 'fetch' && node.arguments[0]) {
+          const a0 = node.arguments[0];
+          const raw =
+            a0.type === 'Literal' && typeof a0.value === 'string'
+              ? a0.value
+              : a0.type === 'TemplateLiteral'
+                ? (a0.quasis[0]?.value?.cooked ?? '')
+                : '';
+          const m = /^\/api\/([a-z0-9-]+)/.exec(raw);
+          if (m) recordMod(m[1]);
+        }
+        if (calleeName !== 'call' && calleeName !== 'callAs') {
+          for (const arg of node.arguments) {
+            if (arg?.type === 'Identifier' && recordModule.has(arg.name)) recordMod(recordModule.get(arg.name));
+          }
+        }
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'start' || k === 'end' || k === 'type') continue;
+        if (node.type === 'Property' && k === 'key' && !node.computed && !node.shorthand) continue;
+        if (node.type === 'MemberExpression' && k === 'property' && !node.computed) continue;
+        if (node.type === 'JSXAttribute' && k === 'name') continue;
+        if (v && typeof v === 'object') walk(v, nextProp, activeHidden);
+      }
+    };
+    walk(rootNode, null, new Set());
+    return { refs, directMods, methodMods, calledProps, hiddenModules };
+  };
+
+  const moduleCache = new Map();
+  const analyzeTsModule = (file, overrideSrc = null) => {
+    if (!overrideSrc && moduleCache.has(file)) return moduleCache.get(file);
+    const src = overrideSrc ?? readTextFile(file);
+    const parsed = parseSync(file, src);
+    const localImports = new Map(); // localName -> { file, importedName }
+    const sideEffectImports = [];
+    for (const imp of parsed.module.staticImports) {
+      if (imp.entries.length && imp.entries.every((e) => e.isType)) continue;
+      const target = resolveLocal(file, imp.moduleRequest.value);
+      if (!target) continue;
+      if (!imp.entries.length) {
+        sideEffectImports.push(target);
+        continue;
+      }
+      for (const e of imp.entries) {
+        if (e.isType) continue;
+        const importedName =
+          e.importName.kind === 'NamespaceObject' ? '*' : e.importName.kind === 'Default' ? 'default' : (e.importName.name ?? '*');
+        localImports.set(e.localName.value, { file: target, name: importedName });
+      }
+    }
+    const reexports = new Map(); // exportedName -> [{ file, name }]
+    const starReexports = [];
+    for (const exp of parsed.module.staticExports) {
+      for (const e of exp.entries) {
+        if (e.isType || !e.moduleRequest) continue;
+        const target = resolveLocal(file, e.moduleRequest.value);
+        if (!target) continue;
+        if (e.importName.kind === 'AllButDefault' || e.exportName.kind === 'None') starReexports.push(target);
+        else {
+          const expName = e.exportName.name ?? 'default';
+          const impName = e.importName.kind === 'Default' ? 'default' : (e.importName.name ?? '*');
+          if (!reexports.has(expName)) reexports.set(expName, []);
+          reexports.get(expName).push({ file: target, name: impName });
+        }
+      }
+    }
+
+    // Index each top-level declaration by its local name and export name
+    const decls = new Map(); // localName -> analysis
+    const exportsMap = new Map(); // exportName -> localName
+    const topLevelEffects = [];
+    const addDecl = (name, node) => {
+      const analysis = collectRefsAndCalls(node);
+      decls.set(name, analysis);
+    };
+    const indexDeclNode = (node, exportedAs = null) => {
+      if (!node) return;
+      if (node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') {
+        const name = node.id?.name ?? '__default__';
+        addDecl(name, node);
+        if (exportedAs) exportsMap.set(exportedAs, name);
+      } else if (node.type === 'VariableDeclaration') {
+        for (const d of node.declarations) {
+          if (d.id?.type === 'Identifier') {
+            addDecl(d.id.name, d.init ?? d);
+            if (exportedAs) exportsMap.set(exportedAs, d.id.name);
+          } else {
+            topLevelEffects.push(collectRefsAndCalls(d));
+          }
+        }
+      } else if (exportedAs) {
+        addDecl('__default__', node);
+        exportsMap.set(exportedAs, '__default__');
+      }
+    };
+    for (const stmt of parsed.program.body) {
+      if (stmt.type === 'ImportDeclaration' || stmt.type === 'ExportAllDeclaration') continue;
+      if (stmt.type === 'TSTypeAliasDeclaration' || stmt.type === 'TSInterfaceDeclaration') continue;
+      if (stmt.type === 'ExportDefaultDeclaration') {
+        indexDeclNode(stmt.declaration, 'default');
+      } else if (stmt.type === 'ExportNamedDeclaration') {
+        if (stmt.source) continue;
+        if (stmt.declaration) {
+          if (stmt.declaration.type === 'VariableDeclaration') {
+            for (const d of stmt.declaration.declarations) {
+              if (d.id?.type === 'Identifier') {
+                addDecl(d.id.name, d.init ?? d);
+                exportsMap.set(d.id.name, d.id.name);
+              }
+            }
+          } else if (stmt.declaration.id?.name) {
+            indexDeclNode(stmt.declaration, stmt.declaration.id.name);
+          }
+        }
+        for (const spec of stmt.specifiers ?? []) {
+          if (spec.exportKind === 'type') continue;
+          const local = spec.local?.name;
+          const exp = spec.exported?.name ?? local;
+          if (local && exp) exportsMap.set(exp, local);
+        }
+      } else if (stmt.type === 'FunctionDeclaration' || stmt.type === 'ClassDeclaration' || stmt.type === 'VariableDeclaration') {
+        indexDeclNode(stmt, null);
+      } else {
+        topLevelEffects.push(collectRefsAndCalls(stmt));
+      }
+    }
+    const info = { localImports, sideEffectImports, reexports, starReexports, decls, exportsMap, topLevelEffects };
+    if (!overrideSrc) moduleCache.set(file, info);
+    return info;
+  };
+
+  /**
+   * Traces every /api/<module> reachable from `roots` and returns any module whose stack service is not in `profileServices`.
+   * Pure over `profileServices` and optional `overrides` (Map<absFile, source>) so planted-fault tests run in memory.
+   */
+  const checkBetaModulesAgainstProfile = (roots, profileServices, overrides = new Map()) => {
+    const on = new Set(profileServices);
+    const getMod = (file) => (overrides.has(file) ? analyzeTsModule(file, overrides.get(file)) : analyzeTsModule(file));
+    const visitedDecls = new Set(); // file#localName
+    const visitedAll = new Set(); // files visited whole
+    const queue = roots.map((file) => ({ file, exportName: '*' }));
+    const activeAnalyses = []; // { file, analysis }
+
+    const visitLocal = (file, mod, localName) => {
+      const key = `${file}#${localName}`;
+      if (visitedDecls.has(key)) return;
+      visitedDecls.add(key);
+      if (mod.localImports.has(localName)) {
+        const imp = mod.localImports.get(localName);
+        queue.push({ file: imp.file, exportName: imp.name });
+        return;
+      }
+      const analysis = mod.decls.get(localName);
+      if (!analysis) return;
+      activeAnalyses.push({ file, analysis });
+      for (const ref of analysis.refs) {
+        if (mod.decls.has(ref) || mod.localImports.has(ref)) visitLocal(file, mod, ref);
+      }
+    };
+
+    while (queue.length) {
+      const { file, exportName } = queue.pop();
+      const mod = getMod(file);
+      if (exportName === '*') {
+        if (visitedAll.has(file)) continue;
+        visitedAll.add(file);
+        for (const se of mod.sideEffectImports) queue.push({ file: se, exportName: '*' });
+        for (const eff of mod.topLevelEffects) {
+          activeAnalyses.push({ file, analysis: eff });
+          for (const ref of eff.refs) if (mod.decls.has(ref) || mod.localImports.has(ref)) visitLocal(file, mod, ref);
+        }
+        for (const localName of mod.decls.keys()) visitLocal(file, mod, localName);
+        for (const list of mod.reexports.values()) for (const r of list) queue.push({ file: r.file, exportName: r.name });
+        for (const s of mod.starReexports) queue.push({ file: s, exportName: '*' });
+        continue;
+      }
+      if (mod.exportsMap.has(exportName)) {
+        visitLocal(file, mod, mod.exportsMap.get(exportName));
+      } else if (mod.reexports.has(exportName)) {
+        for (const r of mod.reexports.get(exportName)) queue.push({ file: r.file, exportName: r.name });
+      } else {
+        for (const s of mod.starReexports) queue.push({ file: s, exportName });
+      }
+    }
+
+    const calledProps = new Set();
+    for (const { analysis } of activeAnalyses) for (const p of analysis.calledProps) calledProps.add(p);
+
+    const moduleFiles = new Map();
+    for (const { file, analysis } of activeAnalyses) {
+      const rel = file.startsWith(custSrc) ? file.slice(custSrc.length + 1) : file;
+      const record = (m) => {
+        if (m === 'v2' || m === 'ledger') return;
+        if (analysis.hiddenModules.has(m)) return;
+        if (!moduleFiles.has(m)) moduleFiles.set(m, new Set());
+        moduleFiles.get(m).add(rel);
+      };
+      for (const m of analysis.directMods) record(m);
+      for (const [prop, mods] of analysis.methodMods) if (calledProps.has(prop)) for (const m of mods) record(m);
+    }
+
+    const missing = [];
+    for (const [modName, files] of [...moduleFiles.entries()].sort()) {
+      const svc = moduleToService.get(modName);
+      if (!svc || !on.has(svc)) missing.push({ module: modName, service: svc ?? null, files: [...files].sort() });
+    }
+    return { modules: [...moduleFiles.keys()].sort(), missing };
+  };
+
+  const betaRoots = [
+    ...new Set([
+      ...shownBetaRooms.flatMap(routeEntries),
+      join(custSrc, 'app', 'Shell.tsx'),
+      join(custSrc, 'app', 'TopBar.tsx'),
+      join(custSrc, 'app', 'TopSearch.tsx'),
+      join(custSrc, 'app', 'AccountMenu.tsx'),
+      join(custSrc, 'app', 'BetaAccess.ts'),
+      join(custSrc, 'app', 'Web3Shell.tsx'),
+      join(custSrc, 'features', 'session', 'session.tsx'),
+    ]),
+  ];
+  for (const root of betaRoots) assert.ok(existsSync(root), `missing beta room root ${root}`);
+
+  const betaCheck = checkBetaModulesAgainstProfile(betaRoots, PROFILES['launch-desk']);
+  assert.ok(betaCheck.modules.includes('tax'), 'beta rooms reach svc-tax (/money/pnl)');
+  assert.ok(betaCheck.modules.includes('support'), 'beta rooms reach svc-support (/support)');
+  assert.ok(betaCheck.modules.includes('agents'), 'beta rooms reach svc-agents (/agents)');
+  assert.ok(betaCheck.modules.includes('p2p'), 'beta rooms reach svc-p2p (/p2p, /uc/order)');
+  assert.deepEqual(
+    betaCheck.missing,
+    [],
+    `beta rooms read /api/<module> not enabled in PROFILES['launch-desk']: ${JSON.stringify(betaCheck.missing)}`,
+  );
+
+  // Planted faults for (1): removing tax (#11940), removing agents or p2p, adding an off-profile call, or dropping a guard.
+  for (const dropped of ['tax', 'agents', 'p2p']) {
+    const fault = checkBetaModulesAgainstProfile(
+      betaRoots,
+      PROFILES['launch-desk'].filter((s) => s !== dropped),
+    );
+    assert.ok(
+      fault.missing.some((x) => x.service === dropped),
+      `planted fault: removing ${dropped} from launch-desk must fail`,
+    );
+  }
+  const plantedAcademy = join(custSrc, 'features', 'home', 'screen', 'index.tsx');
+  const academyFault = checkBetaModulesAgainstProfile(
+    betaRoots,
+    PROFILES['launch-desk'],
+    new Map([[plantedAcademy, `export default function Home() { return fetch('/api/academy/trpc/courses.list'); }`]]),
+  );
+  assert.ok(
+    academyFault.missing.some((x) => x.module === 'academy'),
+    'planted fault: an /api/academy call from a beta room must fail',
+  );
+  const roomStateFile = join(custSrc, 'features', 'more', 'screen', 'room-state.ts');
+  const unguardedMarketFault = checkBetaModulesAgainstProfile(
+    betaRoots,
+    PROFILES['launch-desk'],
+    new Map([[roomStateFile, `export function useRoomStates() { return api.plain('market', '/health', s); }`]]),
+  );
+  assert.ok(
+    unguardedMarketFault.missing.some((x) => x.module === 'market'),
+    'planted fault: unguarded market health poll on /more must fail',
+  );
+  console.log('local-test-stack: launch-desk profile serves every /api/<module> the beta rooms read (and fails on planted faults)');
+
+  // --- (2) Every start* helper in local-test-stack.mjs calls stopForNewBuild and records its build (#10842, #10992, #12371) ---
+  // Only plumbing utilities and external infra binaries (nats-server, anvil whose restart wipes chain state) are excluded.
+  const NON_BUILT_STARTS = new Set(['startProc', 'startDependencies', 'startServices', 'startNats', 'startTestChain', 'startNewAnvil']);
+  const checkStartHelpersStopForNewBuild = (srcText) => {
+    const parsed = parseSync('local-test-stack.mjs', srcText);
+    const findings = [];
+    const checked = [];
+    const collectCallsAndIds = (node) => {
+      const ids = new Set();
+      const calls = [];
+      const walk = (n) => {
+        if (!n || typeof n !== 'object') return;
+        if (Array.isArray(n)) {
+          for (const x of n) walk(x);
+          return;
+        }
+        if (n.type === 'Identifier') ids.add(n.name);
+        if (n.type === 'CallExpression') calls.push(n);
+        for (const [k, v] of Object.entries(n)) if (k !== 'start' && k !== 'end' && k !== 'type' && v && typeof v === 'object') walk(v);
+      };
+      walk(node);
+      return { ids, calls };
+    };
+    for (const stmt of parsed.program.body) {
+      const fn =
+        stmt.type === 'FunctionDeclaration'
+          ? stmt
+          : stmt.type === 'ExportNamedDeclaration' && stmt.declaration?.type === 'FunctionDeclaration'
+            ? stmt.declaration
+            : null;
+      const name = fn?.id?.name;
+      if (!name || !/^start[A-Z]/.test(name) || NON_BUILT_STARTS.has(name)) continue;
+      checked.push(name);
+      const { ids, calls } = collectCallsAndIds(fn);
+      const callsStop =
+        ids.has('stopForNewBuild') &&
+        calls.some((c) => {
+          const callee = c.callee?.type === 'Identifier' ? c.callee.name : null;
+          return callee === 'stopForNewBuild' || callee === 'stop';
+        });
+      if (!callsStop) findings.push(`${name} does not call stopForNewBuild`);
+      const procCall = calls.find((c) => c.callee?.type === 'Identifier' && c.callee.name === 'startProc');
+      const recordsBuild = procCall && procCall.arguments.length >= 5 && collectCallsAndIds(procCall.arguments[4]).ids.has('build');
+      if (!recordsBuild) findings.push(`${name} does not record build in startProc`);
+    }
+    return { checked, findings };
+  };
+
+  const stackText = readTextFile(script);
+  const helpersCheck = checkStartHelpersStopForNewBuild(stackText);
+  assert.ok(helpersCheck.checked.length >= 10, `expected >= 10 start* helpers, got ${helpersCheck.checked.join(', ')}`);
+  assert.deepEqual(helpersCheck.findings, [], `start* helpers missing stopForNewBuild/build: ${helpersCheck.findings.join('; ')}`);
+
+  // Planted faults for (2): a helper omitting stopForNewBuild, and one omitting { build } in startProc.
+  const plantedNoStop = checkStartHelpersStopForNewBuild(
+    `${stackText}\nasync function startPlantedHelper() { startProc('planted', [process.execPath, SCRIPT, '__serve-planted'], baseEnv(), REPO, { build }); }\n`,
+  );
+  assert.ok(
+    plantedNoStop.findings.some((f) => /startPlantedHelper does not call stopForNewBuild/.test(f)),
+    'planted fault: start* helper without stopForNewBuild must fail',
+  );
+  const plantedNoBuild = checkStartHelpersStopForNewBuild(
+    `${stackText}\nasync function startPlantedNoBuild({ stop = stopForNewBuild } = {}) { await stop('p', {}, build, 1); startProc('p', [process.execPath], baseEnv(), REPO); }\n`,
+  );
+  assert.ok(
+    plantedNoBuild.findings.some((f) => /startPlantedNoBuild does not record build/.test(f)),
+    'planted fault: start* helper without build in startProc must fail',
+  );
+  console.log('local-test-stack: every start* helper calls stopForNewBuild and records build (and fails on planted faults)');
+
+  // --- (3) Every outside host in the beta's stack settings passes BETA_ROUND_HOSTS (#11417, #12371) ---
+  const beta = stackEnv(betaPaths('/home/x'), {}, false, null);
+  const savedBeta = Object.fromEntries(Object.keys(beta).map((k) => [k, process.env[k]]));
+  let betaProcessEnvs;
+  try {
+    Object.assign(process.env, beta);
+    const launchSet = new Set(PROFILES['launch-desk']);
+    betaProcessEnvs = [
+      { name: 'beta-stackEnv', env: beta },
+      ...localTestServiceEnvs(PLAN_SECRETS).filter((s) => launchSet.has(s.name)),
+      { name: 'test-wallet-provider', env: testWalletProviderEnv(beta) },
+      { name: 'customer', env: customerSiteEnv(beta) },
+      {
+        name: 'test-venue',
+        env: testVenueEnv({
+          kind: userVenueKind(beta.LOCAL_STACK_USER_VENUE) ?? '',
+          hl: hlSource(beta),
+          venueId: testVenueId(beta.LOCAL_STACK_TEST_VENUE_ID) ?? '',
+          chain: null,
+          env: beta,
+        }),
+      },
+    ];
+  } finally {
+    for (const [k, v] of Object.entries(savedBeta)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+  const betaHostFindings = (procs, allow) =>
+    procs.flatMap(({ name, env }) => outsideAddresses(Object.entries(env), allow).map((hit) => ({ process: name, ...hit })));
+
+  assert.deepEqual(
+    betaHostFindings(betaProcessEnvs, BETA_ROUND_HOSTS),
+    [],
+    'every outside host in the beta stack settings and launch-desk process envs passes BETA_ROUND_HOSTS',
+  );
+
+  // Planted faults for (3):
+  // - Replay of #11417: BETA_OWN_HOSTS lacks the Arbitrum Sepolia RPC host in test-wallet-provider's TEST_WALLET_PROVIDER_RPC_URLS.
+  const replay11417 = betaHostFindings(betaProcessEnvs, BETA_OWN_HOSTS);
+  assert.ok(
+    replay11417.some((f) => f.process === 'test-wallet-provider' && f.key === 'TEST_WALLET_PROVIDER_RPC_URLS'),
+    'planted fault (#11417): missing RPC host in allowlist must fail',
+  );
+  // - An unlisted outside host (not loopback or RFC 2606 reserved) planted in a beta setting fails against BETA_ROUND_HOSTS.
+  const plantedHost = betaHostFindings(
+    [...betaProcessEnvs, { name: 'planted', env: { EXTRA_RPC_URL: 'https://rpc.unlisted-testnet.xyz/rpc' } }],
+    BETA_ROUND_HOSTS,
+  );
+  assert.ok(
+    plantedHost.some((f) => f.process === 'planted' && f.host === 'rpc.unlisted-testnet.xyz'),
+    'planted fault: an unlisted outside host must fail against BETA_ROUND_HOSTS',
+  );
+  console.log('local-test-stack: every outside host in beta stack settings passes BETA_ROUND_HOSTS (and fails on planted faults)');
+}
+
+// Local and hosted stacks mint a per-host secret TRADE_AGENT_KEY_SEED in secrets.json instead of passing the
+// public TEST phrase from tooling/profiles/test-owner-values/trade.json.
+{
+  const { LOCAL_TEST_SECRET_SLOTS, PLAN_SECRETS, localTestServiceEnvs, mintLocalTestSecret } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const publicSeed = loadProfile().values.TRADE_AGENT_KEY_SEED.value;
+  assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
+  assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
+  const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    for (const venue of [undefined, 'on', 'hl-testnet']) {
+      if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+      else process.env.LOCAL_STACK_USER_VENUE = venue;
+      const minted = { ...PLAN_SECRETS, tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed') };
+      const trade = localTestServiceEnvs(minted).find((d) => d.name === 'trade').env;
+      assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
+      assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
+    }
+  } finally {
+    if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
+  }
+  console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }

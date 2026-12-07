@@ -5,47 +5,12 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
 import { useVenueMode, VenueFrame } from '../trade';
 import { agentPortfolioCopy } from './agent-portfolio-copy';
 import type { OwnAgent } from '@intafaced/contracts/agents-own';
+import { proposalSchema, listSchema, ordersSchema, approvedSchema } from '@intafaced/contracts/customer-more-agentportfolio';
 
-/**
- * An own agent's Portfolio page (RC-agents-03, AG-approvals-01, AG-spend-03; J-agents-18 #1 #2). The person sets target
- * weights and asks the Portfolio planner for a rebalance of the sub-account the agent trades under its allowance; the
- * proposal lists what the venue reports the sub-account holds and each order, and sends nothing. They approve one, and
- * svc-trade places its orders through the agent permission within the allowance, each once; or reject one, and nothing
- * changes. Every figure is svc-trade's or the venue's own; the page works none out.
- */
-
-const iso = z.string().datetime({ offset: true });
-const proposalSchema = z.object({
-  proposalId: z.string(),
-  status: z.enum(['proposed', 'approved', 'rejected']),
-  asset: z.string(),
-  subAccount: z.string(),
-  targets: z.array(z.object({ asset: z.string(), percent: decimalSchema })),
-  holdings: z.array(z.object({ asset: z.string(), total: decimalSchema, price: decimalSchema, value: decimalSchema })),
-  totalValue: decimalSchema,
-  orders: z.array(
-    z.object({
-      orderId: z.string(),
-      symbol: z.string(),
-      base: z.string(),
-      side: z.enum(['buy', 'sell']),
-      size: decimalSchema,
-      price: decimalSchema,
-      notional: decimalSchema,
-    }),
-  ),
-  createdAt: iso,
-  test: z.boolean().optional(),
-});
 type Proposal = z.infer<typeof proposalSchema>;
-const listSchema = z.object({ rebalances: z.array(proposalSchema) });
-const orderStateSchema = z.object({ orderId: z.string(), state: z.enum(['accepted', 'refused', 'unknown', 'unsent']) });
-const ordersSchema = z.object({ orders: z.array(orderStateSchema) });
-const approvedSchema = z.object({ proposal: proposalSchema, orders: z.array(orderStateSchema) });
 
 const KNOWN = new Set([
   'agents.allowance_unset',

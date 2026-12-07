@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Candle, Loadable } from '../../../data/types';
 import type { ChartInterval } from '../../trade/chart/candles';
 import { defaultInputs, type StudyInstance } from './model';
-import { STUDIES, type StudyKind } from './catalogue';
+import { STUDIES, weightKey, type StudyKind } from './catalogue';
 import { computeStudy, type StudyContext, type StudyResult } from './compute';
 import type { Print } from './math';
 
@@ -62,7 +62,7 @@ describe('blank inputs refuse and never take a default', () => {
   it('the rating shows a score once every weight is set', () => {
     const bars = Array.from({ length: 210 }, (_, i) => bar(i * MIN, '5', '5', '5'));
     const weights = Object.fromEntries(
-      ['sma20', 'sma50', 'sma200', 'ema20', 'ema50', 'ema200', 'rsi14', 'stoch14', 'macd'].map((id) => [`w.${id}`, '1']),
+      ['sma20', 'sma50', 'sma200', 'ema20', 'ema50', 'ema200', 'rsi14', 'stoch14', 'macd'].map((id) => [weightKey(id), '1']),
     );
     const result = run(study('rating', weights), context(bars));
     if (result.status !== 'ready') throw new Error('expected a rating');
@@ -325,10 +325,10 @@ describe('the chart as drawn: percent mode, replay, the covered bars and the wei
   it('rating weights that are all zero say so, which is not the same as blank weights', () => {
     const bars = Array.from({ length: 210 }, (_, i) => bar(i * MIN, '5', '5', '5'));
     const ids = ['sma20', 'sma50', 'sma200', 'ema20', 'ema50', 'ema200', 'rsi14', 'stoch14', 'macd'];
-    const zero = run(study('rating', Object.fromEntries(ids.map((id) => [`w.${id}`, '0']))), context(bars));
+    const zero = run(study('rating', Object.fromEntries(ids.map((id) => [weightKey(id), '0']))), context(bars));
     if (zero.status !== 'ready') throw new Error('expected a rating');
     expect(zero.notes).toEqual([{ label: 'Rating', reason: 'weightsZero', params: {} }]);
-    const blank = run(study('rating', Object.fromEntries(ids.map((id) => [`w.${id}`, '']))), context(bars));
+    const blank = run(study('rating', Object.fromEntries(ids.map((id) => [weightKey(id), '']))), context(bars));
     if (blank.status !== 'ready') throw new Error('expected a rating');
     expect(blank.notes).toEqual([{ label: 'Rating', reason: 'weightsBlank', params: {} }]);
   });

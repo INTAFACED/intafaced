@@ -10,6 +10,8 @@ import type { Sql } from 'postgres';
 import type { SupportContactChannels, SupportContactSetInput, SupportContactSetting } from '@intafaced/contracts';
 import { supportContactSetKey } from '@intafaced/contracts/support-contact';
 
+import type { ConsumedSupportApproval } from './action-approval-consume.js';
+
 export type ContactValues = Pick<SupportContactChannels, SupportContactSetting>;
 
 export interface ContactChange {
@@ -19,6 +21,8 @@ export interface ContactChange {
   readonly by: string;
   readonly reason: string;
   readonly at: string;
+  /** Consumed second-person action approval, always present from the router. */
+  readonly approval?: ConsumedSupportApproval;
 }
 
 export class ContactStaleError extends Error {
@@ -69,8 +73,16 @@ export function contactFingerprint(changes: Partial<ContactValues>, reason: stri
 export class MemoryContactBook implements ContactBook {
   private state: SupportContactChannels = blank();
   private readonly byKey = new Map<string, string>();
-  readonly log: { key: string; before: SupportContactChannels; after: SupportContactChannels; by: string; reason: string; at: string }[] =
-    [];
+  readonly log: {
+    key: string;
+    before: SupportContactChannels;
+    after: SupportContactChannels;
+    by: string;
+    reason: string;
+    at: string;
+    approvedBy?: string;
+    approvalId?: string;
+  }[] = [];
 
   async get(): Promise<SupportContactChannels> {
     return this.state;
@@ -86,7 +98,15 @@ export class MemoryContactBook implements ContactBook {
     const next = applyChanges(this.state, change.changes);
     if (sameValues(this.state, next)) return this.state;
     const after: SupportContactChannels = { ...next, revision: this.state.revision + 1, updatedAt: change.at };
-    this.log.push({ key, before: this.state, after, by: change.by, reason: change.reason, at: change.at });
+    this.log.push({
+      key,
+      before: this.state,
+      after,
+      by: change.by,
+      reason: change.reason,
+      at: change.at,
+      ...(change.approval ? { approvedBy: change.approval.approvedBy, approvalId: change.approval.approvalId } : {}),
+    });
     this.byKey.set(key, fingerprint);
     this.state = after;
     return after;
@@ -145,8 +165,9 @@ export class SqlContactBook implements ContactBook {
         WHERE singleton
       `;
       await tx`
-        INSERT INTO support.contact_channel_log (key, fingerprint, revision_after, before, after, set_by, reason, set_at)
-        VALUES (${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)}, ${change.by}, ${change.reason}, ${change.at})
+        INSERT INTO support.contact_channel_log (key, fingerprint, revision_after, before, after, set_by, reason, approved_by, approval_id, set_at)
+        VALUES (${key}, ${fingerprint}, ${after.revision}, ${tx.json(prior as never)}, ${tx.json(after as never)}, ${change.by}, ${change.reason},
+                ${change.approval?.approvedBy ?? null}, ${change.approval?.approvalId ?? null}, ${change.at})
       `;
       return after;
     }) as Promise<SupportContactChannels>;

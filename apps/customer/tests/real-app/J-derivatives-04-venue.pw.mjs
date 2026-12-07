@@ -18,6 +18,7 @@ import {
 } from './venue.mjs';
 import { venueBook } from './venue-reads.mjs';
 import { doorCalls, ledgerUntouched, ledgerView } from './venue-door.mjs';
+import { moreOrderOptions } from './ticket-more.mjs';
 
 // J-derivatives-04's venue steps on the person's own venue account (the launch money model: the venue holds the margin
 // and the orders, the ledger posts nothing), in the running app against the stack's TEST venue simulator
@@ -126,9 +127,11 @@ async function restFromDesk(page, owner, size, price, label = '', side = 'long')
   const t = ticket(page);
   const Side = side === 'long' ? 'Long' : 'Short';
   await t.getByRole('button', { name: Side, exact: true }).click();
-  await t.getByRole('button', { name: 'Limit', exact: true }).click();
+  await t.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await t.getByRole('option', { name: 'Limit', exact: true }).click();
   await t.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill(size);
   await t.getByRole('textbox', { name: 'Price', exact: true }).fill(price);
+  await moreOrderOptions(t);
   await t.getByRole('textbox', { name: 'Label (optional)', exact: true }).fill(label);
   await t.getByRole('button', { name: `Review ${side}`, exact: true }).click();
   const sheet = page.getByTestId('venue-review');
@@ -179,6 +182,16 @@ const fact = (page, label) =>
     .filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) })
     .locator('dd');
 
+/** Opens /trade/orders from its plain route and switches to Connected wallet so clicking a row records an in-app move. */
+async function openVenueOrders(page) {
+  await page.goto('/trade/orders');
+  await page
+    .getByRole('group', { name: 'Which orders', exact: true })
+    .getByRole('button', { name: 'Connected wallet', exact: true })
+    .click();
+  await expect(page).toHaveURL(/product=venue/);
+}
+
 test(`${J} #1 opens /trade/orders: open orders, history, user trades and executions with the same status words and each order's venue named`, async ({
   page,
   browser,
@@ -218,7 +231,10 @@ test(`${J} #1 opens /trade/orders: open orders, history, user trades and executi
   // Opens /trade/orders and switches to the Venue account half: Open orders shows the resting order with venue named
   // and the same status word ("Open") as the desk.
   await page.goto('/trade/orders');
-  await page.getByRole('group', { name: 'Which orders', exact: true }).getByRole('button', { name: 'Venue account', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'Which orders', exact: true })
+    .getByRole('button', { name: 'Connected wallet', exact: true })
+    .click();
   await expect(page).toHaveURL(/product=venue/);
   await page.getByRole('group', { name: 'Show', exact: true }).getByRole('button', { name: 'Open orders', exact: true }).click();
   await expect(page).toHaveURL(/view=open/);
@@ -341,8 +357,10 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
     await testVenue('/test/ladder-mid', { symbol: TRIGGER_PERP, price: '3000' }).catch(() => undefined);
   }
 
-  // Filter order history by origin=stop and open the stop order's detail page.
-  await page.goto('/trade/orders?product=venue&origin=stop');
+  // Filter order history by origin=stop through the room's own controls and open the stop order's detail page.
+  await openVenueOrders(page);
+  await page.getByRole('combobox', { name: 'Origin', exact: true }).selectOption('stop');
+  await expect(page).toHaveURL(/origin=stop/);
   const stopRow = page.getByTestId('venue-history').locator(`tr[data-client-order-id="${stopId}"]`);
   await expect(stopRow).toBeVisible({ timeout: 20_000 });
   await expect(stopRow.locator('[data-cell=venue]')).toHaveText(venueName);
@@ -357,7 +375,7 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
   await expect(page.getByTestId('venue-order-fill')).not.toHaveCount(0);
 
   // Part 2: filter by label from /trade/orders, then open the labelled order from #1 to verify its origin ("You") and label ("grid-7").
-  await page.goto('/trade/orders?product=venue');
+  await openVenueOrders(page);
   await page.getByRole('textbox', { name: 'Label', exact: true }).fill(LABEL);
   await page.getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`label=${LABEL}`));
@@ -419,8 +437,10 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
     await testVenue('/test/ladder-mid', { symbol: LIQ_PERP, price: '100' }).catch(() => undefined);
   }
 
-  // Filter order history by origin=liquidation and open the liquidation order's detail page.
-  await page.goto('/trade/orders?product=venue&origin=liquidation');
+  // Filter order history by origin=liquidation through the room's own controls and open the liquidation order's detail page.
+  await openVenueOrders(page);
+  await page.getByRole('combobox', { name: 'Origin', exact: true }).selectOption('liquidation');
+  await expect(page).toHaveURL(/origin=liquidation/);
   const liqRow = page.getByTestId('venue-history').locator(`tr[data-client-order-id="${liqOrder.venueClientOrderId}"]`);
   await expect(liqRow).toBeVisible({ timeout: 20_000 });
   await expect(liqRow.locator('[data-cell=venue]')).toHaveText(venueName);
@@ -440,6 +460,7 @@ test(`${J} #2 opens an order that came from a stop, and one made by a liquidatio
 test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or a reviewed cancel-and-replace where it can't; nothing changes until confirmed`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   const s = state();
@@ -469,6 +490,7 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
   await dialog.getByRole('button', { name: 'Change amount', exact: true }).click();
   await continueInWallet(page);
   await expect(note).toContainText('Your place in the queue was kept', { timeout: 20_000 });
+  await stepPicture(page);
   expect(signatures(wallet)).toBe(asked + 1);
   const amended = await venueOrder(s.owner, a);
   expect(amended).toMatchObject({ venueOrderId: before.venueOrderId, status: 'open', symbol: PERP });
@@ -556,12 +578,13 @@ test(`${J} #3 presses Amend on a futures order: the venue amends it in place, or
         })
       ).legs.every((l) => l.accepted),
     ).toBe(true);
-  expect(await venueOpen(s.owner)).toEqual([]);
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
   await ledgerUntouched(s);
 });
 
 test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: each id answered; an unknown id reported while the rest cancel`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(480_000);
   const s = state();
@@ -586,7 +609,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect.poll(async () => (await venueOrder(s.owner, x1)).status, { timeout: 20_000 }).toBe('canceled');
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x1)).locked).toBe('0');
-  expect((await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort()).toEqual([l1, l2, x2, x3, x4].sort());
+  await expect
+    .poll(async () => (await venueOpen(s.owner)).map((o) => o.venueClientOrderId).sort(), { timeout: 15_000 })
+    .toEqual([l1, l2, x2, x3, x4].sort());
 
   // By ids in a batch, as a bot sends it through the door: each id answered by the venue, an unknown one reported, the
   // rest cancelled.
@@ -621,14 +646,14 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
     ],
   });
   expect(sent.body.outcome.legs[1].refusal.detail).toContain(unknown);
-  expect((await venueOrder(s.owner, x2)).status).toBe('canceled');
+  await expect.poll(async () => (await venueOrder(s.owner, x2)).status, { timeout: 15_000 }).toBe('canceled');
 
   // By id in a batch, from the desk: the one selected, answered on its own line.
   await page.getByRole('checkbox', { name: `Select order ${x3}`, exact: true }).check();
   await page.getByRole('button', { name: 'Cancel selected (1)', exact: true }).click();
   await expect(ask).toContainText('Cancel the orders you selected?');
   asked = signatures(wallet);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x3}"]`)).toContainText(`${PERP} ${x3}: cancelled on the venue`, { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
@@ -645,6 +670,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await continueInWallet(page);
   for (const id of [l1, l2])
     await expect(ask.locator(`li[data-client-order-id="${id}"]`)).toContainText('cancelled on the venue', { timeout: 20_000 });
+  await stepPicture(page);
   expect(signatures(wallet)).toBe(asked + 1);
   expect((await venueOrder(s.owner, x4)).status).toBe('open');
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
@@ -655,7 +681,7 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   });
   await page.getByRole('button', { name: `Cancel all in ${PERP} (1)`, exact: true }).click();
   await expect(ask).toContainText(`Cancel every open order in ${PERP}?`);
-  await ask.getByRole('button', { name: 'Cancel 1 orders', exact: true }).click();
+  await ask.getByRole('button', { name: 'Cancel 1 order', exact: true }).click();
   await continueInWallet(page);
   await expect(ask.locator(`li[data-client-order-id="${x4}"]`)).toContainText(`${PERP} ${x4}: cancelled on the venue`, { timeout: 20_000 });
   await ask.getByRole('button', { name: 'Close', exact: true }).click();
@@ -663,8 +689,9 @@ test(`${J} #4 cancels by id, by instrument and by label, singly and in a batch: 
   await expect(page.getByRole('button', { name: 'Cancel all: spot only', exact: true })).toHaveCount(0);
 
   // Every order ended exactly once, its lock released; nothing rests.
-  expect(await venueOpen(s.owner)).toEqual([]);
-  for (const id of [l1, l2, x1, x2, x3, x4]) expect(await venueOrder(s.owner, id)).toMatchObject({ status: 'canceled', locked: '0' });
+  await expect.poll(async () => await venueOpen(s.owner), { timeout: 15_000 }).toEqual([]);
+  for (const id of [l1, l2, x1, x2, x3, x4])
+    await expect.poll(async () => await venueOrder(s.owner, id), { timeout: 15_000 }).toMatchObject({ status: 'canceled', locked: '0' });
   await ledgerUntouched(s);
 });
 
@@ -681,6 +708,7 @@ const clock = (page, iso) =>
 test(`${J} #5 arms cancel-on-disconnect: armed on the venue's scheduled cancel with its time, and orders cancelled when the connection stays silent; or "not offered by this venue"`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(480_000);
   const s = state();
@@ -705,6 +733,7 @@ test(`${J} #5 arms cancel-on-disconnect: armed on the venue's scheduled cancel w
   expect(lead).toBeLessThan(20_000);
   await expect(box.getByText(ARMED)).toHaveText(ARMED, { timeout: 15_000 });
   expect((await box.getByText(ARMED).innerText()).match(ARMED)[1]).toBe(await clock(page, at));
+  await stepPicture(page);
   await box.getByRole('button', { name: 'Close', exact: true }).click();
 
   // Nobody refreshes it: at its time the venue itself cancels the futures orders, once, their locks ended.
@@ -902,7 +931,11 @@ test(`${J} #7 exercises the order-flow protections: the self-trade mode applied 
   expect((await venueRecord(s.owner, '/fills', { since: since.toISOString() })).value, 'nothing traded').toEqual([]);
 
   // Logged: the orders room records the cancel and names the self-trade rule as why it ended.
-  await page.goto(`/trade/orders/${resting}`);
+  await openVenueOrders(page);
+  const cancelledRow = page.getByTestId('venue-history').locator(`tr[data-client-order-id="${resting}"]`);
+  await expect(cancelledRow).toBeVisible({ timeout: 20_000 });
+  await cancelledRow.getByTestId('venue-order-link').click();
+  await expect(page).toHaveURL(new RegExp(`/trade/orders/${resting}$`));
   const heading = page.getByTestId('venue-order-heading');
   await expect(heading.locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 20_000 });
   const why = page

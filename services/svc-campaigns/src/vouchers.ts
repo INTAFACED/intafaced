@@ -16,8 +16,9 @@ import {
   type VoucherValidation,
 } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignsError, codeHashOf, maskedCode } from './codes.js';
-import { ELIGIBILITY_REFUSAL, effectiveState, type CampaignService } from './campaigns.js';
+import { ELIGIBILITY_REFUSAL, effectiveState, eligibilityOf, type CampaignService } from './campaigns.js';
 import type { ParticipantSource } from './participants.js';
+import type { CampaignParticipant } from '@intafaced/contracts';
 import type { PayoutSaga } from './payouts.js';
 import { LIMIT_WORDS, drawnOf, limitRefusalOf } from './tasks.js';
 
@@ -35,7 +36,8 @@ import { LIMIT_WORDS, drawnOf, limitRefusalOf } from './tasks.js';
  * - A claim is one conditional UPDATE from `published`: of two claims at once, one wins and the other gets the generic
  *   refusal. Checking a code changes nothing.
  * - The face value is a limit, not a balance, and what a voucher used is never stored: it is the sum of its redemption
- *   intents that hold or spent value (not failed, forfeited or withheld), as a campaign's budget is. The n-th
+ *   intents that hold or spent value, plus any risk-cancelled ones (not failed, forfeited or withheld), so a reclaimed
+ *   reward is never re-issued. The n-th
  *   redemption is a reward intent under `voucher:<voucher>:<account>:<n>` (the spec's key with the use number after
  *   it; the ledger key is `reward:` and that), written under a lock on the voucher once that sum and the campaign's budget leave room for it, and then
  *   paid by the reward saga (`rewardPay`) like any reward. The same redemption again returns the first; a voucher never
@@ -104,15 +106,16 @@ export const voucherRewardKeyOf = (voucherId: string, accountId: string, sequenc
 export type AttemptLimits = { perAccount: number; perAddress: number; windowSeconds: number };
 
 /**
- * What a voucher used: a cash voucher's redemption intents that hold or spent value, as the campaign budget counts them;
- * a fee-saver's orders it was taken on (its face is its orders).
+ * What a voucher used: a cash or fee-rebate voucher's redemption intents that hold or spent value, plus any cancelled by
+ * a risk revocation (so a reclaimed reward never refills the voucher); a fee-saver's orders it was taken on (its face is
+ * its orders).
  */
 const USED = (sql: Queryable) => sql`
   (CASE WHEN v.kind = 'fee_saver' THEN (SELECT count(*) FROM campaigns.fee_saver_uses u WHERE u.voucher_id = v.id)::numeric
   ELSE COALESCE((SELECT sum(i.amount) FROM campaigns.reward_intents i
     WHERE i.campaign_id = v.campaign_id AND i.account_id = v.claimed_by
       AND left(i.period, length('voucher:' || v.id || ':')) = 'voucher:' || v.id || ':'
-      AND i.state NOT IN ('failed', 'forfeited', 'withheld', 'cancelled')), 0) END)::text`;
+      AND i.state NOT IN ('failed', 'forfeited', 'withheld')), 0) END)::text`;
 
 const SELECT_VOUCHER = (sql: Queryable) => sql`
   SELECT v.id, v.campaign_id, v.code, v.code_last4, v.state, v.face_asset, v.face_amount::text AS face_amount, v.kind, v.fee_discount_bps,
@@ -137,6 +140,17 @@ export interface VoucherServiceOptions {
    */
   payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
   now?: () => Date;
+}
+
+/**
+ * The campaign's rules judge the account as if it were active: a status that is not active withholds a redemption, it is
+ * never the rules leaving the account out.
+ */
+function refuseLeftOutWhateverStatus(rules: ParticipationRules, who: CampaignParticipant): void {
+  const answer = eligibilityOf(rules, { ...who, status: 'active' });
+  if (answer === 'eligible') return;
+  const [code, message] = ELIGIBILITY_REFUSAL[answer];
+  throw new CampaignsError(code, message);
 }
 
 export class VoucherService {
@@ -227,7 +241,7 @@ export class VoucherService {
     const [rules] = await this.sql<{ participation: ParticipationRules | null }[]>`
       SELECT c.participation FROM campaigns.vouchers v JOIN campaigns.campaigns c ON c.id = v.campaign_id
       WHERE v.id = ${input.voucherId} AND v.claimed_by = ${input.accountId}`;
-    if (rules?.participation) await this.refuseIneligible(rules.participation, input.accountId);
+    if (rules?.participation) refuseLeftOutWhateverStatus(rules.participation, who);
     const outcome = await transaction(this.sql, async (tx) => {
       const [v] = await tx<VoucherCampaignRow[]>`
         SELECT v.id, v.campaign_id, v.state, v.face_asset, v.face_amount::text AS face_amount, v.kind, v.use_by, v.claimed_by

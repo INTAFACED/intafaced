@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { journeyState, toUnits } from './stack.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { personDoor } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
@@ -36,6 +36,7 @@ const START = '1000';
 const STAKE = '200';
 const DELEGATE = '150';
 const UNSTAKE = '50';
+const STAKED_FOR_PARTS = '150';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'default' });
@@ -447,8 +448,15 @@ test(`${J} #7 unstakes to spot and signs: one signed venue action, sent once; th
   expect(toUnits(spotAfter) - toUnits(spotBefore)).toBe(toUnits(UNSTAKE));
   await page.reload();
   await expect(page.getByTestId('staking-arrived').locator(`tr[data-nonce="${p.nonce}"]`)).toBeVisible({ timeout: 30_000 });
+  // Read again until the room shows the venue's spot figure: right after the reload the cell may not carry one yet.
   await expect
-    .poll(async () => sameDecimal(await page.getByTestId('staking-spot').getAttribute('data-value'), spotAfter), { timeout: 20_000 })
+    .poll(
+      async () => {
+        const shown = await page.getByTestId('staking-spot').getAttribute('data-value');
+        return Boolean(shown?.trim()) && sameDecimal(shown, spotAfter);
+      },
+      { timeout: 20_000 },
+    )
     .toBe(true);
   await expect(page.getByTestId('staking-pending-empty')).toBeVisible();
   expect(await ledgerView(state().who)).toEqual(state().ledger);
@@ -463,6 +471,19 @@ test(`${J} #8 opens /money: staked, delegated and unstaking HYPE under Locked, e
   // unstaking beside what stays staked, and the TEST venue pays a TEST reward into the delegation.
   const v = await validator('TEST Validator Two');
   const draft = randomBytes(4).toString('hex');
+  // This step's moves need 150 HYPE in the staking balance, not delegated: 100 to delegate, 20 to unstake and 30 that
+  // stays staked, which #9 fills its queue from. #7 leaves exactly 150, but a retry of #7 (or of this step) moves its
+  // amount a second time. So the person first moves from spot, with their own signed action, what the
+  // staking balance lacks of 150 and 1 HYPE more, so the move is never empty.
+  const staked = toUnits((await mine(owner)).staked);
+  const lacks = toUnits(STAKED_FOR_PARTS) > staked ? toUnits(STAKED_FOR_PARTS) - staked : 0n;
+  await signAndSend({
+    kind: 'staking_transfer',
+    direction: 'to_staking',
+    asset: HYPE,
+    amount: fromUnits(lacks + toUnits('1')),
+    moveKey: `stake-move:${owner}:to-staking:${draft}`,
+  });
   await signAndSend({
     kind: 'staking_delegate',
     validator: v.address,

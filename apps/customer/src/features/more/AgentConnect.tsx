@@ -1,14 +1,15 @@
 // volt-room: /agents/connect
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { useSession } from '../session';
 import { StepUpConfirm } from '../money';
 import { useWallet } from '../protocol';
-import { useVenueMode, VoltVenueFrame as VenueFrame, VoltWalletBar as WalletBar } from '../trade';
+import { useVenueMode, VoltVenueFrame as VenueFrame, WalletBar } from '../trade';
 import { endOfDayUtc } from '../account';
 import { EmptyNote, FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -228,6 +229,9 @@ function AccountLimits({ account }: { account: AgentAccount }) {
   );
 }
 
+/** Identity's answer to a call sent without a confirmation that needs one (`@intafaced/contracts/step-up-check`). */
+const STEP_UP_REQUIRED = 'identity.step_up_required';
+
 type CreateAsk = { accountId: string; owner: string; asset: string; cap: string; fund: string };
 
 /**
@@ -244,25 +248,42 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const [ask, setAsk] = useState<CreateAsk | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
 
-  function start(event: FormEvent<HTMLFormElement>) {
+  /**
+   * svc-trade refuses the owner's terms (a blank ceiling, a cap above it, a first move past the cap, a venue with no
+   * sub-accounts) before it asks for step-up and before it stores anything. So the ask goes to it first with no
+   * confirmation: a refusal is said at once, and step-up is asked for only when svc-trade asks for it.
+   */
+  async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setMessage(null);
     if (!owner) return setMessage({ text: t('walletNeeded'), failed: true });
     const form = new FormData(event.currentTarget);
     const cap = canonical(String(form.get('cap') ?? ''));
     const fund = canonical(String(form.get('fund') ?? ''));
     if (!cap || !fund) return setMessage({ text: t('amountBad'), failed: true });
-    setAsk({ accountId: crypto.randomUUID(), owner, asset, cap, fund });
+    const next: CreateAsk = { accountId: crypto.randomUUID(), owner, asset, cap, fund };
+    setBusy(t('checking'));
+    let made: Awaited<ReturnType<typeof createAgentAccount>>;
+    try {
+      made = await createAgentAccount(api, next, null);
+    } finally {
+      if (alive.current) setBusy(null);
+    }
+    if (!alive.current) return;
+    if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
+    if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
+    // svc-trade needed no step-up here, so the account is made: the wallet signs its actions.
+    setFormOpen(false);
+    try {
+      await signAll(made.data);
+    } finally {
+      if (alive.current) reload();
+    }
   }
 
   async function signAll(view: AgentAccount): Promise<void> {
@@ -330,7 +351,7 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
         </Button>
       )}
       {formOpen && !ask && (
-        <form className="lt-stack" noValidate onSubmit={start}>
+        <form className="lt-stack" noValidate onSubmit={(event) => void start(event)}>
           <p className="lt-muted">{t('createIntro')}</p>
           <PermissionReach permission={terms.agentPermission ?? null} />
           <Field label={t('cap', { asset })} hint={t('capHint')} name="cap" inputMode="decimal" autoComplete="off" />
@@ -344,10 +365,10 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
             </p>
           )}
           <div className="lt-actions">
-            <Button tone="primary" type="submit">
+            <Button tone="primary" type="submit" disabled={busy !== null}>
               {t('create')}
             </Button>
-            <Button tone="secondary" onClick={() => setFormOpen(false)}>
+            <Button tone="secondary" disabled={busy !== null} onClick={() => setFormOpen(false)}>
               {t('cancel')}
             </Button>
           </div>
@@ -432,13 +453,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState<Made | null>(null);
   const [shown, setShown] = useState<Made | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
 
   async function makeKey(form: HTMLFormElement) {
     if (busy || !userId) return;
@@ -457,7 +472,7 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
       });
       if (!alive.current) return;
       if (!answer.ok) return setRefusal(refusalText(t, answer));
-      if (answer.data.key === null) return setRefusal(t('refusedOther', { message: 'identity.key_request_replayed' }));
+      if (answer.data.key === null) return setRefusal(t('keyReplayed'));
       setPending({ made: { ...answer.data, key: answer.data.key }, account });
     } finally {
       if (alive.current) setBusy(false);

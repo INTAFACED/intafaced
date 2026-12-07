@@ -93,3 +93,92 @@ export const ACADEMY_PAPER_DRILL = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+/** One fill the learner made on trade's paper market, as trade read it to them. */
+const paperFillIn = z
+  .object({
+    fillId: z.string().min(1).max(128),
+    marketId: z.string().min(1),
+    side: z.enum(['buy', 'sell']),
+    price: z.string().min(1),
+    size: z.string().min(1),
+  })
+  .strict();
+
+/** The valuation of a simulated drill: exact decimals on the wire, each held to its kind by the caller. */
+const paperValuationOut = z.object({
+  ...simulatedSealOut,
+  fillCount: z.number().int(),
+  boughtSize: z.string(),
+  soldSize: z.string(),
+  openSize: z.string(),
+  averageBuyPrice: z.string().nullable(),
+  averageSellPrice: z.string().nullable(),
+  realisedPnl: z.string(),
+  unrealisedPnl: z.string().nullable(),
+  totalPnl: z.string().nullable(),
+  markUnavailable: z.boolean(),
+});
+
+export const paperDrillResultOut = z.discriminatedUnion('ok', [
+  z.object({
+    ok: z.literal(true),
+    ...simulatedSealOut,
+    result: z.object({
+      workbookSlug: z.string(),
+      marketId: z.string(),
+      symbol: z.string(),
+      status: z.enum(['active', 'complete', 'refused']),
+      stepCount: z.number().int(),
+      completedCount: z.number().int(),
+      remainingStepIds: z.array(z.string()),
+      ratio: z.string(),
+      complete: z.boolean(),
+      valuation: paperValuationOut,
+    }),
+  }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(['not_paper', 'no_market', 'unknown_step', 'bad_fill']),
+    message: z.string(),
+  }),
+]);
+
+/**
+ * The drill replayed from the steps the learner ticked and the paper fills they chose, and valued. Read-only, like
+ * `paperDrill`, and behind the same gate; nothing here is real money (the seal).
+ */
+export const ACADEMY_PAPER_DRILL_RESULT = defineProcedure({
+  ...base,
+  name: 'academy.paperDrillResult',
+  kind: 'query',
+  path: 'paperDrillResult',
+  access: { caller: 'scope', scope: 'academy:read', module: 'academy' },
+  refusals: {
+    'academy.curriculum_not_found': 'NOT_FOUND',
+    'academy.paper_flag_mismatch': 'FORBIDDEN',
+    'academy.paper_flag_unverified': 'PRECONDITION_FAILED',
+    'academy.paper_market_unlisted': 'FORBIDDEN',
+    'academy.paper_trading_disabled': 'FORBIDDEN',
+  },
+  input: z
+    .object({
+      slug: z.string().min(1),
+      market: paperMarketFlagIn.nullable().default(null),
+      completedStepIds: z.array(z.string().min(1)).max(64).default([]),
+      fills: z.array(paperFillIn).max(256).default([]),
+      markPrice: z.string().min(1).nullable().default(null),
+    })
+    .strict(),
+  output: paperDrillResultOut,
+  samples: [
+    { verdict: 'accept', input: { slug: 'placeholder' } },
+    {
+      verdict: 'refuse',
+      input: {
+        slug: 'placeholder',
+        fills: [{ fillId: 'f', marketId: 'm', side: 'buy', price: '1', size: '1', recordedAt: '2026-01-01T00:00:00.000Z' }],
+      },
+    },
+  ],
+});

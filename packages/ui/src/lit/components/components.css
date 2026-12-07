@@ -6,15 +6,6 @@
  * Load order in the app: theme/tokens.css, lit/lit.css, then this file.
  */
 
-.lit-root {
-  background: var(--lit-page);
-  color: var(--lit-text-1);
-  font-family: var(--lit-font-ui);
-  font-size: var(--lit-type-body-size);
-  line-height: var(--lit-type-body-line);
-  font-feature-settings: 'tnum' 1;
-  -webkit-font-smoothing: antialiased;
-}
 .lit-field {
   position: absolute;
   inset: 0;
@@ -27,7 +18,8 @@
   position: relative;
   border-radius: var(--lit-radius-panel);
   padding: var(--lit-pad-panel);
-  background: var(--lit-sheen), var(--lit-solid-bg);
+  --lt-ground: var(--lit-solid-bg);
+  background: var(--lit-sheen), var(--lt-ground);
   box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
   isolation: isolate;
 }
@@ -47,7 +39,8 @@
 }
 .lit-surface[data-material='raised'] {
   border-radius: var(--lit-radius-tile);
-  background: var(--lit-sheen), var(--lit-solid-bg-raised);
+  --lt-ground: var(--lit-solid-bg-raised);
+  background: var(--lit-sheen), var(--lt-ground);
 }
 /* Only the corner material pools light; it reads the root glow, so nesting never dims it. */
 .lit-surface[data-material='corner'] {
@@ -71,7 +64,22 @@
   padding: 0;
 }
 
-/* Buttons: one primary per view. */
+/* Buttons: one primary per view. The new look's control measure (redesign, 1 Dec): 4px corners and semibold words;
+   the secondary button draws a 1px edge, and every tone lifts on hover over the quick duration (0ms under reduced
+   motion). A key is as tall as its control height: 32px, a thumb's 44px on a phone. */
+/* A button with no look of its own: the room's class draws it, at any weight. */
+:where(.lit-bare) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+:where(.lit-bare):disabled {
+  cursor: not-allowed;
+}
 .lit-button {
   display: inline-flex;
   align-items: center;
@@ -79,16 +87,16 @@
   gap: 8px;
   min-height: var(--lit-control-h);
   min-width: 44px;
-  padding: 0 22px;
+  padding: 0 14px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--if-r-xs);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: transform var(--lit-t-quick) var(--lit-ease);
-}
-.lit-button:active:not(:disabled) {
-  transform: translateY(2px);
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    box-shadow var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 .lit-button:disabled {
   cursor: not-allowed;
@@ -101,11 +109,21 @@
 .lit-button[data-tone='secondary'] {
   background: var(--lit-secondary-bg);
   color: var(--lit-secondary-fg);
-  box-shadow: var(--lit-secondary-shadow);
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
 }
 .lit-button[data-tone='quiet'] {
   background: transparent;
   color: var(--lit-accent-text);
+}
+.lit-button[data-tone='primary']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-primary-bg) 88%, var(--lit-text-1));
+}
+.lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-secondary-bg));
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
+}
+.lit-button[data-tone='quiet']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
 }
 /* Disabled, any tone: the dark pill with the second text colour, not a faded copy of the tone, so its words keep
    their contrast (the look gate's 4.5) while it still reads as off. After the tones, so it wins over them. */
@@ -117,16 +135,25 @@
 .lit-button[data-tone='quiet']:disabled {
   background: none;
 }
+/* The one main action, while it can't be pressed yet (an order with no size): it keeps its place and a lime rim,
+   unfilled, so the desk still shows where the action is; its words stay in the second text colour for contrast. */
+.lit-button[data-tone='primary']:disabled {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--lit-accent-fill);
+}
 .lit-button[data-size='lg'] {
   min-height: calc(var(--lit-control-h) + 6px);
-  font-size: var(--lit-type-heading-size);
 }
 .lit-button[data-block] {
   width: 100%;
 }
+/* Flush: the words start at the text's edge; the button moves back by its own side padding (14px, a small one's
+   12px below), so its press area is unchanged. */
+.lit-button[data-flush] {
+  margin-inline-start: -14px;
+}
 
 /* Focus: never the lit or selected colour. */
-.lit-root :focus-visible,
 :root:where([data-look='lit']) :focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
@@ -134,68 +161,31 @@
 
 /* A heading, landmark or section that code moves focus to (tabindex -1) is where reading starts, not a control: it
    takes no ring (a room's title drew a box round itself on arrival). */
-.lit-root :is(h1, h2, h3, h4, main, section)[tabindex='-1']:focus-visible,
 :root:where([data-look='lit']) :is(h1, h2, h3, h4, main, section)[tabindex='-1']:focus-visible {
   outline: none;
 }
 
-/* Action keys (Add, Send, Buy). The lit one is the light. */
-.lit-key {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  min-width: 64px;
-  border: 0;
-  background: none;
-  color: var(--lit-text-2);
-  font: inherit;
-  font-size: var(--lit-type-label-size);
-  cursor: pointer;
-}
-.lit-key__face {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: var(--lit-radius-key);
-  color: var(--lit-text-1);
-  background: var(--lit-key-bg);
-  box-shadow: var(--lit-key-shadow);
-  transition: transform var(--lit-t-quick) var(--lit-ease);
-}
-.lit-key:active .lit-key__face {
-  transform: translateY(3px);
-}
-.lit-key[data-lit] .lit-key__face {
-  color: var(--lit-accent-hot);
-  background: var(--lit-key-lit-bg);
-  box-shadow: var(--lit-key-lit-shadow);
-}
-.lit-key[data-lit] .lit-key__face svg {
-  filter: drop-shadow(0 0 6px var(--lit-accent));
-}
-
-/* Segmented: ranges, Buy/Sell, Simple/Pro. */
+/* Segmented: ranges, Buy/Sell, Simple/Pro. The new look's track (redesign, 1 Dec): 6px corners on the raised fill, a
+   4px chosen segment lifted 14% towards the text colour, semibold words. */
 .lit-segmented {
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--lit-radius-control);
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  background: var(--lit-solid-bg-raised);
 }
 .lit-segmented button {
   flex: 1;
-  min-height: calc(var(--lit-control-h) - 16px);
+  min-height: calc(var(--lit-control-h) - 6px);
   min-width: 24px;
+  /* A label too long for its share folds onto a second line with room above and below it, clear of the track's rim. */
+  padding-block: 4px;
   border: 0;
-  border-radius: calc(var(--lit-radius-control) - 4px);
+  border-radius: var(--if-r-xs);
   background: none;
   color: var(--lit-text-2);
   /* The body face at its own case, like every other control: never mono capitals (issue 10316). */
-  font: 500 var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
+  font: 600 var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
   letter-spacing: var(--lit-type-label-tracking);
   cursor: pointer;
   /* Its own padding and centring, so an app stylesheet that resets buttons can't push the words onto the pill's edge. */
@@ -204,12 +194,22 @@
   justify-content: center;
   padding-inline: 12px;
   text-align: center;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
+.lit-segmented button:hover:not(:disabled) {
+  color: var(--lit-text-1);
+}
+.lit-segmented button:disabled {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
+}
+/* The chosen segment is lifted from the track, never lime: lime is only the screen's one main action. */
 .lit-segmented button[aria-pressed='true'],
 .lit-segmented button[aria-selected='true'] {
-  color: var(--lit-on-accent);
-  background: linear-gradient(180deg, var(--lit-accent-fill), var(--lit-accent-fill-2));
-  box-shadow: var(--lit-fill-shadow);
+  color: var(--lit-text-1);
+  background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
 }
 
 /* Toggle chips: a list's filters, one on at a time; they wrap rather than scroll. */
@@ -218,27 +218,37 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* The new look's search chips (redesign, 1 Dec): 4px corners, a 1px edge that lifts on hover, the chosen chip raised. */
 .lit-chips button {
   display: inline-flex;
   align-items: center;
   min-block-size: 2rem;
   padding-inline: 0.75rem;
   border: 0;
-  border-radius: var(--lit-radius-control);
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  border-radius: var(--if-r-xs);
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
   color: var(--lit-text-2);
-  font: 500 var(--lit-type-label-size) / 1 var(--lit-font-ui);
+  font: 600 var(--lit-type-label-size) / 1 var(--lit-font-ui);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    box-shadow var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 .lit-chips button:hover {
   color: var(--lit-text-1);
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
 }
 .lit-chips button[aria-pressed='true'] {
   color: var(--lit-text-1);
   background: var(--lit-solid-bg-raised);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim-active);
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
+}
+.lit-chips button:disabled {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
 }
 .lit-chips button:focus-visible {
   outline: 2px solid var(--lit-focus);
@@ -283,28 +293,44 @@
   visibility: hidden;
 }
 
-/* Field */
+/* Field. The new look's field box (redesign, 1 Dec): 6px corners on the raised fill behind a 1px edge that is clear at
+   rest, lifts on hover and draws the stronger line while the box holds focus (the keyboard ring is the focus rule's);
+   the label in regular weight, 8px above its box. */
 .lit-field-control {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .lit-field-control label {
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
+  font-weight: 400;
 }
 .lit-field-control input {
   min-height: var(--lit-control-h);
-  padding: 0 14px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--lit-radius-control);
-  background: var(--lit-control-bg);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: inset 0 0 0 1px transparent;
   color: var(--lit-text-1);
   font: inherit;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    box-shadow var(--lit-t-quick) var(--lit-ease);
+}
+.lit-field-control input:hover:not(:disabled, :read-only) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
 }
 .lit-field-control input:focus {
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim-active);
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
+}
+.lit-field-control input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--lit-error-text);
+}
+.lit-field-control input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .lit-field-control [data-part='hint'] {
   color: var(--lit-text-3);
@@ -355,6 +381,15 @@
 .lit-figure__minor {
   color: var(--lit-text-3);
 }
+/* A big figure's cents, as the look sets them (smaller and dimmed on the line, or raised and small); tables keep full
+   cents. Both the decimal mark and the digits after it take them. */
+.lit-figure:not([data-size='body']) .lit-figure__minor,
+.lt-cents {
+  font-size: var(--lit-cents-size);
+  color: var(--lit-cents-tone);
+  transform: translateY(calc(-1 * var(--lit-cents-shift)));
+  display: inline-block;
+}
 .lit-figure__marks {
   display: inline-flex;
   gap: 6px;
@@ -380,23 +415,22 @@
   font-size: var(--lit-type-micro-size);
   line-height: var(--lit-type-micro-line);
   letter-spacing: var(--lit-type-micro-tracking);
-  text-transform: uppercase;
   color: var(--lit-text-3);
 }
 .lit-tag {
+  /* The owner's pick (the money and desk references): a soft sentence-case pill in the page's own type, its tone as a
+     tint; quiet grey unless a tone is given, so lime stays on the one main action. TEST keeps its own mono label. */
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 20px;
-  padding: 0 9px;
-  font-family: var(--lit-font-mono);
-  font-size: var(--lit-type-micro-size);
-  letter-spacing: var(--lit-type-micro-tracking);
-  text-transform: uppercase;
-  color: var(--lit-tag-c, var(--lit-accent-text));
-  background: color-mix(in srgb, var(--lit-tag-c, var(--lit-accent)) 13%, transparent);
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-tag-c, var(--lit-accent)) 55%, transparent);
+  min-height: 22px;
+  padding: 0 10px;
+  font-size: var(--lit-type-label-size);
+  line-height: 1;
+  color: var(--lit-tag-c, var(--lit-text-2));
+  background: color-mix(in srgb, var(--lit-tag-c, var(--lit-text-2)) 12%, transparent);
+  border-radius: var(--lit-radius-key);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-tag-c, var(--lit-text-2)) 28%, transparent);
 }
 .lit-tag[data-tone='up'] {
   --lit-tag-c: var(--lit-up-text);
@@ -424,51 +458,6 @@
   color: var(--lit-test-tag-fg);
   background: var(--lit-test-tag-bg);
 }
-.lit-brackets {
-  --b: var(--lit-line-strong);
-  background:
-    linear-gradient(var(--b), var(--b)) top left / 8px 1px,
-    linear-gradient(var(--b), var(--b)) top left / 1px 8px,
-    linear-gradient(var(--b), var(--b)) top right / 8px 1px,
-    linear-gradient(var(--b), var(--b)) top right / 1px 8px,
-    linear-gradient(var(--b), var(--b)) bottom left / 8px 1px,
-    linear-gradient(var(--b), var(--b)) bottom left / 1px 8px,
-    linear-gradient(var(--b), var(--b)) bottom right / 8px 1px,
-    linear-gradient(var(--b), var(--b)) bottom right / 1px 8px;
-  background-repeat: no-repeat;
-}
-.lit-scale {
-  height: 6px;
-  background:
-    repeating-linear-gradient(90deg, var(--lit-line-strong) 0 1px, transparent 1px 8px) 0 100% / 100% 3px no-repeat,
-    repeating-linear-gradient(90deg, var(--lit-text-3) 0 1px, transparent 1px 40px) 0 100% / 100% 6px no-repeat;
-}
-
-/* Holdings: always present, the text equivalent of the sphere */
-.lit-holdings {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.lit-holdings li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: var(--lit-row-h);
-  padding: 0 var(--lit-pad-panel);
-}
-.lit-holdings li + li {
-  box-shadow: inset 0 1px 0 var(--lit-line);
-}
-.lit-holdings [data-part='name'] {
-  flex: 1;
-  min-width: 0;
-}
-.lit-holdings [data-part='share'] {
-  color: var(--lit-text-2);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Legal slot: opaque, neutral, bordered, never faded, never smaller than body text */
 .lit-legal {
   min-height: var(--lit-legal-band-min-h);
@@ -549,20 +538,22 @@
   font-size: var(--lit-type-heading-size);
   font-weight: 500;
 }
+/* An empty state inside a dense panel's block (data-lit-empty='inline' on the room's wrapper): at the block's start, in
+   the label size, under the block's own small title. */
+[data-lit-empty='inline'] .lit-empty {
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding-block: 0.25rem;
+  padding-inline: 0;
+  text-align: start;
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+}
+[data-lit-empty='inline'] .lit-empty [data-part='title'] {
+  font-size: var(--lit-type-label-size);
+}
 
 /* Navigation: five doors, always fully visible */
-.lit-dock {
-  position: fixed;
-  inset-inline: 14px;
-  bottom: max(14px, env(safe-area-inset-bottom));
-  z-index: 30;
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
-  min-height: calc(var(--lit-dock-h) - 18px);
-  padding: 6px 8px;
-  border-radius: 999px;
-}
 .lit-rail {
   display: flex;
   flex-direction: column;
@@ -582,9 +573,6 @@
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
   text-decoration: none;
-}
-.lit-dock .lit-door {
-  flex-direction: column;
 }
 .lit-rail .lit-door {
   justify-content: flex-start;
@@ -611,49 +599,62 @@
   filter: drop-shadow(0 0 6px var(--lit-accent));
 }
 
-/* Switch: glass disc knob */
+/* Switch. The new look's switch (redesign, 1 Dec): a 32 x 18 track with a 12px thumb, the stronger line off and the
+   text colour on (never lime: lime is the screen's one main action), drawn inside a 32 x 24 box so the target stays
+   24px tall (WCAG 2.5.8). The thumb slides over the quick duration (0ms under reduced motion). */
 .lit-switch {
   position: relative;
-  width: 52px;
-  height: 32px;
+  flex: none;
+  width: 32px;
+  height: 24px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  background: none;
   cursor: pointer;
+}
+.lit-switch::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: 3px;
+  border-radius: 999px;
+  background: var(--if-line-stronger);
+  transition: background-color var(--lit-t-quick) var(--lit-ease);
+}
+.lit-switch:hover:not(:disabled)::before {
+  background: var(--lit-control-rim);
 }
 .lit-switch::after {
   content: '';
   position: absolute;
-  top: 4px;
-  inset-inline-start: 4px;
-  width: 24px;
-  height: 24px;
+  inset-block-start: 6px;
+  inset-inline-start: 3px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: var(--lit-text-3);
-  transition: transform var(--lit-t-base) var(--lit-ease-spring);
+  background: var(--lit-text-1);
+  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
+  transition:
+    transform var(--if-dur-200) var(--if-ease-medium),
+    background-color var(--if-dur-200) var(--if-ease-medium);
+}
+.lit-switch[aria-checked='true']::before {
+  background: var(--lit-text-1);
+}
+.lit-switch[aria-checked='true']:hover:not(:disabled)::before {
+  background: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-page));
 }
 .lit-switch[aria-checked='true']::after {
-  transform: translateX(20px);
-  background: radial-gradient(circle at 48% 42%, var(--lit-accent-hot), var(--lit-accent) 60%);
-  box-shadow: 0 0 16px var(--lit-accent);
+  transform: translateX(14px);
+  background: var(--lit-page);
 }
 .lit-switch[aria-checked='true']:dir(rtl)::after {
-  transform: translateX(-20px);
+  transform: translateX(-14px);
 }
-
-/* Stage: poster first; the 3D object mounts over it; never on confirm or review */
-.lit-stage {
-  position: relative;
-  overflow: hidden;
-}
-.lit-stage > img,
-.lit-stage > [data-part='poster'] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.lit-switch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Visually hidden, still read aloud */
@@ -667,32 +668,6 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-/* First-buy risk moment: an overlay with equal-weight choices */
-.lit-moment-scrim {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--lit-scrim);
-}
-.lit-moment {
-  max-width: 480px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--lit-gap-item);
-}
-.lit-moment [data-part='choices'] {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.lit-moment [data-part='title'] {
-  font-size: var(--lit-type-heading-size);
-  line-height: var(--lit-type-heading-line);
-  font-weight: var(--lit-type-heading-weight);
 }
 
 /* Gated: the room stays visible under the veil; the card sits over it. One grid cell, so the gate grows to fit. */
@@ -727,6 +702,10 @@
   z-index: 50;
   outline: none;
 }
+/* The new look's overlay measure (redesign, 1 Dec): an 8px panel on the raised surface with its hairline and the deep
+   shadow, 13px words, a 14px title. It moves as the redesign's does: a popover fades in while it drops the
+   enter distance into place and leaves the same way, over 100ms on the medium curve; a tooltip only fades, over 200ms
+   (it opens after 500ms and closes after 200ms, TooltipProvider). Every duration is 0ms under reduced motion. */
 .lt-pop {
   min-inline-size: 12rem;
   max-inline-size: min(22rem, calc(100vw - 2rem));
@@ -734,13 +713,21 @@
   overflow-y: auto;
   padding: var(--lit-gap-item);
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-tile);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font-family: var(--lit-font-ui);
-  font-size: var(--lit-type-body-size);
-  box-shadow: var(--lit-solid-shadow);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+  box-shadow: var(--lit-glass-shadow);
   outline: none;
+  transition:
+    opacity var(--if-dur-100) var(--if-ease-medium),
+    translate var(--if-dur-100) var(--if-ease-medium);
+}
+.lt-pop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
 }
 .lt-pop[data-size='wide'] {
   inline-size: min(26rem, calc(100vw - 2rem));
@@ -748,22 +735,140 @@
 }
 .lt-pop-title {
   margin: 0 0 0.5rem;
-  font-size: var(--lit-type-heading-size);
+  font-size: var(--if-text-base);
+  line-height: 1.35;
   font-weight: 600;
 }
 .lt-tip {
   max-inline-size: 18rem;
   padding: 6px 10px;
-  border-radius: calc(var(--lit-radius-control) - 4px);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
+  font-size: var(--lit-type-micro-size);
+  line-height: 1.35;
+  box-shadow: var(--lit-glass-shadow);
+  transition: opacity var(--if-dur-200) var(--if-ease-medium);
+}
+.lt-tip:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-pop,
+  .lt-tip {
+    transition: none;
+  }
+}
+
+/* ---- Menu (controls.tsx) ---- The menu in the new look's overlay measure (redesign, 1 Dec): an 8px panel with 5px above and below, full-bleed 13px
+   rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap. It fades in
+   while it drops the enter distance into place and leaves the same way, over 200ms on the medium curve (0ms under
+   reduced motion). */
+.lt-menu {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 12rem;
+  max-inline-size: min(26rem, calc(100vw - 2rem));
+  max-block-size: var(--available-height);
+  overflow-y: auto;
+  padding-block: 5px;
+  background: var(--lit-solid-bg-raised);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-sm);
+  box-shadow: var(--lit-glass-shadow);
   font-size: var(--lit-type-label-size);
-  box-shadow: var(--lit-solid-shadow);
+  line-height: var(--lit-type-label-line);
+  outline: none;
+  transition:
+    opacity var(--if-dur-200) var(--if-ease-medium),
+    translate var(--if-dur-200) var(--if-ease-medium);
+}
+
+.lt-menu:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 calc(-1 * var(--if-enter-drop));
+}
+
+.lt-menu > .lt-note {
+  padding-block: 6px 4px;
+  padding-inline: 12px;
+}
+
+.lt-menu-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: 0;
+  min-block-size: 40px;
+  padding-block: 5px;
+  padding-inline: 12px;
+  color: var(--lit-text-1);
+  cursor: pointer;
+  outline: none;
+}
+
+@media (min-width: 40rem) {
+  .lt-menu-item {
+    min-block-size: 34px;
+  }
+}
+
+.lt-menu-item[data-highlighted] {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-solid-bg-raised));
+}
+
+.lt-menu-item[data-disabled] {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
+}
+
+/* A menu item's mark, its words, its quiet hint (a key) and, on an on/off item, a small switch at its end. */
+.lt-menu-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--lit-text-2);
+}
+.lt-menu-icon svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.lt-menu-words {
+  flex: 1;
+  min-inline-size: 0;
+}
+.lt-menu-hint {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+  white-space: nowrap;
+}
+.lit-switch.lt-menu-switch {
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1rem;
+  cursor: inherit;
+}
+.lit-switch.lt-menu-switch::after {
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+}
+.lit-switch.lt-menu-switch[data-on='true']::after {
+  transform: translateX(0.75rem);
+  /* On, the track is text 1 (the switch's own aria-checked look) and its knob the page, never lime. */
+  background: var(--lit-page);
+  box-shadow: none;
+}
+.lit-switch.lt-menu-switch[data-on='true']:dir(rtl)::after {
+  transform: translateX(-0.75rem);
 }
 
 /* ---- Values (b2-values.tsx): figures in rows, coin marks, status words, panel states ---- */
 .lt-num {
   font-variant-numeric: tabular-nums;
+  /* Volt's figure cut, so every column of prices across the beta's screens lines up the same way. */
   white-space: nowrap;
   unicode-bidi: isolate;
 }
@@ -813,17 +918,19 @@
   inline-size: 100%;
   block-size: 100%;
 }
+/* The redesign's status pill (1 Dec): 18 px tall, tinted in its own colour, no rim. */
 .lt-status {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-block-size: 20px;
-  padding-inline: 6px;
-  border-radius: 4px;
+  min-block-size: 18px;
+  padding-inline: 8px;
+  border-radius: 999px;
   font-size: var(--lit-type-micro-size);
   line-height: var(--lit-type-micro-line);
+  font-weight: 500;
   white-space: nowrap;
-  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
   color: var(--lit-text-2);
 }
 .lt-status[data-status='filled'] {
@@ -841,7 +948,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   padding: var(--lit-gap-section) var(--lit-gap-item);
   text-align: center;
 }
@@ -852,12 +959,16 @@
 .lt-state-title {
   margin: 0;
   color: var(--lit-text-1);
-  font-size: var(--lit-type-heading-size);
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
 }
+/* The redesign's empty-state text (1 Dec): 13 px, muted, held to a short measure. */
 .lt-state-body {
   margin: 0;
+  max-inline-size: 24rem;
   color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
 }
 .lt-bone {
   display: block;
@@ -894,20 +1005,30 @@
   background: var(--lit-accent);
 }
 
-/* Buttons for a desk: Buy and Sell in the market's colours, and the dense size. */
+/* Buttons for a desk: Buy and Sell in the market's colours, each label in on-market so it holds 4.5:1 on its fill in
+   every scheme (intafaced issues 12164, 12300), and the dense size. */
 .lit-button[data-tone='up'] {
   background: var(--lit-up);
-  color: var(--lit-page);
+  color: var(--lit-on-market);
 }
 .lit-button[data-tone='down'] {
   background: var(--lit-down);
-  color: var(--lit-text-1);
+  color: var(--lit-on-market);
+}
+.lit-button[data-tone='up']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-up) 88%, var(--lit-text-1));
+}
+.lit-button[data-tone='down']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-down) 88%, var(--lit-text-1));
 }
 .lit-button[data-size='sm'] {
   min-block-size: 32px;
   min-inline-size: 32px;
   padding-inline: 12px;
   font-size: var(--lit-type-label-size);
+}
+.lit-button[data-size='sm'][data-flush] {
+  margin-inline-start: -12px;
 }
 .lit-button[data-tone='up']:disabled,
 .lit-button[data-tone='down']:disabled {
@@ -944,6 +1065,8 @@
   border-style: dashed;
 }
 .lt-chart-mark[data-mark='line'] {
+  /* A handle a finger drags: at least the 24px target WCAG 2.5.8 asks for, however close the next line sits. */
+  min-block-size: 24px;
   pointer-events: auto;
   cursor: ns-resize;
   touch-action: none;
@@ -1000,6 +1123,20 @@
 .lt-split-border[data-axis='rows'] {
   cursor: row-resize;
 }
+/* A hairline border: one pixel drawn, the pointer taken four either side. */
+[data-hairline] > .lt-split-border {
+  position: relative;
+  z-index: 3;
+  background: var(--lit-line);
+}
+[data-hairline] > .lt-split-border::after {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+[data-hairline] > .lt-split-border[data-axis='rows']::after {
+  inset: -4px 0;
+}
 .lt-split-border:hover,
 .lt-split-border:focus-visible {
   background: var(--lit-line-strong);
@@ -1025,9 +1162,12 @@
   background: var(--lit-line-strong);
 }
 
-/* ---- charts drawings: a price alert's handle on the chart, by the price axis, dotted, dragged to a new level ---- */
+/* ---- charts drawings: a price alert's handle on the chart, on its line, dotted, dragged to a new level ---- */
+/* On its line from the inline start, clear of the line titles the chart draws by its price axis; a room sets `x` past
+   any other label at its height. Never wrapped, so its price reads whole. */
 .lt-chart-mark[data-mark='alert'] {
-  inset-inline-end: 4.5rem;
+  inset-inline-start: 8px;
+  white-space: nowrap;
   border-style: dotted;
   pointer-events: auto;
   cursor: ns-resize;
@@ -1104,10 +1244,10 @@ button.lt-menu-item {
   flex-wrap: wrap;
 }
 button.lt-menu-item:hover {
-  background: var(--lit-solid-bg-raised);
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-solid-bg-raised));
 }
 button.lt-menu-item:focus-visible {
-  background: var(--lit-solid-bg-raised);
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-solid-bg-raised));
   outline: 2px solid var(--lit-focus);
   outline-offset: -2px;
 }
@@ -1155,12 +1295,13 @@ button.lt-menu-item:focus-visible {
   display: inline-flex;
   vertical-align: middle;
 }
+/* --tip-press: the button's press, square; a room sets it on its own wrapper (a phone's 44px). */
 .lit-tip__button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: var(--tip-press, 1.5rem);
+  block-size: var(--tip-press, 1.5rem);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1182,17 +1323,29 @@ button.lt-menu-item:focus-visible {
   inline-size: max-content;
   max-inline-size: 18rem;
   padding: 0.5rem 0.75rem;
-  border-radius: var(--lit-radius-tile);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
+  box-shadow: var(--lit-glass-shadow);
   color: var(--lit-text-1);
   font-family: var(--lit-font-ui);
   font-size: var(--lit-type-label-size);
   line-height: var(--lit-type-label-line);
+  animation: lt-tip-fade var(--lit-t-quick) var(--lit-ease);
   font-weight: 400;
   letter-spacing: normal;
   text-transform: none;
   white-space: normal;
+}
+@keyframes lt-tip-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lit-tip__bubble {
+    animation: none;
+  }
 }
 .lit-tip[data-side='below'] .lit-tip__bubble {
   inset-block-start: calc(100% + 0.375rem);
@@ -1231,8 +1384,8 @@ button.lt-menu-item:focus-visible {
 .lit-fold > summary {
   display: flex;
   align-items: center;
-  gap: var(--lit-gap-item);
-  min-block-size: var(--lit-row-h);
+  gap: 10px;
+  min-block-size: 44px;
   cursor: pointer;
   list-style: none;
   color: var(--lit-text-2);
@@ -1245,7 +1398,7 @@ button.lt-menu-item:focus-visible {
 .lit-fold > summary:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
-  border-radius: var(--lit-radius-tile);
+  border-radius: var(--if-r-sm);
 }
 .lit-fold [data-part='count'] {
   padding-inline: 0.5rem;
@@ -1302,7 +1455,6 @@ button.lt-menu-item:focus-visible {
 .lit-stack__card[data-card='back'] [data-part='peek'] {
   margin-inline-start: auto;
   font-family: var(--lit-font-figure);
-  font-stretch: 125%;
 }
 .lit-stack__card[data-card='front'] {
   position: relative;
@@ -1329,8 +1481,7 @@ button.lt-menu-item:focus-visible {
 }
 .lit-stack__card[data-card='front'] [data-part='figure'] {
   font-family: var(--lit-font-figure);
-  font-stretch: 125%;
-  font-weight: 600;
+  font-weight: var(--lit-type-figure-weight);
   font-size: 2rem;
   line-height: 1;
   letter-spacing: -0.035em;
@@ -1357,17 +1508,19 @@ button.lt-menu-item:focus-visible {
   }
 }
 
-/* AmountField: the money box. A sunken control with the figure and its unit; the hero size is the flow's one large
+/* AmountField: the money box, in the new look's field box (6px corners on the raised fill, a clear edge that lifts on
+   hover and draws the stronger line in focus), with the figure and its unit; the hero size is the flow's one large
    amount, centred, with no box of its own. What is available and the Max key sit under it. */
 .lit-amount {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: 8px;
   min-inline-size: 0;
 }
 .lit-amount > label {
   color: var(--lit-text-2);
   font-size: var(--lit-type-label-size);
+  font-weight: 400;
 }
 .lit-amount [data-part='box'] {
   display: flex;
@@ -1376,11 +1529,17 @@ button.lt-menu-item:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: 0.875rem;
   border-radius: var(--lit-radius-control);
-  background: var(--lit-control-bg);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    box-shadow var(--lit-t-quick) var(--lit-ease);
+}
+.lit-amount:not([data-disabled]) [data-part='box']:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
 }
 .lit-amount [data-part='box']:focus-within {
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim-active);
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
 }
 .lit-amount [data-part='box']:has(input:focus-visible) {
   outline: 2px solid var(--lit-focus);
@@ -1453,8 +1612,9 @@ button.lt-menu-item:focus-visible {
   min-block-size: 2.75rem;
   padding-inline: 0.875rem;
   border: 0;
-  border-radius: var(--lit-radius-control);
+  border-radius: var(--if-r-xs);
   background: var(--lit-solid-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
   color: var(--lit-text-1);
   font: inherit;
   font-weight: 600;
@@ -1478,11 +1638,12 @@ button.lt-menu-item:focus-visible {
 }
 
 /* Toast: a short confirmation at the top of the screen, under the top bar; an opaque raised panel, never glass. The
-   region lets taps through where no toast is. */
+   region lets taps through where no toast is. A room whose head reaches lower than the top bar (the perp desk's bar of
+   parts on a phone) sets --toasts-start to where its head ends, so a toast never covers the keys under the top bar. */
 .lit-toasts {
   position: fixed;
   z-index: 60;
-  inset-block-start: calc(var(--lit-topbar-h) + 0.75rem);
+  inset-block-start: calc(var(--toasts-start, var(--lit-topbar-h)) + 0.75rem);
   inset-inline: 0;
   display: flex;
   flex-direction: column;
@@ -1497,14 +1658,17 @@ button.lt-menu-item:focus-visible {
   gap: 0.75rem;
   inline-size: 100%;
   max-inline-size: 24rem;
-  padding-block: 0.75rem;
-  padding-inline: 1rem 0.5rem;
-  border-radius: var(--lit-radius-tile);
+  padding-block: 10px;
+  padding-inline: 16px 6px;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-lip), var(--lit-solid-shadow);
+  box-shadow: var(--lit-glass-shadow);
   color: var(--lit-text-1);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   pointer-events: auto;
-  animation: lit-toast-in var(--lit-t-base) var(--lit-ease);
+  animation: lit-toast-in var(--lit-t-quick) var(--lit-ease);
 }
 .lit-toast [data-part='text'] {
   flex: 1;
@@ -1519,25 +1683,33 @@ button.lt-menu-item:focus-visible {
 }
 .lit-toast [data-part='body'] {
   color: var(--lit-text-2);
-  font-size: var(--lit-type-label-size);
+  font-size: var(--lit-type-micro-size);
 }
 .lit-toast [data-part='close'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  margin-block: -0.5rem;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-block: -10px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--if-r-sm);
   background: none;
   color: var(--lit-text-2);
   cursor: pointer;
 }
 .lit-toast [data-part='close']:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
   color: var(--lit-text-1);
+}
+@media (min-width: 40rem) {
+  .lit-toast [data-part='close'] {
+    inline-size: 28px;
+    block-size: 28px;
+    margin-block: -4px;
+  }
 }
 .lit-toast [data-part='close']:focus-visible {
   outline: 2px solid var(--lit-focus);
@@ -1546,12 +1718,102 @@ button.lt-menu-item:focus-visible {
 @keyframes lit-toast-in {
   from {
     opacity: 0;
-    translate: 0 -0.5rem;
+    translate: 0 -4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .lit-toast {
     animation: none;
+  }
+}
+/* A stack (ToastProvider stack, the trading desk's order results): the newest in front, each one behind 8px lower and 5%
+   smaller; the pointer or focus on it opens them into a list with 4px gaps, the newest at the top. Each comes in and goes
+   out over 200ms on the medium curve, dropping into place as the kit's overlays do; --toast-out is how long the provider
+   keeps one drawn while it goes. The durations are 0 under reduced motion (tokens.css). */
+.lit-toasts[data-stack] {
+  display: grid;
+  justify-items: center;
+}
+.lit-toasts[data-stack] .lit-toast {
+  --toast-out: var(--if-dur-200);
+  grid-area: 1 / 1;
+  z-index: calc(3 - var(--toast-place, 0));
+  translate: 0 calc(var(--toast-place, 0) * 8px);
+  scale: calc(1 - var(--toast-place, 0) * 0.05);
+  transform-origin: 50% 100%;
+  animation: lit-toast-stack-in var(--if-dur-200) var(--if-ease-medium) both;
+}
+.lit-toasts[data-stack][data-open] {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+}
+.lit-toasts[data-stack][data-open] .lit-toast {
+  translate: none;
+  scale: none;
+}
+.lit-toasts[data-stack] .lit-toast[data-leaving] {
+  pointer-events: none;
+  animation: lit-toast-stack-out var(--if-dur-200) var(--if-ease-medium) both;
+}
+@keyframes lit-toast-stack-in {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+@keyframes lit-toast-stack-out {
+  to {
+    opacity: 0;
+    translate: 0 calc(var(--toast-place, 0) * 8px - var(--if-enter-drop));
+  }
+}
+
+/* A key that has just sent an order: a ring runs once round its border, up for a buy and down for a sell
+   (data-lit-ring="buy" or "sell"). A form's submit draws it in 50ms and clears it in 150ms; a one-click key
+   (data-lit-ring="buy key") in 100ms and 100ms. CSS alone, on the medium curve; 0 under reduced motion (tokens.css). */
+@property --ring-turn {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+[data-lit-ring] {
+  --ring-colour: var(--lit-up);
+  --ring-draw: var(--if-dur-50);
+  --ring-clear: calc(var(--if-dur-50) * 3);
+  position: relative;
+}
+[data-lit-ring~='sell'] {
+  --ring-colour: var(--lit-down);
+}
+[data-lit-ring~='key'] {
+  --ring-draw: var(--if-dur-100);
+  --ring-clear: var(--if-dur-100);
+}
+[data-lit-ring]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--ring-colour);
+  border-radius: inherit;
+  pointer-events: none;
+  mask: conic-gradient(var(--ring-colour) var(--ring-turn), transparent 0);
+  animation:
+    lit-ring-draw var(--ring-draw) var(--if-ease-medium) both,
+    lit-ring-clear var(--ring-clear) var(--if-ease-medium) var(--ring-draw) both;
+}
+@keyframes lit-ring-draw {
+  from {
+    --ring-turn: 0deg;
+  }
+  to {
+    --ring-turn: 360deg;
+  }
+}
+@keyframes lit-ring-clear {
+  to {
+    opacity: 0;
   }
 }
 
@@ -1649,7 +1911,8 @@ button.lt-menu-item:focus-visible {
   margin-block-start: 0.25rem;
 }
 
-/* Field with a mark before its text or a control after it: the box takes the input's look and the input goes bare. */
+/* Field with a mark before its text or a control after it (and SearchField): the box takes the input's look and the
+   input goes bare. */
 .lit-field-control [data-part='box'] {
   display: flex;
   align-items: center;
@@ -1657,11 +1920,17 @@ button.lt-menu-item:focus-visible {
   min-block-size: var(--lit-control-h);
   padding-inline: 0.875rem 0.375rem;
   border-radius: var(--lit-radius-control);
-  background: var(--lit-control-bg);
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    box-shadow var(--lit-t-quick) var(--lit-ease);
+}
+.lit-field-control [data-part='box']:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
 }
 .lit-field-control [data-part='box']:focus-within {
-  box-shadow: inset 0 0 0 1px var(--lit-control-rim-active);
+  box-shadow: inset 0 0 0 1px var(--if-line-stronger);
 }
 .lit-field-control [data-part='box']:has(input[aria-invalid='true']) {
   box-shadow: inset 0 0 0 1px var(--lit-error-text);
@@ -1674,6 +1943,9 @@ button.lt-menu-item:focus-visible {
   background: none;
   box-shadow: none;
 }
+.lit-field-control [data-part='box'] input:hover {
+  background: none;
+}
 .lit-field-control [data-part='box'] input:focus {
   box-shadow: none;
   outline: none;
@@ -1685,4 +1957,1963 @@ button.lt-menu-item:focus-visible {
 .lit-field-control [data-part='before'] {
   flex: none;
   color: var(--lit-text-2);
+}
+
+/* Page layout (page-grid.tsx): one width, gutter and rhythm for every beta screen, from the owner's landing A and
+   home A. One column under 64rem of the page's own width; the layout's columns from there; a step larger on an
+   ultra-wide screen so 2560 reads like 1440. The width and gutter are named once here, so a template room that is the
+   page's own (a reading or form page, apps/customer volt.css) takes the same ones. */
+:root {
+  --lt-page-max: 150rem;
+  --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
+}
+.lt-page {
+  /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
+  container: lt-page room / inline-size;
+  inline-size: 100%;
+  max-inline-size: var(--lt-page-max);
+  margin-inline: auto;
+  padding-inline: var(--lt-page-gutter);
+  padding-block: 1.25rem 3.75rem;
+  box-sizing: border-box;
+}
+@media (min-width: 125rem) {
+  .lt-page[data-scale='auto'] {
+    zoom: 1.2;
+  }
+}
+/* A board of tiles (the desks, the markets board) keeps the owner's desk frame: a 1.5rem edge, the tiles 1rem apart. */
+.lt-page[data-panels='tiles'] {
+  padding-inline: clamp(1rem, 1.6667vw, 1.5rem);
+}
+.lt-page-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.lt-page-col {
+  display: grid;
+  /* One track that may shrink below its content, so a wide figure never widens the page past a phone's screen. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-inline-size: 0;
+  align-content: start;
+}
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-layout='split'] {
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  }
+  .lt-page-grid[data-layout='hero'] {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(1.5rem, 3vw, 3.5rem);
+    align-items: center;
+  }
+  .lt-page-grid[data-layout='even'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lt-page-col[data-span='all'] {
+    grid-column: 1 / -1;
+  }
+}
+
+.lt-tile-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+.lt-tile-row[data-min='narrow'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.lt-tile-row[data-min='wide'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+}
+
+/* PanelHead keeps the templates' panel head and title (templates.css) and adds only its spacing to what follows. */
+.lt-panel-head[data-part='panel-head'] {
+  margin-block-end: 0.75rem;
+}
+.lt-panel-aside {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+}
+
+/* Market parts (market-parts.tsx): one market drawn the same way on landing, home, markets and the movers row. */
+.lt-market-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+/* A market's name as its pick key (MarketTable's pickLabel): the name's own look, the key's focus ring. */
+.lt-market-pick {
+  display: inline-flex;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-market-pick:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
+  border-radius: var(--lit-radius-key);
+}
+/* A watchlist's rank: quiet, tabular. */
+.lt-market-rank {
+  color: var(--lit-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.lt-market-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: var(--lit-type-label-line);
+}
+.lt-market-symbol {
+  font-weight: 600;
+  color: var(--lit-text-1);
+}
+.lt-market-full {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-market-bone,
+.lt-market-table[data-loading] td:not(:first-child) bdi::before {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--lit-solid-bg-raised);
+}
+.lt-market-bone {
+  inline-size: 7rem;
+  block-size: 1.75rem;
+}
+.lt-market-table[data-loading] td:not(:first-child) bdi::before {
+  content: '';
+  inline-size: 4rem;
+  block-size: 0.75rem;
+}
+.lt-market-table .lt-table th {
+  color: var(--lit-text-3);
+  border-block-end-color: var(--lit-line);
+}
+.lt-market-table .lt-table tbody tr {
+  transition: background var(--lit-t-quick) var(--lit-ease);
+}
+.lt-market-table .lt-table tbody tr:hover {
+  background: var(--lit-solid-bg-raised);
+}
+.lt-market-table .lt-table tbody tr:last-child td {
+  border-block-end: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lt-market-action {
+    opacity: 0;
+    transition: opacity var(--lit-t-quick) var(--lit-ease);
+  }
+  .lt-market-table tr:is(:hover, :focus-within) .lt-market-action {
+    opacity: 1;
+  }
+}
+
+.lt-mover {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-sheen), var(--lit-solid-bg);
+  box-shadow: var(--lit-solid-lip);
+  color: var(--lit-text-1);
+  text-decoration: none;
+  min-inline-size: 0;
+}
+a.lt-mover:hover {
+  background: var(--lit-sheen), var(--lit-solid-bg-raised);
+}
+.lt-mover-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.lt-mover-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--lit-type-label-size);
+}
+.lt-mover-price {
+  font-size: var(--lit-type-figure-size);
+  line-height: var(--lit-type-figure-line);
+  font-weight: var(--lit-type-figure-weight);
+  letter-spacing: -0.02em;
+}
+/* A desk's pair (market-parts.tsx MarketTile): a flat tile, the symbol and change on top, the last price under them;
+   the market the desk is on carries the strong rim. */
+.lt-market-tile {
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  min-inline-size: 8rem;
+  padding: 0.625rem 0.875rem;
+  border: 0;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg);
+  box-shadow: var(--lit-solid-lip);
+  color: var(--lit-text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-market-tile:hover {
+  background: var(--lit-solid-bg-raised);
+}
+.lt-market-tile[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+.lt-market-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: var(--lit-type-label-size);
+}
+.lt-market-tile-price {
+  font-size: var(--lit-type-heading-size);
+  font-weight: var(--lit-type-figure-weight);
+  letter-spacing: -0.02em;
+}
+.lt-mover .lt-spark[data-size='row'] {
+  inline-size: 100%;
+}
+
+/* On a phone a market stays one row, the way exchanges list them: its name at the start, the price over its 24h change
+   at the end; the line, volume and row action step aside (the row itself opens the market). The name gives way (its
+   words end in an ellipsis) and the figures keep their width, so even at 200% text nothing draws over anything. */
+/* The sort keys a sortable table keeps for a phone, where its header row (and its sort buttons) step aside. */
+.lt-market-sorts {
+  display: none;
+}
+.lt-market-sorts button {
+  gap: 0.25rem;
+}
+@container room (max-width: 599px) {
+  .lt-market-table .lt-table thead {
+    display: none;
+  }
+  .lt-market-sorts {
+    display: flex;
+    padding-block: 0.5rem;
+  }
+  .lt-market-table .lt-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    min-block-size: 3.5rem;
+    padding-block: 0.5rem;
+  }
+  .lt-market-table .lt-table td {
+    display: block;
+    min-block-size: 0;
+    min-inline-size: 0;
+  }
+  .lt-market-table .lt-table td::before {
+    content: none;
+  }
+  .lt-market-table .lt-table td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    overflow: hidden;
+  }
+  .lt-market-table .lt-table td:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+  .lt-market-table .lt-table td:nth-child(3):not([data-extra]) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: end;
+    font-size: var(--lit-type-label-size);
+  }
+  .lt-market-table .lt-table td:nth-child(n + 4):not([data-extra]) {
+    display: none;
+  }
+  .lt-market-table .lt-market-name {
+    display: flex;
+    max-inline-size: 100%;
+  }
+  .lt-market-table .lt-market-name > :not(.lit-asset) {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lt-market-table .lt-market-name > .lit-asset {
+    flex: none;
+  }
+  .lt-market-table .lt-table tr[data-empty] {
+    display: block;
+  }
+}
+/* With room for it (22rem, so at 200% text it keeps the two-line row), a phone row is one line: name, price, change. */
+@container room (min-width: 22rem) and (max-width: 599px) {
+  .lt-market-table .lt-table tr {
+    grid-template-columns: minmax(0, 1fr) auto 4.5rem;
+    grid-template-rows: auto;
+    min-block-size: 3.25rem;
+  }
+  .lt-market-table .lt-table td:nth-child(1) {
+    grid-row: 1;
+  }
+  .lt-market-table .lt-table td:nth-child(3):not([data-extra]) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* A numbered table on a phone: the rank steps aside with the other extras, and the name, price and change (when the
+   table has one) take the places above, one cell later. Extra figure columns (`data-extra`, such as Funding and Open
+   interest) stay visible as labelled lines beneath the market's headline, so every sortable column reads on a phone. */
+@container room (max-width: 599px) {
+  .lt-market-table[data-numbered] .lt-table td:nth-child(1),
+  .lt-market-table[data-numbered] .lt-table td:nth-child(n + 5):not([data-extra]),
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(4):not([data-extra]) {
+    display: none;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    overflow: hidden;
+    text-align: start;
+    font-size: inherit;
+  }
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(2) {
+    grid-row: 1;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+    font-size: inherit;
+  }
+  /* A row laid out as a grid: the picked row is tinted whole, so the gaps between its cells don't show through. */
+  .lt-market-table .lt-table tr[data-selected] {
+    background: var(--lit-solid-bg-raised);
+  }
+  .lt-market-table .lt-table tr[data-selected] td {
+    background: none;
+  }
+  .lt-market-table[data-numbered][data-change] .lt-table td:nth-child(4) {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    text-align: end;
+    font-size: var(--lit-type-label-size);
+  }
+  .lt-market-table .lt-table td[data-extra] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    grid-column: 1 / -1;
+    block-size: auto;
+    padding-block-start: 0.25rem;
+    text-align: end;
+    font-size: var(--lit-type-label-size);
+  }
+  .lt-market-table .lt-table td[data-extra]::before {
+    content: attr(data-label);
+    color: var(--lit-text-2);
+    text-align: start;
+  }
+}
+@container room (min-width: 22rem) and (max-width: 599px) {
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(2) {
+    grid-row: 1;
+  }
+  .lt-market-table[data-numbered][data-change] .lt-table td:nth-child(4) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* On a phone a row of market tiles swipes sideways (two and a bit in view) instead of stacking into a tall column. */
+@container room (max-width: 599px) {
+  .lt-tile-row[data-min='card'] {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 42%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .lt-tile-row[data-min='card'] > * {
+    scroll-snap-align: start;
+  }
+  /* A phone tile is 42% of the row: its price a step smaller, so "$64,827.55" stays inside it. */
+  .lt-mover-price {
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+  }
+  .lt-mover-top {
+    flex-wrap: wrap;
+  }
+}
+
+/* Hero chart extras (b2-charts.tsx): guide lines, and the last point's value in a pill over a dot with a dashed drop. */
+.lt-chart[data-marked] {
+  position: relative;
+}
+.lt-chart-grid {
+  stroke: var(--lit-line);
+  stroke-width: 1;
+}
+.lt-chart-drop {
+  stroke: var(--lit-line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.lt-chart-marker {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  pointer-events: none;
+}
+.lt-chart-marker-dot {
+  position: absolute;
+  inset-inline-start: -0.3125rem;
+  inset-block-start: -0.3125rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: 999px;
+  background: var(--lit-text-1);
+  box-shadow: 0 0 0 0.25rem var(--lit-page);
+}
+.lt-chart-marker-pill {
+  position: absolute;
+  inset-inline-end: 0.75rem;
+  inset-block-end: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: var(--lit-text-1);
+  color: var(--lit-page);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Account parts (account-parts.tsx). */
+.lt-action-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 0.625rem;
+}
+.lt-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  block-size: 4rem;
+  padding-inline: 1rem;
+  border: 0;
+  border-radius: calc(var(--lit-radius-tile) - 0.125rem);
+  background: var(--lit-secondary-bg);
+  box-shadow: var(--lit-secondary-shadow);
+  color: var(--lit-secondary-fg);
+  font: 600 var(--lit-type-body-size) / 1 var(--lit-font-ui);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--lit-t-quick) var(--lit-ease),
+    filter var(--lit-t-quick) var(--lit-ease);
+}
+.lt-action:hover {
+  filter: brightness(1.15);
+}
+.lt-action:active {
+  transform: scale(0.98);
+}
+.lt-action:disabled {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
+}
+.lt-action[data-primary] {
+  background: var(--lit-primary-bg);
+  box-shadow: var(--lit-primary-shadow);
+  color: var(--lit-primary-fg);
+}
+.lt-action-icon {
+  display: inline-flex;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+.lt-action-icon svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+@container room (max-width: 599px) {
+  .lt-action {
+    flex-direction: column;
+    gap: 0.5rem;
+    block-size: auto;
+    padding-block: 0.875rem;
+    padding-inline: 0.25rem;
+    font-size: var(--lit-type-label-size);
+  }
+}
+
+.lt-panel-section {
+  display: grid;
+  gap: 0.625rem;
+  padding-block: 1rem;
+  padding-inline: 1.25rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.lt-panel-section:first-child {
+  border-block-start: 0;
+}
+.lt-panel-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--lit-text-3);
+}
+.lt-panel-section-title {
+  margin: 0;
+  font-size: var(--lit-type-body-size);
+  font-weight: 600;
+  color: var(--lit-text-1);
+}
+
+.lt-progress-segments {
+  display: flex;
+  gap: 0.25rem;
+}
+.lt-progress-segments > span {
+  flex: 1;
+  block-size: 0.25rem;
+  border-radius: 999px;
+  background: var(--lit-solid-bg-raised);
+}
+.lt-progress-segments > span[data-done] {
+  background: var(--lit-text-1);
+}
+
+.lt-activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lt-activity > :is(a, div) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 3.75rem;
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--lit-line);
+  color: inherit;
+  text-decoration: none;
+}
+.lt-activity:last-child > :is(a, div) {
+  border-block-end: 0;
+}
+.lt-activity-face {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 999px;
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-label-size);
+  font-weight: 600;
+}
+.lt-activity-what,
+.lt-activity-amount {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+.lt-activity-amount {
+  justify-items: end;
+}
+.lt-activity-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-activity-time,
+.lt-activity-detail {
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-3);
+}
+.lt-activity-amount .lt-num[data-direction='in'] {
+  color: var(--lit-up-text);
+}
+
+/* A balance's hero line in the text colour, its fill fading from it (home's net worth). */
+.lt-chart[data-tone='ink'] .lt-chart-line {
+  stroke: var(--lit-text-1);
+}
+.lt-chart[data-tone='ink'] {
+  --lt-chart-soft: var(--lit-text-1);
+}
+.lt-chart[data-tone='ink'] .lt-chart-live {
+  fill: var(--lit-text-1);
+}
+.lt-chart[data-tone='ink'] .lt-chart-soft-top {
+  stop-opacity: 0.14;
+}
+
+/* Parts with the legend on one wrapping line: swatch, word, amount. */
+.lt-parts[data-legend='row'] .lt-parts-bar {
+  block-size: 0.5rem;
+}
+.lt-parts[data-legend='row'] .lt-parts-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.375rem;
+}
+.lt-parts[data-legend='row'] .lt-parts-list li {
+  display: inline-flex;
+  gap: 0.5rem;
+  min-block-size: 0;
+  border: 0;
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-2);
+}
+.lt-parts[data-legend='row'] .lt-parts-value {
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+
+/* A link drawn as a button: never underlined. */
+a.lit-button {
+  text-decoration: none;
+}
+
+/* A chart or line that fills its container's height (inside a tile). */
+.lt-chart[data-fit] {
+  block-size: 100%;
+}
+.lt-chart[data-fit] svg {
+  block-size: 100%;
+}
+
+/* A stat whose label sits under its figure. */
+.lt-stat[data-label-below] > .lt-hint:first-child {
+  order: 1;
+}
+
+/* A market row opens its market from anywhere on the row, not only its name. */
+.lt-market-table .lt-table tbody tr {
+  position: relative;
+}
+.lt-market-table .lt-row-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.lt-market-table .lt-market-action {
+  position: relative;
+  z-index: 1;
+}
+
+/* Front pages' type: the wide face, large and tight. */
+.lt-display {
+  margin: 0;
+  /* At 200% text on a phone a word wider than its column breaks rather than pushing the page sideways. */
+  overflow-wrap: break-word;
+  font-family: var(--lit-font-figure);
+  font-size: clamp(2.75rem, 5.4vw, 8.5rem);
+  line-height: 0.95;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--lit-text-1);
+}
+/* Beside a live panel (the hero layout) the headline follows the page's width, so each line stays one line in its 5/12 column. */
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-stage='start'] .lt-display {
+    font-size: clamp(2.75rem, 4.2cqi, 8.5rem);
+  }
+  .lt-page-grid[data-layout='hero'] .lt-display {
+    font-size: clamp(2.75rem, 5.2cqi, 8.5rem);
+  }
+}
+.lt-display-line {
+  display: block;
+}
+.lt-display-second {
+  color: var(--lit-text-3);
+}
+.lt-section-title {
+  margin: 0;
+  font-family: var(--lit-font-figure);
+  font-size: clamp(1.5rem, 2.4vw, 2.5rem);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--lit-text-1);
+}
+
+.lt-live-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-3);
+}
+.lt-live-mark-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 999px;
+  background: var(--lit-up);
+  box-shadow: 0 0 0.5rem var(--lit-up);
+}
+.lt-live-mark[data-off] .lt-live-mark-dot {
+  background: var(--lit-text-disabled);
+  box-shadow: none;
+}
+
+.lt-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-sheen), var(--lit-solid-bg);
+  box-shadow: var(--lit-solid-lip);
+  overflow: hidden;
+}
+.lt-strip > li {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding-block: 1.25rem;
+  padding-inline: 1.375rem;
+  /* Hairlines between cells: each cell draws its start and top edge, pulled under its neighbour's; the panel clips the outer ones. */
+  border-inline-start: 1px solid var(--lit-line);
+  border-block-start: 1px solid var(--lit-line);
+  margin-inline-start: -1px;
+  margin-block-start: -1px;
+}
+.lt-strip-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+}
+.lt-strip-title {
+  font-weight: 600;
+}
+.lt-strip-body {
+  font-size: var(--lit-type-label-size);
+  line-height: 1.45;
+  color: var(--lit-text-2);
+}
+.lt-warn-badge {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--lit-warn-text);
+  font-size: var(--lit-type-micro-size);
+  white-space: nowrap;
+}
+
+.lt-featured {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 1.5rem;
+  min-block-size: 7.5rem;
+  padding-block: 1rem;
+  padding-inline: 1.25rem 1rem;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg-sunken);
+  box-shadow: inset 0 0 0 1px var(--lit-line);
+  color: inherit;
+  text-decoration: none;
+}
+.lt-featured-figure {
+  display: grid;
+  min-inline-size: 0;
+  align-content: center;
+  gap: 0.25rem;
+}
+.lt-featured-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--lit-type-label-size);
+}
+.lt-featured-price {
+  /* At 200% text on a phone the price wraps inside its tile instead of pushing the page sideways. */
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: clamp(2rem, 2.6vw, 2.75rem);
+  line-height: 1.05;
+  font-weight: var(--lit-type-figure-weight);
+  letter-spacing: -0.02em;
+}
+.lt-featured-chart {
+  min-inline-size: 0;
+  min-block-size: 5rem;
+}
+@container room (max-width: 599px) {
+  .lt-featured {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* An up or down filled chart fades in its own direction's colour, not the accent. */
+.lt-chart[data-tone='up'] {
+  --lt-chart-soft: var(--lit-up);
+}
+.lt-chart[data-tone='down'] {
+  --lt-chart-soft: var(--lit-down);
+}
+
+/* ---- Stat strip and market header (market-parts.tsx) ---- */
+.lt-stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  row-gap: var(--lit-gap-item);
+}
+.lt-stat-strip > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding-inline: var(--lit-gap-section);
+  border-inline-start: 1px solid var(--lit-line);
+  min-inline-size: 0;
+}
+.lt-stat-strip > div:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.lt-stat-strip dt {
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+  white-space: nowrap;
+}
+.lt-stat-strip dd {
+  margin: 0;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  white-space: nowrap;
+}
+.lt-stat-strip dd[data-direction='up'] {
+  color: var(--lit-up-text);
+}
+.lt-stat-strip dd[data-direction='down'] {
+  color: var(--lit-down-text);
+}
+.lt-stat-strip[data-dense] > div {
+  padding-inline: var(--lit-gap-item);
+}
+.lt-stat-strip[data-dense] dt {
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+.lt-stat-strip[data-dense] dd {
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+}
+.lt-market-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lit-gap-item) var(--lit-gap-section);
+  min-inline-size: 0;
+}
+.lt-market-header-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.lt-market-header-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.625rem;
+}
+.lt-market-header-last {
+  font-family: var(--lit-font-figure);
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+}
+.lt-market-header:not([data-dense]) .lt-market-header-last {
+  font-size: var(--lit-type-figure-size);
+  line-height: var(--lit-type-figure-line);
+  font-weight: var(--lit-type-figure-weight);
+}
+.lt-market-header-aside {
+  margin-inline-start: auto;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}
+/* ---- Exchange parts (exchange.tsx): the order-book ladder and the trades tape ---- */
+.lt-book,
+.lt-tape {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: var(--lit-font-mono);
+  font-size: var(--lit-type-label-size);
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.lt-book th,
+.lt-tape th {
+  padding-block: 0 0.25rem;
+  color: var(--lit-text-3);
+  font-family: var(--lit-font-ui);
+  font-size: var(--lit-type-micro-size);
+  font-weight: 500;
+  text-align: end;
+}
+.lt-book th:first-child,
+.lt-tape th:first-child {
+  text-align: start;
+}
+.lt-book td,
+.lt-tape td {
+  padding: 0;
+  text-align: end;
+  white-space: nowrap;
+}
+.lt-book td:first-child,
+.lt-tape td:first-child {
+  text-align: start;
+}
+.lt-book-row {
+  background-repeat: no-repeat;
+  background-position: 100% 50%;
+  background-size: calc(var(--lt-depth, 0) * 100%) 100%;
+}
+.lt-book-row[data-book-side='ask'] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--lit-down) 16%, transparent),
+    color-mix(in srgb, var(--lit-down) 16%, transparent)
+  );
+}
+.lt-book-row[data-book-side='bid'] {
+  background-image: linear-gradient(color-mix(in srgb, var(--lit-up) 16%, transparent), color-mix(in srgb, var(--lit-up) 16%, transparent));
+}
+.lt-book-row[data-book-side='ask'] .lt-book-price {
+  color: var(--lit-down-text);
+}
+.lt-book-row[data-book-side='bid'] .lt-book-price {
+  color: var(--lit-up-text);
+}
+.lt-book-row:hover {
+  outline: 1px solid var(--lit-line-strong);
+  outline-offset: -1px;
+}
+.lt-book-pick {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  inline-size: 100%;
+  /* A price to pick is at least a 24px target (WCAG 2.5.8); the root type is 14px. */
+  line-height: 1.75rem;
+}
+.lt-book-pick:focus-visible {
+  outline: 2px solid var(--lit-focus);
+}
+.lt-book-mid th,
+.lt-book-mid td {
+  /* The spread line wraps rather than spilling past the ladder when its words are long. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 0.375rem;
+  border-block: 1px solid var(--lit-line);
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-book-mid th {
+  text-align: start;
+}
+/* The last trade, highlighted in the ladder's middle between the asks and the bids. */
+.lt-book-mid .lt-book-last td {
+  border-block-end: 0;
+  font-size: var(--lit-type-label-size);
+}
+.lt-book-last-price {
+  display: inline-block;
+  padding-inline: 0.375rem;
+  border-radius: var(--if-r-sm);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-weight: var(--lit-type-figure-weight);
+}
+/* Where a press hands the last price to the ticket (onPickLast), the same pill is a key. */
+button.lt-book-last-price {
+  border: 0;
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.lt-book-last-label {
+  text-align: end;
+}
+.lt-tape-row[data-taker='buy'] .lt-tape-price {
+  color: var(--lit-up-text);
+}
+.lt-tape-row[data-taker='sell'] .lt-tape-price {
+  color: var(--lit-down-text);
+}
+.lt-tape-time {
+  color: var(--lit-text-3);
+}
+
+/* Board parts (board-parts.tsx): a markets screen's board, a toolbar's end slot, footnote lines, and GridTable's
+   phone one-line rows and hover-revealed cells. */
+.lt-market-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lit-gap-section);
+}
+.lt-market-board > section + section {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+/* The board's panels sit on the page: the template region it fills draws none of its own. */
+.lt-region[data-region='featured']:has(> .lt-market-board),
+.lt-region[data-region='featured']:has(> * > .lt-market-board) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.lt-market-hero-dim {
+  color: var(--lit-text-3);
+  font-weight: 400;
+}
+.lt-market-hero {
+  display: grid;
+  grid-template-columns: minmax(20rem, 32rem) 1fr;
+  gap: 2rem;
+  padding: 1.75rem;
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg);
+}
+.lt-market-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+.lt-market-hero-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block-end: 0.5rem;
+}
+.lt-market-hero-name {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.lt-market-hero-pair {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.lt-market-hero-price {
+  margin: 0;
+  font-family: var(--lit-font-figure);
+  font-size: clamp(2.5rem, 3.4vw, 4.5rem);
+  white-space: nowrap;
+  font-weight: var(--lit-type-figure-weight);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--lit-text-1);
+  font-variant-numeric: tabular-nums;
+}
+.lt-market-hero-change {
+  margin: 0;
+  font-size: var(--lit-type-body-size);
+}
+.lt-market-hero-go {
+  align-self: flex-start;
+  margin-block: 0.5rem;
+}
+.lt-market-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.lt-market-hero-stats dt {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-market-hero-stats dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lt-market-hero-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  min-block-size: 16rem;
+}
+.lt-market-hero-chart .lt-chart {
+  flex: 1;
+  margin: 0;
+}
+.lt-market-hero-chart .lt-chart svg {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 15rem;
+}
+.lt-market-hero-chart > p {
+  margin: auto;
+}
+.lt-market-bone-block {
+  animation: lt-market-pulse 1.6s var(--lit-ease) infinite;
+}
+.lt-market-bone-block[data-size='hero'] {
+  min-block-size: 22rem;
+}
+.lt-market-bone-block[data-size='tile'] {
+  min-block-size: 8.5rem;
+}
+@keyframes lt-market-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-market-bone-block {
+    animation: none;
+  }
+}
+@media (max-width: 56rem) {
+  .lt-market-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem;
+    gap: 1.25rem;
+  }
+  .lt-market-hero-chart {
+    min-block-size: 8rem;
+  }
+  .lt-market-hero-chart .lt-chart svg {
+    min-block-size: 7rem;
+    max-block-size: 9rem;
+  }
+}
+
+/* A favourite star: quiet text when off, the text colour when on; the accent is the main action's alone. */
+.lt-star {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--lit-text-3);
+  cursor: pointer;
+  transition: color var(--lit-t-quick) var(--lit-ease);
+}
+.lt-star:hover,
+.lt-star[aria-pressed='true'] {
+  color: var(--lit-text-1);
+}
+.lt-star:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
+}
+.lt-toolbar[hidden] {
+  display: none;
+}
+.lt-toolbar-end {
+  margin-inline-start: auto;
+  min-inline-size: min(100%, 16rem);
+}
+.lt-footnotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-footnotes strong {
+  color: var(--lit-text-2);
+  font-weight: 600;
+}
+
+/* A cell marked `reveal` shows on the row pointed at or moved to; a phone row opens on a tap. */
+@media (hover: hover) {
+  .lt-table tr[data-row] td[data-reveal] > * {
+    opacity: 0;
+    transition: opacity var(--lit-t-quick) var(--lit-ease);
+  }
+  .lt-table tr[data-row]:is(:hover, :focus-within) td[data-reveal] > * {
+    opacity: 1;
+  }
+}
+
+/* On a phone the board is the market and its day in one glance, so the list is near; a market row is one tappable
+   line (name, then the top figure over the bottom one), as on every exchange app. */
+@container room (max-width: 599px) {
+  .lt-market-hero {
+    gap: 0.75rem;
+  }
+  /* The price fits the phone's width whatever the text size: a share of the room's width, never more than the big
+     figure's size. */
+  .lt-market-hero-price {
+    font-size: min(2.5rem, 11cqi);
+  }
+  .lt-market-hero-stats,
+  .lt-market-hero-chart > [data-part='chart-title'] {
+    display: none;
+  }
+  .lt-market-hero-chart,
+  .lt-market-hero-chart .lt-chart svg {
+    min-block-size: 5.5rem;
+    max-block-size: 6.5rem;
+  }
+  /* A mover's price is the big figure: one and a half tiles show, so a six-figure price is never cut. */
+  .lt-market-board .lt-tile-row[data-min='card'] {
+    grid-auto-columns: 64%;
+  }
+  .lt-toolbar-end {
+    inline-size: 100%;
+    margin-inline-start: 0;
+  }
+  .lt-table[data-phone='line'] thead {
+    display: none;
+  }
+  .lt-table[data-phone='line'] tr[data-row] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name top' 'name bottom';
+    align-items: center;
+    column-gap: 0.75rem;
+    padding-block: 0.75rem;
+  }
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th)::before {
+    content: none;
+  }
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
+    min-block-size: 0;
+  }
+  .lt-table[data-phone='line'] :is(td, th)[data-phone='name'] {
+    grid-area: name;
+    min-inline-size: 0;
+    /* The name takes what the figures leave, wrapping inside it at large text sizes rather than widening the row. */
+    overflow-wrap: anywhere;
+  }
+  /* A tag beside the name (Spot, 40x) waits for a wider screen: the line keeps the name whole. */
+  .lt-table[data-phone='line'] :is(td, th)[data-phone='name'] .lit-tag {
+    display: none;
+  }
+  .lt-table[data-phone='line'] td[data-phone='top'] {
+    grid-area: top;
+    justify-content: flex-end;
+    font-weight: 600;
+  }
+  .lt-table[data-phone='line'] td[data-phone='bottom'] {
+    grid-area: bottom;
+    justify-content: flex-end;
+  }
+  .lt-table[data-phone='line'] td[data-phone='hide'] {
+    display: none;
+  }
+}
+
+/* Sign-up, sign-in and verification parts (auth-parts.tsx). */
+.lt-choice-tile {
+  position: relative;
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--if-r-sm);
+  border: 1px solid var(--lit-line-strong);
+  background: var(--lit-solid-bg-sunken);
+  cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease);
+}
+.lt-choice-tile:hover:not(:has(input:is(:disabled, :checked))) {
+  border-color: var(--if-line-stronger);
+}
+.lt-choice-tile:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.lt-choice-tile > input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.lt-choice-tile:has(input:checked) {
+  border-color: var(--lit-text-1);
+  background: var(--lit-solid-bg-raised);
+}
+.lt-choice-tile:has(input:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
+}
+.lt-choice-tile__title {
+  font-weight: var(--lit-type-heading-weight);
+  color: var(--lit-text-1);
+}
+.lt-choice-tile__detail {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+.lt-radio-track {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--lit-radius-control);
+  border: 1px solid var(--lit-line);
+  background: var(--lit-solid-bg-sunken);
+}
+.lt-radio-track__option {
+  position: relative;
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  min-block-size: 2.5rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--lit-radius-control);
+  border: 1px solid transparent;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  text-align: center;
+  cursor: pointer;
+}
+.lt-radio-track__option > input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.lt-radio-track__option:has(input:checked) {
+  background: var(--lit-secondary-bg);
+  border-color: var(--lit-line-strong);
+  color: var(--lit-text-1);
+  font-weight: var(--lit-type-label-weight);
+}
+.lt-radio-track__option:has(input:focus-visible) {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
+}
+.lt-wallet-card {
+  display: grid;
+  place-items: center;
+  padding-block: 1.5rem;
+  background: radial-gradient(55% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 12%, transparent), transparent 70%);
+}
+.lt-wallet-card__card {
+  inline-size: min(26rem, 80%);
+  aspect-ratio: 1.586;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  padding: 1.5rem;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-secondary-bg);
+  box-shadow:
+    0 2.5rem 5rem -2rem var(--lit-solid-bg-sunken),
+    inset 0 0 0 1px var(--lit-line-strong);
+  transform: perspective(60rem) rotateX(10deg) rotateY(-14deg) rotateZ(-3deg);
+}
+.lt-wallet-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.lt-wallet-card__spark {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--lit-text-1);
+}
+.lt-wallet-card__label {
+  grid-row: 3;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+}
+.lt-wallet-card__value {
+  grid-row: 4;
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-heading-size);
+  font-weight: var(--lit-type-heading-weight);
+  font-variant-numeric: tabular-nums;
+}
+@container lt-page (min-width: 64rem) {
+  .lt-wallet-card__value {
+    font-size: var(--lit-type-title-size);
+    font-weight: var(--lit-type-title-weight);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-wallet-card__card {
+    transform: none;
+  }
+}
+/* The two panels of an auth page: the form, and the stage beside it (the hero object, the value line, three facts). */
+.lt-auth-panel,
+.lt-auth-stage {
+  padding: clamp(1.25rem, 2.4vw, 2.5rem);
+  gap: 1rem;
+}
+.lt-auth-panel {
+  max-inline-size: 40rem;
+  inline-size: 100%;
+  justify-self: center;
+}
+.lt-auth-stage {
+  align-content: center;
+  position: sticky;
+  inset-block-start: 1.25rem;
+}
+/* On a phone the stage's three facts stack, one per line, instead of two and an orphan. */
+@media (max-width: 37.4375rem) {
+  .lt-auth-stage .lt-tile-row[data-min] {
+    grid-template-columns: 1fr;
+  }
+}
+/* An auth page whose stage comes first on a computer; on a phone the form stays first (it is first in the page). */
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-stage='start'] {
+    align-items: stretch;
+  }
+  .lt-page-grid[data-stage='start'] > .lt-page-col {
+    align-content: stretch;
+  }
+  .lt-page-grid[data-stage='start'] > .lt-page-col:last-child {
+    order: -1;
+  }
+  .lt-page-grid[data-stage='start'] .lt-auth-panel {
+    max-inline-size: none;
+  }
+  .lt-page-grid[data-stage='start'] .lt-auth-stage {
+    position: relative;
+    inset-block-start: 0;
+  }
+}
+/* "or" between a form's own button and its other ways in: a hairline each side of the word. */
+.lt-auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+}
+.lt-auth-or::before,
+.lt-auth-or::after {
+  content: '';
+  flex: 1;
+  border-block-start: 1px solid var(--lit-line);
+}
+.lt-auth-foot {
+  margin: 0;
+  text-align: center;
+}
+
+/* Room densities (issue 12064). A room never restyles a kit part from its own CSS (look-drift rule 5): it sets one of
+   these attributes, or a kit token, on its own wrapper, and the kit draws the part. Last in the file, so each wins
+   over the part's own size at equal weight. */
+/* Keys in a table row: the dense height and inset, each key's words on one line. */
+[data-lit-keys='row'] .lit-button {
+  min-block-size: 2rem;
+  padding-inline: 0.75rem;
+  white-space: nowrap;
+}
+/* Small keys (the desk's lists, redesign of 1 Dec): an empty list's key and a search's filter chips 24px tall in the
+   body size, bold; the chips 4px apart. */
+[data-lit-keys='small'] .lit-button[data-size='sm'] {
+  min-block-size: 24px;
+  padding-inline: 8px;
+}
+[data-lit-keys='small'] :is(.lit-button[data-size='sm'], .lit-chips button) {
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+}
+[data-lit-keys='small'] .lit-chips {
+  gap: 4px;
+}
+[data-lit-keys='small'] .lit-chips button {
+  min-block-size: 24px;
+}
+/* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
+[data-lit-keys='step'] .lit-button {
+  min-block-size: 0;
+  block-size: 1rem;
+  padding-inline: 0.5rem;
+  line-height: 1;
+}
+/* Side keys in a row beside a stepper (the book's Long and Short, as the redesign's code draws them, issue 13770): their
+   words in the body size, bold, 12 in from each side, and no fade: they change at once. */
+[data-lit-keys='tight'] > .lit-button {
+  padding-inline: 12px;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
+  transition: none;
+}
+/* A stepper's − and + beside its size box (issue 13770): 24px icon keys with no side padding and no fade. */
+[data-lit-keys='stepper'] > .lit-button {
+  min-inline-size: 1.5rem;
+  min-block-size: 24px;
+  block-size: 24px;
+  padding-inline: 0;
+  transition: none;
+}
+/* A ladder's Long and Short (the redesign's ladder, S18): 32px raised keys with their words bold in the side's colour,
+   not a solid fill. */
+[data-lit-keys='ladder'] > .lit-button {
+  min-block-size: 32px;
+  padding-inline: 0.25rem;
+  border-radius: 4px;
+  font-weight: 700;
+}
+[data-lit-keys='ladder'] > .lit-button[data-tone='up']:not(:disabled) {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-up-text);
+}
+/* A size on a raised 32px track (the ladder's size): its − and + 24px keys inset 4 in a lighter raised colour, the value
+   centred between them in the body size. */
+[data-lit-keys='track'] {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 4px;
+  block-size: 32px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background: var(--lit-solid-bg-raised);
+}
+[data-lit-keys='track'] > .lit-button {
+  inline-size: 24px;
+  min-inline-size: 24px;
+  block-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-1);
+}
+[data-lit-keys='track'] > .lit-button svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+[data-lit-keys='track'] > input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--lit-text-1);
+  font: inherit;
+  font-size: var(--lit-type-body-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges and no fade (the redesign's code, issue
+   13770); the second draws no edge at its start, standing on the first's, so it is 33 wide as the reference's (issue
+   14333). */
+[data-lit-keys='joined'] {
+  display: inline-flex;
+  gap: 0;
+}
+[data-lit-keys='joined'] > .lit-button {
+  inline-size: 34px;
+  min-inline-size: 34px;
+  block-size: 34px;
+  min-block-size: 34px;
+  padding: 0;
+  transition: none;
+  border: 1px solid var(--lit-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--lit-text-1);
+}
+[data-lit-keys='joined'] > .lit-button + .lit-button {
+  inline-size: 33px;
+  min-inline-size: 33px;
+  border-inline-start-width: 0;
+}
+[data-lit-keys='joined'] > .lit-button:first-child {
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+[data-lit-keys='joined'] > .lit-button:last-child {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+[data-lit-keys='joined'] > .lit-button svg {
+  inline-size: 12.5px;
+  block-size: 12.5px;
+}
+/* A down key on a red too light for light words (the perps desk's lime A) reads them in the dark text on a key: light
+   words on that red fall under 4.5:1. */
+[data-lit-down='dark'] .lit-button[data-tone='down']:not(:disabled) {
+  color: var(--lit-primary-fg);
+}
+/* A ladder's Short on the raised key: its words in the down colour, after the dark words above, which are for a fill. */
+[data-lit-keys='ladder'] > .lit-button[data-tone='down']:not(:disabled) {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-down-text);
+}
+/* Keys listed as a menu's items (a watchlist switcher): their words at the start. */
+[data-lit-keys='menu'] > .lit-button {
+  justify-content: flex-start;
+}
+/* A field that fills the rest of its row beside a key (a list's search). */
+[data-lit-fields='fill'] > .lit-field-control {
+  flex: 1;
+  min-inline-size: 0;
+}
+/* Keys in a panel's head: their icons at the head's 1rem. */
+[data-lit-keys='head'] .lit-button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+/* An icon-only key in a panel's head is 1.75rem wide, past the least full target (24 px at the desk's 14 px root), and
+   keeps its height, so a head's market, figures and toolbar share one slim row and nothing under the head moves. */
+[data-lit-keys='head'] .lit-button[data-size='sm']:has(> svg:only-child) {
+  min-inline-size: 1.75rem;
+  padding-inline: 0;
+}
+/* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
+[data-lit-segmented='fold'] .lit-segmented {
+  flex-wrap: wrap;
+}
+[data-lit-segmented='fold'] .lit-segmented button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+/* A row of choices that keeps each key to its own words (a chart's ranges), inside a folding room too. */
+[data-lit-segmented='fit'] .lit-segmented button {
+  flex: 0 0 auto;
+}
+/* Compact rows of choices (Home A's range and view switches; the boot frame in index.html draws them at this size): each
+   key as wide as its words, the row wrapping in a narrow column. */
+[data-lit-segmented='compact'] .lit-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+}
+[data-lit-segmented='compact'] .lit-segmented button {
+  flex: none;
+  min-block-size: 0;
+  padding: 0.375rem 0.75rem;
+  font-size: var(--lit-type-label-size);
+  line-height: 1.25;
+}
+/* A panel's own row of choices drawn as flat tabs (the perps desk's positions, orders and history): words on one line,
+   the chosen one in the first text colour over the accent's underline. Only the row that is the panel's own child. */
+[data-lit-segmented='tabs'] > .lit-segmented,
+[data-lit-segmented='tabs-line'] > .lit-segmented {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--lit-grid-line);
+  border-radius: 0;
+  background: transparent;
+}
+[data-lit-segmented='tabs'] > .lit-segmented > button,
+[data-lit-segmented='tabs-line'] > .lit-segmented > button {
+  flex: 0 0 auto;
+  padding-block: 0.4rem;
+  padding-inline: 0.75rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--lit-text-3);
+  font-size: 0.857rem;
+  min-block-size: 0;
+  box-shadow: none;
+}
+/* Hovering a tab keeps its colour: only the chosen one reads in the first text colour. */
+[data-lit-segmented='tabs'] > .lit-segmented > button:hover:not(:disabled),
+[data-lit-segmented='tabs-line'] > .lit-segmented > button:hover:not(:disabled) {
+  color: var(--lit-text-3);
+}
+[data-lit-segmented='tabs'] > .lit-segmented > button[aria-pressed='true'],
+[data-lit-segmented='tabs-line'] > .lit-segmented > button[aria-pressed='true'] {
+  background: transparent;
+  box-shadow: none;
+  border-block-end-color: var(--lit-accent-fill);
+  color: var(--lit-text-1);
+}
+/* The row as a panel's title (the perps desk's positions): the chosen list's name at the title's size, the others small
+   and quiet after it on the same line. Only the row that is the panel's own child. */
+[data-lit-segmented='title'] > .lit-segmented {
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.4286rem;
+  padding: 0;
+  padding-inline-end: 1.7857rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+[data-lit-segmented='title'] > .lit-segmented > button,
+[data-lit-segmented='title'] > .lit-segmented > button:hover:not(:disabled) {
+  flex: 0 0 auto;
+  min-block-size: 1.7143rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--lit-text-3);
+  font-size: 0.7857rem;
+  font-weight: 500;
+}
+[data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true'],
+[data-lit-segmented='title'] > .lit-segmented > button[aria-pressed='true']:hover:not(:disabled) {
+  color: var(--lit-text-1);
+  font-size: 1.2143rem;
+  letter-spacing: -0.0071rem;
+}
+/* A chart's ranges as small bare words, the chosen one outlined in the market's up colour. */
+[data-lit-segmented='ranges'] > .lit-segmented {
+  gap: 0.4286rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* As the redesign's code draws them (issue 13769): 13px bold, 8px ends, 4px corners, no motion. */
+[data-lit-segmented='ranges'] > .lit-segmented > button {
+  flex: 0 0 auto;
+  min-block-size: 1.7143rem;
+  min-inline-size: 1.7143rem;
+  padding: 0 0.5714rem;
+  border: 1px solid transparent;
+  border-radius: var(--if-r-xs);
+  background: transparent;
+  box-shadow: none;
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
+  font-weight: 700;
+  letter-spacing: 0.0071rem;
+  transition: none;
+}
+/* The chosen range is lifted by its fill alone (the chosen segment's), its words the others' colour; never lime: lime is
+   for keys. */
+[data-lit-segmented='ranges'] > .lit-segmented > button[aria-pressed='true'] {
+  color: var(--lit-text-2);
+  background: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg-raised));
+}
+/* Fields with their words beside the control: the words in a 5rem column (or --fields-words), the control filling the rest
+   (--fields-gap after the words, --fields-size for the type), the hint under the words, an error across both. In a narrow
+   room each field stacks, its words above its control. */
+[data-lit-fields='beside'] .lit-field-control {
+  display: grid;
+  grid-template-columns: var(--fields-words, 5rem) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--fields-gap, 0.75rem);
+  row-gap: 0.125rem;
+  font-size: var(--fields-size, 0.875rem);
+}
+[data-lit-fields='beside'] .lit-field-control > label {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--lit-text-1);
+}
+[data-lit-fields='beside'] .lit-field-control > :not(label) {
+  grid-column: 2;
+}
+[data-lit-fields='beside'] .lit-field-control > [data-part='hint'] {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--lit-text-3);
+  font-size: 0.72rem;
+}
+[data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
+  grid-column: 1 / -1;
+}
+@container room (max-width: 1023px) {
+  [data-lit-fields='beside'] .lit-field-control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-lit-fields='beside'] .lit-field-control > :not(label) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-lit-fields='beside'] .lit-field-control > [data-part='hint'] {
+    grid-row: 3;
+  }
+  [data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
+    grid-row: 4;
+  }
+}
+
+/* A dense order ticket (the perps desk's, in Lime A): `data-lit-ticket='dense'` on the ticket's panel. The ticket marks
+   its parts with `data-lit-part` (ticket, sides, types, go); the marks draw nothing without the panel's attribute. */
+/* Long and Short: one raised track holding two equal halves, the chosen one filled in its side's colour and bold, the
+   other quiet on the track. */
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  padding: 0.2857rem;
+  border-radius: 0.2857rem;
+  background: var(--lit-solid-bg-raised);
+  box-shadow: none;
+}
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button {
+  min-block-size: 1.7143rem;
+  padding-block: 0;
+  border-radius: 0.2143rem;
+  background: none;
+  color: var(--lit-text-2);
+  /* Its words in rem (12px on 16px lines at the desk's 14px root), so they grow with the page's text (issue 13502). */
+  font-size: 0.8571rem;
+  line-height: 1.1429rem;
+  font-weight: 400;
+  box-shadow: none;
+}
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button[aria-pressed='true'] {
+  font-weight: 700;
+}
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:first-child[aria-pressed='true'] {
+  background: var(--lit-up);
+  color: var(--lit-page);
+}
+[data-lit-ticket='dense'] .lit-segmented[data-lit-part='sides'] button:last-child[aria-pressed='true'] {
+  background: var(--lit-down);
+  color: var(--lit-page);
+}
+/* The order types the venue doesn't offer, folded under the offered ones: small and quiet. `[data-not-offered]` keeps
+   this at (0,4,0), above the desk's own quiet chip rule, as the room rule it replaces was. */
+[data-lit-ticket='dense'] [data-lit-part='types'] > * > .lit-button[data-not-offered] {
+  min-block-size: 1.7143rem;
+  padding-inline: 0.25rem;
+  font-size: 0.82rem;
+}
+/* Small keys throughout the ticket. The doubled class lifts this to (0,5,0), above the app's primary key rule
+   (`:root [data-slot='button'][data-variant='primary']...`, 999px), which the room rule it replaces beat by order. */
+[data-lit-ticket='dense'] .lit-button.lit-button[data-size='md'][data-tone] {
+  min-block-size: 2.2857rem;
+  padding-inline: 0.85rem;
+  border-radius: 0.2857rem;
+  font-size: 0.93rem;
+}
+/* A row that opens more (the checklist's settings) keeps its key at the start. */
+[data-lit-ticket='dense'] [data-lit-part='ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]),
+[data-lit-ticket='dense'] [data-lit-part='fields'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
+  align-items: flex-start;
+}
+/* The foot's keys: bold, as wide as their words; a lone action sits at the end. The doubled class keeps an enabled
+   primary key bold too, above the app's primary key rule. */
+[data-lit-ticket='dense'] [data-lit-part='go'] > .lit-button {
+  justify-self: end;
+}
+[data-lit-ticket='dense'] [data-lit-part='go'] .lit-button.lit-button[data-tone] {
+  font-weight: 700;
+}
+
+/* A room that reacts with one layer (data-lit-react='layer' on its wrapper, the perp desk): the room lays a see-through
+   layer of text 1 over a control under the pointer and pressed, so a part's own hover gives way and keeps its fill, edge
+   and words as at rest. Last in the file, so it wins over each part's own hover. */
+[data-lit-react='layer'] .lit-button[data-tone='primary']:hover:not(:disabled) {
+  background-color: var(--lit-primary-bg);
+}
+[data-lit-react='layer'] .lit-button[data-tone='secondary']:hover:not(:disabled) {
+  background-color: var(--lit-secondary-bg);
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] .lit-button[data-tone='quiet']:hover:not(:disabled) {
+  background-color: transparent;
+}
+[data-lit-react='layer'] .lit-button[data-tone='up']:hover:not(:disabled) {
+  background-color: var(--lit-up);
+}
+[data-lit-react='layer'] .lit-button[data-tone='down']:hover:not(:disabled) {
+  background-color: var(--lit-down);
+}
+[data-lit-react='layer'] [data-lit-keys='ladder'] > .lit-button[data-tone]:hover:not(:disabled) {
+  background-color: var(--lit-solid-bg-raised);
+}
+[data-lit-react='layer'] [data-lit-keys='track'] > .lit-button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, var(--lit-solid-bg-raised));
+}
+[data-lit-react='layer'] [data-lit-keys='joined'] > .lit-button:hover:not(:disabled) {
+  background-color: transparent;
+}
+[data-lit-react='layer'] .lit-segmented button:not([aria-pressed='true'], [aria-selected='true']):hover,
+[data-lit-react='layer'] .lit-chips button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-2);
+}
+[data-lit-react='layer'] .lit-chips button:hover {
+  box-shadow: inset 0 0 0 1px var(--lit-line-strong);
+}
+[data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
+  color: var(--lit-text-2);
+}
+/* Filled secondary keys (the perps desk, as the redesign's S01 draws its Deposit and Trade keys; issue 14361): the
+   raised fill with no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  box-shadow: none;
+}
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  box-shadow: none;
+}
+/* Tabs on one line (the perps desk's positions under their title; issue 14361): the tabs' look, closer together, never
+   folding onto a second line in a folding room; a row wider than its panel scrolls sideways with no bar. */
+[data-lit-segmented='tabs-line'] > .lit-segmented {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-lit-segmented='tabs-line'] > .lit-segmented > button {
+  padding-inline: 0.375rem;
+  white-space: nowrap;
 }

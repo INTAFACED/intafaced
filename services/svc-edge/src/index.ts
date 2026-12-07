@@ -9,6 +9,7 @@ import { createHttpEdgeApprovalConsumer } from './action-approval-consume.js';
 import { registerAdminRoutes, registerGeoBlockGuard, registerKillSwitchGuard, registerNetworkAccessGuard } from './control-plane.js';
 import { httpMatchingOperator } from './matching-operator-door.js';
 import { resolveRequestRegion } from './geo-region.js';
+import { parseEdgeTrustProxy } from './trust-proxy.js';
 import { CORS_ENFORCED_ENVS, edgeOriginAllowlist, registerCors } from './cors.js';
 import { logScreeningAtBoot } from './screening-boot-log.js';
 import { edgeEd25519Config } from './edge-ed25519-config.js';
@@ -37,11 +38,13 @@ import { EXPLORER_LIVE_WRITE_REFUSED, explorerLiveWrite } from './explorer-guard
 import { markProxied, registerReplyEnvelope, REQUEST_ID_HEADER, REQUEST_ID_OPTIONS } from './reply-envelope.js';
 import { exchangePrincipal } from './principal-exchange.js';
 import { keyCallReport, presentedKeyHash, replyErrorCode, reportKeyCall } from './key-call-log.js';
+import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
 import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
 import { hostedCheckoutHeaders, hostedCheckoutLocation, isHostedCheckoutPath, upstreamRedirectMode } from './hosted-checkout-proxy.js';
 import { statusBadgeHeaders } from './status-badge-proxy.js';
+import { historyDownloadHeaders, isBinaryHistoryReply } from './history-download-proxy.js';
 import { idempotencyHeaders } from './idempotency-headers.js';
 import { advisoriesFor, advisoryReplyHeaders, negotiateApiVersion, versionReplyHeaders } from './api-version.js';
 import { readyUpstreamHonesty } from './ready-honesty.js';
@@ -86,6 +89,8 @@ assertNoLocalTestFixtures(process.env);
  * caller. svc-identity issued a JWT that opened no door.
  */
 
+const trustProxy = parseEdgeTrustProxy(env.EDGE_TRUST_PROXY);
+
 const app = Fastify({
   logger: { level: env.LOG_LEVEL },
   disableRequestLogging: false,
@@ -94,10 +99,7 @@ const app = Fastify({
   bodyLimit: env.EDGE_BODY_LIMIT_BYTES,
   // The request id is ours: a random UUID per request, never one the caller sent (`reply-envelope.ts`).
   ...REQUEST_ID_OPTIONS,
-  // Unset means "believe the socket, never the header". See EDGE_TRUST_PROXY in
-  // env.ts: this is what decides whether `req.ip` — and therefore the throttle's
-  // key — identifies a caller or identifies our own load balancer.
-  ...(env.EDGE_TRUST_PROXY === undefined ? {} : { trustProxy: env.EDGE_TRUST_PROXY }),
+  ...(trustProxy.enabled ? { trustProxy: trustProxy.fastifyTrustProxy } : {}),
 });
 
 /**
@@ -167,7 +169,7 @@ const rateLimit: RateLimitConfig = {
   enabled: env.EDGE_RATE_LIMIT_ENABLED,
   max: env.EDGE_RATE_LIMIT_MAX,
   windowMs: env.EDGE_RATE_LIMIT_WINDOW_MS,
-  trustProxy: env.EDGE_TRUST_PROXY !== undefined,
+  trustProxy: trustProxy.enabled,
 };
 await registerRateLimit(app, rateLimit);
 
@@ -214,7 +216,7 @@ const sessionLive = async (principal: Principal) => {
         identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
         s2s: edgeS2s,
         timeoutMs: env.EDGE_AUTHORITY_STRICT_TIMEOUT_MS,
-        positiveCacheMs: authorityPositiveCacheMs,
+        positiveCacheMs: 0,
       })
     ).status !== 'eligible'
   )
@@ -308,8 +310,6 @@ app.get('/ready', async () => ({
   // `GET /admin/status` (admin:write + MFA).
 }));
 
-// ── Operator control plane (§14.6) ─────────────────────────────────
-//
 // Both live in `control-plane.ts` rather than inline here, so the end-to-end
 // test drives THE SAME code this process serves. A kill-switch verified only
 // through a test-only copy of the rule is not verified.
@@ -359,22 +359,10 @@ registerRateLimitsDoor(app, {
   edgeLimit: rateLimit.enabled ? { max: rateLimit.max, windowMs: rateLimit.windowMs } : null,
 });
 
-// The FIX and SBE adapters' own status (J-cex-spot-20 #3), each signed with its own read key.
+// The SBE adapter's own status, signed with its own read key.
 registerAdapterStatusRoute(app, {
   tokens: tokenConfig,
   sessionLive,
-  fix: adapterRead(
-    env.FIX_STATUS_URL,
-    env.FIX_STATUS_READ_SECRET,
-    {
-      service: 'svc-fix',
-      code: 'fix_status_unconfigured',
-      urlKey: 'FIX_STATUS_URL',
-      secretKey: 'FIX_STATUS_READ_SECRET',
-    },
-    env.UPSTREAM_TIMEOUT_MS,
-    edgeS2s,
-  ),
   sbe: adapterRead(
     env.WS_STATUS_URL,
     env.WS_STATUS_READ_SECRET,
@@ -434,6 +422,9 @@ await app.register(async (api) => {
     return payload;
   });
 
+  // An account's call line: each reply to a signed-in person's call is logged by account id (`account-call-log.ts`).
+  registerAccountCallLog(api);
+
   api.all('/api/*', async (req, reply) => {
     // The same resolver the onRequest guards read, so the proxy forwards exactly the path they judged. Null (a path
     // not in normal form, or one with no single answer) was already refused there; refused here too as a belt.
@@ -450,7 +441,7 @@ await app.register(async (api) => {
       return reply.code(404).send({ error: userCopy('edge.no_route'), code: 'edge.no_route' });
     }
 
-    if (isS2sPath(target.path)) {
+    if (isS2sPath(target.path, target.upstream.module)) {
       // Belt: the onRequest hook already refuses this. Kept so a future route
       // that skips the hook cannot open the service plane.
       return reply.code(404).send({ error: userCopy('edge.s2s_not_proxied'), code: 'edge.s2s_not_proxied' });
@@ -473,11 +464,9 @@ await app.register(async (api) => {
     // for why it is a hook and not a check here: a guard inside one handler
     // protects that handler, a hook protects the door.
 
-    // Region: DEFAULT_REGION, or trusted geo header when EDGE_GEO_COUNTRY_HEADER
-    // + EDGE_TRUST_PROXY are both set. Never caller-supplied free-form region.
     const regionRes = resolveRequestRegion({
       defaultRegion: env.DEFAULT_REGION,
-      trustProxy: env.EDGE_TRUST_PROXY !== undefined,
+      trustProxy: trustProxy.isTrustedPeer(req.socket.remoteAddress),
       geoHeaderName: env.EDGE_GEO_COUNTRY_HEADER,
       headers: req.headers as Record<string, string | string[] | undefined>,
     });
@@ -551,6 +540,7 @@ await app.register(async (api) => {
     // signing-key mismatch, and a spike in `anonymous` is a front-end that stopped
     // attaching the header. An availability panel that merges them shows neither.
     markAuthOutcome(req, exchanged.rejected ? 'refused' : exchanged.principal ? 'authenticated' : 'anonymous');
+    rememberCaller(req, exchanged.principal);
 
     // The API explorer never writes with a live key (DV-console-01): its tagged write is refused before anything else.
     if (explorerLiveWrite(req.method, req.headers, exchanged.principal)) {
@@ -685,11 +675,14 @@ await app.register(async (api) => {
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });
         }
 
-        const text = await response.text();
+        const binaryHistory = isBinaryHistoryReply(url.pathname, response.headers.get('content-type'));
+        // Kept as `text` for reply-envelope.test.ts's source pin (string for JSON/text, Buffer for binary history gzip).
+        const text = binaryHistory ? Buffer.from(await response.arrayBuffer()) : await response.text();
         const forwarded: Record<string, string | string[]> = {
           ...forwardUpstreamResponseHeaders(url.pathname, response.headers),
           ...hostedCheckoutHeaders(url.pathname, response.headers),
           ...statusBadgeHeaders(url.pathname, response.headers),
+          ...historyDownloadHeaders(url.pathname, response.headers),
           ...idempotencyHeaders(url.pathname, response.headers),
         };
         // Only checkout paths fetch with `redirect: 'manual'`; anywhere else a 3xx that reached here passes as before.

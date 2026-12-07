@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -145,7 +146,7 @@ if (!db) {
       limits = { codeBatchMax: 50, exportLinkSeconds: 60, alerts: { budget_low: null, redemptions_spike: null } };
       watch = new WatchService({ sql: db.sql, campaigns: campaigns(), limits: () => limits, now });
       book = new MemoryLedger();
-      const saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      const saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,

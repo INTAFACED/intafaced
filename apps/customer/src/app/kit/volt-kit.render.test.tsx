@@ -3,16 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The balance's figure (number-flow) reads the motion preference when it loads, and happy-dom has none to give (the
-// render-record run gives it a browser's answer). Here it is drawn as its static text; the real figure is in the pictures.
-vi.mock('@intafaced/ui', async (original) => {
-  const real = await original<typeof import('@intafaced/ui')>();
-  return {
-    ...real,
-    HeroNumber: ({ value, prefix }: { value: string; prefix?: string }) => <span data-slot="hero-number">{`${prefix ?? ''}${value}`}</span>,
-  };
-});
-
 // The candle chart's engine reads resolved colours from the page, which happy-dom cannot give (it throws "Failed to parse
 // color" after the test); here the chart is its labelled frame with its candles counted. The drawn chart is in the pictures.
 vi.mock('../../screens/trade/chart/PriceChart', () => ({
@@ -100,6 +90,7 @@ async function open(path: string) {
 // The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
 const BLOCKS = [
   'colour',
+  'lime-a',
   'type',
   'balance',
   'object',
@@ -164,11 +155,24 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     expect(kit).not.toBeNull();
     expect([...kit!.querySelectorAll('[data-block]')].map((b) => b.getAttribute('data-block'))).toEqual(BLOCKS);
     expect(kit!.querySelector('[data-testid="volt-stack"]'), 'the money object is Home’s own VoltStack').not.toBeNull();
-    expect(kit!.querySelector('.home-total [data-slot="hero-number"]'), 'the balance is a HeroNumber in Home’s total').not.toBeNull();
+    expect(
+      kit!.querySelector('.home-total [data-slot="hero-number"]'),
+      'the balance is Home’s own hero figure, in Home’s total',
+    ).not.toBeNull();
     expect(kit!.querySelector('.lt-chart .lt-chart-area[data-soft]'), 'the chart is the soft AreaChart').not.toBeNull();
     expect(kit!.querySelectorAll('.lt-people .lt-person').length, 'quick send: add, then five people').toBe(6);
     expect(kit!.querySelector('.mobile-doors'), 'the tab bar is the shipped MobileTabs').not.toBeNull();
     expect(kit!.querySelectorAll('[data-slot="button"][data-variant="primary"]').length).toBeGreaterThan(0);
+  });
+
+  it("/kit shows Lime A's swatches inside its own scope, the one element on the page that carries it", async () => {
+    await open('/kit');
+    const scoped = [...host.querySelectorAll('[data-palette]')];
+    expect(scoped.map((e) => e.getAttribute('data-palette'))).toEqual(['lime-a']);
+    expect(scoped[0]!.closest('[data-block="lime-a"]'), 'the scope is the Lime A block').not.toBeNull();
+    const names = [...scoped[0]!.querySelectorAll('.vk-swatch__name')].map((e) => e.textContent);
+    for (const n of ['Panel', 'Raised', 'Key', 'Text on key', 'Up', 'Down', 'Link group 4', 'Top glow', 'Header tint'])
+      expect(names).toContain(n);
   });
 
   it('/kit shows every part issue 9326 names: type roles, controls, overlays, stepper, sparkline, rail, icons, candles, book', async () => {
@@ -183,17 +187,22 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
       'body',
       'label',
       'micro',
+      'pane',
+      'caption',
+      'readout',
+      'notice',
+      'menu',
     ]);
     const controls = block('controls');
-    expect(controls.querySelector('[data-slot="field"][data-invalid]'), 'a text field with its error').not.toBeNull();
-    expect(controls.querySelectorAll('[role="checkbox"]').length, 'checkboxes').toBe(2);
+    expect(controls.querySelector('.lit-field-control input[aria-invalid="true"]'), 'a text field with its error').not.toBeNull();
+    expect(controls.querySelectorAll('input[type="checkbox"]').length, 'checkboxes').toBe(2);
     expect(controls.querySelectorAll('[role="switch"]').length, 'switches').toBe(2);
-    expect(controls.querySelector('[aria-label="Delivery speed"]'), 'a choice group').not.toBeNull();
+    expect(controls.querySelectorAll('fieldset[aria-label="Delivery speed"] input[type="radio"]').length, 'a choice group').toBe(2);
     expect(controls.querySelectorAll('[role="tab"]').length, 'tabs').toBe(3);
     const overlays = block('overlays');
-    for (const k of ['open-menu', 'tooltip', 'open-popover', 'open-review'])
-      expect(overlays.querySelector(`[data-kit="${k}"]`), k).not.toBeNull();
-    expect(overlays.querySelector('[data-slot="autocomplete-input"]'), 'the search field').not.toBeNull();
+    expect(overlays.querySelector('[data-testid="open-menu"]'), 'open-menu').not.toBeNull();
+    for (const k of ['tooltip', 'open-popover', 'open-review']) expect(overlays.querySelector(`[data-kit="${k}"]`), k).not.toBeNull();
+    expect(overlays.querySelector('.lit-field-control input[data-kit="search"]'), 'the search field').not.toBeNull();
     expect(block('steps').querySelector('.lt-stepper'), 'the stepper').not.toBeNull();
     expect(block('steps').querySelectorAll('svg[aria-label]').length, 'two sparklines').toBe(2);
     expect(block('rail').querySelector('.lit-rail'), 'the computer rail').not.toBeNull();
@@ -341,10 +350,21 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
       });
     await type('12.3');
     expect(input.value).toBe('12.3');
+    await type('12,3');
+    expect(input.value, 'a comma types the decimal point, kept as typed').toBe('12,3');
+    expect(input.getAttribute('aria-invalid'), 'and is an amount').toBeNull();
+    await type('1,000');
+    expect(input.value, 'a comma that could group thousands stays as typed').toBe('1,000');
+    expect(box.querySelector('[role="alert"]')?.textContent, 'and is refused, never read as 1').toBe('No thousands separators');
+    await type('12.34');
     await type('12.345');
-    expect(input.value, 'a decimal past the asset’s is refused').toBe('12.3');
+    expect(input.value, 'a decimal past the asset’s cannot be typed: the box keeps what it showed').toBe('12.34');
+    expect(input.getAttribute('aria-invalid'), 'and is still that amount').toBeNull();
     await type('12.3.');
-    expect(input.value, 'a second mark is refused').toBe('12.3');
+    expect(input.value, 'a second mark stays as typed too').toBe('12.3.');
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe('One decimal point only');
+    await type('12.3');
+    expect(input.getAttribute('aria-invalid'), 'fixed, it is an amount again').toBeNull();
     await type('7.');
     await act(async () => {
       input.focus();

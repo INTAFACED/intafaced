@@ -6,22 +6,7 @@ import { useAcademyActionState } from './academy-action-state';
 /** One compatible action interface supplies every Academy writer, drawn with the old parts; the logic is in academy-action-state.ts. */
 export function useAcademyAction() {
   const { controls, view } = useAcademyActionState();
-  const {
-    language,
-    running,
-    failure,
-    presentation,
-    ownedFailure,
-    shown,
-    snapshot,
-    copy,
-    redraw,
-    cleanup,
-    reviewing,
-    dismiss,
-    send,
-    userId,
-  } = view;
+  const { language, running, failure, presentation, ownedFailure, shown, snapshot, copy, redraw, cleanup, reviewing, dismiss, send } = view;
   const feedback = (
     <>
       {running && <Loading label={moreText('common.waiting.for.the.service')} />}
@@ -90,11 +75,6 @@ export function useAcademyAction() {
   const dialog = request ? (
     <Dialog title={<PresentedCopy value={request.title} />} onClose={() => dismiss(request)}>
       <PresentedCopy value={request.content} />
-      <p className="lt-muted">
-        <Text k="common.acting.as.account" />
-        <code lang="zxx">{userId}</code>
-        <Text k="common.the.service.enforces.your.scope.and.jurisdiction" />
-      </p>
       <div className="lt-actions">
         <Button variant="secondary" onClick={() => dismiss(request)}>
           <Text k="common.back" />

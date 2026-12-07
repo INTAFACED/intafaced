@@ -1,6 +1,7 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useBodyDataWatch, useEventListener } from '@/lib/hooks/use-outside';
 import { skipLabel, skipTarget, type SkipTarget } from '@/lib/crm-skip-link';
 
 /**
@@ -16,23 +17,16 @@ function currentTarget(): { target: SkipTarget | null; element: HTMLElement | nu
   return { target, element: target === 'list' ? list : target === 'detail' ? heading : null };
 }
 
+const CRM_MARKS = ['data-crm-view', 'data-crm-detail'];
+
 export function SkipLink() {
   const pathname = usePathname();
   const onCrm = pathname === '/crm';
   const [target, setTarget] = useState<SkipTarget | null>(null);
-  useEffect(() => {
-    if (!onCrm) return;
-    // The workspace tells the body which view and whether one enquiry is open; the list is hidden by CSS at phone width.
-    const update = () => requestAnimationFrame(() => setTarget(currentTarget().target));
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.body, { attributes: true, attributeFilter: ['data-crm-view', 'data-crm-detail'] });
-    window.addEventListener('resize', update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', update);
-    };
-  }, [onCrm]);
+  // The workspace tells the body which view and whether one enquiry is open; the list is hidden by CSS at phone width.
+  const update = () => requestAnimationFrame(() => setTarget(currentTarget().target));
+  useBodyDataWatch(CRM_MARKS, update, onCrm);
+  useEventListener(onCrm && typeof window !== 'undefined' ? window : null, 'resize', update);
   if (!onCrm) return null;
   return (
     <a

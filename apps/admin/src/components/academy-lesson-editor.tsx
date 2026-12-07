@@ -42,7 +42,7 @@ const draftOf = (b: AcademyLessonBlock): Draft => {
 };
 
 /** What the service takes for each block type; svc-academy checks it again. */
-export const blockOf = (d: Draft): AcademyLessonBlock => {
+const blockOf = (d: Draft): AcademyLessonBlock => {
   switch (d.type) {
     case 'text':
       return { type: 'text', markdown: d.text };
@@ -155,7 +155,7 @@ function BlocksEditor({ lesson, busy, onSave }: { lesson: AcademyLesson; busy: b
                   maxLength={20_000}
                   value={b.text}
                   onChange={(e) => set(i, { text: e.target.value })}
-                  style={b.type === 'code' ? { fontFamily: 'monospace' } : undefined}
+                  style={b.type === 'code' ? { fontFamily: 'var(--if-font-mono)' } : undefined}
                 />
               )}
               {b.type === 'code' && (

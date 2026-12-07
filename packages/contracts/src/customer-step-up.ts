@@ -18,6 +18,7 @@ import {
   SECURITY_LOCK_UNLOCK_STEP_UP_SCOPE,
 } from './identity.js';
 import { RECOVERY_KEY_STEP_UP_PURPOSE, RECOVERY_KEY_STEP_UP_SCOPE } from './identity-recovery.js';
+import { DEVICE_KEY_STEP_UP_PURPOSE, DEVICE_KEY_STEP_UP_SCOPE } from './device-signature.js';
 
 /** How long the user has to answer the passkey or authenticator after begin. */
 export const CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS = 120;
@@ -565,6 +566,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
+    scope: 'pay.step_up.receivingWallet.save',
+    purpose: 'receivingWallet.save',
+    clientFields: ['merchantId', 'family', 'extendedPublicKey'],
+    targetField: 'extendedPublicKey',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
     scope: 'bank.step_up.bills.pay',
     purpose: 'bills.pay',
     clientFields: ['idempotencyKey', 'billerId', 'reference', 'fromSpaceId', 'assetId', 'amount'],
@@ -655,7 +666,7 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     clientFields: ['label', 'clientRequestId'],
     targetField: 'clientRequestId',
     targetRequired: true,
-    emptyOk: [],
+    emptyOk: ['label'],
     decimalFields: [],
     fixed: {},
   },
@@ -695,6 +706,16 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     scope: 'identity.step_up.passkey_second_step',
     purpose: 'account.passkey.secondStep',
     clientFields: ['on', 'clientRequestId'],
+    targetField: 'clientRequestId',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+  },
+  {
+    scope: 'identity.step_up.totp_add',
+    purpose: 'account.totp.add',
+    clientFields: ['clientRequestId'],
     targetField: 'clientRequestId',
     targetRequired: true,
     emptyOk: [],
@@ -821,6 +842,17 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     emptyOk: [],
     decimalFields: [],
     fixed: {},
+  },
+  {
+    scope: DEVICE_KEY_STEP_UP_SCOPE,
+    purpose: DEVICE_KEY_STEP_UP_PURPOSE,
+    clientFields: ['fingerprint', 'clientRequestId'],
+    targetField: 'fingerprint',
+    targetRequired: true,
+    emptyOk: [],
+    decimalFields: [],
+    fixed: {},
+    shapes: { fingerprint: (value) => /^[0-9a-f]{64}$/.test(value) },
   },
   {
     scope: 'identity.step_up.sub_account_delete',

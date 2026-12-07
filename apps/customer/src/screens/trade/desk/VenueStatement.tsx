@@ -98,7 +98,7 @@ export function VenueStatement({ status, owner }: { status: VenueUp; owner: stri
                   {d('Statement download')}
                 </Button>
               ) : null}
-              <Button busy={asked.status === 'busy'} tone="primary" onClick={() => void ask()}>
+              <Button busy={asked.status === 'busy'} tone="secondary" onClick={() => void ask()}>
                 {job?.status === 'pending' ? d('Statement check again') : d('Statement request')}
               </Button>
             </>
@@ -123,7 +123,12 @@ export function VenueStatement({ status, owner }: { status: VenueUp; owner: stri
           {job ? (
             <p className={jobFailed ? NOTE.bad : NOTE.plain} role="status">
               {job.status === 'finished' && job.rows
-                ? t('Statement ready', { orders: job.rows.orders, trades: job.rows.trades, movements: job.rows.movements, id: job.id })
+                ? t('Statement ready', {
+                    orders: t('Statement orders', { count: job.rows.orders }),
+                    trades: t('Statement trades', { count: job.rows.trades }),
+                    movements: t('Statement money movements', { count: job.rows.movements }),
+                    id: job.id,
+                  })
                 : job.status === 'failed'
                   ? t('Statement failed', { reason: job.error ? refusalCopy(job.error).title : d('Statement refused') })
                   : d('Statement pending')}

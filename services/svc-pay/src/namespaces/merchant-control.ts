@@ -4,11 +4,9 @@ import {
   merchantControlProfileSchema,
   merchantControlApprovalListInputSchema,
   merchantControlApprovalDecideInputSchema,
-  merchantLimitIncreaseInputSchema,
-  merchantLimitIncreaseResultSchema,
   payoutApprovalSchema,
 } from '@intafaced/contracts/merchant-control';
-import { router, scopedProcedure, anyScopeProcedure } from '@intafaced/contracts/trpc';
+import { router, anyScopeProcedure } from '@intafaced/contracts/trpc';
 import type { Principal } from '@intafaced/auth';
 import { ControlError } from '../control/errors.js';
 import type { ControlService } from '../control/service.js';
@@ -34,6 +32,8 @@ import {
   PAY_MERCHANT_CONTROL_PRICING_HISTORY,
   PAY_MERCHANT_CONTROL_APPROVALS_LIST,
   PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
 } from '@intafaced/contracts/pay-merchant-control-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
@@ -67,7 +67,6 @@ async function assertLimitAsk(control: ControlService, principal: Principal, mer
 
 export function createMerchantControlRouter(control?: ControlService) {
   const read = ownMerchantRead();
-  const write = scopedProcedure('pay:write', { module: 'pay' });
   if (!control) {
     // Not built: the same scopes reach the typed not-built refusal.
     const decide = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay' });
@@ -111,7 +110,6 @@ export function createMerchantControlRouter(control?: ControlService) {
    * session, never the maker). It moves no money: sending stays the owner's, under `pay:payout`.
    */
   const teamMember = teamMemberCheck(() => control.db);
-  const decide = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
 
   return router({
     merchantControl: router({
@@ -202,16 +200,16 @@ export function createMerchantControlRouter(control?: ControlService) {
             }),
           payRefusal,
         ),
-        requestIncrease: write
-          .input(merchantLimitIncreaseInputSchema)
-          .output(merchantLimitIncreaseResultSchema)
-          .mutation(({ ctx, input }) =>
+        requestIncrease: mountRecord(
+          PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
+          ({ ctx, input }) =>
             guarded(async () => {
               const principal = principalOf(ctx);
               await assertLimitAsk(control, principal, input.merchantId);
               return control.requestLimitIncrease(principal, input);
             }),
-          ),
+          payRefusal,
+        ),
         withdraw: mountRecord(
           PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW,
           ({ ctx, input }) =>
@@ -242,10 +240,11 @@ export function createMerchantControlRouter(control?: ControlService) {
           ({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.request(principalOf(ctx), input))),
           payRefusal,
         ),
-        decide: decide
-          .input(merchantControlApprovalDecideInputSchema)
-          .output(payoutApprovalSchema)
-          .mutation(({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.decide(principalOf(ctx), input)))),
+        decide: mountRecord(
+          PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+          ({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.decide(principalOf(ctx), input))),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
         cancel: mountRecord(
           PAY_MERCHANT_CONTROL_APPROVALS_CANCEL,
           ({ ctx, input }) => guarded(async () => toContractApproval(await control.approvals.cancel(principalOf(ctx), input))),

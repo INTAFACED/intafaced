@@ -17,8 +17,8 @@ use service_kit::money::{Rounding, format_amount, js_trim, mul_rounded, parse_am
 use service_kit::time::Instant;
 
 use super::ports::{
-    BicHit, Corridor, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, SWIFT_CHARGES,
-    StandInPayout, TravelRuleDecision,
+    BicHit, Corridor, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
+    SWIFT_CHARGES, StandInPayout, TravelRuleDecision,
 };
 use super::rules::{compact_upper, is_decimal};
 
@@ -445,6 +445,17 @@ impl GlobalPorts for SimPorts {
             provider_ref: format!("TEST-{}", p.send_id),
             status: "sent".to_owned(),
         })
+    }
+
+    fn payout_lookup(&self, send_id: &str, _idempotency_key: &str) -> Result<PayoutLookup, String> {
+        let paid = self.paid.lock().map_err(|e| e.to_string())?;
+        match paid.get(send_id) {
+            Some(_) => Ok(PayoutLookup::Accepted {
+                provider_ref: format!("TEST-{send_id}"),
+                status: "sent".to_owned(),
+            }),
+            None => Ok(PayoutLookup::NotPaid),
+        }
     }
 
     fn travel_rule(&self) -> Option<TravelRuleDecision> {

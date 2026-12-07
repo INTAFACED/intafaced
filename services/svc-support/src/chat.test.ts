@@ -62,6 +62,7 @@ function world(
       tickets.push(t);
       return t;
     },
+    async assertDeskVisible() {},
   };
   const source: ChatProfileSource = { profileOf: async (id) => profiles[id] ?? null };
   let now = new Date('2026-11-07T08:00:00.000Z');
@@ -295,7 +296,7 @@ describe('closing', () => {
     expect(tickets[0]!.userId).toBe(ALICE);
     expect(tickets[0]!.body).toContain('Customer: hello');
     expect(tickets[0]!.body).toContain('Operator: hi, how can I help?');
-    const source = await chat.requestSource(closed.ticketId!);
+    const source = await chat.requestSource(AGENT, closed.ticketId!);
     expect(source).toMatchObject({ source: 'chat', sessionId: session.id, profileType: 'business', profileRead: 'read' });
     expect(source!.transcript.map((m) => m.body)).toEqual(['hello', 'hi, how can I help?']);
     await expect(chat.send({ userId: ALICE }, { sessionId: session.id, clientMessageId: 'm-000009', body: 'more' })).rejects.toMatchObject({
