@@ -3,6 +3,17 @@
  * what it adds to them. `.rd` is the desk's root, whose short names are role tokens, re-valued to Lime A by the desk's
  * palette.
  */
+/* The least width the chart panel keeps beside a column border (layouts.ts LEAST_PANEL_PROPERTY): the chart, and on a spot
+   desk the ticket's strip and the book beside it, run into each other narrower (issue 14563). Registered as a length, so
+   the border reads it in pixels from its own grid. */
+@property --pd-least-chart {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0;
+}
+.pd-room {
+  --pd-least-chart: 32rem;
+}
 :where(.rd) .topbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

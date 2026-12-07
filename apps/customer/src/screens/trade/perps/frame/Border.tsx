@@ -46,14 +46,18 @@ function drawSplits(room: HTMLElement | null, desk: DeskWorkspaceV2): boolean {
 }
 
 /**
- * The least each panel keeps beside a column border drawn in `grid`, `span` grid cells across: its `LEAST_PANEL_REM` in
- * this window's cells; beside a row border, `MIN_CELLS`.
+ * The least each panel keeps beside a column border drawn in `grid`, `span` grid cells across: its least width
+ * (`LEAST_PANEL_PROPERTY`, a length frame.css sets, read in pixels from the grid itself) in this window's cells; beside a
+ * row border, `MIN_CELLS`.
  */
 function leastBeside(grid: Element | null, axis: 'cols' | 'rows', span: number) {
-  if (axis !== 'cols' || !grid || typeof window === 'undefined') return leastCellsAt(0, 0);
-  // A rem is the page's own font size; unread, the browsers' 16px.
-  const remPx = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('font-size')) || 16;
-  return leastCellsAt(grid.getBoundingClientRect().width / span, remPx);
+  if (axis !== 'cols' || !grid || typeof window === 'undefined') return leastCellsAt(0, () => 0);
+  const style = getComputedStyle(grid);
+  const px = (property: string) => {
+    const value = style.getPropertyValue(property).trim();
+    return value.endsWith('px') ? Number.parseFloat(value) : 0;
+  };
+  return leastCellsAt(grid.getBoundingClientRect().width / span, px);
 }
 
 /** A border's drag: where it was pressed, the split's place then, the grid's size, the desk it draws and the room it draws in. */

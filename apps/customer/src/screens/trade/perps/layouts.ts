@@ -461,21 +461,23 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
 }
 
 /**
- * The least width a panel keeps beside a border, in rem, where its own parts need more than `MIN_CELLS`: the chart panel
- * holds the chart, and on a spot desk the ticket's strip and the book beside it, which run into each other narrower than
- * this (issue 14563).
+ * The least width a panel keeps beside a border, where its own parts need more than `MIN_CELLS`: the length property
+ * frame.css gives it (32rem for the chart panel, which holds the chart, and on a spot desk the ticket's strip and the book
+ * beside it, which run into each other narrower than that: issue 14563). The browser resolves it to pixels on the grid.
  */
-const LEAST_PANEL_REM: Partial<Record<string, number>> = { chart: 32 };
+const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
 
 /**
- * The least each panel beside a column border keeps, in grid columns, for a grid `cellPx` wide a column and a rem of
- * `remPx`: `MIN_CELLS`, or more for a panel `LEAST_PANEL_REM` names. Unmeasured (no layout yet), `MIN_CELLS` alone.
+ * The least each panel beside a column border keeps, in grid columns, for a grid `cellPx` wide a column, where
+ * `leastPx(property)` reads a `LEAST_PANEL_PROPERTY` in pixels: `MIN_CELLS`, or more for a panel that names one.
+ * Unmeasured (no layout, or the property unread), `MIN_CELLS` alone.
  */
-export function leastCellsAt(cellPx: number, remPx: number): (panel: DeskPanel) => number {
+export function leastCellsAt(cellPx: number, leastPx: (property: string) => number): (panel: DeskPanel) => number {
   return (panel) => {
-    const rem = LEAST_PANEL_REM[panel.type];
-    if (!rem || !(cellPx > 0) || !(remPx > 0)) return MIN_CELLS;
-    return Math.max(MIN_CELLS, Math.ceil((rem * remPx) / cellPx));
+    const property = LEAST_PANEL_PROPERTY[panel.type];
+    const px = property ? leastPx(property) : 0;
+    if (!(px > 0) || !(cellPx > 0)) return MIN_CELLS;
+    return Math.max(MIN_CELLS, Math.ceil(px / cellPx));
   };
 }
 
