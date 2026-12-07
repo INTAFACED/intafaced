@@ -1,5 +1,5 @@
 // The beta's links: the beta's build draws no `<a>` to a room the beta hides, wherever it is written, because its
-// JSX runtime is swapped for beta-links.ts; every other build keeps React's. The rooms drawn whole: render-record/beta-links.compare.tsx.
+// JSX runtime is swapped for beta-links.ts; every other build keeps React's. The rooms drawn whole: render-record/beta-links-parts.tsx.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cloneElement, type ReactElement } from 'react';
