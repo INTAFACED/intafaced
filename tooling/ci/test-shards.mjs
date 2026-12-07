@@ -39,6 +39,16 @@ export function readSeconds(root = ROOT) {
  */
 export const PIECE_SECONDS = 150;
 
+/**
+ * The most measured seconds the whole packages packed into one shard may sum to. They run three at once in their job
+ * (`pnpm test --concurrency=3`), so a shard's wall time is less than its sum, but not by three: their vitest workers share
+ * the runner's four cores. On 7 Dec 2026 a shard weighed 327 took 230 to 247 s of tests (svc-support and svc-execution,
+ * weighed 117 and 78, took 185 and 173 s beside each other; CI run 47869550159, `Tests (3/30)` and `Tests a year ahead
+ * (3/30)`), the slowest Tests job of the run, while a piece weighed near PIECE_SECONDS took 170 to 233 s. At one and a
+ * half pieces, a whole shard ends with the pieces.
+ */
+export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.5);
+
 /** Packages too slow for one shard, and how many pieces each runs in, from their measured seconds. */
 export function splitOf(seconds, limit = PIECE_SECONDS) {
   const out = {};
@@ -115,6 +125,22 @@ export function shardList(packages, count, split = SPLIT) {
     whole,
   ).map((s) => ({ ...s, piece: null }));
   return [...packed, ...pieces];
+}
+
+/**
+ * How many shards a run-everything run takes: one per piece of each SPLIT package, and as few for the whole packages as
+ * keep each at or under WHOLE_SHARD_SECONDS. Made from the measured seconds, so a refresh of test-seconds.json that moves
+ * packages into or out of SPLIT moves the shard count with it. (Failure it prevents: a fixed count of 30 left the whole
+ * packages four shards; a refresh that split two more packages would have left them two, of about 820 s each, #14586.)
+ */
+export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS) {
+  const pieces = Object.entries(split)
+    .filter(([name]) => packages.some((p) => p.name === name))
+    .reduce((n, [, m]) => n + m, 0);
+  const whole = packages.filter((p) => !split[p.name]);
+  let n = Math.max(1, Math.ceil(whole.reduce((t, p) => t + p.weight, 0) / limit));
+  while (n < whole.length && Math.max(...plan(whole, n).map((s) => s.weight)) > limit) n += 1;
+  return pieces + n;
 }
 
 /**

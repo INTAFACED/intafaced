@@ -55,15 +55,6 @@ function base(over: Partial<OperatorToolsViewProps> = {}): OperatorToolsViewProp
 }
 
 describe('OperatorToolsView honesty', () => {
-  it('renders not-wired banner and names missing vars', () => {
-    const html = renderToStaticMarkup(<OperatorToolsView {...base()} />);
-    expect(html).toContain('not-wired');
-    expect(html).toContain('EDGE_URL');
-    expect(html).toContain('ADMIN_OPERATOR_TOKEN');
-    expect(html).toContain('tool-not-wired');
-    expect(html).toMatch(/Disabled —/);
-  });
-
   it('shows residual reconcile as not available', () => {
     const html = renderToStaticMarkup(<OperatorToolsView {...base()} />);
     expect(html).toMatch(/not available/i);

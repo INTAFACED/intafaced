@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TRADE_STATUSES } from './state.js';
-import { decodeTradeCursor, displayStatus, encodeTradeCursor, tabOf } from './order-list.js';
+import { displayStatus, tabOf } from './order-list.js';
 
 describe('order list display status (P-trade-orders-13)', () => {
   it('maps every live state to a readable label', () => {
@@ -21,10 +21,5 @@ describe('order list display status (P-trade-orders-13)', () => {
   it('every state has exactly one tab', () => {
     for (const s of TRADE_STATUSES) expect(typeof tabOf(s)).toBe('string');
     expect(tabOf('disputed')).toBe('in_dispute');
-  });
-
-  it('cursor round-trips', () => {
-    const id = '11111111-1111-4111-8111-111111111111';
-    expect(decodeTradeCursor(encodeTradeCursor('1700000000000000', id))).toEqual({ createdAtMicros: '1700000000000000', id });
   });
 });

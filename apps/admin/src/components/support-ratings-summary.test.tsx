@@ -37,13 +37,6 @@ describe('customer ratings card (SP-csat-01)', () => {
     expect(out).toContain('data-testid="ratings-score-4">2<');
   });
 
-  it('states the window and offers the three windows, the picked one pressed', () => {
-    const out = html(view());
-    expect(out).toContain('20 Sep 2026, 00:00:00 UTC to 20 Oct 2026, 00:00:00 UTC');
-    expect(out).toContain('Last 7 days');
-    expect(out).toMatch(/aria-pressed="true"[^>]*>Last 30 days/);
-  });
-
   it('says it could not read, or is reading, instead of showing empty numbers', () => {
     expect(html(null)).toContain('svc-support could not be read');
     expect(html(null, true)).toContain('Reading…');

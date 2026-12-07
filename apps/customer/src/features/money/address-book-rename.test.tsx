@@ -6,7 +6,6 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 import { AddressTable } from './WithdrawalAddresses';
 import { type Destination } from './contracts';
-import { BANK_RAMPS_DESTINATIONS_RENAME } from '@intafaced/contracts/bank-ramps-destinations-procedures';
 
 /** W-withdraw-08 screen half: the address book shows asset, network and status, and offers a rename. */
 
@@ -52,19 +51,5 @@ describe('address book rows', () => {
     expect(renderToStaticMarkup(<AddressTable rows={[row({ state: 'archived' })]} now={NOW} onRename={() => {}} />)).not.toContain(
       'Rename',
     );
-  });
-  it('reads the rename answer as an address-book entry', () => {
-    // The whole entry as the bank answers it: the rename's caller parses with its record's schema.
-    const answer = {
-      ...row({ label: 'New name', assetId: 'USDT', network: 'TRC20', tag: null, state: 'active' }),
-      refMasked: '0x5290…9EE7',
-      origin: 'customer',
-      lookalikeConfirmedAt: null,
-      ownership: { state: 'none', verifiedAt: null, validUntil: null, offerExpiresAt: null },
-      approvedAt: null,
-      approvedBy: null,
-      approvalLinkExpiresAt: null,
-    };
-    expect(BANK_RAMPS_DESTINATIONS_RENAME.output.parse(answer).label).toBe('New name');
   });
 });

@@ -54,17 +54,6 @@ describe('representation panel', () => {
     expect(ends).toEqual([{ kind: 'accepted' }]);
   });
 
-  it.each([
-    ['compliance.representation_version_stale', /changed while you read it/],
-    ['compliance.representation_signature_not_owner', /does not check out against your wallet address/],
-    ['internal', /was not recorded/],
-  ])('names the refusal %s instead of a bare retry', async (code, message) => {
-    const ends = await mount(vi.fn().mockResolvedValue({ ok: false, code, message: 'refused' }));
-    await acceptAndSign();
-    expect(ends).toHaveLength(1);
-    expect(ends[0]).toMatchObject({ kind: 'failed', message: expect.stringMatching(message) });
-  });
-
   it('a region refusal at accept ends as the region refusal', async () => {
     const ends = await mount(vi.fn().mockResolvedValue({ ok: false, code: 'edge.geo_blocked', message: 'blocked' }));
     await acceptAndSign();

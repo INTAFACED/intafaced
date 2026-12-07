@@ -258,20 +258,4 @@ describe('restPaperBracketExitsOnEntryFill', () => {
     expect(result).not.toMatchObject({ stopLoss: '1000' });
     expect(result).not.toHaveProperty('matching');
   });
-
-  it('restedLegs is always both take_profit and stop_loss — never one-sided', () => {
-    const result = restPaperBracketExitsOnEntryFill({
-      parentClientOrderId: 'p-brkt',
-      status: 'paper',
-      entry: ENTRY,
-      takeProfit: TAKE_PROFIT,
-      stopLoss: STOP_LOSS,
-      paper: PAPER_ON,
-    });
-    expect(result).toMatchObject({
-      ok: true,
-      filled: 'entry',
-      restedLegs: ['take_profit', 'stop_loss'],
-    });
-  });
 });

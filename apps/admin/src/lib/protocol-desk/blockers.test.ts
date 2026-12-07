@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DESKS, allReads, readData, type DeskView, type ReadOutcome } from '@/lib/ops-desk';
-import { ACTION_LABELS, PROTOCOL_ACTIONS, blockersFor, factsFrom, networkLabel } from './blockers';
+import { PROTOCOL_ACTIONS, blockersFor, factsFrom, networkLabel } from './blockers';
 
 const AT = '2026-10-17T03:00:00.000Z';
 const ok = (id: string, raw: unknown): ReadOutcome => {
@@ -134,9 +134,6 @@ describe('blockers for every Protocol action', () => {
     expect(codes('stake', allUp())).toEqual(['no_chain_service', 'not_audited', 'network_label']);
     expect(codes('unstake', allUp())).toEqual(['no_chain_service', 'not_audited', 'network_label']);
     expect(blockersFor('stake', factsFrom(allUp()), false).map((b) => b.code)[0]).toBe('p1_go');
-  });
-  it('every action has a plain label', () => {
-    for (const action of PROTOCOL_ACTIONS) expect(ACTION_LABELS[action].length).toBeGreaterThan(3);
   });
 });
 

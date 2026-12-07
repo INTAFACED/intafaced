@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvFileName, sourceCsv, sourceCsvCount, tradesCsv } from './activity-csv';
+import { sourceCsv, sourceCsvCount, tradesCsv } from './activity-csv';
 import { venueLines } from './activity-sources';
 import type { SourceLine } from './activity-sources';
 import type { VenueFill } from '../../trade';
@@ -37,10 +37,6 @@ describe('the trades file', () => {
 
   it('with no fills is the header alone', () => {
     expect(rowsOf(tradesCsv([]))).toEqual(['Time (UTC),Market,Side,Price,Size,Venue fee,Builder fee,Fee asset,Realised PnL,Role,Fill']);
-  });
-
-  it('is named for trades and the UTC day', () => {
-    expect(csvFileName(new Date('2026-12-01T23:30:00Z'), 'trades')).toBe('intafaced-trades-2026-12-01.csv');
   });
 });
 

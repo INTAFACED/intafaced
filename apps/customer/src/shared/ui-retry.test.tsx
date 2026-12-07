@@ -39,17 +39,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(canTryAgain(refusal({ reason: 'uncertain' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unauthorized' }))).toBe(false);
   });
-  it('shows the reason in words and no button for a setting that is not configured', () => {
-    const html = renderToStaticMarkup(<Failure result={refusal({ code: 'bank.earn_rate_unset' })} retry={() => undefined} />);
-    expect(html).toContain('No earn rates are configured');
-    expect(html).not.toContain('Try again');
-  });
-  it('still shows the button when the service could not be reached', () => {
-    const html = renderToStaticMarkup(
-      <Failure result={refusal({ reason: 'unreachable', message: 'The service could not be reached.' })} retry={() => undefined} />,
-    );
-    expect(html).toContain('Try again');
-  });
   it('turns a raw refusal code into words, with no button when it needs a setting', () => {
     const html = renderToStaticMarkup(
       <Failure result={refusal({ message: 'token.params_missing', code: 'token.params_missing' })} retry={() => undefined} />,

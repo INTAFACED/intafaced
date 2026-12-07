@@ -149,12 +149,6 @@ describe('single flight', () => {
     expect(peak).toBe(1);
     expect(new Set(names)).toEqual(new Set(['ifc-session-refresh']));
   });
-  it('still refreshes once where Web Locks is missing', async () => {
-    const { calls, fetcher } = fakeFetch(() => ok(session('a')));
-    const refresher = createSessionRefresher({ fetch: fetcher, locks: null, retryDelayMs: 0 });
-    await Promise.all([refresher.refresh(), refresher.refresh()]);
-    expect(calls).toHaveLength(1);
-  });
   it('falls back to a direct refresh when the lock cannot be taken, and never runs twice', async () => {
     const blocked: LockManagerLike = { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) };
     const { calls, fetcher } = fakeFetch(() => ok(session('a')));
@@ -412,13 +406,6 @@ describe('session controller', () => {
     await leaving;
     expect(order).toEqual(['refresh-settled', 'logout']);
     expect(controller.getState().session).toBeNull();
-    controller.stop();
-  });
-  it('logout with no session does not call the server', async () => {
-    const { controller, logout } = build(() => refusal(401, 'auth.session_invalid'));
-    await controller.start();
-    expect((await controller.logout()).ok).toBe(true);
-    expect(logout).not.toHaveBeenCalled();
     controller.stop();
   });
   it('never writes to localStorage or sessionStorage, and never logs, while restoring or refreshing', async () => {

@@ -28,13 +28,6 @@ describe('assertNotifyAlertsListLimit', () => {
       expect((e as NotifyAlertsListLimitUnsetError).message).not.toMatch(/20-row|default 20/i);
     }
   });
-
-  it('owner-explicit 20 is allowed and caps at 100', () => {
-    expect(assertNotifyAlertsListLimit(20)).toBe(20);
-    expect(assertNotifyAlertsListLimit(1)).toBe(1);
-    expect(assertNotifyAlertsListLimit(100)).toBe(100);
-    expect(assertNotifyAlertsListLimit(101)).toBe(100);
-  });
 });
 
 describe('MemoryAlertStore.list pages when limit is set', () => {

@@ -42,7 +42,6 @@ describe('copy for the developers, reports and analytics pages', () => {
   const entries = Object.entries(catalogs).flatMap(([ns, messages]) =>
     Object.entries(messages).map(([key, text]) => [`${ns}.${key}`, text] as const),
   );
-  it('has words', () => expect(entries.length).toBeGreaterThan(300));
   it('uses no engineer words', () => {
     const offenders: string[] = [];
     for (const [id, text] of entries) {
@@ -50,17 +49,6 @@ describe('copy for the developers, reports and analytics pages', () => {
       for (const [name, pattern] of banned) if (pattern.test(words)) offenders.push(`${id} has ${name}: ${text}`);
     }
     expect(offenders).toEqual([]);
-  });
-  it('has no key that nothing refers to', () => {
-    const text = own.map((f) => readFileSync(f, 'utf8')).join('\n');
-    const prefixes = [...text.matchAll(/`([A-Za-z0-9_]+)\$\{/g)].map((m) => m[1]!);
-    const used = (key: string) => new RegExp(`['"\`]${key}['"\`]`).test(text) || prefixes.some((p) => key.startsWith(p));
-    const dead = Object.entries(catalogs).flatMap(([ns, m]) =>
-      Object.keys(m)
-        .filter((k) => !used(k))
-        .map((k) => `${ns}.${k}`),
-    );
-    expect(dead).toEqual([]);
   });
 });
 

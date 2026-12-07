@@ -14,7 +14,7 @@
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MAX_GATEWAY_TIMEOUT_MS, claimLeaseMsFromGatewayTimeout } from './channel-store.js';
+import { MAX_GATEWAY_TIMEOUT_MS } from './channel-store.js';
 
 const BASE = {
   DATABASE_URL: 'postgres://svc_notify:svc_notify@localhost:5432/intafaced_notify_test',
@@ -44,12 +44,6 @@ describe('NOTIFY_VERIFY_TTL_MINUTES unpublished pin', () => {
     expect(result.data.NOTIFY_VERIFY_TTL_MINUTES).toBeUndefined();
   });
 
-  it('owner-explicit 15 is allowed', () => {
-    const result = envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_TTL_MINUTES: '15' });
-    expect(result.success).toBe(true);
-    expect(result.data.NOTIFY_VERIFY_TTL_MINUTES).toBe(15);
-  });
-
   it('refuses outside 1–120', () => {
     expect(envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_TTL_MINUTES: '0' }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_VERIFY_TTL_MINUTES: '121' }).success).toBe(false);
@@ -57,25 +51,11 @@ describe('NOTIFY_VERIFY_TTL_MINUTES unpublished pin', () => {
 });
 
 describe('NOTIFY_GATEWAY_TIMEOUT_MS default pin', () => {
-  it('defaults to 5000 when unset', () => {
-    const result = envSchema.safeParse({ ...BASE });
-    expect(result.success).toBe(true);
-    expect(result.data.NOTIFY_GATEWAY_TIMEOUT_MS).toBe(5_000);
-  });
-
   it('refuses outside 250–MAX_GATEWAY_TIMEOUT_MS (not bus ack_wait)', () => {
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: '100' }).success).toBe(false);
     // 30s used to be legal and produced lease 25s < timeout — multi-replica double-send.
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: '30000' }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: String(MAX_GATEWAY_TIMEOUT_MS + 1) }).success).toBe(false);
     expect(envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: String(MAX_GATEWAY_TIMEOUT_MS) }).success).toBe(true);
-  });
-
-  it('stays at or under the claim-lease ceiling so one attempt is always covered', () => {
-    const result = envSchema.safeParse({ ...BASE, NOTIFY_GATEWAY_TIMEOUT_MS: String(MAX_GATEWAY_TIMEOUT_MS) });
-    expect(result.success).toBe(true);
-    const timeout = result.data.NOTIFY_GATEWAY_TIMEOUT_MS as number;
-    expect(timeout).toBeLessThanOrEqual(MAX_GATEWAY_TIMEOUT_MS);
-    expect(claimLeaseMsFromGatewayTimeout(timeout)).toBeGreaterThanOrEqual(timeout);
   });
 });

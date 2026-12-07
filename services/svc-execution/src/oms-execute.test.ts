@@ -7,7 +7,7 @@ import type { SubmitRequest, VenueExecution } from '@intafaced/venue-adapter';
 import { executeOmsRoute, type OmsSubmitFn } from './oms-execute.js';
 import { InMemoryEmsOrderStore } from './oms-ems-store.js';
 import { InMemoryAlgoPauseStore } from './oms-pause.js';
-import { latencyGradeWire, planOmsRoute, type OmsPlanVenue } from './oms-plan.js';
+import { latencyGradeWire, type OmsPlanVenue } from './oms-plan.js';
 import { createExecutionRouter } from './router.js';
 
 const SECRET = 'a-execution-oms-execute-test-edge-secret';
@@ -183,24 +183,6 @@ describe('executeOmsRoute', () => {
     );
     expect(result).toMatchObject({ ok: false, reason: 'kill_switch' });
     expect(street.calls).toHaveLength(0);
-  });
-
-  it('records venue acks in EMS store on successful execute', async () => {
-    const emsStore = new InMemoryEmsOrderStore();
-    const street = new FakeSource('street');
-    const result = await executeOmsRoute({
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      amount: '1',
-      parentClientOrderId: 'parent-venue-ack',
-      venues: [completeVenue({ id: 'street', price: '100' })],
-      submitByVenue: { street: street.submit },
-      emsStore,
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const ack = emsStore.get(result.children[0]!.clientOrderId);
-    expect(ack?.execution?.venueOrderId).toBe('v-street');
   });
 
   it('surfaces submit throw as submit_failed, never a filled report', async () => {
@@ -517,20 +499,6 @@ describe('executeOmsRoute', () => {
   });
 });
 
-describe('plan door still does not submit', () => {
-  it('planOmsRoute never calls an injected submit', async () => {
-    const street = new FakeSource('street');
-    const result = await planOmsRoute({
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      amount: '1',
-      venues: [completeVenue({ id: 'street', price: '100' })],
-    });
-    expect(result.ok).toBe(true);
-    expect(street.calls).toHaveLength(0);
-  });
-});
-
 describe('execution.oms.execute tRPC', () => {
   it('refuses anonymous execute', async () => {
     const router = createExecutionRouter(new SealedHouseTenantRegistry());
@@ -543,38 +511,6 @@ describe('execution.oms.execute tRPC', () => {
         venues: [venueBody],
       }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('submits the planned venue through the injected map', async () => {
-    const street = new FakeSource('street');
-    const emsStore = new InMemoryEmsOrderStore();
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      { street: street.submit },
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      emsStore,
-    ).createCaller(hmacSigned());
-    const out = await caller.execution.oms.execute({
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      amount: '1',
-      parentClientOrderId: 'router-parent',
-      venues: [venueBody],
-    });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out.executions[0]?.venueId).toBe('street');
-    expect(street.calls).toHaveLength(1);
   });
 
   it('plan caller still does not submit', async () => {

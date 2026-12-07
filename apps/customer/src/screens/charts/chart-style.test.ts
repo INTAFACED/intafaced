@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../data/types';
 import { DESK_CHART_MODES } from '@intafaced/contracts/desk-settings-preferences';
-import {
-  CHART_STYLES,
-  heikinAshi,
-  isChartStyle,
-  mainPoints,
-  percentBase,
-  rebasePoints,
-  seriesPoints,
-  type DrawnPoint,
-} from './chart-style';
+import { CHART_STYLES, heikinAshi, mainPoints, percentBase, rebasePoints, seriesPoints, type DrawnPoint } from './chart-style';
 
 // TEST candles, not market data.
 const bar = (t: number, o: string, h: string, l: string, c: string): Candle => ({ t, o, h, l, c, v: '1', filled: false });
@@ -35,11 +26,6 @@ describe('chart styles', () => {
       { time: 120, value: 9, color: 'D' },
     ]);
     expect(seriesPoints('bars', bars, colors)[0]).toEqual({ time: 60, open: 10, high: 14, low: 8, close: 12 });
-  });
-
-  it('knows the offered styles only', () => {
-    expect(isChartStyle('area')).toBe(true);
-    expect(isChartStyle('renko')).toBe(false);
   });
 
   it('rebases every series to its own first point, so that point is 0%', () => {

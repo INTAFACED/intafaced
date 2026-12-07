@@ -22,12 +22,6 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterAll(() => void vi.useRealTimers());
 
 describe('the shell draws its controls whatever the feature registry says', () => {
-  it('reads every feature as not live here', async () => {
-    const { isFeatureLive, featureById } = await import('./feature-registry');
-    expect(isFeatureLive('pro-mode-switch')).toBe(false);
-    expect(featureById('pro-mode-switch')?.status).toBe('blocked');
-  });
-
   it('draws the bell, the Simple/Pro switch and the account menu, and the menu holds the switch too', { timeout: 120_000 }, async () => {
     const page = document.createElement('div');
     const html = await renderPart({

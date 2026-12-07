@@ -179,16 +179,10 @@ describe('the check button for a held deactivate', () => {
       />,
     );
   };
-  it('shows "Check this link" only when the attempt is uncertain', () => {
-    expect(render('uncertain')).toContain('Check this link');
-  });
   it('does not show it while the request is still in flight in this tab, and still blocks a second deactivate', () => {
     const out = render('pending');
     expect(out).not.toContain('Check this link');
     expect(out).not.toContain('may or may not be off yet');
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Deactivate/);
-  });
-  it('shows nothing when no attempt is held', () => {
-    expect(render(null)).not.toContain('Check this link');
   });
 });

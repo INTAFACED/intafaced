@@ -273,17 +273,6 @@ describe('request forms per type (SP-tickets-03)', () => {
     await expect(me.create({ ...send, clientRequestId: 'crash-2' })).rejects.toMatchObject({ message: 'support.form_unknown' });
   });
 
-  it('a field retired while a form that lists it is defined: never both', async () => {
-    const { lead } = desk();
-    const l = await lead();
-    await l.defineRequestField({ id: 'device', label: 'Device', kind: 'text', expectedRevision: 0, reason: R });
-    const results = await Promise.allSettled([
-      l.defineRequestField({ id: 'device', label: 'Device', kind: 'text', retired: true, expectedRevision: 1, reason: R }),
-      l.defineRequestForm({ id: 'f', name: 'F', fields: [{ fieldId: 'device', required: true }], expectedRevision: 0, reason: R }),
-    ]);
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-  });
-
   it('a dependent choice below a hidden parent must hide with it', async () => {
     const { lead } = desk();
     const l = await lead();

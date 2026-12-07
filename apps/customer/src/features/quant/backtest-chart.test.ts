@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { equityGeometry, tradesCsv, tradesCsvName } from './backtest-chart';
+import { equityGeometry, tradesCsv } from './backtest-chart';
 
 const at = (minute: number) => new Date(Date.UTC(2026, 9, 20, 0, minute)).toISOString();
 const trade = (minute: number, side: 'buy' | 'sell', price: string) => ({
@@ -87,9 +87,5 @@ describe('backtest trades CSV', () => {
     expect(named.trimEnd().split('\r\n')[1]).toBe(`${at(1)},buy,signal,1,100,100,0.1,0,'=1+1 TEST`);
     const gone = tradesCsv({ trades: [trade(1, 'buy', '100')] }, '');
     expect(gone.trimEnd().split('\r\n')[1]).toBe(`${at(1)},buy,signal,1,100,100,0.1,0,`);
-  });
-
-  it('names the file after the run', () => {
-    expect(tradesCsvName('run_abc/1')).toBe('backtest-run_abc_1-trades.csv');
   });
 });

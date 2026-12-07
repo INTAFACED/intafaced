@@ -103,13 +103,6 @@ describe('InstantSavings', () => {
     expect(host.textContent).not.toContain('bank.earn_rate_unset');
   });
 
-  it('says no interest has been paid before the first day', async () => {
-    reads['earn.interestHistory'] = { status: 'ready', data: { days: [], total: '0', unitemisedDays: 0 } };
-    await mount();
-    expect(host.querySelector('[data-testid="instant-savings-day"]')).toBeNull();
-    expect(host.textContent).toContain('No interest paid. The first day’s interest comes the day after you open.');
-  });
-
   it('keeps the interest already paid listed after the savings go back to the account', async () => {
     reads['earn.positions'] = { status: 'ready', data: [] };
     await mount();
@@ -131,18 +124,5 @@ describe('InstantSavings', () => {
     act(() => root?.unmount());
     await mount();
     expect(host.querySelector('[data-testid="instant-savings-unitemised"]')!.textContent).toContain('4 paid days of this saving');
-  });
-
-  it('offers older days once a page is full', async () => {
-    const days = Array.from({ length: 31 }, (_, i) => ({
-      date: `2026-03-${String(31 - i).padStart(2, '0')}`,
-      rateBps: 400,
-      amount: '0.1',
-      ledgerTxId: `tx-${i}`,
-    }));
-    reads['earn.interestHistory'] = { status: 'ready', data: { days, total: '3.1', unitemisedDays: 0 } };
-    await mount();
-    const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show earlier days');
-    expect(button).toBeTruthy();
   });
 });

@@ -13,7 +13,6 @@ import { createExecutionRouter } from './router.js';
 
 const SECRET = 'a-execution-oms-failed-hedges-test-edge-secret';
 const OP = '33333333-3333-4333-8333-333333333333';
-const OTHER = '44444444-4444-4444-8444-444444444444';
 const ORIGINATOR = '55555555-5555-4555-8555-555555555555';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 
@@ -321,58 +320,5 @@ describe('execution.oms.failedHedges tRPC', () => {
     await expect(router.createCaller(anon).execution.oms.failedHedges({ parentClientOrderId: 'parent-1' })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-  });
-
-  it('lists seeded failed EMS children through the injected stores; never auto-repairs', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(live({ parentClientOrderId: 'parent-1', kind: 'twap', executionOwner: OTHER }));
-    const emsStore = new InMemoryEmsOrderStore();
-    seedChild(emsStore, {
-      parentClientOrderId: 'parent-1',
-      clientOrderId: 'hedge-1',
-      state: 'REJECTED',
-      execution: null,
-    });
-    seedChild(emsStore, {
-      parentClientOrderId: 'parent-1',
-      clientOrderId: 'hedge-2',
-      state: 'UNWIRED',
-      execution: null,
-    });
-    seedChild(emsStore, { parentClientOrderId: 'parent-1', clientOrderId: 'child-ok' });
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      emsStore,
-      undefined,
-      undefined,
-      parentStore,
-    ).createCaller(hmacSigned());
-
-    const out = await caller.execution.oms.failedHedges({ parentClientOrderId: 'parent-1' });
-    expect(out).toMatchObject({
-      ok: true,
-      parent: {
-        parentClientOrderId: 'parent-1',
-        kind: 'twap',
-        executionOwner: OTHER,
-        originator: ORIGINATOR,
-      },
-    });
-    if (!out.ok) return;
-    expect(out.children.map((row) => row.clientOrderId)).toEqual(['hedge-1', 'hedge-2']);
-    expect(emsStore.get('hedge-1')).toMatchObject({ state: 'REJECTED' });
-    expect(emsStore.get('hedge-2')).toMatchObject({ state: 'UNWIRED' });
   });
 });

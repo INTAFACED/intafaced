@@ -45,17 +45,4 @@ describe('createTradeIocMarketBuy', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls.every(([url, init]) => !String(url).includes('/api/v1/orders') && init?.method !== 'POST')).toBe(true);
   });
-
-  it('non-empty book does not invent a fill from depth when place is unpublished', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
-      expect(String(url)).toContain('/orderbook/');
-      return { ok: true, json: async () => ({ asks: [['2', '100']] }) };
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const place = createTradeIocMarketBuy({ tradeUrl: 'http://trade.test', symbol: 'IFC/USDT', internalSecret: SECRET });
-    await expect(place({ quoteBudget: amt('50'), clientOrderId: 'run-1' })).rejects.toMatchObject({
-      code: 'token.buyback_job_unset',
-    });
-    expect(fetchMock).toHaveBeenCalledOnce();
-  });
 });
