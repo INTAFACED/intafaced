@@ -166,7 +166,8 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+/** The account key and its menu: the desk's bar and the Web3 frame's both carry it. */
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
