@@ -145,7 +145,7 @@ for (const [width, height] of [
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout')).toHaveText('No key');
     await shortcuts(page).getByRole('button', { name: 'Restore the default keys', exact: true }).click();
     await expect(settingsKey(page)).toHaveText([',']);
-    await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout').locator('kbd')).toHaveText(['Option or Alt', 'N']);
+    await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout').locator('kbd')).toHaveText(['Alt', 'N']);
     await closeList(page);
     await opensSettings(page, ',');
   });
