@@ -43,7 +43,7 @@ for (const { width, height } of [
     // Reached from the keyboard alone, by Tab from the key before it: the ring.
     await page.mouse.click(1, 1);
     await expiry.evaluate((el) => {
-      const keys = [...el.closest('.lo-chain-controls').querySelectorAll('button,select')];
+      const keys = [...el.closest('.lo-chain-controls').querySelectorAll('button,select,input')];
       keys[keys.indexOf(el) - 1].focus();
     });
     await page.keyboard.press('Tab');
