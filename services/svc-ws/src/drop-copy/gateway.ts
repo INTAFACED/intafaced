@@ -24,7 +24,7 @@ import { DROP_COPY_CHANNEL, type DropCopyHub } from './hub.js';
 
 export const DROP_COPY_STREAM_PATH = '/drop-copy/stream';
 
-const CLOSE_UNAUTHORIZED = 4003;
+export const CLOSE_UNAUTHORIZED = 4003;
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 

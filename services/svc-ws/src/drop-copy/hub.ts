@@ -6,6 +6,8 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED } from '../gateway-policy.js';
 
+export { DROP_COPY_COMMON_UPSTREAM_FAILURE };
+
 /**
  * Independent drop-copy evidence stream (PX-S04 / PTX-M05-R03 bounded slice).
  *
@@ -79,7 +81,7 @@ function dropCopyCompleteness(input: { readonly bus: boolean; readonly sessionEx
   return 'RECOVERY_REQUIRED';
 }
 
-function isInventedCompleteEmptyDropCopy(frame: string): boolean {
+export function isInventedCompleteEmptyDropCopy(frame: string): boolean {
   try {
     const rec = JSON.parse(frame) as Record<string, unknown>;
     if (rec.channel !== DROP_COPY_CHANNEL) return false;
