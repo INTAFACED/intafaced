@@ -6,7 +6,6 @@ import {
   encodeVenueWire,
   venueClientOrderId,
   type UserVenueAccount,
-  type UserVenueNotOffered,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import {
@@ -25,7 +24,7 @@ import {
  * before the hosted beta:
  *   1. prices at 5 significant figures or fewer (whole numbers always allowed), a longer one refused as Hyperliquid refuses it;
  *   2. `null` price bands and unpublished per-market fees (`ratesByTier: true`) where the venue publishes none;
- *   3. what the real venue's adapter refuses `not_offered` (its action kinds and the reads it lacks), with its answer;
+ *   3. `not_offered` arrivals;
  *   4. a cancel visible only one poll later on `openOrders` and `orderByClientId`;
  *   5. a per-minute request-weight cap that answers HTTP 429.
  */
@@ -34,11 +33,6 @@ const a = (s: string): Amount => parseAmount(s);
 const TRADER_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' as const;
 const TRADER = privateKeyToAccount(TRADER_KEY);
 const OWNER = TRADER.address.toLowerCase();
-/** TEST: a real venue's adapter that refuses one action kind and lacks one read (the Hyperliquid one is checked in packages/venue-hyperliquid sim-parity.test.ts). */
-const REAL_VENUE: UserVenueNotOffered = {
-  intents: { create_sub_account: 'sub-accounts are not offered (TEST)' },
-  reads: ['subAccounts'],
-};
 
 function makeStrictSim(nowMs = Date.UTC(2026, 11, 2, 12, 0, 0), extra: Record<string, unknown> = {}) {
   let now = nowMs;
@@ -50,7 +44,7 @@ function makeStrictSim(nowMs = Date.UTC(2026, 11, 2, 12, 0, 0), extra: Record<st
     markets,
     feeSchedule: TEST_VENUE_FEE_TIERS,
     cancelsPerAction: 10,
-    realVenue: REAL_VENUE,
+    realVenue: true,
     ...extra,
   } as SimOptions;
   const sim = new TestVenueSimulator(opts);
@@ -196,29 +190,16 @@ describe('strict real-venue mode', () => {
     expect((await sim.markets(null)).value.find((m) => m.symbol === 'NEW-USDC')!.priceBandBps).toBeNull();
   });
 
-  it("3. refuses what the real venue's adapter refuses, with its answer, over HTTP 422: an action kind at /prepare, a read", async () => {
+  it('3. refuses arrivals with not_offered (direct and HTTP 422)', async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('100'), 'dep:arr:1');
 
-    const intent: VenueIntent = { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:strict:1' };
-    const prepare = JSON.stringify(encodeVenueWire({ account, signer: { role: 'owner', address: OWNER }, intent }));
-    expect(await answerTestVenue(sim, 'POST', '/prepare', prepare)).toEqual([
-      422,
-      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: 'sub-accounts are not offered (TEST)' } },
-    ]);
-    // The venue's own TEST setup runs in-process and is not refused.
-    await expect(sim.prepare(account, { role: 'owner', address: OWNER }, intent)).resolves.toMatchObject({ venueId: sim.venue.id });
+    const refused = await refuseOf(() => sim.arrivals(account));
+    expect(refused.code).toBe('not_offered');
 
-    const subAccounts = JSON.stringify(encodeVenueWire({ account }));
-    const [status, body] = await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts);
-    expect([status, body]).toEqual([
-      422,
-      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} does not offer subAccounts` } },
-    ]);
-    // The journey's own record read is the test runner's, not the app's: still answered.
-    expect((await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts, null, 'journey'))[0]).toBe(200);
-    // A read the adapter has is answered: arrivals, which the Hyperliquid adapter reads.
-    expect((await answerTestVenue(sim, 'POST', '/arrivals', subAccounts))[0]).toBe(200);
+    const [status, body] = await answerTestVenue(sim, 'POST', '/arrivals', JSON.stringify(encodeVenueWire({ account })));
+    expect(status).toBe(422);
+    expect(body).toMatchObject({ refusal: { code: 'not_offered' } });
   });
 
   it('4. makes a signed cancel visible on openOrders and orderByClientId only one poll later (while releasing the lock at once)', async () => {
@@ -322,7 +303,7 @@ describe('strict real-venue mode', () => {
       host: '127.0.0.1',
       port: 0,
       appEnv: 'test',
-      realVenue: REAL_VENUE,
+      realVenue: true,
       weightBudgetPerMinute: 20,
     } as Parameters<typeof startTestVenueServer>[0]);
     const markets = (headers: Record<string, string> = {}) =>
@@ -343,7 +324,7 @@ describe('strict real-venue mode', () => {
       host: '127.0.0.1',
       port: 0,
       appEnv: 'test',
-      realVenue: REAL_VENUE,
+      realVenue: true,
       weightBudgetPerMinute: 20,
     } as Parameters<typeof startTestVenueServer>[0]);
     try {
