@@ -108,7 +108,7 @@ export function historyQuery(params: VenueHistoryParams, before: string | null):
 }
 
 function orderOrigin(o: Pick<VenueOrder, 'origin' | 'trigger'>): VenueOrderOrigin {
-  if (o.origin) return o.origin;
+  if (o.origin && o.origin !== 'liquidation') return o.origin;
   if (o.trigger) return o.trigger.role === 'take_profit' ? 'take_profit' : 'stop';
   return 'user';
 }
