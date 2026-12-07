@@ -2,7 +2,12 @@ import { close, instanceOf, isDue, step } from './evaluate.js';
 import { ALERT_EVALUATOR_ACTOR, ALERT_EVALUATOR_REASON, fingerprintOf, pipelineHeartbeatKey, type AlertDeskStore } from './desk-store.js';
 import type { AlertRuleStore } from './rules.js';
 import type { SignalReader } from './signals.js';
-import type { AlertStateStore } from './state-store.js';
+import type { AlertEventName, AlertStateStore } from './state-store.js';
+
+/** The part of the event bus the publisher needs; `@intafaced/events` bus implementations satisfy it. */
+export interface AlertBus {
+  publish(name: AlertEventName, payload: never, opts: { idempotencyKey: string }): Promise<unknown>;
+}
 
 export interface EvaluatorDeps {
   readonly rules: AlertRuleStore;

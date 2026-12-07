@@ -27,7 +27,7 @@ export interface ReviewRecord {
 }
 
 /** What `reviews.list` may show. The buyer's id and the purchase id stay off this shape. */
-interface ReviewPublic {
+export interface ReviewPublic {
   id: string;
   listingId: string;
   vendorId: string;

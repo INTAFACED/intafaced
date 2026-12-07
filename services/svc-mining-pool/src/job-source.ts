@@ -5,7 +5,7 @@
  * lead has to provide. Tests pass an in-memory source. A missing source is
  * `mining.job_source_unconfigured`, not `job_not_found`.
  */
-interface MiningJob {
+export interface MiningJob {
   readonly id: string;
 }
 

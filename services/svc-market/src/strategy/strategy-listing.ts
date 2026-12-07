@@ -33,7 +33,7 @@ export function refuseStrategyCopyLaw(input: Record<string, unknown>): void {
   }
 }
 
-function toStrategyCreateListingInput(input: StrategyListingInput & Record<string, unknown>): {
+export function toStrategyCreateListingInput(input: StrategyListingInput & Record<string, unknown>): {
   userId: string;
   title: string;
   description: string;
@@ -66,4 +66,34 @@ export async function createStrategyListing(
   input: StrategyListingInput & Record<string, unknown>,
 ): Promise<ListingRecord> {
   return commerce.createListing(toStrategyCreateListingInput(input));
+}
+
+export type StrategyCatalogueRow = {
+  id: string;
+  title: string;
+  description: string;
+  assetId: string;
+  price: string;
+  periodSeconds: number;
+  createdAt: string;
+};
+
+/** Registration order. No return / P&L field is projected. */
+export function strategyCatalogue(listings: ListingRecord[]): StrategyCatalogueRow[] {
+  return listings
+    .filter((row) => row.offerType === 'subscription' && row.periodSeconds != null && row.periodSeconds > 0)
+    .slice()
+    .sort((a, b) => {
+      const byTime = a.createdAt.localeCompare(b.createdAt);
+      return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
+    })
+    .map((row) => ({
+      id: row.id,
+      title: row.title,
+      description: row.description,
+      assetId: row.assetId,
+      price: row.price,
+      periodSeconds: row.periodSeconds as number,
+      createdAt: row.createdAt,
+    }));
 }

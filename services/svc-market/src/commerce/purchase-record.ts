@@ -8,8 +8,8 @@ import { decimalPriceFromDriver } from './commerce-price.js';
  * (MC-market-02). `settled` stays the status of every pay-through purchase.
  */
 export type PurchaseStatus = 'pending' | 'settled' | 'rejected' | 'held' | 'released' | 'refunded';
-type PurchaseFlow = 'pay' | 'hold';
-type PurchaseOutcome = 'release' | 'refund';
+export type PurchaseFlow = 'pay' | 'hold';
+export type PurchaseOutcome = 'release' | 'refund';
 
 /** Statuses whose charge stands: the buyer has paid and access holds. A refunded purchase is not one. */
 export const PAID_STATUSES = ['settled', 'held', 'released'] as const;

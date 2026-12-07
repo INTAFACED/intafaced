@@ -7,13 +7,13 @@
  * sends; production does not broadcast.
  */
 
-interface PriceReadInput {
+export interface PriceReadInput {
   readonly tokenIn: string;
   readonly tokenOut: string;
   readonly at: Date;
 }
 
-type PriceRead =
+export type PriceRead =
   | { readonly status: 'unwired' }
   | { readonly status: 'stale' }
   | { readonly status: 'disagree' }
@@ -23,7 +23,7 @@ export interface PricePort {
   read(input: PriceReadInput): Promise<PriceRead>;
 }
 
-interface FillQuoteInput {
+export interface FillQuoteInput {
   readonly orderHash: string;
   readonly maker: string;
   readonly tokenIn: string;
@@ -33,13 +33,13 @@ interface FillQuoteInput {
   readonly reserved: bigint;
 }
 
-type FillQuote =
+export type FillQuote =
   | { readonly status: 'unwired' }
   | { readonly status: 'insufficient_liquidity' }
   | { readonly status: 'reverted' }
   | { readonly status: 'ok'; readonly take: bigint; readonly out: bigint };
 
-interface FillSendInput {
+export interface FillSendInput {
   readonly key: string;
   readonly orderHash: string;
   readonly maker: string;
@@ -60,7 +60,7 @@ export type FillSend =
   | { readonly status: 'rejected'; readonly reason: 'insufficient_liquidity' | 'reverted' }
   | { readonly status: 'sent'; readonly txHash: string };
 
-type FillReceipt = 'pending' | 'success' | 'reverted' | 'unwired';
+export type FillReceipt = 'pending' | 'success' | 'reverted' | 'unwired';
 
 export interface FillPort {
   quote(input: FillQuoteInput): Promise<FillQuote>;

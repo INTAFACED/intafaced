@@ -26,7 +26,7 @@ export interface KeeperDeps {
   readonly fill: FillPort;
 }
 
-interface KeeperTickResult {
+export interface KeeperTickResult {
   readonly scanned: number;
   readonly started: boolean;
 }
@@ -42,7 +42,7 @@ function storedHash(txHash: string | undefined): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
-async function runKeeperTick(book: OrderBook, deps: KeeperDeps, tickId: string): Promise<KeeperTickResult> {
+export async function runKeeperTick(book: OrderBook, deps: KeeperDeps, tickId: string): Promise<KeeperTickResult> {
   if (blank(tickId)) refuseTrigger(triggerOrderCodes.tickUnset, 'a keeper tick needs an id; none is invented');
   if (!book.beginTick()) return { scanned: 0, started: false };
   const sends: Array<() => Promise<void>> = [];

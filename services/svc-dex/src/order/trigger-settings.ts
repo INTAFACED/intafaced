@@ -25,11 +25,11 @@ export interface TriggerSettings {
   readonly orderDomain?: OrderDomain;
 }
 
-function blankEnv(value: unknown): boolean {
+export function blankEnv(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
 }
 
-function parseMinSizeEnv(raw: string): bigint {
+export function parseMinSizeEnv(raw: string): bigint {
   let parsed: bigint;
   try {
     parsed = parseAmount(raw.trim());
@@ -41,7 +41,7 @@ function parseMinSizeEnv(raw: string): bigint {
   return parsed;
 }
 
-function parseAddressListEnv(raw: string, name: string): string[] {
+export function parseAddressListEnv(raw: string, name: string): string[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -61,7 +61,7 @@ function parseAddressListEnv(raw: string, name: string): string[] {
 }
 
 /** Basis points are an integer on the closed range 0..10000. That is the unit, not a default. */
-function parseBpsEnv(raw: string, name: string): number {
+export function parseBpsEnv(raw: string, name: string): number {
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) throw new Error(`${name} must be an integer from 0 to 10000`);
   const n = Number(trimmed);
@@ -70,7 +70,7 @@ function parseBpsEnv(raw: string, name: string): number {
 }
 
 /** A positive millisecond count the runtime can schedule. Blank is not turned into an interval. */
-function parsePositiveIntEnv(raw: string, name: string): number {
+export function parsePositiveIntEnv(raw: string, name: string): number {
   const trimmed = raw.trim();
   if (!/^\d+$/.test(trimmed)) throw new Error(`${name} must be a positive integer; blank does not start a timer`);
   const n = Number(trimmed);

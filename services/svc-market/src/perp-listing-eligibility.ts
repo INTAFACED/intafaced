@@ -9,7 +9,7 @@ export interface PerpListingProposal {
   leverageCap: string;
 }
 
-type PerpListingRefuseCode =
+export type PerpListingRefuseCode =
   'market.settlement_asset_unset' | 'market.oracle_source_unset' | 'market.leverage_cap_unset' | 'market.leverage_cap_invalid';
 
 export type PerpListingEligibility =

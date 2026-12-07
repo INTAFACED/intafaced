@@ -16,7 +16,7 @@ export interface OrderDomain {
   readonly verifyingContract: Address;
 }
 
-const PRICE_ORDER_TYPES = {
+export const PRICE_ORDER_TYPES = {
   PriceOrder: [
     { name: 'variant', type: 'string' },
     { name: 'maker', type: 'address' },

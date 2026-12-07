@@ -11,7 +11,7 @@ import { MoneyError, parseAmount } from '@intafaced/ledger-client/money';
  * invents a price. A complete order is still not placed (`dex.order.not_placed`).
  */
 
-const limitOrderCodes = {
+export const limitOrderCodes = {
   principalRequired: 'dex.order.principal_required',
   symbolUnset: 'dex.order.symbol_unset',
   symbolInvalid: 'dex.order.symbol_invalid',
@@ -24,7 +24,7 @@ const limitOrderCodes = {
   notPlaced: 'dex.order.not_placed',
 } as const;
 
-type LimitOrderCode = (typeof limitOrderCodes)[keyof typeof limitOrderCodes];
+export type LimitOrderCode = (typeof limitOrderCodes)[keyof typeof limitOrderCodes];
 
 class LimitOrderRefused extends Error {
   constructor(
@@ -53,7 +53,7 @@ const limitOrderInput = z.object({
   window: z.union([z.string(), windowObject]).optional(),
 });
 
-type LimitOrderInput = z.infer<typeof limitOrderInput>;
+export type LimitOrderInput = z.infer<typeof limitOrderInput>;
 
 function blank(value: string | undefined): boolean {
   return value === undefined || value.trim() === '';

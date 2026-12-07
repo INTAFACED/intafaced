@@ -19,7 +19,7 @@ import { refuseBestExClaim, type BestExClaimVerdict } from '@intafaced/venue-ada
  * Its wire shape is svc-dex's records' (`@intafaced/contracts/dex-procedures`, `dexDoorHonestySchema`).
  */
 
-type DexBestExHonestyInput = {
+export type DexBestExHonestyInput = {
   readonly ownerBestExLaw?: string | boolean | null;
   readonly claim?: boolean;
   readonly kind?: string | null;
@@ -27,7 +27,7 @@ type DexBestExHonestyInput = {
 };
 
 /** Public quote/health never pass `claim: true`. Ranking is idle, not certified. */
-function dexBestExHonesty(input: DexBestExHonestyInput = {}): BestExClaimVerdict {
+export function dexBestExHonesty(input: DexBestExHonestyInput = {}): BestExClaimVerdict {
   return refuseBestExClaim(input);
 }
 

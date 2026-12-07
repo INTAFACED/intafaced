@@ -29,6 +29,8 @@ export function marketActionPayloadHash(actionType: string, fields: Record<strin
   return `sha256:${createHash('sha256').update(payload).digest('hex')}`;
 }
 
+export { unwrapTrpcData } from '@intafaced/contracts/action-approval-client';
+
 export function unwiredApprovalConsumer(): ActionApprovalConsumer {
   return {
     async consume() {

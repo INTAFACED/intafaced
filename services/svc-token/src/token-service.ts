@@ -3533,7 +3533,7 @@ export class TokenService {
  *
  * Close consumes this fold. The read-time tally on `getProposal` stays a report.
  */
-function foldTally(rows: Array<{ choice: VoteChoice; weight: string; n: string }>): {
+export function foldTally(rows: Array<{ choice: VoteChoice; weight: string; n: string }>): {
   forWeight: Amount;
   againstWeight: Amount;
   abstainWeight: Amount;

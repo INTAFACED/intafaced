@@ -17,7 +17,7 @@ const ATTESTATION_PII_CUSTODIAL_USER_ID = 'blueprint.attestation_pii_custodial_u
 const ATTESTATION_PII_CROSS_PLANE_ADDRESS = 'blueprint.attestation_pii_cross_plane_address' as const;
 const ATTESTATION_ON_CHAIN_UNBUILT = 'blueprint.attestation_on_chain_unbuilt' as const;
 
-type AttestationPiiRefuseCode =
+export type AttestationPiiRefuseCode =
   | typeof ATTESTATION_PII_IDENTITY
   | typeof ATTESTATION_PII_KYC
   | typeof ATTESTATION_PII_CUSTODIAL_USER_ID
@@ -111,6 +111,19 @@ export class AttestationSurfaceError extends Error {
   }
 }
 
+export type ThreatModelBar =
+  | { readonly met: true }
+  | { readonly met: false; readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET; readonly missing: readonly string[] };
+
+export type ProductDoneDecision =
+  | { readonly status: 'ok' }
+  | {
+      readonly status: 'refuse';
+      readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET;
+      readonly message: string;
+      readonly trackerMayFlipDone: false;
+    };
+
 function walkKeys(value: unknown, into: string[]): void {
   if (value === null || value === undefined) return;
   if (Array.isArray(value)) {
@@ -130,8 +143,8 @@ function collectKeys(value: unknown): string[] {
   return keys;
 }
 
-type ZeroPiiOk = { readonly ok: true };
-type ZeroPiiRefuse = {
+export type ZeroPiiOk = { readonly ok: true };
+export type ZeroPiiRefuse = {
   readonly ok: false;
   readonly code: AttestationPiiRefuseCode;
   readonly field: string;
@@ -160,3 +173,24 @@ export function assertZeroPiiSurface(surface: string, payload: unknown): void {
     throw new AttestationSurfaceError(`${surface}: ${result.message}`, result.code, result.field);
   }
 }
+
+export type RankAttestationIssue =
+  | {
+      readonly status: 'refuse';
+      readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET;
+      readonly message: string;
+      readonly leftover: 'on-chain Shehzad';
+    }
+  | {
+      readonly status: 'refuse';
+      readonly code: AttestationPiiRefuseCode;
+      readonly field: string;
+      readonly message: string;
+      readonly leftover: 'on-chain Shehzad';
+    }
+  | {
+      readonly status: 'refuse';
+      readonly code: typeof ATTESTATION_ON_CHAIN_UNBUILT;
+      readonly message: string;
+      readonly leftover: 'on-chain Shehzad';
+    };

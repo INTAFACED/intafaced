@@ -13,7 +13,7 @@ export interface ClobCosts {
   readonly settlementCost: Amount;
 }
 
-class ClobFeeUnconfiguredError extends Error {
+export class ClobFeeUnconfiguredError extends Error {
   readonly code = 'dex.clob_fee_unconfigured';
   constructor() {
     super(

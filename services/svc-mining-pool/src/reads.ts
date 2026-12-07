@@ -17,7 +17,7 @@ function modeOf(raw: string): WorkerMode {
   throw new MiningError('Worker mode is not pooled or solo', 'mining.mode_invalid');
 }
 
-type HashrateWorker = {
+export type HashrateWorker = {
   readonly id: string;
   readonly name: string;
   readonly createdAt: string;
@@ -40,10 +40,10 @@ export type MyWorkers = {
 /** Optional page of the caller's roster. No limit is the whole roster; a name filter matches anywhere, ignoring case. */
 export type WorkerQuery = { readonly limit?: number; readonly cursor?: string | null; readonly name?: string };
 
-type OpsWorker = { readonly id: string; readonly userId: string; readonly name: string; readonly createdAt: string };
+export type OpsWorker = { readonly id: string; readonly userId: string; readonly name: string; readonly createdAt: string };
 export type WorkerPage = { readonly asOf: string; readonly workers: OpsWorker[]; readonly nextCursor: string | null };
 
-type ShareWindow = {
+export type ShareWindow = {
   readonly windowId: string;
   readonly acceptedCount: number;
   readonly rejectedCount: number;
@@ -53,7 +53,7 @@ type ShareWindow = {
 };
 export type ShareReport = { readonly asOf: string; readonly windows: ShareWindow[] };
 
-type OpsWindow = {
+export type OpsWindow = {
   readonly windowId: string;
   readonly assetId: string;
   /** `no_credit`: a window of testnet work, closed with nothing paid. */
@@ -66,8 +66,8 @@ type OpsWindow = {
 };
 export type WindowReport = { readonly asOf: string; readonly windows: OpsWindow[] };
 
-type PendingEstimate = { readonly estimate: true; readonly estimatedGross: string };
-type PendingWindow = {
+export type PendingEstimate = { readonly estimate: true; readonly estimatedGross: string };
+export type PendingWindow = {
   readonly windowId: string;
   readonly assetId: string;
   readonly callerWeight: string;

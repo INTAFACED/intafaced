@@ -31,7 +31,7 @@ import { deterministicUuid, digest, pick } from '../deterministic.js';
 
 /** The axes a crew is balanced on, most consequential first. */
 const CREW_AXES = ['crewRole', 'decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode'] as const;
-type CrewAxis = (typeof CREW_AXES)[number];
+export type CrewAxis = (typeof CREW_AXES)[number];
 
 /**
  * Axis weights.

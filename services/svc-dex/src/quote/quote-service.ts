@@ -88,7 +88,7 @@ export type QuoteRefusalCode =
   /** A payload we cannot classify as a quote. */
   | 'dex.quote.unknown';
 
-type NonExecutableReason = 'custodial_settlement' | 'incomparable_settlement' | 'degraded' | 'not_final';
+export type NonExecutableReason = 'custodial_settlement' | 'incomparable_settlement' | 'degraded' | 'not_final';
 
 export interface UnavailableVenue {
   readonly venueId: string;
@@ -120,7 +120,7 @@ export class QuoteRefusedError extends Error {
 }
 
 /** A venue that priced, as disclosed to the caller. Decimal strings throughout. */
-interface QuotedVenue {
+export interface QuotedVenue {
   readonly venueId: string;
   /** `internal | external-cex | external-dex | amm | otc` — §27's taxonomy. */
   readonly venueKind: string;

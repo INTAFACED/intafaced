@@ -28,7 +28,7 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/i;
 const SIGNATURE = /^0x[0-9a-fA-F]{130,}$/;
 const offsetInstant = z.string().datetime({ offset: true });
 
-const triggerOrderInput = z.object({
+export const triggerOrderInput = z.object({
   typedOrder: z.object({
     variant: z.string(),
     maker: z.string(),
@@ -43,7 +43,7 @@ const triggerOrderInput = z.object({
   signature: z.string().optional(),
 });
 
-type TriggerOrderInput = z.infer<typeof triggerOrderInput>;
+export type TriggerOrderInput = z.infer<typeof triggerOrderInput>;
 
 const warningSchema = z.object({
   code: z.string(),
@@ -328,7 +328,7 @@ function owned(book: OrderBook, orderHash: string, principal: string): OrderView
   return view;
 }
 
-function triggerOrderTrpcError(err: TriggerOrderRefused): TRPCError {
+export function triggerOrderTrpcError(err: TriggerOrderRefused): TRPCError {
   const code =
     err.code === triggerOrderCodes.principalRequired
       ? 'UNAUTHORIZED'

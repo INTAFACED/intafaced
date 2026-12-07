@@ -290,3 +290,5 @@ export function createDexRouter(deps: DexRouterDeps) {
     orders: walletOrdersRouter(trigger.book),
   });
 }
+
+export type DexRouter = ReturnType<typeof createDexRouter>;

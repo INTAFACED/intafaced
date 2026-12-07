@@ -27,16 +27,16 @@ export const PROVIDER_RECORD_UNAVAILABLE = 'market.provider_record_unavailable';
 export const PRICE_NOT_SET = 'market.price_not_set';
 export const SIGNAL_NOT_FOUND = 'market.signal_not_found';
 export const SIGNAL_KEY_CONFLICT = 'market.signal_key_conflict';
-const SIGNAL_PERIOD_UNSET = 'market.subscription_period_unset';
-const SIGNAL_RECURRING_NOT_BUILT = 'market.subscription_recurring_not_built';
-const SIGNAL_PROFIT_SHARE_FORBIDDEN = 'market.strategy_profit_share_forbidden';
+export const SIGNAL_PERIOD_UNSET = 'market.subscription_period_unset';
+export const SIGNAL_RECURRING_NOT_BUILT = 'market.subscription_recurring_not_built';
+export const SIGNAL_PROFIT_SHARE_FORBIDDEN = 'market.strategy_profit_share_forbidden';
 
 export interface ProviderCriteria {
   readonly minTier: Exclude<SignalTier, 'none'>;
   readonly minFills: number;
 }
 
-interface TrackRecord {
+export interface TrackRecord {
   readonly fills: number;
   readonly firstFillAt: string | null;
 }
@@ -122,7 +122,7 @@ type VettingRow = {
 const SIGNAL_COLUMNS = `id, vendor_id, publish_key, title, description, asset_id, recommended_amount::text AS recommended_amount,
   fee_model, price::text AS price, period_seconds, listing_id, status, created_at, archived_at`;
 
-function tierRank(tier: string): number {
+export function tierRank(tier: string): number {
   const i = (SIGNAL_TIERS as readonly string[]).indexOf(tier);
   return i < 0 ? 0 : i;
 }

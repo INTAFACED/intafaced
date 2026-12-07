@@ -9,17 +9,17 @@
  * does not import it. `market.commission_not_configured` matches commerce.
  */
 
-const MARKET_PG_UNAVAILABLE = 'market.pg_unavailable' as const;
-const MARKET_PG_UNPROBED = 'market.pg_unprobed' as const;
-const MARKET_LEDGER_UNAVAILABLE = 'market.ledger_unavailable' as const;
-const MARKET_LEDGER_UNPROBED = 'market.ledger_unprobed' as const;
-const MARKET_STAKE_UNAVAILABLE = 'market.stake_unavailable' as const;
-const MARKET_TOKEN_UNPROBED = 'market.token_unprobed' as const;
-const MARKET_IDENTITY_UNWIRED = 'market.identity_unwired' as const;
-const MARKET_IDENTITY_UNPROBED = 'market.identity_unprobed' as const;
-const MARKET_COMMISSION_NOT_CONFIGURED = 'market.commission_not_configured' as const;
+export const MARKET_PG_UNAVAILABLE = 'market.pg_unavailable' as const;
+export const MARKET_PG_UNPROBED = 'market.pg_unprobed' as const;
+export const MARKET_LEDGER_UNAVAILABLE = 'market.ledger_unavailable' as const;
+export const MARKET_LEDGER_UNPROBED = 'market.ledger_unprobed' as const;
+export const MARKET_STAKE_UNAVAILABLE = 'market.stake_unavailable' as const;
+export const MARKET_TOKEN_UNPROBED = 'market.token_unprobed' as const;
+export const MARKET_IDENTITY_UNWIRED = 'market.identity_unwired' as const;
+export const MARKET_IDENTITY_UNPROBED = 'market.identity_unprobed' as const;
+export const MARKET_COMMISSION_NOT_CONFIGURED = 'market.commission_not_configured' as const;
 
-type MarketDepHonesty =
+export type MarketDepHonesty =
   | {
       readonly status: 'absent';
       readonly code:
@@ -31,7 +31,7 @@ type MarketDepHonesty =
         typeof MARKET_PG_UNPROBED | typeof MARKET_LEDGER_UNPROBED | typeof MARKET_TOKEN_UNPROBED | typeof MARKET_IDENTITY_UNPROBED;
     };
 
-type MarketCommissionHonesty =
+export type MarketCommissionHonesty =
   { readonly status: 'configured' } | { readonly status: 'unset'; readonly code: typeof MARKET_COMMISSION_NOT_CONFIGURED };
 
 function urlIsSet(url: string | undefined): boolean {

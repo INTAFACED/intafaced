@@ -43,7 +43,7 @@ export function parseVoteRule(raw: string | undefined): VoteRule {
 }
 
 /** sha256 over `user:power` lines in user order. The seal a resumed or audited snapshot is checked against. */
-function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): string {
+export function snapshotHash(rows: ReadonlyArray<{ userId: string; power: Amount }>): string {
   const lines = [...rows]
     .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
     .map((row) => `${row.userId}:${formatAmount(row.power)}`)
