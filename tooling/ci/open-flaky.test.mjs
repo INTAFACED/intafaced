@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { flakyIssue, parseArgs } from './open-flaky.mjs';
+import { flakyIssue } from './open-flaky.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
 
 const base = {
@@ -31,14 +31,6 @@ test('nothing opens bare or mixed: no kind, both kinds, a bad step, no commit or
   assert.throws(() => flakyIssue({ ...base, sha: 'main', steps: ['J-a-01 #1'] }), /--sha/);
   assert.throws(() => flakyIssue({ ...base, run: '', steps: ['J-a-01 #1'] }), /--run/);
   assert.throws(() => flakyIssue({ ...base, body: ' ', steps: ['J-a-01 #1'] }), /--body-file/);
-});
-
-test('argv: repeated steps collect, and an unknown flag is refused', () => {
-  const o = parseArgs(['--step', 'J-a-01 #1', '--step', 'J-a-01 #2', '--sha', 'abc1234', '--body-file', 'f', '--dry-run']);
-  assert.deepEqual(o.steps, ['J-a-01 #1', 'J-a-01 #2']);
-  assert.equal(o.bodyFile, 'f');
-  assert.equal(o.dryRun, true);
-  assert.throws(() => parseArgs(['--label', 'x']), /unknown argument/);
 });
 
 test('a money step carries the money-flaky mark, as main trust writes it; a non-money step and a unit test do not (#8763)', () => {

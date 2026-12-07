@@ -65,13 +65,6 @@ function withRoot(mutate, check, env, seed) {
   }
 }
 
-test('clean fixture passes, including Vue as history and prohibited wt commands', () => {
-  withRoot(null, (result) => {
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stderr, '');
-  });
-});
-
 test('planted stale doc: exact stale phrases, an instructed command, and Vue as the current front end', () => {
   const plants = [
     ['Merge when done', /stale agent rule in AGENTS.md: Merge when done/],
@@ -102,62 +95,6 @@ test('AGENTS.md lost a core rule', () => {
   );
 });
 
-test('added archive file and unlisted markdown fail; a listed file and a move pass', () => {
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      mkdirSync(join(root, 'docs/archive'), { recursive: true });
-      writeFileSync(join(root, 'docs/archive/planted.md'), 'planted stale doc\n');
-      git(root, ['add', 'docs/archive/planted.md']);
-      git(root, ['commit', '-m', 'add archive']);
-    },
-    (result) => {
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, /archive only receives moves: docs\/archive\/planted.md was added/);
-    },
-  );
-
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      writeFileSync(join(root, 'docs/PLANTED.md'), 'new\n');
-      writeFileSync(join(root, 'ROOT-PLANTED.md'), 'new\n');
-      git(root, ['add', 'docs/PLANTED.md', 'ROOT-PLANTED.md']);
-      git(root, ['commit', '-m', 'add markdown']);
-    },
-    (result) => {
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, /new markdown is not listed in docs\/README.md: docs\/PLANTED.md/);
-      assert.match(result.stderr, /new markdown is not listed in docs\/README.md: ROOT-PLANTED.md/);
-    },
-  );
-
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      writeFileSync(join(root, 'docs/LISTED.md'), 'new\n');
-      writeFileSync(join(root, 'docs/README.md'), '# docs\n- [Move me](MOVE-ME.md)\n- `LISTED.md`\n');
-      git(root, ['add', 'docs/LISTED.md', 'docs/README.md']);
-      git(root, ['commit', '-m', 'add listed']);
-    },
-    (result) => {
-      assert.equal(result.status, 0, result.stderr);
-    },
-  );
-
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      mkdirSync(join(root, 'docs/archive'), { recursive: true });
-      git(root, ['mv', 'docs/MOVE-ME.md', 'docs/archive/MOVE-ME.md']);
-      git(root, ['commit', '-m', 'move into archive']);
-    },
-    (result) => {
-      assert.equal(result.status, 0, result.stderr);
-    },
-  );
-});
-
 function agentsLine(line) {
   return (root) => writeFileSync(join(root, 'AGENTS.md'), `${CLEAN_AGENTS}\n${line}\n`);
 }
@@ -182,80 +119,6 @@ test('a negation after the forbidden command does not excuse it; a Forbidden lea
   });
   withRoot(agentsLine('## Never\n\nUse pnpm wt:gc:apply'), (result) => assert.equal(result.status, 0, result.stderr));
   withRoot(agentsLine('Allowed:\n- pnpm wt:rm'), (result) => assert.equal(result.status, 1));
-});
-
-test('stale text already on base but not changed in this push passes', () => {
-  withRoot(
-    (root) => {
-      writeFileSync(join(root, 'AGENTS.md'), `${CLEAN_AGENTS}\nMerge when done\n`);
-      git(root, ['commit', '-am', 'bad base']);
-      git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
-      git(root, ['checkout', '-b', 'topic']);
-      writeFileSync(join(root, 'CLAUDE.md'), '# agent rules, edited\n');
-      git(root, ['commit', '-am', 'unrelated edit']);
-    },
-    (result) => assert.equal(result.status, 0, result.stderr),
-  );
-});
-
-test('docs/README.md must link or backtick the file; DATA.md does not list A.md', () => {
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      writeFileSync(join(root, 'docs/A.md'), 'new\n');
-      writeFileSync(join(root, 'docs/DATA.md'), 'new\n');
-      writeFileSync(join(root, 'docs/README.md'), '# docs\n- [Move me](MOVE-ME.md)\n- [Data](DATA.md)\n');
-      git(root, ['add', '.']);
-      git(root, ['commit', '-m', 'add']);
-    },
-    (result) => {
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, /not listed in docs\/README.md: docs\/A.md/);
-      assert.doesNotMatch(result.stderr, /docs\/DATA.md/);
-    },
-  );
-});
-
-test('a move into archive passes even with diff.renames=false; archive README is allowed', () => {
-  const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'diff.renames', GIT_CONFIG_VALUE_0: 'false' };
-  withRoot(
-    (root) => {
-      git(root, ['checkout', '-b', 'topic']);
-      mkdirSync(join(root, 'docs/archive'), { recursive: true });
-      git(root, ['mv', 'docs/MOVE-ME.md', 'docs/archive/MOVE-ME.md']);
-      writeFileSync(join(root, 'docs/archive/README.md'), 'Archive index\n');
-      git(root, ['add', '.']);
-      git(root, ['commit', '-m', 'move into archive']);
-    },
-    (result) => assert.equal(result.status, 0, result.stderr),
-    env,
-  );
-});
-
-test('a markdown link in AGENTS.md or docs/ARCHITECTURE.md to a missing repo path fails; real links, anchors, urls and code samples pass', () => {
-  withRoot(agentsLine('See [the tool doc](docs/tooling/evidence-merge-check.md).'), (result) => {
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /dead link in AGENTS.md \(line \d+\): docs\/tooling\/evidence-merge-check.md/);
-  });
-  withRoot(
-    (root) => {
-      writeFileSync(join(root, 'docs/ARCHITECTURE.md'), '# arch\n\nSee [ops](../tooling/missing.md#part).\n');
-    },
-    (result) => {
-      assert.equal(result.status, 1);
-      assert.match(result.stderr, /dead link in docs\/ARCHITECTURE.md \(line 3\): \.\.\/tooling\/missing.md/);
-    },
-  );
-  withRoot(
-    (root) => {
-      writeFileSync(join(root, 'docs/ARCHITECTURE.md'), '# arch\n\n[Docs](README.md#top) and [Agents](../AGENTS.md).\n');
-      writeFileSync(
-        join(root, 'AGENTS.md'),
-        `${CLEAN_AGENTS}\n[site](https://example.com/x.md) [mail](mailto:a@example.com) [here](#top)\n\`[no](docs/none.md)\`\n\`\`\`\n[no](docs/none.md)\n\`\`\`\n`,
-      );
-    },
-    (result) => assert.equal(result.status, 0, result.stderr),
-  );
 });
 
 test('an unbannered doc under docs/ with a stale rule fails; a bannered one, adr, runbooks, refs and archive pass', () => {

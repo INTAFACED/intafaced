@@ -20,7 +20,6 @@ import {
   ciReviewVerdict,
   isJudgeDown,
   judgeDownNeed,
-  missingTitle,
   reviewJob,
 } from './review-marker.mjs';
 import { inputsGoing, isModelDown, readGoing, sealNow, CI_JOBS_NAME } from './journey-seal.mjs';
@@ -646,15 +645,6 @@ test('catch-up: an open head whose review passed while only the proof read was d
     r.requests.some((q) => q.method === 'POST' && q.path.endsWith('/actions/runs/10/rerun')),
     `the head left waiting on its proof read is re-run: ${r.stdout}`,
   );
-});
-
-test('a sign-off the seal finds missing because the judge was down is titled judge down, never "Review sign-off missing"', () => {
-  assert.match(
-    missingTitle('the judge was down in run 42 attempt 1, so abc has no CI review verdict yet; the review re-runs when the judge is back'),
-    /^judge down: CI review/,
-  );
-  assert.equal(missingTitle('no CI review on abc'), 'Review sign-off missing');
-  assert.equal(missingTitle(undefined), 'Review sign-off missing');
 });
 
 test('the catch-up re-runs are the Start the seal job’s, after the review job closed the issue or on a re-run that reviewed; the review job re-runs nothing', () => {

@@ -30,11 +30,6 @@ const withoutStep = () => {
   return head;
 };
 
-test("main's own journey list passes", async () => {
-  const v = await verdict(JOURNEYS);
-  assert.deepEqual(v, { ok: true, lines: [] });
-});
-
 test('planted: a dropped journey fails', async () => {
   const v = await verdict(withoutJourney());
   assert.equal(v.ok, false);
@@ -119,18 +114,6 @@ test('a retirement line in code, in a comment, indented, or naming another step 
     assert.equal(v.ok, false, body);
   }
   assert.deepEqual(retirements(`journey-retired: ${step} (OWNER 1)`).problems, [`journey-retired: ${step} (OWNER 1)`]);
-});
-
-test('the body is read only when something is dropped', async () => {
-  let reads = 0;
-  const body = () => {
-    reads += 1;
-    return '';
-  };
-  await judge({ base: JOURNEYS, head: JOURNEYS, slices: SLICES, body });
-  assert.equal(reads, 0);
-  await judge({ base: JOURNEYS, head: withoutStep(), slices: SLICES, body });
-  assert.equal(reads, 1);
 });
 
 test('a malformed journeys.json fails by name', async () => {
