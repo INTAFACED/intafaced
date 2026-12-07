@@ -718,6 +718,9 @@ jobs:
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          # The test jobs' environment, for this step alone: turbo.json's globalEnv hashes it, so the entries saved
+          # below are the ones a test job's build restores (tooling/ci/test-env.sh).
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm build
           elif [ "$AFFECTED" = true ]; then
@@ -733,6 +736,7 @@ jobs:
           AFFECTED: ${{ needs.changes.outputs.affected }}
         run: |
           set -o pipefail
+          while IFS= read -r line; do export "$line"; done < <(bash tooling/ci/test-env.sh)
           {
           if [ "$FULL" = true ]; then pnpm typecheck
           elif [ "$AFFECTED" = true ]; then
@@ -895,6 +899,14 @@ jobs:
         env:
           CI: 'true'
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       # Every shard builds only what it tests: its packages' own dist (some tests start their own compiled output,
       # e.g. svc-notify's relay boot, svc-ops, svc-trade, svc-pay, telemetry) and, through turbo's ^build, their
       # dependencies. Apps are left out: their tests run from source. A full `pnpm build` in each shard
@@ -1170,6 +1182,14 @@ jobs:
           rm "$plant"
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
+      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()

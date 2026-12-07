@@ -14,6 +14,7 @@ import { LOCAL_KEYS, ciSchemaProof, ciTestEnv, isolate, ruleTest, runBorn, runDa
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ACTION = readFileSync(ROOT + '.github/actions/test-infra/action.yml', 'utf8');
+const TEST_ENV = readFileSync(ROOT + 'tooling/ci/test-env.sh', 'utf8');
 const SCRIPT = fileURLToPath(new URL('./ci-checks.mjs', import.meta.url));
 const PROBE = fileURLToPath(new URL('../ci/assert-test-db-env.mjs', import.meta.url));
 const noCi = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && !k.startsWith('GIT_')));
@@ -70,6 +71,7 @@ function runInSandbox() {
   git('init', '-q', '-b', 'main');
   put('.node-version', `${process.versions.node.split('.')[0]}\n`);
   put('.github/actions/test-infra/action.yml', ACTION);
+  put('tooling/ci/test-env.sh', TEST_ENV);
   put('package.json', JSON.stringify({ name: 'box', scripts: { 'format:check': "prettier --check '**/*.{ts,mjs}'" } }));
   put('node_modules/.bin/turbo', '', 0o755);
   put('tooling/infra/postgres-init/02-intafaced-test-db.sh', `psql -c "SELECT 'CREATE DATABASE intafaced_test OWNER intafaced'"\n`);
@@ -110,8 +112,8 @@ function runInSandbox() {
   return sandboxRun;
 }
 
-test("CI's database environment is read from the test-infra action, every per-service URL included", () => {
-  const { env, skipped } = ciTestEnv(ACTION);
+test("CI's database environment is read from the test-infra action's script, every per-service URL included", () => {
+  const { env, skipped } = ciTestEnv(TEST_ENV);
   assert.equal(env.REQUIRE_POSTGRES, '1', 'a database suite fails instead of skipping');
   assert.match(env.TEST_DATABASE_URL, /^postgres:\/\/.+\/intafaced_test$/);
   // Every key assert-test-db-env.mjs requires (CI's own probe) is set: run with none, the probe names each one it wants;
@@ -141,10 +143,9 @@ test("CI's database environment is read from the test-infra action, every per-se
   for (const key of ['CI', 'NATS_URL', 'REDIS_URL', 'REQUIRE_EVM_CHAIN']) assert.ok(skipped.includes(key), key);
 });
 
-test('planted: a changed action is a refusal, never a run against a guessed database', () => {
-  assert.throws(() => ciTestEnv(ACTION.replace('- name: Test environment', '- name: Test env')), /no "Test environment" step/);
-  assert.throws(() => ciTestEnv(ACTION.replace('for pair in', 'for p in')), /loop changed shape/);
-  assert.throws(() => ciTestEnv(ACTION.replace("echo 'REQUIRE_POSTGRES=1'", "echo 'REQUIRE_POSTGRES=0'")), /REQUIRE_POSTGRES/);
+test('planted: a changed action or test environment is a refusal, never a run against a guessed database', () => {
+  assert.throws(() => ciTestEnv(TEST_ENV.replace('for pair in', 'for p in')), /loop changed shape/);
+  assert.throws(() => ciTestEnv(TEST_ENV.replace("echo 'REQUIRE_POSTGRES=1'", "echo 'REQUIRE_POSTGRES=0'")), /REQUIRE_POSTGRES/);
   assert.throws(() => ciSchemaProof(ACTION.replace(/expected=\d+/, 'expected=')), /schema proof changed shape/);
 });
 
@@ -205,7 +206,7 @@ test("the checks never inherit a hook's GIT_* variables (a tooling test's temp r
 });
 
 test('each run gets its own database: every TEST_DATABASE_URL points at it, nothing else changes', () => {
-  const { env } = ciTestEnv(ACTION);
+  const { env } = ciTestEnv(TEST_ENV);
   const db = runDatabase(4242, 1794550000000);
   assert.match(db, /^intafaced_run_4242_[0-9a-z]+_test$/, "ends in _test: the repo's test guards refuse any other name");
   assert.equal(runBorn(db), 1794550000000);
