@@ -4,9 +4,7 @@ import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { bankPath } from './rooms/money';
 import type { ShellIconName } from './icons';
-import type { shellCopy } from './shell-copy';
 
-export type ShellCopyKey = Parameters<typeof shellCopy.t>[0];
 /** Copy keys without `{placeholders}`, which `t(key)` can take on their own. */
 type PlainKey =
   | 'Portfolio'

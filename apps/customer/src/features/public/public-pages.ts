@@ -27,4 +27,3 @@ export const PARTICIPATION_ROOMS = [
   { path: '/token', note: 'participationToken' },
   { path: '/blueprint', note: 'participationBlueprint' },
 ] as const;
-export type ParticipationNote = (typeof PARTICIPATION_ROOMS)[number]['note'];

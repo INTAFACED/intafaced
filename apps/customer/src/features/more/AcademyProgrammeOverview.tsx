@@ -58,7 +58,7 @@ export function AcademyProgrammeOverview({ action }: { action: ProgrammeAction }
 }
 
 /** What an enrolment card may do, and why not. The reason is the one the person can act on first. */
-export function programmeGuards(input: {
+function programmeGuards(input: {
   signedIn: boolean;
   enrolments: 'loading' | 'failed' | 'ready';
   enrolled: boolean;
@@ -79,10 +79,10 @@ export function programmeGuards(input: {
   };
 }
 /** Why the shared Academy action is not free: this page's own request is in flight, or an earlier one was never confirmed. */
-export type ProgrammeBusy = 'inflight' | 'unconfirmed' | null;
+type ProgrammeBusy = 'inflight' | 'unconfirmed' | null;
 /** The shared Academy action, with the two facts that tell its busy states apart when the hook offers them. */
 export type ProgrammeAction = ActionControls & { busy?: boolean; snapshot?: { status: string; known?: unknown } };
-export function busyOf(action: ProgrammeAction): ProgrammeBusy {
+function busyOf(action: ProgrammeAction): ProgrammeBusy {
   if (action.busy) return 'inflight';
   if (action.snapshot && (action.snapshot.status !== 'empty' || action.snapshot.known)) return 'unconfirmed';
   return action.disabled ? 'inflight' : null;
@@ -194,7 +194,7 @@ function PathProgrammes({ lessons, action }: { lessons: readonly LessonSummary[]
 }
 
 /** Enrolments read back from Academy, then one card per programme whose buttons state why they are off. Pure: state arrives as props. */
-export function PathProgrammesView({
+function PathProgrammesView({
   enrolments,
   reload,
   groups,

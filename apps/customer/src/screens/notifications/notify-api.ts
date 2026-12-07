@@ -19,7 +19,6 @@ import {
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   ALERT_CONDITIONS,
-  ALERT_KINDS,
   ALERT_SOURCES,
   CATEGORY_CHANNELS,
   CATEGORY_IDS,
@@ -38,7 +37,6 @@ import {
   stopWatchRuleReplySchema,
   updateAlertReplySchema,
   watchRuleSchema,
-  webhookAttemptSchema,
 } from '@intafaced/contracts/notify-room';
 import { z } from 'zod';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
@@ -132,7 +130,6 @@ export const deliveries = (api: ApiClient, notificationId: string, signal?: Abor
 
 export const channelStatus = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_CHANNELS, undefined, { signal });
 export const mutePrefs = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal });
-export type PushKey = ProcedureOutput<typeof NOTIFY_PUSH_KEY>;
 /** The push gateway's public application key a browser needs to subscribe; null while push delivery is not configured. */
 export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_PUSH_KEY, undefined, { signal });
 export const targets = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_TARGETS, undefined, { signal });
@@ -182,14 +179,13 @@ export function onChange(listener: () => void): () => void {
 // `notify.cancelAlert` (scope notify:write) change them. Prices are decimal strings end to end, never a number. Neither
 // mutation takes a request id, so a lost answer cannot be replayed safely; the page checks the list instead.
 
-export type AlertKind = (typeof ALERT_KINDS)[number];
 export type AlertDirection = 'above' | 'below';
 export type AlertCondition = (typeof ALERT_CONDITIONS)[number];
 
 export type AlertSource = (typeof ALERT_SOURCES)[number];
 
 export type PriceAlert = z.infer<typeof priceAlertSchema>;
-export type AlertFrequency = 'once' | 'every_crossing';
+type AlertFrequency = 'once' | 'every_crossing';
 
 export type AlertEvaluation = z.infer<typeof alertEvaluationSchema>;
 
@@ -426,7 +422,6 @@ export const deletePriceAlert = (api: ApiClient, id: string): Promise<ApiResult<
   api.call(NOTIFY_DELETE_ALERT, { id });
 
 export type WebhookCause = (typeof WEBHOOK_CAUSES)[number];
-export type WebhookAttempt = z.infer<typeof webhookAttemptSchema>;
 
 export type AlertTrigger = z.infer<typeof alertTriggerSchema>;
 
@@ -505,17 +500,6 @@ export function createPriceAlerts(
 
 // `notify.createWatchlistAlert` and `notify.stopWatchlistAlert` (notify:write), `notify.watchlistAlerts` (notify:read). The list is
 // the account's own (`trade.watchlists`), read by the service from identity: the page sends only which list, never its markets.
-
-/** Why the last check of a followed list added nothing it should have. Null when it had nothing to refuse. */
-const WATCH_RULE_SYNC_CODES = [
-  'identity.watchlists_unavailable',
-  'alert.watchlist_not_found',
-  'alert.markets_unavailable',
-  'alert.quota_reached',
-  'notify.alert_quota_unset',
-  'alert.watchlist_sync_failed',
-] as const;
-export type WatchRuleSyncCode = (typeof WATCH_RULE_SYNC_CODES)[number];
 
 export type WatchRule = z.infer<typeof watchRuleSchema>;
 

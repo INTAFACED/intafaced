@@ -40,7 +40,6 @@ import {
   leaderProfileSchema,
   leaderRowSchema,
   leaderTradeSchema,
-  myLeadSchema,
   signalWebhookSchema,
   studioListSchema,
   studioStrategySchema,
@@ -108,8 +107,6 @@ export type SignalPublishRequest = {
 /** Signals a list read asks for at a time; the service refuses a read without a limit and lists at most 50. */
 const SIGNAL_PAGE = 50;
 
-export type PlatformPauses = ProcedureOutput<typeof TRADE_COPY_PLATFORM_PAUSES>;
-
 export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
 
 export type BotListRow = z.infer<typeof botListRowSchema>;
@@ -142,7 +139,6 @@ export type GridWithdrawRequest = {
   amount: string;
   stepUpApprovalId: string | null;
 };
-export type GridSetup = ProcedureOutput<typeof TRADE_BOTS_GRID_SETUP>;
 export type GridRequest = {
   clientRequestId: string;
   symbol: string;
@@ -160,15 +156,7 @@ export type CopiedMarket = z.infer<typeof copiedMarketSchema>;
 export type LeadEarnings = ProcedureOutput<typeof TRADE_COPY_LEAD_EARNINGS>;
 const LEAD_EARNINGS_PAGE = 50;
 
-export type LeadLevel = ProcedureOutput<typeof TRADE_COPY_LEAD_LEVEL>;
-
-export type MyLead = z.infer<typeof myLeadSchema>;
-
-export type LeadMissions = ProcedureOutput<typeof TRADE_COPY_LEAD_MISSIONS>;
-
 export type LeadTrade = z.infer<typeof leadTradeSchema>;
-
-export type LeadTrades = ProcedureOutput<typeof TRADE_COPY_LEAD_TRADES>;
 
 export type LeadCopier = ProcedureOutput<typeof TRADE_COPY_LEAD_COPIERS>[number];
 
@@ -211,8 +199,6 @@ export type TwapRequest = {
   kind: 'twap' | 'vwap' | 'pov';
   participationBps?: number;
 };
-
-export type VenueFollowCheck = ProcedureOutput<typeof TRADE_COPY_CHECK_VENUE_FOLLOW>;
 
 export function createRoomApi(api: ApiClient) {
   const tools = createToolApi(api);

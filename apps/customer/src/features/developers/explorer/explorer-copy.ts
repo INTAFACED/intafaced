@@ -28,5 +28,3 @@ export const explorerCopy = defineCopy('developers-explorer', {
   resultRefused: 'Refused: {code}',
   resultFailed: 'The request did not reach the API. Nothing is known to have run.',
 });
-
-export type ExplorerCopyKey = Parameters<ReturnType<typeof explorerCopy.useCopy>['t']>[0];

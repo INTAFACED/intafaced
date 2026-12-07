@@ -88,7 +88,7 @@ export const sectionById = (id: string): Section | undefined => SECTIONS.find((s
  * What the portal knows of a host: `{ state: 'set', host }` where svc-trade publishes it (developers-values.ts), else
  * `unset`, which the table shows as `host not set`; no address is written down or guessed.
  */
-export type HostCell = { state: 'unset' } | { state: 'set'; host: string };
+type HostCell = { state: 'unset' } | { state: 'set'; host: string };
 
 export function hostTable(read: (protocol: Protocol, environment: Environment) => string | null = () => null) {
   return PROTOCOLS.flatMap((protocol) =>

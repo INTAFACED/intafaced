@@ -13,7 +13,7 @@ export function totalsPeriod(date: string): { period: PeriodKey; matchesList: bo
   return PERIODS.includes(date as PeriodKey) ? { period: date as PeriodKey, matchesList: true } : { period: '30d', matchesList: false };
 }
 
-export type RuleWords = 'standard' | 'tier' | 'merchant';
+type RuleWords = 'standard' | 'tier' | 'merchant';
 const LAYER: Record<string, RuleWords> = { global: 'standard', tier: 'tier', merchant: 'merchant' };
 
 export type FeeSummary =

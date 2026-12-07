@@ -114,7 +114,7 @@ const en = {
 } as const;
 
 export const appsCopy = defineCopy('developers.apps', en);
-export type AppsKey = keyof typeof en;
+type AppsKey = keyof typeof en;
 type ScopeKey = Extract<AppsKey, `scope_${string}`>;
 type RefusalKey = Extract<AppsKey, `oauth.${string}`>;
 

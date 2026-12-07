@@ -10,7 +10,7 @@
 import { div, formatAmount, mul, parseAmount } from '@intafaced/money-math';
 import type { VenueRow } from './where-it-sits';
 
-export interface TileAmount {
+interface TileAmount {
   asset: string;
   amount: string;
 }

@@ -24,7 +24,7 @@ const KNOWN: readonly Abi[] = [
   parseAbi(['function createPool(address tokenA, address tokenB, uint16 feeBps)']),
 ];
 
-export interface DecodedArg {
+interface DecodedArg {
   name: string;
   type: string;
   value: string;

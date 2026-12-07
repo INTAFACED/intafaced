@@ -22,7 +22,7 @@ import { AcademyRefusal } from './academy-refusal';
 import { Waiting } from './volt-parts';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
-export type History = { status: 'loading' } | { status: 'ready'; data: Attempt[] } | { status: 'failed'; failure: Failure };
+type History = { status: 'loading' } | { status: 'ready'; data: Attempt[] } | { status: 'failed'; failure: Failure };
 
 /** This account's attempts at one assessment, read from Academy. A refresh keeps the last answer on screen while it runs. */
 function useAttemptHistory(slug: string) {
@@ -34,7 +34,7 @@ function useAttemptHistory(slug: string) {
 }
 
 /** The lesson's own self-check questions: study prompts from the lesson text. Nothing here is sent or scored. */
-export function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
+function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
   const { t } = copy.useCopy();
   if (prompts.length === 0) return null;
   return (
@@ -51,7 +51,7 @@ export function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
 }
 
 /** Attempt history: newest first, as Academy lists it, numbered from the first attempt. */
-export function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
+function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   return (
@@ -100,12 +100,12 @@ function PassChip({ pass, label }: { pass: boolean; label: string }) {
 }
 
 /** Seconds as m:ss, the way a quiz clock reads. */
-export function clock(seconds: number): string {
+function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export type TimedQuizViewProps = {
+type TimedQuizViewProps = {
   quiz: AcademyQuiz;
   attempt: AcademyQuizAttempt | null;
   /** The open attempt's time left, counted down on screen from the server's figure; null with no time limit. */
@@ -131,7 +131,7 @@ export type TimedQuizViewProps = {
  * limit, attempts, what the review shows); an open attempt shows its number, the clock and the saved answer; a finished
  * one shows the score and the review the quiz allows.
  */
-export function TimedQuizView(props: TimedQuizViewProps) {
+function TimedQuizView(props: TimedQuizViewProps) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   const id = useId();

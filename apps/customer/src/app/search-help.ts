@@ -17,10 +17,10 @@ import { isHiddenPath } from './feature-registry';
  * while it cannot be read the Help group says it did not load. Either way Help itself is still offered.
  */
 export type HelpCap = number | null | 'loading' | 'failed';
-export const HELP_MIN_CHARS = 2;
+const HELP_MIN_CHARS = 2;
 const HELP_DEBOUNCE_MS = 250;
 
-export interface HelpRow {
+interface HelpRow {
   id: string;
   title: string;
   /** Language of the title, for the `lang` attribute (published copy can differ from the page language). */
@@ -31,7 +31,7 @@ export type HelpState =
   { status: 'idle' } | { status: 'unset' } | { status: 'loading' } | { status: 'ready'; rows: HelpRow[] } | { status: 'failed' };
 
 /** Published articles with a published title, minus those about features this release does not offer, capped. */
-export function helpRows(articles: readonly KbArticle[], cap: number, depositsHidden: boolean): HelpRow[] {
+function helpRows(articles: readonly KbArticle[], cap: number, depositsHidden: boolean): HelpRow[] {
   const rows: HelpRow[] = [];
   for (const article of articles) {
     if (rows.length >= cap) break;
@@ -49,7 +49,7 @@ export function helpRows(articles: readonly KbArticle[], cap: number, depositsHi
 }
 
 /** One help search. A refused or lost answer is `failed`; nothing is retried. */
-export async function searchHelp(
+async function searchHelp(
   api: Pick<ApiClient, 'call'>,
   query: string,
   cap: number | null,

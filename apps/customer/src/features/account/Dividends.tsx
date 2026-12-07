@@ -27,7 +27,7 @@ export function Dividends() {
   return <DividendsView kind={kind} onKind={setKind} records={records.resource} retry={records.reload} />;
 }
 
-export function DividendsView({
+function DividendsView({
   kind,
   onKind,
   records,
