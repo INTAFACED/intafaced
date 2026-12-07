@@ -231,7 +231,7 @@ export function MoveIn({
       async () => {
         const already = sentFor(move.id);
         if (already) return already;
-        const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
+        const sent = await wallet.sign({ kind: 'transaction', to: route.address, data: transferCalldata(route.token, units) });
         if (sent.status !== 'sent') {
           setStage({ at: 'idle' });
           setRefusal({
