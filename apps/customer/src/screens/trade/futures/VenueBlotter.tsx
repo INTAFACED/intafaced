@@ -235,7 +235,7 @@ export function Blotter({
     <section
       className="lt-panel pd-blotter"
       data-testid={only ? `venue-blotter-${only}` : 'venue-blotter'}
-      data-lit-segmented={docked ? 'tabs' : 'title'}
+      data-lit-segmented={docked ? 'tabs-line' : 'title'}
     >
       {/* On the docked desk the panel's plain title, as every desk panel's (issue 14361), its lists' tabs under it; on a
           phone the tabs are the title's line. */}

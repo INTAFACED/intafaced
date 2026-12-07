@@ -1,7 +1,7 @@
 // Issue 14361, the redesign's workspace picture S01, in a production build on the demo world (perps-fit.playwright.config.mjs):
 // on Trade every panel's title sits the same distance under its head, 16 px, in the pane's type (21 px at 400): the
 // account's, the markets list's, the recent orders' and the positions'. The positions' title is a plain title like the
-// others, its lists' tabs under it. The secondary keys are filled, with no edge: the account's Deposit and a position's
+// others, its lists' tabs under it on one line, every tab whole. The secondary keys are filled, with no edge: the account's Deposit and a position's
 // Close key. Checked at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
@@ -45,6 +45,10 @@ for (const [width, height] of [
       const title = blotter?.querySelector(':scope > h2');
       const tabs = blotter?.querySelector(':scope > .lit-segmented');
       out.tabsUnderTitle = !!title && !!tabs && tabs.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 0.5;
+      out.tabsOneLine =
+        !!tabs &&
+        new Set([...tabs.children].map((tab) => Math.round(tab.getBoundingClientRect().top))).size === 1 &&
+        tabs.scrollWidth <= tabs.clientWidth;
       const look = (el) => {
         const cs = getComputedStyle(el);
         const panel = getComputedStyle(el.closest('.pd-panel')).backgroundColor;
@@ -63,5 +67,6 @@ for (const [width, height] of [
     const why = JSON.stringify(seen);
     for (const id of Object.keys(TITLES)) expect(seen[id], `${id}: ${why}`).toEqual({ offset: 16, type: '21px/400/27px' });
     expect(seen.tabsUnderTitle, why).toBe(true);
+    expect(seen.tabsOneLine, why).toBe(true);
     for (const key of ['deposit', 'close']) expect(seen[key], `${key}: ${why}`).toEqual({ edge: '0px none', filled: true });
   });

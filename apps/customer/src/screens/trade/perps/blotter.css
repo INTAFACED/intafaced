@@ -433,19 +433,19 @@
 
 /* The docked desk's positions open on their plain title, as every desk panel's (issue 14361), their lists' tabs under it,
    and the TEST mark ends the title's line: its 22px middle on the title's 27px line, 16px under the head. */
-[data-type='positions'] .pd-blotter[data-lit-segmented='tabs'] > .widget-title {
+[data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > .widget-title {
   padding-block-start: 0;
 }
-.pd-blotter[data-lit-segmented='tabs'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
+.pd-blotter[data-lit-segmented='tabs-line'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
   inset-block-start: 1.3214rem;
 }
 /* A panel too short for a title, its tabs and two positions (Chart focus's strip under the chart) keeps its tabs as its
    top line, as before, so its positions stay in view; the TEST mark ends the tabs' line. */
 @container positions (height < 16rem) {
-  [data-type='positions'] .pd-blotter[data-lit-segmented='tabs'] > .widget-title {
+  [data-type='positions'] .pd-blotter[data-lit-segmented='tabs-line'] > .widget-title {
     display: none;
   }
-  .pd-blotter[data-lit-segmented='tabs'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
+  .pd-blotter[data-lit-segmented='tabs-line'] [data-testid='venue-positions'] > [data-testid='venue-test'] {
     inset-block-start: 0.3571rem;
   }
 }

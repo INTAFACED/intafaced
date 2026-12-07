@@ -42,14 +42,18 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
       `${id}: nothing covers the mark`,
     ).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
-    // Under its title, and under the tabs row the positions keep between their title and their table (issue 14361).
+    // Under its title; the positions also under their one line of tabs, 30px, that the docked desk keeps between their
+    // title and their table (issue 14361), every tab on that line and whole.
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
-    const row = (await tabs.count())
-      ? (await tabs.boundingBox()).y +
-        (await tabs.boundingBox()).height -
-        ((await title.boundingBox()).y + (await title.boundingBox()).height)
-      : 0;
-    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(112 + row);
+    if (await tabs.count()) {
+      const line = await tabs.evaluate((row) => ({
+        tops: new Set([...row.children].map((tab) => Math.round(tab.getBoundingClientRect().top))).size,
+        whole: row.scrollWidth <= row.clientWidth,
+      }));
+      expect(line, `${id}: its tabs on one line, whole`).toEqual({ tops: 1, whole: true });
+    }
+    const bound = (await tabs.count()) ? 112 + 30 : 112;
+    expect(head.y - (await panel.boundingBox()).y, `${id}: where its table starts`).toBeLessThanOrEqual(bound);
   }
 
   await page.setViewportSize({ width: 1710, height: 985 });
