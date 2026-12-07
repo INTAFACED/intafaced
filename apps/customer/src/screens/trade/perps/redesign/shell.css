@@ -91,6 +91,24 @@
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
   background-image: var(--pd-press);
 }
+/* Where the redesign's control changes nothing under the pointer or pressed (its stylesheets have no rule for it), ours
+   takes no layer either (issue 14433): the trading-kind tabs, the chart foot's interval and auto-scale keys, the book's
+   Flatten, the account's range segments, the scanner's tabs, a moving dialog's title and the indicators' icon keys. A
+   narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
+.pd
+  .rd
+  :is(
+    .tab-main,
+    .interval-btn:not([data-testid='perps-chart-range-menu']),
+    .autoscale,
+    [data-testid='perps-book-head-flatten'],
+    .lit-segmented button[aria-label],
+    .scan-tab,
+    .lt-dialog-move,
+    .lo-fly-icon
+  ):not(:disabled):is(:hover, :active, [data-highlighted]) {
+  background-image: none;
+}
 /* A solid text-1 fill (a ticked box, a switch that is on) can't take more text 1: it thins to 68% over, 56% pressed. */
 .pd .rd input[type='checkbox']:is(:checked, :indeterminate):not(:disabled):hover,
 .pd .rd :is(.lo-alert-save, .search-chip.is-active):not(:disabled):hover,
