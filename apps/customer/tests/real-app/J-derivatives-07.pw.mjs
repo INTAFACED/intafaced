@@ -300,29 +300,10 @@ test(`${J} #5 acknowledges the auto-deleveraging disclosure: "I have read this" 
   await ledgerUntouched(s);
 });
 
-/**
- * Hyperliquid, the beta's venue, documents no auto-deleveraging fill marker and no public liquidation or ADL feed
- * (#14514), so its adapter refuses `deleverages` and `liquidationAlerts` `not_offered`, and the TEST venue in strict
- * real-venue mode refuses them too. #6 and #7 run on the TEST venue's own answers as the labelled TEST stand-in for that
- * missing rail: named here for the step, cleared after it, so every other step stays strict.
- */
-const STAND_IN_READS = ['deleverages', 'liquidationAlerts'];
-let standIn = false;
-async function standInReads() {
-  expect((await venueAt('/test/switches', { standInReads: STAND_IN_READS })).standInReads).toEqual(STAND_IN_READS);
-  standIn = true;
-}
-test.afterEach(async () => {
-  if (!standIn) return;
-  standIn = false;
-  await venueAt('/test/switches', { standInReads: [] });
-});
-
 test(`${J} #6 is deleveraged by the venue: the close and the venue's notice, read from the venue; INTAFACED pays nothing`, async ({
   page,
 }) => {
   test.setTimeout(300_000);
-  await standInReads();
   const s = state();
   const venue = await venueNow();
   // TEST setup on the venue: the market back at its start and a short of 1 XLIQ-PERP, which the venue then deleverages.
@@ -362,7 +343,6 @@ test(`${J} #7 reads the public liquidation and ADL alert streams: symbol, side, 
   page,
 }) => {
   test.setTimeout(300_000);
-  await standInReads();
   const s = state();
   const venue = await venueNow();
   await openVenueRoom(page, s, ROOM);

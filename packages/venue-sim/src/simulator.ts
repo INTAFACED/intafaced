@@ -550,13 +550,6 @@ export interface SimSwitches {
   /** TEST: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. Off by default. */
   arrivalsNotOffered: boolean;
   /**
-   * TEST: in strict real-venue mode, reads the real venue's adapter refuses `not_offered` that this TEST venue answers
-   * anyway, as the labelled TEST stand-in for a rail the real venue does not publish (J-derivatives-07 #6 #7, #14514).
-   * Outside strict mode every read is answered, so the list changes nothing. Empty by default: strict mode refuses
-   * everything the adapter refuses.
-   */
-  standInReads: readonly string[];
-  /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
    * `markets(null)` leaves per-market fees unpublished (`known: false`) and `markets(account)` answers the account's tier.
    */
@@ -1066,7 +1059,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       crossTiersUnpublished: false,
       loseAnswers: 0,
       arrivalsNotOffered: false,
-      standInReads: [],
       ratesByTier: this.realVenue,
       cancelVisibleNextPoll: this.realVenue,
       weightBudgetPerMinute:

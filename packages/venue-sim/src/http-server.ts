@@ -788,8 +788,7 @@ function notOfferedAt(
     return why === undefined ? null : refused(why);
   }
   const name = READ_NAME_BY_PATH.get(path);
-  if (!name || sim.switches.standInReads.includes(name)) return null;
-  return sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
+  return name && sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
 }
 
 /** One request's answer. Exported so a test can drive it without a socket. */
@@ -1144,12 +1143,6 @@ async function route(
         if (typeof body.arrivalsNotOffered !== 'boolean') throw new VenueWireError('arrivalsNotOffered must be true or false');
         sim.switches.arrivalsNotOffered = body.arrivalsNotOffered;
       }
-      if (body.standInReads !== undefined) {
-        const reads = body.standInReads;
-        if (!Array.isArray(reads) || !reads.every((r): r is string => typeof r === 'string' && Object.hasOwn(USER_VENUE_READS, r)))
-          throw new VenueWireError('standInReads must list venue reads by name (USER_VENUE_READS)');
-        sim.switches.standInReads = [...new Set(reads)];
-      }
       if (body.ratesByTier !== undefined) {
         if (typeof body.ratesByTier !== 'boolean') throw new VenueWireError('ratesByTier must be true or false');
         sim.switches.ratesByTier = body.ratesByTier;
@@ -1189,7 +1182,6 @@ async function route(
         builderModeRequirementUnpublished: sim.switches.builderModeRequirementUnpublished,
         crossTiersUnpublished: sim.switches.crossTiersUnpublished,
         arrivalsNotOffered: sim.switches.arrivalsNotOffered,
-        standInReads: sim.switches.standInReads,
         ratesByTier: sim.switches.ratesByTier,
         cancelVisibleNextPoll: sim.switches.cancelVisibleNextPoll,
         weightBudgetPerMinute: sim.switches.weightBudgetPerMinute,

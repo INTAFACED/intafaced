@@ -221,29 +221,6 @@ describe('strict real-venue mode', () => {
     expect((await answerTestVenue(sim, 'POST', '/arrivals', subAccounts))[0]).toBe(200);
   });
 
-  it('3. answers a refused read again only while a TEST switch names it as a stand-in, and refuses it once cleared', async () => {
-    const { sim, account } = makeStrictSim();
-    const subAccounts = JSON.stringify(encodeVenueWire({ account }));
-    const switches = (body: unknown) => answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify(body));
-    expect((await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts))[0]).toBe(422);
-
-    const [setStatus, set] = await switches({ standInReads: ['subAccounts'] });
-    expect(setStatus).toBe(200);
-    expect(set).toMatchObject({ standInReads: ['subAccounts'], label: 'TEST' });
-    expect((await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts))[0]).toBe(200);
-
-    // A name that is no venue read is refused, and the list stands as it was.
-    expect((await switches({ standInReads: ['noSuchRead'] }))[0]).toBe(400);
-    expect((await switches({ standInReads: 'subAccounts' }))[0]).toBe(400);
-    expect((await switches({}))[1]).toMatchObject({ standInReads: ['subAccounts'] });
-
-    expect((await switches({ standInReads: [] }))[0]).toBe(200);
-    expect(await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts)).toEqual([
-      422,
-      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} does not offer subAccounts` } },
-    ]);
-  });
-
   it('4. makes a signed cancel visible on openOrders and orderByClientId only one poll later (while releasing the lock at once)', async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('10000'), 'dep:cancel:1');
