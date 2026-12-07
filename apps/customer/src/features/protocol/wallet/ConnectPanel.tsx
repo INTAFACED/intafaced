@@ -66,7 +66,7 @@ export function ConnectPanel() {
         <EmptyState title={t('connectNone')} />
       ) : (
         <ul className="lt-actions">
-          {wallet.wallets.map((entry) => (
+          {wallet.wallets.slice(0, 1).map((entry) => (
             <li key={entry.info.uuid}>
               <Button tone="primary" disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
                 {entry.info.icon && <img src={entry.info.icon} alt="" width={20} height={20} />}{' '}
