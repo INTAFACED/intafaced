@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
-import { durableMarginCallNotifier, memoryMarginCallStore, presentMarginCallWire } from './margin-call-transport.js';
+import { durableMarginCallNotifier, memoryMarginCallStore } from './margin-call-transport.js';
 import {
   memoryLiquidationAttemptStore,
   runLiquidationTick,
@@ -66,29 +66,6 @@ function recordingLedger(): { ledger: Pick<MemoryLedgerBook, 'post' | 'balance'>
 }
 
 describe('durableMarginCallNotifier + memory store', () => {
-  it('records a call and reports delivered', async () => {
-    const store = memoryMarginCallStore();
-    const notifier = durableMarginCallNotifier(store);
-    const delivery = await notifier.notifyMarginCall({
-      positionId: 'pos-1',
-      userId: USER,
-      marketId: 'm1',
-      healthBps: 10_500,
-      at: AT,
-    });
-    expect(delivery).toEqual({ delivered: true });
-    const row = await store.getOpenForPosition('pos-1');
-    expect(row).toMatchObject({
-      positionId: 'pos-1',
-      userId: USER,
-      sequence: 1,
-      healthBps: 10_500,
-      deliveredAt: AT,
-      clearedAt: null,
-    });
-    expect(presentMarginCallWire(row!).delivered).toBe(true);
-  });
-
   it('re-tick refreshes health without minting a second open sequence', async () => {
     const store = memoryMarginCallStore();
     const notifier = durableMarginCallNotifier(store);

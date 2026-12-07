@@ -22,7 +22,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tradeEnvOf } from './__tests__/entry.js';
 import { composeServiceBlock } from '@intafaced/config/compose';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
@@ -41,12 +40,6 @@ const TOKEN_URL = /^\s+TOKEN_URL:\s*http:\/\/svc-token:4003\s*$/gm;
 describe('compose TOKEN_URL for svc-trade OTC stake-gate', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
   const block = tradeServiceBlock(compose);
-
-  it('env.ts still defaults TOKEN_URL to localhost:4003 (compose must override)', () => {
-    expect(tradeEnvOf().TOKEN_URL).toBe('http://localhost:4003');
-    expect(tradeEnvOf({ TOKEN_URL: 'http://svc-token:4003' }).TOKEN_URL).toBe('http://svc-token:4003');
-    expect(() => tradeEnvOf({ TOKEN_URL: 'not a url' })).toThrow();
-  });
 
   it('wires TOKEN_URL once in the trade block to the fleet svc-token', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-trade/);

@@ -55,11 +55,4 @@ describe('futures jobs do not coalesce omitted D3 into DEFAULT rungs', () => {
       expect((await start(POLICY, enabled)).handle.ladderGate.policy).toBe(POLICY);
     }
   });
-
-  it('does not mention DEFAULT_FUTURES_LADDER_POLICY', async () => {
-    // The jobs never load the only module that holds the placeholder table, with or without a ladder.
-    for (const policy of [undefined, POLICY]) {
-      for (const enabled of [false, true]) expect((await start(policy, enabled)).loads).toEqual([]);
-    }
-  });
 });

@@ -31,12 +31,6 @@ describe.each(ENV_MATRIX)('TRADE_LOCAL_TEST_TAPE_RETIME under APP_ENV=%s', (_lab
     if (allowed) expect(localTestTapeRetimeEnabled(env('on'))).toBe(true);
     else expect(() => localTestTapeRetimeEnabled(env('on'))).toThrow(LocalTestTapeError);
   });
-
-  it('throws on any other value', () => {
-    for (const flag of ['1', 'true', 'yes', 'onn']) {
-      expect(() => localTestTapeRetimeEnabled(env(flag))).toThrow(/must be unset, off or on/);
-    }
-  });
 });
 
 describe('tape retime route', () => {

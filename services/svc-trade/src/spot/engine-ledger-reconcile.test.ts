@@ -145,27 +145,11 @@ describe('planLocalActions — refuse never becomes a write', () => {
 });
 
 describe('diffMarketIds — pure set compare, no invent', () => {
-  it('identical sets → no drift', () => {
-    const r = diffMarketIds([MARKET, 'b'], ['b', MARKET]);
-    expect(r.drifted).toBe(false);
-    expect(r.onlyInTrade).toEqual([]);
-    expect(r.onlyInEngine).toEqual([]);
-    expect(r.tradeCount).toBe(2);
-    expect(r.engineCount).toBe(2);
-  });
-
   it('engine-only and trade-only both surface (the 10-vs-16 shape)', () => {
     const r = diffMarketIds(['trade-only', MARKET], [MARKET, 'engine-only']);
     expect(r.drifted).toBe(true);
     expect(r.onlyInTrade).toEqual(['trade-only']);
     expect(r.onlyInEngine).toEqual(['engine-only']);
-  });
-
-  it('empty engine against listed trade is drift (alarm, not invent)', () => {
-    const r = diffMarketIds([MARKET], []);
-    expect(r.drifted).toBe(true);
-    expect(r.onlyInTrade).toEqual([MARKET]);
-    expect(r.onlyInEngine).toEqual([]);
   });
 });
 

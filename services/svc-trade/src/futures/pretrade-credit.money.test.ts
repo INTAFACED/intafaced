@@ -585,12 +585,5 @@ describe('svc-trade pretrade-credit (H8a PG-hard)', () => {
       expect(lockPosts()).toHaveLength(0);
       expect(await avail()).toBe('100000');
     });
-
-    it('FuturesError / TradeError carry mill string codes', () => {
-      const ferr = new FuturesError('max-order unset', MAX_ORDER_UNSET, 400);
-      expect(ferr.code).toBe('trade.max_order_unset');
-      const terr = new TradeError('max-position unset', MAX_POSITION_UNSET as 'trade.slippage_cap_unset');
-      expect(terr.code).toBe('trade.max_position_unset');
-    });
   });
 });

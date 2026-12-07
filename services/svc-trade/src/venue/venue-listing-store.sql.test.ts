@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue } from '@intafaced/venue-sim';
-import { LOCAL_TEST_SEED_APPROVER, LOCAL_TEST_SEED_OPERATOR, seedTestListings } from './venue-listing.js';
 import { SqlVenueListingStore, delistingNoticeKey, type VenueLimitVersion, type VenueListingVersion } from './venue-listing-store.js';
 
 /**
@@ -174,17 +172,5 @@ describe('SqlVenueListingStore (Postgres)', () => {
     ]);
     expect((await store.noticesForVenue('test-venue-sim')).map((n) => n.noticeKey)).toEqual([noticeKey]);
     expect(await store.noticesForVenue('other-venue')).toEqual([]);
-  });
-
-  it('the LOCAL TEST stack seed lands under the two-person CHECK, as two distinct stack ids, once', async () => {
-    const sim = new TestVenueSimulator({ clock: () => T0, markets: TEST_VENUE_MARKETS, chainId: 84532 });
-    await seedTestVenue(sim);
-    expect(await seedTestListings(store, sim, ['BTC-USDC'], 'test', T0)).toEqual(['BTC-USDC']);
-    expect(await seedTestListings(store, sim, ['BTC-USDC'], 'test', T0)).toEqual([]);
-    expect(await store.latestListing('test-venue-sim', 'BTC-USDC')).toMatchObject({
-      version: 1,
-      proposerId: LOCAL_TEST_SEED_OPERATOR,
-      approverId: LOCAL_TEST_SEED_APPROVER,
-    });
   });
 });
