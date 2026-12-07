@@ -1658,7 +1658,7 @@ export const MAIN_LOOKBACK = 10;
  *  in it is read on its own (rangeFromCommits), so this also caps the seal's reads. */
 export const RANGE_MAX = 40;
 export const journeyOf = (step) => String(step).split('#')[0];
-/** The package a path is in (`services/svc-wallet`), or the path itself outside one. */
+/** The package a path is in (`services/svc-pay`), or the path itself outside one. */
 export const packageOf = (path) => /^(?:apps|services|packages|tooling)\/[^/]+(?=\/)/.exec(String(path))?.[0] ?? String(path);
 /**
  * The areas a changed path is in: always its package (a breaking commit blocks merges into the packages it touches,
