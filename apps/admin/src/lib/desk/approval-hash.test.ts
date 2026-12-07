@@ -21,7 +21,7 @@ import {
   LAUNCH_ISSUER_SET_ACTION,
   launchEventPayload,
 } from '../../../../../services/svc-token/src/launch/payload';
-import { readLaunchEventPayload } from '@/lib/launch-issuers';
+import { createInputFor, draftPayload, readLaunchEventPayload } from '@/lib/launch-issuers';
 import { readDeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
