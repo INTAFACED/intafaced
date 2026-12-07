@@ -40,6 +40,9 @@ it("draws the app's links and account in a room's own bar while there is one", (
   room(true);
   expect(bar()).toBeNull();
   expect(own().querySelector('.tb-login')?.textContent).toBe('Log in');
+  // Signed out, the room's bar keeps the way to create an account (J-home-ia-07 #4; intafaced#14462).
+  expect(own().querySelector('.tb-signup')?.getAttribute('href')).toBe('/register');
+  expect(own().querySelector('.tb-signup')?.textContent).toBe('Sign up');
   act(() => own().querySelector<HTMLButtonElement>('button[aria-label="Main navigation"]')!.click());
   expect([...own().querySelectorAll('nav a')].map((a) => a.getAttribute('href'))).toContain('/trade');
   room(false);

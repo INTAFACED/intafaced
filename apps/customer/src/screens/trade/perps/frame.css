@@ -169,6 +169,7 @@
 }
 :where(.rd) .topbar-account {
   display: flex;
+  gap: var(--if-space-2);
   margin-inline-start: 4.2857rem;
 }
 :where(.rd) .topbar .topbar-account svg {
