@@ -97,6 +97,12 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* The interval the chart draws, beside the market's name: kept whole while the figures give way. */
+.chart-header > .chart-head-interval {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 /* The first line's own start, so the price too can go on to the second. */
 .chart-figures::before {
   content: '';
