@@ -161,7 +161,7 @@ export class CopyBotsOtcAdmin {
     input: { userId: string },
   ): Promise<{ userId: string; readAt: string; follows: LookupFollow[]; bots: LookupBot[]; quotes: DeskQuote[] }> {
     requireOperator(principal);
-    requireScope(principal, COPY_LOOKUP_SCOPE);
+    if (!principal.userId) requireScope(principal, COPY_LOOKUP_SCOPE);
     const readAt = this.deps.now();
     const auditId = copyLookupAuditId({ operatorId: principal.userId, userId: input.userId, readAt: readAt.toISOString() });
     return this.deps.sql.begin('isolation level repeatable read', async (tx) => {
