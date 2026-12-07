@@ -389,7 +389,7 @@ fn book(
             return Err(overflow());
         };
         let next = balance.plus_amount(e.delta());
-        if !e.account.balance_allowed(next) {
+        if !e.account.balance_allowed(*balance) {
             return Err(PostError::Refused(Failure::InsufficientFunds {
                 account_id: id.clone(),
                 asset_id: e.account.asset_id.clone(),
