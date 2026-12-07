@@ -2,9 +2,11 @@
 // The perp desk chart's settings, comparisons and drawings, kept in the account's desk settings record: what the desk
 // writes is what the account's door accepts, and reading it back gives the same settings, comparisons and drawings.
 import { describe, expect, it } from 'vitest';
-import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
+import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema, type DeskSettingsValue } from '@intafaced/contracts/desk-settings-preferences';
 import { deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
+import { drawingsKey, readDoc, writeDoc } from '../../charts/drawings/store';
+import { workbenchId } from '../../charts/workbench';
 import {
   chartSwitchesOf,
   comparisonsOf,
@@ -105,6 +107,47 @@ describe("the perp desk chart's saved drawings", () => {
   it('is refused by the door with a field the chart does not keep', () => {
     const bad = { ...DOC, drawings: [{ ...DOC.drawings[0]!, colour: 'red' }] };
     expect(deskSettingsValueSchema.safeParse({ chart: { drawings: { 'BTC-PERP': bad } } }).success).toBe(false);
+  });
+});
+
+// Issue 13043: the Charts room keeps a person's drawings on this device (its first chart, the workbench `/charts/:symbol`
+// opens); the desk kept only the account's, so drawings made in the room never showed on the desk.
+describe("a person's drawings from the Charts room, on the desk", () => {
+  const ROOM_DOC: DrawingDoc = { ...DOC, drawings: [DOC.drawings[1]!], groups: [] };
+  /** Kept the way the room keeps them: its own key for the workbench `/charts/BTC-PERP` opens, on this device. */
+  const roomKey = (userId: string, symbol: string) => drawingsKey(userId, workbenchId(''), symbol);
+  const keptInRoom = (userId: string, symbol: string, doc: DrawingDoc) =>
+    expect(writeDoc(localStorage, roomKey(userId, symbol), doc)).toBe(true);
+  /** The room's drawings for the market, as the desk is given them. */
+  const room = (userId: string, symbol: string) => readDoc(localStorage, roomKey(userId, symbol));
+  // The desk's reads with the room's drawings passed in (typed by hand, so this file loads on code that takes none).
+  const shownOnDesk: (value: DeskSettingsValue, symbol: string, chart: string | null, room: DrawingDoc) => DrawingDoc = drawingsOf;
+  const keptOnDesk: (value: DeskSettingsValue, symbol: string, doc: DrawingDoc, chart: undefined, room: DrawingDoc) => DeskSettingsValue =
+    withDrawings;
+
+  it("show on the desk's chart of that market, and on no other, until the account keeps a set for it", () => {
+    localStorage.clear();
+    keptInRoom('u1', 'BTC-PERP', ROOM_DOC);
+    expect(room('u1', 'BTC-PERP')).toEqual(ROOM_DOC);
+    expect(room('u2', 'BTC-PERP')).toEqual(EMPTY_DOC);
+    expect(shownOnDesk(stored({}), 'BTC-PERP', null, room('u1', 'BTC-PERP'))).toEqual(ROOM_DOC);
+    expect(shownOnDesk(stored({}), 'ETH-PERP', null, room('u1', 'ETH-PERP'))).toEqual(EMPTY_DOC);
+    // A chart with a place of its own and nothing kept for this market shows them too.
+    expect(shownOnDesk(stored({}), 'BTC-PERP', 'chart-a', room('u1', 'BTC-PERP'))).toEqual(ROOM_DOC);
+    // Once the account keeps a set for the market, that set is shown.
+    const kept = stored(keptOnDesk({}, 'BTC-PERP', DOC, undefined, room('u1', 'BTC-PERP')));
+    expect(shownOnDesk(kept, 'BTC-PERP', null, room('u1', 'BTC-PERP'))).toEqual(DOC);
+  });
+
+  it('cleared on the desk, they stay cleared: the empty set is kept for that market alone', () => {
+    localStorage.clear();
+    keptInRoom('u1', 'BTC-PERP', ROOM_DOC);
+    const fromRoom = room('u1', 'BTC-PERP');
+    const cleared = stored(keptOnDesk(withDrawings({}, 'ETH-PERP', DOC), 'BTC-PERP', EMPTY_DOC, undefined, fromRoom));
+    expect(shownOnDesk(cleared, 'BTC-PERP', null, fromRoom)).toEqual(EMPTY_DOC);
+    expect(drawingsOf(cleared, 'ETH-PERP')).toEqual(DOC);
+    // Where the room keeps none, a cleared market still drops its entry.
+    expect(stored(withDrawings(cleared, 'ETH-PERP', EMPTY_DOC)).chart?.drawings).toEqual({ 'BTC-PERP': EMPTY_DOC });
   });
 });
 

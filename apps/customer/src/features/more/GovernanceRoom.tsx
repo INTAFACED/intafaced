@@ -423,29 +423,21 @@ function ProposalForm({
       <h3>{name}</h3>
       {access && <p role="note">{accessNote(access, t)}</p>}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('kind')}</span>
-          <select value={kind} onChange={(e) => setKind(KINDS.find((k) => k === e.target.value) ?? '')} required>
-            <option value="">{t('chooseKind')}</option>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(k)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('kind')}
+          value={kind}
+          onChange={(value) => setKind(KINDS.find((k) => k === value) ?? '')}
+          required
+          options={[{ value: '', label: t('chooseKind') }, ...KINDS.map((k) => ({ value: k, label: t(k) }))]}
+        />
       )}
       {!editing && (
-        <label className="lt-field">
-          <span>{t('votingType')}</span>
-          <select value={votingType} onChange={(e) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === e.target.value) ?? 'basic')}>
-            {TOKEN_VOTING_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(type)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('votingType')}
+          value={votingType}
+          onChange={(value) => setVotingType(TOKEN_VOTING_TYPES.find((v) => v === value) ?? 'basic')}
+          options={TOKEN_VOTING_TYPES.map((type) => ({ value: type, label: t(type) }))}
+        />
       )}
       {!editing && votingType !== 'basic' && (
         <>

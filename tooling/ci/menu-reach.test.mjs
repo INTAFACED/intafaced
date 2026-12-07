@@ -69,6 +69,42 @@ test('a link to a room the crawl was sent away from (a sign-in guard) leads wher
   );
 });
 
+test('a room that sent the crawl elsewhere signed out and signed in only forwards (/register), as an alias does', () => {
+  const rooms = { ...ROOMS, '/register': '/register', '/trade/futures': '/trade/futures' };
+  const of = (p) => (rooms[p] ? { room: rooms[p], alias: false } : roomOf(p));
+  const forwarding = (signedOutLanded, signedInLanded) => ({
+    version: 1,
+    signedOut: {
+      roots: ['/', '/register'],
+      edges: [['/', '/register']],
+      opened: [
+        ['/', '/'],
+        ['/register', signedOutLanded],
+        ['/trade/futures', '/trade/futures'],
+      ],
+      errors: [],
+    },
+    signedIn: { roots: ['/home'], edges: EDGES, opened: [...OPENED, ['/register', signedInLanded]], errors: [] },
+  });
+  const s = screens({ 'J-identity-04#8': ['/register', '/trade/futures', '/home'] });
+  const r = menuReach({ crawl: forwarding('/trade/futures', '/home'), screens: s, roomOf: of, hidden: new Set() });
+  assert.deepEqual(r.notReached, []);
+  assert.deepEqual(r.stepRooms['J-identity-04#8'], ['/home', '/trade/futures']);
+  // Planted fault: it shows itself signed in, so it is a room of its own (a sign-in guard), and no path reaches it.
+  const guard = forwarding('/trade/futures', '/register');
+  guard.signedOut.roots = ['/'];
+  guard.signedOut.edges = [['/', '/trade/futures']];
+  assert.deepEqual(menuReach({ crawl: guard, screens: s, roomOf: of, hidden: new Set() }).notReached, [
+    { step: 'J-identity-04#8', paths: ['/register'] },
+  ]);
+  // Opened on one side only, it is not known to forward.
+  const oneSide = forwarding('/trade/futures', '/home');
+  oneSide.signedIn.opened = OPENED;
+  assert.deepEqual(menuReach({ crawl: oneSide, screens: s, roomOf: of, hidden: new Set() }).notReached, [
+    { step: 'J-identity-04#8', paths: ['/register'] },
+  ]);
+});
+
 test('a crawl cut short is unread: what its unopened rooms reach is unknown, not unreached', () => {
   const c = crawl(EDGES);
   c.signedIn = { ...c.signedIn, partial: true, left: 7 };

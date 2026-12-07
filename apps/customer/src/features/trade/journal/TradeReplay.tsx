@@ -4,6 +4,8 @@ import { TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_REPLAY, type TradeReplay as Repla
 import { WorkbenchChart } from '../../../screens/charts/WorkbenchChart';
 import type { ChartHost } from '../../../screens/charts/chart-host';
 import { REPLAY_SPEEDS, replayBars, useReplay } from '../../../screens/charts/replay';
+import { chartFocusHref } from '../../../screens/trade/perps/places';
+import { isChartInterval } from '../../../screens/trade/desk/chart-setting';
 import { useResource } from '../../../shared/resource';
 import { useSeriesMarks, type SeriesMark } from '../../../shared/chart-marks';
 import { chartValue } from '../../../shared/chart-value';
@@ -23,7 +25,8 @@ const DAY_MS = 86_400_000;
 /**
  * The replay of one closed journal trade (`/trade/journal?replay=<trade>`; J-charts-desk-20): its market's bars from the
  * venue in bar replay, stopped 10 bars before the entry bar, with the entry, the stop line (stepping where it was moved)
- * and the exit drawn only once the replay reaches their bars. Leaving replay opens the market's live chart. Read only:
+ * and the exit drawn only once the replay reaches their bars. Leaving replay opens the market's live chart, the desk's
+ * Chart focus layout at the replay's interval. Read only:
  * the journal trade is not changed.
  */
 export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string }) {
@@ -109,7 +112,8 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
       price: displayAmount(m.price),
       bar: when(m.bar),
     });
-  const live = `/charts/${encodeURIComponent(trade.symbol)}?interval=${encodeURIComponent(replay.interval)}`;
+  // The market's live chart: the desk's Chart focus layout at the replay's interval (issue 13043).
+  const live = chartFocusHref(trade.symbol, 'perpetual', isChartInterval(replay.interval) ? replay.interval : undefined);
   return (
     <div className="lt-stack">
       <div className="lt-row" role="group" aria-label={t('replayControls')}>

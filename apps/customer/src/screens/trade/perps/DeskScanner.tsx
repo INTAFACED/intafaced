@@ -137,6 +137,8 @@ interface Universe {
   /** The markets' own read: a spot scan reads the market catalogue; the perpetuals are the desk's listing. */
   marketsRead: 'loading' | 'ready' | 'empty' | 'failed';
   pricesRead: 'loading' | 'ready' | 'failed';
+  /** Whose book the markets are on, which names whose candles a 1 h, 4 h or 1 d change reads. */
+  source: 'own' | 'venue';
 }
 
 /** The venue's perpetuals as the desk lists them, priced from the venue's one read of every market. */
@@ -150,23 +152,25 @@ function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
       funding: Object.fromEntries(perps.map((m) => [m.symbol, hourlyFunding(m)])),
       marketsRead: perps.length === 0 ? 'empty' : 'ready',
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' ? 'ready' : 'failed',
+      source: 'venue',
     };
   }, [read, perps]);
 }
 
 /** The spot markets that take an order now, from the one market catalogue the screener reads (intafaced issue 13383). */
 function useSpotUniverse(): Universe {
-  const { markets, tickers } = useScreenMarkets('spot');
+  const { markets, tickers, source } = useScreenMarkets('spot');
   return useMemo(
-    () => ({
+    (): Universe => ({
       markets: markets.status === 'ready' ? markets.data : [],
       tickers: tickers.status === 'ready' ? tickers.data : undefined,
       funding: undefined,
       marketsRead:
         markets.status === 'ready' ? 'ready' : markets.status === 'empty' ? 'empty' : markets.status === 'loading' ? 'loading' : 'failed',
       pricesRead: tickers.status === 'loading' ? 'loading' : tickers.status === 'ready' || tickers.status === 'empty' ? 'ready' : 'failed',
+      source,
     }),
-    [markets, tickers],
+    [markets, tickers, source],
   );
 }
 
@@ -233,9 +237,12 @@ function ScanResults({
     return { rows: orderRows(rows, sort, kind), removedBy };
   }, [universe, filters, listGone, universeList, sort, kind]);
   const symbols = screened.rows.map((row) => row.market.symbol);
-  const changeOf = useTimeframeChanges(symbols, tf, universe.tickers);
-  const sparks = useSparklines(view === 'chart' && kind === 'spot' ? symbols : []);
-  const days = useVenueDays(view === 'chart' && kind === 'perpetual' ? symbols : []);
+  const changeOf = useTimeframeChanges(symbols, tf, universe.tickers, universe.source);
+  // A market's small chart: our own book's sparkline, or the venue's own day of hourly candles for a venue market (a
+  // perpetual, or a spot market while the venue door is on), which our own book has none of.
+  const fromVenue = kind === 'perpetual' || universe.source === 'venue';
+  const sparks = useSparklines(view === 'chart' && !fromVenue ? symbols : []);
+  const days = useVenueDays(view === 'chart' && fromVenue ? symbols : []);
   const shown = columnsFor(kind).filter((column) => columns.includes(column));
   const has = (column: ScreenColumn) => shown.includes(column);
   const unknown = kind === 'spot' ? s('noHistory') : '—';
@@ -395,7 +402,7 @@ function ScanResults({
             labels={{
               caption: s('results'),
               market: s('col_symbol'),
-              price: kind === 'spot' ? s('col_last') : t('Mark'),
+              ...(has('last') ? { price: kind === 'spot' ? s('col_last') : t('Mark') } : {}),
               ...(has('volume') ? { volume: kind === 'spot' ? s('col_volume') : t('Volume') } : {}),
             }}
             rows={loading ? [] : rows}
@@ -574,7 +581,9 @@ export function DeskScanner({
                     ? kind === 'spot'
                       ? s('col_change', { tf: s(`tfShort_${tf}`) })
                       : s('col_change', { tf: s('tfShort_24h') })
-                    : s(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`)}
+                    : column === 'last' && kind === 'perpetual'
+                      ? t('Mark')
+                      : s(column === 'volume' && kind === 'perpetual' ? 'col_volume_perpetual' : `col_${column}`)}
                 </Checkbox>
               ))}
             </div>
@@ -671,10 +680,7 @@ export function DeskScanner({
         <PopoverTrigger ref={head} render={<Button tone="bare" className="scan-title" />} title={s('saved')} data-testid="perps-scan-saved">
           <span>{saves.openScreen?.name ?? t('Untitled scan')}</span>
           <span className="scan-sort" aria-hidden="true">
-            <span className="sort-up">
-              <DeskIcon name="chevron" />
-            </span>
-            <DeskIcon name="chevron" />
+            <DeskIcon name="upDown" />
           </span>
         </PopoverTrigger>
         <PopoverContent align="start" sideOffset={2} className="pds-form" aria-label={s('saved')}>

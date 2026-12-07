@@ -146,6 +146,28 @@
   overflow-x: auto;
   padding-inline-end: 0.0714rem;
 }
+/* No layout's name shows cut (issue 14309): a tab is never wider than the strip, its name ending in an ellipsis when it
+   would be, and a tab the strip's edge cuts (`data-cut`, LayoutTabs.tsx) is hidden until it is scrolled whole into view.
+   Hidden, it stays in the strip and takes its press, so a finger, keys and screen readers still reach it the moment it
+   scrolls into view, before the scroll's own event shows it again. */
+.workspace-tabs > .tab-pill {
+  flex: none;
+  max-inline-size: 100%;
+}
+.workspace-tabs > .tab-pill > .tab-main {
+  min-inline-size: 0;
+}
+.workspace-tabs > .tab-pill > :not(.tab-main) {
+  flex: none;
+}
+.workspace-tabs > .tab-pill > .tab-main > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-tabs > .tab-pill[data-cut] {
+  opacity: 0;
+}
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
 @supports (container-type: scroll-state) {
@@ -418,6 +440,32 @@
   .pd-phone-part[hidden] {
     display: none !important;
   }
+  /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
+     as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
+     chart and the dock (issue 13514). */
+  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part[data-tab='chart']:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot > .pd-box:has(> .chart-panel),
+  .pd-phone-part[data-tab='chart'] .chart-panel,
+  .pd-phone-part[data-tab='chart'] .chart-panel .pdc-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
   .pd-room > .pd-phone-ticker {
     flex: none;
@@ -501,6 +549,10 @@
     height: auto;
     flex-wrap: wrap;
   }
+  /* Stacked panels are not dragged here, as the chart's grip is hidden: the head's keys wrap with no handle under them. */
+  .pd-panel-head > .pd-panel-grip {
+    display: none;
+  }
   /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
     position: sticky;
@@ -575,4 +627,25 @@
   background-color: transparent;
   color: inherit;
   transition: none;
+}
+/* The handle the panel is dragged by (PanelGrip), as the redesign's head: the head's whole box, its foot's line too, under
+   the head's keys and figures, so it takes no room from them; the panel's name in its words' type, 12 at its end
+   (issue 13829, `header`). It is the head's first part and every later part is positioned too, so each paints over it;
+   nothing here makes a stacking context, so the head's own lists and keys still rise over the panel's body. */
+.pd-panel-head:has(> .pd-panel-grip) {
+  position: relative;
+}
+:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+  position: relative;
+}
+.pd-panel-head > .pd-panel-grip {
+  position: absolute;
+  inset: 0 0 -0.0714rem;
+  padding-inline: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd-panel-head > .pd-panel-grip:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
 }

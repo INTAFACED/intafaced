@@ -1,6 +1,6 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
+import { ticketTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, Disclosure, KeyValue, ListSelect, TextField } from '@intafaced/ui/lit/templates';
 import { Button, ButtonLink, Checkbox, Field, Segmented, Select, Switch, useToastIfAny } from '@intafaced/ui/lit';
 import { useLocation } from '../../../app/location';
@@ -113,6 +113,8 @@ export function Ticket({
   resend,
   side,
   setSide,
+  chosenTif,
+  chooseTif,
   approval = null,
   feeWait = null,
   handle,
@@ -125,6 +127,12 @@ export function Ticket({
   resend: (intent: OrderIntent, opts: { venueId?: string }) => Promise<ActionResult>;
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
+  /**
+   * The time in force chosen on the ticket for this market, or null for the saved default. The desk keeps it, so the
+   * book's Long limit key reads the same one Shift+B does.
+   */
+  chosenTif: VenueTimeInForce | null;
+  chooseTif: (tif: VenueTimeInForce) => void;
   /** What must be approved once before any order can be sent (the desk's trading session), asked only when an order is made. */
   approval?: ((cancel: () => void) => ReactNode) | null;
   feeWait?: FeeWait | null;
@@ -137,9 +145,7 @@ export function Ticket({
   const tellRefused = (code: string | undefined, message: string) =>
     view.events?.answered({ kind: 'refused', code, message, beforeWallet: true });
   const here = useLocation();
-  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
-  const limitTif =
-    chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
+  const limitTif = ticketTimeInForce(chosenTif, view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{
     intent: OrderIntent;
     route: RoutePreview;
@@ -1132,6 +1138,11 @@ export function Ticket({
                 })
               : t('Best unread')
           }
+          // Stepped into, an untouched price stops following the book and holds what it showed: the book moving never
+          // redraws the text under the person's caret, where their next keys would join on to the new price.
+          onFocus={() => {
+            if (untouched && price !== '') setPrice(price);
+          }}
           onValueChange={(next) => {
             setPrice(next);
             setPriceTyped(true);
@@ -1146,7 +1157,7 @@ export function Ticket({
               value={limitTif}
               options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
               onChange={(next) => {
-                setChosenTif(next as VenueTimeInForce);
+                chooseTif(next as VenueTimeInForce);
                 clearChecks();
               }}
             />
@@ -1447,6 +1458,47 @@ export function Ticket({
               ) : null}
             </>
           }
+          figures={
+            perp ? (
+              <>
+                <div>
+                  <dt>{t('Initial margin')}</dt>
+                  <dd className="lt-num" data-line="initial-margin">
+                    <Known value={reviewMargin ?? perp.initialMargin} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Liquidation price')}</dt>
+                  <dd className="lt-num" data-line="liquidation">
+                    <Known value={perp.liquidationPrice} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Leverage and mode')}</dt>
+                  <dd data-line="leverage">
+                    {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('Total to commit')}</dt>
+                  <dd className="lt-num">
+                    <span data-line="total">
+                      <Known value={total === null ? { known: false } : { known: true, value: total }} /> {review.preview.value.lock.asset}
+                    </span>
+                    {commit?.extraLock ? (
+                      <span className="lt-kv-note" data-line="total-note">
+                        {t('Total lock note', {
+                          extra: displayAmount(commit.extraLock),
+                          marginAndFees: displayAmount(commit.marginAndFees),
+                          asset: review.preview.value.lock.asset,
+                        })}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              </>
+            ) : null
+          }
           extra={
             <>
               <OrderRows intent={review.intent} exits={review.exits} market={market} />
@@ -1498,42 +1550,6 @@ export function Ticket({
                       </dd>
                     </div>
                   ) : null}
-                  <div>
-                    <dt>{t('Initial margin')}</dt>
-                    <dd className="lt-num" data-line="initial-margin">
-                      <Known value={reviewMargin ?? perp.initialMargin} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Liquidation price')}</dt>
-                    <dd className="lt-num" data-line="liquidation">
-                      <Known value={perp.liquidationPrice} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Leverage and mode')}</dt>
-                    <dd data-line="leverage">
-                      {t('Leverage value', { times: String(leverageTimes(perp.leverageBps)), mode: t(`mode_${perp.marginMode}`) })}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('Total to commit')}</dt>
-                    <dd className="lt-num">
-                      <span data-line="total">
-                        <Known value={total === null ? { known: false } : { known: true, value: total }} />{' '}
-                        {review.preview.value.lock.asset}
-                      </span>
-                      {commit?.extraLock ? (
-                        <span className="lt-kv-note" data-line="total-note">
-                          {t('Total lock note', {
-                            extra: displayAmount(commit.extraLock),
-                            marginAndFees: displayAmount(commit.marginAndFees),
-                            asset: review.preview.value.lock.asset,
-                          })}
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
                   {review.priceCorrected ? (
                     <div>
                       <dt>{r('Price moved')}</dt>

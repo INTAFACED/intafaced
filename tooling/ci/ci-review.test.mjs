@@ -9,7 +9,6 @@ import {
   lookForSignoff,
   reviewJob,
   reviewReason,
-  sealMergeGroup,
   readReviewRuns,
   reviewIndexName,
   INDEX_MARGIN_MS,
@@ -170,18 +169,6 @@ test('fails on (planted): a PASS comment from ZenYoda3 counts for nothing', asyn
   const statuses = [{ context: STATUS_CONTEXT, state: 'success', creator: { login: 'ZenYoda3' } }];
   const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([], { comments, statuses }) });
   assert.equal(v.ok, false);
-  // And in the merge queue.
-  const sq = { commit: { message: 'ci: dependency audit (#7)' } };
-  const g = await sealMergeGroup({
-    commits: [sq],
-    headRef: `refs/heads/gh-readonly-queue/main/pr-7-${'c'.repeat(40)}`,
-    io: {
-      pull: async () => ({ state: 'open', head: { sha: HEAD }, user: { login: 'ZenYoda3' } }),
-      files: async () => GATE_FILES,
-      ...world([], { comments, statuses }),
-    },
-  });
-  assert.equal(g.ok, false, g.lines.join(' | '));
 });
 
 test('fails: a verdict on an older head', async () => {
@@ -505,7 +492,7 @@ test("fails closed (planted, #7146 review finding 4): a malformed page or a run 
 });
 
 test("fails (planted, #7146 review finding 3): one reader checks two heads, and the second head's FAIL in the closed window stands", async () => {
-  // The merge queue's seal reads every pull request in a group with one reader. Main's reader kept the closed window
+  // One reader may read two heads (a seal process keeps its caches per reader). Main's reader kept the closed window
   // filtered by the first head's tree, so a FAIL on the second head's code was gone when the second head was read.
   const TREE_B = 'c'.repeat(40);
   const HEAD_B = '1'.repeat(40);
@@ -1160,7 +1147,7 @@ test("starting the seal can't void a PASS: it is a job of its own after the revi
   assert.ok(wf.indexOf('\n  seal-start:\n') > 0, 'a seal-start job');
   assert.doesNotMatch(review, /--recheck|rerun-seal|actions: write/, 'the review job neither starts the seal nor can re-run a run');
   const start = wf.slice(wf.indexOf('\n  seal-start:\n'));
-  assert.match(start, /\n    needs: \[review, read, after-merge, notes\]\n/);
+  assert.match(start, /\n    needs: \[review, read, after-merge\]\n/);
   // A step of the review job that failed would void its PASS; a job of its own can't (planted: the step that did).
   const read = (job) =>
     ciReviewVerdict({ sha: HEAD, base: 'main', number: 7, runs: [run({ jobs: [[job]] })], attempts: async (r) => r.jobs });

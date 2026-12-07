@@ -35,6 +35,8 @@ interface Series {
   kind: unknown;
   applied: Record<string, unknown>[];
   lines: Record<string, unknown>[];
+  /** The points last handed to the series. */
+  data?: unknown;
 }
 let series: Series[];
 let chartApplied: Record<string, unknown>[];
@@ -43,13 +45,15 @@ let chartMade: {
   rightPriceScale?: Record<string, unknown>;
   timeScale?: Record<string, unknown>;
 } = {};
+/** The handler the chart gave the library for its visible range, or null once it took it back. */
+let rangeHandler: ((range: { from: number; to: number } | null) => void) | null = null;
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
     kind,
     applied: [],
     lines: [],
-    setData: () => undefined,
+    setData: (data: unknown) => void (s.data = data),
     update: () => undefined,
     applyOptions: (o: Record<string, unknown>) => void s.applied.push(o),
     createPriceLine: (o: Record<string, unknown>) => (s.lines.push(o), o),
@@ -79,7 +83,12 @@ beforeEach(() => {
         subscribeCrosshairMove: () => undefined,
         unsubscribeCrosshairMove: () => undefined,
         applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
-        timeScale: () => ({ fitContent: () => undefined }),
+        timeScale: () => ({
+          fitContent: () => undefined,
+          subscribeVisibleLogicalRangeChange: (handler: typeof rangeHandler) => void (rangeHandler = handler),
+          unsubscribeVisibleLogicalRangeChange: (handler: typeof rangeHandler) =>
+            void (rangeHandler === handler ? (rangeHandler = null) : undefined),
+        }),
         remove: () => undefined,
       };
     },
@@ -87,7 +96,7 @@ beforeEach(() => {
     LineSeries: { line: true },
     AreaSeries: { area: true },
     BarSeries: { bars: true },
-    HistogramSeries: {},
+    HistogramSeries: { columns: true },
     createSeriesMarkers: () => ({ setMarkers: () => undefined }),
   };
   host = document.createElement('div');
@@ -145,6 +154,19 @@ const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
 describe('the desk chart draws the account’s chart look', () => {
+  it('writes the bars in view on its host, as the Charts room does, so an interval switch keeping the right edge is read back (#13043)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    const plot = host.querySelector('[data-testid="pc-host"]')!;
+    expect(rangeHandler).not.toBeNull();
+    act(() => rangeHandler!({ from: 12.5, to: 251 }));
+    expect([plot.getAttribute('data-view-from'), plot.getAttribute('data-view-to')]).toEqual(['12.5', '251']);
+    act(() => rangeHandler!(null));
+    expect([plot.hasAttribute('data-view-from'), plot.hasAttribute('data-view-to')]).toEqual([false, false]);
+    act(() => root.unmount());
+    expect(rangeHandler).toBeNull();
+    root = createRoot(host);
+  });
+
   it.each([
     ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
     ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
@@ -225,6 +247,21 @@ describe('the desk chart draws the account’s chart look', () => {
     await draw(look(patch));
     expect(lastMain()).toMatchObject(expected);
     expect(series).toHaveLength(made);
+  });
+
+  // intafaced issue 13043: the desk draws the Charts room's last two types, so a chart saved in either keeps its type there.
+  it('draws Heikin Ashi as candles worked from the bars, with the candle look the person set', async () => {
+    await draw(look({ candleBody: false }), 'heikin-ashi');
+    expect(main().kind).toEqual(CANDLES);
+    // One TEST bar: its Heikin Ashi close is the mean of its four prices, (58000 + 60100 + 57900 + 60030) / 4; its open the mean of its own open and close.
+    expect(main().data).toEqual([{ time: 3600, open: 59015, high: 60100, low: 57900, close: 59007.5 }]);
+    expect(lastMain()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderUpColor: UP, borderDownColor: DOWN });
+  });
+
+  it('draws columns at each close, in the up colour for a bar that closed above its open', async () => {
+    await draw(DEFAULT_CHART_LOOK, 'columns');
+    expect(main().kind).toEqual({ columns: true });
+    expect(main().data).toEqual([{ time: 3600, value: 60030, color: UP }]);
   });
 
   it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {

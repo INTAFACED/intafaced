@@ -39,6 +39,7 @@ const messages = {
   addressesWhy: 'Remove any address you did not add, then say you reviewed them.',
   addressesLink: 'Your addresses',
   addressesReviewed: 'I reviewed my addresses',
+  notInBeta: 'This page is not in this beta, so this item cannot be done here.',
   doneOn: 'Done on {date}',
   stolenTitle: 'Report stolen funds',
   stolenBody: 'This report is a note on your case. It moves no money and does not promise any back.',

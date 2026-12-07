@@ -28,6 +28,7 @@ import { MulePolicyRoom } from './help/MulePolicyRoom';
 import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
+import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom } from './status-room/StatusRoom';
 import { StatusSubscriptionPage } from './StatusSubscription';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
@@ -178,6 +179,8 @@ export function PublicRoutes({
           <MyTierPage />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
+        ) : path === '/security' ? (
+          <SecurityRoom />
         ) : path === '/app' ? (
           <AppPage />
         ) : path === '/lab' ? (

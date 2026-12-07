@@ -31,6 +31,7 @@ import {
 } from './journeys-revive.mjs';
 // #13393's helpers, read off the module so this file still loads on the code before them and its tests fail by assert.
 import * as revive from './journeys-revive.mjs';
+import { redSummary } from './journey-verdict.mjs';
 
 const REPO = 'INTAFACED/intafaced';
 const NOW = Date.parse('2026-11-11T16:30:00Z');
@@ -535,6 +536,8 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       pull: async (n) => ({ number: n, mergeable }),
+      // A green head's seal: passed, so no carry is walked (carriedCase sets it red).
+      sealRed: async () => false,
       testsChangedSince: async (head, mainSha, ids) => {
         calls.changedReads.push([head, mainSha, ids]);
         if (changed instanceof Error) throw changed;
@@ -575,6 +578,107 @@ test("main-bisect's revert held only by main's lost reds is rebased onto main, n
   assert.deepEqual(calls.updated, [], 'no merge commit');
   assert.deepEqual(calls.rebased, [11548]);
   assert.match(lines[0], /#11548: .*; rebased onto main, still its one revert commit, a fresh head/);
+});
+
+// A pull request's run is judged alone since #13711 (5 Dec 2026) and says "red: **N**.": the held pass read every pull
+// request as "no verdict summary" until it read that wording too (#13417, #14063 on 6 Dec; project-state#2548).
+const ownVerdictLog = (rows) =>
+  [
+    "2026-12-06T08:43:46.0000000Z ### Verdict on this run's own report, against the proven list",
+    `2026-12-06T08:43:46.0000000Z ${redSummary({ failing: 317, red: rows }, { own: true })}`,
+    '2026-12-06T08:43:46.0000000Z ',
+    ...rows.map((r) => `2026-12-06T08:43:46.0000000Z - ${r}`),
+    '2026-12-06T08:43:46.0000000Z ',
+    '2026-12-06T08:43:46.0000000Z ### Retired: proven, no longer on the journey list, missing now: 0',
+  ].join('\n');
+
+test("verdictReds reads the verdict's red rows in either wording it writes, a pull request's and main's", () => {
+  const rows = ['J-agents-08#7 (money): proven on main, failing in this run'];
+  assert.deepEqual(verdictReds(ownVerdictLog(rows)), rows);
+  const mainLog = [`x ${redSummary({ failing: 54, testsFailing: 0, red: rows }, { own: false })}`, 'x ', ...rows.map((r) => `x - ${r}`)]
+    .join('\n')
+    .replaceAll('x ', '2026-12-06T08:43:46.0000000Z ');
+  assert.deepEqual(verdictReds(mainLog), rows);
+  assert.equal(verdictReds(ownVerdictLog([]).replace('red: **0**', 'red: **1**')), null, 'a count the rows do not match is no summary');
+  // An earlier line in the same wording (a test's output before the verdict) never stands for the verdict below it.
+  const own = ['J-academy-16#5 (money): proven on main, failing in this run'];
+  assert.deepEqual(verdictReds(`${ownVerdictLog(rows)}\n${ownVerdictLog(own)}`), own);
+});
+
+test("a pull request's own red run, held only by a step main has lost, gets a fresh head", async () => {
+  const { io, calls } = heldIo({
+    main: [RED_MAIN, GREEN_MAIN],
+    prs: [{ pr: heldPull(), run: heldPrRun(), rows: CAMPAIGN_ROWS, log: ownVerdictLog(CAMPAIGN_ROWS) }],
+  });
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [8165]);
+  assert.match(lines[0], /#8165: run 4494 red only on J-campaigns-01#2, .*; branch updated from main/);
+});
+
+// #14018 on 6 Dec 2026 (project-state#2548): its head 67fd4fc270 only changed a unit test, so its own journeys run waited
+// for the run on c7faa70af2 it carries and went green in 42 s; the seal read that carried run, red only on J-agents-08#7,
+// a step main had red until its revert. The held pass read the head's green run alone and skipped it.
+const CARRIED_SHA = 'c7faa70af2'.padEnd(40, 'a');
+const greenJobs = [
+  { id: 1, name: 'Journeys (shard 1 of 32)', conclusion: 'skipped', steps: [] },
+  { id: 2, name: 'Real-app journeys', conclusion: 'success', steps: [] },
+];
+function carriedCase({ compare, sealRed = true } = {}) {
+  const headRun = heldPrRun({ id: 43400000200, run_number: 4612, conclusion: 'success', created_at: '2026-11-13T00:40:00Z' });
+  const carriedRun = heldPrRun({ id: 43332027271, run_number: 4495, head_sha: CARRIED_SHA });
+  const jobs = greenJobs;
+  const { io, calls } = heldIo({
+    main: [RED_MAIN, GREEN_MAIN],
+    prs: [
+      { pr: heldPull({ number: 14018 }), run: headRun, rows: [], jobs },
+      { pr: heldPull({ number: 14018 }), run: carriedRun, rows: CAMPAIGN_ROWS, log: ownVerdictLog(CAMPAIGN_ROWS) },
+    ],
+  });
+  // The one pull request, listed once.
+  io.openPulls = async () => [heldPull({ number: 14018 })];
+  io.prCommits = async () => [CARRIED_SHA, PR_SHA];
+  io.compare =
+    compare ??
+    (async (base, head) => {
+      assert.deepEqual([base, head], [CARRIED_SHA, PR_SHA]);
+      return { status: 'ahead', files: [{ filename: 'apps/customer/src/app/kit-rooms.test.ts', status: 'modified' }] };
+    });
+  io.blobText = async () => null;
+  io.sealRed = async (sha) => (assert.equal(sha, PR_SHA), sealRed);
+  return { io, calls };
+}
+
+test("a green head that carries an earlier commit's run red only on main's lost reds gets a fresh head", async () => {
+  const { io, calls } = carriedCase();
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [14018]);
+  assert.match(lines[0], /#14018: run 4495 red only on J-campaigns-01#2, .* 4600 is no longer red on; branch updated from main/);
+});
+
+test("a carried run is read only when the head's seal is red, and a carry that can't be read leaves it as it is", async () => {
+  const sealGreen = carriedCase({ sealRed: false });
+  sealGreen.io.prCommits = async () => assert.fail('a head its seal passes is not walked');
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: sealGreen.io }), []);
+  assert.deepEqual(sealGreen.calls.updated, []);
+  const unread = carriedCase({
+    compare: async () => {
+      throw new Error('GitHub 502 on GET /compare');
+    },
+  });
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: unread.io }), []);
+  assert.deepEqual(unread.calls.updated, []);
+  // A code change since the earlier commit carries nothing: the head's own green run is all the seal reads.
+  const code = carriedCase({
+    compare: async () => ({ status: 'ahead', files: [{ filename: 'apps/customer/src/app/LegacyRoom.tsx', status: 'modified' }] }),
+  });
+  assert.deepEqual(await heldTick({ repo: REPO, now: H_NOW, io: code.io }), []);
+  // A refusal still stops the pass.
+  const refused = carriedCase({
+    compare: async () => {
+      throw new Error('GitHub 403 on GET /compare: stopping, not retrying');
+    },
+  });
+  await assert.rejects(heldTick({ repo: REPO, now: H_NOW, io: refused.io }), /GitHub 403/);
 });
 
 test('main still red on the steps: nothing moves', async () => {
@@ -1269,7 +1373,9 @@ test('the time limit is read from the workflow, and only a job that ran that lon
   assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[0]), T_LIMIT);
   assert.equal(revive.checkLimitMinutes?.(HELD_CHECKS[1]), null, "CI's held pass reads test files, not stopped steps");
   const money = readFileSync(new URL(`../../.github/workflows/${HELD_CHECKS[0].file}`, import.meta.url), 'utf8');
-  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), T_LIMIT);
+  // #14094: the roll-up only judges; its parts run the steps, and every part the check names is a job of the workflow.
+  for (const part of HELD_CHECKS[0].parts) assert.equal(revive.jobLimitMinutes?.(money, part), T_LIMIT, `${part}: a job of the workflow`);
+  assert.equal(revive.jobLimitMinutes?.(money, HELD_CHECKS[0].job), 5, "the roll-up's own limit is not the parts'");
   assert.equal(revive.jobLimitMinutes?.(money, 'Start the seal'), 70, "the next job's limit is its own");
   assert.equal(revive.jobLimitMinutes?.(money, 'No such job'), null);
   const stopped = stoppedJobs(PERP, '2026-12-06T00:45:19Z', '2026-12-06T01:05:36Z');
@@ -1278,6 +1384,21 @@ test('the time limit is read from the workflow, and only a job that ran that lon
   assert.equal(revive.timedOut?.(stopped[0], null), false);
   assert.deepEqual(failedStepsOf(stopped, 'Money browser checks', T_LIMIT), [PERP]);
   assert.deepEqual(failedStepsOf(stopped, 'Money browser checks'), [], 'with no limit a cancelled step is no red, as before');
+});
+
+test("#14094: a red desk part and the roll-up after it are the check's own red; any other red job is the pull request's", () => {
+  const { job, parts } = HELD_CHECKS[0];
+  const run = (deskConclusion, other) => [
+    { id: 1, name: 'Money rooms', conclusion: 'success', steps: [{ name: 'Money screen in the harness', conclusion: 'success' }] },
+    { id: 2, name: 'Perp desk frame (1/2)', conclusion: 'success', steps: [{ name: PERP, conclusion: 'success' }] },
+    { id: 3, name: 'Perp desk frame (2/2)', conclusion: deskConclusion, steps: [{ name: PERP, conclusion: deskConclusion }] },
+    { id: 4, name: job, conclusion: deskConclusion, steps: [{ name: 'Every part passed', conclusion: deskConclusion }] },
+    { id: 5, name: 'Start the seal', conclusion: other ?? 'success', steps: [] },
+  ];
+  assert.deepEqual(failedStepsOf(run('failure'), job, T_LIMIT, parts), [PERP, 'Every part passed']);
+  assert.equal(failedStepsOf(run('failure', 'failure'), job, T_LIMIT, parts), null);
+  assert.equal(failedStepsOf(run('failure'), job, T_LIMIT), null, 'without its parts, a desk part is another job');
+  assert.equal(revive.isCheckJob('Perp desk frame (2/2) again', job, parts), false);
 });
 
 test('planted: a run a newer push stopped, main still stopped by its limit, or a stop on a step main never stopped on stays as it is', async () => {
@@ -1464,7 +1585,7 @@ test('main-trust.yml runs the CI held pass after each green CI run on main, nami
   assert.match(ci, /^name: CI$/m);
   assert.ok(ci.includes('    name: Tests (${{ matrix.shard }})\n'));
   assert.ok(ci.includes('    name: Tests a year ahead (${{ matrix.shard }})\n'));
-  assert.ok(ci.includes("'CI jobs' }}"));
+  assert.ok(ci.includes('    name: CI jobs\n'));
   assert.ok(ci.includes("- name: 'Failing: ${{ env.FAILED_SHORT }}'"));
 });
 

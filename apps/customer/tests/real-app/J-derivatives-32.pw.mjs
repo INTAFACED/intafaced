@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState, restartService, stepState, toUnits, fromUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
+import { untilOnScale } from './chart-scale.mjs';
 import {
   continueInWallet,
   doorOk,
@@ -185,26 +186,49 @@ async function scaleNow() {
   return { lo: Number(await o.getAttribute('data-price-bottom')), hi: Number(await o.getAttribute('data-price-top')) };
 }
 /**
+ * The scale once the overlay names the same edges on reads more than a second apart: the overlay reads the chart's scale
+ * once a second, so just after the chart switches market it still names the last market's scale, and a price on that one
+ * is not yet on the new market's (issue 13830: a full-height chart opened its drag on the long's wider scale).
+ */
+async function settledScale() {
+  let last = null;
+  await expect
+    .poll(
+      async () => {
+        const now = JSON.stringify(await scaleNow());
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { message: "the chart's price scale holds still", timeout: 20_000, intervals: [1_200] },
+    )
+    .toBe(true);
+}
+/**
  * The price scale widened by dragging down its axis, as a person does, until `price` is on it: the scale fits the bars
  * and the position's lines, not its liquidation price, so a stop far from the bars is first brought into view. With
  * `inset`, the price must sit that share of the pane's height inside both edges: the chart's own toggles cover its top.
  */
 async function bringOnScale(price, inset = 0) {
+  await settledScale();
   const box = await host().boundingBox();
   const x = box.x + box.width - 20;
   const y = box.y + box.height * 0.3;
-  for (let drag = 0; drag < 12; drag++) {
-    const { lo, hi } = await scaleNow();
-    const margin = (hi - lo) * inset;
-    if (Number(price) >= lo + margin && Number(price) <= hi - margin) return;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y + 300, { steps: 12 });
-    await page.mouse.up();
-    // The overlay reads the chart's scale once a second.
-    await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
-  }
-  throw new Error(`the chart's price scale did not take in ${price} within ${inset} of its edges`);
+  await untilOnScale(
+    scaleNow,
+    async ({ lo, hi }) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      // A quarter of the chart's height, as 300px was of the chart over the positions: the scale widens by the drag's share of
+      // the pane, so a fixed drag widens a full-height chart (issue 13830) too little.
+      await page.mouse.move(x, y + Math.max(300, box.height * 0.25), { steps: 12 });
+      await page.mouse.up();
+      // The overlay reads the chart's scale once a second.
+      await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
+    },
+    price,
+    { inset },
+  );
 }
 /**
  * The handle's box once it stays put for a moment: just after the chart switches market, its bars and price scale are

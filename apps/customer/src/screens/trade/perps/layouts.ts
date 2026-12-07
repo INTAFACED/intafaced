@@ -170,7 +170,8 @@ export function firstLayouts(
 /**
  * A preset's arrangements before its current one, each panel's grid by its id: a layout kept in one of them, which nobody
  * arranged since, is drawn in the preset's current arrangement (`withCurrentPreset`). Trade's before issue 13097 kept its
- * order ticket below the window.
+ * order ticket below the window with the recent orders over a taller positions; issue 13097's put the chart over the
+ * positions and the order ticket over the recent orders, in the window, until the redesign's S01 (issue 13830).
  */
 const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: string; grid: DeskPanel['grid'] }>[]>> = {
   trade: [
@@ -181,6 +182,14 @@ const RETIRED: Partial<Record<DeskPerpPresetId, readonly Record<string, { type: 
       orders: { type: 'orders', grid: { x: 18, y: 0, w: 6, h: 11 } },
       positions: { type: 'positions', grid: { x: 18, y: 11, w: 6, h: 13 } },
       order: { type: 'order-entry', grid: { x: 18, y: 24, w: 6, h: 24 } },
+    },
+    {
+      account: { type: 'account', grid: { x: 0, y: 0, w: 6, h: 10 } },
+      markets: { type: 'watchlist', grid: { x: 0, y: 10, w: 6, h: 14 } },
+      chart: { type: 'chart', grid: { x: 6, y: 0, w: 12, h: 14 } },
+      positions: { type: 'positions', grid: { x: 6, y: 14, w: 12, h: 10 } },
+      order: { type: 'order-entry', grid: { x: 18, y: 0, w: 6, h: 18 } },
+      orders: { type: 'orders', grid: { x: 18, y: 18, w: 6, h: 6 } },
     },
   ],
 };
@@ -606,6 +615,55 @@ export function showing(state: PerpLayouts, deskMarket: DeskLinkContext): PerpLa
 /** A chart panel's own settings replaced (its interval and range), every other one kept. */
 export function withSettings(desk: DeskWorkspaceV2, panelId: PanelId, settings: DeskPanel['settings']): DeskWorkspaceV2 {
   return { ...desk, panels: desk.panels.map((one) => (one.id === panelId ? { ...one, settings: { ...one.settings, ...settings } } : one)) };
+}
+
+/**
+ * The parts of a chart that follow the other charts of its link group (J-charts-desk-08 #3): its interval, its crosshair and
+ * its dates in view. The market already travels through the link group. Each is off until switched on in a chart's menu.
+ */
+export const CHART_SYNC_PARTS = ['interval', 'crosshair', 'range'] as const;
+export type ChartSyncPart = (typeof CHART_SYNC_PARTS)[number];
+export type ChartSync = Record<ChartSyncPart, boolean>;
+
+/** A chart panel's sync switches, as its settings keep them under `sync`; any part not kept on is off. */
+export function chartSyncOf(panel: DeskPanel): ChartSync {
+  const held = panel.settings.sync;
+  const kept = typeof held === 'object' && held !== null && !Array.isArray(held) ? held : {};
+  return { interval: kept.interval === true, crosshair: kept.crosshair === true, range: kept.range === true };
+}
+
+/** The link group's charts besides this one, in the layout's order; none when it is in no group. */
+function groupCharts(desk: DeskWorkspaceV2, panelId: PanelId): DeskPanel[] {
+  const colour = desk.links?.members[panelId];
+  if (colour === undefined) return [];
+  return desk.panels.filter((one) => one.id !== panelId && one.type === 'chart' && desk.links?.members[one.id] === colour);
+}
+
+/** The charts that follow this one for a part: those in its link group with the part on, when it has the part on too. */
+export function chartFollowers(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart): DeskPanel[] {
+  const panel = desk.panels.find((one) => one.id === panelId);
+  if (!panel || panel.type !== 'chart' || !chartSyncOf(panel)[part]) return [];
+  return groupCharts(desk, panelId).filter((one) => chartSyncOf(one)[part]);
+}
+
+/** A part's sync switched on or off for a chart and every chart of its link group, so the group follows as one. */
+export function withChartSync(desk: DeskWorkspaceV2, panelId: PanelId, part: ChartSyncPart, on: boolean): DeskWorkspaceV2 {
+  const joined = new Set([panelId, ...groupCharts(desk, panelId).map((one) => one.id)]);
+  return {
+    ...desk,
+    panels: desk.panels.map((one) =>
+      joined.has(one.id) && one.type === 'chart'
+        ? { ...one, settings: { ...one.settings, sync: { ...chartSyncOf(one), [part]: on } } }
+        : one,
+    ),
+  };
+}
+
+/** A chart's view kept, and its interval and range given to every chart that follows its interval; their other settings kept. */
+export function withChartView(desk: DeskWorkspaceV2, panelId: PanelId, settings: DeskPanel['settings']): DeskWorkspaceV2 {
+  const followers = chartFollowers(desk, panelId, 'interval');
+  const shared = { interval: settings.interval ?? null, range: settings.range ?? null };
+  return followers.reduce((next, one) => withSettings(next, one.id, shared), withSettings(desk, panelId, settings));
 }
 
 /**

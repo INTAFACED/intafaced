@@ -940,6 +940,28 @@
   padding-inline: 1.1429rem 0.5714rem;
   border-block-end: 1px solid var(--lit-line);
 }
+/* The settings flyover's head is its handle, padded as the redesign's (S05: 36 tall, 16 round, 8 at the end): the handle
+   keeps what the padding leaves, the title's line standing out of it as the reference's does. Its rule is drawn inside
+   the head, so the rule takes none of the handle's room. */
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head:has(> .lt-dialog-move) {
+  box-sizing: border-box;
+  padding-block: 1.1429rem;
+  border-block-end: 0;
+  box-shadow: inset 0 -1px 0 var(--lit-line);
+}
+/* The handle is drawn at the reference's size, the 4 the head's padding leaves (issue 13829), its title standing out of
+   it; where it takes the pointer is the whole head's height across its width (36 here, a phone's 44), never less than the
+   kit's least target. */
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move {
+  position: relative;
+  min-block-size: 0.2858rem; /* 4 whole pixels: 0.2857rem lands on 3.98 once laid out */
+}
+.pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move::before {
+  content: '';
+  position: absolute;
+  inset-block: -1.1429rem;
+  inset-inline: 0;
+}
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
@@ -1354,7 +1376,7 @@
 }
 
 /*
- * Chart Price, Data and Trading (the redesign's S07b-d, px at 1710x985): a switch row 24 tall, its ticks under it at its
+ * Chart Display, Price, Data and Trading (the redesign's S07a-d, px at 1710x985): a switch row 24 tall, its ticks under it at its
  * own edge, the first tick's middle 25 under the switch's and a radio's 24; 8 between a switch and the row before it.
  * A switch under a section's title (Main market, Price scale, Time) has regular words; one heading its own group (Show
  * open orders) stays bold. A section title's middle sits 24 above a radio's and 32 above a switch's.
@@ -1369,7 +1391,7 @@
 .pd .lo-chart-rows .lo-subchecks {
   padding-inline-start: 0;
 }
-.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field) + .lo-switch-row,
+.pd .lo-chart-rows :is(.lo-switch-row, .lo-subchecks, .lo-field, .lo-radio-tip) + .lo-switch-row,
 .pd .lo-chart-rows .lo-settings-part + .lo-settings-part {
   margin-block-start: 0.5714rem;
 }
@@ -1387,6 +1409,24 @@
 }
 .pd .lo-chart-rows .lo-field {
   margin-block-end: 0;
+}
+/*
+ * Chart colours on the Display page (S07a): its title's middle 31 under the last radio's, its rows' middles 40 apart, the
+ * first 32 under the title's; each up or down square 32 with 4px corners. A name with no tick (All other chart types) in
+ * the main text, as the ticked ones.
+ */
+.pd .lo-chart-rows .lo-settings-part + .lo-colours {
+  margin-block-start: 0.75rem;
+}
+.pd .lo-chart-rows .lo-color-row {
+  min-block-size: 2.8571rem;
+}
+.pd .lo-chart-rows .lo-color-label {
+  color: inherit;
+  font-size: inherit;
+}
+.pd .lo-chart-rows .lo-swatch {
+  border-radius: var(--lit-radius-chip);
 }
 /* A key a person can change (DeskShortcuts.tsx): its keys, as drawn, are one key that takes the next press. */
 :where(.pd) .lo-key-edit {
@@ -1406,4 +1446,10 @@
 }
 :where(.pd) .lo-key-edit:disabled {
   cursor: default;
+}
+/* An option or tick with its (i) beside it, as Open P&L % and Include option positions in the redesign's chart Trading page (S07d). */
+.pd .lo-radio-tip {
+  display: flex;
+  align-items: center;
+  gap: 0.2857rem;
 }

@@ -67,6 +67,11 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   recordFailedBody:
     'The venue took your withdrawal, so the money is on its way to your own account. This page could not save the move, so its tracker and your realised figure leave it out. {detail}',
   refusedBody: 'Nothing was sent. {detail}',
+  uncertainTitle: 'No answer from the venue yet',
+  uncertainBody:
+    'Your signed withdrawal went to the venue, but its answer was lost, so it may already be on its way. Its venue record is followed below; pressing Pay yourself again retries this same withdrawal, never a second one. {detail}',
+  uncertainUnsavedBody:
+    'Your signed withdrawal went to the venue, but its answer was lost, so it may already be on its way, and this page could not save the move to follow it. Pressing Pay yourself again retries this same withdrawal, never a second one. {detail}',
   trackerTitle: 'Where your money is',
   trackVenue: 'Venue withdrawal',
   trackPartner: 'Partner credit',
