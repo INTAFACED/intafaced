@@ -25,10 +25,11 @@
  *                                             supervisor moves the beta back to <sha>, a commit on main (default: the
  *                                             one before the commit served), and holds it there until main moves past
  *                                             the main of that moment; status names the held commit and why (#11065)
- *   node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]   keep the beta on <sha>, the commit it serves, until
- *                                             <until> (an ISO time, at most KEEP_MAX_H hours ahead), so the 48-hour tester
- *                                             that started on it ends its visits on that same build and its count is
- *                                             stored for it; `move` ends it, `keep <sha> now` lets it go (keptFor)
+ *   node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]   move the beta to <sha>, a commit on main (or the one it
+ *                                             serves), and keep it there until <until> (an ISO time, at most KEEP_MAX_H
+ *                                             hours from the ask): the launch candidate, so a 48-hour tester starts on it,
+ *                                             ends its visits on that same build, and its count is stored for it; `move`
+ *                                             ends it, `keep <sha> now` lets it go (keptFor)
  *   node tooling/beta/beta-host.mjs check [--state <dir>]   the TEST funds check alone, on the beta stack (or another
  *                                             stack's state folder); exit 1 on any finding. `--hosted <beta-host>`
  *                                             also passes the exact hosted allow list: the test networks' hosts and the
@@ -1109,7 +1110,7 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
 export const KEEP_MAX_H = 30;
 
 /**
- * Ask the beta to keep the commit it serves until `until`. A tester's day spans a move otherwise: with nobody seen the
+ * Ask the beta to move to `sha` and keep it until `until`. A tester's day spans a move otherwise: with nobody seen the
  * beta follows each merge, and with testers on it moves at the daily slot, so every tester that passed its first visit
  * ran its next-day visit on another build, and the build it started on was never the one served when its count and its
  * last step were read (5 of 5, 4 to 7 Dec).
@@ -1120,11 +1121,11 @@ export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
 }
 
 /**
- * The keep a round honours: the ask's commit is the one served and its time hasn't come, nor KEEP_MAX_H hours from the
- * ask. { sha, until, by } or null.
+ * The keep a round honours: its time hasn't come, nor KEEP_MAX_H hours from the ask, and its commit is not the one that
+ * failed to come up (`refused`). { sha, until, by } or null.
  */
-function keptFor(keep, served, now) {
-  if (!keep?.sha || !served || keep.sha !== served) return null;
+function keptFor(keep, refused, now) {
+  if (!keep?.sha || keep.sha === refused) return null;
   const until = Math.min(Date.parse(keep.until ?? ''), Date.parse(keep.at ?? '') + KEEP_MAX_H * 3_600_000);
   if (!Number.isFinite(until) || until <= now) return null;
   return { sha: keep.sha, until: new Date(until).toISOString(), by: keep.by ?? null };
@@ -1257,7 +1258,15 @@ export async function round(paths = betaPaths(), io = {}) {
     : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   const held = hold.held;
-  const target = held ? held.sha : mainTarget;
+  // A keep (askKeep): the beta moves to the asked commit and stays there while a tester's day runs on it; a move on
+  // demand or a move back ends it.
+  const keepAsk = readJson(paths.keep, null);
+  const kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
+  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
+  const target = held ? held.sha : kept ? kept.sha : mainTarget;
+  const keptWhy = kept
+    ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
+    : null;
   const heldWhy = held
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
@@ -1269,14 +1278,7 @@ export async function round(paths = betaPaths(), io = {}) {
     at: process.env.BETA_MOVE_AT ?? BETA_MOVE_AT,
     asked,
   });
-  // A keep (askKeep): the beta stays on the commit it serves while a tester's day runs on it; a move on demand ends it.
-  const keepAsk = readJson(paths.keep, null);
-  const kept = asked || held ? null : keptFor(keepAsk, head, now());
-  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
-  const keptWhy = kept
-    ? `kept on ${head.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
-    : null;
-  const slot = held ? { due: true, why: heldWhy } : kept ? { due: false, why: keptWhy } : due;
+  const slot = held ? { due: true, why: heldWhy } : kept ? { due: head !== kept.sha, why: keptWhy } : due;
   const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
@@ -1289,13 +1291,15 @@ export async function round(paths = betaPaths(), io = {}) {
   if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
   let why = held
     ? heldWhy
-    : step === 'update'
-      ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
-      : head === target
-        ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
-        : refused
-          ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
-          : slot.why;
+    : kept
+      ? keptWhy
+      : step === 'update'
+        ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+        : head === target
+          ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+          : refused
+            ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
+            : slot.why;
   const record = () =>
     fs.writeFileSync(
       paths.served,
@@ -1860,12 +1864,14 @@ async function main(argv) {
   }
   if (cmd === 'keep') {
     const s = readJson(paths.status, {}) ?? {};
-    const [sha, when, by] = rest;
-    if (!sha || !when) throw new Error('keep <sha> <until> [<by>]: name the commit served and an ISO time (or now)');
-    if (sha !== s.sha)
-      throw new Error(
-        `the beta serves ${String(s.sha ?? 'no commit').slice(0, 9)}, not ${sha.slice(0, 9)}: it keeps only the commit it serves`,
-      );
+    const [want, when, by] = rest;
+    if (!want || !when) throw new Error('keep <sha> <until> [<by>]: name a commit on main and an ISO time (or now)');
+    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
+    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
+    const sha = r.stdout.trim();
+    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+    if (sha !== s.sha && git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
+      throw new Error(`${sha.slice(0, 9)} is not on main: the beta keeps only a commit main has had`);
     const until = when === 'now' ? new Date().toISOString() : when;
     if (!Number.isFinite(Date.parse(until))) throw new Error(`${until} is not a time`);
     askKeep(paths, { sha, until, by: by ?? null });
