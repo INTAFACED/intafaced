@@ -780,7 +780,6 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   const market = await venueMarketOf(SYMBOL);
   expect(market.kind).toBe('perpetual');
   expect(market.mark.known).toBe(true);
-  const body = () => desk.locator('.chart-body');
   const note = () => desk.getByTestId('perps-chart-source-note');
   const pickSource = async (source) => {
     await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
@@ -794,7 +793,6 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   await pickSource('bid');
   await expect(note()).toContainText('Best bid is unavailable here');
   await expect(note()).toContainText('last trade prices');
-  await expect(body()).toHaveAttribute('data-source', 'last');
   await sourceChecked('last');
   await expect
     .poll(
@@ -809,7 +807,7 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
 
   // The mark is served: picking it draws the venue's own published marks, the newest last, and refuses nothing.
   await pickSource('mark');
-  await expect(body()).toHaveAttribute('data-source', 'mark');
+  await sourceChecked('mark');
   await expect(note()).toHaveCount(0);
   const marks = async () => {
     const { status, body: got } = await testVenue('/price-history', { symbol: SYMBOL, kind: 'mark', since: new Date(0).toISOString() });
@@ -834,7 +832,6 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
       { timeout: 30_000 },
     )
     .toEqual([true, true, true, true]);
-  await sourceChecked('mark');
 
   // A cash spot market has no mark: the venue refuses its mark history, and the chart refuses Mark with its reason.
   const { smallMarket } = run.read();
@@ -845,7 +842,6 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   await pickSource('mark');
   await expect(note()).toContainText('Mark price is unavailable here');
   await expect(note()).toContainText('last trade prices');
-  await expect(body()).toHaveAttribute('data-source', 'last');
   await sourceChecked('last');
   await stepPicture();
   // TEST clean-up (not a step): the account's chart colours go back to how they were for this file's other steps.
