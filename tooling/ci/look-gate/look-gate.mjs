@@ -65,7 +65,7 @@ import * as gpu from './gpu-budget.mjs';
 import { KIT_CONFIG, judgeKit, measureKit, offKitSection } from './kit-set.mjs';
 
 export { KIT_CONFIG, judgeKit, measureKit, offKit, offKitSection } from './kit-set.mjs';
-import { sweepRoutes } from '../../../apps/customer/tests/real-app/routes.mjs';
+import { sweepRoutes } from './rooms.mjs';
 import * as world from '../../../apps/customer/tests/real-app/look-fixtures.mjs';
 import { fixtureAnswer as answerAt } from './fixture-answer.mjs';
 import { adminRoutes, edgeAnswer, isAddressInUse, sealSession, startAdmin } from './admin.mjs';

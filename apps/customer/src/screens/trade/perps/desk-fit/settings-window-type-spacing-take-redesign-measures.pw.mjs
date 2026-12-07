@@ -5,7 +5,8 @@ useDemoNode();
 
 // Issue 12921: the settings window's words and spacing measure as the redesign's settings pages (S05-S07; px at its
 // 1710x985, the same at 1440): section titles bold, tick and radio words in the main text, ticks 26 apart with 9 to
-// their words, the page 24 under the head's rule, and at the foot the rule 24 under the last control and a bold Reset.
+// their words, the page 24 under the head's rule, and at the foot the rule 24 under the last control and a semibold Reset
+// (30 tall, 600: the desk-parity reading of issue 14334).
 for (const [width, height] of [
   [1710, 985],
   [1440, 900],
@@ -33,7 +34,7 @@ for (const [width, height] of [
     expect(second.top - first.top).toBeCloseTo(26, 0);
     expect(await sized(ticks.first(), 'color', 'column-gap')).toEqual({ color: main, 'column-gap': '9px' });
 
-    // The foot: the rule 24 under the last control, 24 to Reset (32 tall, bold), about 24 to the window's bottom.
+    // The foot: the rule 24 under the last control, 24 to Reset (30 tall, 600), about 24 to the window's bottom.
     const foot = display.locator('.lo-reset-block');
     const footRule = await boxOf(foot.locator('.lo-divider'));
     const lastControl = await foot.evaluate((el) => el.previousElementSibling.getBoundingClientRect().bottom);
@@ -41,8 +42,8 @@ for (const [width, height] of [
     const reset = page.getByTestId('perps-settings-display-reset');
     const resetBox = await boxOf(reset);
     expect(resetBox.top - footRule.bottom).toBeCloseTo(24, 0);
-    expect(resetBox.height).toBeCloseTo(32, 0);
-    expect((await sized(reset, 'font-weight'))['font-weight']).toBe('700');
+    expect(resetBox.height).toBeCloseTo(30, 0);
+    expect((await sized(reset, 'font-weight'))['font-weight']).toBe('600');
     expect(Math.abs((await boxOf(dialog)).bottom - resetBox.bottom - 24)).toBeLessThanOrEqual(1.5);
 
     // S07a: the radios' words in the main text, 24 apart; every section title on the chart pages bold.

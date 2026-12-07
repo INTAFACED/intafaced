@@ -155,6 +155,8 @@ export const JOURNEY_CI = [
   'tooling/ci/post-merge-trust.mjs',
   // Which steps the menus reach on the hosted beta's build, from the crawl's record (menu-reach.pw.mjs).
   'tooling/ci/menu-reach.mjs',
+  // The look gate's room list: tests/real-app/routes.mjs re-exports it for main's copy of the gate (look-pr.yml).
+  'tooling/ci/look-gate/rooms.mjs',
   'tooling/ci/menu-reach.test.mjs',
   'tooling/ci/review-marker.mjs',
   // The paths that draw a Customer room or kit part, read by the seal's review rule and the journeys pick.
@@ -414,6 +416,7 @@ export const STACK_HELPERS = [
   'notices.mjs',
   'p2p.mjs',
   'real-app.playwright.config.mjs',
+  'routes.mjs',
   'services.mjs',
   'stack.mjs',
   'staff.mjs',
