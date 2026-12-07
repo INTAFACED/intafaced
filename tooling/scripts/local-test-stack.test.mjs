@@ -2863,6 +2863,7 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/support/guest/verify') return at('features/more/GuestVerify.tsx');
     if (routePath === '/support' || routePath.startsWith('/support/')) return at('features/more/Support.tsx');
     if (routePath === '/uc/account') return at('features/account/Account.tsx');
+    if (routePath === '/account/investing') return at('features/account/overview/AccountOverview.tsx');
     if (routePath === '/uc/safe') return at('features/account/Security.tsx');
     if (routePath === '/uc/safe/api-keys') return at('features/account/ApiKeys.tsx');
     if (routePath === '/uc/safe/api-keys/new') return at('features/account/ApiKeyCreate.tsx');
