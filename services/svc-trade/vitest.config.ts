@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 
 // Business fixtures exercise trade behaviour with an explicitly unconfigured
 // screening socket (the same stance as svc-bank / svc-agents / svc-token). Tests
@@ -12,6 +12,10 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 export default defineConfig({
   test: {
     ...TEST_BUDGET,
+    // Worker threads, not processes, where the workers take no node flags (CI): a thread starts and loads each file's
+    // modules sooner than a new process. Each file's test schema is still its own (packages/db testing.ts names it by
+    // process and thread).
+    pool: workerPool(),
     setupFiles: ['./vitest.futures-open-fixture.ts'],
     env: {
       // TRD-0522: production create refuses while TRADE_ALGO_JOBS_ENABLED is off.
