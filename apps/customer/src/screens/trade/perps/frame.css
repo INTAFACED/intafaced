@@ -127,6 +127,24 @@
   inline-size: 1.1429rem;
   block-size: 1.1429rem;
 }
+/* The Perpetuals list's "+" in its panel's head, last before ⋮, as the redesign draws it (S01 at 2×: + 735–758, ⋮
+   801–804): a 12px mark in the ⋮'s grey whose middle sits 28 before the ⋮'s, and as tall as the ⋮'s key. */
+:where(.rd) .widget-chrome .chrome-actions > span:has(> .pdm-add) {
+  display: contents;
+}
+:where(.rd) .widget-chrome .pdm-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.2857rem;
+  inline-size: 1.7143rem;
+  block-size: 2.2857rem;
+  color: var(--muted);
+}
+:where(.rd) .widget-chrome .pdm-add svg {
+  inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+}
 :where(.rd) .topbar .add-widget {
   padding-inline: 0.8571rem;
   border-radius: 0.2857rem;

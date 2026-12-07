@@ -1,12 +1,12 @@
 /*
  * The perp desk's markets column (DeskMarkets.tsx), measured from the redesign's watchlist panel and symbol search: a 34px head with the list's name, a
- * 13px bold header row, 40px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+ Add" at the foot; the
+ * 13px bold header row, 40px rows with a quiet 13px rank, the picked row tinted in the panel's link colour, "+" in the panel's head; the
  * search a 324.5px panel 4px under its key, one key in its field, 24px chips 4 apart, 13px bold group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
  * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
  */
 
-/* The column takes the panel's height left after the venue's information below it, never less than the head, three rows
-   and "+ Add"; the list scrolls inside it, so a row is never drawn over "+ Add" or what follows. */
+/* The column takes the panel's height left after the venue's information below it, never less than the head and three
+   rows; the list scrolls inside it, so a row is never drawn over what follows. */
 .pdm {
   position: relative;
   display: flex;
@@ -23,7 +23,6 @@
   gap: 0.25rem;
   min-block-size: 2.43rem;
 }
-.pdm-add svg,
 .pdm-row-keys svg,
 .pdm-search svg {
   inline-size: 1rem;
@@ -277,15 +276,6 @@
     grid-column: auto;
     text-align: end;
   }
-}
-
-/* "+ Add" at the foot, a 40px row. */
-.pdm > .pdm-add {
-  display: flex;
-  align-self: flex-start;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.8571rem;
 }
 
 /* The market search: a 324.5px panel on the kit's popover (its surface, hairline and shadow), under the head and over the

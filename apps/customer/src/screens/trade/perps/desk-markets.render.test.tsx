@@ -631,7 +631,7 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     expect(state.layoutList).toBe('own-favourites');
     expect($('[data-testid="perps-watchlist-switch"]')?.textContent).toBe('Favourites');
     expect(rowIds()).toEqual([]);
-    expect(empty()).toBe('You have no favourite markets. Add one with + Add, and your list shows here.');
+    expect(empty()).toBe('You have no favourite markets. Add one with the + above the list, and your list shows here.');
     click($('[data-testid="perps-watchlist-add"]'));
     click(button('Add ETH-PERP to Watchlist'));
     await flush();
