@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
 import { formatDateTime } from '@intafaced/i18n';
-import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
+import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -136,7 +136,7 @@ export function OptionChain({
     <div className="rd pd-own pdo">
       {bar
         ? createPortal(
-            <span className="pdo-views chain-header" role="group" aria-label={t('Chain view')}>
+            <span className="pdo-views chain-header" role="radiogroup" aria-label={t('Chain view')}>
               <span className="chart-price lt-num">{fmtPrice(under.mark.known ? under.mark.value : null, under.tickSize)}</span>
               {change ? (
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
@@ -144,20 +144,15 @@ export function OptionChain({
                   <span>{fmtPct(change)}</span>
                 </span>
               ) : null}
-              {VIEWS.map((one) => (
-                <Button
-                  key={one}
-                  tone="bare"
-                  className={one === view ? 'chain-tab is-active' : 'chain-tab'}
-                  aria-pressed={one === view}
-                  onClick={() => {
-                    setView(one);
-                    keepChain({ view: one });
-                  }}
-                >
-                  {t(one)}
-                </Button>
-              ))}
+              <Choices
+                item="chain-tab"
+                value={view}
+                options={VIEWS.map((one) => [one, t(one)] as const)}
+                onPick={(one) => {
+                  setView(one);
+                  keepChain({ view: one });
+                }}
+              />
             </span>,
             bar,
           )
@@ -427,6 +422,37 @@ const formatListDay = (day: string, now: number) =>
     timeZone: 'UTC',
   });
 
+/**
+ * One choice of a few, as the reference draws its switches: a round button for each, hidden, under the words that are
+ * pressed (issue 13829). A screen reader hears a group of round buttons, and the arrow keys move between them.
+ */
+function Choices<V extends string>({
+  item,
+  value,
+  options,
+  onPick,
+}: {
+  /** The class each choice's words are drawn with. */
+  item: string;
+  value: V;
+  options: readonly (readonly [V, string])[];
+  onPick: (next: V) => void;
+}) {
+  const name = useId();
+  return options.map(([id, word]) => (
+    <Radio
+      key={id}
+      name={name}
+      value={id}
+      className={`pdo-switch ${item}${id === value ? ' is-active' : ''}`}
+      checked={id === value}
+      onSelect={() => onPick(id)}
+    >
+      {word}
+    </Radio>
+  ));
+}
+
 function Pair<V extends string>({
   label,
   value,
@@ -439,18 +465,8 @@ function Pair<V extends string>({
   onPick: (next: V) => void;
 }) {
   return (
-    <div className="lo-chain-seg" role="group" aria-label={label}>
-      {options.map(([id, word]) => (
-        <Button
-          key={id}
-          tone="bare"
-          className={id === value ? 'lo-chain-seg-btn is-active' : 'lo-chain-seg-btn'}
-          aria-pressed={id === value}
-          onClick={() => onPick(id)}
-        >
-          {word}
-        </Button>
-      ))}
+    <div className="lo-chain-seg" role="radiogroup" aria-label={label}>
+      <Choices item="lo-chain-seg-btn" value={value} options={options} onPick={onPick} />
     </div>
   );
 }
