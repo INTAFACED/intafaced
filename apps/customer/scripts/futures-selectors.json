@@ -398,6 +398,7 @@
     { "kind": "role", "role": "button", "name": "Change amount", "from": ["apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Change leverage", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Change your answer", "from": ["project-state:tooling/beta/ready.mjs"] },
+    { "kind": "role", "role": "button", "name": "Chart focus", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "role", "role": "button", "name": "Checklist settings", "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs"] },
     {
       "kind": "role",
@@ -2122,9 +2123,16 @@
     {
       "kind": "testid",
       "name": "pc-host",
-      "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs", "apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
+      "from": [
+        "apps/customer/tests/real-app/J-charts-desk-15.pw.mjs",
+        "apps/customer/tests/real-app/J-charts-desk-20.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-32.pw.mjs"
+      ]
     },
     { "kind": "testid", "name": "perps-blotter-venues", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
+    { "kind": "testid", "name": "perps-chart", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
+    { "kind": "testid", "name": "perps-chart-interval", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
+    { "kind": "testid", "name": "perps-layouts", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-rule", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "pm-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
@@ -2562,7 +2570,11 @@
       ]
     },
     { "kind": "testid", "name": "venue-mark-rule", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
-    { "kind": "testid", "name": "venue-market", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "venue-market",
+      "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs", "apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"]
+    },
     { "kind": "testid", "name": "venue-market-event", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     { "kind": "testid", "name": "venue-market-event-state", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },
     { "kind": "testid", "name": "venue-market-event-words", "from": ["apps/customer/tests/real-app/J-derivatives-27.pw.mjs"] },

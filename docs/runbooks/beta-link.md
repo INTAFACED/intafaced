@@ -23,6 +23,10 @@ The Customer app on the latest `main`, always on, on TEST funds only, for the ow
   testers: within 15 seconds it goes back to `<sha>`, a commit on main (default: the one before the commit served), and
   holds there until main moves past the main of that moment; `status` names the held commit and why, and `move` ends the
   hold at once (#11065).
+- **Keep it for a tester:** `node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]`, which the 48-hour tester script
+  asks once its first visit passes: the beta stays on `<sha>`, the commit it serves, until `<until>` (at most 30 hours
+  from the ask), so the tester's later visits and the build's count read the same build; `keep <sha> now` or `move`
+  ends it.
 
 ## How it works
 
@@ -128,6 +132,14 @@ on the venue opens no socket (2 Dec): it reads its book and candles over HTTP.
    once the funds land, so it shows Full and the balance with no sign-out (#11217); then trade.
 
 Everything you see is TEST: prices, balances and limits carry the TEST label, and nothing can move real money.
+
+**Just looking? Turn on the tour** (#14350): open `https://beta.intafaced.com/__tour/on` once, signed in through the
+beta login. It sends you to the site; from there click forward with nothing to type. In this browser only, the tour
+types into empty fields what a tester would: a fresh TEST address of yours (your token, `.tour` and a time stamp, at
+`local-test.invalid`; each browser starts its own, #14409), each mailed code (the sign-up, sign-in and device codes, your own newest only), About you, a
+password and the Full verification request. It presses nothing, and every check runs as for anyone. A small chip,
+bottom left, shows the address and password in use, **Start over** (signs out and starts again with a new address) and
+**Turn off** (or open `/__tour/off`).
 
 **Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes
 each Access-verified viewer's token to the mailbox, and the mailbox records it in `~/.intafaced/beta/invited.json`;

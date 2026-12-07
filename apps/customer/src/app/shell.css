@@ -405,15 +405,30 @@
     font-size: var(--lit-type-micro-size);
     line-height: var(--lit-type-micro-line);
   }
-  /* A blocked room: what it waits for, above the room (its feature row's reason) */
+  /* A blocked room: what it waits for, above the room (its feature row's reason). It lines up with the room under it
+     (issue 13728): its inline margins put its edges on the room's content edges, from the same width and gutter as the
+     room's frame: the kit's page frame (volt.css) by default, the kit's PageGrid or a reading or form template, or the
+     older Page (shared/styles.css). */
   .room-blocker {
-    margin: var(--if-space-2) var(--if-space-6) 0;
+    --room-blocker-max: var(--if-container-max);
+    --room-blocker-gutter: var(--if-gutter);
+    box-sizing: border-box;
+    margin-block: var(--if-space-2) 0;
+    margin-inline: max(var(--room-blocker-gutter), calc((100% - var(--room-blocker-max)) / 2 + var(--room-blocker-gutter)));
     padding: var(--if-space-1-5) var(--if-space-3);
     overflow-wrap: anywhere;
     border: 1px solid var(--lit-line-strong);
     border-radius: var(--lit-radius-control);
     color: var(--lit-text-2);
     font-size: var(--lit-type-label-size);
+  }
+  .room-blocker:has(+ * :is(.lt-page, .lt-room:is([data-template='reading'], [data-template='flow']))) {
+    --room-blocker-max: var(--lt-page-max);
+    --room-blocker-gutter: var(--lt-page-gutter);
+  }
+  .room-blocker:has(+ * .page) {
+    --room-blocker-max: var(--page-max);
+    --room-blocker-gutter: var(--page-gutter);
   }
   .tb-dev {
     max-inline-size: calc(var(--if-space-1) * 306);

@@ -497,6 +497,13 @@ export const TEST_VENUE_ACCOUNT_FEE = '1';
  * venue's adapter declares its own; this TEST value stands in on test stacks only.
  */
 export const TEST_VENUE_AGENT_VALIDITY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
+/**
+ * TEST: how long after its nonce (microseconds on the venue's clock) this venue may still apply a signed action, as
+ * Hyperliquid's two-day nonce window (`PreparedVenueAction.expiresAtMs`). Bytes sent from then are refused unapplied.
+ */
+export const TEST_VENUE_NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
+/** The instant from which bytes signed under `nonce` are never applied here. */
+const nonceExpiresAtMs = (nonce: string) => Math.floor(Number(nonce) / 1000) + TEST_VENUE_NONCE_WINDOW_MS;
 
 export interface SimSwitches {
   venueDown: boolean;
@@ -969,7 +976,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
-  /** TEST: each perpetual's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
+  /** TEST: each market's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
   private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
@@ -1459,13 +1466,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * TEST control: the perpetual's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`), from which its
-   * 24 h move is read (J-charts-desk-24 #5); null publishes none again, the simulator's default. The simulator keeps no
-   * day of marks, so without this no perpetual has a 24 h figure. The mark itself is not moved.
+   * TEST control: the market's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`, on its perpetuals
+   * and its spot markets alike), from which its 24 h move is read (J-charts-desk-24 #5; a spot screen by the 24 h move,
+   * J-charts-desk-12 #1); null publishes none again, the simulator's default. The simulator keeps no day of marks and lets
+   * go of old prints, so without this no market has a 24 h move. No mark, print or book is moved.
    */
   setDayOpen(symbol: string, price: Amount | null): void {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no 24 h price here`);
+    this.market(symbol);
     if (price === null) {
       this.dayOpens.delete(symbol);
       return;
@@ -1830,8 +1837,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (m.kind !== 'spot') continue;
       const kept = this.prints.get(m.symbol) ?? [];
       const oldest = kept[0];
+      // The price 24 hours ago is a figure set as published (`setDayOpen`), never made from the prints, so it stands either way.
+      const openPrice = this.dayOpens.get(m.symbol);
+      const opened = openPrice === undefined ? {} : { openPrice };
       if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
-        list.push({ symbol: m.symbol });
+        list.push({ symbol: m.symbol, ...opened });
         continue;
       }
       let highPrice: Amount | undefined;
@@ -1851,6 +1861,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         baseVolume,
         volume,
         ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+        ...opened,
       });
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -2192,6 +2203,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       digest: to === 'signed' ? digestOf(typedData) : `unsigned:${nonce}`,
       builderFee,
       preparedAt: this.clock(),
+      expiresAtMs: nonceExpiresAtMs(nonce),
     };
   }
 
@@ -2699,6 +2711,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       // The venue only knows the nonce is used: never a definite refusal (the first action may be the caller's own).
       if (seen.digest !== digest) return { definite: false, reason: 'already_submitted' };
       return seen.outcome;
+    }
+    // Past its nonce window the venue never applies the bytes: refused, nothing applied, the nonce not kept.
+    if (this.clock().getTime() >= nonceExpiresAtMs(prepared.nonce)) {
+      return {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: this.venue.id, code: 'nonce_rejected', detail: "the nonce is outside the venue's window" },
+        asOf: this.clock(),
+      };
     }
 
     // Every signed action the venue receives counts toward the account's day (J-derivatives-29 #9 #10).

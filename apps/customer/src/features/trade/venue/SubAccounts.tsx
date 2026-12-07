@@ -105,13 +105,19 @@ export function SubAccountsPanel({
       {list.map((s) => (
         <SubAccountBalances key={s.subAccount} owner={owner} subAccount={s.subAccount} name={s.name} />
       ))}
-      <label className="lt-field">
-        <span>{t('Sub-account name')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
-      </label>
-      <Button tone="secondary" onClick={() => void open()}>
-        {t('Open sub-account')}
-      </Button>
+      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
+          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
+      {subs.data ? (
+        <>
+          <label className="lt-field">
+            <span>{t('Sub-account name')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
+          </label>
+          <Button tone="secondary" onClick={() => void open()}>
+            {t('Open sub-account')}
+          </Button>
+        </>
+      ) : null}
       {list.length > 0 ? (
         <>
           <label className="lt-field">

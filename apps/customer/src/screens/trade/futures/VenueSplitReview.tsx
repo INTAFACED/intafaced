@@ -119,7 +119,10 @@ export function VenueSplitReview({
     setBusy(true);
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: status.builder.feeBps },
-      { actionKey: keys.builderApproval(owner, status.builder.address, status.builder.feeBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner, status.builder.address, status.builder.feeBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     setBusy(false);
     setApproving(answer);

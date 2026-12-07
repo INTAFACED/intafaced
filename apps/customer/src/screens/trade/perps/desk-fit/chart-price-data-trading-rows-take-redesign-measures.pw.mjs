@@ -6,7 +6,7 @@ useDemoNode();
 // Issue 12921: the settings' chart Price, Data and Trading pages lay their rows out as the redesign's pictures do (S07b-d;
 // px at its 1710x985, the same at 1440): the countdown is the fourth tick under the main market; ticks sit at their
 // switch's own edge, the first tick's middle 25 under the switch's and each next 26 on, a radio's 24; a switch's middle
-// 33 under the tick before it and 32 under a switch; a section title's middle 24 above a radio's and 32 above a switch's.
+// 33 under the tick before it and 32 under a switch or radio; a section title's middle 24 above a radio's and 32 above a switch's.
 // A switch under a section title has regular words; one heading its own group stays bold.
 
 /** The middle of a row, from the top of the page. */
@@ -78,6 +78,9 @@ for (const [width, height] of [
     near(await apart(kindRow(4), row(page, 'openPositions')), 33);
     near(await apart(row(page, 'openPositions'), row(page, 'pnlUnit-amount')), 24);
     near(await apart(row(page, 'pnlUnit-amount'), row(page, 'pnlUnit-percent')), 24);
-    near(await apart(row(page, 'pnlUnit-percent'), row(page, 'stackLabels')), 32);
+    // Include option positions on underlying: a tick at the radios' edge, 25 under Open P&L % and 33 over Stack labels.
+    near(await apart(row(page, 'pnlUnit-percent'), row(page, 'optionPositions')), 25);
+    expect((await boxOf(control(page, 'optionPositions'))).left).toBeCloseTo((await boxOf(control(page, 'pnlUnit-percent'))).left, 0);
+    near(await apart(row(page, 'optionPositions'), row(page, 'stackLabels')), 33);
   });
 }

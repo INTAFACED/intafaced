@@ -1,0 +1,37 @@
+import { defineCopy } from '../../shared/i18n';
+
+/** English source only. The desk menu's "Connect mobile device" dialog (J-identity-02 #5, approved from this session). */
+export const connectDeviceCopy = defineCopy('account-connect-device', {
+  title: 'Connect mobile device',
+  close: 'Close connect mobile device',
+  lead: 'Sign in on your phone, then approve it here. Nothing is linked until you approve it.',
+  qrLabel: 'Code that opens INTAFACED sign-in on your phone',
+  qrFailed: 'The code could not be drawn. Open the address below on your phone instead.',
+  step1: 'Scan the code with your phone’s camera, or open the address on your phone.',
+  step2: 'Sign in with your email and password. Your phone then asks to authorise the device.',
+  step3: 'Approve it below. Your phone signs in by itself within a few seconds.',
+  signedOut: 'Sign in on this browser first: a phone is approved from a browser that is already trusted.',
+  signIn: 'Sign in',
+  checkOff:
+    'The new-device check is switched off, so your phone signs in without waiting for approval. It shows below once it has signed in.',
+  waitingTitle: 'Waiting for approval',
+  waitingEmpty: 'No phone is waiting yet. This list checks again every few seconds.',
+  waitingRow: '{device}, asked {time}',
+  approve: 'Approve',
+  approveLabel: 'Approve {device}',
+  approveTitle: 'Approve this phone',
+  approveBody: 'Confirm it is you. Approve only a sign-in you just made yourself.',
+  otpField: '6-digit code from your authenticator app',
+  withCode: 'Confirm with code',
+  withPasskey: 'Confirm with a passkey',
+  cancel: 'Cancel',
+  working: 'Working…',
+  invalidOtp: 'Enter the 6-digit code from your authenticator app.',
+  approved: 'Approved. Your phone signs in within a few seconds.',
+  connectedTitle: 'Connected',
+  connectedRow: '{device}, trusted {time}',
+  'auth.device_not_trusted': 'Approve a phone from a browser that is itself trusted. This one is not.',
+  'identity.device_not_found': 'That sign-in request was not found. It may have been for another account.',
+  'auth.code_expired': 'That sign-in request has run out. Sign in on your phone again.',
+  'auth.too_many_attempts': 'Too many wrong codes were tried on that sign-in. Sign in on your phone again.',
+});

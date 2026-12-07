@@ -1503,10 +1503,15 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return true;
   }
 
+  /** The trade jurisdiction for the person's own venue account, where the trading checks' clear counts (`tradeTier`). */
+  function requireVenueJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal): boolean {
+    return requireTradeJurisdiction(req, reply, principal, tradeTier(principal));
+  }
+
   attachGridRestRoutes(app, deps.grid, { requirePrincipal, requireTradeJurisdiction });
   attachRecurringRestRoutes(app, deps.recurring ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
   const agentOrders = deps.agentOrders ?? null;
@@ -1514,7 +1519,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requirePrincipal,
     // The venue holds the person's own funds, not ours: the trading checks' clear (`trd`) opens it, as the owner
     // decided. Every custodial route above keeps reading the approved level alone.
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     // J-derivatives-01 #2: the same region and level check, read as a reason on the gated list instead of a refusal.
     tradeAccessBlocker: (req, principal) => {
       const decision = tradeAccessDecision(req, principal, tradeTier(principal));
@@ -1548,14 +1553,16 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requireTradeJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
+  // A position's take profit and stop loss, and a spot stop, are trigger orders on the person's own venue account: the
+  // trading checks' clear opens them as it opens the venue order they protect.
   attachProtectionRoutes(app, deps.venueProtections ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
   attachSpotConditionalRoutes(app, deps.venueSpotConditionals ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
 

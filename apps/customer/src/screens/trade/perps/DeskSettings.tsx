@@ -33,13 +33,17 @@ import { askedToOpen } from './popover';
 import { useDeskPlace } from './places';
 import { DailyLossRule } from '../../../features/trade/risk/DailyLossParts';
 import { dailyLossCopy } from '../../../features/trade/risk/daily-loss-copy';
+import { ConnectDevice } from '../../../features/account';
+import { MODIFIERS } from './modifier-keys';
+import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'reset';
+type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
 
 /**
- * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
- * it opens, a list of pages at the start and the chosen page beside it, and the keyboard shortcuts. Display and privacy
+ * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
+ * settings dialog it opens, a list of pages at the start and the chosen page beside it, the phone pairing dialog
+ * (features/account ConnectDevice) and the keyboard shortcuts. Display and privacy
  * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
  * settings in its desk settings (`trade.desk.settings`). The daily loss limit is the venue account's own rule, kept by
  * svc-trade (J-derivatives-35): its page is where `/trade/risk/rules` opens, once the wallet that owns the account is
@@ -54,10 +58,16 @@ export function DeskSettingsKey({
   container,
   owner = null,
   keyMarket,
+  folded,
 }: {
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
   keyMarket: string;
+  /**
+   * On a phone the key sits in the top bar's folded menu: a choice that opens a window or leaves the desk folds that menu
+   * away (issue 14399, it stayed open over the part tabs once the window closed), and focus goes back to the menu's key.
+   */
+  folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
@@ -71,10 +81,17 @@ export function DeskSettingsKey({
     if (rules) navigate(`/trade/futures${location.search}`, true);
   };
   const [shortcuts, setShortcuts] = useState(false);
+  const [pairing, setPairing] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
-  const keyBack = useCallback(() => key.current, []);
+  const fold = useRef(folded);
+  fold.current = folded;
+  const keyBack = useCallback(() => fold.current?.key() ?? key.current, []);
+  const folding = (choose: () => void) => () => {
+    fold.current?.close();
+    choose();
+  };
   /**
    * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
    * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
@@ -95,8 +112,15 @@ export function DeskSettingsKey({
             key: 'settings',
             icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
-            onSelect: () => setOpen('display'),
+            onSelect: folding(() => setOpen('display')),
             testId: 'perps-menu-settings',
+          },
+          {
+            key: 'connect-device',
+            icon: <OverlayIcon name="phone" />,
+            label: t('Menu connect device'),
+            onSelect: () => setPairing(true),
+            testId: 'perps-menu-connect-device',
           },
           {
             key: 'privacy',
@@ -110,15 +134,15 @@ export function DeskSettingsKey({
             key: 'shortcuts',
             icon: <OverlayIcon name="keyboard" />,
             label: t('Menu shortcuts'),
-            hint: t('Menu shortcuts key'),
-            onSelect: () => setShortcuts(true),
+            hint: `${MODIFIERS.mod} /`,
+            onSelect: folding(() => setShortcuts(true)),
             testId: 'perps-menu-shortcuts',
           },
           {
             key: 'help',
             icon: <OverlayIcon name="help" />,
             label: t('Menu help'),
-            onSelect: () => navigate('/support'),
+            onSelect: folding(() => navigate('/support')),
             testId: 'perps-menu-help',
           },
         ]}
@@ -126,6 +150,7 @@ export function DeskSettingsKey({
       {open
         ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
         : null}
+      {pairing ? inLayer(<ConnectDevice onClose={() => setPairing(false)} returnTo={keyBack} />) : null}
       {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
   );
@@ -139,8 +164,13 @@ type PageLabel =
   | 'Page chart price'
   | 'Page chart data'
   | 'Page chart trading'
+  | 'Page social privacy'
+  | 'Page social account'
   | 'Page reset';
-const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items: readonly { id: Page; label: PageLabel }[] }[] = [
+const PAGES: readonly {
+  group: 'Group app' | 'Group chart' | 'Group social' | 'Group all';
+  items: readonly { id: Page; label: PageLabel }[];
+}[] = [
   {
     group: 'Group app',
     items: [
@@ -156,6 +186,13 @@ const PAGES: readonly { group: 'Group app' | 'Group chart' | 'Group all'; items:
       { id: 'chart-price', label: 'Page chart price' },
       { id: 'chart-data', label: 'Page chart data' },
       { id: 'chart-trading', label: 'Page chart trading' },
+    ],
+  },
+  {
+    group: 'Group social',
+    items: [
+      { id: 'social-privacy', label: 'Page social privacy' },
+      { id: 'social-account', label: 'Page social account' },
     ],
   },
   { group: 'Group all', items: [{ id: 'reset', label: 'Page reset' }] },
@@ -188,6 +225,7 @@ function SettingsDialog({
     <Dialog
       title={t('Dialog title')}
       closeLabel={t('Close')}
+      moveHint={t('Move hint')}
       onClose={onClose}
       pressOutside
       returnTo={returnTo}
@@ -220,6 +258,10 @@ function SettingsDialog({
             <OrdersPage record={record} />
           ) : page === 'daily-loss' ? (
             <DailyLossPage owner={owner} />
+          ) : page === 'social-privacy' ? (
+            <SocialPrivacyPage />
+          ) : page === 'social-account' ? (
+            <SocialAccountPage />
           ) : page === 'reset' ? (
             <ResetPage record={record} back={() => setPage(before)} />
           ) : (
@@ -264,7 +306,6 @@ function DisplayPage() {
           label={t('Theme')}
           value="dark"
           options={[{ value: 'dark', label: t('Theme dark') }]}
-          disabled
           title={t('Theme note')}
           testId="perps-settings-theme"
         />

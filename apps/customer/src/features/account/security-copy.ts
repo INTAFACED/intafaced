@@ -63,6 +63,8 @@ export const securityCopy = defineCopy(
     logout: 'Sign out everywhere',
     unknown: 'Confirmation not received',
     unknownBody: 'The original action was sent and its result is still unknown. Do not repeat this action.',
+    logoutUnknownBody:
+      'Sign out everywhere was sent and its result is still unknown. Signing out everywhere again is safe: it ends the same sessions, and a confirmed sign-out clears this notice.',
     lookup: 'A current list or status cannot confirm this original request. These references stay available when you return.',
     preparationUnknown: 'Setup result not received',
     optionsBoundary:
@@ -163,6 +165,8 @@ export const securityCopy = defineCopy(
       logout: 'Cerrar todas las sesiones',
       unknown: 'No se recibió confirmación',
       unknownBody: 'La acción original se envió y su resultado sigue siendo desconocido. No repitas esta acción.',
+      logoutUnknownBody:
+        'Se envió el cierre de todas las sesiones y su resultado sigue siendo desconocido. Volver a cerrar todas las sesiones es seguro: termina las mismas sesiones, y un cierre confirmado borra este aviso.',
       lookup:
         'Una lista o un estado actual no pueden confirmar esta solicitud original. Estas referencias seguirán disponibles cuando vuelvas.',
       preparationUnknown: 'No se recibió el resultado de la configuración',
@@ -267,6 +271,8 @@ export const securityCopy = defineCopy(
       logout: 'Se déconnecter partout',
       unknown: 'Confirmation non reçue',
       unknownBody: 'L’action initiale a été envoyée et son résultat reste inconnu. Ne la répétez pas.',
+      logoutUnknownBody:
+        'La déconnexion partout a été envoyée et son résultat reste inconnu. Se déconnecter partout à nouveau est sans risque : cela ferme les mêmes sessions, et une déconnexion confirmée efface cet avis.',
       lookup:
         'Une liste ou un état actuel ne peut pas confirmer cette demande initiale. Ces références restent disponibles à votre retour.',
       preparationUnknown: 'Résultat de la configuration non reçu',

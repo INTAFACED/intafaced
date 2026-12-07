@@ -1,5 +1,5 @@
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
@@ -20,6 +20,9 @@ vi.mock('../../shared/resource', () => ({
 
 import { PayRoutes } from './PayRoutes';
 import { featureById, isFeatureLive } from '../../app/feature-registry';
+import betaScreens from '../../app/beta-screens.json';
+import { betaRoomList, betaShownHref } from '../../app/beta-volt';
+import { rooms } from '../../app/navigation';
 
 const ready = <T,>(data: T) => ({ status: 'ready' as const, data });
 const owner = {
@@ -76,5 +79,32 @@ describe('/pay rooms through the normal app (no PayBusinessProvider)', () => {
   it('is listed as live in the feature registry, since its rooms open without a separate business provider', () => {
     expect(featureById('business-pay')?.status).toBe('live');
     expect(isFeatureLive('business-pay')).toBe(true);
+  });
+});
+
+/**
+ * The beta shows `/pay/developer` (Business search offers it as Pay > Developer) but keeps `/pay/developer/keys` off, so
+ * sending the browser to the keys address lands back on `/pay/developer`: the address must draw the keys room itself.
+ */
+describe('/pay/developer in the beta build', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('draws the developer keys room at /pay/developer, never a blank room, when the beta keeps the keys address off', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(betaShownHref('/pay/developer/keys')).toBe('/pay/developer');
+    answers.myAccess = ready({ memberships: [owner] });
+    answers.merchant = ready({
+      id: MERCHANT,
+      userId: ME,
+      mode: 'gateway',
+      status: 'active',
+      kybStatus: 'approved',
+      kybRef: null,
+      feeBps: null,
+    });
+    const out = renderToString(<PayRoutes path="/pay/developer" />);
+    expect(out).toContain('Business navigation');
+    expect(out).toContain('API keys');
+    expect(out).not.toMatch(/Page not found/);
   });
 });

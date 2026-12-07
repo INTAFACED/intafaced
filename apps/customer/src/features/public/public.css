@@ -4,15 +4,15 @@
   align-items: center;
   gap: var(--if-space-14);
   padding-inline: max(var(--if-space-7), calc((100vw - 1280px) / 2));
-  border-bottom: 1px solid var(--color-divider);
+  border-block-end: 1px solid var(--lit-line-strong);
 }
 .public-header nav {
   display: flex;
   gap: var(--if-space-7);
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .public-header nav a:hover {
-  color: var(--color-text);
+  color: var(--lit-text-1);
 }
 .public-signin {
   margin-left: auto;
@@ -32,13 +32,13 @@
   cursor: pointer;
   list-style: none;
   padding-block: var(--if-space-2-5);
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .public-menu > summary::-webkit-details-marker {
   display: none;
 }
 .public-menu[open] > summary {
-  color: var(--color-text);
+  color: var(--lit-text-1);
 }
 .public-menu > nav {
   position: absolute;
@@ -50,11 +50,11 @@
   gap: var(--if-space-5);
   min-inline-size: 10rem;
   padding: var(--if-space-5);
-  background: var(--color-surface);
-  border: 1px solid var(--color-divider);
+  background: var(--lit-solid-bg);
+  border: 1px solid var(--lit-line-strong);
 }
 .public-signin span {
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
   font-size: 22px;
 }
 .home-hero {
@@ -64,7 +64,7 @@
 }
 .home-hero .eyebrow {
   letter-spacing: 0.1em;
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
 }
 .home-hero h1 {
   margin: var(--if-space-7) 0;
@@ -74,47 +74,47 @@
   font-weight: 500;
 }
 .home-hero h1 span {
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
 }
 .hero-description {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
   max-width: 510px;
   font-size: 18px;
-  line-height: var(--if-leading-lg);
+  line-height: 1.5714rem;
   margin-bottom: var(--if-space-8);
 }
 .hero-note {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
   max-width: 470px;
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
   margin-top: var(--if-space-4);
 }
 .hero-doors {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   margin-top: 76px;
 }
 .hero-doors a {
   padding: var(--if-space-6) var(--if-space-6) var(--if-space-3) 0;
 }
 .hero-doors a + a {
-  border-left: 1px solid var(--color-divider);
+  border-inline-start: 1px solid var(--lit-line-strong);
   padding-left: var(--if-space-7);
 }
 .hero-doors span {
-  color: var(--color-mix-secondary);
-  font-size: var(--if-text-xs);
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
 }
 .hero-doors h2 {
   font-size: 26px;
   margin: var(--if-space-5) 0 var(--if-space-3);
 }
 .hero-doors p {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .hero-doors a:hover h2 {
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
 }
 .home-detail {
   max-width: 1280px;
@@ -138,21 +138,24 @@
 .home-detail-list article {
   display: flex;
   gap: var(--if-space-5);
-  border-bottom: 1px solid var(--color-divider);
+  border-block-end: 1px solid var(--lit-line-strong);
   padding-bottom: var(--if-space-7);
 }
 .home-detail-list article > span {
-  color: var(--if-accent-text);
-  font-size: var(--if-text-xl);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-figure-size);
 }
 .home-detail-list h3 {
   margin-bottom: var(--if-space-2);
 }
 .home-detail-list p {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
-/* The footer stands inside the app's main when a signed-in person reads a public page (issue 13990): the kit's roles only. */
+/* The footer stands inside the app's main when a signed-in person reads a public page (issue 13990): the kit's roles only.
+   It stands off whatever the room ends with by the kit's section gap: the frame owns that gap, so no
+   room keeps its own list. A room's own bottom margin collapses into it, so a room that already stands off keeps its gap. */
 .public-footer {
+  margin-block-start: var(--lit-gap-section);
   padding: var(--if-space-8) max(var(--if-space-7), calc((100vw - 1224px) / 2));
   display: flex;
   align-items: center;
@@ -186,7 +189,7 @@
   color: var(--lit-text-1);
 }
 .auth-story .eyebrow {
-  font-size: var(--if-text-xs);
+  font-size: var(--lit-type-micro-size);
   letter-spacing: 0.1em;
 }
 .auth-story-title {
@@ -196,17 +199,17 @@
   letter-spacing: -0.06em;
 }
 .auth-story-title span {
-  color: var(--if-accent-text);
+  color: var(--lit-text-1);
 }
 .auth-story > p:last-of-type {
-  color: var(--color-muted);
+  color: var(--lit-text-2);
   font-size: 18px;
-  line-height: var(--if-leading-lg);
+  line-height: 1.5714rem;
 }
 .auth-story-line {
   width: 80px;
   height: 2px;
-  background: var(--if-lime);
+  background: var(--lit-text-1);
   margin-top: 44px;
 }
 .auth-form {
@@ -215,12 +218,12 @@
 }
 .auth-form > h1 {
   margin: var(--if-space-3) 0 var(--if-space-7);
-  font-size: var(--if-text-xl);
+  font-size: var(--lit-type-figure-size);
   line-height: 32px;
 }
 .auth-form .eyebrow {
-  color: var(--if-accent-text);
-  font-size: var(--if-text-xs);
+  color: var(--lit-text-1);
+  font-size: var(--lit-type-micro-size);
   letter-spacing: 0.08em;
 }
 .help-search {
@@ -240,12 +243,12 @@
   margin-block: var(--if-space-7);
 }
 .help-articles article {
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
   padding-top: var(--if-space-6);
 }
 .help-articles p {
   margin-top: var(--if-space-3);
-  color: var(--color-muted);
+  color: var(--lit-text-2);
 }
 .public-prose {
   max-width: 680px;
@@ -254,8 +257,8 @@
   gap: var(--if-space-6);
 }
 .public-prose p {
-  color: var(--color-muted);
-  font-size: var(--if-text-md);
+  color: var(--lit-text-2);
+  font-size: 1rem;
   line-height: 26px;
 }
 @media (max-width: 800px) {
@@ -281,7 +284,7 @@
     padding: var(--if-space-12) var(--if-space-5) var(--if-space-7);
   }
   .hero-description {
-    font-size: var(--if-text-md);
+    font-size: 1rem;
     line-height: 26px;
   }
   .hero-doors {
@@ -290,7 +293,7 @@
   }
   .hero-doors a {
     padding-block: var(--if-space-6);
-    border-bottom: 1px solid var(--color-divider);
+    border-block-end: 1px solid var(--lit-line-strong);
   }
   .hero-doors a + a {
     padding-left: var(--if-space-5);
@@ -332,9 +335,4 @@
   .help-search {
     gap: var(--if-space-3);
   }
-}
-
-/* The everyday reading rooms (issue 13331): the last panel stands off the footer by the kit's section gap. */
-:root .public-shell > main:has([data-room='fees'], [data-room='my-tier'], [data-room='status'], [data-room='notice']) {
-  padding-block-end: var(--lit-gap-section);
 }

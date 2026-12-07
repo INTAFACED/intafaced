@@ -191,6 +191,7 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
       'caption',
       'readout',
       'notice',
+      'menu',
     ]);
     const controls = block('controls');
     expect(controls.querySelector('.lit-field-control input[aria-invalid="true"]'), 'a text field with its error').not.toBeNull();

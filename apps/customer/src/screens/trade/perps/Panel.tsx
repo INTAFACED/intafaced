@@ -20,6 +20,8 @@ export type PanelHead = {
   reset?: ResetState;
   /** What drags the panel by its name; absent, it stays where it is. */
   grip?: React.HTMLAttributes<HTMLElement>;
+  /** What swaps the panel with the one beside it on each side, for the grip's arrow keys; a side with none is absent. */
+  moves?: Partial<Record<PanelSide, () => void>>;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
   /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
@@ -29,6 +31,57 @@ export type PanelHead = {
   /** What the link square's own menu offers: the groups to join, and leaving one; absent or empty, the square is a mark. */
   linkItems?: readonly MenuItemSpec[];
 };
+
+/** A side a panel moves to: its row's start or end, or the row above or below. */
+export type PanelSide = 'start' | 'end' | 'top' | 'bottom';
+
+/** Which side each arrow key moves a panel to, in a page written left to right; right to left swaps start and end. */
+const ARROW_SIDE: Record<string, PanelSide> = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'start', ArrowRight: 'end' };
+const FLIPPED: Partial<Record<PanelSide, PanelSide>> = { start: 'end', end: 'start' };
+
+/**
+ * The head as the redesign draws it (issue 13829, `header`): the handle the panel is dragged by, a draggable button as
+ * wide and tall as the head, whose words are the panel's name. It is the head's first part, drawn under its keys, search and figures, so
+ * a press on the head's empty room is a press on it; with it focused an arrow key swaps the panel with the one beside it
+ * on that side, as the panel menu's Move items do. It is its own control under the head's, not the head: a button holding
+ * the search and menu would hide them from a screen reader. Absent a grip, there is none.
+ */
+export function PanelGrip({
+  head,
+  name,
+  held = false,
+}: {
+  head: PanelHead;
+  name: string;
+  /** The head itself holds the pointer's press and drag (a panel's head); else the handle does (the chart's). */
+  held?: boolean;
+}) {
+  const { t } = perpsCopy.useCopy();
+  const hint = useId();
+  if (!head.grip) return null;
+  return (
+    <span
+      className="pd-panel-grip"
+      role="button"
+      tabIndex={0}
+      aria-roledescription="draggable"
+      aria-describedby={hint}
+      {...(held ? { title: head.grip.title } : { 'data-grip': '', ...head.grip })}
+      onKeyDown={(e) => {
+        const arrow = ARROW_SIDE[e.key];
+        if (!arrow) return;
+        e.preventDefault();
+        const side = getComputedStyle(e.currentTarget).direction === 'rtl' ? (FLIPPED[arrow] ?? arrow) : arrow;
+        head.moves?.[side]?.();
+      }}
+    >
+      <span className="sr-only">{t('Move panel', { name })}</span>
+      <span id={hint} hidden>
+        {t('Move panel hint')}
+      </span>
+    </span>
+  );
+}
 
 /** How far, in CSS pixels, a press on the link key moves before it drags the panel instead of opening the groups. */
 const DRAG_FROM_KEY = 4;
@@ -168,6 +221,7 @@ export function Panel({
           if (!inOpenMenu && !e.target.closest('button, input, a, label')) grip?.onPointerDown?.(e);
         }}
       >
+        <PanelGrip head={head} name={name} held />
         {account ? null : <LinkKey head={head} />}
         {account || type === 'watchlist' || type === 'scanner' ? null : (
           <span className="pd-head-cell pd-head-search">
@@ -200,7 +254,7 @@ export function Panel({
         </span>
       </header>
       {title ? (
-        <h2 className="widget-title">
+        <h2 className="widget-title" data-panel-title="">
           {title} {mark}
         </h2>
       ) : null}

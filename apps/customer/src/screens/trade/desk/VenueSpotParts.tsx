@@ -17,6 +17,7 @@ import { venueOrdersCopy } from '../../../features/trade/orders/venue-orders-cop
 import { navigate } from '../../../app/location';
 import { FrameHost, type ChartLayers, type DeskFrame, type DeskKeys, type DeskParts, type SpotChart } from '../futures/VenueFuturesDesk';
 import { RecentOrders } from '../futures/VenueBlotter';
+import { limitTimeInForce, useDeskView } from '../futures/desk-view';
 import type { CancelOutcome } from './OneClick';
 import { VenueCancelMany, VenueEditOrder } from './VenueOrderChanges';
 import { VenueDeadMan } from './VenueDeadMan';
@@ -96,6 +97,7 @@ export function SpotTables({
       <TabPanel id="venue-bottom" value="open" current={tab}>
         <OrdersTable
           orders={account.openOrders.data}
+          read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
           test={status.test}
           onCancel={(o) => void cancel(o)}
           isPerpetual={perpetualIn(markets)}
@@ -261,6 +263,7 @@ export function SpotDeskFrame({
     positionUnread: false,
     openOrders: orders.account.openOrders.data?.value.length ?? 0,
     toTicket,
+    limitTif: limitTimeInForce(useDeskView().orders, market.timeInForce),
   };
   const parts: DeskParts = {
     kind: 'spot',
@@ -296,6 +299,7 @@ export function SpotDeskFrame({
     orders: owner ? (
       <OrdersTable
         orders={orders.account.openOrders.data}
+        read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
         test={status.test}
         onCancel={(o) => void orders.cancel(o)}
         isPerpetual={perpetualIn(markets)}

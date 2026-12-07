@@ -222,7 +222,10 @@ export function VenueSideForm({
     sending.current = true;
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
-      { actionKey: keys.builderApproval(owner ?? '', status.builder.address, requiredBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner ?? '', status.builder.address, requiredBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     sending.current = false;
     setApproving(answer);
@@ -640,20 +643,15 @@ export function VenueSideForm({
         hint={sizedLine}
         aria-label={valueLabel}
       />
-      <label className="lt-field">
-        <span className="lt-label">{t('Tag label')}</span>
-        <input
-          type="text"
-          value={tag}
-          maxLength={32}
-          onChange={(event) => edit(() => setTag(event.target.value))}
-          aria-label={t('Tag label')}
-          aria-describedby={`dk-tag-note-${side}`}
-        />
-        <span className="lt-note" id={`dk-tag-note-${side}`}>
-          {t('Tag note')}
-        </span>
-      </label>
+      <Field
+        label={t('Tag label')}
+        hint={t('Tag note')}
+        type="text"
+        value={tag}
+        maxLength={32}
+        onChange={(event) => edit(() => setTag(event.target.value))}
+        aria-label={t('Tag label')}
+      />
       <Field
         label={t('Own client id label')}
         hint={t('Own client id note')}
@@ -689,8 +687,8 @@ export function VenueSideForm({
           <p className="lt-note lt-note-bad" role="alert">
             {t('Session closed note')}
           </p>
-        ) : access === 'verify' ? (
-          <VerifyNote />
+        ) : access === 'verify' || access === 'review' ? (
+          <VerifyNote review={access === 'review'} />
         ) : access === 'loading' ? (
           <p className="lt-note">{t('Checking verification')}</p>
         ) : access === 'unread' ? (

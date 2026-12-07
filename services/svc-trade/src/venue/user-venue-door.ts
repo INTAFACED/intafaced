@@ -276,8 +276,26 @@ function isOwnSubAccountKey(kind: VenueIntent['kind'], key: string): boolean {
   return false;
 }
 
-function assertDoorMay(kind: VenueIntent['kind'], caller: DoorCaller | undefined, key: string): void {
-  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key)) {
+/**
+ * A live strategy run's funding move (`algo:fund:<strategy>:<run>:<seq>`, J-algo-dev-06 #8): the person's wallet moves the
+ * amount the deploy wizard stated from their main account into the run's own sub-account, once, before the run's agent
+ * permission is signed. Only the live run stores one (`assertLiveRunKey`), and only as a move into a sub-account.
+ */
+const LIVE_FUND_KEY_PREFIX = 'algo:fund:';
+
+function isLiveFundMove(intent: VenueIntent, caller: DoorCaller | undefined, key: string): boolean {
+  return (
+    intent.kind === 'sub_account_transfer' &&
+    intent.direction === 'into_sub_account' &&
+    intent.amount > 0n &&
+    caller?.liveRun === true &&
+    key.startsWith(LIVE_FUND_KEY_PREFIX)
+  );
+}
+
+function assertDoorMay(intent: VenueIntent, caller: DoorCaller | undefined, key: string): void {
+  const kind = intent.kind;
+  if (AGENT_ACCOUNT_INTENTS.has(kind) && !caller?.agentAccount && !isOwnSubAccountKey(kind, key) && !isLiveFundMove(intent, caller, key)) {
     throw new UserVenueDoorError(
       `a venue ${kind} is made only through the agent account (/api/v1/venue/agent-accounts), which holds it to the person's cap`,
       'trade.venue_agent_account_only',
@@ -530,6 +548,12 @@ const approvalBase = (key: string) => key.replace(/:\d+$/, '');
 export const IDEMPOTENCY_KEY_MAX = 255;
 /** How long one request may hold a key's send before another request can take it over (a crashed request). */
 const SEND_CLAIM_MS = 30_000;
+/**
+ * How far past a signed action's nonce window (`PreparedVenueAction.expiresAtMs`, on the venue's clock) our own clock
+ * must be before an action with no answer, which the venue has no record of, is read as refused: room for our clock
+ * running ahead of the venue's.
+ */
+const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 
 /** An action withdrawn before it was signed (`UserVenueDoor.withdrawUnsent`): never signed, refused for good. */
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -2732,7 +2756,7 @@ export class UserVenueDoor {
         );
       }
     }
-    assertDoorMay(intent.kind, caller, key);
+    assertDoorMay(intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     // The person's own sub-account keys are for its two intents only, never another action's.
@@ -2875,7 +2899,9 @@ export class UserVenueDoor {
       const warned = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
       return warned.length > 0 ? { ...again, warnings: warned } : again;
     }
-    if (finalIntent.kind === 'sub_account_transfer' && key.startsWith(OWN_MOVE_PREFIX)) {
+    // A live run's funding move goes only into a sub-account the person opened as their own, never an agent account's,
+    // whose funding is held to the person's cap and counted there (agent-account.ts).
+    if (finalIntent.kind === 'sub_account_transfer' && (key.startsWith(OWN_MOVE_PREFIX) || key.startsWith(LIVE_FUND_KEY_PREFIX))) {
       await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     }
     // A position moves only to or from a sub-account the person opened as their own (J-derivatives-05 #7), never an agent
@@ -3191,7 +3217,7 @@ export class UserVenueDoor {
     const row = await this.deps.store.find(principal.userId, key);
     if (!row)
       throw new UserVenueDoorError(`no prepared action under ${JSON.stringify(key)}: prepare it first`, 'trade.venue_action_unknown', 404);
-    assertDoorMay(row.prepared.intent.kind, caller, key);
+    assertDoorMay(row.prepared.intent, caller, key);
     assertLiveRunKey(key, caller);
     assertConvertKey(key, caller);
     assertInteractive(principal, row.prepared.intent.kind);
@@ -3611,7 +3637,46 @@ export class UserVenueDoor {
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
+    const lapsed = await this.lapsedUnanswered(userId, row);
+    if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };
+  }
+
+  /**
+   * A signed order with no answer, read just now as not on the venue, whose nonce window closed (with our margin) before
+   * that read: the venue never applies those bytes now, so they never landed and never will (a pass that
+   * crashed after signing, then a cancel). Its refusal is recorded under the send claim, so the key is final and nothing
+   * sends it again. `null` while the window is open, where the venue declares none, or while a send of it holds the claim.
+   */
+  private async lapsedUnanswered(
+    userId: string,
+    row: StoredVenueAction,
+  ): Promise<(VenueSubmitOutcome & { definite: true; accepted: false }) | null> {
+    const expiresAtMs = row.prepared.expiresAtMs;
+    if (typeof expiresAtMs !== 'number' || !Number.isFinite(expiresAtMs)) return null;
+    const at = this.deps.now();
+    if (at.getTime() < expiresAtMs + NONCE_WINDOW_MARGIN_MS) return null;
+    if (!(await this.deps.store.claimSend(userId, row.businessKey, at, new Date(at.getTime() + SEND_CLAIM_MS)))) return null;
+    try {
+      const outcome = await this.deps.store.recordOutcome(
+        userId,
+        row.businessKey,
+        {
+          definite: true,
+          accepted: false,
+          refusal: {
+            venueId: row.prepared.venueId,
+            code: 'nonce_rejected',
+            detail: `signed and never answered, and the venue has no record of it; its nonce window closed at ${new Date(expiresAtMs).toISOString()}, so the venue can never apply it`,
+          },
+          asOf: at,
+        },
+        at,
+      );
+      return outcome.definite && !outcome.accepted ? outcome : null;
+    } finally {
+      await this.deps.store.releaseSend(userId, row.businessKey);
+    }
   }
 }
 

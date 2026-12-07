@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { z } from 'zod';
 import { localeDate } from '@intafaced/i18n/display';
 import { formatDateTime } from '@intafaced/i18n';
-import { Button, EmptyState, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
+import { Button, EmptyState, Radio, Select, StateBlock, formatAsOf } from '@intafaced/ui/lit';
 import { direction, fmtPct, fmtPrice, useVenueTickers, venuePrices } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
@@ -136,8 +136,7 @@ export function OptionChain({
     <div className="rd pd-own pdo">
       {bar
         ? createPortal(
-            <span className="pdo-views chain-header" role="group" aria-label={t('Chain view')}>
-              <span className="head-sep" aria-hidden="true" />
+            <span className="pdo-views chain-header" role="radiogroup" aria-label={t('Chain view')}>
               <span className="chart-price lt-num">{fmtPrice(under.mark.known ? under.mark.value : null, under.tickSize)}</span>
               {change ? (
                 <span className="chart-change lt-num" data-sign={direction(change) ?? undefined}>
@@ -145,20 +144,15 @@ export function OptionChain({
                   <span>{fmtPct(change)}</span>
                 </span>
               ) : null}
-              {VIEWS.map((one) => (
-                <Button
-                  key={one}
-                  tone="bare"
-                  className={one === view ? 'chain-tab is-active' : 'chain-tab'}
-                  aria-pressed={one === view}
-                  onClick={() => {
-                    setView(one);
-                    keepChain({ view: one });
-                  }}
-                >
-                  {t(one)}
-                </Button>
-              ))}
+              <Choices
+                item="chain-tab"
+                value={view}
+                options={VIEWS.map((one) => [one, t(one)] as const)}
+                onPick={(one) => {
+                  setView(one);
+                  keepChain({ view: one });
+                }}
+              />
             </span>,
             bar,
           )
@@ -234,11 +228,15 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
+  // Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
+  // where the redesign's list, a key, rings only from the keyboard (issue 13829). A key pressed in it brings the ring back.
+  const [byPointer, setByPointer] = useState(false);
+  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
-    const date = formatDay(one);
+    const date = formatListDay(one, now);
     const left = utcCalendarDaysUntil(one, now);
-    if (left === null || left < 0) return date;
-    return left === 0 ? o('Expiry today', { date }) : o('Expiry days left', { date, days: String(left) });
+    if (left === null || left < 0) return t('Expiry list', { date });
+    return left === 0 ? t('Expiry list today', { date }) : t('Expiry list days left', { date, days: String(left) });
   };
   if (markets.status === 'refused') return <RefusedRegion code={markets.code} />;
   if (markets.status === 'loading' || markets.status === 'empty') return <StateBlock kind="loading" rows={3} />;
@@ -317,7 +315,13 @@ function Chain({
             keep({ right: next });
           }}
         />
-        <span className="lo-select-wrap">
+        <span
+          className="lo-select-wrap"
+          data-pointer={byPointer || undefined}
+          onPointerDown={() => setByPointer(true)}
+          onKeyDown={() => setByPointer(false)}
+          onBlur={() => setByPointer(false)}
+        >
           <Select
             label={o('Expiry')}
             value={expiry ?? ''}
@@ -327,6 +331,9 @@ function Chain({
               keep({ day: next });
             }}
           />
+          <span className="lo-select-size" aria-hidden="true">
+            {expiry === null ? '' : expiryLabel(expiry)}
+          </span>
           <span className="lo-select-chev">
             <DeskIcon name="chevron" />
           </span>
@@ -349,17 +356,30 @@ function Chain({
               {o('Strike')} <DeskIcon name="sortUp" />
             </Button>
           </span>
-          {(['Vol', 'OI', 'COP', 'Delta', side === 'buy' ? 'Ask' : 'Bid'] as const).map((head) => (
-            <span key={head} className="chain-cell" role="columnheader">
-              {t(head)}
+          {CHAIN_FIGURES.map(([short, full]) => (
+            <span key={short} className="chain-cell" role="columnheader">
+              <span className="pdo-head-full">{t(full)}</span>
+              <span className="pdo-head-short" aria-hidden="true">
+                {t(short)}
+              </span>
             </span>
           ))}
+          <span className="chain-cell" role="columnheader">
+            {t(side === 'buy' ? 'Ask' : 'Bid')}
+          </span>
         </div>
         {rows.slice(0, at).map(line)}
         {mark === null ? null : (
           <div className="chain-atm" role="row">
-            <span className="chain-atm-price lt-num" role="cell">
-              {fmtPrice(mark, under.tickSize)}
+            <span role="cell">
+              <Button
+                tone="bare"
+                className="chain-atm-price lt-num"
+                aria-label={t('Underlying price', { price: fmtPrice(mark, under.tickSize) })}
+                onClick={(event) => centreOnPrice(event.currentTarget)}
+              >
+                {fmtPrice(mark, under.tickSize)}
+              </Button>
             </span>
           </div>
         )}
@@ -369,6 +389,39 @@ function Chain({
     </>
   );
 }
+
+/**
+ * Scrolls the chain so the strikes either side of the underlying's price sit in its middle. The price row sticks to the
+ * chain's edge while those strikes are scrolled away, so where it stands now is not where it belongs: its place is the
+ * line between the row before it and the row after it.
+ */
+function centreOnPrice(key: HTMLElement) {
+  const row = key.closest('.chain-atm');
+  const table = row?.closest('.chain-table');
+  if (!row || !table) return;
+  const after = row.nextElementSibling;
+  const before = row.previousElementSibling;
+  const line = after?.classList.contains('chain-row') ? after.getBoundingClientRect().top : before?.getBoundingClientRect().bottom;
+  if (line === undefined) return;
+  // A phone's chain grows with its strikes and the page scrolls instead: the row after the price comes to the middle.
+  if (table.scrollHeight <= table.clientHeight + 1) {
+    after?.scrollIntoView({ block: 'center' });
+    return;
+  }
+  const top = table.getBoundingClientRect().top;
+  table.scrollTo({ top: table.scrollTop + line - top - table.clientHeight / 2 });
+}
+
+/**
+ * The chain's figure columns, each named in full as the redesign's options picture (S02, issue 12921) names them, and by
+ * its short name only in a chain too narrow for the full one (options.css, `chain` container).
+ */
+const CHAIN_FIGURES = [
+  ['Vol', 'Volume'],
+  ['OI', 'Open interest'],
+  ['COP', 'Chance of profit'],
+  ['Delta', 'Delta'],
+] as const;
 
 /**
  * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
@@ -392,7 +445,45 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
   return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
-const formatDay = (day: string) => localeDate(new Date(day), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
+const formatListDay = (day: string, now: number) =>
+  localeDate(new Date(day), {
+    day: 'numeric',
+    month: 'short',
+    ...(new Date(day).getUTCFullYear() === new Date(now).getUTCFullYear() ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+
+/**
+ * One choice of a few, as the reference draws its switches: a round button for each, hidden, under the words that are
+ * pressed (issue 13829). A screen reader hears a group of round buttons, and the arrow keys move between them.
+ */
+function Choices<V extends string>({
+  item,
+  value,
+  options,
+  onPick,
+}: {
+  /** The class each choice's words are drawn with. */
+  item: string;
+  value: V;
+  options: readonly (readonly [V, string])[];
+  onPick: (next: V) => void;
+}) {
+  const name = useId();
+  return options.map(([id, word]) => (
+    <Radio
+      key={id}
+      name={name}
+      value={id}
+      className={`pdo-switch ${item}${id === value ? ' is-active' : ''}`}
+      checked={id === value}
+      onSelect={() => onPick(id)}
+    >
+      {word}
+    </Radio>
+  ));
+}
 
 function Pair<V extends string>({
   label,
@@ -406,18 +497,8 @@ function Pair<V extends string>({
   onPick: (next: V) => void;
 }) {
   return (
-    <div className="lo-chain-seg" role="group" aria-label={label}>
-      {options.map(([id, word]) => (
-        <Button
-          key={id}
-          tone="bare"
-          className={id === value ? 'lo-chain-seg-btn is-active' : 'lo-chain-seg-btn'}
-          aria-pressed={id === value}
-          onClick={() => onPick(id)}
-        >
-          {word}
-        </Button>
-      ))}
+    <div className="lo-chain-seg" role="radiogroup" aria-label={label}>
+      <Choices item="lo-chain-seg-btn" value={value} options={options} onPick={onPick} />
     </div>
   );
 }
@@ -488,7 +569,12 @@ function ChainRow({
             <DeskIcon name="chevron" />
           </Button>
         </span>
-        <span className="chain-cell chain-strike lt-num" role="cell">
+        <span
+          className="chain-cell chain-strike lt-num"
+          role="cell"
+          data-named={m.strike ? undefined : ''}
+          title={m.strike ? undefined : m.symbol}
+        >
           {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : m.symbol}
         </span>
         {columns.map(([column, value]) => (

@@ -20,6 +20,7 @@ import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom'
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
 import { shellCopy } from './shell-copy';
+import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { rememberShellRoute } from '../features/protocol/shell-state';
@@ -94,16 +95,18 @@ const SIGN_IN_PAGES = new Set([
   '/appeal',
 ]);
 
-function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: string }) {
+function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsFor }) {
   const { t } = shellCopy.useCopy();
+  const reasons = waitsForCopy.useCopy();
   return (
     <p className="room-blocker" role="note" data-room-blocker={feature.id}>
-      {t('Waits for: {reason}', { reason: waitsFor })}
+      {t('Waits for: {reason}', { reason: reasons.t(waitsFor) })}
     </p>
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
+// Learn is the Academy's public index (intafaced issue 14391): it opens signed out too.
+const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/') || path === '/learn';
 // The launch catalogue and a launch's page open signed out too (J-more-catalogue-11): they read only published events.
 // Eligibility and basis inside them still ask the visitor to sign in. The issuer forms under /launch stay private.
 // The Algo dev Preview rooms open signed out too (J-algo-dev-15 #1): TEST sample data only; an engine action asks to sign in.

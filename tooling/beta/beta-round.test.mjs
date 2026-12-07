@@ -12,7 +12,9 @@ import {
   BETA_MOVE_AT,
   BETA_SLOT,
   READY_WAIT_MS,
+  KEEP_MAX_H,
   askBack,
+  askKeep,
   askMove,
   betaPaths,
   decide,
@@ -39,7 +41,7 @@ const OLD = 'a'.repeat(40);
 const CEILING = 400;
 /** The marker a launch on the beta's own settings writes (BETA_STACK_SETTINGS) under `ceiling`; blank, the TEST provider. */
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -271,7 +273,7 @@ async function withFront(fn) {
       .end('<html><head><title>app</title></head><body>TEST FUNDS</body></html>');
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
-  const front = frontApp({ upstream: app.address().port, statusFile, cacheMs: 0 });
+  const front = frontApp({ upstream: app.address().port, dir, statusFile, cacheMs: 0 });
   await new Promise((r) => front.listen(0, '127.0.0.1', r));
   const port = front.address().port;
   const get = (url, accept = 'text/html') =>
@@ -1286,4 +1288,48 @@ test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other 
     }
     docker.cleanup();
   }
+});
+
+test("a keep holds the beta on the commit it serves while a tester's day runs there, then main moves (project-state#4286)", async () => {
+  // The clock of fakes(): 2026-11-23 09:00 UTC. Nobody invited, so without the keep each round follows main.
+  const at = new Date('2026-11-23T08:00:00Z');
+  const paths = home();
+  fs.writeFileSync(
+    paths.status,
+    JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z', upSince: '2026-11-23T06:00:00Z' }),
+  );
+  askKeep(paths, { sha: OLD, until: '2026-11-24T10:00:00Z', by: 'tester 202611230800' }, at);
+  const kept = await round(paths, fakes(paths, { head: OLD, target: NEW }).io);
+  assert.equal(kept.sha, OLD, 'main waits while the tester is live on the commit served');
+  assert.deepEqual(kept.kept, { sha: OLD, until: '2026-11-24T10:00:00.000Z', by: 'tester 202611230800' });
+  assert.match(kept.why, /^kept on aaaaaaaaa until 2026-11-24 10:00 UTC for tester 202611230800 \(beta-host\.mjs move ends it\)$/);
+  assert.match(statusLine(readStatus(paths)), /^up: serves aaaaaaaaa; main is at bbbbbbbbb; kept on aaaaaaaaa/);
+  // `keep <sha> now`: the next round lets it go and follows main.
+  askKeep(paths, { sha: OLD, until: '2026-11-23T08:59:00Z' }, at);
+  const freed = await round(paths, fakes(paths, { head: OLD, target: NEW }).io);
+  assert.equal(freed.sha, NEW);
+  assert.equal(freed.kept ?? null, null);
+  assert.equal(fs.existsSync(paths.keep), false, 'a spent keep is removed');
+
+  // Another commit's keep (the beta moved before the tester asked) holds nothing.
+  const other = home();
+  fs.writeFileSync(other.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(other, { sha: THIRD, until: '2026-11-24T10:00:00Z' }, at);
+  assert.equal((await round(other, fakes(other, { head: OLD, target: NEW }).io)).sha, NEW);
+
+  // A move on demand ends a keep.
+  const asked = home();
+  fs.writeFileSync(asked.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(asked, { sha: OLD, until: '2026-11-24T10:00:00Z' }, at);
+  askMove(asked);
+  const moved = await round(asked, fakes(asked, { head: OLD, target: NEW }).io);
+  assert.equal(moved.sha, NEW);
+  assert.match(moved.why, /on demand/);
+  assert.equal(fs.existsSync(asked.keep), false);
+
+  // No ask freezes the beta past KEEP_MAX_H hours from when it was made, whatever its `until`.
+  const stuck = home();
+  fs.writeFileSync(stuck.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
+  askKeep(stuck, { sha: OLD, until: '2027-01-01T00:00:00Z' }, new Date(Date.parse('2026-11-23T09:00:00Z') - KEEP_MAX_H * 3_600_000));
+  assert.equal((await round(stuck, fakes(stuck, { head: OLD, target: NEW }).io)).sha, NEW);
 });

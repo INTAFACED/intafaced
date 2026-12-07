@@ -15,18 +15,18 @@ import type { Candle } from '../../../data/types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const TOKENS = [
-  '--if-bg',
-  '--if-fg-2',
-  '--if-grid',
-  '--if-line',
-  '--if-up',
-  '--if-down',
-  '--if-vol-up',
-  '--if-vol-down',
-  '--if-lime',
-  '--if-ma-1',
-  '--if-ma-2',
-  '--if-ma-3',
+  '--lit-page',
+  '--lit-text-2',
+  '--lit-line',
+  '--lit-line-strong',
+  '--market-up',
+  '--market-down',
+  '--market-vol-up',
+  '--market-vol-down',
+  '--lit-text-1',
+  '--lit-study-1',
+  '--lit-study-2',
+  '--lit-study-3',
 ];
 const UP = 'rgb(4, 4, 4)';
 const DOWN = 'rgb(5, 5, 5)';
@@ -45,6 +45,8 @@ let chartMade: {
   rightPriceScale?: Record<string, unknown>;
   timeScale?: Record<string, unknown>;
 } = {};
+/** The handler the chart gave the library for its visible range, or null once it took it back. */
+let rangeHandler: ((range: { from: number; to: number } | null) => void) | null = null;
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   const s: Series & Record<string, unknown> = {
@@ -81,7 +83,12 @@ beforeEach(() => {
         subscribeCrosshairMove: () => undefined,
         unsubscribeCrosshairMove: () => undefined,
         applyOptions: (o: Record<string, unknown>) => void chartApplied.push(o),
-        timeScale: () => ({ fitContent: () => undefined }),
+        timeScale: () => ({
+          fitContent: () => undefined,
+          subscribeVisibleLogicalRangeChange: (handler: typeof rangeHandler) => void (rangeHandler = handler),
+          unsubscribeVisibleLogicalRangeChange: (handler: typeof rangeHandler) =>
+            void (rangeHandler === handler ? (rangeHandler = null) : undefined),
+        }),
         remove: () => undefined,
       };
     },
@@ -147,6 +154,19 @@ const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
 describe('the desk chart draws the account’s chart look', () => {
+  it('writes the bars in view on its host, as the Charts room does, so an interval switch keeping the right edge is read back (#13043)', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    const plot = host.querySelector('[data-testid="pc-host"]')!;
+    expect(rangeHandler).not.toBeNull();
+    act(() => rangeHandler!({ from: 12.5, to: 251 }));
+    expect([plot.getAttribute('data-view-from'), plot.getAttribute('data-view-to')]).toEqual(['12.5', '251']);
+    act(() => rangeHandler!(null));
+    expect([plot.hasAttribute('data-view-from'), plot.hasAttribute('data-view-to')]).toEqual([false, false]);
+    act(() => root.unmount());
+    expect(rangeHandler).toBeNull();
+    root = createRoot(host);
+  });
+
   it.each([
     ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
     ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],

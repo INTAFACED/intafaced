@@ -260,15 +260,6 @@ test('a Left-or-replaced line passes its steps without a run; a malformed one ex
   assert.equal((await judge({ body: 'Left-or-replaced: #2\n', ...one })).ok, false, 'a bare #n');
 });
 
-test('on a merge queue commit nothing waits: an unfinished run is passed over and the finished ones decide', async () => {
-  const runs = [run(1), run(2, { status: 'in_progress', conclusion: null })];
-  assert.equal((await judge({ runs, reportOf: reports({ 1: green, 2: new Error('must not read') }), waitOnRunning: false })).ok, true);
-  assert.equal(
-    (await judge({ runs: [run(2, { status: 'in_progress', conclusion: null })], reportOf: reports({}), waitOnRunning: false })).ok,
-    false,
-  );
-});
-
 test('a run on this head not finished (first attempt or re-run) holds the seal', async () => {
   for (const r of [run(2, { status: 'in_progress', conclusion: null }), run(2, { status: 'queued', run_attempt: 2, conclusion: null })]) {
     const v = await judge({ runs: [run(1), r], reportOf: reports({ 1: green }) });
@@ -570,7 +561,7 @@ test('the recheck re-runs a finished seal whatever its colour, waits out a runni
   const ci = (over) => ({ id: 77, event: 'pull_request', status: 'completed', ...over });
   const J = (entries) => new Map(Object.entries(entries));
   assert.equal(recheckStep([]).act, 'done', 'no CI run yet');
-  assert.equal(recheckStep([ci({ event: 'merge_group' })]).act, 'done', 'only pull_request runs');
+  assert.equal(recheckStep([ci({ event: 'push' })]).act, 'done', 'only pull_request runs');
   assert.deepEqual(recheckStep([ci()]), { act: 'jobs', runId: '77', msg: "reading run 77's jobs" });
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [] })).act, 'done', 'the seal job has not started');
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [seal({ status: 'queued' })] })).act, 'done');
@@ -2388,8 +2379,7 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   const seal = ci.split('\n  merge-seal:\n')[1].split(/\n {2}[a-z][a-z0-9-]*:\n/)[0];
   const ifOf = (name) => new RegExp(`- name: ${name}\\n\\s+if: ([^\\n]+)`).exec(seal)?.[1] ?? '';
-  for (const name of PR_READ_STEPS_LIST)
-    assert.match(ifOf(name), /github\.event_name == 'merge_group'/, `${name} runs only on a merge queue's commit`);
+  for (const name of PR_READ_STEPS_LIST) assert.ok(!seal.includes(`- name: ${name}\n`), `${name} is merge-seal.yml's alone`);
   assert.match(ifOf('The factory switch says run'), /github\.event_name == 'pull_request'/);
   // merge-seal.yml, the default branch's copy, still runs both on every pull request, with no `if:` that skips them for one
   // but a change to the judges alone that judge-repair.mjs passed.
@@ -2444,6 +2434,18 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
     'an old ci.yml',
   );
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going }).now, true, 'no ci.yml at the head');
+  // Planted: a name expression is never read as `CI jobs`, even one ending in it, since it may be `CI merge seal` on a
+  // pull request (project-state#4480 review): it seals at once.
+  for (const ev of ['pull_request', 'x'])
+    assert.equal(
+      sealNow({
+        files: ['services/a.ts'],
+        headCi: `jobs:\n  merge-seal:\n    name: \${{ github.event_name == '${ev}' && 'CI merge seal' || 'CI jobs' }}\n`,
+        going,
+      }).now,
+      true,
+      `an expression name (${ev})`,
+    );
   // Every input already finished (the first attempt got its runner late): seal now, since no re-check is coming.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going: [] }).now, true);
   // The name sealNow looks for is the one main's ci.yml gives its job.
@@ -3102,7 +3104,7 @@ test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` neve
   assert.match(
     ci,
     /- name: Require needed jobs\n {8}id: needed\n(?: {8}#[^\n]*\n)+ {8}continue-on-error: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
-    "only on a pull request: a merge queue's commit is judged by this job alone",
+    'only on a pull request',
   );
 });
 
@@ -3677,6 +3679,168 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
   assert.deepEqual(await readGoing({ get: docs, repo: 'o/r', sha: HEAD, pulls: [{ number: 3, title: 'docs: a' }] }), []);
   // Planted: unreadable jobs fail closed.
   await assert.rejects(readGoing({ get: at([done(30)], { 30: {} }), repo: 'o/r', sha: HEAD, pulls }), /not a list/);
+});
+
+test('#13585: the wait ends at its hour by the clock, even when a spent budget held one poll for most of it', async () => {
+  const { waitInputs, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');
+  // The replay: seal run 47390867755 (#13095, head 0fc2bb8c26, 4 Dec 2026) found journeys run 47381946555 deferred at
+  // 19:46 UTC; its next poll, at 19:51, waited for the spent budget's reset until 20:52, and again and again, so the step
+  // ran 180 minutes, to the job's timeout, while it was bound to 60.
+  const SHA = '0fc2bb8c261dce3f208291e34de85ed8957d860c';
+  const MIN = 60_000;
+  let t = Date.parse('2026-12-04T19:46:40Z');
+  let polls = 0;
+  const done = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', status: 'completed', ...over });
+  const get = async (path) => {
+    if (path === '/repos/o/r/pulls/13095') {
+      // Every poll after the first spends an hour waiting for the budget's reset (API_BUDGET_WAIT_MIN 61) before answering.
+      if (++polls > 1) t += 61 * MIN;
+      return { number: 13095, state: 'open', title: 'fix(customer): J-a-01 #1', head: { sha: SHA } };
+    }
+    if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
+    if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [done(47381946555)] };
+    if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+    if (path.includes('/runs/47381946555/jobs'))
+      return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/screens/charts/CandleCountdown.render.test.tsx' }];
+    throw new Error(path);
+  };
+  const start = t;
+  const lines = [];
+  const error = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: (l) => lines.push(l),
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.ok(
+    lines.some((l) => /waiting for Real-app journeys run 47381946555 \(deferred/.test(l)),
+    lines.join('\n'),
+  );
+  assert.ok(error, 'a wait past its hour fails closed rather than waiting out the job');
+  assert.match(error.message, /run 47381946555 \(deferred.* after 66 min; the seal fails closed/);
+  assert.equal(polls, 2, 'the poll that ended past the hour is the last');
+  assert.ok(t - start <= WAIT_POLLS * WAIT_POLL_MS + 61 * MIN, 'at most one budget wait past the bound');
+
+  // Planted: with no budget wait, the bound is still WAIT_POLLS polls, as before.
+  t = start;
+  polls = -Infinity; // never past 1, so no poll waits for a reset
+  const healthy = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: () => {},
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.match(healthy.message, /after 60 min; the seal fails closed/);
+  assert.equal(t - start, (WAIT_POLLS - 1) * WAIT_POLL_MS, 'twelve polls, eleven sleeps');
+});
+
+test('#13221: the seal lets go a deferred journeys run older than the release window, once, when main is not waiting', async () => {
+  const { waitInputs, releaser, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB, RELEASE_WINDOW_MS } = await import('./main-first.mjs');
+  // The replay: #13221 (head d81c1ff1) had journeys run 47382776475, created 2026-12-04T17:03:16Z and deferred on attempt 2
+  // at 17:15; main's release (it reads runs created in the last 6 h) never let it go, and on 6 Dec seal job 146157283921
+  // failed closed waiting for it.
+  const SHA = 'd81c1ff1'.padEnd(40, '0');
+  const RUN = 47382776475;
+  const run = (over = {}) => ({
+    id: RUN,
+    head_sha: SHA,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: '2026-12-04T17:03:16Z',
+    ...over,
+  });
+  const scene = ({ mainRuns = [], mainJobs = {}, created = run().created_at } = {}) => {
+    let rerun = false;
+    const posts = [];
+    const get = async (path) => {
+      if (path === '/repos/o/r/pulls/13221') return { number: 13221, state: 'open', title: 'fix: J-a-01 #1', head: { sha: SHA } };
+      if (path.includes('/workflows/real-app-journeys.yml/runs?branch=main'))
+        return { workflow_runs: path.includes('status=queued') ? [] : mainRuns };
+      if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [{ ...run({ id: 1 }) }] };
+      if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [run({ id: 2, event: 'pull_request_target' })] };
+      if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/real-app-journeys.yml/runs'))
+        return { workflow_runs: [rerun ? run({ status: 'in_progress', created_at: created }) : run({ created_at: created })] };
+      if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+      if (path.includes(`/runs/${RUN}/jobs`))
+        return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+      const m = /\/runs\/(\d+)\/jobs/.exec(path);
+      if (m && mainJobs[m[1]]) return { jobs: mainJobs[m[1]] };
+      if (path.includes('/files')) return [{ filename: 'services/svc-a/src/a.ts' }];
+      throw new Error(path);
+    };
+    const post = async (path) => {
+      posts.push(path);
+      rerun = true;
+      return { status: 201, message: '' };
+    };
+    return { get, post, posts };
+  };
+  const { runJobs } = await import('./run-jobs.mjs');
+  const sealWait = async (sc, t0) => {
+    let t = t0;
+    const lines = [];
+    const error = await waitInputs({
+      get: sc.get,
+      repo: 'o/r',
+      sha: SHA,
+      number: '13221',
+      sleep: async (ms) => void (t += ms),
+      log: (l) => lines.push(l),
+      now: () => t,
+      release: releaser({
+        repo: 'o/r',
+        get: sc.get,
+        post: sc.post,
+        jobsOf: (id) => runJobs(`/repos/o/r/actions/runs/${id}/jobs?filter=latest`, sc.get),
+        now: () => t,
+      }),
+    }).then(
+      () => null,
+      (e) => e,
+    );
+    return { error, lines };
+  };
+  const sixDec = Date.parse('2026-12-06T16:09:00Z');
+
+  // The fault: 47 h old, main not waiting. The seal re-runs it once and keeps waiting on the run it started.
+  const fixed = scene();
+  const out = await sealWait(fixed, sixDec);
+  assert.deepEqual(fixed.posts, [`/repos/o/r/actions/runs/${RUN}/rerun`]);
+  assert.ok(
+    out.lines.some((l) => /Deferred journeys run::deferred run 47382776475 was created 47 h ago.*re-ran it \(HTTP 201\)/.test(l)),
+    out.lines.join('\n'),
+  );
+  assert.match(out.error.message, /run 47382776475 \(in_progress\)/, 'it then waits on the re-run, never judges it');
+
+  // Planted: main still waiting for runners. The seal leaves it to main, as main-first does.
+  const mainBusy = scene({ mainRuns: [{ id: 9, head_branch: 'main', event: 'push', status: 'queued' }] });
+  await sealWait(mainBusy, sixDec);
+  assert.deepEqual(mainBusy.posts, [], 'main first: never jumps a main run waiting for runners');
+
+  // Planted: inside the window, main's own release still reads it, so the seal leaves it alone.
+  const young = scene({ created: new Date(sixDec - RELEASE_WINDOW_MS + WAIT_POLL_MS * 13).toISOString() });
+  await sealWait(young, sixDec);
+  assert.deepEqual(young.posts, [], "a run main's release still reads is not the seal's");
 });
 
 // ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
@@ -4509,7 +4673,7 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   });
   assert.equal(always.polls, WAIT_POLLS);
   assert.equal(always.sleeps, WAIT_POLLS - 1);
-  assert.match(always.error.message, /HTTP 502 on the last of 12 polls; the seal fails closed/);
+  assert.match(always.error.message, /HTTP 502 on the last poll, after 60 min; the seal fails closed/);
 
   // A refusal is no outage: it stops on the first poll, as before.
   for (const status of [403, 404, 429]) {
@@ -4819,7 +4983,13 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   ]) {
     const held = await touched(headOf(), none);
     assert.equal(held.ok, false, held.lines.join('\n'));
-    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+    // It ran, so it is named failed with its error, never sent to a hand run (#14160).
+    assert.deepEqual(held.kinds, ['yours']);
+    assert.match(
+      held.lines[0],
+      /registry-blockers\.pw\.mjs: .*registry blocker: repeat-buy \(run 1 \(attempt 1\): Error: repeat-buy: .*not compared with main\)/,
+    );
+    assert.doesNotMatch(held.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
   // A look sweep run clean is covered as before, without reading main.
   const sweep = readReport({
@@ -4837,6 +5007,73 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
   });
   assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // #14160: a journey file whose tests carry no step title (J-wallet-01-custodial.pw.mjs) ran red on the head in run
+  // 47640052394 (e01cee8). The seal said no run on the head ran it and asked for a hand run. Cut from that report.
+  const W = 'J-wallet-01-custodial.pw.mjs';
+  const custodial = (status, message) =>
+    readReport({
+      suites: [
+        {
+          file: W,
+          specs: [
+            {
+              title: 'custodial Deposit and Withdraw pickers match the asset registry',
+              file: W,
+              tests: [
+                status === 'expected'
+                  ? { status, results: [{ status: 'passed' }] }
+                  : { status, results: [{ status: 'failed', error: { message } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  const halted = 'Error: a halted network counted as open';
+  const wRed = custodial('unexpected', halted);
+  assert.deepEqual(wRed.ran, [], 'a red file is never "ran"');
+  assert.deepEqual(wRed.runTests[W], {
+    'custodial Deposit and Withdraw pickers match the asset registry': { status: 'unexpected', first: halted, diff: [] },
+  });
+  const wTouched = (head, mainRunTests) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [W],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  for (const main of [
+    async () => ({ at: '9 on dddddddddd', runTests: custodial('expected').runTests }),
+    async () => ({ at: '9 on dddddddddd', runTests: {} }),
+    null,
+  ]) {
+    const w = await wTouched(wRed, main);
+    assert.equal(w.ok, false, w.lines.join('\n'));
+    assert.deepEqual(w.kinds, ['yours']);
+    assert.match(
+      w.lines[0],
+      /J-wallet-01-custodial\.pw\.mjs: custodial Deposit and Withdraw pickers match the asset registry \(run 1 \(attempt 1\): Error: a halted network counted as open;/,
+    );
+    assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
+  }
+  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
+  // file run clean is covered as before.
+  const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
+  assert.equal(wSame.ok, false, wSame.lines.join('\n'));
+  assert.deepEqual(wSame.kinds, ['yours']);
+  assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
+  const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
+  assert.equal(wClean.ok, true, wClean.lines.join('\n'));
+  // A file no run on the head ran is still sent to a hand run.
+  const notRun = await wTouched(readReport({ suites: [] }), null);
+  assert.equal(notRun.ok, false);
+  assert.match(
+    notRun.lines[0],
+    /no finished Real-app journeys run on this exact head ran J-wallet-01-custodial\.pw\.mjs; run them by hand/,
+  );
   // sameFailure: status, first line and a diff no wider than main's.
   const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
   assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
