@@ -59,7 +59,7 @@ export function assertPricingHistoryLimit(limit: number | undefined): number {
  * adding a name here is how we keep Doctrine 5 honest when a future PR tries
  * to "just wire Stripe".
  */
-export const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
+const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
   'hyperswitch',
   '@juspay/hyperswitch',
   'juspay',
@@ -145,22 +145,6 @@ export function assertNoThirdPartyMoneyLibrary(packageJsonPath?: string): void {
       { hits },
     );
   }
-}
-
-/**
- * PSP mode owns the merchant: mode must be `psp`, and pricing must state feeBps
- * explicitly (create already requires it — this re-checks for durable writers).
- */
-export function assertPspMerchant(row: { mode: string; pricing: Record<string, unknown> }): number {
-  if (row.mode !== 'psp') {
-    throw new PspModeError(`Merchant mode must be psp (is ${row.mode})`, 'pay.psp_mode_required', { mode: row.mode });
-  }
-  const raw = row.pricing['feeBps'];
-  if (typeof raw !== 'number') {
-    throw new PspModeError('PSP merchant pricing must state feeBps explicitly', 'pay.merchant_pricing_invalid');
-  }
-  assertFeeBps(raw);
-  return raw;
 }
 
 export class PspModeService {
