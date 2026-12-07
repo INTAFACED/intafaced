@@ -540,6 +540,17 @@
   flex: 0 0 auto;
   padding: 0.571428571rem 1rem 0.714285714rem;
 }
+/* The redesign's workspace picture (S01, issue 12921) keeps 1D/1W/1M/ALL at the account panel's foot. In a wide room a
+   panel too short for its notes (a failed read's note, the flatten hold) keeps the row there, over the notes, which
+   scroll under it; scrolled to its end the row sits in its place again, with the overview under it. */
+@container room (min-width: 1024px) {
+  :where(.rd) .account-timeframes {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+}
 :where(.rd) .account-overview {
   flex: 0 0 auto;
   margin-block-start: 0.142857143rem;
