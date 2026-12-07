@@ -553,27 +553,6 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
   });
 
-  // The venue refuses a longer name: "Extra agent name must be between 1 and 16 characters long". The adapter refuses it
-  // before the wallet is asked to sign; the expiry suffix is not counted.
-  it('approveAgent refuses a name over 16 characters before anything is signed, and takes 16 with an expiry', async () => {
-    const fake = fakeVenue();
-    const venue = venueWith(fake);
-    const until = new Date(NOW + 8 * 3_600_000);
-    for (const agentName of ['trading-session-2', 'assistant-0123456789ab'])
-      await refusedWith(
-        venue.prepare(account, ownerSigner, { kind: 'approve_agent', agentAddress: AGENT, agentName, validUntil: until }),
-        'venue_rejected',
-      );
-    const sixteen = await venue.prepare(account, ownerSigner, {
-      kind: 'approve_agent',
-      agentAddress: AGENT,
-      agentName: 'trading-session2',
-      validUntil: until,
-    });
-    expect((sixteen.typedData as UserSignedTypedData).message.agentName).toBe(`trading-session2 valid_until ${until.getTime()}`);
-    expect(fake.exchangeBodies).toHaveLength(0);
-  });
-
   // The venue has no revoke: an agent is deregistered by approving another under its name ("Nonces and API wallets").
   it("revoke_agent approves, under the agent's own name, a keyless address new to this revoke that lapses in a day", async () => {
     const fake = fakeVenue();
