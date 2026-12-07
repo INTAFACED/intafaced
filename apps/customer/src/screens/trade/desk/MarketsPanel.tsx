@@ -21,6 +21,7 @@ import { isUsdQuote, turnoverText } from './text';
 import { partialWindowStart, sinceLabel } from '../markets/window';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../../features/session/session';
+import { Button, SearchField } from '@intafaced/ui/lit';
 
 type Chip = 'favorites' | 'all' | string;
 type SortKey = 'volume' | 'change';
@@ -120,7 +121,8 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
               className="lt-row lt-row-nowrap"
               data-selected={market.symbol === selected || undefined}
             >
-              <button
+              <Button
+                tone="bare"
                 type="button"
                 className="lt-icon-button"
                 aria-pressed={favorite}
@@ -130,7 +132,7 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
                 onClick={() => toggle(market.symbol)}
               >
                 <Star size={16} aria-hidden="true" fill={favorite ? 'currentColor' : 'none'} />
-              </button>
+              </Button>
               <a
                 className="lt-row-link lt-row lt-row-between lt-row-nowrap lt-grow"
                 href={hrefFor ? hrefFor(market) : `/trade/spot/${pairOf(market.symbol)}`}
@@ -172,32 +174,30 @@ export const MarketsPanel = memo(function MarketsPanel({ selected, hrefFor, onCh
 
   return (
     <div className="lt-stack" data-compact={compact || undefined}>
-      <div className="lt-field lt-row lt-row-nowrap">
-        <Search size={16} aria-hidden="true" />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('Search markets')}
-          aria-label={t('Search markets')}
-        />
-      </div>
+      <SearchField
+        label={t('Search markets')}
+        icon={<Search size={16} aria-hidden="true" />}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={t('Search markets')}
+        aria-label={t('Search markets')}
+      />
       <div className="lt-chips" role="group" aria-label={t('Markets')}>
         {(['favorites', 'all', ...quotes] as Chip[]).map((id) => (
-          <button key={id} type="button" aria-pressed={chip === id} onClick={() => setChip(id)}>
+          <Button tone="bare" key={id} type="button" aria-pressed={chip === id} onClick={() => setChip(id)}>
             {id === 'favorites' ? t('Favorites') : id === 'all' ? t('All') : id}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="lt-row lt-row-between lt-note">
-        <button type="button" onClick={() => cycle('volume')} aria-label={t('Sort by volume')}>
+        <Button tone="bare" type="button" onClick={() => cycle('volume')} aria-label={t('Sort by volume')}>
           {t('Name and volume')}
           {arrow('volume')}
-        </button>
-        <button type="button" onClick={() => cycle('change')} aria-label={t('Sort by change')}>
+        </Button>
+        <Button tone="bare" type="button" onClick={() => cycle('change')} aria-label={t('Sort by change')}>
           {t('Price and change')}
           {arrow('change')}
-        </button>
+        </Button>
       </div>
       {compact ? <div className="lt-scroll">{list}</div> : <div className="lt-scroll-tall">{list}</div>}
     </div>

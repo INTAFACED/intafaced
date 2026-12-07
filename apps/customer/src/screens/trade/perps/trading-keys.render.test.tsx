@@ -13,7 +13,7 @@ import { useSettingsKey, useTradingKeys } from './trading-keys';
 import { DeskViewProvider, type DeskEvents } from '../futures/desk-view';
 import { savePreferences } from '../../../shared/preferences';
 import { deskSounds } from './desk-sounds';
-import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
+import type { DeskKeys as DeskKeyBindings, DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -209,8 +209,8 @@ const LONG = {
   liquidationPrice: { known: false },
 };
 
-function Frame({ parts }: { parts: DeskParts }) {
-  useTradingKeys(parts.keys);
+function Frame({ parts, bound }: { parts: DeskParts; bound?: DeskKeyBindings }) {
+  useTradingKeys(parts.keys, bound);
   return (
     <>
       {parts.totals}
@@ -222,11 +222,11 @@ function Frame({ parts }: { parts: DeskParts }) {
   );
 }
 
-function render(events?: DeskEvents, orders: DeskOrderDefaults = {}) {
+function render(events?: DeskEvents, orders: DeskOrderDefaults = {}, bound?: DeskKeyBindings) {
   root ??= createRoot(host);
   const mounted = root;
   // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
-  const frame = (p: DeskParts) => <Frame parts={p} />;
+  const frame = (p: DeskParts) => <Frame parts={p} bound={bound} />;
   // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
@@ -346,6 +346,35 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent).toBe('89,990');
     await act(async () => limitKey().click());
     expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // The ticket's own time in force wins over the saved default, for the key as for Shift+B.
+  it("the book's Long limit key follows the time in force chosen on the ticket: Post only at the bid, Good til cancelled at the ask", async () => {
+    mockState.markets = [{ ...BTC, timeInForce: ['GTC', 'IOC', 'ALO'] }];
+    render(undefined, { timeInForce: 'GTC' });
+    const shown = () => host.querySelector('[data-testid="perps-book-long-limit-price"]')!.textContent;
+    const tif = () => ticket().querySelector<HTMLSelectElement>('[data-testid="venue-ticket-tif"] select')!;
+    const choose = (value: string) =>
+      act(() => {
+        tif().value = value;
+        tif().dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    expect(shown()).toBe('90,000');
+    choose('ALO');
+    expect(shown()).toBe('89,990');
+    expect(limitKey().getAttribute('aria-label')).toBe('Set the ticket to a long limit on BTC-PERP at 89,990');
+    await act(async () => limitKey().click());
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '89990', timeInForce: 'ALO' });
+    expect(field('Price').value).toBe('89990');
+    expect(run).not.toHaveBeenCalled();
+    choose('GTC');
+    expect(shown()).toBe('90,000');
+    await act(async () => limitKey().click());
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', timeInForce: 'GTC' });
+    expect(field('Price').value).toBe('90000');
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -523,6 +552,52 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     savePreferences({ deskKeys: true });
     comma();
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('a changed key acts in place of its default: V buys at market, B does nothing, and still only the review sends', async () => {
+    render(undefined, {}, { bound: { buyMarket: { code: 'KeyV', shift: false, alt: false } } });
+    await type('0.002');
+    await key('KeyB');
+    expect(review()).toBeNull();
+    expect(preview).not.toHaveBeenCalled();
+    await key('KeyV');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('letting go of the flatten key ends the hold by its code alone: Shift up first, the key changed or the keys switched off mid-hold', async () => {
+    held.positions = [LONG];
+    const flattenOn = (code: string) => ({ bound: { flatten: { code, shift: false, alt: false } } });
+    vi.useFakeTimers();
+    try {
+      // Changed to G: F does nothing, G starts the hold; Shift pressed with it and let go first leaves it held.
+      render(undefined, {}, flattenOn('KeyG'));
+      await key('KeyF');
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      await key('KeyG');
+      expect(flatten().getAttribute('data-holding')).toBe('true');
+      await key('ShiftLeft', { up: true, shift: false });
+      expect(flatten().getAttribute('data-holding')).toBe('true');
+      await key('KeyG', { up: true, shift: true });
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      // Changed to H mid-hold: letting go of G, the key that started it, still ends it.
+      await key('KeyG');
+      render(undefined, {}, flattenOn('KeyH'));
+      await key('KeyG', { up: true });
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      // Switched off mid-hold: letting go still ends it.
+      await key('KeyH');
+      expect(flatten().getAttribute('data-holding')).toBe('true');
+      savePreferences({ deskKeys: false });
+      await key('KeyH', { up: true });
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      await act(async () => void vi.advanceTimersByTime(2000));
+    } finally {
+      savePreferences({ deskKeys: true });
+      vi.useRealTimers();
+    }
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('F starts the Flatten button’s own hold; let go before 0.65 s and nothing is sent', async () => {

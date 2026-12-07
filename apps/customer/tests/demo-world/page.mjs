@@ -8,7 +8,7 @@
 import http from 'node:http';
 import { installTestWallet } from '../real-app/test-wallet.mjs';
 import { demoChain } from './chain.mjs';
-import { DEMO_NOW, demoAnswer } from './index.mjs';
+import { DEMO_NOW, demoAnswer, demoPreferences } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 
 /**
@@ -27,9 +27,6 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
-  // The desk's old address, which /trade/futures opens too: it stays while main's look gate self-test names it, since
-  // CI runs main's gate against this list.
-  { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
@@ -71,48 +68,16 @@ export function startDemoNode() {
 /**
  * Sets `page` on the demo world before it opens a room: the frozen clock, the answers, and signed in, the TEST wallet on
  * `node` (startDemoNode's url). A call the world has no answer for is passed to `onUnanswered` and refused with
- * `refusal`; signed out, the session check is refused as identity refuses it with no session (401), so the app draws its
+ * `refusal`; a record the room writes (`preferences.set`) is kept for this page and read back; signed out, the session check is refused as identity refuses it with no session (401), so the app draws its
  * signed-out page instead of waiting on an answer that never comes.
  */
-const PREFERENCES = /\/api\/identity\/trpc\/preferences\.(get|set)$/;
-
-/**
- * The signed-in person's preferences on one page, kept as svc-identity keeps them: a write is stored when it names the
- * version it read (compare-and-set) and refused as a version conflict otherwise, and a read answers what was stored. A
- * namespace never written here answers as the demo world does (#13830: a desk layout opened from a preset is saved).
- */
-function keptPreferences() {
-  const held = new Map();
-  const read = (namespace) => held.get(namespace) ?? { namespace, version: 0, value: null };
-  return (href, method, body) => {
-    const url = new URL(href, 'http://x');
-    const call = PREFERENCES.exec(url.pathname)?.[1];
-    if (call === 'get' && method === 'GET') {
-      const namespace = JSON.parse(url.searchParams.get('input') ?? '{}')?.namespace;
-      return held.has(namespace) ? { status: 200, json: { result: { data: held.get(namespace) } } } : null;
-    }
-    if (call !== 'set' || method !== 'POST') return null;
-    const input = JSON.parse(body ?? '{}');
-    if (typeof input.namespace !== 'string' || typeof input.ifVersion !== 'number') return null;
-    const now = read(input.namespace);
-    if (now.version !== input.ifVersion)
-      return {
-        status: 409,
-        json: { error: { message: 'preferences.version_conflict', code: -32009, data: { code: 'CONFLICT', httpStatus: 409 } } },
-      };
-    const stored = { namespace: input.namespace, version: now.version + 1, value: input.value ?? null };
-    held.set(input.namespace, stored);
-    return { status: 200, json: { result: { data: { ...stored, outcome: 'stored' } } } };
-  };
-}
-
 export async function prepareDemoPage(page, { signedIn, node, refusal, onUnanswered = () => {} }) {
   await page.clock.setFixedTime(new Date(DEMO_NOW));
-  const kept = signedIn ? keptPreferences() : null;
+  // The page's own account records: a write the room makes is kept and read back, across reloads.
+  const preferences = demoPreferences();
   await page.route('**/api/**', (route) => {
     const r = route.request();
-    const answer =
-      kept?.(r.url(), r.method(), r.postData()) ?? demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW });
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn, now: DEMO_NOW, preferences });
     if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
     if (!signedIn && r.url().includes('/api/identity/trpc/auth.refresh'))
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify(NO_SESSION) });

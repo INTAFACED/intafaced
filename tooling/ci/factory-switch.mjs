@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * The factory switch (owner decision 2026-11-07): the one-line file `FACTORY` on the branch `factory-switch`, `run` or
- * `pause`. Only `run` lets a pull request or a merge queue's commit through the CI merge seal; `pause`, a missing branch
+ * `pause`. Only `run` lets a pull request through the CI merge seal; `pause`, a missing branch
  * or file, an unreadable answer or any other text fails it, whoever opened the pull request.
  *
  * Where it is read, always the default branch's copy:
- *   - the seal step "The factory switch says run" (ci.yml), on every pull request and merge queue commit;
+ *   - the seal step "The factory switch says run" (ci.yml), on every pull request;
  *   - journey-seal.mjs, which every seal since 2026-11-06 runs from the default branch, so a re-run of a seal whose
  *     workflow predates that step reads the switch too.
  *

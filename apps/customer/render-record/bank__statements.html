@@ -59,7 +59,7 @@
 <circle cx="11" cy="11" r="8">
 </circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" type="text" value="" name="global-search">
+<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
@@ -89,7 +89,8 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<p class="room-blocker" role="note" data-room-blocker="bank-statements">Waits for: a record of past balances: a statement lists your lines and shows no balance at an earlier date</p>
+<div class="bank-room">
 <div lang="en" style="display: contents;">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -125,35 +126,47 @@
 <fieldset class="lt-stack">
 <legend>What to export</legend>
 <div class="bd-choice-row" role="radiogroup" aria-label="What to export">
-<label class="bd-choice bd-choice--on" data-report="statement">
-<input type="radio" value="statement" checked="" name="statement-report">
+<label class="lt-field bd-choice bd-choice--on">
+<input data-report="statement" type="radio" value="statement" checked="" name="statement-report">
+<span>
 <strong>Account statement</strong>
 <span class="lt-muted">Every line posted in one finished month (UTC).</span>
+</span>
 </label>
-<label class="bd-choice " data-report="ledger">
-<input type="radio" value="ledger" name="statement-report">
+<label class="lt-field bd-choice ">
+<input data-report="ledger" type="radio" value="ledger" name="statement-report">
+<span>
 <strong>Ledger</strong>
 <span class="lt-muted">Every posted transaction between two dates: deposits, transfers, trades, fees and the rest.</span>
+</span>
 </label>
-<label class="bd-choice " data-report="trades">
-<input type="radio" value="trades" name="statement-report">
+<label class="lt-field bd-choice ">
+<input data-report="trades" type="radio" value="trades" name="statement-report">
+<span>
 <strong>Trades</strong>
 <span class="lt-muted">Your trade lines between two dates. A trade’s fee is taken from what you receive, so each line is the amount after its fee.</span>
+</span>
 </label>
-<label class="bd-choice " data-report="balances">
-<input type="radio" value="balances" name="statement-report">
+<label class="lt-field bd-choice ">
+<input data-report="balances" type="radio" value="balances" name="statement-report">
+<span>
 <strong>Balances</strong>
 <span class="lt-muted">What you held at the end of a past day.</span>
+</span>
 </label>
 </div>
 </fieldset>
 <label class="lt-field">
 <span>Month</span>
+<span class="lit-date">
 <input max="2026-09" type="month" value="2026-09">
+<span data-part="shown" aria-hidden="true" data-shown="Sep 2026" style="inset-inline-start: calc(0px + 0px); font: 16px &quot;Times New Roman&quot;;">
+</span>
+</span>
 </label>
 <label class="lt-field">
-<span>Format</span>
-<select>
+<span id="_r_4_-label">Format</span>
+<select aria-labelledby="_r_4_-label">
 <option value="pdf">PDF</option>
 <option value="csv">CSV</option>
 </select>
@@ -185,8 +198,8 @@
 </div>
 </section>
 </section>
-<section class="bd-panel" aria-labelledby="_r_4_">
-<h3 id="_r_4_">Letters and certificates</h3>
+<section class="bd-panel" aria-labelledby="_r_5_">
+<h3 id="_r_5_">Letters and certificates</h3>
 <p class="lt-muted">An account ownership letter or a balance certificate, for a landlord, an employer or an auditor.</p>
 <section class="lt-stack" data-testid="statement-letters" aria-label="Letters and certificates">
 <div class="lt-actions">
@@ -197,13 +210,13 @@
 </p>
 </section>
 </section>
-<section class="bd-panel" aria-labelledby="_r_5_">
-<h3 id="_r_5_">Tax statements</h3>
+<section class="bd-panel" aria-labelledby="_r_6_">
+<h3 id="_r_6_">Tax statements</h3>
 <p class="lt-muted">Statements of your income for a tax year, for your tax return.</p>
 <section class="lt-stack" data-testid="tax-statements" aria-label="Tax statements">
 <label class="lt-field">
-<span>Tax year</span>
-<select>
+<span id="_r_7_-label">Tax year</span>
+<select aria-labelledby="_r_7_-label">
 <option value="2026">2026</option>
 <option value="2025">2025</option>
 <option value="2024">2024</option>

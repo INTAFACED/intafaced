@@ -39,7 +39,10 @@ function world() {
     return sim.submit(prepared, await sign(prepared));
   };
   /** A prepared action built by hand, skipping prepare's checks, so submit's own checks are what refuse it. */
-  const forged = async (intent: VenueIntent, nonce: string) => {
+  const forged = async (intent: VenueIntent, tag: string) => {
+    // A nonce inside the venue's window (microseconds near its clock), distinct from prepare's own, so the window
+    // never refuses it first: submit's own checks are what refuse it.
+    const nonce = String(now * 1000 + 500_000 + Number(tag));
     const typedData = buildTypedData(sim.venue.id, account, signer, intent, nonce, sim.chainId);
     const prepared: PreparedVenueAction = {
       venueId: sim.venue.id,
@@ -116,6 +119,7 @@ describe('TEST venue simulator: the TEST gold perpetual (J-derivatives-21)', () 
       'XRPY-PERP',
       'XCRB-PERP',
       'XCDK-PERP',
+      'XCST-PERP',
     ]);
     const xau = markets.find((m) => m.symbol === XAU)!;
     expect(xau).toMatchObject({
@@ -139,8 +143,8 @@ describe('TEST venue simulator: the TEST gold perpetual (J-derivatives-21)', () 
 
   it("seeds XAU-PERP's ladder around its own price, and BTC's around 60000 as before", async () => {
     const w = world();
-    // Five levels a side on each of the sixteen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP, XCDK-PERP).
-    expect((await seedTestVenue(w.sim)).orders).toBe(160);
+    // Five levels a side on each of the seventeen laddered TEST markets (BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP, XSTK-PERP, XSTD-PERP, XLIQ-PERP, XFND-PERP, XBIL-PERP, XCRS-PERP, XTGM-PERP, XJRL-PERP, XEXA-PERP, XEXB-PERP, XCRB-PERP, XCDK-PERP, XCST-PERP).
+    expect((await seedTestVenue(w.sim)).orders).toBe(170);
     // The book is read through what a taker meets: a market buy of one lot fills at the best ask.
     w.sim.deposit(w.account, 'USDC', a('100000'), 'chain:gold:seed');
     await w.run(fiveX);

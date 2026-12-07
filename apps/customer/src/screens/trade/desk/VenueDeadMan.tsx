@@ -3,7 +3,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type VenueUp } from '../../../features/trade/venue-api';
 import { useVenueApi, VENUE_POLL_MS, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { deadManChoices, otherSeconds } from './dead-man';
 import { clockSeconds } from './time';
@@ -58,13 +58,15 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
   const cancelsAt = record?.cancelsAt ? Date.parse(record.cancelsAt) : null;
   const label = !offered
     ? t('Dead man not offered label')
-    : !owner || (!read.data && !read.failure)
-      ? t('Dead man checking')
-      : !read.data
-        ? t('Dead man unknown')
-        : cancelsAt !== null
-          ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
-          : t('Dead man off');
+    : !owner
+      ? t('Dead man no wallet label')
+      : !read.data && !read.failure
+        ? t('Dead man checking')
+        : !read.data
+          ? t('Dead man unknown')
+          : cancelsAt !== null
+            ? t('Dead man on', { time: clockSeconds(cancelsAt, timeZone) })
+            : t('Dead man off');
   const picked = choice === 'other' ? otherSeconds(other) : (choice ?? choices[0] ?? null);
 
   async function send(timeoutSec: number) {
@@ -121,7 +123,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
                   {t('Dead man disarm')}
                 </Button>
               ) : null}
-              {offered && choices.length > 0 ? (
+              {offered && owner && choices.length > 0 ? (
                 <Button
                   busy={busy}
                   tone="secondary"
@@ -139,6 +141,10 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
             <p className="lt-note lt-note-bad" role="status" data-testid="venue-dead-man-not-offered">
               {t('Dead man not offered', { venue: status.venue.displayName })}
             </p>
+          ) : !owner ? (
+            <p className="lt-note" role="status" data-testid="venue-dead-man-no-wallet">
+              {t('Dead man no wallet', { venue: status.venue.displayName })}
+            </p>
           ) : choices.length === 0 ? (
             <p className="lt-note lt-note-bad" role="status">
               {t('Dead man not published')}
@@ -146,19 +152,18 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
           ) : (
             <fieldset className="lt-field" aria-label={t('Dead man after')}>
               {choices.map((s) => (
-                <label key={s} className="lt-field">
-                  <input type="radio" name="venue-dead-man" checked={picked === s && choice !== 'other'} onChange={() => setChoice(s)} />
-                  <span>{t('Dead man seconds', { count: s })}</span>
-                </label>
+                <Radio key={s} name="venue-dead-man" checked={picked === s && choice !== 'other'} onSelect={() => setChoice(s)}>
+                  {t('Dead man seconds', { count: s })}
+                </Radio>
               ))}
-              <label className="lt-field">
-                <input type="radio" name="venue-dead-man" checked={choice === 'other'} onChange={() => setChoice('other')} />
-                <span>{t('Dead man other')}</span>
-              </label>
+              <Radio name="venue-dead-man" checked={choice === 'other'} onSelect={() => setChoice('other')}>
+                {t('Dead man other')}
+              </Radio>
               {choice === 'other' ? (
-                <input
-                  inputMode="numeric"
+                <Field
+                  label={t('Dead man other seconds')}
                   aria-label={t('Dead man other seconds')}
+                  inputMode="numeric"
                   value={other}
                   onChange={(event) => setOther(event.target.value)}
                 />

@@ -1,11 +1,11 @@
 /*
- * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * The new desk (/trade/futures, /trade/perps, and Spot with the venue on; DeskShell.tsx): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
  * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
  * dialogs are native <dialog> elements drawn in place, so they keep the scope).
  */
 
 /* The desk is the whole page, edge to edge: the room's own gutters and gaps go. */
-:root :is(.if-app, .public-shell) > main [data-screen='perps'] .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
+:root :is(.if-app, .public-shell) > main .pd .xd .lt-room:not(.lt-room .lt-room):has(.pd-room) {
   max-inline-size: none;
   padding: 0;
   gap: 0;
@@ -257,7 +257,7 @@
   block-size: 100%;
   min-block-size: 0;
   overflow: hidden;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--panel);
 }
 /* The panel in use is ringed along its tile's edge (its cell clips anything outside it). */
@@ -418,6 +418,32 @@
   .pd-phone-part[hidden] {
     display: none !important;
   }
+  /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
+     as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
+     chart and the dock (issue 13514). */
+  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
+    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
+  }
+  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
+    padding-block-end: 0;
+  }
+  .pd-phone-part[data-tab='chart']:not([hidden]) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .pd-phone-part[data-tab='chart'] > .pd-slot > .pd-box:has(> .chart-panel),
+  .pd-phone-part[data-tab='chart'] .chart-panel,
+  .pd-phone-part[data-tab='chart'] .chart-panel .pdc-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
   /* The spot desk's market strip (its pair, mode and session lines) above every part, so the part shown names it. */
   .pd-room > .pd-phone-ticker {
     flex: none;
@@ -501,6 +527,10 @@
     height: auto;
     flex-wrap: wrap;
   }
+  /* Stacked panels are not dragged here, as the chart's grip is hidden: the head's keys wrap with no handle under them. */
+  .pd-panel-head > .pd-panel-grip {
+    display: none;
+  }
   /* The bar is one row, kept in view: the app's links, the layouts and the menu that holds the rest. */
   :where(.rd) .topbar {
     position: sticky;
@@ -555,4 +585,45 @@
   .pd-add {
     position: static;
   }
+}
+/* The link square as a key (issue 13829): the whole 44 by 43 cell is the key, its square where the mark stood, 17 in from
+   the tile's edge; the desk's one reaction to the pointer and a press (redesign/shell.css) changes its fill alone, at once. */
+.pd-panel-head > .pd-head-link[data-key] {
+  padding-inline-start: 0;
+}
+.pd-panel-head .pd-link-key {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  inline-size: 3.1429rem;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0 0 0 1.2143rem;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  transition: none;
+}
+/* The handle the panel is dragged by (PanelGrip), as the redesign's head: the head's whole box, its foot's line too, under
+   the head's keys and figures, so it takes no room from them; the panel's name in its words' type, 12 at its end
+   (issue 13829, `header`). It is the head's first part and every later part is positioned too, so each paints over it;
+   nothing here makes a stacking context, so the head's own lists and keys still rise over the panel's body. */
+.pd-panel-head:has(> .pd-panel-grip) {
+  position: relative;
+}
+:where(.pd-panel-head:has(> .pd-panel-grip)) > :where(:not(.pd-panel-grip)) {
+  position: relative;
+}
+.pd-panel-head > .pd-panel-grip {
+  position: absolute;
+  inset: 0 0 -0.0714rem;
+  padding-inline: 0 0.8571rem;
+  font-size: 0.9286rem;
+  font-weight: 700;
+}
+.pd-panel-head > .pd-panel-grip:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: -2px;
 }

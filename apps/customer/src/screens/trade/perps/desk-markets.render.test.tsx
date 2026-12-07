@@ -15,6 +15,8 @@ import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { DeskViewProvider } from '../futures/desk-view';
 import { accountSheetAsked, accountSheetHref } from './account-sheet-address';
 import { AccountInfo, todayChange } from './DeskAccount';
+import { panelKey } from './frame/frame-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -815,7 +817,8 @@ describe('the account panel', () => {
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     const panel = host;
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe('1,769.417 USDC');
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC Today');
+    // The day's change over the account's value where the day began, the same 00:00 point: 69.417 / 1700 = 4.0834%.
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe('+69.417 USDC (+4.08%) Today');
     expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('up');
     expect(panel.querySelector('[aria-label^="Account value over"]')?.getAttribute('aria-label')).toBe('Account value over One day');
     expect(panel.querySelector('[data-testid="venue-test"]')).not.toBeNull();
@@ -845,6 +848,24 @@ describe('the account panel', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('today’s % is the change over the venue’s own account value at the point the day is taken from, else none (#12900)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['2000', '1950'], ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    // −50 over the 2000 the account was worth at 00:00: −2.50%, down.
+    expect($('[data-testid="perps-account-today-pct"]')?.textContent).toBe('(−2.50%)');
+    expect($('[data-testid="perps-account-today"]')?.getAttribute('data-sign')).toBe('down');
+    // No account value published at that point: the change stands alone, never a % from another time's value.
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', null, ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toContain('Today');
+    expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
+    // A start worth zero has no %.
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['0', '1950'], ['10', '-40']);
+    render(<AccountInfo status={STATUS} owner={OWNER} />);
+    expect($('[data-testid="perps-account-today-pct"]')).toBeNull();
+  });
+
   it('privacy mode masks the equity, today’s change and the value readout (#12224)', () => {
     state.polled[`perps-account-summary:${OWNER}`] = summary;
     state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
@@ -854,7 +875,7 @@ describe('the account panel', () => {
       </DeskViewProvider>,
     );
     expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
-    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC Today`);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC (${HIDDEN_MASK}) Today`);
     const plot = $('.lt-timeline-plot')!;
     act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
     const readout = $('.lt-timeline-readout')!;
@@ -929,5 +950,111 @@ describe('the account panel', () => {
     expect(of(at('12:00', '5'))).toBeNull();
     expect(todayChange({ known: false })).toBeNull();
     expect(todayChange(null)).toBeNull();
+  });
+});
+
+describe('J-12921 Select row: ↑ and ↓ pick the row before or after the picked one (S08)', () => {
+  /** The column in its panel on the desk, the desk's market following each pick as the frame's does. */
+  function Desk({ from = BTC }: { from?: VenueMarket }) {
+    const [picked, setPicked] = useState(from);
+    const [list, setList] = useState<string | undefined>(state.layoutList);
+    return (
+      <div data-panel="markets">
+        <section aria-label="Markets panel" tabIndex={-1} data-testid="markets-panel">
+          <DeskMarkets
+            status={STATUS}
+            listing={LISTING}
+            perps={PERPS}
+            market={picked}
+            choose={(s) => {
+              chosen.push(s);
+              setPicked(LISTING.find((m) => m.symbol === s)!);
+            }}
+            list={list}
+            showList={setList}
+          />
+        </section>
+      </div>
+    );
+  }
+  /** A key pressed where the focus is, then handed to the frame's widget keys as the window's listener does. */
+  const press = (init: KeyboardEventInit) => {
+    const at = document.activeElement as HTMLElement;
+    const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    act(() => {
+      at.dispatchEvent(e);
+      panelKey(e, host);
+    });
+    return e;
+  };
+  const panelFocused = () => act(() => $('[data-testid="markets-panel"]')!.focus());
+  const pickedRow = () => $('tr[aria-selected="true"]')?.dataset.symbol;
+
+  it('from the panel, ↓ picks the next market as a press on it does, the focus on its key; ↑ goes back; the ends stop', () => {
+    render(<Desk />);
+    panelFocused();
+    const down = press({ key: 'ArrowDown' });
+    expect(down.defaultPrevented).toBe(true);
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(pickedRow()).toBe('ETH-PERP');
+    expect(document.activeElement).toBe(button('ETH-PERP · TEST Venue'));
+    expect(JSON.parse(localStorage.getItem('intafaced.customer.perps.recent.v1')!)).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+    expect(pickedRow()).toBe('BTC-PERP');
+    press({ key: 'ArrowUp' });
+    expect(chosen).toEqual(['ETH-PERP', 'BTC-PERP']);
+  });
+
+  it('walks only the rows of the picked market’s kind: a spot pair or an unlisted symbol is stepped over, never opened', () => {
+    state.lists = [
+      {
+        id: 'mine',
+        name: 'Majors',
+        flag: null,
+        sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP'] }],
+      },
+    ] satisfies WatchlistsValue;
+    state.layoutList = 'mine';
+    render(<Desk />);
+    expect(rowIds()).toEqual(['BTC-PERP', 'PURR-USDC', 'BTC/USDT', 'ETH-PERP']);
+    panelFocused();
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual(['ETH-PERP']);
+    expect(state.navigated).toEqual([]);
+    expect($('[data-testid="perps-watchlist-notice"]')).toBeNull();
+  });
+
+  it('does nothing with Shift (the panel keys), Alt (the layouts), Ctrl or ⌘ held, nor in the tabs, which walk their own', () => {
+    render(<Desk />);
+    panelFocused();
+    for (const init of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+      press({ key: 'ArrowDown', ...init });
+    }
+    expect(chosen).toEqual([]);
+    act(() =>
+      $<HTMLElement>('[data-testid="perps-markets-tabs"] [aria-checked="true"], [data-testid="perps-markets-tabs"] button')!.focus(),
+    );
+    press({ key: 'ArrowDown' });
+    expect(chosen).toEqual([]);
+  });
+
+  it('does nothing outside a panel, nor with the desk’s keys switched off', () => {
+    render(<Desk />);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    act(() => outside.focus());
+    expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+    outside.remove();
+    panelFocused();
+    savePreferences({ deskKeys: false });
+    try {
+      expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(false);
+      expect(chosen).toEqual([]);
+    } finally {
+      savePreferences({ deskKeys: true });
+    }
   });
 });

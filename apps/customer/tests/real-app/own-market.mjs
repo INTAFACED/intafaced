@@ -58,15 +58,17 @@ export async function venueListingWrite(journey, symbol, action, procedure, fiel
 /**
  * A fresh TEST spot market on the TEST venue, listed by two operators and open: no other file trades it, so its book is
  * empty and holds only what this step puts there. `prefix` (letters, such as `JS2`) and `tag` (one letter per use in the
- * file) make the base asset readable in a run's log. Returns `{ symbol, base }`.
+ * file) make the base asset readable in a run's log; `opts.quote` is its quote asset (USDC unless named). Returns
+ * `{ symbol, base }`.
  */
 export async function ownSpotMarket(journey, prefix, tag, opts = {}) {
   const base = `${prefix}${tag}${randomBytes(3).toString('hex').toUpperCase()}`;
-  const symbol = `${base}-USDC`;
+  const quote = opts.quote ?? 'USDC';
+  const symbol = `${base}-${quote}`;
   const added = await testVenue('/test/market-add', {
     symbol,
     baseAsset: base,
-    quoteAsset: 'USDC',
+    quoteAsset: quote,
     maxOrderQty: null,
     maxOrderNotional: null,
     ...(opts.tickSize ? { tickSize: opts.tickSize } : {}),

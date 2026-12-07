@@ -88,7 +88,7 @@ test('the desk’s single keys turned off in Keyboard shortcuts: B, S and F open
   await saved;
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByTestId('perps-shortcuts-keys-off')).toHaveText(
-    'Single-key shortcuts are off: B, S, F, Shift+Q, comma and slash do nothing. The keys with Ctrl, ⌘ or Option, the arrows and Esc still work.',
+    'Desk keys are off: only Ctrl or ⌘ with / works, to open this list. Esc still closes a menu or dialog, and the chart’s own keys work while it has focus.',
   );
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('perps-shortcuts')).toHaveCount(0);

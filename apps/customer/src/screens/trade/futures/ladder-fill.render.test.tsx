@@ -313,6 +313,7 @@ describe('the book’s starting size', () => {
     positionUnread: false,
     openOrders: 0,
     toTicket: p.toTicketOn(p.market),
+    limitTif: 'GTC',
   });
   const draw = () => {
     mockState.markets = [FINE];

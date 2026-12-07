@@ -78,7 +78,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const render = (compared: string[]) =>
+const render = (compared: string[], percent = false) =>
   act(() =>
     root.render(
       <CompareTools
@@ -88,7 +88,7 @@ const render = (compared: string[]) =>
         interval="1m"
         style="candles"
         bars={BTC}
-        percent={false}
+        percent={percent}
         compared={compared}
         onCompared={() => undefined}
       />,
@@ -134,6 +134,18 @@ describe('comparisons on the perp desk (#13388)', () => {
     expect((host.main.data() as Array<{ close: number }>).map((bar) => bar.close)).toEqual([50_000, 51_000, 52_000, 53_000]);
     render([]);
     expect(lines()).toHaveLength(0);
+    expect(said(host.main)[0]).toBe('50,000.0');
+  });
+
+  it('reads the candles alone in percent from the first bar in view with percent mode on, and in prices once it is off (#13043)', () => {
+    render([], true);
+    view(0, 3);
+    expect(lines()).toHaveLength(0);
+    expect(said(host.main)).toEqual(['0.00%', '2.00%', '4.00%', '6.00%']);
+    view(2, 3);
+    expect(said(host.main)[2]).toBe('0.00%');
+    expect((host.main.data() as Array<{ close: number }>).map((bar) => bar.close)).toEqual([50_000, 51_000, 52_000, 53_000]);
+    render([], false);
     expect(said(host.main)[0]).toBe('50,000.0');
   });
 });

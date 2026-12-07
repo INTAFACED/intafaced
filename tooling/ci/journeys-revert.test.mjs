@@ -49,6 +49,7 @@ import {
   spentWhy,
   isCiRevert,
   ciBack,
+  checkRevertKind,
   subjectPr,
 } from './journeys-revert.mjs';
 
@@ -682,6 +683,26 @@ test("spent: a revert of main's CI red closes once main's CI passes on its first
   left({ pastRed: undefined }, "a compare that couldn't say: left");
   left({ pr: pr({ user: { login: 'ZenYoda3', type: 'User' } }) }, "a person's pull request: never");
   assert.equal(ciBack(green, { holdsCulprit: true, pastRed: true }).close, true);
+
+  // intafaced#13596: a revert of a money check red is judged on main's money check, never on CI.
+  const moneyTitle = revertTitle({ prNumber: 13581, sha: 'a'.repeat(40), files: ['apps/customer/src/a.tsx'], redRun: 47, kind: 'money' });
+  assert.equal(moneyTitle, "Revert #13581, which turned main's Customer Money browser checks red (run 47)");
+  const money = pr({ title: moneyTitle });
+  assert.equal(checkRevertKind(money), 'money');
+  assert.equal(checkRevertKind(pr()), 'ci');
+  assert.equal(checkRevertKind(pr({ title: 'Revert #1, which turned the Real-app journeys red (run 4)' })), null);
+  assert.equal(isCiRevert(money), true, 'a check revert: no journey report is needed for it');
+  const red = { ...green, id: 5, conclusion: 'failure' };
+  assert.equal(spentWhy(money, { ...at, ci: green, money: red }).close, false, 'CI green says nothing of the money check: left');
+  assert.equal(spentWhy(money, { ...at, ci: green, money: null }).close, false, 'the money run unread: left');
+  const back = spentWhy(money, { ...at, ci: red, money: { ...green, id: 6 } });
+  assert.equal(back.close, true, 'the money check green on its first attempt with the culprit in: closed');
+  assert.match(back.why, /Customer Money browser checks run 6/);
+  assert.equal(
+    failingText({ kind: 'money', tests: ['apps/customer/src/features/coin/screen/coin.playwright.config.mjs'] }),
+    '`apps/customer/src/features/coin/screen/coin.playwright.config.mjs`',
+    'a money red names its configs',
+  );
 });
 
 test("early: its own GitHub error stops it and hands the run to the run-end start, never failing main's run (project-state#2548)", async () => {

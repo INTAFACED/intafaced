@@ -289,6 +289,24 @@ export interface WithdrawIntent {
   readonly withdrawalKey: string;
 }
 
+/**
+ * Send USDC from this account to another account on the same venue (Hyperliquid's `usdSend`), signed by the owner's
+ * wallet on the MAIN account. Nothing leaves the venue. A venue may charge a one-time fee to open an account that has
+ * never held anything. svc-trade's door sends only to the person's own post-quantum account
+ * (J-wallet-27 #3); the venue itself sends wherever the owner signed. The fee shows on the arrival it opened
+ * (`UserVenueArrival.accountFee`).
+ */
+export interface UsdSendIntent {
+  readonly kind: 'usd_send';
+  /** Lowercase address of the venue account the USDC goes to. */
+  readonly destination: string;
+  readonly asset: string;
+  /** What leaves this account. Always positive. */
+  readonly amount: Amount;
+  /** Business key of this send (`pq-send:<owner>:<moment>`): what the prepared, signed action is stored under. */
+  readonly sendKey: string;
+}
+
 export interface ApproveBuilderFeeIntent {
   readonly kind: 'approve_builder_fee';
   /** Our builder address on this venue. */
@@ -535,6 +553,7 @@ export type VenueIntent =
   | CancelUserOrdersIntent
   | ScheduleCancelIntent
   | WithdrawIntent
+  | UsdSendIntent
   | ApproveBuilderFeeIntent
   | ApproveAgentIntent
   | RevokeAgentIntent
@@ -555,6 +574,7 @@ export type VenueIntentKind = VenueIntent['kind'];
 /** Actions only the owner wallet may sign. */
 export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'withdraw',
+  'usd_send',
   'approve_builder_fee',
   'approve_agent',
   'revoke_agent',
@@ -572,6 +592,7 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
 
 /** Actions signed on the owner's MAIN account only, never on a sub-account. */
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
+  'usd_send',
   'create_sub_account',
   'sub_account_transfer',
   'move_position',
@@ -620,6 +641,13 @@ export interface PreparedVenueAction {
   /** Builder fee attached to an order, as the venue will charge it; `null` when none. */
   readonly builderFee: { readonly builder: string; /** Scaled decimal bps, as `maxFeeBps`. */ readonly feeBps: Amount } | null;
   readonly preparedAt: Date;
+  /**
+   * The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed
+   * bytes: the end of its nonce window (Hyperliquid: a nonce more than two days older than the block is refused). So a
+   * signed action with no answer that the venue has no record of once this has passed can never land, and is read as
+   * refused. Absent where the venue declares no such window: such an action is never ended by age.
+   */
+  readonly expiresAtMs?: number;
 }
 
 export interface VenueSignature {
@@ -800,6 +828,21 @@ export class VenueRefusalError extends Error {
   constructor(readonly refusal: VenueRefusal) {
     super(`${refusal.venueId}: ${refusal.code}: ${refusal.detail}`);
     this.name = 'VenueRefusalError';
+  }
+}
+
+/**
+ * A read not sent because the venue's rate limit holds reads for a while (a 429 answered, its hold not over yet). The venue
+ * is up: the read waits. It stays a `venue_down` refusal for every caller that only knows that code; a reader that can wait
+ * tells it apart by this class and reads again once `heldForMs` has passed.
+ */
+export class VenueReadsHeldError extends VenueRefusalError {
+  readonly heldForMs: number;
+  constructor(venueId: string, detail: string, heldForMs: number) {
+    const held = Math.max(0, heldForMs);
+    super({ venueId, code: 'venue_down', detail, ...(held > 0 ? { retryAfterSeconds: Math.ceil(held / 1000) } : {}) });
+    this.heldForMs = held;
+    this.name = 'VenueReadsHeldError';
   }
 }
 
@@ -1517,6 +1560,11 @@ export interface UserVenueArrival {
   readonly amount: Amount;
   /** The venue's own time for the credit. */
   readonly arrivedAt: Date;
+  /**
+   * On the transfer in that opened the account: the one-time fee the venue took out of what was sent, so `amount` is what
+   * arrived after it (J-wallet-27 #3). Absent on every other credit.
+   */
+  readonly accountFee?: Amount;
 }
 
 /** The venue's id for one on-chain deposit: the same transfer always gives the same id, so a replay credits nothing. */
@@ -2239,6 +2287,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly agentValidityMaxMs?: number;
   /**
+   * How many named agents the venue keeps on an owner's main account at once: approving a key under a new name
+   * when that many live named agents already hold the places is refused by the venue. A key under a name already in use
+   * replaces that one and takes no new place. A venue that declares none is never refused in advance by us, only by itself.
+   */
+  readonly namedAgentsOnMain?: number;
+  /**
    * How far an agent permission approved on one of the owner's sub-accounts reaches (J-agents-21 #3 and its money line):
    * `own_account_only` when the venue lets that agent trade the sub-account it was approved on and nothing else, so the
    * venue itself holds the agent account's cap; `owner_accounts` when the venue lets it act for the owner's other
@@ -2264,7 +2318,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly replacesCarryBuilderFee?: boolean;
   /**
    * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
-   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   * unchanged if it refuses. On a venue that declares none, svc-trade moves one by placing it anew, then cancelling the old.
    */
   readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */
@@ -2780,6 +2834,18 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a transfer must be positive' });
     }
     assertBusinessKey(venueId, intent.moveKey, 'move key');
+  }
+  if (intent.kind === 'usd_send') {
+    if (typeof intent.destination !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(intent.destination)) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send names the address of the account it goes to' });
+    }
+    if (intent.destination.toLowerCase() === account.owner.toLowerCase()) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send goes to another account, not this one' });
+    }
+    if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0) {
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a send must be positive' });
+    }
+    assertBusinessKey(venueId, intent.sendKey, 'send key');
   }
   if (intent.kind === 'create_sub_account') assertBusinessKey(venueId, intent.subAccountKey, 'sub-account key');
   if (intent.kind === 'update_isolated_margin') {

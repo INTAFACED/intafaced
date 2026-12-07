@@ -263,7 +263,7 @@ describe("today's layouts", () => {
 });
 
 /** The columns the order ticket waiting below the window takes. */
-const BELOW: Record<string, number> = { trade: 6, scanner: 10, options: 6 };
+const BELOW: Record<string, number> = { scanner: 10, options: 6 };
 
 describe("the perp desk's presets", () => {
   it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
@@ -286,8 +286,8 @@ describe("the perp desk's presets", () => {
       for (const panel of desk.panels)
         for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x += 1)
           for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y += 1) cells.set(`${x}:${y}`, panel.id);
-      // Trade's, Scanner's and Options' order ticket waits below the window, a window high, in the last column: an order
-      // opens it over the desk (issue 13830).
+      // Scanner's and Options' order ticket waits below the window, a window high, in the last column; Trade's heads the
+      // last column, in the window (issue 13097).
       const below = [...cells.keys()].filter((cell) => Number(cell.split(':')[1]) >= DESK_PERP_ROWS);
       expect(below.length, id).toBe((BELOW[id] ?? 0) * DESK_PERP_ROWS);
       expect(cells.size - below.length, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
@@ -297,7 +297,7 @@ describe("the perp desk's presets", () => {
         id,
       ).toHaveLength(1);
     }
-    expect(DESK_PERP_PRESETS.trade.panels.find((p) => p.type === 'order-entry')?.grid).toEqual({ x: 18, y: DESK_PERP_ROWS, w: 6, h: DESK_PERP_ROWS });
+    expect(DESK_PERP_PRESETS.trade.panels.find((p) => p.type === 'order-entry')?.grid).toEqual({ x: 18, y: 0, w: 6, h: 18 });
   });
 
   it("a v1 desk may still name only the spot desk's two presets", () => {

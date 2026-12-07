@@ -983,3 +983,21 @@ test('#12399: the round counts a tester seen through the front on any request, n
   assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
   fs.rmSync(dir, { recursive: true });
 });
+
+test("#13948: the agents' own walks (zenyoda… tokens) are never testers, so with only them seen the beta follows main", async () => {
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-agents-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-06T00:32:00Z');
+  const walk = `${AGENTS_INVITE_PREFIX}-service-walk-1a2b3c4d5e`;
+  const ready = `${AGENTS_INVITE_PREFIX}33-pm-me-4d5e6f7a8b`;
+  for (const t of [walk, ready]) recordInvited(paths.invited, t, new Date(now - 3 * 24 * 3_600_000));
+  fs.writeFileSync(
+    paths.seen,
+    JSON.stringify({ tokens: { [walk]: new Date(now - 60_000).toISOString(), [ready]: new Date(now - 3_600_000).toISOString() } }),
+  );
+  assert.equal(testersOn(paths, now), 0, 'an agent walk seen a minute ago is not a tester');
+  const due = host.moveDue({ testers: testersOn(paths, now), now, updatedAt: '2026-12-05T20:06:00Z' });
+  assert.equal(due.due, true, `main follows each merge, not the daily slot: ${due.why}`);
+  fs.rmSync(dir, { recursive: true });
+});

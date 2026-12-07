@@ -26,14 +26,14 @@ import {
 import type { VenueMode } from '../use-venue-mode';
 import { venueCopy } from './venue-copy';
 import { feeShown } from './fee-rates';
-import { READ_STALE, VENUE_POLL_MS } from './poll';
-import { useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
+import { unknownText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 import { fillTotal, groupVenueFillsByOrder, readAllVenueOrders, type VenueFillGroup } from './venue-fill-groups';
 import { useDeskView } from '../../../screens/trade/futures/desk-view';
 import { chooseSigner, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 
 export { VENUE_POLL_MS, readAllVenueOrders };
-export { outcomeText, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
+export { knownText, outcomeText, partialEnd, useAsOfText, useEventTime, useVenueApi, word } from './venue-words';
 export { OutcomeLine, ReadBack } from './volt/VoltVenue';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -60,7 +60,7 @@ export function Known({
 }) {
   const { t } = venueCopy.useCopy();
   if (value.known) return <>{render(value.value)}</>;
-  return <>{'none' in value && value.none ? t('Liquidation none') : t('Not known')}</>;
+  return <>{unknownText(t, value)}</>;
 }
 
 /**
@@ -288,6 +288,7 @@ export type RunAction = (
     instant?: boolean;
     /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
+    resendLostWithSameSignature?: boolean;
   },
 ) => Promise<ActionResult>;
 
@@ -327,9 +328,14 @@ export const DeskSigningContext = createContext<SessionSigning | null>(null);
 export const useDeskSigning = () => useContext(DeskSigningContext);
 
 export type ExitSigner = { signer: DeskSigner };
-/** Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one. */
-export function useExitSignerChoice(owner: string): () => ExitSigner | { needs: 'session' } {
-  const signing = useDeskSigning();
+/**
+ * Who signs an exit order (an order, so `place_order`'s signer): the desk's live session key where trades need one.
+ * Not given: the session of the desk this room sits in (DeskSigningContext); a hook in the component that provides that
+ * context sits above it, so it passes the desk's session itself.
+ */
+export function useExitSignerChoice(owner: string, given?: SessionSigning | null): () => ExitSigner | { needs: 'session' } {
+  const fromDesk = useDeskSigning();
+  const signing = given === undefined ? fromDesk : given;
   return useCallback(() => chooseSigner('place_order', owner, signing), [owner, signing]);
 }
 
@@ -447,8 +453,14 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         switch (next.step) {
           case 'outcome':
             return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
-          case 'unknown':
+          case 'unknown': {
+            const kept = signatures.current.get(answer.actionKey);
+            if (opts.resendLostWithSameSignature && kept) {
+              opts.onSigned?.();
+              return submitSigned(answer.actionKey, p, kept, cancel);
+            }
             return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce, ...(cancel ? { cancel } : {}) };
+          }
           case 'resend':
             opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature, cancel);
@@ -472,7 +484,11 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
-        const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
+        const signed = await wallet.sign({
+          kind: 'typedData',
+          typedData: walletTypedData(p.typedData),
+          ...(intent.kind === 'approve_builder_fee' ? { purpose: t('Approve our fee') } : {}),
+        });
         if (signed.status === 'rejected') return { kind: 'rejected' };
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
@@ -532,6 +548,12 @@ export function keepsDraft(result: ActionResult): boolean {
 export function ReadProblem({ failure, venueName }: { failure: { message: string; code?: string } | null; venueName: string }) {
   const { t } = venueCopy.useCopy();
   if (!failure) return null;
+  if (failure.code === READS_HELD)
+    return (
+      <p className="lt-quiet" role="status" data-testid="venue-read-held">
+        {t('Read held')}
+      </p>
+    );
   const down = failure.code === 'trade.venue.venue_down';
   return (
     <p className="lt-note lt-note-bad" role="alert" data-testid="venue-read-problem">
@@ -875,6 +897,7 @@ export function OrdersTable({
   select,
   desk,
   hidden: hiddenProp,
+  read,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -891,18 +914,27 @@ export function OrdersTable({
   /** The new perp desk's look. */
   desk?: DeskTableLook;
   hidden?: boolean;
+  /**
+   * The open-orders read's last failure and the venue's name: shown in the venue's words, and a failed read with no
+   * answer kept is never drawn as "No open orders".
+   */
+  read?: { failure: { message: string; code?: string } | null; venueName: string };
 }) {
   const { t } = venueCopy.useCopy();
   const hidden = useHidden(hiddenProp);
   const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   const rows = finished ?? orders?.value ?? [];
+  const failure = finished ? null : (read?.failure ?? null);
   const sorting = useDeskTable('orders', rows, ORDER_SORT, Boolean(desk), null, ['select', 'market']);
   if (finished && rows.length === 0) return null;
   return (
     <div data-testid={finished ? 'venue-finished-orders' : 'venue-open-orders'}>
       <TestMark test={test} />
+      {read ? <ReadProblem failure={failure} venueName={read.venueName} /> : null}
       {rows.length === 0 ? (
-        (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        failure && !orders ? null : (
+          (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
+        )
       ) : (
         <Table
           caption={finished ? t('Finished orders') : t('Open orders')}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Field, Select } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { drawingsCopy, type drawingsMessages } from './copy';
 import type { DrawingsApi } from './useDrawings';
@@ -49,7 +49,8 @@ export function DrawingToolbar({
           {t('Delete selected')}
         </Button>
         {picked ? null : (
-          <button
+          <Button
+            tone="bare"
             type="button"
             className="dw-toggle"
             aria-pressed={api.magnet}
@@ -57,9 +58,10 @@ export function DrawingToolbar({
             onClick={() => api.setMagnet(!api.magnet)}
           >
             {api.magnet ? t('Magnet on') : t('Magnet off')}
-          </button>
+          </Button>
         )}
-        <button
+        <Button
+          tone="bare"
           type="button"
           className="dw-toggle"
           aria-pressed={api.selected?.locked ?? false}
@@ -67,7 +69,7 @@ export function DrawingToolbar({
           onClick={() => api.selected && api.setLocked(api.selected.id, !api.selected.locked)}
         >
           {api.selected?.locked ? t('Unlock selected') : t('Lock selected')}
-        </button>
+        </Button>
         <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={api.hideAll}>
           {api.hiddenAll ? t('Show all drawings') : t('Hide all drawings')}
         </Button>
@@ -76,30 +78,27 @@ export function DrawingToolbar({
         </Button>
       </div>
 
-      <label className="dw-text-field">
-        <span>{t('Text label')}</span>
-        <input value={api.textValue} onChange={(event) => api.setTextValue(event.target.value)} maxLength={120} />
-      </label>
-      <label className="dw-text-field">
-        <span>{t('Text size label')}</span>
-        <select value={String(api.textSize)} onChange={(event) => api.setTextSize(Number(event.target.value))}>
-          {TEXT_SIZES.map((size) => (
-            <option key={size} value={String(size)}>
-              {t('Text size option', { size: String(size) })}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="dw-text-field">
-        <span>{t('Text colour label')}</span>
-        <select value={api.textTone} onChange={(event) => api.setTextTone(event.target.value as Tone)}>
-          {TONES.map((tone) => (
-            <option key={tone} value={tone}>
-              {t(`Colour ${tone}` as keyof typeof drawingsMessages)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Field
+        className="dw-text-field"
+        label={t('Text label')}
+        value={api.textValue}
+        onChange={(event) => api.setTextValue(event.target.value)}
+        maxLength={120}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text size label')}
+        value={String(api.textSize)}
+        onChange={(value) => api.setTextSize(Number(value))}
+        options={TEXT_SIZES.map((size) => ({ value: String(size), label: t('Text size option', { size: String(size) }) }))}
+      />
+      <Select
+        className="dw-text-field"
+        label={t('Text colour label')}
+        value={api.textTone}
+        onChange={(value) => api.setTextTone(value as Tone)}
+        options={TONES.map((tone) => ({ value: tone, label: t(`Colour ${tone}` as keyof typeof drawingsMessages) }))}
+      />
 
       {!api.magnetAvailable ? <p className="dw-note">{t('Magnet blank')}</p> : null}
       <p className="dw-hint" role="status">
@@ -108,17 +107,17 @@ export function DrawingToolbar({
       {api.notice ? (
         <p className="dw-notice" role="alert" data-code={api.noticeCode ?? undefined}>
           {api.notice}
-          <button type="button" className="dw-link" onClick={api.clearNotice}>
+          <Button tone="bare" type="button" className="dw-link" onClick={api.clearNotice}>
             {t('Dismiss')}
-          </button>
+          </Button>
         </p>
       ) : null}
       {!api.saved ? (
         <p className="dw-notice" role="alert" data-testid="drawings-not-saved">
           {t('Not saved on this device')}
-          <button type="button" className="dw-link" onClick={api.retrySave}>
+          <Button tone="bare" type="button" className="dw-link" onClick={api.retrySave}>
             {t('Try saving again')}
-          </button>
+          </Button>
         </p>
       ) : null}
 
@@ -157,8 +156,8 @@ export function DrawingToolbar({
 function ToolButton({ tool, active, onPick, t }: { tool: ToolId; active: boolean; onPick(): void; t: Translate }) {
   const label = t(`Tool ${tool}` as keyof typeof drawingsMessages);
   return (
-    <button type="button" className="dw-tool" aria-pressed={active} aria-label={label} onClick={onPick}>
+    <Button tone="bare" type="button" className="dw-tool" aria-pressed={active} aria-label={label} onClick={onPick}>
       {label}
-    </button>
+    </Button>
   );
 }

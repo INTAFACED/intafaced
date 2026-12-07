@@ -57,4 +57,28 @@ describe('Calculator', () => {
     const value = await calculate({ Size: '0.1', 'Entry price': '1560', 'Exit price': '1600', Leverage: '10' });
     expect(value('Return on margin')).toBe('25.64%');
   });
+
+  it('waits for the venue’s rates before Calculate, and a rate read after Calculate is shown, never "not published"', async () => {
+    const unread: VenueMarket = { ...ETH, takerFeeBps: { known: false } };
+    const draw = (market: VenueMarket, reading: boolean) =>
+      act(async () => root.render(<VenueCalculator market={market} venueName="TEST venue" builderFeeBps={null} reading={reading} test />));
+    await draw(unread, true);
+    for (const [label, value] of Object.entries({ Size: '1', 'Entry price': '1000', 'Exit price': '1100', Leverage: '5' })) {
+      const input = [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!.control as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    const calculateButton = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Calculate')!;
+    expect(calculateButton.disabled).toBe(true);
+    await draw(unread, false);
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await draw({ ...ETH, takerFeeBps: { known: true, value: '10' } }, false);
+    const fees = [...host.querySelectorAll('[data-slot="key-value-row"]')]
+      .find((r) => r.querySelector('dt')?.textContent === 'Estimated fees (open and close)')
+      ?.querySelector('dd')?.textContent;
+    // (1000 + 1100) * 10 / 10000 = 2.1
+    expect(fees).toBe('2.1 USDC');
+  });
 });

@@ -46,16 +46,28 @@ export function equityGeometry(
   return { line, markers, unmatched };
 }
 
-const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage'] as const;
+const TRADES_CSV_HEADER = ['time_utc', 'side', 'reason', 'quantity', 'bar_price', 'fill_price', 'fee', 'slippage', 'strategy'] as const;
 
 /**
- * One row per fill of the run, as stored. A cell a spreadsheet would run as a formula (starting with =, +, -, @) is
- * neutralised with a leading apostrophe by the shared CSV writer.
+ * One row per fill of the run, as stored, each naming the strategy it came from as the person named it (blank when the
+ * library no longer lists it), so rows from several files stay apart once pasted together. A cell a spreadsheet would
+ * run as a formula (starting with =, +, -, @), the person's own name for a strategy included, is neutralised with a
+ * leading apostrophe by the shared CSV writer.
  */
-export function tradesCsv(result: Pick<QuantBacktestResult, 'trades'>): string {
+export function tradesCsv(result: Pick<QuantBacktestResult, 'trades'>, strategyName: string): string {
   return toCsv(
     TRADES_CSV_HEADER,
-    result.trades.map((trade) => [trade.ts, trade.side, trade.reason, trade.qty, trade.barPrice, trade.price, trade.fee, trade.slippage]),
+    result.trades.map((trade) => [
+      trade.ts,
+      trade.side,
+      trade.reason,
+      trade.qty,
+      trade.barPrice,
+      trade.price,
+      trade.fee,
+      trade.slippage,
+      strategyName,
+    ]),
   );
 }
 

@@ -61,8 +61,13 @@
   .pd .pd-panel-head {
     min-block-size: var(--pd-touch);
   }
-  .pd .pd-panel-head :is(.chrome-btn, .chart-tool) {
+  .pd .pd-panel-head :is(.chrome-btn, .chrome-search, .chart-tool) {
     inline-size: var(--pd-touch);
+  }
+  /* The link square's key fills its cell; a title under the head takes a press from a box reaching up over the cell's
+     foot, and the key keeps every press inside its own box (issue 13829). */
+  .pd .pd-panel-head .pd-link-key {
+    z-index: 1;
   }
   .pd .chart-header .chart-symbol {
     block-size: var(--pd-touch);
@@ -188,8 +193,16 @@
   .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > button {
     inline-size: var(--pd-touch);
   }
+  /* Its title, the handle that moves it, as tall as the head. */
+  .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head:has(> .lt-dialog-move) {
+    padding-block: 0;
+  }
   .pd .lo-settings-body :is(.lo-nav-btn, .lt-select-button, .lo-reset, .lo-switch-row, .lo-check-row, .lo-radio-row, .lo-color-row) {
     min-block-size: var(--pd-touch);
+  }
+  /* An option's or tick's (i) (Open P&L %, Include option positions): a press as wide and tall as the row's. */
+  .pd .lo-settings-body .lo-radio-tip {
+    --tip-press: var(--pd-touch);
   }
   .pd .lo-settings-body .lo-swatch {
     position: relative;
@@ -232,5 +245,21 @@
 @container room (max-width: 25rem) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-rows: auto minmax(var(--pd-touch), auto);
+  }
+}
+
+/* The book's last-price key (issue 13829) takes the press's height itself, as the book's price rows do. */
+@container room (max-width: 1023px) {
+  .pd .pdc-book button.lt-book-last-price {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
+  }
+}
+
+/* The ladder head's Flatten (issue 13829) takes the press's size itself, as the book's last-price key does. */
+@container room (max-width: 1023px) {
+  .pd .pdc-book .pdc-head-flatten {
+    min-block-size: var(--pd-touch);
+    min-inline-size: var(--pd-touch);
   }
 }

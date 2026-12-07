@@ -1,5 +1,5 @@
 import type { Door } from './navigation';
-import { findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
+import { findRoom, roomDescription, roomTitle } from './navigation';
 import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
 import { bankPath } from './rooms/money';
@@ -66,7 +66,7 @@ export interface TabSpec {
   items: MenuItem[];
 }
 
-/** Path of an item without its query string; this is what the feature registry is asked about. */
+/** Path of an item without its query string, for finding its room. */
 function pathOf(href: string): string {
   return href.split('?')[0] ?? href;
 }
@@ -76,9 +76,10 @@ function pathOf(href: string): string {
  * holds every room of the one ledger, the Assets and Bank rooms alike. A row whose route
  * belongs to a hidden feature would be dropped (none is today); a tab
  * left with no rows is a plain link. More and Settings need a session, so a signed-out visitor's More tab opens the public Help centre
- * (`/help`) and lists only that; a signed-in person gets `/more` and `/support`.
+ * (`/help`) and lists only that; a signed-in person gets `/more` and `/support`. Simple and Pro hold the same doors and rows;
+ * the mode only changes how the Advanced rows are grouped where they are drawn.
  */
-export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec[] {
+export function tabSpecs(_layoutMode: 'simple' | 'pro', signedIn = true): TabSpec[] {
   const all: TabSpec[] = [
     { door: 'Home', href: '/home', icon: 'home', items: [] },
     {
@@ -110,19 +111,28 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
       ],
     },
     {
+      // The Trade door opens the markets list in Simple as in Pro, on the computer and the phone's bottom bar alike: a
+      // trader picks a market there, never lands on one desk the venue may hold no trade on.
       door: 'Trade',
-      href: tradeTabHref(layoutMode),
+      href: '/trade',
       icon: 'markets',
       items: [
+        { id: 'markets', href: '/trade', icon: 'markets' },
         {
           id: 'workspace',
           href: '/trade/futures',
-          icon: 'markets',
+          icon: 'spot',
           title: 'Trading workspace',
           description: 'Opens on the layout you used last',
         },
         { id: 'buy', href: '/trade/buy', icon: 'buy', title: 'Buy and sell', description: 'Buy crypto in a few steps' },
         { id: 'convert', href: '/trade/convert', icon: 'convert', title: 'Convert', description: 'Swap one asset for another' },
+        // The trader's own history: past orders, open positions and closed trades, each one press from the menu.
+        { id: 'orders', href: '/trade/orders', icon: 'activity', title: 'Orders', description: 'Open and past orders' },
+        { id: 'positions', href: '/trade/positions', icon: 'wallet' },
+        { id: 'journal', href: '/trade/journal', icon: 'academy' },
+        { id: 'risk-rules', href: '/trade/risk/rules', icon: 'settings', group: 'Advanced' },
+        { id: 'downloads', href: '/trade/markets/downloads', icon: 'receive', group: 'Advanced' },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
         { id: 'copy', href: '/trade/copy', icon: 'user', group: 'Advanced' },
@@ -136,14 +146,6 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
           icon: 'activity',
           title: 'Algo editor',
           description: 'The strategy code editor, on sample data',
-          group: 'Advanced',
-        },
-        {
-          id: 'orders',
-          href: '/trade/orders',
-          icon: 'activity',
-          title: 'Orders',
-          description: 'Open and past orders',
           group: 'Advanced',
         },
       ],
@@ -184,8 +186,8 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
   ];
   // A door whose own room is hidden opens its first row that is not; a door left with neither is dropped (the beta's build).
   return all.flatMap((tab) => {
-    const items = tab.items.filter((item) => !isHiddenPath(pathOf(item.href)));
-    if (!isHiddenPath(pathOf(tab.href))) return [{ ...tab, items }];
+    const items = tab.items.filter((item) => !isHiddenPath(item.href));
+    if (!isHiddenPath(tab.href)) return [{ ...tab, items }];
     return items[0] ? [{ ...tab, href: items[0].href, items }] : [];
   });
 }

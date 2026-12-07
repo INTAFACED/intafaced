@@ -19,6 +19,20 @@ export function readDoc(storage: Pick<Storage, 'getItem'> | null, key: string): 
   }
 }
 
+/** This device's storage, or null where the page may not read it. */
+export function deviceStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const ROOM_WORKBENCH = 'main';
+/** The drawings the Charts room keeps on this device for a market: its first chart's, the workbench's own (`main`). */
+export const roomDrawings = (userId: string | null, symbol: string): DrawingDoc =>
+  readDoc(deviceStorage(), drawingsKey(userId, ROOM_WORKBENCH, symbol));
+
 /** True when the document is stored. A blocked or full storage returns false: the drawings stay on screen, marked not saved. */
 export function writeDoc(storage: Pick<Storage, 'setItem'> | null, key: string, doc: DrawingDoc): boolean {
   try {

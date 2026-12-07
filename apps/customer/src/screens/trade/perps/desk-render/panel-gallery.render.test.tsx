@@ -7,7 +7,7 @@ describe("/trade/perps's panel gallery", () => {
   const panels = () =>
     [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
 
-  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket'];
+  const TRADE = ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders'];
 
   const card = (type: string) => host.querySelector<HTMLButtonElement>(`[data-testid="perps-gallery-${type}"]`)!;
 
@@ -22,7 +22,7 @@ describe("/trade/perps's panel gallery", () => {
     const size = ticket!.querySelector<HTMLInputElement>('input')!;
     typeInto(size, '0.25');
     remove('perps-markets');
-    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-orders', 'perps-blotter', 'perps-ticket']);
+    expect(panels()).toEqual(['perps-account', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders']);
     openGallery();
     expect(card('order-entry').disabled).toBe(true);
     expect(card('order-entry').textContent).toContain('On the desk');
@@ -131,7 +131,7 @@ describe("/trade/perps's panel gallery", () => {
   it('a panel moves from its menu, trading places with the one beside it', () => {
     render(perps());
     pick(host.querySelector('[data-testid="perps-blotter"] button[aria-label="Panel menu"]'), 'perps-blotter-move-top');
-    // The positions under the recent orders trade places with them.
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket']);
+    // The positions under the chart trade places with it.
+    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-blotter', 'perps-chart', 'perps-ticket', 'perps-orders']);
   });
 });
