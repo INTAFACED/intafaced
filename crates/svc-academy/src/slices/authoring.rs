@@ -206,10 +206,7 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         "admin.setCourseTopics" => courses.set_topics(store, input, op, now)?,
         // Lessons.
         "admin.lesson" => lessons.get(text(input, "itemId"))?,
-        "admin.saveLesson" => {
-            require_item(ctx, "content.edit")?;
-            lessons.save(input, op, now)?
-        }
+        "admin.saveLesson" => lessons.save(input, op, now)?,
         "admin.revertLesson" => {
             require_item(ctx, "content.edit")?;
             lessons.revert(input, op, now)?
