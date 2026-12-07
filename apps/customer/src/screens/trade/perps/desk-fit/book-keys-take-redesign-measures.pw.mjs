@@ -5,8 +5,8 @@ useDemoNode();
 
 // The book's keys as the redesign's own code draws them (issue 13770), read at the reference's window: Long and Short
 // with their words 13px bold, 12 in from each side; the size's − and + 24 tall; the size field 68 wide and 32 tall; the
-// zoom keys 34px boxes; none of them fades (the desk reacts at once); an enabled zoom key takes a fill under the pointer
-// and while pressed.
+// zoom keys 34px boxes, the second 33 wide on the first's edge (issue 14333); none of them fades (the desk reacts at
+// once); an enabled zoom key takes a fill under the pointer and while pressed.
 test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the redesign’s measures', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openDesk(page, 1710, 985);
@@ -48,8 +48,12 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
   }
   expect(m.field.width, at).toBeCloseTo(68, 0);
   expect(m.field.height, at).toBeCloseTo(32, 0);
+  // Zoom out 34 wide, zoom in 33: it stands on zoom out's edge, as the reference's does (issue 14333).
+  expect(
+    m.zoom.map((key) => Math.round(key.width)),
+    at,
+  ).toEqual([34, 33]);
   for (const key of m.zoom) {
-    expect(key.width, at).toBeCloseTo(34, 0);
     expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.fades, at).toBe(false);
   }
