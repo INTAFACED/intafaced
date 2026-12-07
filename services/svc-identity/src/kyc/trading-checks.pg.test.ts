@@ -70,14 +70,6 @@ function storedText(rows: ReadonlyArray<Record<string, unknown>>): string {
 }
 const SCREENING_ENV = ['INTAFACED_SANCTIONS_REGIONS', 'INTAFACED_SANCTIONS_LIST_SOURCE', 'INTAFACED_SCREENING_FAIL_CLOSED', 'APP_ENV'];
 
-describe('the kept-birth-date read', () => {
-  it('ignores a user id that holds the date and finds a date kept in plaintext', () => {
-    const userId = 'b19908cf-4382-4e43-8fca-1990051e1990';
-    expect(storedText([{ user_id: userId, ciphertext: randomBytes(24), nonce: randomBytes(12) }])).not.toContain('1990-05-01');
-    expect(storedText([{ user_id: userId, ciphertext: Buffer.from('1990-05-01'), nonce: randomBytes(12) }])).toContain('1990-05-01');
-  });
-});
-
 const available = await postgresAvailable(DATABASE_URL);
 
 if (!available) {

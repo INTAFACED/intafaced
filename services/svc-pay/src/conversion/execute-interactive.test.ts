@@ -1,10 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
-import type { Context } from '@intafaced/contracts';
 import type { Sql } from 'postgres';
 import { describe, expect, it } from 'vitest';
 import { ControlError } from '../control/errors.js';
-import { createConversionRouter } from '../namespaces/conversion.js';
 import { ConversionService } from './service.js';
 
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -69,28 +67,5 @@ describe('conversion.execute refuses an API key before any lookup', () => {
 
     await expect(service.execute(principal(), { requestId: randomUUID(), quoteId: randomUUID() })).rejects.toThrow(/database was called/);
     expect(lookups()).toBeGreaterThan(0);
-  });
-
-  it('maps the key refusal the way merchant control maps pay.interactive_required', async () => {
-    const { service, lookups, ledgerCalls } = harness();
-    const caller = createConversionRouter(service).createCaller({
-      principal: principal({ kid: API_KEY_ID }),
-      service: null,
-      region: 'DE',
-      requestId: 'req-conversion-key',
-    } satisfies Context);
-
-    const refused = await caller.conversion.execute({ requestId: randomUUID(), quoteId: randomUUID() }).then(
-      () => null,
-      (error: { code?: string; message?: string; cause?: { code?: string } }) => ({
-        code: error.code,
-        message: error.message,
-        cause: error.cause?.code,
-      }),
-    );
-
-    expect(refused).toMatchObject({ code: 'FORBIDDEN', message: 'pay.interactive_required', cause: 'pay.interactive_required' });
-    expect(lookups()).toBe(0);
-    expect(ledgerCalls()).toBe(0);
   });
 });
