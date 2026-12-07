@@ -355,10 +355,34 @@ test(`${J} #2 picks 1h on the launch model, then another interval from More, and
     await expect
       .poll(async () => Number(await host.getAttribute('data-last')), { timeout: 30_000 })
       .toBe((await expectedWindow(interval)).last);
-    const bars = Number(await host.getAttribute('data-bars'));
     await expect
       .poll(async () => Number(await host.getAttribute('data-first')) % STEP_MS[interval], { message: `bars open on ${interval} buckets` })
       .toBe(0);
+    // What the drawing library itself holds is the bars the chart holds at this interval, newest last: never the previous
+    // interval's drawing left in place.
+    let bars = 0;
+    await expect
+      .poll(
+        async () => {
+          const series = await deskLibraryPoints(host);
+          const points = series?.points ?? [];
+          const held = {
+            bars: Number(await host.getAttribute('data-bars')),
+            first: Number(await host.getAttribute('data-first')),
+            last: Number(await host.getAttribute('data-last')),
+          };
+          bars = held.bars;
+          return [
+            series?.type === 'Candlestick',
+            points.length === held.bars,
+            points[0]?.time * 1000 === held.first,
+            points[points.length - 1]?.time * 1000 === held.last,
+            points.length > 1 && (points[1].time - points[0].time) * 1000 === STEP_MS[interval],
+          ];
+        },
+        { timeout: 30_000, message: `the library draws the ${interval} bars the chart holds` },
+      )
+      .toEqual([true, true, true, true, true]);
     const v = await settledViewOf(host);
     expect(v.to).toBeGreaterThanOrEqual(bars - 1);
     expect(v.from).toBeLessThan(bars - 1);
