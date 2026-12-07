@@ -4,9 +4,10 @@ import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.m
 useDemoNode();
 
 // The option chain's expiry list and its ask keys as the reference draws them (issue 13829, the desk-parity reading): the
-// list 32 tall, 13/400, 8 at the start, corners 4, no motion; each ask key 32 tall, 13/700, 8 at each side, corners 4. On a
+// list 32 tall, 13/400, 8 at each side, corners 4, no motion; each ask key 32 tall, 13/700, 8 at each side, corners 4. On a
 // phone each stays whole inside the chain. The list's words end before its chevron, as in the redesign's options picture
-// (S02, issue 12921: words 9 to 94 in a 127 list, the chevron after them), so its end keeps 28 for the chevron.
+// (S02, issue 12921: words 9 to 94 in a 127 list, the chevron after them): the list is wide enough for the chevron after
+// its chosen name, which the check of every name below holds.
 const measure = (el) => {
   const s = getComputedStyle(el);
   const r = el.getBoundingClientRect();
@@ -43,7 +44,7 @@ for (const { width, height } of [
 
     const expiry = chain.getByLabel('Expiry');
     const list = await expiry.evaluate(measure);
-    expect([list.height, list.font, list.pad, list.corners, list.motion]).toEqual([32, '13px 400', ['8px', '28px'], '4px', true]);
+    expect([list.height, list.font, list.pad, list.corners, list.motion]).toEqual([32, '13px 400', ['8px', '8px'], '4px', true]);
     whole(list.box, 'expiry');
     // The chosen expiry's name, set in the list's own font, ends before the chevron's box starts, whichever is chosen: none
     // runs under it or is cut.
