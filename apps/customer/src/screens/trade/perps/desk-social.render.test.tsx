@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The desk's Social widget (S19) and the settings dialog's Social pages, Privacy and Account (S20, S31), intafaced#14388:
+// The desk's Social widget (S19) and the settings dialog's Social pages, Privacy and Account (S20, S31), intafaced issue 14388:
 // each state the widget draws, Join kept through identity.preferences.set and read back by every other reader, and the
 // pages' choices saved and refused.
 import { act } from 'react';

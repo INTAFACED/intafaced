@@ -90,7 +90,8 @@ export type PreferenceValue =
   | DeskLayoutsValue
   | ChartTemplatesValue
   | DeskSettingsValue
-  | FavoritesValue;
+  | FavoritesValue
+  | SocialSettingsValue;
 
 /** Owner-published settings a value is checked against. Blank means nothing is listed. */
 export type PreferenceSettings = {

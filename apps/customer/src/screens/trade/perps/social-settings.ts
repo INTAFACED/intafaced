@@ -1,5 +1,5 @@
 /**
- * The account's Social settings (`social.settings`, intafaced#14388): whether the person joined Social and whether their
+ * The account's Social settings (`social.settings`, intafaced issue 14388): whether the person joined Social and whether their
  * social profile is private. The desk's Social widgets and the settings dialog's Social pages each read the record; a write
  * from one tells the others on the page to read it again, so a widget leaves its join state as soon as Join is pressed
  * anywhere. Signed out there is no record: the widget says to sign in.
@@ -20,7 +20,7 @@ export type { SocialSettingsValue };
 const storedSchema = socialSettingsPreferenceSchema.extend({ outcome: z.literal('stored') });
 const EMPTY: SocialSettingsValue = {};
 /** The page event a stored write sends, so every other reader of the record reads it again. */
-export const SOCIAL_SETTINGS_CHANGED = 'intafaced:social-settings-changed';
+const SOCIAL_SETTINGS_CHANGED = 'intafaced:social-settings-changed';
 
 export interface SocialSettings {
   record: AccountRecord<SocialSettingsValue>;

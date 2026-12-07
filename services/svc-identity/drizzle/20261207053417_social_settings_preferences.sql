@@ -1,5 +1,5 @@
 -- Preferences gain one namespace: social.settings (whether a person has joined Social and keeps their social profile
--- private), so the desk's Social widget and the settings' Social pages read the same choice on every device (intafaced#14388).
+-- private), so the desk's Social widget and the settings' Social pages read the same choice on every device (intafaced issue 14388).
 -- Reversal: 20261207053417_social_settings_preferences.down.sql
 
 ALTER TABLE "identity"."user_preferences" DROP CONSTRAINT IF EXISTS "user_preferences_namespace_check";

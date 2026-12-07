@@ -1,6 +1,6 @@
 /**
  * The account's Social settings (`social.settings`): whether the person has joined Social, and whether their social profile
- * is private (intafaced#14388). The desk's Social widget shows its join state until `joined` is true, and the settings
+ * is private (intafaced issue 14388). The desk's Social widget shows its join state until `joined` is true, and the settings
  * dialog's Social pages (Privacy, Account) set both.
  *
  * Stored through the identity preferences door (`preferences.get` / `preferences.set`, compare-and-set on `version`). A view

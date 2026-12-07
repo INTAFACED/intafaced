@@ -3,7 +3,7 @@ import { socialSettingsPreferenceSchema, socialSettingsRequestId } from '@intafa
 import { PREFERENCE_NAMESPACES } from './preferences.js';
 import { SOCIAL_SETTINGS_NAMESPACE, parseSocialSettings } from './social-settings.js';
 
-// social.settings (intafaced#14388): joined Social, and a private profile, kept on the account.
+// social.settings (intafaced issue 14388): joined Social, and a private profile, kept on the account.
 
 describe('social.settings value', () => {
   it('keeps joined and a private profile, and an empty record', () => {

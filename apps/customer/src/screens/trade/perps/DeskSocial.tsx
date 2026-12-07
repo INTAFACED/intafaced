@@ -9,7 +9,7 @@ import { socialCopy } from './social-copy';
 import { useSocialSettings, withSocial, type SocialSettings } from './social-settings';
 
 /**
- * The desk's Social widget (the redesign's S19, intafaced#14388), added from the panel gallery; a desk may hold several.
+ * The desk's Social widget (the redesign's S19, intafaced issue 14388), added from the panel gallery; a desk may hold several.
  * Its body is one state at a time, drawn as the desk's empty state (an icon, one sentence and at most one small key): signed
  * out, reading, unread (with Try again), the join gate until the person joins (Join Social keeps `joined` with the account),
  * and, joined, the feed's empty state. INTAFACED has no social feed read or post write, so a joined person sees that, said
