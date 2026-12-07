@@ -220,7 +220,7 @@ for (const { width, height } of [
     await expect(scanner.locator('.scan-title')).toBeVisible();
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
-    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, every tab 700 (#14335), the chosen one in text-1 and the others in text-2.
+    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, every tab 700, the chosen one in text-1 and the others in text-2.
     const name = await look(asset.locator('.scan-name'));
     expect([name.size, name.weight]).toEqual(['21px', '400']);
     const price = await look(asset.locator('.scan-price'));
