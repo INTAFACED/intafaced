@@ -7,7 +7,7 @@ import type { DeskEvents } from '../futures/desk-view';
 export type DeskSound = 'ready' | 'filled' | 'refused';
 
 /** Each sound's notes, in hertz, played one after the other. */
-const NOTES: Record<DeskSound, readonly number[]> = { ready: [587], filled: [659, 988], refused: [294, 208] };
+const NOTES: Record<DeskSound, readonly number[]> = { ready: [587], filled: [659, 988], refused: [659, 988] };
 /** Plays a sound made by the browser, after any still playing; a browser that blocks or has no audio plays nothing. */
 export function playDeskSound(sound: DeskSound): Promise<void> {
   return playTone(NOTES[sound]);
