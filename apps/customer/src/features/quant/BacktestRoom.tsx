@@ -727,7 +727,7 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
             <polyline
               points={geometry.line}
               fill="none"
-              style={{ stroke: 'var(--if-lime)' }}
+              style={{ stroke: 'var(--lit-text-1)' }}
               strokeWidth="2"
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -744,7 +744,7 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
                 <polygon
                   key={`${marker.ts}:${i}`}
                   points={points}
-                  style={{ fill: marker.side === 'buy' ? 'var(--if-up-text)' : 'var(--if-down-text)' }}
+                  style={{ fill: marker.side === 'buy' ? 'var(--market-up-text)' : 'var(--market-down-text)' }}
                   data-testid="quant-bar-marker"
                   data-side={marker.side}
                   data-ts={marker.ts}

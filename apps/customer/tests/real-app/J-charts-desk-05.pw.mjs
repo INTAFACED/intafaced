@@ -340,8 +340,8 @@ test(`${J} #3 adds text at the chosen point, with the font size and colour chose
   await expect(row).toHaveAttribute('data-size', '24');
   await expect(row).toHaveAttribute('data-tone', 'up');
   const id = await row.getAttribute('data-drawing-id');
-  const up = await token('--if-up');
-  const neutral = await token('--if-fg-2');
+  const up = await token('--market-up');
+  const neutral = await token('--lit-text-2');
   expect(up, 'the Up colour token').not.toBe('');
   expect(up, 'Up is not the neutral text colour').not.toBe(neutral);
   const paintedText = async () => (await drawn(page)).find((d) => d.id === id)?.texts.find((t) => t.text === 'Support') ?? null;
@@ -359,7 +359,7 @@ test(`${J} #3 adds text at the chosen point, with the font size and colour chose
   // The size and the colour are two choices, so the chart may paint the new size a frame before the new colour: each is
   // waited for on the canvas, and both must land.
   await expect.poll(async () => (await paintedText())?.font ?? '').toMatch(/(^|\s)18px\s/);
-  const down = await token('--if-down');
+  const down = await token('--market-down');
   expect(down, 'the Down colour token').not.toBe('');
   await expect.poll(async () => (await paintedText())?.colour ?? '').toBe(down);
   await expect(pointText(row)).toHaveText(stored);

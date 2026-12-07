@@ -51,7 +51,7 @@ export function ChartSession({
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       context.save();
       context.globalAlpha = 0.14;
-      context.fillStyle = boxColours(host.element)(session.state === 'open' ? '--if-lime' : '--if-fg-2');
+      context.fillStyle = boxColours(host.element)(session.state === 'open' ? '--lit-text-1' : '--lit-text-2');
       context.fillRect(x - step / 2, 0, step * bars, mediaSize.height);
       context.restore();
     });
