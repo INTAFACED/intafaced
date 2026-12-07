@@ -387,8 +387,9 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   const insideNow = inside || resuming;
   const canSendInside = resuming || (inside && check === 'ok' && !overLimit && Boolean(asset));
   const typedCheck = typed.trim() ? checkAddress(typed.trim()) : 'empty';
+  const typedPool = book.resource.status === 'ready' ? book.resource.data : saved;
   const typedSaved =
-    typedCheck === 'ok' && !insideNow ? saved.find((row) => row.ref.toLowerCase() === typed.trim().toLowerCase()) : undefined;
+    typedCheck === 'ok' && !insideNow ? typedPool.find((row) => row.ref.toLowerCase() === typed.trim().toLowerCase()) : undefined;
   const typedSavedLabel = typedSaved ? (typedSaved.label ?? shortenAddress(typedSaved.ref)) : '';
   const typedSavedWords = !typedSaved
     ? ''
