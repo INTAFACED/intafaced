@@ -954,7 +954,7 @@
    kit's least target. */
 .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move {
   position: relative;
-  min-block-size: 0;
+  min-block-size: 0.2858rem; /* 4 whole pixels: 0.2857rem lands on 3.98 once laid out */
 }
 .pd .lt-dialog:has(.lo-settings-body) > .lt-sheet-head > .lt-dialog-move::before {
   content: '';
