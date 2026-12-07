@@ -22,6 +22,7 @@
 import { appendFileSync, existsSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { dirname, join, relative } from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, expect, vi } from 'vitest';
 import { LIST, listed, READS_ENV, target } from './clock-readers.mjs';
 
@@ -58,23 +59,39 @@ function counted(state, why) {
  */
 function watchDate(state) {
   // Installing fake timers reads the real clock once to start them; that read is judged by fakeAtRealTime, not counted.
+  // A stack read can itself read the clock (a source-map hook): that read is the watch's own, not counted.
+  let looking = false;
   const note = () => {
-    if (state.read || state.installing) return;
+    if (state.read || state.installing || looking) return;
     if (++state.looks > MAX_LOOKS) {
       counted(state, `more than ${MAX_LOOKS} clock reads, none placed`);
       return;
     }
+    looking = true;
     const limit = Error.stackTraceLimit;
-    Error.stackTraceLimit = 14;
-    const stack = new Error().stack ?? '';
-    Error.stackTraceLimit = limit;
-    const own = stack
-      .split('\n')
-      .slice(3)
-      .find((f) => OWN.test(f) && !f.includes('node_modules') && !f.includes(SELF));
-    if (own) counted(state, `reads the clock ${own.trim()}`);
+    try {
+      Error.stackTraceLimit = 14;
+      const stack = new Error().stack ?? '';
+      const own = stack
+        .split('\n')
+        .slice(3)
+        .find((f) => OWN.test(f) && !f.includes('node_modules') && !f.includes(SELF));
+      if (own) counted(state, `reads the clock ${own.trim()}`);
+    } finally {
+      Error.stackTraceLimit = limit;
+      looking = false;
+    }
   };
-  globalThis.Date = new Proxy(globalThis.Date, {
+  const RealDate = globalThis.Date;
+  const realNow = RealDate.now;
+  // One watched `Date.now`, which calls the real one itself: a test that saves `Date.now`, replaces it with a function
+  // calling the saved one, and puts it back (svc-notify's guests/verification.test.ts) keeps working, its own function
+  // read as it set it.
+  const watchedNow = function now() {
+    note();
+    return realNow.call(RealDate);
+  };
+  globalThis.Date = new Proxy(RealDate, {
     construct(target, args, newTarget) {
       if (args.length === 0) note();
       return Reflect.construct(target, args, newTarget);
@@ -84,13 +101,12 @@ function watchDate(state) {
       return Reflect.apply(target, self, args);
     },
     get(target, key, receiver) {
-      if (key === 'now') {
-        return () => {
-          note();
-          return target.now();
-        };
-      }
+      if (key === 'now' && target.now === realNow) return watchedNow;
       return Reflect.get(target, key, receiver);
+    },
+    set(target, key, value, receiver) {
+      // Putting the watched function back puts the real one back underneath it.
+      return Reflect.set(target, key, key === 'now' && value === watchedNow ? realNow : value, receiver);
     },
   });
 }
@@ -131,14 +147,20 @@ function watchSockets(state) {
 /** Child processes and worker threads: what they run reads the clock out of this file's sight. */
 function watchProcesses(state) {
   const cp = require('node:child_process');
-  for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
-    const real = cp[name];
-    cp[name] = function (...args) {
+  const watched = (name, real) => {
+    const fn = function (...args) {
       counted(state, `starts a child process (${name} ${String(args[0]).slice(0, 80)})`);
       if (RECORDING) throw refused(`a child process (${name})`);
       return real.apply(this, args);
     };
-  }
+    // Every property the real one carries, `util.promisify`'s own form (exec's and execFile's { stdout, stderr })
+    // watched the same way: a bare wrapper made `promisify(execFile)` resolve to stdout alone.
+    const { [promisify.custom]: custom, ...rest } = Object.getOwnPropertyDescriptors(real);
+    Object.defineProperties(fn, rest);
+    if (typeof custom?.value === 'function') Object.defineProperty(fn, promisify.custom, { ...custom, value: watched(name, custom.value) });
+    return fn;
+  };
+  for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) cp[name] = watched(name, cp[name]);
   const wt = require('node:worker_threads');
   const Worker = wt.Worker;
   wt.Worker = class extends Worker {

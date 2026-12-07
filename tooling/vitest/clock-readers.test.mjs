@@ -85,6 +85,27 @@ it('asks its own server', async () => {
   assert.equal(own.code, 0, own.out);
 });
 
+test('a watched file behaves as it would unwatched: Date.now replaced and put back, promisify(execFile)', { skip }, () => {
+  // A replaced Date.now calling the saved one must not recurse, and promisify(execFile) must still resolve to
+  // { stdout, stderr }. Each file still fails, but only for being unlisted.
+  const now = run(`it('moves now', () => {
+  const saved = Date.now;
+  Date.now = () => saved() + 60_000;
+  try { expect(Date.now()).toBeGreaterThan(saved()); } finally { Date.now = saved; }
+  expect(Date.now()).toBeLessThanOrEqual(saved());
+});`);
+  assert.match(now.out, /1 passed/, now.out);
+  assert.match(now.out, /can depend on the date \(it reads the clock/);
+  const exec = run(`import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+it('reads stdout and stderr', async () => {
+  const out = await promisify(execFile)('node', ['-e', 'process.stdout.write("a"); process.stderr.write("b")']);
+  expect(out).toEqual({ stdout: 'a', stderr: 'b' });
+});`);
+  assert.match(exec.out, /1 passed/, exec.out);
+  assert.match(exec.out, /starts a child process \(execFile node/);
+});
+
 test('the year-ahead run skips a file the list does not name', { skip }, () => {
   // The same reader the first case fails, not listed: a year ahead vitest finds no file to run and passes.
   const r = run(`it('reads now', () => { throw new Error('ran a year ahead though not listed'); });`, { ahead: true });
