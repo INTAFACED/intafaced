@@ -36,7 +36,7 @@ const TRADER = privateKeyToAccount(TRADER_KEY);
 const OWNER = TRADER.address.toLowerCase();
 /** TEST: a real venue's adapter that refuses one action kind and lacks one read (the Hyperliquid one is checked in packages/venue-hyperliquid sim-parity.test.ts). */
 const REAL_VENUE: UserVenueNotOffered = {
-  intents: { set_position_mode: 'a position mode switch is not offered (TEST)' },
+  intents: { create_sub_account: 'sub-accounts are not offered (TEST)' },
   reads: ['subAccounts'],
 };
 
@@ -196,13 +196,18 @@ describe('strict real-venue mode', () => {
     expect((await sim.markets(null)).value.find((m) => m.symbol === 'NEW-USDC')!.priceBandBps).toBeNull();
   });
 
-  it("3. refuses what the real venue's adapter refuses, with its answer: an action kind at prepare, a read over HTTP 422", async () => {
+  it("3. refuses what the real venue's adapter refuses, with its answer, over HTTP 422: an action kind at /prepare, a read", async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('100'), 'dep:arr:1');
 
-    const intent: VenueIntent = { kind: 'set_position_mode', symbol: 'BTC-PERP', mode: 'hedge', changeKey: 'change:strict:1' };
-    const refusedIntent = await refuseOf(() => sim.prepare(account, { role: 'owner', address: OWNER }, intent));
-    expect(refusedIntent).toEqual({ venueId: sim.venue.id, code: 'not_offered', detail: 'a position mode switch is not offered (TEST)' });
+    const intent: VenueIntent = { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:strict:1' };
+    const prepare = JSON.stringify(encodeVenueWire({ account, signer: { role: 'owner', address: OWNER }, intent }));
+    expect(await answerTestVenue(sim, 'POST', '/prepare', prepare)).toEqual([
+      422,
+      { refusal: { venueId: sim.venue.id, code: 'not_offered', detail: 'sub-accounts are not offered (TEST)' } },
+    ]);
+    // The venue's own TEST setup runs in-process and is not refused.
+    await expect(sim.prepare(account, { role: 'owner', address: OWNER }, intent)).resolves.toMatchObject({ venueId: sim.venue.id });
 
     const subAccounts = JSON.stringify(encodeVenueWire({ account }));
     const [status, body] = await answerTestVenue(sim, 'POST', '/sub-accounts', subAccounts);

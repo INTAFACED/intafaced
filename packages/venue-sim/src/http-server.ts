@@ -770,14 +770,25 @@ export function weightCallerOf(header: string | readonly string[] | undefined): 
 const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
 
 /**
- * Strict real-venue mode: a read the real venue's adapter has no method for is refused as its server refuses it
- * (packages/venue-hyperliquid http-server.ts: 422 `not_offered`, "<venue> does not offer <read>"). A journey's own
- * record read is the test runner checking the venue, not the app a tester uses, so it is still answered.
+ * Strict real-venue mode: what the real venue's adapter refuses `not_offered` is refused here as its server refuses it
+ * (packages/venue-hyperliquid http-server.ts, 422 `{ refusal }`): an action kind it does not build, at `/prepare`, in its
+ * words; a read it has no method for, as "<venue> does not offer <read>". Refused at this door, where the app reaches
+ * the venue: the venue's own TEST setup (`seedTestVenue`, the TEST makers) runs in-process, and a journey's own call
+ * is the test runner checking the venue, not the app a tester uses, so neither is refused.
  */
-function readNotOffered(sim: TestVenueSimulator, path: string, caller: WeightCaller): VenueRefusalError | null {
+function notOfferedAt(
+  sim: TestVenueSimulator,
+  { path, body, caller }: { readonly path: string; readonly body: Record<string, unknown>; readonly caller: WeightCaller },
+): VenueRefusalError | null {
+  if (!sim.notOffered || caller === 'journey') return null;
+  const refused = (detail: string) => new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail });
+  if (path === '/prepare') {
+    const kind = field(body.intent, 'kind');
+    const why = Object.entries(sim.notOffered.intents).find(([refusedKind]) => refusedKind === kind)?.[1];
+    return why === undefined ? null : refused(why);
+  }
   const name = READ_NAME_BY_PATH.get(path);
-  if (!name || caller === 'journey' || !sim.notOffered?.reads.some((read) => read === name)) return null;
-  return new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail: `${sim.venue.displayName} does not offer ${name}` });
+  return name && sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
 }
 
 /** One request's answer. Exported so a test can drive it without a socket. */
@@ -821,7 +832,7 @@ export async function answerTestVenue(
     return [400, { error: (err as Error).message }];
   }
   try {
-    const notOffered = readNotOffered(sim, path, caller);
+    const notOffered = notOfferedAt(sim, { path, body, caller });
     if (notOffered) throw notOffered;
     // A builder address's own mode read names it as `builder`, so its owner's `down` switch takes that read away too.
     const owner = path.startsWith('/test/')

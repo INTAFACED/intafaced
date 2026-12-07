@@ -619,7 +619,8 @@ export interface SimOptions {
   readonly positionMoves?: boolean;
   /**
    * Strict real-venue mode, as the real venue's adapter: what it refuses `not_offered` (its `UserVenueNotOffered`, read
-   * from its code: packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), refused here with the same answer; prices capped
+   * from its code: packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), refused at the HTTP door with the same answer
+   * (http-server.ts `notOfferedAt`); prices capped
    * at 5 significant figures (whole numbers allowed), `null` price bands and per-market fees where the venue publishes
    * none (`ratesByTier: true`), a cancel visible only one poll later, and a per-minute request-weight cap answering HTTP
    * 429. Default: off.
@@ -983,7 +984,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
-  /** In strict real-venue mode, what the real venue's adapter refuses `not_offered`, refused here too; null otherwise. */
+  /** In strict real-venue mode, what the real venue's adapter refuses `not_offered`, refused at the HTTP door too; null otherwise. */
   readonly notOffered: UserVenueNotOffered | null;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
   private readonly marketFeesOverridden = new Set<string>();
@@ -2170,9 +2171,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   async prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): Promise<PreparedVenueAction> {
-    // Strict real-venue mode: a kind the real venue's adapter does not build is refused before anything is signed.
-    const notOffered = this.notOffered?.intents[intent.kind];
-    if (notOffered !== undefined) refuse(this.venue.id, 'not_offered', notOffered);
     return this.prepareAction({ account, signer, intent }, 'signed');
   }
 

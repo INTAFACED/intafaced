@@ -1,7 +1,7 @@
 import type http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { USER_VENUE_READS, encodeVenueWire, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
-import { startTestVenueServer } from '@intafaced/venue-sim';
+import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
 import { NOT_OFFERED_INTENTS } from './fixtures/not-offered-intents.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
 import { NOT_OFFERED } from './not-offered.js';
@@ -47,6 +47,8 @@ beforeAll(async () => {
     weightBudgetPerMinute: null,
   });
   sim = { server: started.server, url: started.url, displayName: started.sim.venue.displayName, venueId: started.sim.venue.id };
+  // The stack seeds it next (TEST makers, their margin and ladders): the venue's own TEST setup, which no refusal stops.
+  await seedTestVenue(started.sim);
 });
 afterAll(async () => {
   await new Promise<void>((resolve) => sim.server.close(() => resolve()));
