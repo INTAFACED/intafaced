@@ -8,6 +8,7 @@ import {
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
+  type VenueBuilderAccountMode,
   type UserVenueAgent,
   type UserVenueAccountSummary,
   type UserVenueAccountHistory,
@@ -122,6 +123,13 @@ const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   unifiedAccount: 'unified',
   portfolioMargin: 'portfolio_margin',
 };
+
+/**
+ * The mode the venue requires of a builder address for it to accrue builder fees, as the venue publishes it in its
+ * builder codes documentation: "Builder code addresses must be in standard mode to accrue builder fees". No `info` read
+ * answers it, so it is the venue's published word, held here.
+ */
+const BUILDER_REQUIRED_MODE: VenueAccountMode = 'standard';
 
 /** How many intervals one read of an older candle page covers at least. */
 const OLDER_CANDLES_SPAN = 720;
@@ -741,6 +749,24 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   protected async reportedMode(account: UserVenueAccount, { fresh = false }: { fresh?: boolean } = {}): Promise<VenueAccountMode | null> {
     const reported = await this.info({ type: 'userAbstraction', user: this.user(account) }, { fresh });
     return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+  }
+
+  /**
+   * Our builder address's account mode as the venue's `userAbstraction` reports it, beside the mode the venue requires
+   * for it to accrue builder fees (J-ops-console-28). Read fresh: the builder's mode moves only by the builder's own
+   * switch, which this adapter never signs, so a kept answer could hide the move. A mode the venue names that we don't
+   * know is not known, never standard.
+   */
+  async builderAccountMode(builder: string): Promise<AsOf<VenueBuilderAccountMode>> {
+    const b = builder.toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(b)) throw refusal(this.venue.id, 'venue_rejected', 'builder must be a 0x address');
+    const reported = await this.info({ type: 'userAbstraction', user: b }, { fresh: true });
+    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    return this.asOf({
+      builder: b,
+      mode: mode === null ? { known: false } : { known: true, value: mode },
+      required: { known: true, value: BUILDER_REQUIRED_MODE },
+    });
   }
 
   /** The account's spot balances, and its perp account's USDC (named `USDC`; listed at zero while it holds nothing). */
