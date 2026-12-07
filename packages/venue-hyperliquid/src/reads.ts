@@ -22,6 +22,7 @@ import {
   type UserVenueLeverage,
   type UserVenueFunding,
   type UserVenueMarket,
+  type UserVenueMarketMargin,
   type UserVenueOrder,
   type UserVenueOrderRecord,
   type UserVenuePosition,
@@ -169,6 +170,19 @@ function mainDexOpenInterest(m: HlMarket, openInterests: ReadonlyMap<string, Amo
 }
 
 /**
+ * The margin account a HIP-3 market draws on: its DEX's own, apart from the main account, in the collateral its deployer
+ * set, isolated where the market takes isolated margin only (`onlyIsolated`). Not known on the main DEX and spot, and on
+ * a DEX whose collateral token the listing does not name.
+ */
+export function marginAccountOf(m: HlMarket): UserVenueMarket['marginAccount'] {
+  if (m.kind !== 'perpetual' || m.dex === null || m.dex.collateral === null) return { known: false };
+  return {
+    known: true,
+    value: { name: `${m.dex.fullName} margin`, collateralAsset: m.dex.collateral.name, marginMode: m.onlyIsolated ? 'isolated' : 'cross' },
+  };
+}
+
+/**
  * A position's `liquidationPx` as the venue reports it: `null` is the venue saying the account's money covers the position
  * at this size, so none; a field it leaves out is not known.
  */
@@ -241,11 +255,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         marginTiers: known(m.marginTiers ?? undefined),
       };
       // What this adapter does not read from the venue: `market-terms.ts`, never here. Who listed a HIP-3 market is read
-      // with the listing: the DEX's own name for itself (`perpDexs` fullName).
+      // with the listing: the DEX's own name for itself (`perpDexs` fullName); so is the DEX's own margin account.
       const listedBy: UserVenueMarket['listedBy'] = m.dex
         ? { known: true, value: { kind: 'hip3', name: m.dex.fullName } }
         : { known: false };
-      return { ...read, ...unreadMarketTerms(), listedBy };
+      return { ...read, ...unreadMarketTerms(), listedBy, marginAccount: marginAccountOf(m) };
     });
     return this.asOf(list);
   }
@@ -1653,6 +1667,26 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       leverageBps: int(lev.value, 'leverage value') * BPS_PER_X,
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
+  }
+
+  /**
+   * The owner's balance in a HIP-3 market's own margin account (J-derivatives-27 #7): its DEX's `clearinghouseState`,
+   * read on the main account, as `balances` reads the main one: its value is the total and what can be withdrawn is free.
+   * A market on the main DEX, or spot, has none and refuses `not_offered`.
+   */
+  async marketMargin(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>> {
+    if (account.subAccount !== null) throw refusal(this.venue.id, 'not_offered', 'a market margin account is read on the main account');
+    const m = await this.market(symbol);
+    const rule = marginAccountOf(m);
+    if (!rule.known || m.dex === null)
+      throw refusal(this.venue.id, 'not_offered', `${symbol} has no margin account of its own on this venue: it uses the main account`);
+    const state = obj(await this.info({ type: 'clearinghouseState', user: this.user(account), dex: m.dex.name }), 'clearinghouseState');
+    const total = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
+    const free = amt(state.withdrawable, 'withdrawable');
+    return this.asOf(
+      { symbol, ...rule.value, free, locked: sub(total, free), total },
+      typeof state.time === 'number' ? state.time : undefined,
+    );
   }
 
   /**

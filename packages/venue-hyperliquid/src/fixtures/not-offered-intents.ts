@@ -15,14 +15,6 @@ export const NOT_OFFERED_INTENTS: { readonly [K in keyof typeof NOT_OFFERED]: Ex
     amount: a('1'),
     moveKey: 'move:owner:1',
   },
-  market_margin_transfer: {
-    kind: 'market_margin_transfer',
-    symbol: 'ETH-PERP',
-    direction: 'into_market',
-    asset: 'USDC',
-    amount: a('1'),
-    moveKey: 'move:owner:2',
-  },
   set_position_mode: { kind: 'set_position_mode', symbol: 'ETH-PERP', mode: 'hedge', changeKey: 'change:owner:3' },
   move_position: { kind: 'move_position', subAccount: SUB, direction: 'into_sub_account', symbol: 'ETH-PERP', moveKey: 'move:owner:7' },
   move_trigger: {

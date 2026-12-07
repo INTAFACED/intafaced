@@ -97,6 +97,7 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   updateIsolatedMargin: ['activeAssetData'],
   usdClassTransfer: [],
   usdSend: [],
+  sendAsset: [],
   spotSend: [],
   withdraw3: [],
 };
@@ -335,8 +336,30 @@ export interface HlMarket {
   /** A perpetual's margin tiers (`margin.ts`), or null where the listing names none. */
   readonly marginTiers: readonly HlMarginTier[] | null;
   /** The HIP-3 DEX a perp is listed on and that DEX's own name for itself, or null on the main DEX and spot. */
-  readonly dex: { readonly name: string; readonly fullName: string } | null;
+  readonly dex: HlDex | null;
 }
+
+/**
+ * A HIP-3 DEX as the venue lists it: its name, its own name for itself, and the collateral its deployer set for its
+ * markets (`meta` with `dex`: `collateralToken`, a `spotMeta` token index), or null where the listing names no token
+ * `spotMeta` lists. Each DEX keeps its own margin, apart from the main account ("each perp dex features independent
+ * margining", Hyperliquid's HIP-3 page, read 7 Dec 2026).
+ */
+export interface HlDex {
+  readonly name: string;
+  readonly fullName: string;
+  readonly collateral: HlToken | null;
+}
+
+/** A `spotMeta` token: its name, its `<name>:<tokenId>` as `sendAsset` takes it, and the decimals it moves in. */
+export interface HlToken {
+  readonly name: string;
+  readonly wire: string;
+  readonly weiDecimals: number;
+}
+
+/** A `spotMeta` token as `readMarkets` reads it; `wire` and `weiDecimals` null where the listing leaves them out. */
+type DexTokenRow = { readonly name: string; readonly wire: string | null; readonly weiDecimals: number | null };
 
 export interface MarketIndex {
   readonly bySymbol: Map<string, HlMarket>;
@@ -812,16 +835,19 @@ export abstract class HyperliquidCore {
         canonical: true,
       });
     });
-    list.push(...(await this.readDexMarkets()));
     const spot = obj(spotMeta, 'spotMeta');
-    const tokens = new Map<number, { name: string; szDecimals: number }>();
+    const tokens = new Map<number, { name: string; szDecimals: number; wire: string | null; weiDecimals: number | null }>();
     for (const t of arr(spot.tokens, 'spotMeta.tokens')) {
       const token = obj(t, 'token');
+      const name = str(token.name, 'token name');
       tokens.set(int(token.index, 'token index'), {
-        name: str(token.name, 'token name'),
+        name,
         szDecimals: int(token.szDecimals, 'token szDecimals'),
+        wire: typeof token.tokenId === 'string' && token.tokenId !== '' ? `${name}:${token.tokenId}` : null,
+        weiDecimals: typeof token.weiDecimals === 'number' && Number.isSafeInteger(token.weiDecimals) ? token.weiDecimals : null,
       });
     }
+    list.push(...(await this.readDexMarkets(tokens)));
     for (const p of arr(spot.universe, 'spotMeta.universe')) {
       const pair = obj(p, 'spot pair');
       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
@@ -875,7 +901,7 @@ export abstract class HyperliquidCore {
    * keeps delisted tickers with frozen prices far from the live one. A named DEX the venue doesn't list, or whose read
    * fails, is left out with a warning naming it, so the main listing and every other DEX stay up.
    */
-  private async readDexMarkets(): Promise<(HlMarket & { canonical: boolean })[]> {
+  private async readDexMarkets(tokens: ReadonlyMap<number, DexTokenRow>): Promise<(HlMarket & { canonical: boolean })[]> {
     if (this.perpDexs.length === 0) return [];
     let dexs: Json[];
     try {
@@ -892,7 +918,7 @@ export abstract class HyperliquidCore {
         continue;
       }
       try {
-        out.push(...(await this.readDex(name, index, obj(dexs[index], 'perpDexs[]'))));
+        out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
       } catch (error) {
         this.warn(`venue listing: the perp DEX ${name} is left out: ${messageOf(error)}`);
       }
@@ -901,12 +927,28 @@ export abstract class HyperliquidCore {
   }
 
   /** One named DEX's live markets; it throws when its read fails or its answer can't be read, so all of it is left out. */
-  private async readDex(name: string, index: number, dex: Record<string, Json>): Promise<(HlMarket & { canonical: boolean })[]> {
+  private async readDex({
+    name,
+    index,
+    dex,
+    tokens,
+  }: {
+    readonly name: string;
+    readonly index: number;
+    readonly dex: Record<string, Json>;
+    readonly tokens: ReadonlyMap<number, DexTokenRow>;
+  }): Promise<(HlMarket & { canonical: boolean })[]> {
     const fullName = typeof dex.fullName === 'string' && dex.fullName !== '' ? dex.fullName : name;
     const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
     const out: (HlMarket & { canonical: boolean })[] = [];
-    const tables = marginTablesOf(obj(both[0], `metaAndAssetCtxs ${name} meta`).marginTables);
+    const meta = obj(both[0], `metaAndAssetCtxs ${name} meta`);
+    const tables = marginTablesOf(meta.marginTables);
+    const token = typeof meta.collateralToken === 'number' ? tokens.get(meta.collateralToken) : undefined;
+    const collateral: HlToken | null =
+      token && token.wire !== null && token.weiDecimals !== null
+        ? { name: token.name, wire: token.wire, weiDecimals: token.weiDecimals }
+        : null;
     arr(obj(both[0], `metaAndAssetCtxs ${name} meta`).universe, `${name} universe`).forEach((entry, i) => {
       const u = obj(entry, `${name} universe[]`);
       if (u.isDelisted === true) return;
@@ -925,7 +967,7 @@ export abstract class HyperliquidCore {
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
         marginTiers: marginTiersOf(u, tables),
-        dex: { name, fullName },
+        dex: { name, fullName, collateral },
         canonical: true,
       });
     });

@@ -47,7 +47,7 @@ import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
-import { HyperliquidReads } from './reads.js';
+import { HyperliquidReads, marginAccountOf } from './reads.js';
 import {
   HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
@@ -1015,6 +1015,39 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'HyperliquidTransaction:UsdClassTransfer',
           'usdClassTransfer',
           { amount: toWire(intent.amount), toPerp: intent.direction === 'spot_to_perps' },
+          'nonce',
+        );
+      }
+      case 'market_margin_transfer': {
+        // The venue's `sendAsset` (J-derivatives-27 #7): the DEX's collateral between this account's main perps ("") and
+        // a HIP-3 DEX's own margin, to the account itself, signed by the owner's wallet. "Only the collateral token can be
+        // transferred to or from a perp DEX" (Hyperliquid's exchange endpoint, Send Asset, read 7 Dec 2026).
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'a market margin account is funded from the main account only');
+        const m = await this.market(intent.symbol);
+        const rule = marginAccountOf(m);
+        const collateral = m.dex?.collateral ?? null;
+        if (!rule.known || m.dex === null || collateral === null)
+          throw refusal(venueId, 'not_offered', `${m.symbol} has no margin account of its own on this venue: it uses the main account`);
+        if (intent.asset !== collateral.name)
+          throw refusal(venueId, 'venue_rejected', `${rule.value.name} takes ${collateral.name} only, as its deployer set it`);
+        if (intent.direction !== 'into_market' && intent.direction !== 'out_of_market')
+          throw refusal(venueId, 'venue_rejected', 'a market margin move goes into the market or out of it');
+        if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a margin transfer must be positive');
+        const problem = sizeProblem(intent.amount, collateral.weiDecimals);
+        if (problem) throw refusal(venueId, 'venue_rejected', `margin transfer: ${problem}`);
+        const into = intent.direction === 'into_market';
+        return userSigned(
+          'HyperliquidTransaction:SendAsset',
+          'sendAsset',
+          {
+            destination: account.owner.toLowerCase(),
+            sourceDex: into ? '' : m.dex.name,
+            destinationDex: into ? m.dex.name : '',
+            token: collateral.wire,
+            amount: toWire(intent.amount),
+            fromSubAccount: '',
+          },
           'nonce',
         );
       }

@@ -14,6 +14,7 @@ export type BuiltIntentKind =
   | 'withdraw'
   | 'usd_send'
   | 'spot_perps_transfer'
+  | 'market_margin_transfer'
   | 'set_account_mode'
   | 'approve_builder_fee'
   | 'approve_agent'
@@ -29,7 +30,6 @@ export type BuiltIntent = Extract<VenueIntent, { kind: BuiltIntentKind }>;
 export const NOT_OFFERED: Readonly<Record<Exclude<VenueIntent['kind'], BuiltIntentKind>, string>> = {
   create_sub_account: 'sub-accounts are not offered by this adapter yet',
   sub_account_transfer: 'sub-accounts are not offered by this adapter yet',
-  market_margin_transfer: "a HIP-3 deployer's own margin account is not offered by this adapter yet",
   // The venue holds one net position per contract and moves no open position between accounts: there is nothing to build.
   set_position_mode: 'a position mode switch is not offered: the venue holds one net position per contract',
   move_position: 'moving an open position between accounts is not offered by the venue',

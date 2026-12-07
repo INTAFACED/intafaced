@@ -3144,6 +3144,117 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(open.map((o) => [o.symbol, o.price])).toEqual([['xyz:TSLA-PERP', a('300')]]);
   });
 
+  // J-derivatives-27 #7: a HIP-3 DEX keeps its own margin, apart from the main account, in the collateral its deployer
+  // set (`collateralToken`, a `spotMeta` token index). `sendAsset` moves it in and out, to the account itself.
+  const USDC_TOKEN = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054'; // the docs' example form, `<name>:<tokenId>`
+  function hip3MarginVenue() {
+    const { fake, venue } = hip3Venue();
+    fake.info.spotMeta = () => ({
+      ...SPOT_META,
+      tokens: SPOT_META.tokens.map((t) => (t.index === 0 ? { ...t, tokenId: USDC_TOKEN.split(':')[1] } : t)),
+    });
+    fake.info.clearinghouseState = (b) =>
+      b.dex === 'xyz'
+        ? { marginSummary: { accountValue: '120.5' }, withdrawable: '100.25', assetPositions: [], time: NOW }
+        : { marginSummary: { accountValue: '900' }, withdrawable: '900', assetPositions: [], time: NOW };
+    return { fake, venue };
+  }
+  const moveIn = {
+    kind: 'market_margin_transfer',
+    symbol: 'xyz:TSLA-PERP',
+    direction: 'into_market',
+    asset: 'USDC',
+    amount: a('300'),
+    moveKey: 'market-margin:test-user:xyz:TSLA-PERP:1',
+  } as const;
+
+  it("J-derivatives-27 #7: a HIP-3 market names its DEX's own margin account, its collateral and margin mode; a main-DEX market none", async () => {
+    const { venue } = hip3MarginVenue();
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!.marginAccount;
+    expect(of('xyz:TSLA-PERP')).toEqual({ known: true, value: { name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'cross' } });
+    expect(of('xyz:HOOD-PERP')).toEqual({ known: true, value: { name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'isolated' } });
+    expect(of('ETH-PERP')).toEqual({ known: false });
+    expect(of('PURR-USDC')).toEqual({ known: false });
+  });
+
+  it("J-derivatives-27 #7: the market's margin is its DEX's clearinghouseState on the main account, apart from the main one", async () => {
+    const { fake, venue } = hip3MarginVenue();
+    const read = await venue.marketMargin(account, 'xyz:TSLA-PERP');
+    expect(read.value).toEqual({
+      symbol: 'xyz:TSLA-PERP',
+      name: 'XYZ margin',
+      collateralAsset: 'USDC',
+      marginMode: 'cross',
+      free: a('100.25'),
+      locked: a('20.25'),
+      total: a('120.5'),
+    });
+    expect(fake.infoTypes).toContain('clearinghouseState');
+    await refusedWith(venue.marketMargin(account, 'ETH-PERP'), 'not_offered');
+    await refusedWith(
+      venue.marketMargin({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, 'xyz:TSLA-PERP'),
+      'not_offered',
+    );
+  });
+
+  it('a DEX whose collateral token spotMeta does not name with its id has no margin account read, and no move is built', async () => {
+    const { venue } = hip3Venue(); // SPOT_META carries no tokenId
+    const tsla = (await venue.markets(null)).value.find((m) => m.symbol === 'xyz:TSLA-PERP')!;
+    expect(tsla.marginAccount).toEqual({ known: false });
+    await refusedWith(venue.marketMargin(account, 'xyz:TSLA-PERP'), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, moveIn), 'not_offered');
+  });
+
+  it("J-derivatives-27 #7: moving collateral in is the owner's own signed sendAsset from the main DEX to the market's, to itself", async () => {
+    const { fake, venue } = hip3MarginVenue();
+    const prepared = await venue.prepare(account, ownerSigner, moveIn);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:SendAsset');
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({
+      hyperliquidChain: 'Testnet',
+      destination: OWNER,
+      sourceDex: '',
+      destinationDex: 'xyz',
+      token: USDC_TOKEN,
+      amount: '300',
+      fromSubAccount: '',
+      nonce: BigInt(NOW),
+    });
+    expect(prepared.builderFee).toBeNull();
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]!.action).toEqual({
+      type: 'sendAsset',
+      signatureChainId: '0x14a34',
+      hyperliquidChain: 'Testnet',
+      destination: OWNER,
+      sourceDex: '',
+      destinationDex: 'xyz',
+      token: USDC_TOKEN,
+      amount: '300',
+      fromSubAccount: '',
+      nonce: NOW,
+    });
+    const out = await venue.prepare(account, ownerSigner, { ...moveIn, direction: 'out_of_market', moveKey: 'market-margin:test-user:2' });
+    expect((out.typedData as UserSignedTypedData).message).toMatchObject({ sourceDex: 'xyz', destinationDex: '' });
+  });
+
+  it('refuses a move into a main-DEX market, in another asset, too fine, from a sub-account, or by a session key', async () => {
+    const { venue } = hip3MarginVenue();
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, symbol: 'ETH-PERP' }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, asset: 'PURR' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, amount: a('1.000000001') }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, amount: ZERO }), 'venue_rejected');
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, moveIn),
+      'not_offered',
+    );
+    await expect(venue.prepare(account, agentSigner, moveIn)).rejects.toThrow();
+  });
+
   // One named DEX the venue doesn't list, or whose read fails, is left out with a warning naming it; the main
   // listing, and every other named DEX, stays up.
   function hip3VenueWarning(perpDexs: readonly string[]) {
