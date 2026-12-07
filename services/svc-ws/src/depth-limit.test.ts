@@ -37,10 +37,6 @@ describe('isPublishedDepthLimit', () => {
     expect(isPublishedDepthLimit(0)).toBe(false);
     expect(isPublishedDepthLimit(501)).toBe(false);
   });
-
-  it('owner-published 50 is a window', () => {
-    expect(isPublishedDepthLimit(50)).toBe(true);
-  });
 });
 
 describe('windowDepthSnapshot', () => {

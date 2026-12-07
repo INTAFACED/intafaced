@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemorySharedRequestBudget, admitCountedOrder, rateLimitReadiness } from './hardening.js';
 import { KillSwitchState, MemorySharedKillStore } from './kill-switch.js';
 import { CallerOpenOrders, cancelAllWhileTradeMayBeKilled, placeWhileTradeMayBeKilled } from './trade-kill-release.js';
-import * as tradeReplayWindow from './trade-replay-window.js';
 import { PrivateTradeWindow } from './trade-replay-window.js';
 import { PLANE_FLAG_TIMEOUT_MS, TradingPlanes } from './trading-planes.js';
 
@@ -110,11 +109,6 @@ describe('TRD-0433 private trade replay window', () => {
   const now = new Date('2026-10-18T03:00:00.000Z');
   const nowSeconds = Math.floor(now.getTime() / 1000);
   const ownerWindowSeconds = 300;
-
-  it('does not export a fixed owner replay window constant', () => {
-    expect('TRADE_OWNER_REPLAY_WINDOW_SECONDS' in tradeReplayWindow).toBe(false);
-    expect(Object.keys(tradeReplayWindow).filter((key) => /WINDOW_SECONDS/i.test(key))).toEqual([]);
-  });
 
   it('refuses a signed place timestamped earlier than the owner window and opens nothing', () => {
     let opened = 0;

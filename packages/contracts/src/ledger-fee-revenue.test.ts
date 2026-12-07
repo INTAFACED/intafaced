@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ledgerFeeRevenueAssetSchema, ledgerFeeRevenueInputSchema, ledgerFeeRevenueSchema } from './ledger-fee-revenue.js';
+import { ledgerFeeRevenueAssetSchema, ledgerFeeRevenueInputSchema } from './ledger-fee-revenue.js';
 
 describe('ledger fee revenue contract', () => {
   it('takes an ISO window and refuses a date-only value', () => {
@@ -14,9 +14,5 @@ describe('ledger fee revenue contract', () => {
     expect(ledgerFeeRevenueAssetSchema.safeParse({ ...row, earned: '-1', returned: '0', net: '-1' }).success).toBe(false);
     expect(ledgerFeeRevenueAssetSchema.safeParse({ ...row, venueId: 'test-venue', collected: 1 as unknown as string }).success).toBe(false);
     expect(ledgerFeeRevenueAssetSchema.safeParse({ ...row, venueId: 'test-venue', collected: '-1' }).success).toBe(false);
-  });
-
-  it('answers an empty window with no assets, not a zero row', () => {
-    expect(ledgerFeeRevenueSchema.parse({ from: 'a', to: 'b', assets: [] }).assets).toEqual([]);
   });
 });

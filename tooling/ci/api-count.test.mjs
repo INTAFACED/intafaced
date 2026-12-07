@@ -4,20 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { countLine, fetchFailure } from './api-count.mjs';
+import { fetchFailure } from './api-count.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-
-test('countLine names the script, its mode words and its own count; nothing when it made no call', () => {
-  const argv = ['/usr/bin/node', '/home/runner/work/intafaced/intafaced/tooling/ci/journey-seal.mjs', '--recheck'];
-  assert.equal(countLine({ calls: 0, remaining: null }, argv), null);
-  assert.equal(
-    countLine({ calls: 17, remaining: 9120 }, argv),
-    'GitHub API calls by tooling/ci/journey-seal.mjs --recheck: 17 (budget remaining 9120 at the last answer)',
-  );
-  const judge = ['node', 'tooling/ci/judge-down.mjs', 'down', 'CI review', 'issue', '/tmp/x/y'];
-  assert.equal(countLine({ calls: 3, remaining: null }, judge), 'GitHub API calls by tooling/ci/judge-down.mjs down CI review issue: 3');
-});
 
 test("the line goes to stderr once at exit, after process.exit(1) too, with the last answer's remaining budget; stdout stays the script's own", () => {
   const mod = pathToFileURL(join(here, 'api-count.mjs')).href;

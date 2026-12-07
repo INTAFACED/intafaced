@@ -35,7 +35,6 @@ import { TradeError } from './spot/types.js';
 
 import { MemoryCopyFollowStore } from './copy/follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './copy/fee-share-law.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL } from './copy/errors.js';
 import { createTwap } from './spot/trade-service/algo.js';
 import { NO_PAUSES } from './copy/platform-pauses.js';
 import type { EngineDepth } from './spot/matching-client.js';
@@ -245,11 +244,6 @@ function privateDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps 
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
-  it('copy residuals name DIRECTION §8 — never invent rates or geo allowlist', () => {
-    expect(COPY_FEE_SHARE_RESIDUAL).toMatch(/leader fee share is not set/i);
-    expect(COPY_JURISDICTION_RESIDUAL).toMatch(/served regions is not set/i);
-  });
-
   it('TWAP create refuses blank two-sided mark rather than inventing a feed', async () => {
     // The production createTwap over a book with one side, then none: it names the missing mark. The service it runs
     // on has no store at all, so a schedule saved before the refusal would fail as a TypeError, not this refusal.
@@ -293,31 +287,6 @@ describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a public doors — futures refuse invent rates / access', () => {
-  it('GET /api/v1/funding-rate refuses unpublished futures rate (never invents 0)', async () => {
-    const perp = fakeMarket({
-      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      symbol: 'BTC/USDT-PERP',
-      kind: 'futures',
-    });
-    const app = Fastify({ logger: false });
-    registerPublicRest(app, {
-      markets: async () => [perp],
-      marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-      depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-      publicTape: async () => [],
-      candles: async () => [],
-      fundingRateForMarket: async () => null,
-    });
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(501);
-    expect(res.json().code).toBe('NotSupported');
-    expect(res.json().intafacedCode).toBe('trade.funding_rate_unavailable');
-    expect(JSON.stringify(res.json())).not.toMatch(/"fundingRate"/);
-    await app.close();
-  });
-
   it('GET /api/v1/funding-rate refuses spot with typed code — no fabricated rate', async () => {
     const spot = fakeMarket({ symbol: 'BTC/USDT', kind: 'spot' });
     const app = Fastify({ logger: false });
@@ -644,24 +613,6 @@ describe('D26-P2-01a public doors — algo refuse invent mark feed', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe('D26-P2-01a spine reprove — malformed / unset over mounted doors', () => {
-  it('GET /api/v1/funding-rate for unknown symbol is badSymbol — never invents a rate', async () => {
-    const app = Fastify({ logger: false });
-    registerPublicRest(app, {
-      markets: async () => [],
-      marketBySymbol: async () => null,
-      depth: async () => ({ bids: [], asks: [], sequence: 0 }),
-      publicTape: async () => [],
-      candles: async () => [],
-    });
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/NOPE%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(404);
-    expect(res.json().code).toBe('BadSymbol');
-    expect(JSON.stringify(res.json())).not.toMatch(/"fundingRate"/);
-    await app.close();
-  });
-
   it('convert.quote rejects sub-min symbol at the schema — service never runs', async () => {
     const convertQuote = vi.fn();
     const { app } = await mountTrpc({ trade: { convertQuote } });

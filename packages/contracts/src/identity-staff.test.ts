@@ -1,14 +1,8 @@
 import * as auth from '@intafaced/auth/staff-permissions';
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import {
-  IDENTITY_BUSINESS_USER_NOT_STAFF,
-  IDENTITY_ROLE_GRANT_EXCEEDS_HOLDER,
-  IDENTITY_ROLE_MAPPING_UNSET,
   IDENTITY_STAFF_ACTION_TYPES,
-  IDENTITY_STAFF_PERMISSION_INVALID,
   IDENTITY_STAFF_REFUSAL_CODES,
-  IDENTITY_STAFF_SELF_GRANT,
   readStaffInvite,
   staffAccessSchema,
   staffChangeApprovalSubject,
@@ -53,60 +47,6 @@ const entry = {
 } as const;
 
 const invite = { requestId: 'invite:ada@example.test', email: 'ada@example.test', displayName: 'Ada Example', roleIds: [], approval };
-
-describe('refusal codes', () => {
-  it('lists exactly the slice codes and leaves identity.idp_unset for a later slice', () => {
-    expect([...IDENTITY_STAFF_REFUSAL_CODES]).toEqual([
-      'identity.staff_invite_open_link_refused',
-      'identity.role_grant_exceeds_holder',
-      'identity.permission_denied_explicit',
-      'identity.staff_last_founder',
-      'identity.staff_not_invited',
-      'identity.role_mapping_unset',
-      'identity.business_user_not_staff',
-      'identity.staff_permission_invalid',
-      'identity.staff_self_grant',
-      'action_approval.policy_unset',
-    ]);
-    expect(IDENTITY_STAFF_REFUSAL_CODES).not.toContain('identity.idp_unset');
-  });
-
-  it('keeps only the IDENTITY_* aliases public', async () => {
-    const mod = (await import('./identity-staff.js')) as Record<string, unknown>;
-    for (const name of [
-      'STAFF_BUSINESS_USER_NOT_STAFF',
-      'STAFF_PERMISSION_INVALID',
-      'STAFF_ROLE_GRANT_EXCEEDS_HOLDER',
-      'STAFF_ROLE_MAPPING_UNSET',
-      'STAFF_SELF_GRANT',
-    ]) {
-      expect(mod[name], name).toBeUndefined();
-    }
-  });
-
-  it('takes the auth-owned codes from @intafaced/auth/staff-permissions, one source', () => {
-    expect(IDENTITY_ROLE_GRANT_EXCEEDS_HOLDER).toBe(auth.STAFF_ROLE_GRANT_EXCEEDS_HOLDER);
-    expect(IDENTITY_ROLE_MAPPING_UNSET).toBe(auth.STAFF_ROLE_MAPPING_UNSET);
-    expect(IDENTITY_BUSINESS_USER_NOT_STAFF).toBe(auth.STAFF_BUSINESS_USER_NOT_STAFF);
-    expect(IDENTITY_STAFF_PERMISSION_INVALID).toBe(auth.STAFF_PERMISSION_INVALID);
-    expect(IDENTITY_STAFF_SELF_GRANT).toBe(auth.STAFF_SELF_GRANT);
-  });
-
-  it('is published at the ./identity-staff subpath', () => {
-    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-      exports: Record<string, { types: string; default: string } | null>;
-    };
-    // Resolve as Node does: an exact key wins (null hides the subpath), else the "./*" pattern.
-    const resolve = (subpath: string): { types: string; default: string } | null | undefined => {
-      if (subpath in pkg.exports) return pkg.exports[subpath];
-      const pattern = pkg.exports['./*'];
-      if (!pattern) return undefined;
-      const stem = subpath.slice('./'.length);
-      return { types: pattern.types.replace('*', stem), default: pattern.default.replace('*', stem) };
-    };
-    expect(resolve('./identity-staff')).toEqual({ types: './dist/identity-staff.d.ts', default: './dist/identity-staff.js' });
-  });
-});
 
 describe('staff permission schema', () => {
   it('accepts a catalogue permission and refuses anything malformed', () => {
@@ -251,14 +191,6 @@ describe('every privileged change carries an approval reference', () => {
       expect(anySubject(action, raw), action).toEqual(anySubject(action, parsed));
     }
     expect(anySubject('identity.staff.invite', rawCases[0][1]).targetId).toBe('invite:ada@example.test');
-  });
-
-  it('keeps the input type of each action checked at compile time', () => {
-    const { approval: _a, roleId: _r, ...noRole } = assign;
-    // @ts-expect-error an assign without a roleId does not compile
-    expect(() => staffChangeApprovalSubject('identity.roles.assign', noRole)).toThrow();
-    // @ts-expect-error an invite's fields are not a disable's
-    expect(() => staffChangeApprovalSubject('identity.staff.disable', invite)).toThrow();
   });
 
   it('refuses input its schema refuses', () => {

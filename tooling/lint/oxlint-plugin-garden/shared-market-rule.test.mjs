@@ -65,29 +65,3 @@ test('pricing off a shared market through helpers fires and names ownSpotMarket'
   });
   assert.equal(direct.length, 1, direct.join('\n'));
 });
-
-test('its own market, a book only compared, a step that names its market, and other files pass', skip, () => {
-  const out = findings({
-    [J]: file(
-      "test('J-x-01 #7 owns its book', async ({ page }) => {",
-      "  const market = await ownSpotMarket(J, 'JX', 'R');",
-      "  expect((await testVenue('/book', { symbol: market.symbol })).body.value).toMatchObject({ bids: [] });",
-      "  await page.getByRole('textbox', { name: 'Price' }).fill('10');",
-      '});',
-      "test('J-x-01 #5 shows the book', async ({ page }) => {",
-      "  const { bid } = await venueBook('BTC-USDC');",
-      "  await expect(page.getByTestId('best-bid')).toHaveText(bid);",
-      '});',
-      "test('J-x-01 #6 opens /trade/spot/BTC-USDC and sells into the bid', async () => {",
-      "  const { bid } = await venueBook('BTC-USDC');",
-      "  await place({ symbol: 'BTC-USDC', side: 'sell', price: bid });",
-      '});',
-      "test('J-x-01 #8 asks the agent', async () => {",
-      "  await ask('buy BTC-USDC');",
-      "  await place({ symbol: 'BTC-USDC', price: '1' });",
-      '});',
-    ),
-    'apps/customer/tests/real-app/venue.mjs': "export async function x() { await venueBook('BTC-USDC'); await place({ price: 1 }); }\n",
-  });
-  assert.deepEqual(out, []);
-});

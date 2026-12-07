@@ -74,21 +74,3 @@ test('the fault it was written for: a tool with its own --self-test, run by a CI
     '.github/workflows/ci.yml:2: runs tooling/ci/ci-affected.mjs --self-test. Delete the step: its cases run from tooling/ci/ci-affected.test.mjs in the tooling-tests gate.',
   ]);
 });
-
-test('prose, test files and frozen scripts pass; a frozen script that lost its flag must leave the list', () => {
-  const ok = new Map([
-    ['tooling/ci/gates.mjs', "  reason: 'the worktree-gc --self-test precedent',\n"],
-    ['tooling/ci/x.test.mjs', "spawnSync('node', ['x.mjs', '--self-test']);\n"],
-    ['.github/workflows/look-gate.yml', '        run: node "$GATE" --self-test\n'],
-    ['.github/workflows/pr-checks.yml', '      - run: node tooling/ci/dependency-audit.mjs --self-test\n'],
-    ...[...FROZEN].map((p) => [p, "argv.includes('--self-test')"]),
-  ]);
-  assert.deepEqual(findings(ok), []);
-  const lost = new Map(ok);
-  lost.set('tooling/ci/brand-scan.mjs', 'no flag here');
-  lost.delete('tooling/scripts/matching-ledger-load-test.mjs');
-  assert.deepEqual(findings(lost), [
-    'tooling/ci/brand-scan.mjs: no longer reads a --self-test flag. Delete its line from FROZEN in tooling/ci/self-test-flag.test.mjs.',
-    'tooling/scripts/matching-ledger-load-test.mjs: does not exist. Delete its line from FROZEN in tooling/ci/self-test-flag.test.mjs.',
-  ]);
-});

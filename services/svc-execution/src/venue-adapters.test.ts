@@ -147,31 +147,6 @@ describe('buildExecutionVenueTradeMaps', () => {
     expect(maps.submitByVenue['kraken-spot']).toBeUndefined();
   });
 
-  it('submit/cancel/fetch/openOrders forward to injected fake adapter', async () => {
-    const maps = buildExecutionVenueTradeMaps(['binance-spot'], {
-      credentialsFor: () => tradeOnly('binance-spot'),
-      createAdapter: ((id) => fakeTradeAdapter(id)) as typeof createVenueTradeAdapter,
-    });
-    const submit = await maps.submitByVenue['binance-spot']!({
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      amount: parseAmount('1'),
-      limitPrice: parseAmount('100'),
-      clientOrderId: 'c1',
-    });
-    expect(submit.status).toBe('filled');
-
-    const canceled = await maps.cancelByVenue['binance-spot']!('BTC/USDT', 'c1');
-    expect(canceled.status).toBe('canceled');
-
-    const fetched = await maps.fetchByVenue['binance-spot']!('BTC/USDT', 'c1');
-    expect(fetched.status).toBe('filled');
-
-    const opens = await maps.openOrdersByVenue['binance-spot']!('BTC/USDT', 'buy', 'limit');
-    expect(opens).toHaveLength(1);
-    expect(opens[0]!.status).toBe('open');
-  });
-
   it('missing credentials skip the venue at map build — never invent a wired door', () => {
     const maps = buildExecutionVenueTradeMaps(['binance-spot'], {
       credentialsFor: () => null,

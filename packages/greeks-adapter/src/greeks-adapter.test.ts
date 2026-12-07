@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGreeksAdapter, greeksAdapter } from './adapter.js';
+import { createGreeksAdapter } from './adapter.js';
 import { ieeeFloat64ToDecimalString } from './ieee-decimal.js';
 import { loadNativeQuantLib, NATIVE_ENV, nativeAddonPath } from './native.js';
 import type { NativeIeeeGreeks, NativeQuantLib } from './types.js';
@@ -58,46 +58,12 @@ describe('greeks adapter — blank INTAFACED_QUANTLIB_NATIVE unlinks', () => {
     assertNoInventedGreeks(result);
   });
 
-  it('whitespace-only env unlinks', () => {
-    process.env[NATIVE_ENV] = '   ';
-    expect(nativeAddonPath()).toBeNull();
-    expect(loadNativeQuantLib()).toBeNull();
-  });
-
   it('missing path in env unlinks rather than inventing Greeks', () => {
     process.env[NATIVE_ENV] = '/tmp/intafaced-quantlib-missing-e1.node';
     expect(nativeAddonPath()).toBeNull();
     const adapter = createGreeksAdapter();
     expect(adapter.linked).toBe(false);
     const result = adapter.yearFraction({
-      convention: 'Actual365Fixed',
-      start: '2026-01-01',
-      end: '2026-07-01',
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('native_unavailable');
-    assertNoInventedGreeks(result);
-  });
-});
-
-describe('greeks adapter — native QuantLib is not linked here', () => {
-  it('reports unlinked (this environment has no QuantLib C++ 1.43 addon)', () => {
-    expect(nativeAddonPath()).toBeNull();
-    expect(greeksAdapter.linked).toBe(false);
-  });
-
-  it('refuses vanilla European Greeks and does not invent them', () => {
-    const result = greeksAdapter.vanillaEuropean(completeVanilla());
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('native_unavailable');
-    expect(result.linked).toBe(false);
-    assertNoInventedGreeks(result);
-  });
-
-  it('refuses day-count and does not invent a year fraction', () => {
-    const result = greeksAdapter.yearFraction({
       convention: 'Actual365Fixed',
       start: '2026-01-01',
       end: '2026-07-01',

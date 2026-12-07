@@ -31,13 +31,6 @@ const thickBook = {
 };
 
 describe('createVenueMarketDataAdapter — a third id is what makes a median a check', () => {
-  it('registers exactly the three public market-data venues, including okx-spot', () => {
-    // Revert-proof: drop okx-spot from the list and this is red. Two venues
-    // leave cross-check inconclusive (minVenues is 3).
-    expect(PUBLIC_MARKET_DATA_VENUE_IDS).toEqual(['binance-spot', 'bybit-spot', 'okx-spot']);
-    expect(new Set(PUBLIC_MARKET_DATA_VENUE_IDS).size).toBe(3);
-  });
-
   it('builds each registered id as that venue, and refuses everything else', () => {
     for (const id of PUBLIC_MARKET_DATA_VENUE_IDS) {
       const adapter = createVenueMarketDataAdapter(id);

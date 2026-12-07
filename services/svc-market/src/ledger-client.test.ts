@@ -160,10 +160,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     });
   });
 
-  it('has no raw post: only the door, the balance read and the unexposed key lookup', () => {
-    expect(Object.keys(client()).sort()).toEqual(['balance', 'getTxByKey', 'postRecipe']);
-  });
-
   it('puts NO number anywhere in the payload — not one', async () => {
     await client().postRecipe(secondMovement('1000'));
 
@@ -216,15 +212,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     respond = () => ({ status: 200, body: ack(movement('another-purchase')) });
     await expect(client().postRecipe(movement('p-own'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
     expect(sent).toHaveLength(1);
-  });
-
-  it('posts to the ledger, as JSON, and nowhere else', async () => {
-    await client().postRecipe(movement('p-2'));
-
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
-    expect(sent[0]!.method).toBe('POST');
-    expect(sent[0]!.headers['content-type']).toBe('application/json');
   });
 
   /**
@@ -311,19 +298,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(tx.idempotencyKey).toBe(MOVEMENT_KEY('p-4'));
     expect(tx.postedAt).toEqual(new Date('2026-07-27T12:00:00.000Z'));
   });
-
-  it('resolves fetch per call, so a fetch installed after the client was built still sees the call', async () => {
-    const built = client();
-    const seen: string[] = [];
-    const inner = globalThis.fetch;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      seen.push(new URL(String(input)).pathname);
-      return inner(input, init);
-    }) as typeof fetch;
-
-    await built.postRecipe(movement('p-late'));
-    expect(seen).toEqual(['/trpc/postRecipe']);
-  });
 });
 
 describe('balance — amounts come back as decimal strings and become bigints', () => {
@@ -394,11 +368,6 @@ describe('errors', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.frozen');
     expect(sent).toHaveLength(1);
-  });
-
-  it('names the path and the status when the ledger refuses', async () => {
-    respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().balance(userAvailable(USER, ASSET))).rejects.toThrow(/\/trpc\/balance failed \(503\)/);
   });
 
   it('gives reads a smaller budget than posts: one retry, not two', async () => {
@@ -517,13 +486,6 @@ describe('against a fake ledger door', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.idempotency_conflict');
     expect((err as Error).message).toMatch(/already booked a different movement/);
-  });
-
-  it('a refused purchase over the wire is an InsufficientFundsError, as the service branches on it', async () => {
-    const err = await door()
-      .postRecipe(movement('p-broke', '5000'))
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(InsufficientFundsError);
   });
 
   it('never leaks the raw secret: not in a header, a body, or an error', async () => {

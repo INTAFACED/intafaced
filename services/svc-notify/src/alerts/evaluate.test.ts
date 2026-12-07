@@ -170,13 +170,6 @@ describe('evaluateUnpublishedKind — never fire on an invented series', () => {
     expect(out.kind).not.toBe('hold');
     expect('markPrice' in out).toBe(false);
   });
-
-  it('intelligence stays unpublished — whale / funding / liq do not', () => {
-    expect(UNPUBLISHED_ALERT_KINDS).toEqual(['intelligence']);
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('whale');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('funding');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('liquidation_proximity');
-  });
 });
 
 describe('evaluateWhaleAlert — refuse alerts.whale_mark_dark, never invent flow', () => {

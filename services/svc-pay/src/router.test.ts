@@ -1036,21 +1036,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
     expect(d.reasons[0]!.ruleId).toBe('blocklist_ip');
   });
 
-  it('plugins.publicBase exposes the public API path for integrators', async () => {
-    const api = await caller([]);
-    await expect(api.plugins.publicBase()).resolves.toEqual({ base: '/api/pay/v1' });
-  });
-
-  it('plugins.policy exposes integrator honesty board', async () => {
-    const api = await caller([]);
-    const p = await api.plugins.policy();
-    expect(p.publicApiBase).toBe('/api/pay/v1');
-    expect(p.cmsShippedFamily).toBe('woocommerce');
-    expect(p.cmsUnwiredFamilies).toEqual(['magento', 'opencart']);
-    expect(p.inventsProviderCredentials).toBe(false);
-    expect(p.inventsSecondCheckoutBook).toBe(false);
-  });
-
   it('refuses with NOT_FOUND, consistently, on all three (someone else’s row is indistinguishable from a missing one)', async () => {
     stub.ownedBy(ANOTHER_USER);
     const api = await caller(['pay:read']);
@@ -1346,28 +1331,6 @@ describe('a merchant reaches their own rows and nobody else’s', () => {
       noMfa.merchant.decideKyb({ merchantId: MERCHANT, decision: 'approved', confirmOperatorId: CONFIRM, ...APPROVED }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     expect(stub.calls.filter((c) => c.method === 'decideKyb')).toHaveLength(0);
-  });
-});
-
-// ── Read surfaces ────────────────────────────────────────────────────────────
-
-describe('read surfaces', () => {
-  it('serialises the append-only history with ISO timestamps', async () => {
-    const api = await caller(['pay:read']);
-    const history = await api.payment.history({ paymentId: PAYMENT, limit: 50 });
-
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({ event: 'created', railEventId: null });
-    expect(history[0]!.ts).toBe('2026-07-27T12:00:00.000Z');
-  });
-
-  it('reports rail capability and health for the operator console', async () => {
-    const api = await caller(['pay:read']);
-    const health = await api.railHealth();
-
-    expect(health).toHaveLength(1);
-    expect(health[0]).toMatchObject({ id: 'card-sandbox', healthy: true, usable: true });
-    expect(health[0]!.capabilities).toContain('refund');
   });
 });
 

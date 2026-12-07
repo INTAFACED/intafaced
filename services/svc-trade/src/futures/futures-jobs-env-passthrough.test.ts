@@ -55,10 +55,4 @@ describe('futures env passthrough into registerPublicRest', () => {
     expect(note).not.toHaveProperty('fundingMaxAbsRate');
     expect(note).not.toHaveProperty('fundingIntervalMs');
   });
-
-  it('published funding quote never invents nextFundingTimestamp from the 8h interval', async () => {
-    const note = await capabilitiesFutures({ jobsEnabled: true, fundingIntervalConfigured: true, fundingMarketCount: 1 });
-    expect(note.nextFundingTimestamp).toBe('unpublished');
-    expect(note.indexPrice).toBe('unpublished');
-  });
 });

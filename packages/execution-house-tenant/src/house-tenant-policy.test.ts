@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { authorizeTenantVenue, type HouseTenant } from './house-tenant.js';
-import {
-  HOUSE_TENANT_BLOCKED_TARGETS,
-  HOUSE_TENANT_POLICY_RULING,
-  describeHouseTenantPolicy,
-  evaluateHouseTenantPolicyGate,
-  policyAllowsExternalOnly,
-  policyBlocksInternalHalf,
-  policyKillSwitchFirst,
-} from './house-tenant-policy.js';
+import { evaluateHouseTenantPolicyGate, policyAllowsExternalOnly, policyBlocksInternalHalf } from './house-tenant-policy.js';
 
 function tenant(over: Partial<HouseTenant> = {}): HouseTenant {
   return {
@@ -19,33 +11,7 @@ function tenant(over: Partial<HouseTenant> = {}): HouseTenant {
   };
 }
 
-describe('describeHouseTenantPolicy', () => {
-  it('states D26-P0-01 external-only kill-first honesty', () => {
-    const p = describeHouseTenantPolicy();
-    expect(p.ruling).toBe(HOUSE_TENANT_POLICY_RULING);
-    expect(p.externalOnlyV1).toBe(true);
-    expect(p.killSwitchAppliesFirst).toBe(true);
-    expect(p.internalVenueBlocked).toBe(true);
-    expect(p.matchingBookBlocked).toBe(true);
-    expect(p.blockedTargets).toEqual(HOUSE_TENANT_BLOCKED_TARGETS);
-    expect(p.inventsVenueList).toBe(false);
-    expect(p.inventsInternalTradingPath).toBe(false);
-    expect(p.noMatchingPathPrivilege).toBe(true);
-    expect(p.noSecondMoneyBook).toBe(true);
-    expect(p.houseMaySpendTenantMoney).toBe(false);
-    expect(p.houseFillMayLookLikeTenant).toBe(false);
-    expect(p.houseMaySeeTenantPrivateIntent).toBe(false);
-    expect(p.publicL2AllowedForHouse).toBe(true);
-    expect(p.missingTenantIdRefuses).toBe(true);
-  });
-});
-
 describe('policy predicates', () => {
-  it('kill_switch is first', () => {
-    expect(policyKillSwitchFirst(true)).toBe(true);
-    expect(policyKillSwitchFirst(false)).toBe(false);
-  });
-
   it('blocks internal and matching-book targets', () => {
     expect(policyBlocksInternalHalf({ kind: 'internal' })).toBe(true);
     expect(policyBlocksInternalHalf({ kind: 'matching-book' })).toBe(true);

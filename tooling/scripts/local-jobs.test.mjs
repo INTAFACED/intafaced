@@ -33,11 +33,13 @@ test("TEST_BUDGET, which every package's vitest config spreads, carries the boun
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  // Node 25+ adds its own storage flag (nodeStorageOff); the bound's parts are read apart from it.
-  const { execArgv: unsetArgv = [], ...unset } = read({});
+  // Node 25+ adds its own storage flag (nodeStorageOff); the bound's parts are read apart from it. `sequence` (the timed
+  // shard, tooling/vitest/timed-shard.mjs) is there either way and is not part of the bound.
+  const { execArgv: unsetArgv = [], sequence: unsetSequence, ...unset } = read({});
   assert.deepEqual(unset, { testTimeout: 30_000, hookTimeout: 30_000 });
+  assert.ok(unsetSequence, 'TEST_BUDGET names its sequencer');
   assert.ok(!unsetArgv.some((a) => a.startsWith('--max-old-space-size')), JSON.stringify(unsetArgv));
-  const { execArgv: setArgv = [], ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
+  const { execArgv: setArgv = [], sequence: _sequence, ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
   assert.deepEqual(set, { testTimeout: 30_000, hookTimeout: 30_000, maxWorkers: 3 });
   assert.ok(setArgv.includes('--max-old-space-size=1024'), JSON.stringify(setArgv));
 });

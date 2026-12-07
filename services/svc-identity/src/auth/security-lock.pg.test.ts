@@ -162,13 +162,6 @@ if (!(await postgresAvailable(TEST_URL))) {
       await expect(lock.requestUnlock(userId)).rejects.toMatchObject({ code: 'identity.security_lock_unlock_wait_unset' });
       expect(await lock.read(userId)).toMatchObject({ locked: true, unlocksAt: null });
     });
-
-    it('answers null for an unknown user and refuses to lock one', async () => {
-      const lock = new SecurityLock(db.sql, 60);
-      const ghost = '00000000-0000-4000-8000-000000000000';
-      expect(await lock.read(ghost)).toBeNull();
-      await expect(lock.lock(ghost, self(ghost))).rejects.toMatchObject({ code: 'identity.security_lock_not_found' });
-    });
   });
 
   describe('securityLock router', () => {

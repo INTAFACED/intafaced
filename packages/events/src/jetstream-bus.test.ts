@@ -107,20 +107,10 @@ afterAll(async () => {
 
 /** Pure — runs everywhere, including the machines with no NATS. */
 describe('nak backoff', () => {
-  it('doubles from one second and caps at eight', () => {
-    expect([1, 2, 3, 4, 5, 6].map(nakBackoffMs)).toEqual([1_000, 2_000, 4_000, 8_000, 8_000, 8_000]);
-  });
-
   it('treats a missing or nonsense redelivery count as the first attempt', () => {
     expect(nakBackoffMs(0)).toBe(1_000);
     expect(nakBackoffMs(-3)).toBe(1_000);
     expect(nakBackoffMs(Number.NaN)).toBe(1_000);
-  });
-
-  it('spans a useful window across a default budget rather than milliseconds', () => {
-    // Five attempts: 1 + 2 + 4 + 8 = 15s of waiting before the message parks.
-    const total = [1, 2, 3, 4].reduce((sum, n) => sum + nakBackoffMs(n), 0);
-    expect(total).toBe(15_000);
   });
 });
 

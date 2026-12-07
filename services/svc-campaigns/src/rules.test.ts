@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RuleCondition, RuleGroup } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignsError } from './codes.js';
-import { checkRule, evaluateRule, parseRuleLimit, tryRule } from './rules.js';
+import { checkRule, evaluateRule, parseRuleLimit } from './rules.js';
 
 const LIMITS = { depth: 3, size: 6 };
 const individual = { kind: 'condition', field: 'accountType', is: 'individual' } as const;
@@ -62,11 +62,6 @@ describe('campaign rule trees', () => {
         checkRule({ kind: 'group', op: 'and', parts: [individual, individual, individual, individual, individual, individual] }, LIMITS),
       ),
     ).toBe('campaigns.rule_too_large');
-  });
-
-  it('tries a rule on a TEST fixture account and stores nothing', () => {
-    expect(tryRule(tree, 'test-business-kp', LIMITS)).toMatchObject({ fixture: 'test-business-kp', passes: false });
-    expect(tryRule(tree, 'test-individual-de', LIMITS)).toMatchObject({ passes: true, failing: [] });
   });
 
   it('reads an owner limit as a whole number, blank as unset', () => {

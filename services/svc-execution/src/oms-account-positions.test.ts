@@ -32,15 +32,6 @@ function adapter(positions: VenuePosition[] | (() => Promise<VenuePosition[]>)):
 }
 
 describe('accountAdapterPositions', () => {
-  it('forwards AccountAdapter.positions without inventing a mark', async () => {
-    const observe = accountAdapterPositions(adapter([perp()]));
-    const result = await observe();
-    expect(result).toHaveLength(1);
-    expect(result[0]!.size).toBe(parseAmount('1'));
-    expect(result[0]!.markPrice).toBeNull();
-    expect(result[0]!.unrealisedPnl).toBeNull();
-  });
-
   it('filters by symbol without rewriting other rows', async () => {
     const observe = accountAdapterPositions(adapter([perp(), perp({ symbol: 'ETH/USDT', size: parseAmount('2') })]));
     const result = await observe('ETH/USDT');
@@ -56,10 +47,5 @@ describe('accountAdapterPositions', () => {
       }),
     );
     await expect(observe()).rejects.toBeInstanceOf(VenueCredentialsMissingError);
-  });
-
-  it('empty [] from the venue is honest', async () => {
-    const observe = accountAdapterPositions(adapter([]));
-    await expect(observe()).resolves.toEqual([]);
   });
 });

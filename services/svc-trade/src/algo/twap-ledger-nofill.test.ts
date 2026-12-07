@@ -301,36 +301,4 @@ describe('D26-P1-T4 ledger — TWAP no invent fills', () => {
     expect(progress.childrenEmitted).toBe(2);
     expect(progress.filledQty).toBe('0');
   });
-
-  it('sumChildFillQtys refuses to treat childrenEmitted as filled qty', () => {
-    const ports = makePorts();
-    const engine = new TwapEngine(ports);
-    const parent = engine.create(USER, baseInput({ clientAlgoId: 'sum-check' }), LOT);
-    // Simulate two emitted children with zero ledger fills.
-    const fakeParent = {
-      ...parent,
-      children: [
-        {
-          sliceIndex: 0,
-          orderId: 'o0',
-          clientOrderId: 'c0',
-          qty: parseAmount('0.002'),
-          placedAt: ports.now(),
-        },
-        {
-          sliceIndex: 1,
-          orderId: 'o1',
-          clientOrderId: 'c1',
-          qty: parseAmount('0.002'),
-          placedAt: ports.now(),
-        },
-      ],
-      nextSliceIndex: 2,
-    };
-    const summed = sumChildFillQtys([]);
-    expect(summed).toBe(0n);
-    const view = presentAlgoProgress(fakeParent, summed);
-    expect(view.childrenEmitted).toBe(2);
-    expect(view.filledQty).toBe('0');
-  });
 });

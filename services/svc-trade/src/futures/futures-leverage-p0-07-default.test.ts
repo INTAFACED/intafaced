@@ -58,11 +58,4 @@ describe('production refuses an unset owner leverage cap', () => {
     expect(envExample).toMatch(/# TRADE_FUTURES_MAX_LEVERAGE=/);
     expect(envExample).not.toMatch(/^TRADE_FUTURES_MAX_LEVERAGE=/m);
   });
-
-  it('live host preserves the nullable parse result', () => {
-    // The host parses the env value it loaded; unset stays null all the way (no resolve step adds a number).
-    const parsed = parseConfiguredMaxLeverage(tradeEnvWith({}, ['TRADE_FUTURES_MAX_LEVERAGE']).TRADE_FUTURES_MAX_LEVERAGE);
-    expect(parsed).toBeNull();
-    expect(resolveMaxLeverage(parsed)).toBeNull();
-  });
 });

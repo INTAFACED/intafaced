@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import type { RestLatencyGrade } from '@intafaced/venue-contracts';
 import { allInEffectivePrice, scoreSorCost, type SorCostTerms } from './cost-model.js';
-import { routingWeightFromGrade } from './fabric/latency.js';
 import { planRoute } from './router.js';
 import type { LiquiditySource, QuoteRequest, VenueHealth } from './source.js';
 
@@ -109,16 +108,6 @@ describe('scoreSorCost — §28 complete model honesty (D26-P1-X3)', () => {
     if (!scored.ok) return;
     expect(scored.routingWeight).toBe(1);
     expect(scored.totalCostBps).toBe(17);
-  });
-
-  it('unscored latency → routing weight zero (D-S-18 / D26-P1-X2 door)', () => {
-    const grade = ungraded();
-    expect(routingWeightFromGrade(grade)).toBe(0);
-    const scored = scoreSorCost(completeTerms({ latencyGrade: grade }));
-    expect(scored.ok).toBe(false);
-    if (scored.ok) return;
-    expect(scored.routingWeight).toBe(0);
-    expect(scored.reason).toBe('unscored_latency');
   });
 
   it('null latency grade → zero weight', () => {

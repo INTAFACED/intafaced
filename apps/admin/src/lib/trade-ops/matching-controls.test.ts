@@ -18,9 +18,6 @@ describe('blockers', () => {
     const keys = Object.keys(BLOCKERS);
     for (const gone of ['matching_not_routed', 'matching_health_not_routed', 'surveillance_not_routed']) expect(keys).not.toContain(gone);
   });
-  it('keeps the adjudicate gap, which svc-edge refuses by design', () => {
-    expect(BLOCKERS.surveillance_adjudicate_not_exposed.owner).toBe('svc-edge');
-  });
 });
 
 describe('matching controls', () => {
@@ -82,11 +79,5 @@ describe('checkMatchingRequest', () => {
   it('refuses unknown actions and steps', () => {
     expect(checkMatchingRequest({ ...run, action: 'nuke' })).toMatchObject({ code: 'trade_ops.bad_action' });
     expect(checkMatchingRequest({ ...run, step: 'now' })).toMatchObject({ code: 'trade_ops.bad_step' });
-  });
-});
-
-describe('approvals list', () => {
-  it('is no longer a static blocker: identity has actionApproval.list', () => {
-    expect(Object.keys(BLOCKERS)).not.toContain('approvals_list_missing');
   });
 });

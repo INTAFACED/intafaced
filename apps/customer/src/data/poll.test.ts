@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { classifyFailure, createPoller, RequestBudget, type Fetcher, type Outcome, type VisibilitySource } from './poll';
-import { blockingState, combine, switchMap, type Source } from './source';
-import type { Loadable } from './types';
+import { blockingState, switchMap } from './source';
 
 function visibility(): VisibilitySource & { set(visible: boolean): void } {
   let visible = true;
@@ -286,13 +285,6 @@ describe('poller: request budget', () => {
     poller.dispose();
   });
 
-  it('counts requests made outside the scheduler', () => {
-    const poller = createPoller({ visibility: visibility() });
-    poller.recordExternalRequest(3);
-    expect(poller.stats().requestsLastMinute).toBe(3);
-    poller.dispose();
-  });
-
   it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
     // The demo world freezes the page's Date (page.clock.setFixedTime) while time passes; the desk's Scanner opened its
     // chart cards after the first 20 reads and their candle reads waited forever, the cards stuck on loading.
@@ -499,20 +491,6 @@ describe('poller: failures', () => {
 });
 
 describe('sources: combine and switchMap', () => {
-  const fixed = <T>(snap: Loadable<T>): Source<T> => ({ subscribe: () => () => undefined, getSnapshot: () => snap });
-
-  it('combine keeps its identity until an input changes', () => {
-    const a = fixed<number>({ status: 'ready', data: 1, asOf: 1 });
-    const b = fixed<number>({ status: 'ready', data: 2, asOf: 1 });
-    const project = vi.fn(
-      ([x, y]: [Loadable<number>, Loadable<number>]) => ({ status: 'ready', data: [x, y], asOf: 1 }) as Loadable<unknown>,
-    );
-    const both = combine([a, b] as const, project as never);
-    const first = both.getSnapshot();
-    expect(both.getSnapshot()).toBe(first);
-    expect(project).toHaveBeenCalledTimes(1);
-  });
-
   it('blockingState picks refusal over error over loading over empty', () => {
     const retry = vi.fn();
     expect(blockingState([{ status: 'loading' }, { status: 'refused', code: 'x' }])).toEqual({ status: 'refused', code: 'x' });

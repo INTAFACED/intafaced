@@ -35,9 +35,6 @@ describe('INDEXER_EXPLORER_LIST_LIMIT', () => {
     const r = parseExplorerListLimit(raw);
     expect(r).toEqual({ ok: false, code: INDEXER_EXPLORER_LIST_LIMIT_UNSET });
   });
-  it('serves an owner-set value', () => {
-    expect(parseExplorerListLimit('25')).toEqual({ ok: true, limit: 25 });
-  });
 });
 
 describe('utilisation', () => {

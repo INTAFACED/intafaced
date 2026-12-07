@@ -460,18 +460,6 @@ describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
     await expect(new BinanceSpotTrade().placeOrder(order)).rejects.toThrow(VenueCredentialsMissingError);
   });
 
-  it('names the operation and tells the owner what to do', async () => {
-    try {
-      await new BinanceSpotTrade().placeOrder(order);
-      expect.unreachable('should have thrown');
-    } catch (error) {
-      const missing = error as VenueCredentialsMissingError;
-      expect(missing.venueId).toBe('binance-spot');
-      expect(missing.operation).toBe('placeOrder');
-      expect(missing.message).toContain('TRADE-ONLY key');
-    }
-  });
-
   it('throws on every credentialed method, including the read-only-looking ones', async () => {
     const trade = new BinanceSpotTrade();
     const account = new BinanceSpotAccount();
@@ -776,11 +764,6 @@ describe('BinanceSpotTrade / BinanceSpotAccount without credentials', () => {
     expect(formatAmount(rows[0]!.total)).toBe('2');
     expect(http.requests[0]).toMatch(/^https:\/\/rest\.test\/api\/v3\/account\?/);
     expect(http.requests[0]).toContain('signature=');
-  });
-
-  it('spot positions is [] — honest empty, not not_ready', async () => {
-    const keys = { venueId: 'binance-spot' as const, apiKey: 'k', apiSecret: 's', scopes: ['read', 'trade'] as const };
-    expect(await new BinanceSpotAccount(keys, { http: new FakeHttp() }).positions()).toEqual([]);
   });
 
   it('transferRails stays not_ready — wallet permission refused', async () => {

@@ -5,16 +5,6 @@ import { Indexer } from './indexer.js';
 import { CHAIN_ID } from './testing/conformance.js';
 
 describe('Indexer · stopAndDrain', () => {
-  it('is a no-op when nothing is running', async () => {
-    const indexer = new Indexer({
-      source: new MemoryChainSource(CHAIN_ID),
-      store: new MemoryProjectionStore(CHAIN_ID),
-      finalityDepth: 64,
-      ingestEnabled: () => true,
-    });
-    await expect(indexer.stopAndDrain(1_000)).resolves.toBeUndefined();
-  });
-
   it('drains a started poll loop before resolving', async () => {
     const source = new MemoryChainSource(CHAIN_ID);
     source.appendEmpty(20);

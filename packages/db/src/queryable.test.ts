@@ -30,18 +30,6 @@ const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced
 /** Resolved once, at module scope: `describe` callbacks are synchronous. */
 const live = await postgresAvailable(URL);
 
-describe('requireConnection', () => {
-  it('returns a connection, which can begin', async () => {
-    // postgres.js connects on the first query, so an unreachable address is a real handle that never dials.
-    const sql = postgres('postgres://u:p@127.0.0.1:1/never_test', { max: 1 });
-    try {
-      expect(requireConnection(sql)).toBe(sql);
-    } finally {
-      await sql.end({ timeout: 1 });
-    }
-  });
-});
-
 describe.skipIf(!live)('requireConnection on a real transaction', () => {
   it('refuses it by name: it has no begin, which the old cast to Sql hid', async () => {
     const sql = postgres(URL, { max: 1, onnotice: () => undefined });

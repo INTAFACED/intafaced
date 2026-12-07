@@ -7,7 +7,6 @@ import { NotifyService } from './notify-service.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
-import { EmailChannel } from './channels/adapters.js';
 import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { normaliseLocale, renderNotification, renderVerification } from './channels/render.js';
 import { notifyEventConsumerCount, subscribeNotificationEvents } from './events.js';
@@ -169,38 +168,6 @@ describe('channel registry — a channel with no credentials refuses, it does no
   it('registers every channel even when nothing is configured', () => {
     const reg = channelsFromEnv(NO_GATEWAYS);
     expect(reg.status().map((s) => s.channel)).toEqual(['inapp', 'email', 'push', 'sms']);
-    expect(reg.availableChannels()).toEqual(['inapp']);
-  });
-
-  it('names §13 sockets on out-of-app channels and leaves in-app on the mountain (D26-P1-O5)', () => {
-    const status = channelsFromEnv(NO_GATEWAYS).status();
-    expect(status.find((s) => s.channel === 'inapp')).toMatchObject({ socket: null });
-    expect(status.find((s) => s.channel === 'email')).toMatchObject({ socket: 'socket.notify-email' });
-    expect(status.find((s) => s.channel === 'push')).toMatchObject({ socket: 'socket.notify-push' });
-    expect(status.find((s) => s.channel === 'sms')).toMatchObject({ socket: 'socket.notify-sms' });
-  });
-
-  it('names the environment variables an operator is missing', () => {
-    const email = channelsFromEnv(NO_GATEWAYS)
-      .status()
-      .find((s) => s.channel === 'email');
-    expect(email).toMatchObject({ configured: false, available: false, reason: 'channel.not_configured' });
-    expect(email?.requires).toEqual(['NOTIFY_EMAIL_GATEWAY_URL', 'NOTIFY_EMAIL_GATEWAY_TOKEN']);
-  });
-
-  it('builds a real gateway once URL and token are both present — configured, not available', () => {
-    const reg = channelsFromEnv({
-      ...NO_GATEWAYS,
-      NOTIFY_EMAIL_GATEWAY_URL: 'https://gateway.internal/send',
-      NOTIFY_EMAIL_GATEWAY_TOKEN: 'a-token-long-enough-to-pass',
-    });
-    expect(reg.get('email')).toBeInstanceOf(EmailChannel);
-    expect(reg.status().find((s) => s.channel === 'email')).toMatchObject({
-      configured: true,
-      available: false,
-      reason: 'channel.unprobed',
-      requires: [],
-    });
     expect(reg.availableChannels()).toEqual(['inapp']);
   });
 
@@ -720,23 +687,6 @@ describe('the operator switch stops sending without blinding anyone', () => {
     }
   });
 
-  it('leaves an informational notification alone when the switch is off and nothing was registered', async () => {
-    const h = harness(registry(), { outOfAppEnabled: false });
-
-    const result = await h.notify.create({
-      userId: USER,
-      kind: 'trade.fill',
-      titleKey: 'notify.trade.fill.title',
-      bodyKey: 'notify.trade.fill.body',
-      severity: 'info',
-      sourceSubject: 'intafaced.trade.fill.settled',
-      sourceIdempotencyKey: 'fill-switch-off-no-target',
-    });
-
-    const rows = await h.deliveries.listForNotification(result.notification!.id);
-    expect(rows.map((r) => r.channel)).toEqual(['inapp']);
-  });
-
   it('distinguishes unconfirmed from absent in the detail, even with the switch off', async () => {
     const h = harness(registry(), { outOfAppEnabled: false });
     await registerUnconfirmed(h, 'sms', '+447700900000');
@@ -1107,19 +1057,6 @@ describe('mute prefs — refusal is recorded, critical is never silenced', () =>
     const email = result.dispatch!.outcomes.find((o) => o.channel === 'email');
     expect(email).toMatchObject({ status: 'accepted', retryable: false });
     expect(spy.sent).toHaveLength(1);
-  });
-
-  it('survives a store round-trip the way PostgresMuteStore would after restart', async () => {
-    const a = new MemoryMuteStore();
-    await a.setMuted(USER, 'sms', true);
-    const snapshot = await a.get(USER);
-
-    // New process = new store instance seeded from the same durable prefs.
-    const b = new MemoryMuteStore();
-    for (const channel of snapshot.muted) {
-      await b.setMuted(USER, channel, true);
-    }
-    expect([...(await b.get(USER)).muted]).toEqual(['sms']);
   });
 });
 

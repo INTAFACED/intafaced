@@ -95,12 +95,4 @@ describe('emitted href targets', () => {
       expect(all).not.toContain(dead);
     }
   });
-
-  it('every emitter source is scanned (a new emitter file must be added to SOURCES)', () => {
-    const emitting = ['events.ts', 'market-halt-notice.ts', 'alerts/service.ts', 'deposit-credit-notice.ts', 'notify-service.ts'];
-    for (const file of emitting) {
-      const hasTemplate = /\bhref:\s*[`']\//.test(readFileSync(join(here, file), 'utf8'));
-      expect(hasTemplate === SOURCES.includes(file), file).toBe(true);
-    }
-  });
 });

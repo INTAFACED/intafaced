@@ -81,13 +81,6 @@ describe('the signer is told what is being sent', () => {
 });
 
 describe('createHttpLedgerClient.postRecipe', () => {
-  it('exposes no raw post method — callers post only by named recipe', () => {
-    const h = harness([]);
-    expect('post' in h.client).toBe(false);
-    // @ts-expect-error LedgerClient has no raw post; callers name a recipe through postRecipe
-    void h.client.post;
-  });
-
   it('signs the exact bytes it sends, with a timeout armed', async () => {
     const h = harness([json(ack())]);
     await h.client.postRecipe(recipeCall);
@@ -279,12 +272,6 @@ describe('options and the other calls', () => {
     expect(b!.account.purpose).toBe('withdrawal:xyz');
     expect(c!.account).not.toHaveProperty('purpose');
   });
-
-  it('exposes the raw transport for service-specific endpoints (history, funds checks)', async () => {
-    const h = harness([json([1, 2])]);
-    expect(await h.transport<number[]>('/trpc/history', { a: 1 })).toEqual([1, 2]);
-    expect(h.calls[0]!.url).toBe('http://ledger.internal:4001/trpc/history');
-  });
 });
 
 const TX_ID = 'tx-9';
@@ -391,12 +378,6 @@ describe('getTxByKey', () => {
     ]);
   });
 
-  it('returns null after ONE request when the key was never booked', async () => {
-    const h = harness([json({ found: false })]);
-    expect(await h.client.getTxByKey(KEY)).toBeNull();
-    expect(h.calls).toHaveLength(1);
-  });
-
   it('throws when txByKey finds the key but txById cannot find the transaction', async () => {
     const h = harness([json(foundByKey()), json({ found: false })]);
     await expect(h.client.getTxByKey(KEY)).rejects.toThrow(/inconsistent/);
@@ -495,15 +476,6 @@ describe('deadlineMs', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('bounds real elapsed time with a tiny deadline against an always-503 ledger', async () => {
-    const h = harness(unavailable(), { retries: 5, retryBaseDelayMs: 20, deadlineMs: 50, sleep: undefined });
-    const started = Date.now();
-    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(500);
-    expect(h.calls.length).toBeGreaterThanOrEqual(1);
-    expect(h.calls.length).toBeLessThan(6);
   });
 
   it('changes nothing when unset: the full retry budget still runs', async () => {

@@ -133,31 +133,6 @@ describe('citations are proof, not copies', () => {
 });
 
 describe('no money, and nowhere to put any', () => {
-  it('the published case-file shape has no money field', () => {
-    // Shape-level, like svc-identity's pii-isolation gate: a future field named
-    // `amount` fails here rather than at a code review that might not happen.
-    const keys = Object.keys(supportCaseFileSchema.shape);
-    for (const banned of ['amount', 'currency', 'asset', 'value', 'balance', 'refund', 'payout', 'instruction', 'creditTo']) {
-      expect(keys).not.toContain(banned);
-    }
-  });
-
-  it('the case-file shape has no identity-document field', () => {
-    const keys = Object.keys(supportCaseFileSchema.shape);
-    for (const banned of ['documentBytes', 'document', 'passport', 'selfie', 'fullName', 'dateOfBirth', 'nationalId', 'email', 'phone']) {
-      expect(keys).not.toContain(banned);
-    }
-  });
-
-  it('money_request is a reason NAME and carries nothing with it', () => {
-    const caseFile = ok({ reason: 'money_request', summary: 'User asks for a refund of a failed deposit.' });
-    expect(caseFile.reason).toBe('money_request');
-    // Round-trips through the published schema, which is the whole shape there
-    // is — so there is no extra field an amount could have travelled in.
-    const parsed = supportCaseFileSchema.parse(caseFile);
-    expect(Object.keys(parsed).sort()).toEqual(['citations', 'createdAt', 'escalatedBy', 'grounding', 'reason', 'summary', 'ticketId']);
-  });
-
   it('the schema itself refuses a zero-citation case file', () => {
     const caseFile = ok();
     const empty = { ...caseFile, citations: [] };

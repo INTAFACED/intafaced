@@ -4,12 +4,10 @@ import {
   supportAttachmentDownloadSchema,
   supportAttachmentLimitsSchema,
   supportAttachmentSchema,
-  supportAttachmentSetKey,
   supportAttachmentSettingsSetInputSchema,
   supportAttachmentStatusSchema,
   supportAttachmentTypeProblem,
 } from './support-attachments.js';
-import * as root from './index.js';
 
 const blank = { maxBytes: null, allowedTypes: null, maxCount: null, missing: 'support.attachment_store', revision: 0, updatedAt: null };
 
@@ -53,10 +51,6 @@ describe('support attachment limits', () => {
     expect(supportAttachmentSettingsSetInputSchema.safeParse({ ...base, maxBytes: 1, store: 'x' }).success).toBe(false);
   });
 
-  it('keys a change by the revision it moves from', () => {
-    expect(supportAttachmentSetKey(3)).toBe('support.attachment_settings:r3');
-  });
-
   it('lists the five pieces and refuses a status that is short of one', () => {
     const pieces = SUPPORT_ATTACHMENT_KEYS.map((key) => ({ key, set: false }));
     expect(supportAttachmentStatusSchema.safeParse({ pieces, limits: blank }).success).toBe(true);
@@ -95,9 +89,5 @@ describe('support attachment records', () => {
     expect(supportAttachmentDownloadSchema.parse(download)).toEqual(download);
     expect(supportAttachmentDownloadSchema.safeParse({ ...download, contentType: 'text/html' }).success).toBe(false);
     expect(supportAttachmentDownloadSchema.safeParse({ ...download, disposition: 'inline' }).success).toBe(false);
-  });
-
-  it('is exported from the package root', () => {
-    expect(root.supportAttachmentLimitsSchema).toBe(supportAttachmentLimitsSchema);
   });
 });

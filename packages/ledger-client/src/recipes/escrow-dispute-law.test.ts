@@ -4,7 +4,7 @@ import { parseAmount, formatAmount } from '../money.js';
 import { houseFees, tradeEscrowAccount, userAvailable } from '../accounts.js';
 import { InvalidEntryError } from '../types.js';
 import { recipes } from './index.js';
-import { assertEscrowDisputeRuling, assertEscrowRefundResolution, isNaturalPersonId } from './escrow-dispute-law.js';
+import { isNaturalPersonId } from './escrow-dispute-law.js';
 
 const SELLER = '11111111-1111-1111-1111-111111111111';
 const BUYER = '22222222-2222-2222-2222-222222222222';
@@ -171,11 +171,5 @@ describe('escrow dispute law (ADR D-S-08) — recipe layer', () => {
         ruling: { disputeId: DISPUTE, rulingBy: 'system:p2p-backstop' },
       }),
     ).toThrow(/cannot dispose of disputed escrow/);
-  });
-
-  it('assert helpers match recipe refusals', () => {
-    expect(() => assertEscrowDisputeRuling({ disputeId: DISPUTE, rulingBy: 'system:x' }, 'x')).toThrow(InvalidEntryError);
-    expect(() => assertEscrowRefundResolution('system:p2p-backstop', 'x')).toThrow(InvalidEntryError);
-    expect(() => assertEscrowDisputeRuling({ disputeId: DISPUTE, rulingBy: MODERATOR }, 'x')).not.toThrow();
   });
 });

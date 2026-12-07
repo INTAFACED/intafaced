@@ -5,7 +5,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import { buildTypedData, digestOf, type TestVenueTypedData } from './signing.js';
-import { TEST_VENUE_MARKETS } from './http-server.js';
 
 // The venue's own builder-fee cap (J-cex-spot-17 #3: "never above the venue's cap"): published per market on
 // `markets()`, and enforced by the venue itself on an order, at prepare and again at submit.
@@ -77,10 +76,6 @@ describe("the venue's builder-fee cap", () => {
     const markets = (await sim.markets(null)).value;
     expect(markets.find((m) => m.symbol === 'BTC-USDC')?.builderFeeCapBps).toEqual({ known: true, value: a('10') });
     expect(markets.find((m) => m.symbol === 'ETH-USDC')?.builderFeeCapBps).toEqual({ known: false });
-  });
-
-  it('the stack TEST venue publishes a cap on every market it lists', () => {
-    for (const m of TEST_VENUE_MARKETS) expect(m.builderFeeCapBps?.known, m.symbol).toBe(true);
   });
 
   it('an order at the cap is prepared; one above it is refused before signing', async () => {

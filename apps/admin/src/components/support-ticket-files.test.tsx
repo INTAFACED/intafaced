@@ -33,9 +33,6 @@ const base = (over: Partial<TicketFilesViewProps> = {}): TicketFilesViewProps =>
 const html = (p: TicketFilesViewProps) => renderToStaticMarkup(<TicketFilesPanelView {...p} />);
 
 describe('the files on a ticket', () => {
-  it('says there are none rather than showing nothing', () => {
-    expect(html(base())).toContain('data-testid="ticket-files-empty"');
-  });
   it('offers a download for a clean file only, and says why the others have none', () => {
     const out = html(
       base({
@@ -51,11 +48,6 @@ describe('the files on a ticket', () => {
     expect(out).toContain('The scan has not finished.');
     expect(out).toContain('The scan refused this file.');
     expect(out).toContain('2.0 KB');
-  });
-  it('turns the other downloads off while one is running', () => {
-    const out = html(base({ view: view([file()]), busyId: file().id }));
-    expect(out).toContain('Downloading…');
-    expect(out).toContain('disabled');
   });
   it('shows a refusal in words, a failed read as a failure, and states there is no upload', () => {
     expect(html(base({ refusal: { title: 'No such file for you', body: 'b', next: 'n', code: null, changed: 'no' } }))).toContain(

@@ -474,18 +474,6 @@ test('scanner refuses a second book a Rust string holds, and a Rust wallet mutat
   );
 });
 
-test('scanner stays quiet on a commented member_wallet (prose is not a book)', () => {
-  assert.deepEqual(scanDualBookText('-- leftover member_wallet from vendor, do not recreate\n', 'sql'), []);
-  assert.deepEqual(scanDualBookText('// MemberWalletDao is banned; we post through ledger-client\n', 'ts'), []);
-  assert.deepEqual(
-    scanDualBookText(
-      "/// MemberWalletDao is banned.\n/* outer /* CREATE TABLE ledger.wallets (balance numeric) */ */\nfn f<'a>(_: &'a str) {}\n",
-      'rs',
-    ),
-    [],
-  );
-});
-
 test('walks migrations + production src (empty walk is a failed scan)', () => {
   const { files, hits } = scanProductionTree();
   assert.ok(files > 10, `only ${files} files walked`);

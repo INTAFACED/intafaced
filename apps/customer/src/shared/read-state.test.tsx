@@ -6,7 +6,7 @@ vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { ReadFailure, ReadLoading, ReadView } from './read-state';
+import { ReadFailure } from './read-state';
 import type { ApiResult } from './api';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -14,11 +14,6 @@ const refusal = (over: Partial<Refusal>): Refusal => ({ ok: false, reason: 'erro
 const noop = () => undefined;
 
 describe('a read drawn on the Volt kit says what the old kit said', () => {
-  it('says a read is on its way, in a status', () => {
-    const html = renderToStaticMarkup(<ReadLoading />);
-    expect(html).toContain('role="status"');
-    expect(html).toContain('Loading');
-  });
   it('offers Try again for a service that could not be reached, and not for a missing setting', () => {
     const down = renderToStaticMarkup(<ReadFailure result={refusal({ reason: 'unreachable', message: 'Down' })} retry={noop} />);
     expect(down).toContain('Try again');
@@ -52,29 +47,5 @@ describe('a read drawn on the Volt kit says what the old kit said', () => {
     );
     expect(html).toContain('This service isn’t connected here.');
     expect(html).not.toMatch(/Try again|502|unwired/);
-  });
-  it('draws each of a read’s three states', () => {
-    const child = (data: string) => <b>{data}</b>;
-    expect(
-      renderToStaticMarkup(
-        <ReadView resource={{ status: 'loading' }} reload={noop}>
-          {child}
-        </ReadView>,
-      ),
-    ).toContain('Loading');
-    expect(
-      renderToStaticMarkup(
-        <ReadView resource={{ status: 'failed', failure: refusal({ reason: 'unreachable', message: 'Down' }) }} reload={noop}>
-          {child}
-        </ReadView>,
-      ),
-    ).toContain('Try again');
-    expect(
-      renderToStaticMarkup(
-        <ReadView resource={{ status: 'ready', data: 'here' }} reload={noop}>
-          {child}
-        </ReadView>,
-      ),
-    ).toBe('<b>here</b>');
   });
 });

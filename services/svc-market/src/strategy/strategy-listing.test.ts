@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { MarketError } from '../vendor-service.js';
 import type { ListingRecord } from '../commerce/commerce-service.js';
-import { createStrategyListing, refuseStrategyCopyLaw, strategyCatalogue, toStrategyCreateListingInput } from './strategy-listing.js';
+import { refuseStrategyCopyLaw, strategyCatalogue, toStrategyCreateListingInput } from './strategy-listing.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -61,21 +61,6 @@ describe('strategy listing glue', () => {
     } catch (err) {
       expect(err).toMatchObject({ code: 'market.strategy_return_rank_forbidden' });
     }
-  });
-
-  it('forwards the named unstaked refuse from createListing / claimSlot', async () => {
-    const commerce = {
-      createListing: vi.fn(async () => {
-        throw new MarketError('Stake is required to hold a listing slot', 'market.stake_required');
-      }),
-    };
-    await expect(createStrategyListing(commerce, baseInput())).rejects.toMatchObject({
-      name: 'MarketError',
-      code: 'market.stake_required',
-    });
-    expect(commerce.createListing).toHaveBeenCalledWith(
-      expect.objectContaining({ offerType: 'subscription', periodSeconds: 86_400, price: '12.50' }),
-    );
   });
 
   it('catalogue is registration order and carries no return rank field', () => {

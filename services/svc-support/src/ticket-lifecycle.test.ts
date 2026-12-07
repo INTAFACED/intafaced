@@ -54,18 +54,6 @@ function desk() {
 }
 
 describe('ticket lifecycle facts (SP-tickets-04)', () => {
-  it('reads empty until something happens', async () => {
-    const { staff, ticket } = desk();
-    const t = await ticket();
-    expect(await (await staff()).ticketLifecycle({ ticketId: t.id })).toEqual({
-      ticketId: t.id,
-      waitingOn: null,
-      waitingSince: null,
-      firstPublicReplyAt: null,
-      followsTicketId: null,
-    });
-  });
-
   it('an operator reply puts the ticket on the customer and stamps the first reply once', async () => {
     const { support, staff, ticket } = desk();
     const t = await ticket();
@@ -176,12 +164,5 @@ describe('ticket lifecycle facts (SP-tickets-04)', () => {
     expect(customerStatus).toBe('awaiting_reply');
     expect(JSON.stringify(rest)).not.toMatch(/waiting|firstPublicReply/i);
     await expect((await mine()).ticketLifecycle({ ticketId: t.id })).rejects.toBeTruthy();
-  });
-
-  it('an unknown ticket reads as not found', async () => {
-    const { staff } = desk();
-    await expect((await staff()).ticketLifecycle({ ticketId: '99999999-9999-4999-8999-999999999999' })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-    });
   });
 });

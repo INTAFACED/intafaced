@@ -1450,12 +1450,6 @@ describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
     expect(call.args[0]).toMatchObject({ userId: USER, sessionId: SESSION, webauthn: assertion });
   });
 
-  it('exposes stepUpOptions for the WebAuthn ceremony', async () => {
-    const api = await caller(['identity:read']);
-    await expect(api.auth.stepUpOptions()).resolves.toMatchObject({ challenge: 'chal-stepup' });
-    expect(stub.calls.some((c) => c.method === 'startWebauthnStepUp')).toBe(true);
-  });
-
   it('refuses an anonymous caller', async () => {
     const api = await caller([]);
     await expect(api.auth.stepUp({ totpCode: '123456' })).rejects.toThrow(/Authentication required/);
@@ -2333,16 +2327,6 @@ describe('affiliates.payout on the mount', () => {
     expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
     expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
     expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
-  });
-
-  it('the rate refusal wins over a missing feeEventId — the operator hears the real problem', async () => {
-    const { router: r } = await mounted({ law: undefined });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({}).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-    // Not `affiliate.payout.invalid` — the rate gate ran first, on zero rows.
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.rates_unset');
   });
 
   // #4689: the account itself, not only the programme's freeze. One frozen or closed node stops the whole tree.

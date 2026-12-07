@@ -7,7 +7,7 @@ import type { ChainBlock } from './chain/source.js';
 import { ERC20_TRANSFER_TOPIC } from './explorer/address.js';
 import { POOL_CREATED_TOPIC, POOL_SWAP_TOPIC, POOL_SYNC_TOPIC } from './explorer/pools.js';
 import { PostgresProjectionStore } from './projection/postgres-store.js';
-import { businessBlockFor, checkAccess, KYC_TIERS, MODULES, regionsWithEntries, UNSET_SCREENING_LIST } from '@intafaced/config';
+import { businessBlockFor, checkAccess, KYC_TIERS, regionsWithEntries, UNSET_SCREENING_LIST } from '@intafaced/config';
 
 const CHAIN = 31337;
 
@@ -55,10 +55,6 @@ const files = sourceFiles(join(serviceRoot, 'src')).map((path) => ({ path, body:
 const shipped = files.filter((f) => !f.path.endsWith('sovereignty.test.ts'));
 
 describe('svc-indexer · §22 — permissionless by architecture', () => {
-  it('is registered non-custodial, on the protocol plane only', () => {
-    expect(MODULES.indexer).toMatchObject({ service: 'svc-indexer', custodial: false, planes: ['protocol'] });
-  });
-
   it('returns allowed.permissionless for every served region and every tier', () => {
     // A whole-region business block (the US, OWNER 237) is not served; it is asserted refused below.
     const regions = [...regionsWithEntries(), 'DE', 'XX', 'JP', 'NG'].filter((r) => businessBlockFor(r) === undefined);

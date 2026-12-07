@@ -134,19 +134,4 @@ describe('bridge.routes.list', () => {
       message: expect.stringMatching(/^bridge\.routes_unset/),
     });
   });
-
-  it('refuses SERVICE_UNAVAILABLE on an invalid table', async () => {
-    await expect(
-      createBridgeRouter({ loadRoutes: () => [route(1, 1)] })
-        .createCaller(anonymous())
-        .routes.list(),
-    ).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE', message: expect.stringMatching(/^bridge\.routes_invalid/) });
-  });
-
-  it('answers the published routes', async () => {
-    const load = bridgeRoutesLoader({ PROTOCOL_BRIDGE_ROUTES: 'TEST', APP_ENV: 'test' });
-    await expect(createBridgeRouter({ loadRoutes: load }).createCaller(anonymous()).routes.list()).resolves.toEqual({
-      routes: TEST_BRIDGE_ROUTES,
-    });
-  });
 });

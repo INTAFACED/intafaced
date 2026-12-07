@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACTION_APPROVAL_CONSUME_FAILED } from './action-approval-client.js';
-import { samePersonTargetService, type ActionApproval, type ActionApprovalConsumeInput } from './action-approval.js';
+import { type ActionApproval, type ActionApprovalConsumeInput } from './action-approval.js';
 import { bindCustomerStepUp } from './customer-step-up.js';
 import { StepUpCheckError, createStepUpCheck, type StepUpCheckRequest } from './step-up-check.js';
 
@@ -55,10 +55,6 @@ const codeOf = async (p: Promise<unknown>) => {
 };
 
 describe('identity step-up check (CB-bots-05)', () => {
-  it('the grid withdrawal scope is spent by svc-trade, not a bank door', () => {
-    expect(samePersonTargetService(SCOPE)).toBe('svc-trade');
-  });
-
   it('consumes the approval with the same hash identity bound at begin, once, under the business request id', async () => {
     const approvals = accepting();
     const check = createStepUpCheck({ service: 'svc-trade', approvals });

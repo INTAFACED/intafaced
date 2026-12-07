@@ -439,7 +439,13 @@ const CUSTOMER_DIR = 'apps/customer/src/';
  *  inside the customer source (each run by its own config; the journeys' config runs tests/real-app). */
 export const isTest = (f) =>
   /\.(test|spec|test-util|testkit)\.[cm]?[jt]sx?$/.test(f) ||
-  (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
+  (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f)) ||
+  RUST_TEST.test(f);
+/** A crate's integration test, bench or example (`crates/svc-ledger/tests/it.rs`): Cargo builds each as its own binary
+ *  for `cargo test`, `cargo bench` or `cargo run --example`, never into the service's binary, so no journey runs it. Only
+ *  a crate's `src/` (and its build files) ships. (#14591, 7 Dec 2026: three crates/svc-ledger/tests files were read as
+ *  svc-ledger's product code, and the seal asked for all 414 journey files.) */
+export const RUST_TEST = /^crates\/[^/]+\/(?:tests|benches|examples)\//;
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 /**

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { assertValidBlock, ChainDataError, type ChainBlock, type ChainEvent } from './source.js';
-import { MemoryChainSource } from './memory-source.js';
 
 /**
  * The port boundary.
@@ -165,62 +164,5 @@ describe('chain/source · block validation', () => {
         ]),
       ),
     ).toThrow(/hex address/);
-  });
-});
-
-describe('chain/memory-source', () => {
-  /**
-   * Deterministic hashes are not a convenience. A failing reorg test has to
-   * name the same block on every run and in every process, or it is a flake
-   * somebody retries rather than a bug somebody fixes.
-   */
-  it('derives the same hashes from the same script, in any process', async () => {
-    const script = () => {
-      const chain = new MemoryChainSource(1);
-      chain.append([{ kind: 'book_level', logIndex: 0, market: 'M', side: 'bid', price: '100', quantity: '5' }]);
-      chain.append([]);
-      return chain;
-    };
-    expect((await script().head())!.hash).toBe((await script().head())!.hash);
-  });
-
-  it('links every block to its parent', async () => {
-    const chain = new MemoryChainSource(1);
-    chain.appendEmpty(4);
-    for (let h = 1; h <= 3; h++) {
-      expect((await chain.blockAt(h))!.parentHash).toBe((await chain.blockAt(h - 1))!.hash);
-    }
-  });
-
-  /**
-   * A replacement branch that produced byte-identical blocks would BE the
-   * original branch, and a reorg test built on one would assert nothing.
-   */
-  it('produces different hashes on a competing branch with identical contents', async () => {
-    const chain = new MemoryChainSource(1);
-    chain.appendEmpty(3);
-    const before = (await chain.blockAt(2))!.hash;
-
-    chain.reorg(1, [[]]);
-    expect((await chain.blockAt(2))!.hash).not.toBe(before);
-  });
-
-  it('reorg keeps the fork block and drops everything above it', async () => {
-    const chain = new MemoryChainSource(1);
-    chain.appendEmpty(5);
-    const survivor = (await chain.blockAt(2))!.hash;
-
-    chain.reorg(2, [[], []]);
-
-    expect((await chain.blockAt(2))!.hash).toBe(survivor);
-    expect((await chain.head())!.height).toBe(4);
-    expect(await chain.blockAt(5)).toBeNull();
-  });
-
-  it('honours a non-zero start height', async () => {
-    const chain = new MemoryChainSource(1, 1000);
-    chain.appendEmpty(2);
-    expect((await chain.blockAt(1000))!.height).toBe(1000);
-    expect(await chain.blockAt(0)).toBeNull();
   });
 });

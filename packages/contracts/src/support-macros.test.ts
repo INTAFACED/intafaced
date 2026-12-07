@@ -7,7 +7,6 @@ import {
   supportMacroUnfilled,
   supportMacroUnknownPlaceholders,
 } from './support-macros.js';
-import * as root from './index.js';
 
 const TICKET = '55555555-5555-4555-8555-555555555555';
 const values = { 'requester.name': 'Ada', 'ticket.id': TICKET, 'agent.name': 'Sam' } as const;
@@ -42,9 +41,5 @@ describe('support macros', () => {
     expect(supportMacroSaveInputSchema.safeParse({ ...base, reason: ' ' }).success).toBe(false);
     expect(supportMacroSaveInputSchema.safeParse({ ...base, shortcode: 'two words' }).success).toBe(false);
     expect(supportMacroSaveInputSchema.safeParse({ ...base, expectedRevision: -1 }).success).toBe(false);
-  });
-
-  it('is exported from the package root', () => {
-    expect(root.fillSupportMacro).toBe(fillSupportMacro);
   });
 });

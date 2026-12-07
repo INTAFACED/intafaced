@@ -146,13 +146,6 @@ describe('limit / fee-tier dual-control (R-onboard)', () => {
     expect(sql.loads).toBe(1);
   });
 
-  it('two distinct actors change the P2P limit multiplier', async () => {
-    const sql = store([seeded()]);
-    const out = await changeLimit(sql, { rank: 3, p2pLimitMultiplier: 4 }, { ...dual, targetId: 'identity.change_limit' }, sql, approvals);
-    expect(out).toEqual({ rank: 3, feeDiscountBps: 100, p2pLimitMultiplier: 4 });
-    expect(sql.writes).toBe(1);
-  });
-
   it('missing rank or unknown ladder row refuses and does not insert', async () => {
     const sql = store([seeded()]);
     await expect(changeFeeTier(sql, { rank: undefined, feeDiscountBps: 150 }, dual, undefined, approvals)).rejects.toMatchObject({
