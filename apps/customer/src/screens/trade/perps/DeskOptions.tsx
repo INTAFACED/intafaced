@@ -521,7 +521,12 @@ function ChainRow({
             <DeskIcon name="chevron" />
           </Button>
         </span>
-        <span className="chain-cell chain-strike lt-num" role="cell">
+        <span
+          className="chain-cell chain-strike lt-num"
+          role="cell"
+          data-named={m.strike ? undefined : ''}
+          title={m.strike ? undefined : m.symbol}
+        >
           {m.strike ? figure(fmtAmount(m.strike, { places: 8 }), m.paper) : m.symbol}
         </span>
         {columns.map(([column, value]) => (

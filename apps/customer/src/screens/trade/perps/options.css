@@ -66,6 +66,14 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/*
+ * A contract with no strike yet is named by its symbol on one line, as every row of the redesign's options picture (S02)
+ * is one line: a symbol too long for the column ends in "…", and its whole name stays in the cell's text and its title.
+ */
+.pdo .chain-strike[data-named] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .pdo .pdo-figure {
   text-align: end;
 }
