@@ -31,7 +31,7 @@ import {
 } from './model';
 import type { Approval } from '../schemas';
 import type { PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
-import { ratePercent } from './fee-rate';
+import { ratePercent } from './fee-rate-read';
 import { pictureCount } from './payout-picture';
 
 // TEST DATA written for these tests. None of it is a real merchant, customer or amount.

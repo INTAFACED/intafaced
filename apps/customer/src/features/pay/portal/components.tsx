@@ -53,7 +53,7 @@ export function PortalLoading({ rows = 3, label }: { rows?: number; label?: stri
 }
 
 /** A feature that is not live yet. One calm card; see NotLiveCard. */
-export const NotLive = NotLiveCard;
+const NotLive = NotLiveCard;
 
 /**
  * A refusal in plain words. When the service has not switched the feature on, it is a card naming the blocker instead:

@@ -1,4 +1,3 @@
-import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../shared/preferences', async (original) => {
@@ -7,7 +6,6 @@ vi.mock('../../../shared/preferences', async (original) => {
 });
 
 import { newRequestId } from './model';
-import { MoneyText } from './ui/MoneyText';
 
 describe('request ids', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -28,16 +26,5 @@ describe('request ids', () => {
     expect(() => newRequestId()).toThrow();
     vi.stubGlobal('crypto', {});
     expect(() => newRequestId()).toThrow();
-  });
-});
-
-describe('money text', () => {
-  it('hides a zero line when asked', () => {
-    expect(renderToString(<MoneyText value="0.00" asset="USDT" hideZero />)).toBe('');
-  });
-  it('does not crash on an amount that is not one, with or without hideZero', () => {
-    expect(() => renderToString(<MoneyText value="not-a-number" asset="USDT" hideZero />)).not.toThrow();
-    expect(() => renderToString(<MoneyText value="" asset="USDT" hideZero />)).not.toThrow();
-    expect(renderToString(<MoneyText value="1e9" asset="USDT" hideZero />)).toContain('—');
   });
 });

@@ -4,7 +4,7 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-import { draftProblems, ibanOk, LinkedAccountTable } from './LinkedAccounts';
+import { draftProblems, ibanOk, LinkedAccountTable } from './linked-accounts/LinkedAccountsRoom';
 import { linkedAccountSchema, type LinkedAccount } from './contracts';
 import { BANK_LINKED_ACCOUNTS_LIST } from '@intafaced/contracts/bank-linked-accounts-procedures';
 

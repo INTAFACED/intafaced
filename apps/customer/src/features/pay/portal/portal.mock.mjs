@@ -6,8 +6,7 @@
 //   mock/core.mjs (account, headline numbers, halts, notifications), mock/writes.mjs (refund, links, subscriptions, sessions),
 //   money/mock.mjs, payments/mock.mjs, settings/mock.mjs,
 //   settings/b-mock.mjs (developers, reports and analytics).
-// A part returns NOT_MINE for a procedure it does not own. `mock-contract.test.ts` parses every answer with the same
-// schemas the client uses, so a fixture that drifts from the real shape fails a test instead of a screenshot.
+// A part returns NOT_MINE for a procedure it does not own.
 import { DAY, NOT_MINE, USER_ID, iso, mockContext, ok, refuse } from './mock/shared.mjs';
 import { createCoreMock } from './mock/core.mjs';
 import { createWritesMock } from './mock/writes.mjs';
