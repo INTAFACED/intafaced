@@ -131,9 +131,14 @@
   flex: 1;
   min-height: 0;
   display: flex;
+  /* A short page (Daily loss limit, Social's) keeps room for a good part of the list beside it. */
+  min-block-size: 16rem;
 }
+/* The list of pages scrolls inside the chosen page's height, as the redesign's does (S20: its list runs on past
+   Privacy): the window takes the page's height, so Reset stays 24 above its foot however many pages are listed. */
 :where(.pd) .lo-settings-nav {
   position: relative;
+  contain: size;
   flex: 0 0 10.2857rem;
   width: 10.2857rem;
   padding-block: 1.1429rem 1.7143rem;
