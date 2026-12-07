@@ -105,8 +105,10 @@
 .chart-figures > .chart-price {
   flex: none;
 }
-/* The interval the chart draws, last of the figures: with no room it gives way first, whole. */
+/* The interval the chart draws, drawn last of the figures: with no room it gives way first, whole, and the price keeps
+   its place after the market's name. */
 .chart-figures > .chart-head-interval {
+  order: 1;
   flex: none;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -947,6 +949,10 @@
   }
   .chart-figures::before {
     content: none;
+  }
+  /* Here it stays where it is written, after the market's name, so what arrives later never moves it. */
+  .chart-figures > .chart-head-interval {
+    order: 0;
   }
   /* Large text: a row that no longer fits goes on to the next line. */
   .chart-header > .chart-tools,
