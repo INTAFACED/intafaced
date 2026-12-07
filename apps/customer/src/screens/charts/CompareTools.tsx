@@ -217,6 +217,7 @@ export function CompareTools({
   const venueOwner = useChartOwnerCounts(venue);
   const owner = venue ? venueOwner : engineOwner;
   const cap = ownerValue(owner, 'compareCap');
+  const capLoading = !cap.ok && cap.why === 'loading';
   const [own, setOwn] = useState<string[]>([]);
   const added = compared ?? own;
   const setAdded = (update: (now: readonly string[]) => string[]) =>
@@ -381,7 +382,15 @@ export function CompareTools({
         onChange={setPick}
         options={others.map((m) => m.symbol)}
       />
-      <Button tone="bare" type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
+      {/* While the owner's cap is still being read, Add waits for it rather than refusing a press it would take a moment later. */}
+      <Button
+        tone="bare"
+        type="button"
+        className="cw-option"
+        onClick={() => add(pick || others[0]?.symbol)}
+        disabled={others.length === 0 || capLoading}
+        title={capLoading ? t('Compare cap loading') : undefined}
+      >
         {t('Add to chart')}
       </Button>
       {onPercent && (
