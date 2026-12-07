@@ -281,6 +281,7 @@ export function Blotter({
         <>
           <OrdersTable
             orders={shownOrders}
+            read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
             test={status.test}
             hidden={hideBalances}
             tagOf={tagOf}
