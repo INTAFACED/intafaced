@@ -16,6 +16,7 @@ import {
   type UserVenueBalance,
   type UserVenueFill,
   type UserVenueFundingPayment,
+  type UserVenueLiquidation,
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueFunding,
@@ -27,6 +28,8 @@ import {
   type UserVenueWithdrawal,
   type UserVenueArrival,
   type UserVenueDeposit,
+  type UserVenueBuilderClaim,
+  type VenueBuilderTotals,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
   type VenueBestPrices,
@@ -1081,35 +1084,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * stop keeps a smaller cap from looping.
    */
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
-    const seen = new Map<string, { [key: string]: Json }>();
-    /** Every fill id a page answered, before `since` too: paging stops on a page that adds none. */
-    const paged = new Set<string>();
-    // Read from the hour `since` falls in (`FILLS_GRID_MS`), so asks a few seconds apart are one shared read; the
-    // fills before `since` are left out below.
-    const sinceMs = since.getTime();
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const f = obj(entry, 'fill');
-        const id = fillIdOf(f);
-        const time = int(f.time, 'fill time');
-        lastTime = Math.max(lastTime, time);
-        if (!paged.has(id)) {
-          paged.add(id);
-          added += 1;
-          if (time >= sinceMs) seen.set(id, f);
-        }
-      }
-      if (page.length < FILLS_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime) {
-        // A full page all in one millisecond: the next page would be the same one. Refuse loudly rather than drop fills.
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
-      }
-      startTime = lastTime;
-    }
+    const seen = await this.fillsSince(account, since);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
       const coin = str(f.coin, 'fill coin');
@@ -1141,6 +1116,96 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         x.filledAt.getTime() - y.filledAt.getTime() || compareTid(x.tid, y.tid) || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0),
     );
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
+  }
+
+  /** The venue's raw fills since `since` by fill id, paged as `fills` describes. */
+  private async fillsSince(account: UserVenueAccount, since: Date): Promise<Map<string, { [key: string]: Json }>> {
+    const seen = new Map<string, { [key: string]: Json }>();
+    /** Every fill id a page answered, before `since` too: paging stops on a page that adds none. */
+    const paged = new Set<string>();
+    // Read from the hour `since` falls in (`FILLS_GRID_MS`), so asks a few seconds apart are one shared read; the
+    // fills before `since` are left out below.
+    const sinceMs = since.getTime();
+    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
+    for (;;) {
+      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
+      let added = 0;
+      let lastTime = startTime;
+      for (const entry of page) {
+        const f = obj(entry, 'fill');
+        const id = fillIdOf(f);
+        const time = int(f.time, 'fill time');
+        lastTime = Math.max(lastTime, time);
+        if (!paged.has(id)) {
+          paged.add(id);
+          added += 1;
+          if (time >= sinceMs) seen.set(id, f);
+        }
+      }
+      if (page.length < FILLS_PAGE_CAP || added === 0) break;
+      if (lastTime === startTime) {
+        // A full page all in one millisecond: the next page would be the same one. Refuse loudly rather than drop fills.
+        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
+      }
+      startTime = lastTime;
+    }
+    return seen;
+  }
+
+  /**
+   * The account's liquidations since `since`, oldest first, from its own fills (`userFillsByTime`): a fill the venue
+   * marks `liquidation` whose `liquidatedUser` is this account (or names nobody) is one part. The venue names no
+   * liquidation id, so a liquidation is the venue's liquidation order (`oid`) and each part is a fill (`fillIdOf`).
+   * A counterparty's fill on someone else's liquidation names that other user and is left out. Each order the venue
+   * reports has filled, so every liquidation is `done`; the fee is the fill's `fee` as the venue charged it.
+   */
+  async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
+    const user = this.user(account);
+    const byOrder = new Map<string, { [key: string]: Json }[]>();
+    for (const f of (await this.fillsSince(account, since)).values()) {
+      if (f.liquidation === undefined || f.liquidation === null) continue;
+      const liquidated = obj(f.liquidation, 'fill liquidation').liquidatedUser;
+      if (liquidated !== undefined && str(liquidated, 'liquidatedUser').toLowerCase() !== user) continue;
+      const id = String(int(f.oid, 'liquidation oid'));
+      byOrder.set(id, [...(byOrder.get(id) ?? []), f]);
+    }
+    const list: UserVenueLiquidation[] = [];
+    for (const [liquidationId, fills] of byOrder) {
+      const sorted = [...fills].sort(
+        (x, y) => int(x.time, 'fill time') - int(y.time, 'fill time') || compareTid(String(int(x.tid, 'tid')), String(int(y.tid, 'tid'))),
+      );
+      const [first] = sorted;
+      if (first === undefined) continue;
+      const coin = str(first.coin, 'fill coin');
+      const m = await this.marketOfCoin(coin);
+      // The position before the first part, signed (above zero: long); a sell closes a long where the venue sends none.
+      const before = typeof first.startPosition === 'string' ? amt(first.startPosition, 'fill startPosition') : null;
+      const side: 'long' | 'short' =
+        before !== null && compare(before, ZERO) !== 0
+          ? compare(before, ZERO) > 0
+            ? 'long'
+            : 'short'
+          : first.side === 'A'
+            ? 'long'
+            : 'short';
+      list.push({
+        liquidationId,
+        symbol: m?.symbol ?? coin,
+        side,
+        state: 'done',
+        parts: sorted.map((f) => ({
+          partId: fillIdOf(f),
+          size: amt(f.sz, 'fill sz'),
+          price: amt(f.px, 'fill px'),
+          fee: amt(f.fee, 'fill fee'),
+          feeAsset: str(f.feeToken, 'feeToken'),
+          liquidatedAt: new Date(int(f.time, 'fill time')),
+        })),
+        startedAt: new Date(int(first.time, 'fill time')),
+      });
+    }
+    list.sort((x, y) => x.startedAt.getTime() - y.startedAt.getTime() || compareTid(x.liquidationId, y.liquidationId));
+    return this.asOf(list);
   }
 
   /**
@@ -1398,6 +1463,95 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
     const tenths = await this.info({ type: 'maxBuilderFee', user: account.owner.toLowerCase(), builder: builder.toLowerCase() });
     return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
+  }
+
+  /**
+   * `UserVenue.builderTotals` from `referral` (J-derivatives-17 #1, J-ops-console-27 #8): per token of its `tokenToState`,
+   * named by `spotMeta`, `builderRewards` is every builder fee the venue has credited `builder` since the start. Read on
+   * the live venue 7 Dec 2026: one builder's `builderRewards` was 30451922.48 USDC beside 573366.49 unclaimed and
+   * 32541943.91 claimed, so it is the earned total, not what is left. The venue reports `unclaimedRewards` for referral
+   * and builder rewards together, so the builder's own unclaimed figure is known only where every reward on every token is
+   * a builder reward (`builderRewardsAlone`); an address earning referral rewards too reads not known, never a guess.
+   */
+  async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
+    const b = builder.toLowerCase();
+    const { tokens, alone } = await this.builderRewards(b);
+    if (!alone) return this.asOf({ known: false });
+    return this.asOf({
+      known: true,
+      value: {
+        builder: b,
+        assets: tokens
+          .map(({ asset, builderRewards, unclaimed }) => ({ asset, earned: builderRewards, unclaimed }))
+          .sort((x, y) => x.asset.localeCompare(y.asset)),
+      },
+    });
+  }
+
+  /**
+   * `UserVenue.builderClaims` (J-derivatives-17 #3): each `rewardsClaim` entry of `userNonFundingLedgerUpdates`, oldest
+   * first, its id the entry's hash (with its place among others of the same hash after a `/`). The venue's claim pays
+   * referral and builder rewards together, so a claim is ours as a builder only where every reward is a builder reward
+   * (`builderRewardsAlone`); otherwise the read refuses `not_offered`, and nothing is collected as a builder payout.
+   */
+  async builderClaims(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>> {
+    const b = builder.toLowerCase();
+    if (!(await this.builderRewards(b)).alone) {
+      throw refusal(
+        this.venue.id,
+        'not_offered',
+        `${this.venue.displayName} pays ${b}'s referral and builder rewards in one claim, so its builder claims cannot be told apart`,
+      );
+    }
+    const raw = arr(await this.info({ type: 'userNonFundingLedgerUpdates', user: b, startTime: 0 }), 'ledger updates');
+    const seen = new Map<string, number>();
+    const claims: UserVenueBuilderClaim[] = [];
+    for (const entry of raw) {
+      const e = obj(entry, 'ledger update');
+      const delta = obj(e.delta, 'ledger delta');
+      if (delta.type !== 'rewardsClaim') continue;
+      const hash = str(e.hash, 'rewardsClaim hash').toLowerCase();
+      const n = seen.get(hash) ?? 0;
+      seen.set(hash, n + 1);
+      claims.push({
+        claimId: n === 0 ? hash : `${hash}/${n}`,
+        builder: b,
+        asset: str(delta.token, 'rewardsClaim token'),
+        amount: amt(delta.amount, 'rewardsClaim amount'),
+        claimedAt: new Date(int(e.time, 'rewardsClaim time')),
+      });
+    }
+    return this.asOf(claims.sort((x, y) => x.claimedAt.getTime() - y.claimedAt.getTime()));
+  }
+
+  /**
+   * `referral`'s rewards for `builder`, per token by its `spotMeta` name. `alone` when every reward the venue reports on
+   * every token is a builder reward: `claimedRewards` + `unclaimedRewards` = `builderRewards`, so `unclaimedRewards` is
+   * the builder's own.
+   */
+  private async builderRewards(
+    builder: string,
+  ): Promise<{ tokens: { asset: string; builderRewards: Amount; unclaimed: Amount }[]; alone: boolean }> {
+    const [referral, spotMeta] = await Promise.all([this.info({ type: 'referral', user: builder }), this.info({ type: 'spotMeta' })]);
+    const names = new Map<number, string>();
+    for (const t of arr(obj(spotMeta, 'spotMeta').tokens, 'spotMeta.tokens')) {
+      const token = obj(t, 'token');
+      names.set(int(token.index, 'token index'), str(token.name, 'token name'));
+    }
+    const r = obj(referral, 'referral');
+    const tokens: { asset: string; builderRewards: Amount; unclaimed: Amount }[] = [];
+    let alone = true;
+    for (const pair of arr(r.tokenToState ?? [], 'referral tokenToState')) {
+      const [index, raw] = arr(pair, 'referral token state');
+      const asset = names.get(int(index, 'referral token'));
+      if (asset === undefined) throw new Error(`venue answer: referral token ${String(index)} is not in spotMeta`);
+      const state = obj(raw, 'referral token state');
+      const builderRewards = amt(state.builderRewards, 'builderRewards');
+      const unclaimed = amt(state.unclaimedRewards, 'unclaimedRewards');
+      if (compare(add(amt(state.claimedRewards, 'claimedRewards'), unclaimed), builderRewards) !== 0) alone = false;
+      tokens.push({ asset, builderRewards, unclaimed });
+    }
+    return { tokens, alone };
   }
 
   async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {

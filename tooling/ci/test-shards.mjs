@@ -34,7 +34,8 @@ export const SPLIT = {
   '@intafaced/svc-pay': 3,
   '@intafaced/svc-identity': 3,
   '@intafaced/svc-p2p': 2,
-  '@intafaced/svc-trade': 2,
+  // svc-trade: its first of two pieces was every run's longest test job, 595 s against 348 s for the second (7 Dec 2026).
+  '@intafaced/svc-trade': 3,
 };
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
