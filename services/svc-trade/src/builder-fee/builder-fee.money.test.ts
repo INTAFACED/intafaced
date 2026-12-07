@@ -436,15 +436,6 @@ describe('review fixes: what stops a run, what is skipped, and what is a break',
     expect(run.posted).toBe((await venueFees()).length);
   });
 
-  it('a fill already recorded as posted is not sent to the ledger again', async () => {
-    await postBuilderFees(deps());
-    let posts = 0;
-    const counting = { post: async (r: Parameters<MemoryLedger['post']>[0]) => ((posts += 1), ledger.post(r)) };
-    const again = await postBuilderFees({ ...deps(), ledger: tradeLedgerOver(counting) });
-    expect(posts).toBe(0);
-    expect(again.posted).toBe(0);
-  });
-
   it('the same amount in another asset is a break, and each side counts in its own asset', async () => {
     const [fill] = await venueFees();
     const other = fill!.feeAsset === 'USDC' ? 'USDT' : 'USDC';

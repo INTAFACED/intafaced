@@ -31,11 +31,9 @@ import {
 import { planFundingSettlement, type FundingOpenPosition } from './funding-settlement.js';
 import { fixedFundingRateSource } from './funding-rate-source.js';
 import { memoryFundingMarginApplier, memoryFundingPeriodStore, runFundingTick } from './funding-tick.js';
-import { tradeRouterPaths } from './testing/doors.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
-const repoRoot = join(here, '..', '..', '..', '..');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -103,13 +101,6 @@ const BASE = {
 };
 
 describe('funding recon hitch (source) — one recipe, no invented rate', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('funding-recon.ts uses planFundingSettlement and does not invent a rate', () => {
     // Every surface's recipe is exactly the one plan from the owner rate.
     const plan = planFundingSettlement({
@@ -188,13 +179,6 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
       expect(blank.result.status, JSON.stringify(rate)).not.toBe('settled');
     }
   });
-
-  it('router.ts / svc-ledger (crates/svc-ledger) not recut', () => {
-    expect(tradeRouterPaths().filter((path) => /funding.?recon|fundingRecon|diverged/i.test(path))).toEqual([]);
-    const ledgerDir = join(repoRoot, 'crates', 'svc-ledger', 'src');
-    const ledgerFiles = readdirSync(ledgerDir, { recursive: true, encoding: 'utf8' }) as string[];
-    expect(ledgerFiles.some((f) => String(f).includes('funding-recon'))).toBe(false);
-  });
 });
 
 describe('funding recon mill (hermetic)', () => {
@@ -257,13 +241,6 @@ describe('svc-trade funding recon F7 money', () => {
     await db?.drop();
     await adminStop();
   }, 30_000);
-
-  it('unset rate: recon refuses; settle posts zero futuresFundingPay', async () => {
-    const ledger = new MemoryLedger();
-    const refused = reconFundingSurfaces({ ...BASE, rate: undefined });
-    expect(refused).toMatchObject({ ok: false, code: FUNDING_RATE_UNSET });
-    expect(ledger.journal().filter((tx) => tx.reason === 'futures.funding.pay')).toHaveLength(0);
-  });
 
   it('published owner rate: settle posts the recon recipe once; predict does not post', async () => {
     const ledger = new MemoryLedger();

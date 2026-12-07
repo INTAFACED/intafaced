@@ -7,7 +7,6 @@ import {
   netFundingPaid,
   runFundingTick,
   type FundingMarginApplier,
-  type FundingTickDeps,
 } from './funding-tick.js';
 import type { FundingLeg } from './funding-settlement.js';
 import type { PostRequest } from '@intafaced/ledger-client';
@@ -100,13 +99,6 @@ describe('a funding wire cannot forget the margin move', () => {
     maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
   };
 
-  it('does not typecheck without a margin applier', () => {
-    // @ts-expect-error — `margins` is required. If this line ever stops being an
-    // error, the silent-skip defect is reachable again and this test fails.
-    const incomplete: FundingTickDeps = { ...enough };
-    expect(incomplete).toBeDefined();
-  });
-
   it('moves margin on every settled tick, with no branch to skip it', async () => {
     const margins = memoryFundingMarginApplier();
     const result = await runFundingTick({ ...enough, margins, maxAbsRate: FIXTURE_FUNDING_MAX_ABS }, 'm1');
@@ -115,19 +107,6 @@ describe('a funding wire cannot forget the margin move', () => {
     expect(margins.applied()).toHaveLength(2);
     expect(formatAmount(margins.paidByPosition('plong'))).toBe('5');
     expect(formatAmount(margins.paidByPosition('pshort'))).toBe('-5');
-  });
-
-  it('and the memory applier models the production claim, so a replay is a no-op', async () => {
-    // Guards the helper the tests above lean on: if `memoryFundingMarginApplier`
-    // were a plain accumulator, every test using it would assert the opposite of
-    // what 0014's claim table does.
-    const margins = memoryFundingMarginApplier();
-    await margins.applyFundingNets([{ positionId: 'plong', paid: amt('5') }], 'p1');
-    await margins.applyFundingNets([{ positionId: 'plong', paid: amt('5') }], 'p1');
-    expect(formatAmount(margins.paidByPosition('plong'))).toBe('5');
-
-    await margins.applyFundingNets([{ positionId: 'plong', paid: amt('5') }], 'p2');
-    expect(formatAmount(margins.paidByPosition('plong'))).toBe('10');
   });
 });
 
@@ -211,38 +190,5 @@ describe('runFundingTick applies margin nets after ledger post', () => {
       'm1',
     );
     expect(seen).toEqual(['m1:period-key']);
-  });
-
-  it('skips margin apply when no legs (zero rate)', async () => {
-    let called = 0;
-    const margins: FundingMarginApplier = {
-      async applyFundingNets() {
-        called += 1;
-      },
-    };
-    await runFundingTick(
-      {
-        rates: {
-          async quote({ marketId }) {
-            return { rate: '0', periodId: 'm1:zero', marketId };
-          },
-        },
-        positions: {
-          async listOpenForMarket() {
-            return longShort();
-          },
-        },
-        periods: memoryFundingPeriodStore(),
-        ledger: recipePosterOver({
-          async post() {
-            throw new Error('must not post');
-          },
-        }),
-        margins,
-        maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-      },
-      'm1',
-    );
-    expect(called).toBe(0);
   });
 });

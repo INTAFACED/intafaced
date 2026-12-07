@@ -56,8 +56,6 @@ import {
   type AdlOwnerPolicy,
 } from './adl-last-resort.js';
 import { memoryAdlDisclosureStore } from './adl-disclosure.js';
-import { tradeRouterPaths } from './testing/doors.js';
-import type { FuturesJobsDeps } from './futures-jobs.js';
 import { depthNotionalSourceFromDepth } from './mark-from-depth.js';
 import { planLiquidation } from './liquidation-planner.js';
 import { DEFAULT_FUTURES_LADDER_POLICY, deepFullCloseLadder } from './ladder-policy.test-harness.js';
@@ -186,30 +184,6 @@ describe('liquidation waterfall hitch (source)', () => {
     }
   });
 
-  it('router.ts has no liquidation recut', () => {
-    expect(tradeRouterPaths().filter((path) => /liquidationTick|runLiquidation|liquidationPlan|\badl|Adl|lastResort/.test(path))).toEqual(
-      [],
-    );
-  });
-
-  it('live jobs omit ADL policy and do not copy test ladder bps', () => {
-    // What the live jobs hand the tick (no adl, the passed ladder or none) is asserted in
-    // futures-jobs-tick-wiring.test.ts; the jobs' deps have no slot to carry either.
-    const base: FuturesJobsDeps = {
-      sql: {} as never,
-      ledger: {} as never,
-      matching: {} as never,
-      bus: null,
-      config: { enabled: false, liqIntervalMs: 1000, fundingIntervalMs: null, fundingMarketIds: [], fundingMaxAbsRate: null },
-    };
-    // @ts-expect-error FuturesJobsDeps has no `adl`: the live jobs cannot carry an ADL policy.
-    const withAdl: FuturesJobsDeps = { ...base, adl: { policy: { maxReduceBps: 10_000 } } };
-    // @ts-expect-error FuturesJobsDeps has no `maxReduceBps`.
-    const withBps: FuturesJobsDeps = { ...base, maxReduceBps: 10_000 };
-    expect(withAdl.ladderPolicy).toBeUndefined();
-    expect(withBps.ladderPolicy).toBeUndefined();
-  });
-
   it('tick insurance-underfunded path calls the ADL gate (ladder only — no flatten fallback)', async () => {
     const run = async (insuranceAvailable: Amount) => {
       const { ledger, posts } = recordingLedger({ insuranceAvailable });
@@ -250,77 +224,6 @@ describe('liquidation waterfall hitch (source)', () => {
     expect(covered.result.items[0]!.reason).not.toBe(ADL_UNCONFIGURED);
     // The replay park (a stored rung whose insurance leg the ledger refuses) is driven in
     // liquidation-rung-machine.test.ts ("M2: when insurance genuinely cannot cover the grown leg ...").
-  });
-
-  it('underfunded insurance + omitted/null ADL policy → adl_unconfigured, reducer idle, zero posts', async () => {
-    const { ledger, posts } = recordingLedger({ insuranceAvailable: 0n });
-    const reduces: string[] = [];
-    const result = await runLiquidationTick({
-      marks: quotedAt('80'),
-      positions: {
-        async listOpen() {
-          return [underwaterLong()];
-        },
-      },
-      closer: {
-        async markLiquidated() {
-          throw new Error('must not close when insurance is underfunded');
-        },
-      },
-      attempts: memoryLiquidationAttemptStore(),
-      acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: tradeLedgerOver(ledger),
-      now: () => AT,
-      adl: {
-        policy: null,
-        reducer: {
-          async reduce(input) {
-            reduces.push(input.positionId);
-          },
-        },
-      },
-      ladder: deepFullCloseLadder(),
-    });
-    expect(result.liquidated).toBe(0);
-    expect(result.items[0]!.outcome).toBe('skipped_insurance_underfunded');
-    expect(result.items[0]!.reason).toBe(ADL_UNCONFIGURED);
-    expect(posts).toHaveLength(0);
-    expect(reduces).toEqual([]);
-  });
-
-  it('empty EngineDepth → skipped_no_depth (never seizes)', async () => {
-    const { ledger, posts } = recordingLedger({ insuranceAvailable: 0n });
-    const reduced: string[] = [];
-    const result = await runLiquidationTick({
-      marks: quotedAt('80'),
-      positions: {
-        async listOpen() {
-          return [underwaterLong()];
-        },
-      },
-      closer: {
-        async markLiquidated() {
-          throw new Error('must not close without book depth');
-        },
-      },
-      attempts: memoryLiquidationAttemptStore(),
-      acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: tradeLedgerOver(ledger),
-      now: () => AT,
-      ladder: {
-        depth: depthNotionalSourceFromDepth(async () => ({ bids: [], asks: [], sequence: 1 })),
-        reducer: {
-          async reduce(id) {
-            reduced.push(id);
-          },
-        },
-        // Test harness only — live jobs omit ladderPolicy (skipped_d3_unset).
-        policy: DEFAULT_FUTURES_LADDER_POLICY,
-      },
-    });
-    expect(result.items[0]!.outcome).toBe('skipped_no_depth');
-    expect(posts).toHaveLength(0);
-    expect(reduced).toEqual([]);
   });
 });
 

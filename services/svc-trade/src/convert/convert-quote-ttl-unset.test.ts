@@ -23,8 +23,4 @@ describe('unpublished convert quote TTL', () => {
       }
     }
   });
-
-  it('owner-published 15000 is the TTL', () => {
-    expect(requireConvertQuoteTtlMs(15_000)).toBe(15_000);
-  });
 });

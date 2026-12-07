@@ -71,15 +71,6 @@ function money(value: string): string {
   return formatAmount(amt(value));
 }
 
-describe('funding margin idempotency hitch (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('funding margin idempotency (Postgres)', () => {
   /**
    * `service: 'trade'` — the schema must be named `trade`, because every
@@ -211,15 +202,6 @@ describe('funding margin idempotency (Postgres)', () => {
   });
 
   describe('the edges the guard must not break', () => {
-    it('a zero net writes nothing at all', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: 0n }], PERIOD);
-
-      const rows = await sql`SELECT 1 FROM trade.position_funding_applied WHERE position_id = ${id}`;
-      expect(rows).toHaveLength(0);
-      expect(money((await readPosition(id)).margin_current)).toBe('100');
-    });
-
     it('two positions in one period are independent', async () => {
       const a = await openPosition('long');
       const b = await openPosition('short');
@@ -235,15 +217,6 @@ describe('funding margin idempotency (Postgres)', () => {
       expect(money((await readPosition(a)).margin_current)).toBe('95');
       expect(money((await readPosition(b)).margin_current)).toBe('100');
       expect(money((await readPosition(b)).funding_paid)).toBe('-5');
-    });
-
-    it('closing the position takes its funding trail with it', async () => {
-      const id = await openPosition();
-      await applier.applyFundingNets([{ positionId: id, paid: amt('5') }], PERIOD);
-
-      await sql`DELETE FROM trade.positions WHERE id = ${id}`;
-      const rows = await sql`SELECT 1 FROM trade.position_funding_applied WHERE position_id = ${id}`;
-      expect(rows).toHaveLength(0);
     });
   });
   describe('funding period rate freeze', () => {

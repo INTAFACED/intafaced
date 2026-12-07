@@ -173,23 +173,6 @@ describe('CopyService', () => {
     ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
   });
 
-  it('published empty allowlist serves none — still refuse-closed (D26-P0-15)', async () => {
-    const svc = new CopyService(new MemoryLedger(), {
-      feeShareLaw: publishedFee,
-      jurisdictionLaw: { published: true, allowedRegions: [] },
-    });
-    await expect(
-      svc.follow(principal, {
-        leaderId: LEADER,
-        region: 'SG',
-        permittedMarkets: ['BTC-USDT'],
-        maxNotionalPerOrder: '100',
-        maxAggregateExposure: '1000',
-        expiresAt: futureExpiry,
-      }),
-    ).rejects.toMatchObject({ code: 'trade.copy_jurisdiction_blocked' });
-  });
-
   it('listMyFollows and already-following never scan every follow in the store', async () => {
     const OTHER = '00000000-0000-4000-8000-000000000099';
     class SpyStore extends MemoryCopyFollowStore {

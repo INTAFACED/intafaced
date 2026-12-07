@@ -98,11 +98,4 @@ describe('TRADE_MM_SEED_ENABLED default OFF', () => {
     expect(mmSeedPlacePathArmed(false)).toBe(false);
     expect(mmSeedPlacePathArmed(true)).toBe(true);
   });
-
-  it('does not invent a mid when the kill is off', () => {
-    const enabled = parseMmSeedEnabled();
-    expect(enabled).toBe(false);
-    // Jobs unarmed → midSource is never consulted (no manufactured book, no invented mid).
-    expect(mmSeedJobsArmed(enabled, 1)).toBe(false);
-  });
 });

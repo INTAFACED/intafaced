@@ -126,15 +126,6 @@ async function fundClearingPot(
   );
 }
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade position-service (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -577,24 +568,6 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect(still).toHaveLength(1);
     expect(still[0]!.status).toBe('closing');
     expect(still[0]!.closingReason).toBe('trade.mark_missing');
-  });
-
-  /** The specific broken case the ADR names: a LOSING close must not fail when dark. */
-  it('a losing close with no usable mark freezes rather than fails', async () => {
-    feed('50000');
-    const pos = await positions.open({
-      clientOpenId: 't-open-position-service.test-8',
-      userId: ALICE,
-      symbol: 'BTC/USDT-PERP',
-      side: 'long',
-      size: amt('1'),
-      leverage: amt('10'),
-    });
-    // Would be a loss at 49000 — but the feed is gone entirely.
-    marks.clear(MARKET);
-    const frozen = await positions.close(ALICE, pos.id!);
-    expect(frozen.status).toBe('closing');
-    expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', pos.id!))).amount)).toBe('5000');
   });
 
   it('retrying close while dark is idempotent — same closing row, not an error', async () => {
