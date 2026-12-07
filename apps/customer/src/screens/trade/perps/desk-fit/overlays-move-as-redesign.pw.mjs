@@ -151,7 +151,21 @@ test.describe('the desk moves as the redesign does', () => {
   test('a toggle’s knob slides over 200ms on the medium curve', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
     expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
-    expect(await read(page, 'desk-knob')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
+    // The desk's knob moves its transform alone, as the redesign's does (#14507): never its inset or its colour.
+    const knob = page.getByTestId('desk-knob');
+    const motion = () =>
+      knob.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { property: s.transitionProperty, duration: s.transitionDuration, curve: s.transitionTimingFunction };
+      });
+    expect(await motion()).toEqual({ property: 'transform', duration: '0.2s', curve: MEDIUM });
+    // Switched on, it sits 1.1429rem further along, carried there by its transform, its inset unchanged.
+    const before = await knob.evaluate((el) => ({ x: el.getBoundingClientRect().x, inset: getComputedStyle(el).insetInlineStart }));
+    await page.locator('.pd .lo-switch-row').evaluate((el) => el.setAttribute('aria-checked', 'true'));
+    await expect
+      .poll(() => knob.evaluate((el) => el.getBoundingClientRect().x), { timeout: 2000 })
+      .toBeCloseTo(before.x + 1.1429 * ROOT_PX, 0);
+    expect(await knob.evaluate((el) => getComputedStyle(el).insetInlineStart)).toBe(before.inset);
   });
 
   test('the desk’s loading bars stand still; elsewhere they keep their pulse', async ({ browser }) => {

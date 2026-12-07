@@ -806,14 +806,16 @@
   height: 0.8571rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
-  transition:
-    inset-inline-start var(--if-dur-200) var(--if-ease-medium),
-    background var(--if-dur-200) var(--if-ease-medium);
+  /* The knob slides as the redesign's does: its transform alone, 200ms on the medium curve, 0ms under reduced
+     motion; its colour turns at once. */
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 :where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob {
-  inset-inline-start: 1.2857rem;
+  transform: translateX(1.1429rem);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 17%, var(--lit-solid-bg));
+}
+:where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob:dir(rtl) {
+  transform: translateX(-1.1429rem);
 }
 
 /* ---- The desk's own: where each one sits, and the kit's parts drawn to the redesign's measures. ---- */
