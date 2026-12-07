@@ -3,6 +3,7 @@
 // The writes a page can make that no other part answers, plus the reads that arrived with them: refund a payment,
 // make and switch off a payment link, set up and run a subscription, and the signed-in person's own sessions. Each one
 // changes the one fixture world (mock/world.mjs), so the change shows up on every other page straight away.
+// `mock-contract.test.ts` fails when a page calls a procedure that no part of the stand-in answers.
 import { DAY, MERCHANT_ID, NOT_MINE, USER_ID, hex, iso, ok, refuse } from './shared.mjs';
 import { fromU, toU } from './world.mjs';
 
