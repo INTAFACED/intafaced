@@ -100,7 +100,7 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
-/** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
+/** A Java test in a Maven layout (`packages/sbe-codec/src/test/java/...Test.java`, #7232). */
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 /**
  * A shared helper only tests import, by its name (`desk-render.test-util.tsx`, `recorded-venue.testkit.ts`): kept at the
