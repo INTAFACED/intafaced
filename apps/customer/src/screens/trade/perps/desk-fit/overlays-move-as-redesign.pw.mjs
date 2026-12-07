@@ -18,6 +18,7 @@ const css = [
   .join('\n');
 
 const MEDIUM = 'cubic-bezier(0.05, 0.39, 0.42, 0.94)';
+const EASE_OUT = 'ease-out';
 const ROOT_PX = 16;
 const DROP = -2.5 * ROOT_PX;
 
@@ -36,6 +37,8 @@ const markup = `
     <div class="lo-switch-row" role="switch" aria-checked="false"><span class="lo-switch-track"><span class="lo-switch-knob" data-testid="desk-knob"></span></span></div>
     <div class="lt-ghost" data-busy><span class="lt-ghost-item" data-testid="desk-ghost"></span></div>
     <div class="rd">
+      <div class="lo-panel lo-menu lo-flyover lo-comparisons" data-testid="comparisons">Comparisons</div>
+      <div class="lo-panel lo-menu lo-flyover lo-comparisons" data-leaving data-testid="comparisons-leaving">Comparisons</div>
       <div class="cc-interval-menu" data-testid="chart-menu">Menu</div>
       <div class="cc-interval-menu" data-testid="chart-menu-start" data-starting-style>Menu</div>
     </div>
@@ -113,6 +116,15 @@ test.describe('the desk moves as the redesign does', () => {
     expect(desk).toEqual({ name: 'lo-pop', duration: '0.1s', curve: MEDIUM, startY: DROP });
   });
 
+  test('the comparisons menu fades in while it drops 2.5rem into place over 100ms on ease-out, and leaves the same way (#14509)', async ({
+    browser,
+  }) => {
+    const page = await deskPage(browser, 'no-preference');
+    expect(await readAnimation(page, 'comparisons')).toEqual({ name: 'lo-pop', duration: '0.1s', curve: EASE_OUT, startY: DROP });
+    const leaving = await readAnimation(page, 'comparisons-leaving');
+    expect(leaving).toMatchObject({ name: 'lo-leave', duration: '0.1s', curve: EASE_OUT });
+  });
+
   test('a menu fades in while it drops 2.5rem into place over 200ms on the medium curve, and leaves the same way', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
     for (const [open, start] of [
@@ -166,6 +178,7 @@ test.describe('the desk moves as the redesign does', () => {
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
     expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
     expect((await readAnimation(page, 'desk-popover')).name).toBe('none');
+    expect((await readAnimation(page, 'comparisons')).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);
     await dialogMotion(page, 'close');
