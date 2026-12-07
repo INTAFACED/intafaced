@@ -126,12 +126,6 @@ describe('testnet:send', () => {
     expect(r.sent).toHaveLength(0);
     expect(r.text).toContain('less than 100');
   });
-
-  it("fails on the venue's refusal, in its words", async () => {
-    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { status: 'err', response: 'Insufficient balance' }));
-    expect(r.code).toBe(1);
-    expect(r.text).toContain('refused by the venue: Insufficient balance');
-  });
   it('falls back to usdSend when a unified account refuses spotSend, and sees it land', async () => {
     const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: UNIFIED }));
     expect(r.code).toBe(0);

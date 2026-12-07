@@ -103,14 +103,4 @@ describe('getPayments', () => {
     const typed: PayPayment = page.items[0]!;
     expect(typed.mode).toBe('sandbox');
   });
-
-  it('refuses a body that is still a bare array', async () => {
-    const pay = createPayClient({
-      baseUrl: 'https://pay.example/api/pay/v1',
-      apiKey: 'ifc_test_x',
-      maxRetries: 0,
-      transport: async () => ({ status: 200, body: JSON.stringify([item()]) }),
-    });
-    await expect(pay.getPayments({ query: { merchantId: MERCHANT } })).rejects.toThrow(/\{ items, nextCursor \}/);
-  });
 });

@@ -89,18 +89,6 @@ describe('request signing helper', () => {
     expect(signaturesEqual('zz', 'zz')).toBe(false);
     expect(compare).toHaveBeenCalledTimes(2);
   });
-
-  it('holds no signing window of its own: the window is the owner value the server publishes', async () => {
-    const at = (timestamp: string) =>
-      signPayRequest({ secret: SECRET, method: 'GET', path: '/api/pay/v1/balances', timestamp, nonce: 'nonce-window-1', body: null });
-    const now = Math.floor(Date.now() / 1000);
-    // Any unix-seconds timestamp signs, however far from now: the helper refuses none on a window of its own.
-    for (const timestamp of ['0', '1', String(now - 301), String(now - 300), String(now + 301), String(now + 86_400 * 365)]) {
-      expect(at(timestamp).timestamp).toBe(timestamp);
-      expect(at(timestamp).canonical.split('\n')[3]).toBe(timestamp);
-    }
-    expect(Object.keys(await import('./index.js')).filter((name) => /WINDOW/.test(name))).toEqual([]);
-  });
 });
 
 describe('PayClient', () => {

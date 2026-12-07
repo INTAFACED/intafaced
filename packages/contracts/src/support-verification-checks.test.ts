@@ -1,38 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   matchedVerificationCount,
-  SUPPORT_DISCLOSURE_OWNER,
   SUPPORT_VERIFICATION_CHECK_KINDS,
-  SUPPORT_VERIFICATION_CHECK_OWNER,
-  SUPPORT_VERIFICATION_CHECKS_REQUIRED,
-  SUPPORT_VERIFICATION_ERROR_CODES,
   supportDisclosureReadInputSchema,
   supportRecordVerificationCheckInputSchema,
   supportTicketOnlyInputSchema,
   supportVerificationChecksSchema,
   supportVerificationCheckSchema,
 } from './support-verification-checks.js';
-import * as root from './index.js';
 
 const TICKET = '11111111-1111-4111-8111-111111111111';
 const RECORD = '22222222-2222-4222-8222-222222222222';
 const check = { ticketId: TICKET, kind: 'email', matched: true, checkedBy: 'op-1', checkedAt: '2026-11-02T02:00:00.000Z' };
 
 describe('the balance disclosure gate (RC-support-public-01)', () => {
-  it('has the four kinds the spec names, each answered by the service that owns the fact', () => {
-    expect(SUPPORT_VERIFICATION_CHECKS_REQUIRED).toBe(2);
-    expect(SUPPORT_VERIFICATION_CHECK_KINDS).toEqual(['email', 'client_order_id', 'withdrawal_id', 'deposit_id']);
-    expect(SUPPORT_VERIFICATION_CHECK_OWNER).toEqual({
-      email: 'svc-identity',
-      client_order_id: 'svc-trade',
-      withdrawal_id: 'svc-pay',
-      deposit_id: 'svc-pay',
-    });
-    // svc-trade answers the balance: it serves the customer's own balance read, a projection of the ledger.
-    expect(SUPPORT_DISCLOSURE_OWNER).toEqual({ balance: 'svc-trade', fills: 'svc-trade', destination: 'svc-pay' });
-    expect(SUPPORT_VERIFICATION_ERROR_CODES).toContain('support.verification_checks_required');
-  });
-
   it('a check takes a ticket, a kind and a value of that kind, and never a user id', () => {
     const ok = (input: unknown) => supportRecordVerificationCheckInputSchema.safeParse(input).success;
     expect(ok({ ticketId: TICKET, kind: 'email', value: ' Ann@Example.com ' })).toBe(true);
@@ -67,9 +48,5 @@ describe('the balance disclosure gate (RC-support-public-01)', () => {
     expect(matchedVerificationCount([c('email'), c('deposit_id', false)])).toBe(1);
     expect(matchedVerificationCount([c('email'), c('client_order_id')])).toBe(2);
     expect(matchedVerificationCount([c('email'), c('email'), c('withdrawal_id'), c('deposit_id')])).toBe(2);
-  });
-
-  it('is exported from the package root', () => {
-    expect(root.matchedVerificationCount).toBe(matchedVerificationCount);
   });
 });

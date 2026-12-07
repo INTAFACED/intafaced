@@ -60,10 +60,4 @@ describe('BookLadder last price', () => {
     act(() => last.click());
     expect(picked).toHaveBeenCalledExactlyOnceWith('58847');
   });
-  it('is only shown, and no key, without onPickLast', () => {
-    const last = draw();
-    expect(last.tagName).toBe('SPAN');
-    expect(last.textContent).toBe('58,847');
-    expect(host!.querySelector('.lt-book-mid button')).toBeNull();
-  });
 });

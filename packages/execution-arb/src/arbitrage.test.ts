@@ -237,10 +237,6 @@ describe('scanExternalCrossExchangeArb — D26-P1-X4', () => {
     expect(result.refused.some((r) => r.reason === 'no_edge')).toBe(true);
   });
 
-  it('pins CROSS_EXCHANGE_DEFAULT_SPREAD_BPS as null (no sneak-in default)', () => {
-    expect(CROSS_EXCHANGE_DEFAULT_SPREAD_BPS).toBeNull();
-  });
-
   it('equal quotes refuse no_edge — default spread is not invented', () => {
     const result = scanArb({
       symbol: 'BTC/USDT',

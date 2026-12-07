@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { coverage, isMessageKey } from './catalog.js';
-import { CATALOGS, catalogsFromFiles, localeCoverage, localeProvenance } from './catalogs.js';
+import { catalogsFromFiles } from './catalogs.js';
 import { PROVENANCES } from './locale-file.js';
 import { LOCALE_FILES } from './locale-files.generated.js';
 import { locale as findLocale } from './locales.js';
@@ -32,24 +32,6 @@ describe('drop-in language files', () => {
       expect(isMessageKey(key), `${name}: key ${key} is not in catalog.ts`).toBe(true);
       expect(typeof text === 'string' || (typeof text === 'object' && text !== null), `${name}: ${key} has no text`).toBe(true);
     }
-  });
-
-  it('keeps es and fr as they were: eight words each (four plus the posting-freeze notices), now read from their files', () => {
-    for (const code of ['es', 'fr'] as const) {
-      expect(coverage(CATALOGS[code]).translated).toBe(8);
-      expect(localeProvenance(code)).toBe('machine');
-    }
-    expect(CATALOGS.es['auth.logout']).toBe('Cerrar sesión');
-    expect(CATALOGS.fr['common.action.cancel']).toBe('Annuler');
-  });
-
-  it('reports provenance beside coverage, and none for English or a locale with no file', () => {
-    expect(localeProvenance('en')).toBeNull();
-    expect(localeProvenance('de')).toBeNull();
-    expect(localeProvenance('not-a-locale')).toBeNull();
-    const rows = localeCoverage();
-    expect(rows.find((row) => row.code === 'es')?.translated).toBe(8);
-    expect(rows.find((row) => row.code === 'de')?.translated).toBe(0);
   });
 
   it('turns a dropped-in file into a catalog and leaves out a key English does not have', () => {

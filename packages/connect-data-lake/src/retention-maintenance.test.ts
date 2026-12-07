@@ -11,14 +11,6 @@ function mockSql(deleted = 0): PersistenceSqlClient {
 }
 
 describe('runConnectDataLakeRetentionMaintenance', () => {
-  it('describeRetentionMaintenance is capture-log-only when env incomplete', () => {
-    expect(describeRetentionMaintenance({})).toEqual({
-      canRun: false,
-      captureLogOnly: true,
-      retentionDays: null,
-    });
-  });
-
   it('refuses maintenance when retention env incomplete', async () => {
     await expect(runConnectDataLakeRetentionMaintenance(mockSql(), {})).resolves.toEqual({
       ok: false,

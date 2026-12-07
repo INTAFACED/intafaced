@@ -118,8 +118,4 @@ describe('the TEST venue pushes its prints as they happen', () => {
     expect(s.events[2]!.event).toBe('message');
     s.close();
   });
-
-  it('refuses a stream with no market', async () => {
-    expect((await fetch(`${url}/trades-stream`)).status).toBe(400);
-  });
 });

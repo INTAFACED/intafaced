@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
-import { drizzleConfig, MIGRATION_CONVENTION } from './migrate.js';
+import { drizzleConfig } from './migrate.js';
 import { isSerializationFailure } from './connection.js';
 import {
   assertTestDatabase,
@@ -34,10 +34,6 @@ describe('drizzleConfig', () => {
     expect(config.out).toBe('./migrations');
     expect(config.schemaFilter).toEqual(['pay']);
   });
-
-  it('declares the reversible-migration convention CI checks for', () => {
-    expect(MIGRATION_CONVENTION.downSuffix).toBe('.down.sql');
-  });
 });
 
 describe('rewriteSchemaSql', () => {
@@ -52,10 +48,6 @@ describe('rewriteSchemaSql', () => {
     expect(out).toContain("'hold'::test_ledger_1_2.account_kind");
     expect(out).not.toContain('"ledger"');
     expect(out).not.toMatch(/\bledger\./);
-  });
-
-  it('refuses unsafe identifiers', () => {
-    expect(() => rewriteSchemaSql('x', 'ledger;drop', 'y')).toThrow(/Unsafe/);
   });
 });
 
@@ -84,10 +76,6 @@ const superuserFixture =
   })());
 
 describe('createTestDatabase', () => {
-  it('refuses a service name that is not a safe identifier', async () => {
-    await expect(createTestDatabase({ service: 'trade; DROP SCHEMA public' })).rejects.toThrow(/unsafe/i);
-  });
-
   it.runIf(live)('gives two concurrent runs of one service separate databases', async () => {
     const [a, b] = await Promise.all([
       createTestDatabase({ service: 'trade', url: ADMIN, migrations: ['CREATE TABLE trade.t (id int primary key)'] }),

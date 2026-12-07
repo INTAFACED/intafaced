@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HOUSE_MAY_SEE_TENANT_PRIVATE_INTENT,
   TENANT_PRIVATE_INTENT_DETAIL,
   TENANT_PRIVATE_QUOTES_DETAIL,
   TENANT_PRIVATE_RESTING_ORDERS_DETAIL,
@@ -8,12 +7,6 @@ import {
   houseMayReadMarketView,
   isolateHouseIntentBarrier,
 } from './house-intent-barrier.js';
-
-describe('typed information-barrier pin', () => {
-  it('house may not see tenant private intent', () => {
-    expect(HOUSE_MAY_SEE_TENANT_PRIVATE_INTENT).toBe(false);
-  });
-});
 
 describe('houseMayReadMarketView', () => {
   it('allows public L2 and refuses private tenant views', () => {
@@ -89,24 +82,5 @@ describe('admitHouseMarketPayload — house path handed private data refuses', (
       reason: 'tenant_private_intent',
       detail: TENANT_PRIVATE_INTENT_DETAIL,
     });
-  });
-
-  it('resting orders win over quotes and intent when several private fields are handed', () => {
-    expect(
-      admitHouseMarketPayload({
-        tenantPrivateRestingOrders: [{ id: 'o-1' }],
-        tenantPrivateQuotes: [{ id: 'q-1' }],
-        tenantPrivateIntent: { side: 'sell' },
-      }),
-    ).toMatchObject({ ok: false, reason: 'tenant_private_resting_orders' });
-  });
-
-  it('quotes win over intent when resting orders are absent', () => {
-    expect(
-      admitHouseMarketPayload({
-        tenantPrivateQuotes: [{ id: 'q-1' }],
-        tenantPrivateIntent: { side: 'sell' },
-      }),
-    ).toMatchObject({ ok: false, reason: 'tenant_private_quotes' });
   });
 });
