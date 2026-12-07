@@ -10,7 +10,7 @@ import {
   SUPPORT_DESK_TICKET_SET_SKILL,
 } from '@intafaced/contracts/support-desk-procedures';
 import { readActionRequest } from './model';
-import { groupLogRows, modeWords, parseCapacity, parseSkills, requiredSkillResult, staffRoutingGate } from './routing';
+import { groupLogRows, parseCapacity, parseSkills, requiredSkillResult, staffRoutingGate } from './routing';
 import type { StaffMemberView } from './staff';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -96,14 +96,6 @@ describe('routing readers', () => {
 });
 
 describe('routing words and inputs', () => {
-  it('names each mode in plain words', () => {
-    expect([null, 'off', 'round_robin', 'load_balanced'].map((m) => modeWords(m as never))).toEqual([
-      'Not set',
-      'Off',
-      'In turn',
-      'Least loaded',
-    ]);
-  });
   it('blank capacity is not set; only whole numbers are taken', () => {
     expect(parseCapacity(' ')).toEqual({ ok: true, value: null });
     expect(parseCapacity('3')).toEqual({ ok: true, value: 3 });

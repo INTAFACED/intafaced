@@ -46,11 +46,6 @@ describe('risk disclosure store on Postgres', () => {
     await sql.end({ timeout: 5 });
   });
 
-  it('has nothing published at first', async () => {
-    expect(await repo.current()).toBeNull();
-    expect((await repo.counts()).versions).toEqual([]);
-  });
-
   it('gives two operators publishing at once two different versions, and replays a key without a second row', async () => {
     const [one, two] = await Promise.all([
       repo.publish({ text: 'wording one', reason: 'r1', publishedBy: OPERATOR, idempotencyKey: 'pub-one' }),

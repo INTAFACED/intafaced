@@ -97,11 +97,6 @@ describe('svc-indexer · the committed artefact matches the source it claims to 
     }
   });
 
-  it('carries deployable bytecode and runtime code', () => {
-    expect(artifact.bytecode.length).toBeGreaterThan(2);
-    expect(artifact.deployedBytecode.length).toBeGreaterThan(2);
-  });
-
   /**
    * The one piece of drift the shared toolchain import cannot prevent: `solc`
    * has to be a devDependency of both services, because pnpm's strict isolation

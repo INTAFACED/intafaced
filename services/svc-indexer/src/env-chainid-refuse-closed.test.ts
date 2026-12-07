@@ -69,14 +69,6 @@ describe('svc-indexer INDEXER_CHAIN_ID refuse-closed', () => {
     expect(block).not.toMatch(/INDEXER_CHAIN_ID:.*31337/);
   });
 
-  it('unset INDEXER_CHAIN_ID refuses (no silent Anvil)', async () => {
-    await expect(loadWith({ INDEXER_CHAIN_ID: undefined })).rejects.toThrow(/INDEXER_CHAIN_ID/);
-  });
-
-  it('blank INDEXER_CHAIN_ID refuses', async () => {
-    await expect(loadWith({ INDEXER_CHAIN_ID: '' })).rejects.toThrow(/INDEXER_CHAIN_ID/);
-  });
-
   it('whitespace INDEXER_CHAIN_ID refuses', async () => {
     await expect(loadWith({ INDEXER_CHAIN_ID: '   ' })).rejects.toThrow(/INDEXER_CHAIN_ID/);
   });

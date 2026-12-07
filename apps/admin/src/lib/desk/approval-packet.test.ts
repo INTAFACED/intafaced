@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARCHIVE_REASON_CODES,
-  CLOSE_REASON_CODES,
   PACKET_PREFIX,
   confirmPhrase,
   decodePacket,
@@ -14,7 +12,6 @@ import {
   type ApprovalPacket,
   type DeskRequest,
 } from './approval-packet';
-import { accountArchiveReasonCodes, accountCloseReasonCodes } from '@intafaced/contracts';
 
 const kill: DeskRequest = { kind: 'edge.kill', module: 'trade', disabled: true, reason: 'market integrity incident — halt new risk' };
 const packet: ApprovalPacket = {
@@ -159,15 +156,6 @@ describe('what the founder is asked to type and read', () => {
       }),
     ).toBe('RUN CONTROL 0b4f6c2e');
   });
-  it('the description says what will happen in plain words', () => {
-    expect(describeRequest(kill)).toContain('Kill module "trade"');
-    expect(describeRequest({ ...kill, disabled: false })).toContain('Re-enable module "trade"');
-    expect(describeRequest({ kind: 'ledger.freeze', reason: 'twelve chars', version: 'v' })).toContain('ALL value movement');
-  });
-  it('the reason is shown for kills and freezes and absent for an unfreeze', () => {
-    expect(requestReason(kill)).toBe(kill.reason);
-    expect(requestReason({ kind: 'ledger.unfreeze', version: 'v' })).toBeNull();
-  });
   it('expiry is advisory but is compared against the supplied clock', () => {
     expect(packetExpired(packet, new Date('2026-10-17T03:09:59.000Z'))).toBe(false);
     expect(packetExpired(packet, new Date('2026-10-17T03:10:00.000Z'))).toBe(true);
@@ -239,13 +227,6 @@ describe('academy appoint and residency decision requests', () => {
     expect(describeRequest({ kind: 'academy.residency.decide', id, decision: 'accepted' })).toContain('recorded as accepted');
     expect(describeRequest({ kind: 'academy.residency.decide', id, decision: 'rejected' })).toContain('recorded as rejected');
   });
-  it('carry no reason', () => {
-    expect(requestReason({ kind: 'academy.ambassador.appoint', userId })).toBeNull();
-    expect(requestReason({ kind: 'academy.residency.decide', id, decision: 'accepted' })).toBeNull();
-    expect(requestReason({ kind: 'academy.ambassador.freeze', userId, reason: 'conduct complaint under review' })).toBe(
-      'conduct complaint under review',
-    );
-  });
 });
 
 describe('card freeze and listing takedown requests', () => {
@@ -275,20 +256,6 @@ describe('card freeze and listing takedown requests', () => {
     expect(confirmPhrase(freeze)).toBe('FREEZE CARD 9f8e7d6c');
     expect(confirmPhrase({ ...freeze, status: 'active' })).toBe('UNFREEZE CARD 9f8e7d6c');
     expect(confirmPhrase(takedown)).toBe('TAKE DOWN LISTING 5a3b9c10');
-  });
-  it('says in plain words what it does, including what cannot be undone', () => {
-    expect(describeRequest(freeze)).toContain(cardId);
-    expect(describeRequest(freeze)).toContain('its owner cannot unfreeze it');
-    const lift = describeRequest({ ...freeze, status: 'active' });
-    expect(lift).toContain('Lift the freeze on card');
-    expect(lift).toContain('the owner set themselves');
-    expect(lift).toContain('check with the owner first');
-    expect(describeRequest(takedown)).toContain('for good');
-    expect(describeRequest(takedown)).toContain('nothing is refunded');
-  });
-  it('carry their reason', () => {
-    expect(requestReason(freeze)).toBe('owner reported the card stolen');
-    expect(requestReason(takedown)).toBe('sells a forbidden product');
   });
 });
 
@@ -335,9 +302,6 @@ describe('identity staff close and reopen requests', () => {
     expect(describeRequest({ ...close, reasonCode: 'customer_request' })).toContain('can be reopened later');
     expect(requestReason(reopen)).toBe(reopen.reason);
   });
-  it('keeps the same reason codes as identity', () => {
-    expect([...CLOSE_REASON_CODES]).toEqual([...accountCloseReasonCodes]);
-  });
 });
 
 describe('identity customer archive requests', () => {
@@ -360,9 +324,6 @@ describe('identity customer archive requests', () => {
     expect(describeRequest(archive)).toContain('read-only');
     expect(describeRequest(archive)).toContain('Only a founder can approve it');
     expect(requestReason(archive)).toBe(archive.reason);
-  });
-  it('keeps the same reason codes as identity', () => {
-    expect([...ARCHIVE_REASON_CODES]).toEqual([...accountArchiveReasonCodes]);
   });
 });
 

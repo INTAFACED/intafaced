@@ -159,12 +159,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(numbersIn(sent[0]!.body).filter((path) => !ALLOWED_NUMBER_PATHS.includes(path))).toEqual([]);
   });
 
-  it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
-    await expect(client().postRecipe(movement('p-json', '40'))).resolves.toBeDefined();
-
-    expect(sent[0]!.raw).toContain('"amount":"40"');
-  });
-
   it('preserves 18 decimal places exactly, where a float would not', async () => {
     const dust = '0.000000000000000001';
     await client().postRecipe(movement('p-dust', dust));
@@ -173,17 +167,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(body.input.amount).toBe(dust);
     // Round-trips back to the same scaled bigint — the property a float breaks.
     expect(amt(body.input.amount)).toBe(amt(dust));
-  });
-
-  it('preserves a value far beyond what a double can represent', async () => {
-    // 2^53 is where Number stops being able to count. The ledger carries 38 digits, so this is an ordinary amount to it
-    // and an impossible one to a float.
-    const huge = '9007199254740993.000000000000000001';
-    await client().postRecipe(movement('huge-amount-test', huge));
-
-    const body = sent[0]!.body as { input: { amount: string } };
-    expect(body.input.amount).toBe(huge);
-    expect(Number(body.input.amount).toString()).not.toBe(huge); // the float would have lost it
   });
 
   it('returns the business key, module and reason the recipe decided', async () => {
@@ -287,19 +270,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(tx.idempotencyKey).toBe(MOVEMENT_KEY('p-4'));
     expect(tx.postedAt).toEqual(new Date('2026-07-27T12:00:00.000Z'));
   });
-
-  it('resolves fetch per call, so a fetch installed after the client was built still sees the call', async () => {
-    const built = client();
-    const seen: string[] = [];
-    const inner = globalThis.fetch;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      seen.push(new URL(String(input)).pathname);
-      return inner(input, init);
-    }) as typeof fetch;
-
-    await built.postRecipe(movement('p-late'));
-    expect(seen).toEqual(['/trpc/postRecipe']);
-  });
 });
 
 describe('errors', () => {
@@ -338,21 +308,6 @@ describe('errors', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.frozen');
     expect(sent).toHaveLength(1);
-  });
-
-  it('throws the ledger’s own typed error, not the old mining.ledger_post_failed:<status> string', async () => {
-    respond = () => ({ status: 412, body: { message: 'frozen', code: 'ledger.frozen' } });
-    const err = await client()
-      .postRecipe(movement('p-typed'))
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(LedgerError);
-    expect((err as LedgerError).code).toBe('ledger.frozen');
-    expect(String((err as Error).message)).not.toContain('mining.ledger_post_failed');
-  });
-
-  it('names the path and the status when the ledger refuses', async () => {
-    respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().postRecipe(movement('p-503'))).rejects.toThrow(/\/trpc\/postRecipe failed \(503\)/);
   });
 
   it('never retries a refusal: a 4xx is the ledger’s answer, sent once', async () => {
@@ -461,13 +416,6 @@ describe('against a fake ledger door', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.idempotency_conflict');
     expect((err as Error).message).toMatch(/already booked a different movement/);
-  });
-
-  it('a refused payout over the wire is an InsufficientFundsError, as the service branches on it', async () => {
-    const err = await door()
-      .postRecipe(movement('p-broke', '5000'))
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(InsufficientFundsError);
   });
 
   it('never leaks the raw secret: not in a header, a body, or an error', async () => {

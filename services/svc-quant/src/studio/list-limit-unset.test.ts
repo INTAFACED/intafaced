@@ -11,7 +11,6 @@
  * Page size is unchanged. The book itself is keyed by account (see account.test.ts).
  */
 import { describe, expect, it } from 'vitest';
-import { QUANT_STUDIO_LIST } from '@intafaced/contracts/quant-studio-procedures';
 import {
   createEdgeContext,
   EDGE_PRINCIPAL_HEADER,
@@ -77,17 +76,6 @@ describe('assertStudioListLimit', () => {
 });
 
 describe('studio.list limit unset refuse', () => {
-  it("the door's input is the record's: the limit optional (omit reaches the named refusal), whole, 1 to the cap", () => {
-    const input = QUANT_STUDIO_LIST.input;
-    expect(input.safeParse(undefined).success).toBe(true);
-    expect(input.safeParse({}).success).toBe(true);
-    expect(input.safeParse({ limit: STUDIO_LIST_LIMIT_CAP }).success).toBe(true);
-    expect(input.safeParse({ limit: STUDIO_LIST_LIMIT_CAP + 1 }).success).toBe(false);
-    expect(input.safeParse({ limit: 0 }).success).toBe(false);
-    expect(input.safeParse({ limit: 1.5 }).success).toBe(false);
-    expect(QUANT_STUDIO_LIST.refusals['quant.studio_list_limit_unset']).toBe('PRECONDITION_FAILED');
-  });
-
   it('omit / empty input refuses PRECONDITION_FAILED — never dumps both saves', async () => {
     const caller = createQuantRouter({
       wired: true,

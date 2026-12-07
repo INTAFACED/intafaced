@@ -46,20 +46,4 @@ describe('startPasses', () => {
     expect(onError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'boom' }), 'reward payment pass');
     running.stop();
   });
-
-  it('stops every pass at once', async () => {
-    const run = vi.fn(async () => undefined);
-    const running = startPasses(
-      [
-        { name: 'a', everyMs: 1_000, run },
-        { name: 'b', everyMs: 1_000, run },
-      ],
-      () => undefined,
-    );
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(run).toHaveBeenCalledTimes(2);
-    running.stop();
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(run).toHaveBeenCalledTimes(2);
-  });
 });

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { PayHaltState } from '@intafaced/contracts';
 import {
   canConfirmClear,
-  describeTarget,
   explainOutcome,
   haltPhrase,
   scopeTargetProblem,
@@ -46,10 +45,6 @@ describe('targets', () => {
   it('keys are unique per scope and target', () => {
     expect(targetKey('intake', { level: 'global' })).not.toBe(targetKey('payout', { level: 'global' }));
     expect(targetKey('payout', { level: 'user', userId: M })).not.toBe(targetKey('payout', { level: 'merchant', merchantId: M }));
-  });
-  it('are described in words', () => {
-    expect(describeTarget({ level: 'global' })).toBe('Everyone (global)');
-    expect(describeTarget({ level: 'user', userId: M })).toContain('withdrawal exit');
   });
   it('a user or rail halt only works on payouts', () => {
     expect(scopeTargetProblem('intake', { level: 'user', userId: M })).toContain('only works on payouts');

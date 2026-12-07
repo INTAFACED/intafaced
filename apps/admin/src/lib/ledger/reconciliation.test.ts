@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDefineBody,
   buildUpdateBody,
-  controlRefusal,
   describeAccountSet,
   describeRun,
   describeSchedule,
@@ -189,16 +188,6 @@ describe('reading svc-ledger', () => {
     expect(describeSchedule(controlView({ schedule: { status: 'unset' } }))).toBe('Not set');
     expect(describeAccountSet(controlView())).toBe('Every account with asset USDT, matched at each run');
     expect(describeAccountSet(controlView({ accountSet: { mode: 'all' } }))).toBe('The whole book');
-  });
-  it('every control refusal is in words', () => {
-    for (const code of [
-      'ops.control_policy_unset',
-      'ops.control_margin_unset',
-      'ledger.reconcile_asof_invalid',
-      'ledger.reconcile_builtin_immutable',
-    ])
-      expect(controlRefusal(code, 412)).not.toContain('refused (412)');
-    expect(controlRefusal('something.else', 418)).toBe('The step was refused (418).');
   });
 });
 

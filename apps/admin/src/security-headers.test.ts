@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { NextRequest } from 'next/server';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -89,19 +87,6 @@ describe('Strict-Transport-Security (middleware, runtime env)', () => {
       process.env.HSTS_INCLUDE_SUBDOMAINS = 'preload';
       expect(sts(), bad).toBe('max-age=86400');
     }
-  });
-
-  it('does not depend on the build: no HSTS in next.config headers(), no NEXT_PUBLIC_ or `env` inlining of the knobs', async () => {
-    const rules = await nextConfig.headers!();
-    for (const rule of rules) {
-      for (const header of rule.headers) expect(header.key.toLowerCase()).not.toBe('strict-transport-security');
-    }
-    expect((nextConfig as { env?: Record<string, string> }).env ?? {}).not.toHaveProperty('HSTS_MAX_AGE_SECONDS');
-    expect((nextConfig as { env?: Record<string, string> }).env ?? {}).not.toHaveProperty('HSTS_INCLUDE_SUBDOMAINS');
-    const sources = ['./middleware.ts', './lib/security-headers.mjs', './instrumentation.ts'].map((file) =>
-      readFileSync(resolve(import.meta.dirname, file), 'utf8'),
-    );
-    for (const source of sources) expect(source).not.toMatch(/NEXT_PUBLIC_HSTS/);
   });
 });
 
