@@ -145,7 +145,9 @@ for (const [width, height] of [
     await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout')).toHaveText('No key');
     await shortcuts(page).getByRole('button', { name: 'Restore the default keys', exact: true }).click();
     await expect(settingsKey(page)).toHaveText([',']);
-    await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout').locator('kbd')).toHaveText(['Alt', 'N']);
+    // The layout key's modifier is named as this browser's own keyboard names it: Option on a Mac, Alt elsewhere.
+    const alt = (await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform))) ? 'Option' : 'Alt';
+    await expect(shortcuts(page).getByTestId('perps-shortcuts-key-newLayout').locator('kbd')).toHaveText([alt, 'N']);
     await closeList(page);
     await opensSettings(page, ',');
   });
