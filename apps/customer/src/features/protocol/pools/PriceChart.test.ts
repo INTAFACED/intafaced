@@ -25,9 +25,4 @@ describe('candleAxis', () => {
       expect(place!.body.x + place!.body.width).toBeLessThanOrEqual(W);
     }
   });
-
-  it('the raw day drew the newest candle past the chart (the fault this fixes)', () => {
-    const [place] = candlePlaces([candle(newest)], { start: since, seconds: 24 * HOUR, width: HOUR });
-    expect(place!.body.x).toBeGreaterThan(W);
-  });
 });

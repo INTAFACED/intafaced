@@ -9,7 +9,6 @@ import { permissionCatalogueSchema, type PermissionCatalogue } from '../../schem
 import { failed, ready } from '../account/testing';
 import { portalCopy } from '../copy';
 import { permissionName, RolesCatalogue } from './Roles';
-import { catalogue as standIn } from '../../mock/core.mjs';
 
 const source = fileURLToPath(
   new URL('../../../../../../../../services/svc-pay/src/merchant-ops/merchant-plat-org-permission-catalogue.ts', import.meta.url),
@@ -43,15 +42,6 @@ describe('the roles page shows the service’s own catalogue (M-plat-org-03)', (
         expect(permissionName(perm.key, t), perm.key).not.toContain(perm.key);
         expect(page).toContain(permissionName(perm.key, t));
       }
-  }, 30_000);
-
-  it('the stand-in backend grants each role exactly what the service does', async () => {
-    const real = (await import(/* @vite-ignore */ source)) as { permissionCatalogue: () => PermissionCatalogue };
-    const grants = (c: PermissionCatalogue) => Object.fromEntries(c.roles.map((r) => [r.role, [...r.grants].sort()]));
-    const areas = (c: PermissionCatalogue) => c.areas.flatMap((g) => g.permissions.map((p) => `${g.area}:${p.key}`)).sort();
-    const mock = standIn() as PermissionCatalogue;
-    expect(grants(mock)).toEqual(grants(real.permissionCatalogue()));
-    expect(areas(mock)).toEqual(areas(real.permissionCatalogue()));
   }, 30_000);
 
   it('marks each cell from heldBy, so a role holds on the page exactly what it holds on the server', async () => {

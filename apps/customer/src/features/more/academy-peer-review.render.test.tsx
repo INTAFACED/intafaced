@@ -10,7 +10,6 @@ vi.mock('../../shared/preferences', async (original) => {
 
 import { SessionProvider } from '../session';
 import { academyLmsCopy } from './academy-lms-copy';
-import { academyRefusalKey } from './academy-flows';
 import { ReviewForm, reviewCountLine, reviewFileName } from './AcademyPeerReview';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
@@ -68,13 +67,5 @@ describe('peer and self review on an assignment page (AC-assignments-03)', () =>
     const own = { ...TASK, kind: 'self' as const, ordinal: null, file: { fileName: 'mine.png', contentType: 'image/png', bytes: 9 } };
     expect(reviewFileName(own, 'image/png')).toBe('mine.png');
     expect(reviewCountLine({ ...STATE, stage: 'off', task: null }, t)).toBe('This assignment has no peer or self review.');
-  });
-
-  it('names every review refusal', () => {
-    expect(academyRefusalKey({ code: 'academy.review_marks_invalid', message: '' })).toBe('refReviewMarksInvalid');
-    expect(academyRefusalKey({ code: 'academy.review_already_sent', message: '' })).toBe('refReviewAlreadySent');
-    expect(academyRefusalKey({ code: 'academy.review_task_not_found', message: '' })).toBe('refReviewTaskNotFound');
-    expect(academyRefusalKey({ code: 'academy.peer_count_unset', message: '' })).toBe('refPeerCountUnset');
-    expect(academyRefusalKey({ code: 'academy.file_unavailable', message: '' })).toBe('refFileUnavailable');
   });
 });

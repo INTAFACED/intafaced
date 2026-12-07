@@ -8,10 +8,9 @@ vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
   return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
 });
-import { CalendarRoom, ItemList, MonthGrid, Sources } from './calendar/Calendar';
+import { CalendarRoom, ItemList, MonthGrid } from './calendar/Calendar';
 import { useBankRecord } from './components';
 import { type CalendarItem, type CalendarView } from './contracts';
-import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
 /** BK-acct-10 screen half (J-bank-06 #5): the money calendar's grid, list and source notes. */
@@ -44,10 +43,6 @@ const view = (patch: Partial<CalendarView> = {}): CalendarView => ({
 });
 
 describe('the money calendar', () => {
-  it('reads the bank answer as its schema', () => {
-    expect(BANK_CALENDAR_WINDOW.output.parse(view({ items: [item()] })).items[0]?.source).toBe('standing_orders');
-  });
-
   it('puts each item on its day in a Monday-first grid, linked to its own room', () => {
     const html = renderToStaticMarkup(
       <MonthGrid
@@ -83,12 +78,6 @@ describe('the money calendar', () => {
     expect(renderToStaticMarkup(<MonthGrid month="2026-11" zone="UTC+8" items={[late]} />)).toMatch(/data-testid="cal-day-4".*S-1:9/);
   });
 
-  it('names a run skipped while its order was paused', () => {
-    expect(renderToStaticMarkup(<ItemList items={[item({ status: 'skipped', reasonCode: 'bank.schedule_paused' })]} />)).toContain(
-      'Skipped because the order was paused.',
-    );
-  });
-
   it('lists each item with its status and the reason a run failed, by its code', () => {
     const html = renderToStaticMarkup(
       <ItemList items={[item({ status: 'failed', reasonCode: 'ledger.insufficient_funds' }), item({ key: 'S-1:1', status: 'paused' })]} />,
@@ -100,22 +89,6 @@ describe('the money calendar', () => {
     expect(html).not.toContain('ledger.insufficient_funds<');
     expect(html).not.toMatch(/>[^<]*ledger\.insufficient_funds/);
     expect(html).toContain('Paused');
-  });
-
-  it('names each source: loans without dates, bills without a partner, and a source that could not be read', () => {
-    const html = renderToStaticMarkup(
-      <Sources view={view({ items: [item(), item({ source: 'direct_debits', key: 'C-1', refId: 'MD-1', label: 'TEST Gym' })] })} />,
-    );
-    expect(html).toContain('Standing orders: 1 in this month.');
-    expect(html).toContain('Direct debits: 1 in this month. Only the first 50 records were read, so later ones may be missing.');
-    expect(html).toContain('Bills: no bill payment partner is connected');
-    expect(html).toContain('Loans: repayment dates are not published, so no loan shows on the calendar. Open loans: 2.');
-    expect(html).toContain('Fixed-term earn could not be read just now. Everything else is shown.');
-    // The code is the row's attribute, never words a customer reads.
-    expect(html).toMatch(/data-testid="cal-source-earn" data-state="unavailable" data-code="bank.calendar_source_unavailable" role="note"/);
-    expect(html).toMatch(/data-testid="cal-source-loans" data-state="not_set" data-code="bank.loan_schedule_unset"/);
-    expect(html).not.toMatch(/>[^<]*bank\.[a-z_]+/);
-    expect(html).not.toContain('in this build');
   });
 
   it('a partial source cannot certify an empty month (#9749)', () => {

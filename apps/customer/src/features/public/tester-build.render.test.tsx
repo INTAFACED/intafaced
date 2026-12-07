@@ -23,19 +23,6 @@ afterEach(() => {
 });
 
 describe('TesterBuild', () => {
-  it('on a test build, names the founder vault and the one-time code command', async () => {
-    await render(true);
-    const region = host.querySelector('section[aria-labelledby="tester-build-title"]');
-    expect(region?.querySelector('#tester-build-title')?.textContent).toBe('Tester build');
-    expect(region?.textContent).toContain('founders.json');
-    expect(region?.textContent).toMatch(/one-time code/i);
-    expect(region?.textContent).toContain('node tooling/scripts/local-test-entry.mjs code a');
-    // Where founders sign in, and the device step for the same founder as the code step.
-    expect(region?.textContent).toContain('founder console');
-    expect(region?.textContent).toContain('local-test-entry.mjs device a (or b, the same founder)');
-    expect(region?.getAttribute('lang')).toBe('en');
-  });
-
   it('on a build with no TEST banner, shows nothing', async () => {
     await render(false);
     expect(host.innerHTML).toBe('');

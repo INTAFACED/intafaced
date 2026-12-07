@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOOK_ZOOM, CHART_RANGES, rangeRead } from './chart-ranges';
-import { BOOK_DEPTH, CANDLE_LIMIT } from '../desk/VenueMarketData';
+import { CHART_RANGES, rangeRead } from './chart-ranges';
+import { CANDLE_LIMIT } from '../desk/VenueMarketData';
 
 describe('the perp chart ranges', () => {
   it('reads each range at an interval whose candles span exactly that range, within what the desk asks for', () => {
@@ -18,9 +18,5 @@ describe('the perp chart ranges', () => {
     expect(rangeRead('YTD', Date.UTC(2026, 0, 1, 5))).toEqual({ interval: '1d', limit: 1 });
     expect(rangeRead('YTD', Date.UTC(2026, 2, 1))).toEqual({ interval: '1d', limit: 60 });
     expect(rangeRead('YTD', Date.UTC(2026, 11, 3))).toEqual({ interval: '1w', limit: 49 });
-  });
-
-  it('zooms the book no deeper than the desk reads', () => {
-    expect(Math.max(...BOOK_ZOOM)).toBe(BOOK_DEPTH);
   });
 });

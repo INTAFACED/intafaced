@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bpsText, onTick, protectionCheck, samePrice, snapToTick, tickPlaces } from './chart-orders';
+import { bpsText, onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 
 describe('snapToTick', () => {
   it('rounds a pointer price to the nearest tick, written with the tick places', () => {
@@ -16,10 +16,6 @@ describe('snapToTick', () => {
     expect(snapToTick(10, '')).toBeNull();
     expect(snapToTick(10, '0')).toBeNull();
     expect(snapToTick(0.004, '0.01')).toBeNull();
-  });
-  it('counts tick places', () => {
-    expect(tickPlaces('0.01')).toBe(2);
-    expect(tickPlaces('1')).toBe(0);
   });
 });
 

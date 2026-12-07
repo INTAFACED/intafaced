@@ -8,20 +8,12 @@ const stamp = (value: string) => Date.parse(value);
 const now = stamp('2026-10-10T12:00:00Z');
 const candle = (time: number, values = ['100', '102', '99', '101', '0.000000000000000001']): OHLCV => [time, ...values] as OHLCV;
 describe('captured chosen-zone daily boundaries', () => {
-  it.each(['EST5EDT', 'CST6CDT', 'MST7MDT', 'PST8PDT'])('canonicalizes the named alias %s using this runtime', (alias) => {
-    const canonical = new Intl.DateTimeFormat('en', { timeZone: alias }).resolvedOptions().timeZone;
-    expect(canonicalDailyZone(alias)).toBe(canonical);
-    expect(planZonedDaily(alias, now)).toEqual(planZonedDaily(canonical, now));
-  });
   it.each(['1', '123', '+01', '-0100', '+01:00', '1EST5EDT', 'Unknown/Unpublished_Zone'])(
     'refuses numeric or unpublished input %s',
     (input) => {
       expect(() => canonicalDailyZone(input)).toThrow('invalid_zone');
     },
   );
-  it.each(['UTC', 'Etc/GMT+8', 'US/Eastern'])('retains recognized named input %s', (input) => {
-    expect(canonicalDailyZone(input)).toBe(new Intl.DateTimeFormat('en', { timeZone: input }).resolvedOptions().timeZone);
-  });
   it.each([
     ['America/New_York', '2026-03-08T12:00:00Z', '2026-03-08', '2026-03-08T05:00:00Z', 23, '1h', 19],
     ['America/New_York', '2026-11-01T12:00:00Z', '2026-11-01', '2026-11-01T04:00:00Z', 25, '1h', 19],

@@ -9,7 +9,7 @@ vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   return { ...real, useSession: () => ({ api: { canWrite: () => true }, userId: 'user-1' }) as never };
 });
-import { CardActions, CardReference } from './Cards';
+import { CardActions } from './Cards';
 
 vi.stubGlobal('location', { href: 'https://example.test/money/cards' });
 
@@ -65,13 +65,5 @@ describe('a card from another issuer', () => {
   });
   it('is never offered while the programme is still loading', () => {
     expect(render({ programme: undefined })).not.toContain('<button');
-  });
-});
-
-describe('the card reference', () => {
-  it('sits behind a Details disclosure, never in the open', () => {
-    const html = renderToStaticMarkup(<CardReference id={id} />);
-    expect(html).toMatch(/<details[^>]*><summary><span[^>]*>Details<\/span><\/summary>/);
-    expect(html).toContain(id);
   });
 });

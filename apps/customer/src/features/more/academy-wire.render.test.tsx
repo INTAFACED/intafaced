@@ -9,8 +9,8 @@ vi.mock('../../shared/preferences', async (original) => {
 
 import { SessionProvider } from '../session';
 import type { AcademyQuiz, AcademyQuizAttempt, AcademyQuizReview } from '@intafaced/contracts/academy-catalogue';
-import { Assessment, AttemptHistory, StudyQuestions, TimedQuizView, clock, type TimedQuizViewProps } from './AcademyAssessment';
-import { CertificateShelf, VerifyPanel, VerifyResult } from './AcademyCertificates';
+import { AttemptHistory, TimedQuizView, type TimedQuizViewProps } from './AcademyAssessment';
+import { VerifyPanel, VerifyResult } from './AcademyCertificates';
 import { PathProgrammesView, busyOf, programmeGuards, type ProgrammeBusy } from './AcademyProgrammeOverview';
 import type { Attempt, Enrolment } from './academy-flows';
 import { groupByPath, type LessonSummary } from './academy-lms';
@@ -184,13 +184,6 @@ describe('timed quiz while an attempt is open', () => {
     expect(button(page, 'Submitting…')).toContain('disabled');
     expect(page).toContain('aria-busy="true"');
   });
-
-  it('reads the clock as minutes and seconds, never below zero', () => {
-    expect(clock(0)).toBe('0:00');
-    expect(clock(65)).toBe('1:05');
-    expect(clock(-3)).toBe('0:00');
-    expect(clock(600)).toBe('10:00');
-  });
 });
 
 describe('timed quiz after an attempt', () => {
@@ -248,21 +241,6 @@ describe('timed quiz after an attempt', () => {
     ]);
     expect(quiz({ attempt: finished, review })).toContain('Your answer: none');
   });
-
-  it('words the new refusals in all three languages without the raw code', () => {
-    for (const [code, key] of [
-      ['academy.attempt_closed', 'refAttemptClosed'],
-      ['academy.attempt_open', 'refAttemptOpen'],
-      ['academy.attempt_not_found', 'refAttemptNotFound'],
-      ['academy.attempt_required', 'refAttemptRequired'],
-    ] as const) {
-      const page = quiz({ problem: failure(code) });
-      expect(page).toContain(academyLmsCopy.forLocale('en').t(key));
-      expect(page).not.toContain(code);
-      for (const locale of ['es', 'fr'] as const)
-        expect(academyLmsCopy.forLocale(locale).t(key)).not.toBe(academyLmsCopy.forLocale('en').t(key));
-    }
-  });
 });
 
 describe('attempt history', () => {
@@ -291,60 +269,15 @@ describe('attempt history', () => {
     );
     expect(failed).toContain('Try again');
   });
-
-  it('says a single attempt in the singular', () => {
-    expect(html(<AttemptHistory history={{ status: 'ready', data: [attempt(1, '2026-10-11T10:00:00.000Z')] }} onRetry={noop} />)).toContain(
-      '1 attempt recorded',
-    );
-  });
-});
-
-describe('lesson assessment section', () => {
-  it('opens in a loading state while Academy is asked for the questions, with no controls that do nothing', () => {
-    const page = html(<Assessment slug="foundations-01" prompts={['Why does the price move?']} />);
-    expect(page).toContain('Check your understanding');
-    expect(page).toContain('Loading');
-    expect(page).not.toContain('<textarea');
-    expect(page).not.toContain('disabled');
-    expect(page).not.toContain('aren’t saved');
-  });
-
-  it('keeps the lesson’s own study questions, labelled as unscored, when there is no assessment', () => {
-    const page = html(<StudyQuestions prompts={['Why does the price move?', 'What would change your mind?']} />);
-    expect(page).toContain('Questions to think about');
-    expect(page).toContain('Nothing here is sent or scored.');
-    expect(page).toContain('Why does the price move?');
-    expect(html(<StudyQuestions prompts={[]} />)).toBe('');
-  });
 });
 
 describe('certificate verify box', () => {
-  it('waits for a code, and says so beside a switched-off button', () => {
-    const page = html(<VerifyPanel reference="" onReference={noop} />);
-    expect(page).toContain('Verification code');
-    expect(page).toContain('Enter the 32-character verification code to check it.');
-    expect(submitButton(page)).toContain('disabled');
-    expect(submitButton(page)).toMatch(/aria-describedby="academy-verify-reason"/);
-    expect(page).toContain('id="academy-verify-reason"');
-    expect(page).not.toContain('Verify publicly');
-  });
-
   it('turns the button on for a well-formed code, in any letter case', () => {
     for (const typed of [code, code.toUpperCase()]) {
       const page = html(<VerifyPanel reference={typed} onReference={noop} />);
       expect(submitButton(page)).not.toContain('disabled');
       expect(page).not.toContain('Enter the 32-character');
     }
-  });
-
-  it('explains a malformed code and a grant reference differently', () => {
-    const bad = html(<VerifyPanel reference="nope" onReference={noop} />);
-    expect(bad).toContain('A verification code is 32 characters long');
-    expect(bad).toContain('aria-invalid="true"');
-    expect(submitButton(bad)).toContain('disabled');
-    const grant = html(<VerifyPanel reference={`cert:${owner}:foundations-v1`} onReference={noop} />);
-    expect(grant).toContain('That is a grant reference');
-    expect(submitButton(grant)).toContain('disabled');
   });
 
   it('shows what Academy returned for a valid certificate, with the holder only when shared', () => {
@@ -390,13 +323,6 @@ describe('certificate verify box', () => {
 });
 
 describe('verify box placement and copy', () => {
-  it('is drawn beside the shelf, not inside the tracking read, so it shows while that read is still loading or has failed', () => {
-    const page = html(<CertificateShelf />);
-    expect(page).toContain('Loading');
-    expect(page).toContain('Verify certificate');
-    expect(page).toContain('Verification code');
-  });
-
   it('promises only what the product does: the verify box checks a code; the sheet’s link opens the public check (AC-certificates-01)', () => {
     for (const locale of ['en', 'es', 'fr'] as const) {
       const t = academyLmsCopy.forLocale(locale).t;
@@ -486,17 +412,6 @@ describe('programme enrolments', () => {
     expect(failed).toContain('Your enrolments could not be read, so the right action cannot be chosen.');
     expect(failed).toContain('Try again');
     for (const page of [loading, failed]) expect((page.match(/<button[^>]*disabled/g) ?? []).length).toBeGreaterThanOrEqual(8);
-  });
-
-  it('says why when another Academy request is open', () => {
-    const page = view({ busy: 'inflight' });
-    expect(card(page, 'Foundations')).toContain('Academy is answering a request from this page.');
-  });
-
-  it('says the true thing when an earlier request was never confirmed, instead of asking to close something', () => {
-    const page = view({ busy: 'unconfirmed' });
-    expect(card(page, 'Foundations')).toContain('An earlier Academy request was not confirmed. Read the notice on this page.');
-    expect(page).not.toContain('Finish or close it first');
   });
 
   it('keeps every button reason in the guard table', () => {

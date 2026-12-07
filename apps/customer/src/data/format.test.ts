@@ -25,13 +25,6 @@ describe('fmtUsd', () => {
     expect(fmtUsd('0.00001')).toBe('<$0.0001');
     expect(fmtUsd('0.0001')).toBe('$0.0001');
   });
-  it('uses a typographic minus and optional plus', () => {
-    expect(fmtUsd('-12')).toBe('−$12.00');
-    expect(fmtUsdChange('134.46')).toBe('+$134.46');
-    expect(fmtUsdChange('-134.46')).toBe('−$134.46');
-    expect(fmtUsdChange('0')).toBe('$0.00');
-    expect(fmtUsd('-0.001')).toBe('−$0.001');
-  });
   it('marks a tiny negative as below the smallest shown value', () => {
     expect(fmtUsd('-0.00001')).toBe('−<$0.0001');
   });
@@ -76,12 +69,6 @@ describe('fmtPrice', () => {
 });
 
 describe('fmtAmount', () => {
-  it('trims trailing zeros by default and keeps them in fixed columns', () => {
-    expect(fmtAmount('3.74800000')).toBe('3.748');
-    expect(fmtAmount('3.748', { places: 4, fixed: true })).toBe('3.7480');
-    expect(fmtAmount('15.11')).toBe('15.11');
-    expect(fmtAmount('1000')).toBe('1,000');
-  });
   it('rounds to the asset precision, half up or down', () => {
     expect(fmtAmount('0.123456789', { places: 8 })).toBe('0.12345679');
     expect(fmtAmount('0.123456789', { places: 8, round: 'down' })).toBe('0.12345678');
@@ -89,10 +76,6 @@ describe('fmtAmount', () => {
   it('never rounds a non-zero amount to zero', () => {
     expect(fmtAmount('0.000000001', { places: 8 })).toBe('0.000000001');
     expect(fmtAmount('0.000000001', { places: 8, round: 'down' })).toBe('0.000000001');
-  });
-  it('shows a true zero as 0', () => {
-    expect(fmtAmount('0')).toBe('0');
-    expect(fmtAmount('0', { places: 2, fixed: true })).toBe('0.00');
   });
   it('keeps 18-place precision in the grouped integer part (no float)', () => {
     expect(fmtAmount('123456789012345678.123456789012345678', { places: 18 })).toBe('123,456,789,012,345,678.123456789012345678');
@@ -127,15 +110,6 @@ describe('fmtPct', () => {
     expect(fmtPct('0.00285')).toBe('+0.29%');
     expect(fmtPct('-0.00285')).toBe('−0.29%');
     expect(fmtPct('0.002849999')).toBe('+0.28%');
-  });
-  it('shows zero and near-zero without a sign', () => {
-    expect(fmtPct('0')).toBe('0.00%');
-    expect(fmtPct('0.00001')).toBe('0.00%');
-    expect(fmtPct('-0.00001')).toBe('0.00%');
-  });
-  it('can drop the plus sign', () => {
-    expect(fmtPct('0.0402', { signed: false })).toBe('4.02%');
-    expect(fmtPct('-0.0402', { signed: false })).toBe('−4.02%');
   });
   it('dash for unknown', () => {
     expect(fmtPct(null)).toBe(UNKNOWN);

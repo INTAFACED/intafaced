@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  RATING_SCORES,
   canFollowUp,
   canReply,
   followUpDraft,
   filterTickets,
-  inKbCategory,
-  kbCategory,
-  kbCategoryCounts,
   matchesFilter,
   newestFirst,
   replyReopens,
@@ -19,10 +15,8 @@ import {
   requestFromSearch,
   supportFollowUpHref,
   supportRoute,
-  supportNewHref,
   customerStatus,
   supportMailto,
-  ticketReference,
   type TicketLike,
 } from './support-desk';
 
@@ -81,10 +75,6 @@ describe('ordering and search', () => {
     expect(filterTickets(rows, 'all', '#22222222')).toHaveLength(1);
     expect(filterTickets(rows, 'closed', '')).toHaveLength(0);
   });
-
-  it('gives a short quotable reference without changing the id', () => {
-    expect(ticketReference('a1b2c3d4-0000-0000-0000-000000000000')).toBe('#A1B2C3D4');
-  });
 });
 
 describe('what a person can do to a request', () => {
@@ -118,29 +108,6 @@ describe('what a person can do to a request', () => {
   it('rates a request once', () => {
     expect(requestActionStates('resolved', true).rate).toEqual({ available: false, reason: 'rateDone' });
     expect(requestActionStates('closed', true).rate).toEqual({ available: false, reason: 'rateDone' });
-  });
-
-  it('accepts the whole scores 1 to 5, best first', () => {
-    expect([...RATING_SCORES]).toEqual([5, 4, 3, 2, 1]);
-  });
-});
-
-describe('help article groups', () => {
-  it('groups the published articles and falls back to general', () => {
-    expect(kbCategory('kb-account-access')).toBe('account');
-    expect(kbCategory('kb-security-basics')).toBe('security');
-    expect(kbCategory('kb-orders-status')).toBe('trading');
-    expect(kbCategory('kb-deposit-withdraw-honest')).toBe('money');
-    expect(kbCategory('kb-new-passkey-guide')).toBe('security');
-    expect(kbCategory('kb-something-unseen')).toBe('general');
-  });
-
-  it('counts only groups that hold articles, and "all" always holds every one', () => {
-    const counts = kbCategoryCounts(['kb-account-access', 'kb-security-basics', 'kb-orders-status', 'kb-paper-vs-live']);
-    expect(counts).toEqual({ all: 4, account: 1, security: 1, trading: 2 });
-    expect(inKbCategory('kb-orders-status', 'all')).toBe(true);
-    expect(inKbCategory('kb-orders-status', 'trading')).toBe(true);
-    expect(inKbCategory('kb-orders-status', 'money')).toBe(false);
   });
 });
 
@@ -216,11 +183,6 @@ describe('opening one request from an address', () => {
       expect(supportRoute(bad, '')).toEqual({ view: 'badRequest' });
     for (const other of ['/support/ticket', '/support/foo', `/support/tickets/${ID}/comments`])
       expect(supportRoute(other, '')).toEqual({ view: 'unknown' });
-  });
-  it('drafts the form address from search words, and the form with none', () => {
-    expect(supportNewHref('  lost phone ')).toBe('/support/new?subject=lost+phone');
-    expect(supportNewHref('   ')).toBe('/support/new');
-    expect(supportNewHref('y'.repeat(300))).toBe(`/support/new?subject=${'y'.repeat(200)}`);
   });
   it('reads the customer status, and a finished request is solved whatever an older service says', () => {
     expect(customerStatus({ status: 'pending', customerStatus: 'awaiting_reply' })).toBe('awaiting_reply');

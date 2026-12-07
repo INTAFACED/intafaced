@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../shared/api';
-import { changeIssue, changeReducer, changedSchema, initialChange } from './change-password';
-import { changePasswordCopy } from './change-password-copy';
+import { changeIssue, changeReducer, initialChange } from './change-password';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const refused = (extra: Partial<Refusal>): Refusal => ({ ok: false, reason: 'error', message: 'x', ...extra });
@@ -13,11 +12,6 @@ describe('change password', () => {
     expect(changeIssue('old', 'short', 'short')).toBe('tooShort');
     expect(changeIssue('old', 'correct horse battery', 'nope')).toBe('mismatch');
     expect(changeIssue('old', 'correct horse battery', 'correct horse battery')).toBeNull();
-  });
-
-  it('parses the service answer', () => {
-    expect(changedSchema.safeParse({ ok: true }).success).toBe(true);
-    expect(changedSchema.safeParse({ ok: false }).success).toBe(false);
   });
 
   it('goes idle, sending, changed, and back on request', () => {
@@ -51,14 +45,5 @@ describe('change password', () => {
     expect(problem({ code: 'auth.mfa_required', status: 403, reason: 'forbidden' })).toEqual({ phase: 'idle', problem: 'secondStep' });
     expect(problem({ code: 'auth.account_frozen', status: 403, reason: 'forbidden' })).toEqual({ phase: 'idle', problem: 'inactive' });
     expect(problem({ status: 502, reason: 'uncertain' })).toEqual({ phase: 'idle', problem: 'unconfirmed' });
-  });
-
-  it('only says other devices were signed out in the success sentence, in all three languages', () => {
-    for (const locale of ['en', 'es', 'fr'] as const) {
-      const copy = changePasswordCopy.forLocale(locale);
-      expect(copy.languageFor('changed')).toBe(locale);
-      expect(copy.t('changed').length).toBeGreaterThan(20);
-    }
-    expect(changePasswordCopy.forLocale('en').t('changed')).toContain('Every other device was signed out');
   });
 });

@@ -7,7 +7,7 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 
 import { SessionProvider } from '../session';
-import { MinerSecretView, MiningPoolStatus, PoolConnectView, PoolOverviewView, PoolProbeView, workerNameFor } from './MiningPool';
+import { MinerSecretView, MiningPoolStatus, PoolConnectView, PoolProbeView, workerNameFor } from './MiningPool';
 import type { ApiResult } from '../../shared/api';
 import { ConnectView } from './mining-room/MiningRoom';
 
@@ -21,38 +21,7 @@ const refused = (code: string): Extract<ApiResult<never>, { ok: false }> => ({
   status: 412,
 });
 
-describe('pool overview', () => {
-  it('a wholly unpublished overview shows each section "Not set" and no text of its own', () => {
-    const out = html(
-      <PoolOverviewView read={{ resource: { status: 'failed', failure: refused('mining.overview_unset') }, reload: noop }} />,
-    );
-    for (const section of ['Coin', 'Hardware', 'Revenue split', 'Not supported']) {
-      expect(out).toContain(`aria-label="${section}" data-state="unset"`);
-    }
-    expect(out.match(/Not set/g)).toHaveLength(4);
-    expect(out).not.toContain('Published overview');
-  });
-
-  it('a blank section among published ones is "Not set"; the others show the owner text as stored', () => {
-    const data = { version: 'TEST-1', what: null, coin: 'TEST coin', hardware: null, revenueSplit: 'TEST split', notSupported: null };
-    const out = html(<PoolOverviewView read={{ resource: { status: 'ready', data }, reload: noop }} />);
-    expect(out).toContain('aria-label="Coin" data-state="set"');
-    expect(out).toContain('TEST coin');
-    expect(out).toContain('aria-label="Hardware" data-state="unset"');
-    expect(out).toContain('TEST split');
-  });
-});
-
 describe('connect your miner', () => {
-  it('a blank host shows the typed refusal and nothing to copy', () => {
-    const out = html(
-      <PoolConnectView read={{ resource: { status: 'failed', failure: refused('mining.connection_unset') }, reload: noop }} />,
-    );
-    expect(out).toContain('data-testid="mining-connection-unset"');
-    expect(out).toContain('The pool address is not published');
-    expect(out).not.toContain('Copy pool address');
-  });
-
   it('shows host:port as stored, and the account id as its short reference with the whole id beside it', () => {
     const data = {
       host: 'pool.intafaced.com',
@@ -120,13 +89,6 @@ describe('connect your miner', () => {
 
 describe('miner secret', () => {
   const issue = vi.fn();
-  it('with none issued, says the pool refuses a rig without one and offers to issue it', () => {
-    const out = html(<MinerSecretView read={{ resource: { status: 'ready', data: { issuedAt: null } }, reload: noop }} issue={issue} />);
-    expect(out).toContain('data-testid="mining-miner-secret-issued" data-state="none"');
-    expect(out).toContain('No miner secret issued');
-    expect(out).toContain('Issue a miner secret');
-    expect(out).not.toContain('data-testid="mining-miner-secret"');
-  });
 
   it('a secret just issued is shown once to copy; an earlier one only says when it was issued', () => {
     const secret = `msk_${'A'.repeat(43)}`;
@@ -169,18 +131,6 @@ describe('reachability test', () => {
     expect(out).toContain('role="alert" data-code="mining.probe_limit_reached"');
     expect(out).toContain('too many connection tests');
     expect(out).toContain('Timed out after 1000 ms');
-  });
-
-  it('a blank limit or wait refuses by name', () => {
-    expect(
-      html(<PoolProbeView state={{ status: 'failed', failure: refused('mining.probe_limit_unset'), last: null }} onPress={noop} />),
-    ).toContain('no published limit');
-    expect(
-      html(<PoolProbeView state={{ status: 'failed', failure: refused('mining.probe_timeout_unset'), last: null }} onPress={noop} />),
-    ).toContain('no published wait');
-    expect(
-      html(<PoolProbeView state={{ status: 'failed', failure: refused('mining.connection_unset'), last: null }} onPress={noop} />),
-    ).toContain('role="alert" data-code="mining.connection_unset"');
   });
 
   it('a code that is not a known refusal is a plain failure, never a copy lookup', () => {

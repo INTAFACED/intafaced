@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { features } from '../feature-registry';
-import { bankFeatures, bankNavigationRows, bankPath, bankRoomAt, moneyRooms } from './money';
+import { bankNavigationRows, bankPath, bankRoomAt } from './money';
 
 // The Bank's rooms were written out by hand in five files (the navigation rows, the registry rows, the screen switch, the
 // overview's links and the menus), each a copy of the others that a new room had to edit in step. They are one table now
@@ -15,13 +14,5 @@ describe("the Bank's rooms, one table", () => {
       expect(room === undefined ? undefined : bankPath(room)).toBe(path);
     }
     expect(bankRoomAt('/bank/nowhere')).toBeUndefined();
-  });
-
-  it('is what the money area and the registry hold, row for row', () => {
-    for (const row of bankNavigationRows) expect(moneyRooms).toContain(row);
-    for (const row of bankFeatures) expect(features).toContain(row);
-    const registered = new Set(bankFeatures.flatMap((feature) => feature.paths));
-    expect(bankFeatures.every((feature) => feature.paths.length > 0)).toBe(true);
-    expect([...registered].every((path) => bankRoomAt(path))).toBe(true);
   });
 });

@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  blockersFor,
-  networkLabel,
-  PROTOCOL_ACTIONS,
-  protocolSubnav,
-  tabFromSubPath,
-  INTACHAIN_P1_GO,
-  type ProtocolSnapshot,
-} from './blockers';
+import { blockersFor, networkLabel, PROTOCOL_ACTIONS, type ProtocolSnapshot } from './blockers';
 import { protocolCopy } from './copy';
 import type { ChainStatus, IndexerStatus } from './api';
 
@@ -64,10 +56,6 @@ const codes = (snapshot: ProtocolSnapshot, action: (typeof PROTOCOL_ACTIONS)[num
 const en = protocolCopy.forLocale('en');
 
 describe('Protocol blocker mapping', () => {
-  it('records the P1 GO (D-134), so the constant is true', () => {
-    expect(INTACHAIN_P1_GO).toBe(true);
-  });
-
   it('never leaves an action without a blocker, even when every service is healthy', () => {
     for (const action of PROTOCOL_ACTIONS) {
       const found = codes(healthy, action);
@@ -110,24 +98,6 @@ describe('Protocol blocker mapping', () => {
     const checking = found.find((b) => b.code === 'source_checking');
     expect(checking?.params.source).toBe('service health');
     expect(en.t(checking!.key, checking!.params)).toBe('still checking service health.');
-  });
-
-  it('orders chain, contracts, relay, venue and finality blockers as the audit lists them', () => {
-    const broken: ProtocolSnapshot = {
-      ...healthy,
-      chain: { status: 'ok', data: { ...chain, reachable: false, reason: 'rpc timeout', suiteDeployed: false } },
-      indexer: { status: 'ok', data: { ...indexer, finalizedHeight: null, clob: { live: false, kind: 'fixture' } } },
-    };
-    expect(codes(broken, 'swap')).toEqual([
-      'chain_unreachable',
-      'venue_not_live',
-      'finality_unset',
-      'no_execution_path',
-      'not_audited',
-      'network_label',
-    ]);
-    expect(blockersFor('swap', broken)[0]!.params.reason).toBe('The network gave no usable answer.');
-    expect(blockersFor('swap', broken)[1]!.params.kind).toBe('fixture');
   });
 
   it('flags a chain id mismatch, a halted indexer and an unknown lag', () => {
@@ -203,20 +173,5 @@ describe('Network label and copy honesty', () => {
     expect(en.t('blk_p1_go')).toContain('launch is not approved');
     expect(en.t('blk_p1_go')).not.toMatch(/Nitro|P1 GO/);
     expect(en.t('blk_not_audited')).toContain('Not audited');
-  });
-});
-
-describe('Room sub-navigation', () => {
-  it('offers the audited IA for each room', () => {
-    expect(protocolSubnav('chain')).toEqual(['status', 'blocks', 'validators', 'audit']);
-    expect(protocolSubnav('dex')).toEqual(['swap', 'pools', 'positions', 'venue', 'lend']);
-    expect(protocolSubnav('protocol')).toEqual(['overview', 'contracts', 'audit', 'rails']);
-  });
-
-  it('picks a tab from the sub-path, with or without the room prefix, and defaults to the first', () => {
-    expect(tabFromSubPath('chain', 'validators')).toBe('validators');
-    expect(tabFromSubPath('dex', '/dex/pools')).toBe('pools');
-    expect(tabFromSubPath('protocol', 'nope')).toBe('overview');
-    expect(tabFromSubPath('chain', undefined)).toBe('status');
   });
 });

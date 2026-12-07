@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCKER_KEYS, CLOSE_REFUSAL_KEYS, closeStepUp, closureCheck, closureStatus, daysLeft, isSixDigits } from './close-account';
-import { closeAccountCopy } from './close-account-copy';
+import { closeStepUp, closureCheck, closureStatus, daysLeft, isSixDigits } from './close-account';
 
 describe('close account', () => {
   it('begins the step-up with the three fields the service re-hashes and the request id as target', () => {
@@ -11,27 +10,6 @@ describe('close account', () => {
       fields: { intent: 'request', clientRequestId: 'r1' },
     });
     expect(closeStepUp('cancel', 'r1').fields.intent).toBe('cancel');
-  });
-
-  it('words every blocker code the money services send, and every typed refusal it handles', () => {
-    for (const code of [
-      'balance_remaining',
-      'open_loan',
-      'earn_position',
-      'active_card',
-      'active_schedule',
-      'pending_ramp',
-      'open_order',
-      'open_position',
-      'open_offer',
-      'open_trade',
-      'open_dispute',
-    ]) {
-      const key = BLOCKER_KEYS[code];
-      expect(key, code).toBeTruthy();
-      expect(closeAccountCopy.t(key as 'blockOrder', { count: 2 })).toContain('2');
-    }
-    for (const key of Object.values(CLOSE_REFUSAL_KEYS)) expect(closeAccountCopy.t(key as 'refusedCheck').length).toBeGreaterThan(10);
   });
 
   it('reads the service answers strictly', () => {

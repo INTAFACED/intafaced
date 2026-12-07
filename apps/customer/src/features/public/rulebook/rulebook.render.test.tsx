@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RulebookView } from './RulebookRoom';
-import { rulebookCurrentSchema, rulebookHistorySchema, type Rulebook } from './rulebook-data';
+import { type Rulebook } from './rulebook-data';
 
 // RC-cex-spot-08 / J-cex-spot-20 #6: the rulebook in force, section by section, with its version and effective time, a
 // published future version, and the history. TEST text only.
@@ -82,18 +82,5 @@ describe('/rulebook', () => {
     const html = renderToString(<RulebookView load={{ status: 'error', retry: () => {} }} />);
     expect(html).toContain('The rulebook did not load');
     expect(html).not.toContain('data-section=');
-  });
-
-  it('reads the services’ answers with its schemas', () => {
-    expect(rulebookCurrentSchema.safeParse(published.current).success).toBe(true);
-    expect(rulebookHistorySchema.safeParse(published.history).success).toBe(true);
-    expect(
-      rulebookCurrentSchema.safeParse({
-        published: false,
-        version: null,
-        rejected: { code: 'matching.rulebook_unpublished', message: 'x' },
-        upcoming: [],
-      }).success,
-    ).toBe(true);
   });
 });

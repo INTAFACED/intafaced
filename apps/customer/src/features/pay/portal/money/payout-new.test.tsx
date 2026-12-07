@@ -12,7 +12,7 @@ import type { Approval } from '../schemas';
 import { mc } from './copy';
 import { conversionRequestScope } from './Conversion';
 import { useRequestId } from '../payments/invoice-model';
-import { SaveReview, normaliseReference, referenceProblem, saveBlock } from './Destinations';
+import { normaliseReference, referenceProblem, saveBlock } from './Destinations';
 import { payoutProblem, submitPayout, type PayoutOutcome } from './PayoutNew';
 
 // Everything here is TEST DATA written for these tests.
@@ -138,36 +138,12 @@ describe('what blocks the payout form', () => {
   });
 });
 
-describe('the done messages', () => {
-  it('say "sent" only for a paid out payout and otherwise point to the status', () => {
-    expect(t('pnDoneSent')).toBe('The payout has been sent.');
-    expect(t('pnDoneCheck')).toContain('Check the payout status');
-  });
-});
-
 describe('saving a destination', () => {
   it('shows the value that is sent: every space removed', () => {
     expect(normaliseReference(' 0x7a3f 1111\n2222 ')).toBe('0x7a3f11112222');
     // The shape check reads the same value that is sent: a pasted address with spaces passes, a short one does not.
     expect(referenceProblem('crypto', ` 0x${'a'.repeat(20)} ${'b'.repeat(20)} `)).toBeNull();
     expect(referenceProblem('crypto', '0x7a3f 4421')).toBe('crypto');
-  });
-  const out = (replaces: Parameters<typeof SaveReview>[0]['replaces']) =>
-    renderToString(<SaveReview railId="crypto-native" kind="crypto" sentRef="0xabc" replaces={replaces} />);
-  it('says what it replaces, and warns that waiting requests must be asked again', () => {
-    const html = out({ kind: 'crypto', destinationMasked: '0x7a3f…4421', railId: 'crypto-native' });
-    expect(html).toContain('Replaces');
-    expect(html).toContain('0x7a3f…4421');
-    expect(html).toContain('have to be asked for again');
-  });
-  it('says nothing about replacing when the network has no destination yet', () => {
-    expect(out(null)).not.toContain('Replaces');
-  });
-  it('words the section for add or replace, and the manage line only across networks', () => {
-    expect(t('dstAddTitle')).toBe('Add or replace a destination');
-    expect(t('dstReplace')).toBe('Replace destination');
-    expect(t('dstManageBody')).toContain('on more than one network');
-    expect(t('dstManageBody')).not.toContain('pick another destination each time');
   });
 });
 

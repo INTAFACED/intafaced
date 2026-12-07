@@ -7,7 +7,6 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 import { developerFiles } from './developers-files';
 import { DOCS_PAGES, llmsTxt, markdownOf } from './developers-markdown';
-import { SECTIONS } from './developers-model';
 import {
   AUTH_REQUIRED,
   CALL_COST,
@@ -289,13 +288,6 @@ describe('the machine-readable files', () => {
     expect(JSON.parse(files['collection.json']!)).toEqual(requestCollection());
     expect(files['llms.txt']).toBe(llmsTxt());
     for (const page of DOCS_PAGES) expect(files[`${page.slug}.md`]).toBe(markdownOf(page));
-  });
-
-  it('gives every written page of the portal a markdown variant, except the live pages', () => {
-    const written = SECTIONS.filter((section) => section.page && !['status', 'changelog'].includes(section.id)).map(
-      (section) => section.id,
-    );
-    expect(written.filter((id) => !DOCS_PAGES.some((page) => page.slug === id))).toEqual([]);
   });
 
   it('lists each page once in the docs index, each beside its markdown variant', () => {

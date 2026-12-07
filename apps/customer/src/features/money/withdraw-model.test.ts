@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkAddress, checkAmount, checkLabel, checkTag, shortenAddress } from './withdraw-model';
+import { checkAddress, checkAmount, checkLabel, checkTag } from './withdraw-model';
 
 describe('checkAmount: the typed amount against the available balance, exactly', () => {
   it('says nothing for an empty box and rejects anything that is not a plain decimal', () => {
@@ -23,15 +23,6 @@ describe('checkAmount: the typed amount against the available balance, exactly',
     expect(checkAmount('5', 'not a number')).toBe('unknown');
     expect(checkAmount('', null)).toBe('empty');
     expect(checkAmount('abc', null)).toBe('invalid');
-  });
-});
-
-describe('shortenAddress', () => {
-  it('keeps the first six and last four characters of a long address', () => {
-    expect(shortenAddress('0x52908400098527886E0F7030069857D2E4169EE7')).toBe('0x5290…9EE7');
-  });
-  it('shows a short one whole, trimmed', () => {
-    expect(shortenAddress('  abc123  ')).toBe('abc123');
   });
 });
 

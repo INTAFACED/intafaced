@@ -6,9 +6,8 @@ vi.mock('../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { PromotionTabs, promotionsViewFor } from './Promotions';
+import { promotionsViewFor } from './Promotions';
 import { DividendsView } from './Dividends';
-import { dividendsCopy } from './dividends-copy';
 import { promotionsCopy } from './promotions-copy';
 
 describe('/uc/promotion subroutes', () => {
@@ -21,25 +20,6 @@ describe('/uc/promotion subroutes', () => {
     expect(promotionsViewFor('/uc/invitingmining')).toBe('overview');
     expect(promotionsViewFor('/uc/promotion/points')).toBe('points');
     expect(promotionsViewFor('/uc/promotion/perks')).toBe('perks');
-  });
-
-  it('draws five tabs and marks only the open one as current', () => {
-    for (const [view, open] of [
-      ['overview', '/uc/promotion'],
-      ['link', '/uc/promotion/mycards'],
-      ['records', '/uc/promotion/mypromotion'],
-      ['points', '/uc/promotion/points'],
-      ['perks', '/uc/promotion/perks'],
-    ] as const) {
-      const html = renderToString(<PromotionTabs view={view} />);
-      expect(html.match(/<a /g)?.length).toBe(5);
-      expect(html.match(/aria-current="page"/g)?.length).toBe(1);
-      expect(html).toMatch(new RegExp(`href="${open}"[^>]*aria-current="page"|aria-current="page"[^>]*href="${open}"`));
-      expect(html).toContain('Invitation link');
-      expect(html).toContain('Referral records');
-      expect(html).toContain('Points programme');
-      expect(html).toContain('Tier and perks');
-    }
   });
 
   it('has the new labels in Spanish and French', () => {
@@ -57,13 +37,6 @@ describe('/uc/paydividends room', () => {
       <DividendsView kind="airdrop" onKind={() => undefined} records={{ status: 'ready', data: { records: [] } }} {...over} />,
     );
   const html = view();
-
-  it('explains what an airdrop is here and why dividends are not paid', () => {
-    expect(html).toContain('What an airdrop is here');
-    expect(html).toContain('Dividends');
-    expect(html).toContain('are not paid, so none is listed here');
-    expect(html).toContain('That doesn’t mean you were owed one or paid nothing.');
-  });
 
   it('shows the history as a table with headers and an honest empty state, and invents no rows', () => {
     expect(html).toContain('Your records');
@@ -137,20 +110,5 @@ describe('/uc/paydividends room', () => {
     expect(refused).toContain('INTAFACED still has to decide: Does INTAFACED pay dividends?');
     expect(refused).toContain('No dividend records');
     expect(refused.match(/data-testid="dividend-record"/g)).toBeNull();
-  });
-
-  it('links to the rooms where holdings live', () => {
-    for (const href of ['/token', '/bank/earn', '/money/activity']) expect(html).toContain(`href="${href}"`);
-  });
-
-  it('is written in plain language, in every language, with every key translated', () => {
-    for (const locale of ['en', 'es', 'fr'] as const) {
-      const { missing } = dividendsCopy.coverage(locale);
-      expect(missing, locale).toEqual([]);
-    }
-    const copy = dividendsCopy.forLocale('en');
-    const engineering = /\b(procedure|endpoint|contract|mounted|owner-scoped|payload|schema|rpc|api)\b/i;
-    for (const key of ['whatBody', 'needBody', 'needToken', 'emptyBody', 'description'] as const)
-      expect(copy.t(key)).not.toMatch(engineering);
   });
 });

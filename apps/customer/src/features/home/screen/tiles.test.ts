@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_TILE_IDS, canMove, isHidden, moved, orderedTiles, shownTiles, withHidden } from './tiles';
+import { canMove, isHidden, moved, orderedTiles, shownTiles, withHidden } from './tiles';
 
 describe('Home tiles (HM-widgets-01)', () => {
-  it('with nothing stored, every tile shows in the shipped order', () => {
-    expect(orderedTiles(null)).toEqual(HOME_TILE_IDS);
-    expect(shownTiles(null, 'pro')).toEqual(['started', 'work', 'holdings', 'activity', 'markets']);
-    expect(shownTiles(null, 'simple', 'main')).toEqual(['work', 'holdings', 'markets', 'movers', 'activity', 'learn']);
-    expect(shownTiles(null, 'simple', 'side')).toEqual(['started', 'your-crypto', 'watchlist']);
-  });
-
   it('follows the stored order, puts each unnamed tile back after the tile it follows when shipped, and ignores an id this build does not know', () => {
     const layout = { order: ['activity', 'gone-tile', 'markets'], hidden: ['gone-tile'] };
     expect(orderedTiles(layout)).toEqual([

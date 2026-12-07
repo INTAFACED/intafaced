@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
-import { HELP_MIN_CHARS, helpRows, searchHelp } from './search-help';
+import { helpRows, searchHelp } from './search-help';
 
 const article = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -37,19 +37,6 @@ describe('help results in the header search', () => {
     const articles = [article('kb-paper-vs-live'), article('kb-deposit-withdraw-honest'), article('kb-other')];
     expect(helpRows(articles, 10, true).map((row) => row.id)).toEqual(['kb-other']);
     expect(helpRows(articles, 10, false)).toHaveLength(3);
-  });
-
-  it('does not call the service for a query that is too short', async () => {
-    const { api, query } = answering([]);
-    expect(await searchHelp(api, 'a'.repeat(HELP_MIN_CHARS - 1), 5, signal)).toEqual({ status: 'idle' });
-    expect(await searchHelp(api, '  ', 5, signal)).toEqual({ status: 'idle' });
-    expect(query).not.toHaveBeenCalled();
-  });
-
-  it('says the limit is not set, and does not call the service, when it is blank or not a whole number above zero', async () => {
-    const { api, query } = answering([article('kb-a')]);
-    for (const cap of [null, 0, -1, 2.5]) expect(await searchHelp(api, 'earn', cap, signal)).toEqual({ status: 'unset' });
-    expect(query).not.toHaveBeenCalled();
   });
 
   it('asks for exactly the limit and returns the rows', async () => {

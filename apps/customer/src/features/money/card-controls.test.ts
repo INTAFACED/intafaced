@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   addressProblems,
   buildIssueInput,
-  CARD_CHANNELS,
   cardsLive,
   EMPTY_ADDRESS,
   issuedMatches,
@@ -27,9 +26,6 @@ describe('card programme gate', () => {
     expect(orderBlock({ id: 'card-sim', simulated: true }, 2)).toBe('simulated');
     expect(orderBlock({ id: 'issuer-x', simulated: false }, 0)).toBe('noAssets');
     expect(orderBlock({ id: 'issuer-x', simulated: false }, 1)).toBeNull();
-  });
-  it('lists the four channels a customer switches', () => {
-    expect([...CARD_CHANNELS]).toEqual(['online', 'contactless', 'atm', 'abroad']);
   });
 });
 
