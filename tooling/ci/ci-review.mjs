@@ -1556,7 +1556,7 @@ async function readCarry({ repo, pull, diff, get = getText }) {
     if (r.status !== 200) throw new Error(`could not read ${p}: HTTP ${r.status}`);
     return JSON.parse(r.text);
   };
-  if (!pull.ref) return null;
+  if (!pull.ref) return { carried: null, narrowed: null };
   const q = `event=pull_request_target&branch=${encodeURIComponent(pull.ref)}&per_page=100`;
   const runs = (await json(`/repos/${repo}/actions/workflows/ci-review.yml/runs?${q}`)).workflow_runs ?? [];
   const attempts = async (run) => {
