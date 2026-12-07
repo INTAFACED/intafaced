@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { GET } from '@/app/api/ledger-desk/[read]/route';
-import { LedgerDesk } from '@/components/ledger-desk';
+import { LedgerDesk, deskRefusal } from '@/components/ledger-desk';
 import { TransactionView } from '@/components/ledger-lookup';
 import { deskQuery, deskSearch, localToIso, parseDeskAnswer } from './desk';
 import type { LedgerTransaction } from '@/lib/ledger-lookup';

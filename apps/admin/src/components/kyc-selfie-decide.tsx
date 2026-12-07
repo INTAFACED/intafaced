@@ -18,7 +18,7 @@ const SELFIE_COPY: Record<SelfieDecision, { label: string; consequence: string; 
 };
 
 /** Why no new decision can be asked for on this row, or null when the selfie waits and has an id identity can be asked about. */
-function selfieDecideHold(selfieId: string | null, status: string): string | null {
+export function selfieDecideHold(selfieId: string | null, status: string): string | null {
   if (selfieId === null || !UUID.test(selfieId))
     return 'This row has no selfie id the console can ask identity about, so no decision can be asked for here.';
   if (status !== 'provided')

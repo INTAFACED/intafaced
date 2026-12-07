@@ -33,7 +33,7 @@ const OK_TEXT: Record<Exclude<StepName, 'execute'>, string> = {
 };
 
 /** What a closed document leaves on the page: words only, its contents dropped from the reply. */
-const DOCUMENT_CLOSED_REPLY: StepReply = {
+export const DOCUMENT_CLOSED_REPLY: StepReply = {
   ok: true,
   step: 'execute',
   detail: 'Document closed. Its contents are no longer on this page; opening it again needs a new approval.',

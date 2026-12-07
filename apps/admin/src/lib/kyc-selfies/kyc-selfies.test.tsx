@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { identityActionPayloadHash } from '../../../../../services/svc-identity/src/auth/privileged-dual-control';
-import { confirmPhrase, payloadHashFor, proposeInputFor, readDeskRequest, requestReason } from '@/lib/desk';
+import { selfieDecideHold } from '@/components/kyc-selfie-decide';
+import { confirmPhrase, payloadHashFor, proposeInputFor, readDeskRequest, requestReason, stepGate } from '@/lib/desk';
 import { kycSelfieDecideExecute } from './decide';
 import { readSelfie } from './selfie';
 

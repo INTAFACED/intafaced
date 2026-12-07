@@ -10,8 +10,8 @@ import 'server-only';
 export { confirmPhrase, readDeskRequest, requestReason, type DeskRequest, describeRequest, type VendorDecision } from './approval-packet';
 export { payloadHashFor, proposeInputFor } from './approval-hash';
 export type { ExecuteFn } from './approval-steps';
-export { type ExecuteReply } from '../approval-types';
-export { type Gate } from './desk-model';
+export { readStepReply, type ExecuteReply } from '../approval-types';
+export { stepGate, type Gate } from './desk-model';
 export { failureRefusal } from './failure-refusal';
 export {
   edgeCall,

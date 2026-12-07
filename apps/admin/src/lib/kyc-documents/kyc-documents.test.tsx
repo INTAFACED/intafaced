@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { identityActionPayloadHash } from '../../../../../services/svc-identity/src/auth/privileged-dual-control';
 import { createIdentityRouter } from '../../../../../services/svc-identity/src/router';
-import { StepReplyView } from '@/components/approval-workbench';
-import { confirmPhrase, payloadHashFor, proposeInputFor, readDeskRequest } from '@/lib/desk';
+import { DOCUMENT_CLOSED_REPLY, StepReplyView } from '@/components/approval-workbench';
+import { confirmPhrase, payloadHashFor, proposeInputFor, readDeskRequest, readStepReply, stepGate } from '@/lib/desk';
 import { readOpenedDocument, savedName, viewableImage, type OpenedDocument } from './document';
 import { kycDocumentOpenExecute } from './open';
 
