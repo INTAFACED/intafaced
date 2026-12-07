@@ -381,7 +381,7 @@ export const NOT_GATES = {
   'test-shards.mjs':
     'splits the test suite into the shards of the Tests job (SHARD_COUNT in ci-affected.mjs) on a run-everything change. Not a doctrine gate: it prints package lists for turbo and asserts nothing about the code. test-shards.test.mjs proves every package with a test script runs exactly once (whole in one shard, or as each of its SPLIT pieces once), fails on a dropped, repeated or lost piece.',
   'test-seconds.mjs':
-    "not a gate: writes tooling/ci/test-seconds.json, each package's measured test seconds from main's ci.yml Tests job logs, which test-shards.mjs packs the shards and splits the slow packages by (#14466). Needs a GitHub token and main's runs, so a laptop verify has no input; it is run by hand and its file reviewed in a pull request. Its tests are test-seconds.test.mjs.",
+    "not a gate: writes tooling/ci/test-seconds.json, each package's measured test seconds from main's ci.yml Tests job logs, which test-shards.mjs packs the shards and splits the slow packages by (#14466), and tooling/ci/test-file-seconds.json, each split package's measured file times, which tooling/vitest/timed-shard.mjs packs its pieces by (#14586). Needs a GitHub token and main's runs, so a laptop verify has no input; it is run by hand and its file reviewed in a pull request. Its tests are test-seconds.test.mjs.",
   'main-trust.mjs':
     'runs from main-trust.yml after a CI run on main finishes: re-runs a red run once, opens red / flaky issues, publishes the last-green branch. Needs a GitHub token and a finished run, so a laptop verify has no input. main-trust.test.mjs checks the decision table and parser.',
   'journeys-revert.mjs':
