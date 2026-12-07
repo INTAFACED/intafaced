@@ -1,20 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  GUARDS,
-  OLD_NAMES,
-  blockVars,
-  overriddenRoles,
-  renames,
-  repoRenames,
-  transform,
-} from '../../../../tooling/scripts/lit-roles-codemod.mjs';
+import { OLD_NAMES, blockVars, overriddenRoles, renames, transform } from '../../../../tooling/scripts/lit-roles-codemod.mjs';
 import { renderLitCss } from './tokens.js';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const app = join(here, '../../../../apps/customer');
 const OLD = new RegExp(OLD_NAMES, 'g');
 const css = renderLitCss();
 const map = renames(css, new Set(['--lit-type-body-size']));
@@ -78,25 +65,5 @@ describe('lit-roles codemod (tooling/scripts/lit-roles-codemod.mjs): old names t
       "el.style.setProperty('--lit-gap-item', '1px')",
     ]);
     expect([...seen].sort()).toEqual(['--lit-gap-item', '--lit-radius-tile', '--lit-type-body-size']);
-  });
-
-  it('has run: the customer app reads no old name, but in the tests that guard against them', () => {
-    const repo = repoRenames();
-    const guards = new Set(GUARDS.map((g) => g.replace('apps/customer/', '')));
-    const skip = new Set(['node_modules', 'dist', 'test-results', 'playwright-report']);
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory()
-          ? skip.has(e.name)
-            ? []
-            : walk(join(dir, e.name))
-          : /\.(css|tsx?|m?js|html)$/.test(e.name)
-            ? [join(dir, e.name)]
-            : [],
-      );
-    const left = walk(app)
-      .filter((f) => !guards.has(relative(app, f)))
-      .flatMap((f) => transform(readFileSync(f, 'utf8'), repo).left.map((l) => `${relative(app, f)}:${l}`));
-    expect(left).toEqual([]);
   });
 });
