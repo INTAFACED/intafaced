@@ -1,15 +1,15 @@
-# Volt kit (`@intafaced/ui/lit`)
+# The lit kit (`@intafaced/ui/lit`)
 
-The customer app's only look, built as a system (its values are still Volt's until the owner's new palette lands here; the direction lives in project-state `design/new-look/README.md`): role tokens, components, eight templates and the 3D objects. The app's root carries `data-look="lit"` from its first byte (`apps/customer/index.html`); the beta is dark only.
+The customer app's only look, built as a system: Lime A, the owner's palette, in the measures of the owner's redesign of the trading desk (the direction lives in project-state `design/new-look/README.md`). It holds the role tokens (`--lit-*`), components, eight templates and the 3D objects; a room reads only the roles, never an older `--if-*` or `--color-*` name for a colour, type size, font or radius. The app's root carries `data-look="lit"` from its first byte (`apps/customer/index.html`); the beta is dark only.
 
 ## Layout and owners
 
-| Path                                  | What                                                                                  | Owner lane |
-| ------------------------------------- | ------------------------------------------------------------------------------------- | ---------- |
-| `contracts.ts`                        | Frozen names: roles, type roles, templates, states, slots, components, doors          | B1 (lead)  |
-| `tokens.ts`, `lit.css`, `generate.ts` | Role token values for flat (no data-look), Volt dark, Volt light, Solid surfaces, Pro | B1         |
-| `components/`                         | The component sheet                                                                   | B1         |
-| `templates/`                          | The eight templates and the room scaffold                                             | B2         |
+| Path                                  | What                                                                         | Owner lane |
+| ------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
+| `contracts.ts`                        | Frozen names: roles, type roles, templates, states, slots, components, doors | B1 (lead)  |
+| `tokens.ts`, `lit.css`, `generate.ts` | Role token values for flat (no data-look), dark, light, Solid surfaces, Pro  | B1         |
+| `components/`                         | The component sheet                                                          | B1         |
+| `templates/`                          | The eight templates and the room scaffold                                    | B2         |
 
 | `../a11y/` | Solid surfaces switch, worst-pixel contrast, forced colours, focus | B4 |
 

@@ -29,7 +29,7 @@ export type DrawingKind =
   | 'brush';
 
 export type PatternVariant = 'abcd' | 'xabcd';
-/** Colour as a token name; the canvas reads the token (`--if-*`), never a literal. */
+/** Colour as a token name; the canvas reads the token (`--lit-*`, `--market-*`), never a literal. */
 export type Tone = 'accent' | 'up' | 'down' | 'text';
 export const TONES: readonly Tone[] = ['accent', 'up', 'down', 'text'];
 

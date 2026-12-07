@@ -271,7 +271,7 @@ describe('settings', () => {
     await click(buttonNamed('Settings for Simple moving average 20'));
     const offered = [...(field('Colour') as HTMLSelectElement).options];
     expect(offered.slice(0, 3).map((o) => o.textContent)).toEqual(['Amber', 'Yellow', 'Pink']);
-    expect(offered[0]!.style.color).toBe('var(--if-ma-1)');
+    expect(offered[0]!.style.color).toBe('var(--lit-study-1)');
   });
 
   it("the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)", async () => {
@@ -284,8 +284,8 @@ describe('settings', () => {
     expect(labels[0]!.querySelector('.st-pane-label-value')?.textContent).toBe('104.50');
     const colours = labels.map((p) => [...p.querySelectorAll('span')].map((span) => span.style.color));
     expect(colours).toEqual([
-      ['var(--if-ma-1)', 'var(--if-ma-1)'],
-      ['var(--if-ma-3)', 'var(--if-ma-3)'],
+      ['var(--lit-study-1)', 'var(--lit-study-1)'],
+      ['var(--lit-study-3)', 'var(--lit-study-3)'],
     ]);
   });
 

@@ -42,6 +42,9 @@
   --lit-corner-glow: transparent;
   --lit-top-glow: transparent;
   --lit-header-tint: var(--if-panel);
+  --lit-study-1: var(--if-ma-1);
+  --lit-study-2: var(--if-ma-2);
+  --lit-study-3: var(--if-ma-3);
   --lit-link-1: var(--if-up);
   --lit-link-2: var(--if-accent-text);
   --lit-link-3: var(--if-warn-text);
@@ -193,6 +196,9 @@
   --lit-top-glow: transparent;
   --lit-header-tint: var(--lit-solid-bg);
   --lit-grid-line: #171a22;
+  --lit-study-1: #ffa726;
+  --lit-study-2: #ec407a;
+  --lit-study-3: #27c6da;
   --lit-link-1: #a6d94e;
   --lit-link-2: #d99bff;
   --lit-link-3: #f2c14e;

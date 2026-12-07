@@ -271,8 +271,26 @@ export const COLOUR_NAMES = {
   down: 'Down colour',
 } as const satisfies Partial<Record<PaletteToken, string>>;
 
-/** The custom property a colour token is read from. */
-export const colourVar = (token: string): string => `--${token.startsWith('link-') ? 'lit' : 'if'}-${token}`;
+/**
+ * The custom property each colour token is read from: the kit's roles, and the market pair for up and down, which the
+ * red-for-up preference swaps (app/market-pair.css). The tokens stay the names a saved study keeps.
+ */
+const COLOUR_VAR: Readonly<Record<PaletteToken, string>> = {
+  'ma-1': '--lit-study-1',
+  'ma-2': '--lit-study-2',
+  'ma-3': '--lit-study-3',
+  lime: '--lit-text-1',
+  up: '--market-up',
+  down: '--market-down',
+  fg: '--lit-text-1',
+  'fg-2': '--lit-text-2',
+  'link-2': '--lit-link-2',
+  'link-3': '--lit-link-3',
+  'link-4': '--lit-link-4',
+};
+
+/** The custom property a colour token is read from; a token not in the palette reads the main text colour. */
+export const colourVar = (token: string): string => COLOUR_VAR[token as PaletteToken] ?? '--lit-text-1';
 
 /** The dialog's search: a study matches when the search text is in its name, its short name or one of its words. */
 export function searchStudies(query: string): StudyDef[] {
