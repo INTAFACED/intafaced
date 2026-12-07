@@ -1116,7 +1116,7 @@ function ModeSwitch({ owner, venue: v, symbols, run }: { owner: string; venue: V
  * moved between the main account and a sub-account as one signed venue transfer, shown on both; and a position move:
  * one signed venue action where the venue moves positions, refused in words where it moves none.
  */
-function SubAccounts({
+export function SubAccounts({
   owner,
   venue: v,
   mainRows,
@@ -1240,13 +1240,19 @@ function SubAccounts({
       {list.map((s) => (
         <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
       ))}
-      <label className="lt-field">
-        <span>{t('subName')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('subName')} />
-      </label>
-      <Button tone="secondary" onClick={() => void open()}>
-        {t('subOpen')}
-      </Button>
+      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
+          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
+      {subs.data ? (
+        <>
+          <label className="lt-field">
+            <span>{t('subName')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('subName')} />
+          </label>
+          <Button tone="secondary" onClick={() => void open()}>
+            {t('subOpen')}
+          </Button>
+        </>
+      ) : null}
       {list.length > 0 ? (
         <fieldset className="lt-stack" data-testid="positions-move-margin">
           <legend>{t('moveTitle')}</legend>
