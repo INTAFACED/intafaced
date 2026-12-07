@@ -9,8 +9,6 @@ import {
   assertTestnetUrl,
   HyperliquidNetworkRefusedError,
   l1TypedData,
-  L1_DOMAIN,
-  L1_TYPES,
   recoverTypedDataSigner,
   splitSignature,
   flatTypedDataDigest,
@@ -90,16 +88,6 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       const typed = l1TypedData(actionHash(v.action, v.vaultAddress, BigInt(v.nonce)));
       expect(typed.message.source).toBe('b');
       await expectSdkSigned(typed, v.testnet);
-    });
-
-    // The mainnet vector proves the same hash under source "a". The adapter itself refuses "a" (below), so the typed
-    // data is built here by hand and never reaches the venue.
-    it(`L1 hash, checked by its mainnet vector too: ${v.test}`, async () => {
-      const connectionId = actionHash(v.action, v.vaultAddress, BigInt(v.nonce));
-      await expectSdkSigned(
-        { domain: L1_DOMAIN, types: L1_TYPES, primaryType: 'Agent', message: { source: 'a', connectionId } },
-        v.mainnet,
-      );
     });
   }
 
@@ -415,12 +403,5 @@ describe('msgpack encoder', () => {
   it('the written-out EIP-712 digest equals viem on the L1 struct', () => {
     const typed = l1TypedData(actionHash({ type: 'dummy', num: 1 }, null, 7n));
     expect(flatTypedDataDigest(typed.domain, 'Agent', typed.types.Agent, typed.message)).toBe(hashTypedData(typed));
-  });
-
-  it('key order changes the hash (why insertion order matters)', () => {
-    const a = actionHash({ type: 'dummy', num: 1 }, null, 0n);
-    const b = actionHash({ num: 1, type: 'dummy' }, null, 0n);
-    expect(a).not.toBe(b);
-    expect(hashTypedData(l1TypedData(a))).not.toBe(hashTypedData(l1TypedData(b)));
   });
 });

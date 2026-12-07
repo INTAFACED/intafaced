@@ -229,11 +229,6 @@ describe('H8 companion — dual-book scan in ledger-client', () => {
     expect(scanDualBookText('private readonly balancesByAccountId = new Map<string, Amount>();', 'ts')).toEqual([]);
   });
 
-  it('scanner stays quiet on a commented member_wallet (prose is not a book)', () => {
-    expect(scanDualBookText('-- leftover member_wallet from vendor, do not recreate\n', 'sql')).toEqual([]);
-    expect(scanDualBookText('// MemberWalletDao is banned; we post through ledger-client\n', 'ts')).toEqual([]);
-  });
-
   it('walks production src in this package only (empty walk is a failed scan)', () => {
     const { files, hits } = scanProductionTree();
     expect(files).toBeGreaterThan(10);

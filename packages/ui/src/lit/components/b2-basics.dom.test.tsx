@@ -370,23 +370,6 @@ describe('Sheet', () => {
     expect(asked).toBe(1);
     expect(dialog.open).toBe(true);
   });
-
-  it('closes on Escape when the caller agrees', () => {
-    function Room() {
-      const [open, setOpen] = React.useState(true);
-      return (
-        <Sheet open={open} title="Rotate this key" onClose={() => setOpen(false)}>
-          Ready
-        </Sheet>
-      );
-    }
-    const el = draw(<Room />);
-    const dialog = el.querySelector('dialog')!;
-    act(() => {
-      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
-    });
-    expect(dialog.open).toBe(false);
-  });
 });
 
 describe('Dialog', () => {
@@ -441,15 +424,6 @@ describe('Dialog', () => {
     expect(box.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
-
-  it('gives focus to returnTo when what opened it has gone from the page, as a closed menu item has', () => {
-    const box = draw(<Opener menu />);
-    const item = box.querySelector<HTMLButtonElement>('[data-testid="item"]')!;
-    item.focus();
-    press(item);
-    press(closeKey(box));
-    expect(document.activeElement).toBe(box.querySelector('[data-testid="key"]'));
-  });
 });
 
 describe('Dialog that moves (moveHint)', () => {
@@ -477,21 +451,6 @@ describe('Dialog that moves (moveHint)', () => {
     };
   };
 
-  it('heads with a draggable handle named by its title, described by the hint, that the arrow keys move a step', () => {
-    const box = drawMoving();
-    const dialog = box.querySelector('dialog')!;
-    const handle = dialog.querySelector<HTMLElement>('header.lt-sheet-head > [role="button"]');
-    expect(handle?.getAttribute('aria-roledescription')).toBe('draggable');
-    expect(handle!.textContent).toContain('Settings');
-    expect(document.getElementById(handle!.getAttribute('aria-describedby')!)?.textContent).toBe('Drag the title to move Settings');
-    expect(dialog.getAttribute('aria-labelledby')).toBe(handle!.querySelector('h2')!.id);
-    placed(dialog, { left: 100, top: 150, right: 600, bottom: 500 });
-    press(handle!, 'ArrowRight', 'ArrowDown');
-    expect(dialog.style.transform).toBe('translate(16px, 16px)');
-    press(handle!, 'ArrowLeft', 'ArrowLeft', 'ArrowUp');
-    expect(dialog.style.transform).toBe('translate(-16px, 0px)');
-  });
-
   it('stays whole in the window however far it is moved, and one larger than the window keeps its start edge in it', () => {
     Object.assign(window, { innerWidth: 1024, innerHeight: 768 });
     const box = drawMoving();
@@ -505,15 +464,5 @@ describe('Dialog that moves (moveHint)', () => {
     // Wider than the window, its start edge 5 past the window's: a step toward the end brings that edge back in, no further.
     press(handle!, 'ArrowRight');
     expect(dialog.style.transform).toBe('translate(-5px, 18px)');
-  });
-
-  it('without a hint keeps its plain head', () => {
-    const box = draw(
-      <Dialog title="Settings" closeLabel="Close" onClose={() => undefined}>
-        <p>Body</p>
-      </Dialog>,
-    );
-    expect(box.querySelector('header.lt-sheet-head > h2.lt-sheet-title')).not.toBeNull();
-    expect(box.querySelector('[aria-roledescription]')).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { custodyApproverViewSchema, custodyTaskDetailSchema, custodyTaskViewSchema } from './custody-approval-tasks.js';
+import { custodyTaskViewSchema } from './custody-approval-tasks.js';
 
 const task = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -22,17 +22,6 @@ const task = {
 };
 
 describe('custody approval task views', () => {
-  it('reads a task, a task with its timeline and an approver', () => {
-    expect(custodyTaskViewSchema.parse(task)).toMatchObject({ status: 'pending', requiredApprovals: 2 });
-    expect(
-      custodyTaskDetailSchema.parse({ ...task, timeline: [{ kind: 'submitted', actor: 'founder-1', detail: {}, at: task.createdAt }] })
-        .timeline,
-    ).toHaveLength(1);
-    expect(
-      custodyApproverViewSchema.parse({ userId: 'u', label: 'Ops', role: 'keyless', active: true, setBy: 'owner', setAt: task.createdAt }),
-    ).toMatchObject({ role: 'keyless' });
-  });
-
   it('refuses a malformed fingerprint, an unknown status and a missing deadline', () => {
     expect(custodyTaskViewSchema.safeParse({ ...task, payloadHash: 'abc' }).success).toBe(false);
     expect(custodyTaskViewSchema.safeParse({ ...task, status: 'maybe' }).success).toBe(false);

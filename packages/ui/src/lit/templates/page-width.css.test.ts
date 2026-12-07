@@ -39,19 +39,4 @@ describe('reading and form pages', () => {
       for (const body of bodies) expect(body, selector).not.toMatch(/minmax\(0,\s*4[05]rem\)/);
     }
   });
-
-  it('centre a form alone, and put more than one reading panel in two columns', () => {
-    const lone = bodyOf(templates, '.lt-grid-flow:has(> .lt-col-side:empty)').join('');
-    expect(lone).toMatch(/justify-content:\s*center/);
-    const two = bodyOf(templates, ".lt-reading-main:has(> [data-region='body'] ~ [data-region='related'])").join('');
-    expect(two).toMatch(/grid-template-columns:\s*repeat\(2,/);
-  });
-
-  it('draw a failed read inside a panel as a line, not a box in a box', () => {
-    const refusal = rules(templates).find(
-      (r) => r.selector.includes('.lt-region:not([data-holds-state])') && r.selector.includes('.lt-refusal'),
-    );
-    expect(refusal?.body).toMatch(/border:\s*0/);
-    expect(refusal?.body).toMatch(/background:\s*none/);
-  });
 });

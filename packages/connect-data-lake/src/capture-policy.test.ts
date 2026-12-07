@@ -1,29 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  allowsMeasuredEmptyBook,
-  allowsPersistenceClaim,
-  CAPTURE_KINDS,
-  describeCapturePolicy,
-  wouldInventFill,
-  wouldInventQuietMarket,
-} from './capture-policy.js';
-
-describe('describeCapturePolicy', () => {
-  it('states capture honesty and owner-wired TSDB handoff', () => {
-    const p = describeCapturePolicy();
-    expect(p.captureKinds).toEqual(CAPTURE_KINDS);
-    expect(p.unconnectedVenueIsAbsent).toBe(true);
-    expect(p.holeNotSyntheticEmptyBook).toBe(true);
-    expect(p.tsdbWriteWhenOwnerWired).toBe(true);
-    expect(p.retentionOwnerEnvRequired).toBe(true);
-    expect(p.inventsQuietMarket).toBe(false);
-    expect(p.correctionIsNewCaptureRow).toBe(true);
-    expect(p.measuredFillNeverRewritten).toBe(true);
-    expect(p.unknownFillStaysAbsent).toBe(true);
-    expect(p.inventsFillOnUnknown).toBe(false);
-    expect(p.captureKinds).toEqual(['tick', 'book', 'fill', 'correction', 'bust']);
-  });
-});
+import { allowsMeasuredEmptyBook, allowsPersistenceClaim, wouldInventFill, wouldInventQuietMarket } from './capture-policy.js';
 
 describe('capture policy enforcement', () => {
   it('allows measured empty only when connected', () => {

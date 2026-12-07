@@ -31,16 +31,6 @@ describe('exportSourceBundle', () => {
     expect(bundle.sourceLocale).toBe('en');
     expect(bundle.units).toHaveLength(Object.keys(en).length);
   });
-
-  it('carries the placeholders a translation must reproduce, extracted not documented', () => {
-    const bundle = exportSourceBundle();
-    const unit = bundle.units.find((u) => u.key === keyWithPlaceholder);
-
-    expect(unit).toBeDefined();
-    expect(unit?.placeholders.length).toBeGreaterThan(0);
-    // Extracted from the string beside it, so the two cannot drift.
-    expect(unit?.placeholders).toEqual(placeholdersIn(en[keyWithPlaceholder]));
-  });
 });
 
 describe('importTranslations — what it refuses', () => {

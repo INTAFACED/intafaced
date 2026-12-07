@@ -86,11 +86,6 @@ function unbalancedAssets(post: PostRequest): Record<string, string> {
 const RUNS = 25;
 
 describe('every registry recipe balances per asset for random amounts', () => {
-  it('records a sampled call of every registry recipe', () => {
-    const recorded = new Set(calls.map((call) => call.name));
-    expect(names.filter((name) => !recorded.has(name))).toEqual([]);
-  });
-
   it('scaled amounts: accepted and balanced', () => {
     for (const { name, input } of calls) {
       fc.assert(

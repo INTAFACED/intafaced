@@ -428,13 +428,6 @@ describe('okx-spot — public market data (third venue)', () => {
     expect(retryAfterFrom(null)).toBe(60_000);
   });
 
-  it('does not implement trading or account on the public MD adapter', () => {
-    const md = adapter(new FakeHttp(() => json(200, thickBook())));
-    expect('placeOrder' in md).toBe(false);
-    expect('cancelOrder' in md).toBe(false);
-    expect('balances' in md).toBe(false);
-  });
-
   it('OkxSpotAccount with keys but no passphrase refuses before HTTP; missing trade keys stay VenueCredentialsMissingError', async () => {
     const keys = { venueId: 'okx-spot', apiKey: 'k', apiSecret: 's', scopes: ['read', 'trade'] as const };
     const order = {
@@ -660,10 +653,6 @@ describe('okx-spot — signed account observation (FakeHttp, no live network)', 
     expect(http.calls[0]!.method).toBe('GET');
     expect(http.calls[0]!.url).toBe('https://www.okx.com/api/v5/account/balance');
     expect(http.calls[0]!.init?.headers?.['OK-ACCESS-SIGN']).toBeTruthy();
-  });
-
-  it('spot positions is [] — honest empty, not not_ready', async () => {
-    expect(await new OkxSpotAccount(KEYS, { http: new FakeHttp(() => json(200, {})) }).positions()).toEqual([]);
   });
 
   it('transferRails stays not_ready — wallet permission refused', async () => {

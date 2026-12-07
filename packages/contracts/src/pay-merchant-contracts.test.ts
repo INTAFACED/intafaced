@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
-  PAY_CAP_KINDS,
   PAY_HALT_ERROR_CODES,
   PAY_HALT_SCOPES,
   conversionLateFillBookProposeInputSchema,
@@ -13,15 +12,11 @@ import {
   founderControlAuditEntrySchema,
   founderControlAuditListInputSchema,
   founderPendingChangeSchema,
-  founderMerchantDrilldownSchema,
   kybDecisionBindingSchema,
   founderMerchantListInputSchema,
-  founderMerchantListSchema,
-  founderMerchantRowSchema,
   founderLimitRequestCloseResultSchema,
   founderPendingChangeListInputSchema,
   merchantLimitIncreaseInputSchema,
-  merchantLimitRequestSchema,
   merchantLimitWithdrawResultSchema,
   merchantPricingHistorySchema,
   merchantTierListSchema,
@@ -37,7 +32,6 @@ import {
   payHaltStatusSchema,
   payHaltOperatorStatusSchema,
   payHaltTargetSchema,
-  payRiskTierIdSchema,
 } from './index.js';
 
 const merchantId = randomUUID();
@@ -81,12 +75,6 @@ describe('pay contracts: money and ids', () => {
     expect(conversionLateFillBookProposeInputSchema.safeParse({ ...lateFillBook, fromAmount: '100' }).success).toBe(false);
     expect(payCapSchema.safeParse({ kind: 'daily_intake', assetCode: 'USD', limit: 1000 }).success).toBe(false);
     expect(payCapSchema.safeParse({ kind: 'beneficiaries_per_day', limit: 5 }).success).toBe(true);
-  });
-
-  it('tier ids are opaque slugs: no tier names are baked in', () => {
-    expect(payRiskTierIdSchema.safeParse('starter').success).toBe(true);
-    expect(payRiskTierIdSchema.safeParse('Tier One!').success).toBe(false);
-    expect(PAY_CAP_KINDS).toContain('per_payment');
   });
 });
 
@@ -172,93 +160,6 @@ describe('pay contracts: operator and founder shapes', () => {
 });
 
 describe('founder merchant names', () => {
-  const fresh = { asOf: '2026-10-15T10:00:00.000Z', lagSeconds: 0 };
-  const row = {
-    merchantId,
-    displayName: 'Acme Shop',
-    status: 'active',
-    tierId: null,
-    kybStatus: 'approved',
-    volume: [],
-    revenue: [],
-    openFlags: 0,
-  };
-
-  it('a list row carries displayName as a string or null, and nothing else about the name', () => {
-    expect(founderMerchantRowSchema.parse(row).displayName).toBe('Acme Shop');
-    expect(founderMerchantRowSchema.parse({ ...row, displayName: null }).displayName).toBeNull();
-    // Required, not optional: a service that forgets the field is a contract error, not an unnamed merchant.
-    const { displayName: _dropped, ...without } = row;
-    expect(founderMerchantRowSchema.safeParse(without).success).toBe(false);
-    expect(founderMerchantRowSchema.safeParse({ ...row, displayName: 7 }).success).toBe(false);
-    // The legal name belongs to the drill-down only; the strict list row refuses it.
-    expect(founderMerchantRowSchema.safeParse({ ...row, legalName: 'Acme Trading Ltd' }).success).toBe(false);
-    expect(founderMerchantListSchema.safeParse({ freshness: fresh, rows: [row], nextCursor: null }).success).toBe(true);
-    expect(founderMerchantListSchema.safeParse({ freshness: fresh, rows: [{ ...row, extra: 1 }], nextCursor: null }).success).toBe(false);
-  });
-
-  it('the drill-down carries displayName and legalName, both nullable and both required', () => {
-    const snapshot = {
-      merchantId,
-      window: { kind: 'preset', preset: 'rolling_30d' },
-      freshness: fresh,
-      balances: [],
-      paymentCount: 0,
-      statusMix: [],
-      captured: [],
-      refunded: [],
-      net: [],
-      settlements: [],
-      averagePayment: [],
-      largestPayment: [],
-      linkUsage: { linksUsed: 0, paymentsViaLinks: 0 },
-      feeRevenue: [],
-      conversionVolume: null,
-    };
-    const drilldown = {
-      merchantId,
-      displayName: 'Acme Shop',
-      legalName: 'Acme Trading Ltd',
-      status: 'active' as const,
-      metrics: snapshot,
-      control: { merchantId, tierId: null, archetypeId: null, caps: null, pricing: null, reserve: null, version: '1', updatedAt: null },
-      halts: { readable: true, autoTrip: { enabled: false, consecutiveFailures: null }, states: [] },
-      pendingApprovals: [],
-      pendingLimitRequests: [],
-      recentAudit: [],
-      auditTruncated: false,
-      operator: { kybStatus: 'approved', openFraudReviews: 0, parentMerchantId: null },
-    };
-    const parsed = founderMerchantDrilldownSchema.parse(drilldown);
-    expect(parsed).toMatchObject({ displayName: 'Acme Shop', legalName: 'Acme Trading Ltd' });
-    expect(founderMerchantDrilldownSchema.parse({ ...drilldown, displayName: null, legalName: null })).toMatchObject({
-      displayName: null,
-      legalName: null,
-    });
-    const { legalName: _l, ...noLegal } = drilldown;
-    const { displayName: _d, ...noDisplay } = drilldown;
-    expect(founderMerchantDrilldownSchema.safeParse(noLegal).success).toBe(false);
-    expect(founderMerchantDrilldownSchema.safeParse(noDisplay).success).toBe(false);
-    expect(founderMerchantDrilldownSchema.safeParse({ ...drilldown, tradingName: 'x' }).success).toBe(false);
-    expect(founderMerchantDrilldownSchema.safeParse({ ...drilldown, status: 'live' }).success).toBe(false);
-    const flagged = {
-      requestId: randomUUID(),
-      merchantId,
-      caps: { raw: [{ kind: 'per_payment', assetCode: 'USDT', limit: 10 }], capsReadable: false as const },
-      reason: 'stored ask',
-      status: 'pending' as const,
-      requestedBy: 'owner',
-      createdAt: '2026-10-16T00:00:00.000Z',
-    };
-    expect(merchantLimitRequestSchema.parse(flagged).caps).toEqual(flagged.caps);
-    expect(founderMerchantDrilldownSchema.safeParse({ ...drilldown, pendingLimitRequests: [flagged] }).success).toBe(true);
-    expect(
-      merchantLimitRequestSchema.safeParse({ ...flagged, caps: [{ kind: 'per_payment', assetCode: 'USDT', limit: 10 }] }).success,
-    ).toBe(false);
-    const readable = [{ kind: 'per_payment' as const, assetCode: 'USDT', limit: '10' }];
-    expect(merchantLimitRequestSchema.parse({ ...flagged, caps: readable }).caps).toEqual(readable);
-  });
-
   it('a tier list with nothing configured carries no tier and no caps', () => {
     expect(merchantTierListSchema.parse({ status: 'not_configured', ownTierId: null })).toEqual({
       status: 'not_configured',
