@@ -241,7 +241,7 @@ const BETA_WS_SOCKETS = '1000';
  * A tester's signed venue connection lasts a day (TEST), not the journeys' one minute: on the minute, the room read
  * "Connection expired" at the time it was signed (#14305). svc-protocol takes 30 s to 30 days.
  */
-export const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
+const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
