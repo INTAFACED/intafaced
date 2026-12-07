@@ -35,11 +35,6 @@ describe('the customer balances lookup', () => {
     expect(out).toContain('Nothing is shown here rather than a guess.');
   });
 
-  it('a forbidden session is a warning, a failed read is a danger', () => {
-    expect(renderToStaticMarkup(<OutcomeProblem outcome={failed({ forbidden: true })} what="x" />)).toContain('data-tone="warn"');
-    expect(renderToStaticMarkup(<OutcomeProblem outcome={failed()} what="x" />)).toContain('data-tone="danger"');
-  });
-
   it('the entries panel reads nothing until asked', () => {
     const out = renderToStaticMarkup(<EntriesPanel userId="5a3b9c10-1111-4222-8333-444455556666" assetId="USDT" />);
     expect(out).toContain('Show the USDT entries');

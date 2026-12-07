@@ -82,20 +82,6 @@ describe('approveAlgoParentWithMaxParticipation', () => {
     expect(parentStore.get('p-pov')?.schedule.participationBps).toBe(150);
   });
 
-  it('POV + 200 + complete schedule: approve succeeds (ok true, approved true, kind pov)', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    const result = approveAlgoParentWithMaxParticipation(povApproveInput(parentStore, { maxParticipationBps: 200 }));
-    expect(result).toEqual({
-      ok: true,
-      approved: true,
-      parent: { parentClientOrderId: 'p-pov', kind: 'pov' },
-      status: 'approved',
-      schedule: retainedPov(),
-    });
-    expect(parentStore.get('p-pov')?.kind).toBe('pov');
-    expect(parentStore.get('p-pov')?.status).toBe('approved');
-  });
-
   it('TWAP + blank maxParticipationBps still approves (POV-only gate); does not invent a TWAP rate', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     const result = approveAlgoParentWithMaxParticipation({

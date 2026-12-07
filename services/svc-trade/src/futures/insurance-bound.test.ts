@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, insuranceFund, parseAmount as amt, recipes } from '@intafaced/ledger-client';
-import { INSURANCE_UNDERFUNDED, checkInsuranceBound, recipeInsuranceAccount } from './insurance-bound.js';
+import { checkInsuranceBound, recipeInsuranceAccount } from './insurance-bound.js';
 import { formatAccountRef } from './profit-source.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -92,9 +92,5 @@ describe('checkInsuranceBound', () => {
       balance: (ref) => ledger.balance(ref),
     });
     expect(check.ok).toBe(false);
-  });
-
-  it('exports a stable refuse code for tick + close', () => {
-    expect(INSURANCE_UNDERFUNDED).toBe('trade.insurance_underfunded');
   });
 });

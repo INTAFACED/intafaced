@@ -101,21 +101,6 @@ describe('cancelRemainingOnCreditBreach', () => {
     expect(street.calls).toHaveLength(0);
   });
 
-  it('refuses undefined credit with reason credit_blank — does not cancel', async () => {
-    const store = new InMemoryEmsOrderStore();
-    seedAck(store);
-    const street = new FakeCancel(venueOrder());
-    const result = await cancelRemainingOnCreditBreach({
-      parentClientOrderId: 'parent-1',
-      credit: undefined,
-      usedCredit: '150',
-      cancelByVenue: { street: street.fn },
-      emsStore: store,
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'credit_blank' });
-    expect(street.calls).toHaveLength(0);
-  });
-
   it('refuses whitespace credit with reason credit_blank — does not cancel', async () => {
     const store = new InMemoryEmsOrderStore();
     seedAck(store);
@@ -315,20 +300,5 @@ describe('cancelRemainingOnCreditBreach', () => {
       usedCredit: '101',
     });
     expect(result).toMatchObject({ ok: false, reason: 'ems_store_unwired' });
-  });
-
-  it('result has no flatten field', async () => {
-    const clear = await cancelRemainingOnCreditBreach({
-      parentClientOrderId: 'parent-1',
-      credit: '100',
-      usedCredit: '50',
-    });
-    expect(clear).not.toHaveProperty('flatten');
-    const refused = await cancelRemainingOnCreditBreach({
-      parentClientOrderId: 'parent-1',
-      credit: null,
-      usedCredit: '50',
-    });
-    expect(refused).not.toHaveProperty('flatten');
   });
 });

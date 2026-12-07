@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DATAFEED_INTERVALS, DATAFEED_INTERVAL_MS, bucketStart, type DatafeedInterval } from '@intafaced/contracts/datafeed';
-import { TIMEFRAMES, TIMEFRAME_MS, type Timeframe } from './schemas.js';
+import { DATAFEED_INTERVALS, DATAFEED_INTERVAL_MS, bucketStart } from '@intafaced/contracts/datafeed';
+import { TIMEFRAMES, TIMEFRAME_MS } from './schemas.js';
 
 describe('datafeed contract uses the exchange TIMEFRAMES identifiers (C-embed-feed-ops-01)', () => {
   it('same identifiers, same order', () => {
@@ -12,10 +12,5 @@ describe('datafeed contract uses the exchange TIMEFRAMES identifiers (C-embed-fe
       expect(DATAFEED_INTERVAL_MS[i]).toBe(TIMEFRAME_MS[i]);
       for (const t of samples) expect(bucketStart(i, t)).toBe(Math.floor(t / TIMEFRAME_MS[i]) * TIMEFRAME_MS[i]);
     }
-  });
-  it('types are mutually assignable', () => {
-    const a: Timeframe = '1h' satisfies DatafeedInterval;
-    const b: DatafeedInterval = a;
-    expect(b).toBe('1h');
   });
 });

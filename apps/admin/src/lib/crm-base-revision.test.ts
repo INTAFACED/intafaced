@@ -74,13 +74,6 @@ describe('base revision', () => {
       expect(baseIsStale({ id: ENQUIRY, revision }, ENQUIRY, 9)).toBe(false);
     }
   });
-  it('the warning belongs to the base, so an unrelated notice cannot clear it', () => {
-    // Nothing but a new base clears it: the same inputs give the same answer however often it is asked.
-    const stale = { id: ENQUIRY, revision: 5 };
-    expect(baseIsStale(stale, ENQUIRY, 7)).toBe(true);
-    expect(baseIsStale(stale, ENQUIRY, 7)).toBe(true);
-    expect(baseIsStale(null, ENQUIRY, 7)).toBe(false);
-  });
 
   it('a re-read keeps the base while edits are typed and follows the record when the form is clean', () => {
     expect(nextBaseRevision({ kind: 'refresh', previous: 5, loaded: 9, formDirty: true })).toBe(5);

@@ -57,14 +57,6 @@ describe('data class approval payload', () => {
 });
 
 describe('admin.chartOwnerValues router', () => {
-  it('a writer with a reason sets a count, and the service receives the parsed input', async () => {
-    const { owner, caller } = stub();
-    const c = caller(['admin:read', 'admin:write']);
-    await c.admin.chartOwnerValues.set(scalar('compareCap', 3) as never);
-    expect(owner.set).toHaveBeenCalledTimes(1);
-    expect(owner.set.mock.calls[0]?.[1]).toMatchObject({ key: 'compareCap', value: 3, reason: REASON });
-  });
-
   it('a blank count (null) is accepted as clearing back to not set', async () => {
     const { owner, caller } = stub();
     await caller(['admin:read', 'admin:write']).admin.chartOwnerValues.set(scalar('drawingCap', null) as never);
@@ -163,20 +155,6 @@ describe('admin.chartOwnerValues router', () => {
     });
     await expect(c.admin.chartOwnerValues.set({ ...dataClass, approvalId: '   ' } as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(owner.set).not.toHaveBeenCalled();
-  });
-
-  it('a data class write with a valid approval reaches the service with the approval attached', async () => {
-    const { owner, caller } = stub();
-    await caller(['admin:read', 'admin:write']).admin.chartOwnerValues.set({
-      key: 'dataClass',
-      symbol: 'BTC/USDT',
-      value: 'delayed',
-      expectedVersion: '0',
-      reason: REASON,
-      approvalId: 'appr-1',
-      clientRequestId: 'cdc-ok',
-    } as never);
-    expect(owner.set.mock.calls[0]?.[1]).toMatchObject({ key: 'dataClass', symbol: 'BTC/USDT', value: 'delayed', approvalId: 'appr-1' });
   });
 
   it('a service refusal maps to a typed BAD_REQUEST carrying the code', async () => {

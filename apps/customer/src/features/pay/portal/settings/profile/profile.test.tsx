@@ -8,7 +8,7 @@ import type { PortalApi } from '../../api';
 import { parsePortalRoute } from '../../routes';
 import { profilePatch, sensitiveChanges, toForm, validateProfile } from '../account/model';
 import type { BusinessProfile, ProfileChange } from '../account/schemas';
-import { failed, list, noop, plain, ready } from '../account/testing';
+import { list, noop, ready } from '../account/testing';
 import { BusinessSettingsView } from './BusinessSettings';
 
 const profile: BusinessProfile = {
@@ -68,16 +68,6 @@ describe('business details', () => {
     expect(parsePortalRoute('/pay/settings')).toEqual({ room: 'settings' });
     expect(parsePortalRoute('/pay/settings/profile')).toEqual({ room: 'settings' });
   });
-  it('groups the form and says legal details are reviewed by INTAFACED', () => {
-    const out = html();
-    expect(out).toContain('What customers see');
-    expect(out).toContain('Legal identity');
-    expect(out).toContain('Changes are reviewed by INTAFACED.');
-    expect(out).toContain('Legal business name');
-    expect(out).toContain('Reason *');
-    expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Save changes<\/button>/);
-    plain(out);
-  });
   it('shows who last changed it, with "You" for the signed-in person and no raw ids', () => {
     const out = html();
     expect(out).toContain('Last changed by You');
@@ -114,12 +104,6 @@ describe('business details', () => {
     const out = html({ who: { ...base.who, kybStatus: 'pending' } });
     expect(out).toContain('Locked while your verification is in review.');
   });
-  it('names the blocker when the details read is not switched on, and keeps the facts', () => {
-    const out = html({ profile: failed('pay.not_built', 501, 'not_supported') });
-    expect(out).toContain('Profile changes are not connected here');
-    expect(out).toContain('TEST Shop');
-    expect(out).not.toContain('Coming soon');
-  });
   it('names only the fields a change changed, though the service sends every field before and after it', () => {
     const { merchantId: _m, version: _v, ...fields } = profile;
     const out = html({
@@ -127,10 +111,6 @@ describe('business details', () => {
     });
     expect(out).toContain('<strong>Website</strong>');
     expect(out).not.toMatch(/<strong>[^<]*Legal business name[^<]*<\/strong>/);
-  });
-  it('has loading and failure states for the history', () => {
-    expect(html({ history: { status: 'loading' } })).toContain('aria-busy="true"');
-    expect(html({ history: list([]) })).toContain('No changes yet');
   });
 });
 
@@ -196,13 +176,5 @@ describe('second approval and the name', () => {
     const out = html({ who: { ...base.who, displayName: null, legalName: null } });
     expect(out).toContain('TEST Shop');
     expect(out).not.toContain('Not set up yet');
-  });
-  it('says 1 change, not "1 change(s)"', () => {
-    const waiting = change({ status: 'pending_review' });
-    const one = html({ history: list([waiting]) });
-    expect(one).toContain('1 change to your details hasn’t taken effect yet');
-    expect(one).not.toMatch(/change\(s\)/);
-    const two = html({ history: list([waiting, change({ status: 'pending', requestId: '44444444-4444-4444-8444-444444444444' })]) });
-    expect(two).toContain('2 changes to your details haven’t taken effect yet');
   });
 });

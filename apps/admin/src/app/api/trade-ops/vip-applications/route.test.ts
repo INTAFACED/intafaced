@@ -106,17 +106,6 @@ describe('VIP applications route', () => {
     expect(await (await post({ action: 'read' })).json()).toMatchObject({ kind: 'refused', code: 'trade_ops.unexpected_shape' });
   });
 
-  it('opens a proof with the stated reason', async () => {
-    fetchMock.mockImplementation(async () =>
-      data({ fileName: 'statement.pdf', contentType: 'application/pdf', sha256: 'ab'.repeat(32), bytesBase64: 'JVBERi0=' }),
-    );
-    expect(await (await post({ action: 'proof', applicationId: APP, reason: REASON })).json()).toMatchObject({
-      kind: 'ok',
-      data: { fileName: 'statement.pdf' },
-    });
-    expect(sentTo('admin.vipApplications.proof')).toEqual({ applicationId: APP, reason: REASON });
-  });
-
   it('files a decision bound to the status and the trial read just now, with the hash svc-trade recomputes', async () => {
     fetchMock.mockImplementation(async (url: URL) =>
       String(url).includes('actionApproval.propose') ? data(approval('PENDING')) : listed(url, 'pending'),

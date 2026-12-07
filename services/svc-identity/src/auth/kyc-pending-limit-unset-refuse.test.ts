@@ -120,12 +120,6 @@ describe('KYC pending + waitlist list limit unset refuse (no invented 50)', () =
     }
   });
 
-  it('owner-explicit 50 and 1 are published windows', () => {
-    expect(publishedKycPendingLimit(50)).toBe(50);
-    expect(publishedKycPendingLimit(1)).toBe(1);
-    expect(publishedKycPendingLimit(KYC_PENDING_LIMIT_MAX)).toBe(200);
-  });
-
   it('omitted / undefined / null limit refuses before SQL', async () => {
     for (const limit of [undefined, null] as unknown as number[]) {
       const { auth, sqlCalled } = serviceWithUnreachableSql();

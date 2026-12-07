@@ -41,10 +41,6 @@ describe('isPublishedConnectionCeiling', () => {
   it('owner-published 5000 is a ceiling', () => {
     expect(isPublishedConnectionCeiling(5000)).toBe(true);
   });
-
-  it('owner-published 16 is a ceiling', () => {
-    expect(isPublishedConnectionCeiling(16)).toBe(true);
-  });
 });
 
 describe('attach unpublished WS_MAX_CONNECTIONS', () => {

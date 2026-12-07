@@ -1616,6 +1616,27 @@ test('the reviewer-call check fails on each planted fault', async () => {
   }
 });
 
+/** The steps that run the reviewer CLI whose env lacks the 5-minute cache: each is one call, minutes long, and the 1-hour
+ *  cache a subscription writes by default costs $8/M against $5/M, for reads that never come (project-state#4480). */
+function cacheFaults(wf) {
+  const steps = wf.split(/\n(?= {6}- (?:name|uses):)/).filter((s) => /node_modules\/\.bin\//.test(s));
+  const faults = steps.length === 2 ? [] : [`${steps.length} steps run the reviewer, not the review's and the reader's`];
+  for (const s of steps)
+    if (!/\n {8}env:\n(?: {10}.*\n)*? {10}CLAUDE_CODE_PROMPT_CACHE_TTL: 5m\n/.test(s))
+      faults.push(`${/- name: (.*)/.exec(s)?.[1]} writes the 1-hour cache`);
+  return faults;
+}
+
+test('every reviewer step writes its cache at the 5-minute price, and the check fails when one does not', async () => {
+  const { readFileSync } = await import('node:fs');
+  const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+  assert.deepEqual(cacheFaults(wf), []);
+  const line = '          CLAUDE_CODE_PROMPT_CACHE_TTL: 5m\n';
+  const first = wf.replace(line, ''),
+    second = wf.slice(0, wf.lastIndexOf(line)) + wf.slice(wf.lastIndexOf(line) + line.length);
+  for (const text of [first, second, wf.replaceAll('TTL: 5m', 'TTL: 1h')]) assert.notEqual(cacheFaults(text).length, 0);
+});
+
 test('a map rebuilt from new runs groups the paths that gain and lose the same journeys, and leaves nothing out (#7724)', () => {
   const paths = (n, v) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`apps/customer/src/f${i}.tsx`, v]));
   const before = {

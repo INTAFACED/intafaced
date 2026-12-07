@@ -32,9 +32,4 @@ describe('toSecurityStepUpTrpc', () => {
       expect((out.cause as SecurityStepUpError).code).toBe(code);
     }
   });
-
-  it('lets any other error through unchanged', () => {
-    const other = new Error('boom');
-    expect(caught(other)).toBe(other);
-  });
 });

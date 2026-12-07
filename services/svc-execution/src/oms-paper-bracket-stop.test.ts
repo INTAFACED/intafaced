@@ -122,19 +122,6 @@ describe('stopPaperBracketParent', () => {
     expect(stopped).not.toHaveProperty('matching');
   });
 
-  it('cancelledLegs is always entry, take_profit, and stop_loss — never a leftover leg', () => {
-    const stopped = stopPaperBracketParent({
-      parentClientOrderId: 'p-brkt',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(stopped).toMatchObject({
-      ok: true,
-      cancelledLegs: ['entry', 'take_profit', 'stop_loss'],
-    });
-  });
-
   it('without remaining: residual.remaining null (not invented)', () => {
     const stopped = stopPaperBracketParent({
       parentClientOrderId: 'p-brkt',

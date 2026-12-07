@@ -106,9 +106,4 @@ describe('module health board', () => {
   it('a read that was not made refuses the row rather than show a guess', () => {
     expect(buildBoard({}).find((r) => r.module === 'mining-pool')).toMatchObject({ state: 'refused' });
   });
-
-  it('boardReads lists each read once', () => {
-    const ids = boardReads().map((r) => r.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
 });

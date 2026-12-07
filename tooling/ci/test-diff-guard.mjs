@@ -24,11 +24,12 @@
  *   Test-change: <the reason a reviewer can check>
  * which turns the failure into a printed notice. The reviewer sees both.
  *
- * The owner's decision of 12 Nov 2026 (REVIEW.md, project-state row d76), that a test may be deleted or rewritten when
- * what it guarded is still guarded and the pull request names which, is carried by that line: for 2 and 3 its reason
- * names what still guards the test (a type, a lint rule id, a test path or a journey step id), and the CI review judges
- * it. Every test keeps 1-5. (A list of which tests could go without a line was tried on #8252 and dropped: three CI
- * reviews in a row found a money, sign-in or permission test it freed.)
+ * The owner's rule on which tests stay (REVIEW.md, project-state row d76, project-state decision PR #4544, 7 Dec 2026),
+ * Theo's rule: a test may be deleted, or cut down, when it doesn't name a realistic production bug we would actually fix
+ * soon; it holds for every test, money, custody, sign-in and permission tests included, and nothing has to replace a test
+ * it removes. Never to get green: a failing test is fixed or its failure explained, not removed. Journey tests keep every
+ * protection they have today. It is carried by that line: for 2 and 3 its reason may be "d76 (Theo's rule)", and the CI
+ * review judges each deleted or cut-down test by the bug its own deleted lines name. Every test keeps 1-5.
  *
  *   7. a test file deleted or loosened (deleted, or any of 1-5 found in it) that failed in a `Tests (…)` job on an
  *      earlier head of the same pull request. Never to get green: a failing test is fixed or its failure explained,

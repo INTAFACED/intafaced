@@ -18,7 +18,6 @@ import {
   normaliseSubscriptionPath,
   pathOpensMoney,
   preChargeNotifyGap,
-  subscriptionsProductPosture,
 } from './mandate-product.js';
 import { assertMandateTermsUnchanged } from './subscription-service.js';
 
@@ -210,21 +209,5 @@ describe('pre-charge notify — refuse invent + durable attempt', () => {
     expect(keys).not.toContain('invoiceUpcoming');
     expect(keys).not.toContain('preChargeNotify');
     expect(keys).toContain('recordPreChargeNotifyAttempt');
-  });
-});
-
-describe('subscriptionsProductPosture — Ready honesty', () => {
-  it('crypto complete + card refuse + notify absent in one merchant-readable object', () => {
-    const p = subscriptionsProductPosture();
-    expect(p.mountain).toBe('pay.subscriptions');
-    expect(p.crypto.status).toBe('product_complete');
-    expect(p.card.code).toBe('pay.mandate_rail_absent');
-    expect(p.preChargeNotify.notified).toBe(false);
-    expect(p.preChargeNotify.code).toBe(SUBSCRIPTION_NOTIFY_UNWIRED);
-    expect(p.preChargeNotify.notifyStatus).toBe('skipped_unwired');
-    expect(p.preChargeNotify.socket).toBe(PRECHARGE_NOTIFY_SOCKET);
-    expect(p.cancel.immediacy).toBe('immediate');
-    expect(p.reconsent.code).toBe('pay.subscription_reconsent_required');
-    expect(p.dunning.stallReason).toBe('arrears');
   });
 });

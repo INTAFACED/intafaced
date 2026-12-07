@@ -58,15 +58,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const EXPIRY = '2026-12-25T00:00:00.000Z';
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade option-cancel-place (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;

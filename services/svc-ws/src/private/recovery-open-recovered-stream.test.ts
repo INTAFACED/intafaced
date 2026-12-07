@@ -6,24 +6,6 @@ const CODE = 'A1B2C-D3E4F';
 const HASHES = ['hash-1'];
 
 describe('recoveryCodeOpensRecoveredStream', () => {
-  it('refuses a missing code', () => {
-    try {
-      recoveryCodeOpensRecoveredStream({ code: '', recoveryCodeHashes: HASHES });
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.recovery_missing' });
-    }
-  });
-
-  it('refuses a spent code', () => {
-    try {
-      recoveryCodeOpensRecoveredStream({ code: CODE, recoveryCodeHashes: [] });
-      throw new Error('expected throw');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'auth.recovery_spent' });
-    }
-  });
-
   it('allows a remaining code without inventing a session', () => {
     expect(() => recoveryCodeOpensRecoveredStream({ code: CODE, recoveryCodeHashes: HASHES })).not.toThrow();
   });

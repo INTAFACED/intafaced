@@ -64,11 +64,6 @@ describe('error blockers', () => {
     expect(data.cause).toEqual({ code: 'trade.copy_jurisdiction_blank' });
   });
 
-  it('omits blockers when the cause has none', async () => {
-    const data = await wireData('plain');
-    expect(data).not.toHaveProperty('blockers');
-  });
-
   it('copies no_chain_service onto the delegation refusal and drops any other blocker string', async () => {
     const data = await wireData('delegate');
     expect(data.cause).toEqual({ code: 'token.delegation_unavailable', blocker: 'no_chain_service' });

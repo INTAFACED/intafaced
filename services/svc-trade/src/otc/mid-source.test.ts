@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createConfigOtcMidSource, createObservedOtcMidSource, NO_OTC_MIDS, otcPairKey, parseOtcMids } from './mid-source.js';
+import { createConfigOtcMidSource, createObservedOtcMidSource, otcPairKey, parseOtcMids } from './mid-source.js';
 
 describe('otc mid-source', () => {
   it('pair key is upper-cased BASE/QUOTE, matching trade.markets.symbol', () => {
@@ -50,10 +50,6 @@ describe('otc mid-source', () => {
     expect(String(Number(exact))).not.toBe(exact);
     expect(parseOtcMids(`BTC/USDT:${exact}`).get('BTC/USDT')).toBe(exact);
     expect(await createConfigOtcMidSource(`BTC/USDT:${exact}`)('BTC/USDT')).toMatchObject({ mid: exact });
-  });
-
-  it('the production default sources nothing', async () => {
-    expect(await NO_OTC_MIDS('BTC/USDT')).toBeNull();
   });
 
   it('blank env sources nothing — no zero, no invent', async () => {

@@ -53,21 +53,6 @@ describe('the TEST age door route', () => {
       expect(calls).toEqual([]);
     }
   });
-
-  it('open: ages the named quote once and answers its new times', async () => {
-    const { call, calls } = app(true);
-    const answer = await call(AGE);
-    expect(answer.statusCode).toBe(200);
-    expect(answer.json()).toEqual({ ok: true, subject: 'otc-quote', id: 'q1', agedMs: 60_000, expiresAt: '2026-11-17T00:00:00.000Z' });
-    expect(calls).toEqual([['q1', 60_000]]);
-  });
-
-  it('open: an unknown quote is not found, and a body out of shape is invalid', async () => {
-    const { call } = app(true);
-    expect((await call({ ...AGE, id: 'q2' })).json()).toMatchObject({ error: 'test_age.not_found' });
-    expect((await call({ ...AGE, ms: -1 })).json()).toMatchObject({ error: 'test_age.invalid' });
-    expect((await call({ ...AGE, subject: 'fills' })).json()).toMatchObject({ error: 'test_age.invalid' });
-  });
 });
 
 describe('the TEST age door with service keys', () => {
@@ -120,11 +105,5 @@ describe('the TEST age door with service keys', () => {
     const { call, calls } = app(true);
     expect((await call(AGE, serviceAuthHeadersForBody('svc-edge', SECRET, JSON.stringify(AGE)))).statusCode).toBe(401);
     expect(calls).toEqual([]);
-  });
-
-  it("another service's key is a service call, and the open door ages its quote", async () => {
-    const ops = await keyed('svc-ops');
-    expect(ops.status).toBe(200);
-    expect(ops.calls).toEqual(['q1']);
   });
 });

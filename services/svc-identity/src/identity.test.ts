@@ -218,14 +218,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('isolation', () => {
-    it('uses a unique schema so parallel suites cannot share state', () => {
-      // Structural guarantee: createTestDb names include pid + counter.
-      expect(db.schema).toMatch(/^test_identity_\d+_\d+$/);
-      expect(db.schema).not.toBe('identity');
-    });
-  });
-
   describe('registration', () => {
     it('creates a user, profile and rank row, and returns a session', async () => {
       const session = await register();

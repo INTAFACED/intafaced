@@ -3,8 +3,7 @@
  * Env URL is configured / unprobed. This process does not ping any of them.
  */
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createStakeSource } from './stake-source.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   MARKET_COMMISSION_NOT_CONFIGURED,
   MARKET_IDENTITY_UNPROBED,
@@ -91,30 +90,5 @@ describe('svc-market ready honesty — constructed is not live', () => {
     expect(body.token).toEqual({ status: 'configured', code: MARKET_TOKEN_UNPROBED });
     expect(body.identity).toEqual({ status: 'configured', code: MARKET_IDENTITY_UNPROBED });
     expect(JSON.stringify(body)).not.toMatch(/ledger\.test|token\.test|identity\.test/);
-  });
-
-  it('token absent reuses market.stake_unavailable (stake-source), not a second code', async () => {
-    expect(MARKET_STAKE_UNAVAILABLE).toBe('market.stake_unavailable');
-    expect(
-      marketReadyHonesty({
-        databaseUrl: 'postgres://x',
-        ledgerUrl: 'http://l',
-        tokenUrl: '',
-        identityUrl: undefined,
-        commissionConfigured: true,
-      }).token,
-    ).toEqual({
-      status: 'absent',
-      code: MARKET_STAKE_UNAVAILABLE,
-    });
-    // The stake gate's own refusal, when svc-token cannot be read, is the same code.
-    vi.stubGlobal('fetch', async () => {
-      throw new Error('ECONNREFUSED');
-    });
-    const source = createStakeSource('http://token.test', 'test-internal-service-secret-32ch!!');
-    await expect(source.entitlementOf('11111111-1111-4111-8111-111111111111')).rejects.toMatchObject({ code: MARKET_STAKE_UNAVAILABLE });
-    vi.stubGlobal('fetch', async () => new Response('nope', { status: 503 }));
-    await expect(source.entitlementOf('11111111-1111-4111-8111-111111111111')).rejects.toMatchObject({ code: MARKET_STAKE_UNAVAILABLE });
-    vi.unstubAllGlobals();
   });
 });

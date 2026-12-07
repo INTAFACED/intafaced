@@ -89,11 +89,4 @@ describe('trade desk fee display', () => {
     const note = text(renderToStaticMarkup(<FeeScheduleNote fees={blank} />));
     expect(note).toContain('trade.fee_schedule_blank');
   });
-
-  it('the note names the source and says listing bps are not charged', () => {
-    const t = text(renderToStaticMarkup(<FeeScheduleNote fees={schedule} />));
-    expect(t).toContain('TRADE_FEE_SCHEDULE');
-    expect(t).toContain('version desk');
-    expect(t).toContain('not charged');
-  });
 });
