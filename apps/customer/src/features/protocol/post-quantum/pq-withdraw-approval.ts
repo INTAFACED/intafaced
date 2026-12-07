@@ -1,4 +1,4 @@
-import { encodeAbiParameters, keccak256, toHex } from 'viem';
+import { encodeAbiParameters, keccak256, parseUnits, toHex } from 'viem';
 
 /**
  * How the Post-quantum account room asks the separate signing page to approve one withdrawal (J-wallet-27 #6), the way it
@@ -58,10 +58,7 @@ const fromBase64url = (text: string) => atob(text.replace(/-/g, '+').replace(/_/
 
 /** The venue's 8-decimal wei of a decimal USDC amount; null when it is not one. Strings and bigints only, never a number. */
 export function weiOf(amount: string): bigint | null {
-  const m = USDC.exec(amount);
-  if (!m) return null;
-  const [whole = '0', part = ''] = amount.split('.');
-  return BigInt(whole) * 10n ** 8n + BigInt(part.padEnd(8, '0'));
+  return USDC.test(amount) ? parseUnits(amount, 8) : null;
 }
 
 /** The approval to send the signing page: the prepared fields, whether the network is a TEST one, and the two keys. */

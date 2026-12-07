@@ -1,10 +1,12 @@
 import {
   encodeFunctionData,
+  formatUnits,
   getAddress,
   hexToSignature,
   keccak256,
   parseAbi,
   parseEventLogs,
+  parseUnits,
   toHex,
   zeroAddress,
   type Address,
@@ -416,22 +418,20 @@ export async function sendWithdrawalAddress(
 
 /** The venue's USDC on HyperCore counts in wei of 8 decimals (spot token 0); what the account signs and sends. */
 const USDC_WEI_DECIMALS = 8;
-const USDC_WEI = 10n ** BigInt(USDC_WEI_DECIMALS);
 const UINT64_MAX = 2n ** 64n - 1n;
+/** A positive USDC amount the venue's 8 decimals hold, as the wire schema takes it. */
+const USDC_AMOUNT = /^(0|[1-9][0-9]{0,10})(\.[0-9]{1,8})?$/;
 
 /** A decimal USDC string as the venue's 8-decimal wei; null for anything that is not a positive amount it can hold. */
 export function weiOfUsdc(amount: string): bigint | null {
-  const m = /^(0|[1-9][0-9]{0,10})(?:\.([0-9]{1,8}))?$/.exec(amount);
-  if (!m) return null;
-  const wei = BigInt(m[1] ?? '0') * USDC_WEI + BigInt((m[2] ?? '').padEnd(USDC_WEI_DECIMALS, '0'));
+  if (!USDC_AMOUNT.test(amount)) return null;
+  const wei = parseUnits(amount, USDC_WEI_DECIMALS);
   return wei > 0n && wei <= UINT64_MAX ? wei : null;
 }
 
 /** The venue's 8-decimal wei as a plain decimal USDC string, with no trailing zeros. */
 export function usdcOfWei(wei: bigint): string {
-  const whole = wei / USDC_WEI;
-  const part = (wei % USDC_WEI).toString().padStart(USDC_WEI_DECIMALS, '0').replace(/0+$/, '');
-  return part ? `${whole}.${part}` : String(whole);
+  return formatUnits(wei, USDC_WEI_DECIMALS);
 }
 
 const withdrawRefusal = {
