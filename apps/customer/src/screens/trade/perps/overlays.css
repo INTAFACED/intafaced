@@ -162,9 +162,10 @@
   height: 1.7143rem;
   white-space: nowrap;
   margin: 0;
-  padding: 0 0.6429rem;
+  padding-block: 0;
+  padding-inline: 0.8571rem 0.2857rem; /* the redesign's 12 before the words, 4 after (issue 13828) */
   border: 0;
-  border-radius: 0.4286rem;
+  border-radius: 0.2857rem;
   background: none;
   color: var(--lo-muted);
   font: inherit;
@@ -416,9 +417,10 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 1.1429rem;
+  padding-block: 1.1429rem;
+  padding-inline: 0;
   border: 1px solid transparent;
-  border-radius: 0.1429rem;
+  border-radius: 0.2857rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 57%, var(--lit-solid-bg));
   color: var(--lo-text);
   text-align: start;
@@ -428,7 +430,7 @@
 :where(.pd) .lo-preset-title {
   display: block;
   margin-block: 0 0.5714rem;
-  margin-inline: 0;
+  margin-inline: 1.1429rem;
   color: var(--lo-text);
   font-size: 0.9286rem;
   font-weight: 700;
@@ -437,6 +439,7 @@
 :where(.pd) .lo-preset-art {
   display: block;
   flex: 1;
+  margin-inline: 1.1429rem;
   min-height: 0;
   overflow: hidden;
 }
@@ -462,9 +465,10 @@
   height: 8.5714rem;
   display: flex;
   flex-direction: column;
-  padding: 1.1429rem;
+  padding-block: 1.1429rem;
+  padding-inline: 0;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 9%, var(--lit-line));
-  border-radius: 0.1429rem;
+  border-radius: 0;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 51%, var(--lit-solid-bg));
   color: var(--lo-text);
   text-align: start;
@@ -475,6 +479,7 @@
   display: block;
   flex: 0 0 auto;
   margin-block-end: 0.5714rem;
+  margin-inline: 1.1429rem;
   font-size: 0.9286rem;
   font-weight: 700;
   line-height: 1.2;
@@ -482,6 +487,7 @@
 :where(.pd) .lo-thumb {
   display: block;
   flex: 1;
+  margin-inline: 1.1429rem;
   min-height: 0;
   overflow: hidden;
 }
@@ -514,13 +520,14 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2857rem;
-  padding: 0.2857rem 0;
+  padding: 0;
   border: 0;
   background: none;
-  color: var(--lo-text);
+  color: color-mix(in srgb, var(--lit-text-1) 88%, var(--lit-text-2));
   font: inherit;
   font-size: 0.9286rem;
   font-weight: 700;
+  line-height: 1.1429rem;
   cursor: pointer;
 }
 :where(.pd) .lo-plus-tiny svg {
@@ -861,8 +868,29 @@
   block-size: 100%;
 }
 .pd .lo-widget-card:disabled {
+  border-radius: 0.1429rem;
   color: var(--lit-text-3);
   cursor: default;
+}
+.pd .lo-widget-card > .lo-menu-sub {
+  margin-inline: 1.1429rem;
+}
+/* Add new is drawn 16 tall, as the redesign's; its press area stays the 24px target (WCAG 2.5.8) the kit gives every
+   button, carried by a layer 4 above and below it. */
+.pd .rd .lo-alerts-new.lo-alerts-new {
+  position: relative;
+  min-block-size: 1.1429rem;
+}
+.pd .rd .lo-alerts-new.lo-alerts-new::before {
+  content: '';
+  position: absolute;
+  inset-block: -0.2857rem;
+  inset-inline: 0;
+}
+/* Add new reacts as the redesign's: its words go to text 1 under the pointer and while pressed, with no layer over it. */
+.pd .rd .lo-alerts-new.lo-alerts-new:not(:disabled):is(:hover, :active) {
+  background-image: none;
+  color: var(--lit-text-1);
 }
 .pd .lo-widget-card:disabled .lo-thumb {
   opacity: 0.4;
@@ -965,7 +993,7 @@
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
-  border-radius: 0.4286rem;
+  border-radius: 0.2857rem;
   transition: none;
   align-items: center;
   justify-content: center;
@@ -974,6 +1002,11 @@
   inline-size: 2rem;
   block-size: 2rem;
   font-size: 0;
+}
+/* Under the pointer and while pressed only its fill reacts, as the redesign's (issue 13828): its edge and cross stay. */
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button:is(:hover, :active) {
+  border-color: transparent;
+  color: var(--lit-text-2);
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button::before {
   content: '';
@@ -1135,9 +1168,15 @@
 }
 .pd .lo-select-wrap .lt-select-button {
   min-block-size: 2.2857rem;
-  padding-inline: 0.7143rem 2rem;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
   font-size: 0.9286rem;
   transition: none;
+}
+/* The redesign's 8 on either side (issue 13828): the words stop short of the chevron drawn at the list's end. */
+.pd .lo-select-wrap .lt-select-button > span:first-child {
+  min-inline-size: 0;
+  margin-inline-end: 1.1429rem;
 }
 .pd .lo-select-wrap > span {
   position: absolute;
@@ -1452,4 +1491,40 @@
   display: flex;
   align-items: center;
   gap: 0.2857rem;
+}
+/* Connect mobile device (features/account ConnectDevice): the code beside its three steps, then the waiting phones. */
+:where(.pd) .lo-connect-lead {
+  margin-block-start: 0;
+}
+:where(.pd) .lo-connect-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.1429rem;
+  margin-block: 0.8571rem;
+}
+:where(.pd) .lo-connect-steps {
+  margin: 0;
+  padding-inline-start: 1.1429rem;
+  color: var(--lo-text);
+  font-size: 0.8571rem;
+  line-height: 1.6;
+}
+:where(.pd) .lo-connect-steps li + li {
+  margin-block-start: 0.4286rem;
+}
+:where(.pd) .lo-connect-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.pd) .lo-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5714rem;
+  margin-block-start: 0.8571rem;
+}
+@media (max-width: 40rem) {
+  :where(.pd) .lo-connect-body {
+    flex-direction: column;
+  }
 }

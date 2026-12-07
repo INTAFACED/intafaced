@@ -619,6 +619,35 @@ test('planted: a test that fails on the base only because it imports what the fi
   }
 });
 
+// PR #14406: the fix deleted a helper under a tests/ folder and moved its code into the changed file that re-exported it.
+test('a helper under a tests/ folder the fix deletes comes back on the base, so the file importing it there still loads', () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        'lib/tests/routes.mjs': 'export const routes = 1;\n',
+        'lib/rooms.mjs': "export { routes } from './tests/routes.mjs';\n",
+      },
+      'a helper re-exported from a tests folder',
+    );
+    r.git('rm', '-q', 'lib/tests/routes.mjs');
+    r.commit(
+      {
+        'lib/rooms.mjs': 'export const routes = 2;\n',
+        'lib/rooms.test.mjs': `${header}import { routes } from './rooms.mjs';\ntest('routes', () => assert.equal(routes, 2));\n`,
+      },
+      'fix: the helper moves into rooms.mjs',
+    );
+    const out = r.run();
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /`lib\/rooms\.test\.mjs` fails on the code before this fix, by its own check/);
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.throws(() => readFileSync(join(r.dir, 'lib/tests/routes.mjs')), /ENOENT/, 'deleted again after the run');
+  } finally {
+    r.done();
+  }
+});
+
 test('a fix with no test fails; one whose only test is a journey test passes with the gap named', () => {
   const r = repo();
   try {

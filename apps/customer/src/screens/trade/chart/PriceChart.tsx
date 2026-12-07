@@ -155,8 +155,8 @@ export interface PriceChartProps {
   showVolume?: boolean;
   /** The redesign's chart (the perp desk): volume stands along the candles' foot, and no average is drawn until one is added. */
   bare?: boolean;
-  /** How many of the newest candles it opens on; absent, all of them. */
-  opensOn?: number;
+  /** The space from one candle to the next, in pixels, that it opens at, the newest candle at the end; absent, all of them in view. */
+  opensAt?: number;
   /** Set while the newest bar is out of view: the library's label would show an older bar's price, so it is not drawn. */
   behind?: boolean;
   /** Set once no candle is older than the first: a drag back stops there. */
@@ -239,7 +239,7 @@ export function PriceChart({
   legendAt,
   showVolume = true,
   bare = false,
-  opensOn,
+  opensAt,
   behind = false,
   stopsAtFirst = false,
   keys,
@@ -285,8 +285,8 @@ export function PriceChart({
   // once, so its formatters read the current zone and language from here.
   const zone = useRef({ language, timeZone });
   zone.current = { language, timeZone };
-  const opening = useRef({ bare, opensOn });
-  opening.current = { bare, opensOn };
+  const opening = useRef({ bare, opensAt });
+  opening.current = { bare, opensAt };
 
   // One chart per mount.
   useEffect(() => {
@@ -428,10 +428,11 @@ export function PriceChart({
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
         const time = chart.current?.timeScale();
-        const { opensOn } = opening.current;
-        if (opensOn !== undefined && candles.length > opensOn)
-          time?.setVisibleLogicalRange({ from: candles.length - opensOn, to: candles.length - 1 + RIGHT_OFFSET });
-        else time?.fitContent();
+        const { opensAt } = opening.current;
+        if (opensAt !== undefined) {
+          time?.applyOptions({ barSpacing: opensAt });
+          time?.scrollToRealTime();
+        } else time?.fitContent();
         fittedFor.current = resetKey;
       }
     } else {

@@ -132,8 +132,11 @@ export interface ChartView {
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
 const FIRST_VIEW: ChartView = { range: null, picked: '5m' };
-/** The candles the chart opens on, as the redesign's does; a range shows its whole span. */
-const OPENS_ON = 100;
+/**
+ * The space between candles the chart opens at, as the redesign's workspace picture draws them (S01, issue 12921: 72 candles
+ * from 15:00 to 21:00 over 516px), so a plot narrowed by the book shows fewer candles, not thinner ones; a range shows its whole span.
+ */
+const OPENS_AT = 7.2;
 const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
 const isChartView = (value: unknown): value is ChartView =>
@@ -626,7 +629,7 @@ export function PerpsChart({
                   legendAt={readout}
                   showVolume={volume && !onMark}
                   bare
-                  opensOn={range ? undefined : OPENS_ON}
+                  opensAt={range ? undefined : OPENS_AT}
                   behind={behind}
                   stopsAtFirst={!onMark && !replaying && older.state === 'ended'}
                   keys={t('Chart keys')}

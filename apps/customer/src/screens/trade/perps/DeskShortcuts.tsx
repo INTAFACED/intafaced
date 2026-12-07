@@ -26,6 +26,7 @@ import {
   type DeskKeyAction,
   type KeyRefusal,
 } from './desk-keys';
+import { MODIFIERS } from './modifier-keys';
 
 /** Every word without a value to fill in. */
 type Key = PlainSettingsKey;
@@ -45,8 +46,8 @@ interface Group {
   keys: readonly Shortcut[];
 }
 
-const MOD = 'Ctrl or ⌘';
-const ALT = 'Option or Alt';
+const MOD = MODIFIERS.mod;
+const ALT = MODIFIERS.alt;
 
 const SHORTCUTS: Record<Tab, readonly Group[]> = {
   general: [

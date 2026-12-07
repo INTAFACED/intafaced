@@ -256,7 +256,7 @@ export function DeskMarkets({
             onClick={() => setSwitching((open) => !open)}
             data-testid="perps-watchlist-switch"
           >
-            <span>{title}</span>
+            <span data-panel-title="">{title}</span>
             <DeskIcon name="chevron" />
           </Button>
           {keys ? createPortal(searchKey, keys) : searchKey}

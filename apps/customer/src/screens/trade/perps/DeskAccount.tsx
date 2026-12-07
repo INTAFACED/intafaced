@@ -100,7 +100,7 @@ export function AccountInfo({
   return (
     <>
       <div className="account-head">
-        <h2>
+        <h2 data-panel-title="">
           {t('Perp account')} <TestMark test={status.test} />
         </h2>
         <ButtonLink tone="quiet" size="sm" className="deposit" href={accountSheetHref(here, true)}>

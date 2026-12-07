@@ -730,52 +730,134 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   page,
   stepPicture,
 }) => {
-  await openChart(page);
-  const themeBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--if-bg').trim());
-  expect(themeBg).not.toBe('');
-  await expect.poll(async () => (await drawn(page)).bg).toBe(themeBg);
-  const standard = await drawn(page);
-  expect(standard.up).not.toBe(standard.down);
-  const colours = page.getByRole('combobox', { name: 'Colours', exact: true }).first();
-  await colours.selectOption({ label: 'Red up, green down' });
-  await expect(canvas(page)).toHaveAttribute('data-scheme', 'inverted');
-  await expect.poll(async () => [(await drawn(page)).up, (await drawn(page)).down]).toEqual([standard.down, standard.up]);
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts). On the
+  // desk the colour scheme is the chart settings' Display page's Chart colours, an up and a down colour for each candle
+  // part, kept with the account's desk settings: the room's "Red up, green down" is each part's up and down swapped. The
+  // price source is the desk chart's panel menu (Price from last trade, best bid or mark price, desk-price-source.ts).
+  // The desk reads the venue door only for a signed-in person, so this file's account signs in. What is drawn is read
+  // back from the drawing library's own chart (chart-drawn.mjs).
+  await spyOnCharts(page);
+  await signIn(page, run.read().account);
+  const focus = async (path, symbol) => {
+    await page.goto(path);
+    await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const desk = page.getByTestId('perps-chart').first();
+    await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', symbol);
+    await expect
+      .poll(async () => Number(await desk.getByTestId('pc-host').getAttribute('data-bars')), { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    return desk;
+  };
+  let desk = await focus('/trade/futures?symbol=BTC-PERP&open=chart&interval=15m', SYMBOL);
+  const host = () => desk.getByTestId('pc-host');
+  const PARTS = [
+    ['body', 'upColor', 'downColor'],
+    ['border', 'borderUpColor', 'borderDownColor'],
+    ['wick', 'wickUpColor', 'wickDownColor'],
+  ];
+  /** Each candle part's up and down colour as the library draws the main series now. */
+  const drawnColours = async () => {
+    const series = mainSeries(await drawnChart(host()));
+    return PARTS.map(([, up, down]) => [series?.options?.[up] ?? null, series?.options?.[down] ?? null]);
+  };
+  const openSettings = async () => {
+    const key = page.getByTestId('perps-settings-key');
+    if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
+    await key.click();
+    await page.getByTestId('perps-menu-settings').click();
+    await page.getByTestId('perps-settings-tab-chart-display').click();
+    await expect(page.getByTestId('perps-settings-chart-colours')).toBeVisible();
+  };
+  const closeSettings = async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('perps-settings')).toHaveCount(0);
+  };
+  const swatch = (part, side) => page.getByTestId(`perps-settings-colour-${part}-${side}`);
+  const paint = async (part, side, colour) => {
+    await swatch(part, side).click();
+    await page.getByTestId('perps-settings-colour-grid').getByTestId(`perps-settings-colour-${colour}`).click();
+    await expect(swatch(part, side)).toHaveAttribute('data-colour', colour);
+  };
+  /** Swap every candle part's up and down colour, through a third colour since a part's up and down may never match. */
+  const swapScheme = async () => {
+    await openSettings();
+    for (const [part] of PARTS) {
+      const up = await swatch(part, 'up').getAttribute('data-colour');
+      const down = await swatch(part, 'down').getAttribute('data-colour');
+      const spare = ['amber', 'cyan', 'pink'].find((c) => c !== up && c !== down);
+      await paint(part, 'up', spare);
+      await paint(part, 'down', up);
+      await paint(part, 'up', down);
+    }
+    await closeSettings();
+  };
+
+  // The theme: the chart's ground is the app's own ground token.
+  const ground = await host().evaluate((el) => {
+    const css = getComputedStyle(el);
+    return css.getPropertyValue('--lt-ground').trim() || css.getPropertyValue('--if-bg').trim();
+  });
+  expect(ground).not.toBe('');
+  await expect.poll(async () => (await drawnChart(host())).options.layout.background.color).toBe(ground);
+  await expect.poll(async () => (await drawnColours()).every(([up, down]) => up !== null && down !== null)).toBe(true);
+  const standard = await drawnColours();
+  expect(standard[0][0], 'the body is drawn up and down in two colours').not.toBe(standard[0][1]);
+  const inverted = standard.map(([up, down]) => [down, up]);
+
+  // The scheme inverted: every part's up is drawn in what was its down colour, and the other way round, and kept.
+  await swapScheme();
+  await expect.poll(drawnColours).toEqual(inverted);
   await page.reload();
-  await expect(canvas(page)).toHaveAttribute('data-scheme', 'inverted');
-  await expect.poll(async () => [(await drawn(page)).up, (await drawn(page)).down]).toEqual([standard.down, standard.up]);
+  await expect.poll(async () => Number(await host().getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(drawnColours, { timeout: 30_000 }).toEqual(inverted);
+
   // BTC-PERP is a perpetual: the venue publishes its mark (served) and no bid series (not served).
   const market = await venueMarketOf(SYMBOL);
   expect(market.kind).toBe('perpetual');
   expect(market.mark.known).toBe(true);
-  const source = page.getByRole('combobox', { name: 'Price source', exact: true }).first();
-  const refusal = page.locator('[data-code="trade.chart.basis_unpublished"]').first();
-  const widget = page.getByTestId('cw').first();
-  await source.selectOption({ label: 'Best bid' });
-  await expect(refusal).toContainText('Best bid is unavailable here');
-  await expect(refusal).toContainText('last trade prices');
-  await expect(source).toHaveValue('last');
-  await expect(widget).toHaveAttribute('data-basis', 'last');
+  const note = () => desk.getByTestId('perps-chart-source-note');
+  // A pick or Escape closes the panel menu, which leaves the page only once it has faded out: each one waits for that,
+  // so the next press opens a fresh menu, never the closing one's item (in CI it pressed the closing menu's Mark).
+  const item = (source) => page.getByTestId(`perps-chart-source-${source}`);
+  const closed = () => expect(item('last')).toHaveCount(0);
+  const pickSource = async (source) => {
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await item(source).click();
+    await closed();
+  };
+  const sourceChecked = async (source) => {
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await expect(item(source)).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await closed();
+  };
+  await pickSource('bid');
+  await expect(note()).toContainText('Best bid is unavailable here');
+  await expect(note()).toContainText('last trade prices');
+  await sourceChecked('last');
   await expect
     .poll(
       async () => {
         const latest = await lastVenueCandle('15m');
-        const shown = shownUnits(await page.getByTestId('chart-legend').first().locator('b').nth(3).textContent());
-        return shown !== null && shown === toUnits(latest.closePrice);
+        const newest = mainSeries(await drawnChart(host()))?.last;
+        return newest !== null && newest !== undefined && newest.close === Number(latest.closePrice);
       },
       { timeout: 30_000 },
     )
     .toBe(true);
 
   // The mark is served: picking it draws the venue's own published marks, the newest last, and refuses nothing.
-  await source.selectOption({ label: 'Mark price' });
-  await expect(source).toHaveValue('mark');
-  await expect(widget).toHaveAttribute('data-basis', 'mark');
-  await expect(refusal).toHaveCount(0);
+  await pickSource('mark');
+  await sourceChecked('mark');
+  await expect(note()).toHaveCount(0);
   const marks = async () => {
-    const { status, body } = await testVenue('/price-history', { symbol: SYMBOL, kind: 'mark', since: new Date(0).toISOString() });
-    expect(status, JSON.stringify(body)).toBe(200);
-    expect(body.value.known).toBe(true);
-    return body.value.value;
+    const { status, body: got } = await testVenue('/price-history', { symbol: SYMBOL, kind: 'mark', since: new Date(0).toISOString() });
+    expect(status, JSON.stringify(got)).toBe(200);
+    expect(got.value.known).toBe(true);
+    return got.value.value;
   };
   await expect
     .poll(
@@ -783,13 +865,12 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
         const published = await marks();
         const prices = new Set(published.map((sample) => Number(sample.price)));
         const newest = published[published.length - 1];
-        const got = await libraryPoints(page);
-        const shown = shownUnits(await page.getByTestId('chart-legend').first().locator('b').nth(3).textContent());
+        const bars = mainSeries(await drawnChart(host()))?.bars ?? [];
         return [
           published.length > 0,
-          got.points.length > 0,
-          got.points.every((p) => [p.open, p.high, p.low, p.close].every((v) => prices.has(v))),
-          shown !== null && newest !== undefined && shown === toUnits(newest.price),
+          bars.length > 0,
+          bars.every((p) => [p.open, p.high, p.low, p.close].every((v) => prices.has(v))),
+          newest !== undefined && bars.at(-1)?.close === Number(newest.price),
         ];
       },
       { timeout: 30_000 },
@@ -801,13 +882,14 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   const spotMarks = await testVenue('/price-history', { symbol: smallMarket, kind: 'mark', since: new Date(0).toISOString() });
   expect(spotMarks.status, JSON.stringify(spotMarks.body)).not.toBe(200);
   expect((await venueMarketOf(smallMarket)).kind).toBe('spot');
-  await openChart(page, `/charts/${smallMarket}`, smallMarket);
-  await source.selectOption({ label: 'Mark price' });
-  await expect(refusal).toContainText('Mark price is unavailable here');
-  await expect(refusal).toContainText('last trade prices');
-  await expect(source).toHaveValue('last');
-  await expect(widget).toHaveAttribute('data-basis', 'last');
+  desk = await focus(`/trade/spot/${smallMarket}?open=chart`, smallMarket);
+  await pickSource('mark');
+  await expect(note()).toContainText('Mark price is unavailable here');
+  await expect(note()).toContainText('last trade prices');
+  await sourceChecked('last');
   await stepPicture();
+  // TEST clean-up (not a step): the account's chart colours go back to how they were for this file's other steps.
+  await swapScheme();
 });
 
 test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's bars in seconds, the axis format from the tick size`, async ({
