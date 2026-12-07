@@ -28,10 +28,14 @@ const GROUPS = ['apps', 'services', 'packages', 'tooling'];
  * the slowest whole package's time. A package listed here that no longer has a test script fails test-shards.test.mjs.
  */
 export const SPLIT = {
+  // Customer: 1,142 files, 744 s of vitest a run in one job and every pull request's longest test job (main's 30 runs to
+  // 7 Dec 2026); four pieces of about 190 s.
+  '@intafaced/customer': 4,
   '@intafaced/svc-pay': 3,
   '@intafaced/svc-identity': 3,
   '@intafaced/svc-p2p': 2,
-  '@intafaced/svc-trade': 2,
+  // svc-trade: its first of two pieces was every run's longest test job, 595 s against 348 s for the second (7 Dec 2026).
+  '@intafaced/svc-trade': 3,
 };
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);

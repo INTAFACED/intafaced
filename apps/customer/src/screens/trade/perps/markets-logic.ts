@@ -11,6 +11,7 @@ import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { percentOf } from '../futures/venue-risk-logic';
+import { dayMove, type QuoteRow } from './quotes/desk-quotes-state';
 import type { DeskColumnKeys } from '../../../features/trade/venue/table-view';
 
 /** The list every person has: the perpetuals the venue lists here, in its order. Never stored, never edited. */
@@ -80,9 +81,14 @@ export interface DeskRow extends MarketRow {
   kind: 'perpetual' | 'spot' | 'unlisted';
   /** The venue's mark, or its last price where it publishes no mark (a spot pair). */
   mark: string | null;
-  /** The price's move over the last 24 hours, signed, in money and as a ratio; null where the venue publishes none. */
+  /** The price's move since its price 24 hours ago (the desk contract's `price24hAgo`), signed, in money and as a ratio; null where either is unknown. */
   dayChange: string | null;
   dayChangePct: string | null;
+  /** The best bid and ask, from the desk contract's quotes (the snapshot, moved by the stream); null where unknown. */
+  bid: string | null;
+  ask: string | null;
+  /** True where the venue has halted the market; null where its state is unknown. */
+  halted: boolean | null;
   /** The value traded over the last 24 hours; null where the venue publishes none. */
   dayVolume: string | null;
   /** The funding rate per interval as a percent (`0.0013`), signed; null where the venue publishes none. */
@@ -93,12 +99,18 @@ export interface DeskRow extends MarketRow {
 
 export type Tickers = Readonly<Record<string, TickerRow>>;
 
-export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow {
+/**
+ * One row: the listing's market, its quote from the desk contract (last, bid, ask, the price 24 hours ago, halted), and the
+ * venue ticker's traded value, which the contract's quotes don't carry.
+ */
+export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: Tickers = {}, quote?: QuoteRow): DeskRow {
   const market = listing.find((m) => m.symbol === symbol) ?? null;
   const fundingPct = market?.funding.known ? percentOf(market.funding.value.rate) : null;
   const openInterest = market ? openInterestValue(market) : null;
   const ticker = market ? tickers[symbol] : undefined;
-  const mark = market?.mark.known ? market.mark.value : (ticker?.last ?? null);
+  const q = market ? quote : undefined;
+  const mark = market?.mark.known ? market.mark.value : (q?.last ?? null);
+  const move = q ? dayMove(q) : null;
   return {
     id: symbol,
     symbol: market?.baseAsset ?? symbol,
@@ -108,9 +120,12 @@ export function rowOf(symbol: string, listing: readonly VenueMarket[], tickers: 
     market,
     kind: market ? market.kind : 'unlisted',
     mark,
-    dayChange: ticker?.change24h ?? null,
-    dayChangePct: ticker?.changePct24h ?? null,
+    dayChange: move?.change ?? null,
+    dayChangePct: move?.ratio ?? null,
     dayVolume: ticker?.quoteVolume24h ?? null,
+    bid: q?.bid ?? null,
+    ask: q?.ask ?? null,
+    halted: q?.halted ?? null,
     fundingPct,
     openInterest: openInterest === null ? null : formatAmount(openInterest),
   };
@@ -125,8 +140,14 @@ export function hourlyFunding(market: VenueMarket): string | null {
 }
 
 /** The rows of one list, in its saved order (the built-in list: the venue's perpetuals in the venue's order). */
-export function rowsOf(symbols: readonly string[], listing: readonly VenueMarket[], tickers: Tickers = {}): DeskRow[] {
-  return symbols.map((symbol) => rowOf(symbol, listing, tickers));
+export function rowsOf(
+  symbols: readonly string[],
+  listing: readonly VenueMarket[],
+  tickers: Tickers = {},
+  quotes: readonly QuoteRow[] = [],
+): DeskRow[] {
+  const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
+  return symbols.map((symbol) => rowOf(symbol, listing, tickers, bySymbol.get(symbol)));
 }
 
 /** The sortable and filterable columns: the market by its symbol, the figures by their exact values. */

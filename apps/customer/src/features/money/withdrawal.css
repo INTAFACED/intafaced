@@ -10,7 +10,7 @@
   border-block-start: 1px solid var(--lit-line-strong);
 }
 .withdrawal-page .accent {
-  color: var(--lit-text-1);
+  color: var(--lit-accent-text);
 }
 .withdrawal-page .button--secondary {
   background: var(--lit-page);
@@ -20,12 +20,12 @@
   gap: var(--if-space-4);
 }
 .withdrawal-page h2 {
-  font-size: 1.2143rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 600;
-  line-height: 1.5714rem;
+  line-height: var(--lit-type-heading-line);
 }
 .withdrawal-page p {
-  line-height: 1.4286rem;
+  line-height: var(--lit-type-body-line);
 }
 .withdrawal-list {
   margin: 0;
@@ -34,9 +34,9 @@
 }
 .withdrawal-list-labels {
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
-  padding-bottom: var(--if-space-3);
+  padding-block-end: var(--if-space-3);
   border-block-end: 1px solid var(--lit-line-strong);
 }
 .withdrawal-row {
@@ -55,13 +55,13 @@
   overflow-wrap: anywhere;
 }
 .withdrawal-row-main strong {
-  font-size: 1rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
-  line-height: 1.4286rem;
+  line-height: var(--lit-type-body-line);
 }
 .withdrawal-row-main > span,
 .withdrawal-row-main time {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
 }
 .withdrawal-row-main time,
@@ -74,15 +74,15 @@
   width: 44px;
   min-height: 44px;
   padding: 0;
-  color: var(--lit-text-1);
+  color: var(--lit-accent-text);
 }
 .withdrawal-window {
   display: flex;
   align-items: start;
   flex-direction: column;
   gap: var(--if-space-3);
-  padding-top: var(--if-space-4);
-  font-size: 0.9286rem;
+  padding-block-start: var(--if-space-4);
+  font-size: var(--lit-type-body-size);
 }
 .withdrawal-lookup {
   display: flex;
@@ -93,7 +93,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--if-space-3);
-  padding-bottom: var(--if-space-4);
+  padding-block-end: var(--if-space-4);
 }
 .withdrawal-filters select {
   min-height: 44px;
@@ -107,9 +107,9 @@
   flex-shrink: 0;
 }
 .withdrawal-original {
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   overflow-wrap: anywhere;
-  margin-bottom: var(--if-space-5);
+  margin-block-end: var(--if-space-5);
 }
 .withdrawal-detail {
   display: flex;
@@ -122,9 +122,9 @@
   gap: var(--if-space-2);
 }
 .withdrawal-detail-value strong {
-  font-size: 1.2143rem;
+  font-size: var(--lit-type-heading-size);
   font-weight: 600;
-  line-height: 1.5714rem;
+  line-height: var(--lit-type-heading-line);
   overflow-wrap: anywhere;
 }
 .withdrawal-facts {
@@ -135,9 +135,9 @@
 }
 .withdrawal-facts dt {
   color: var(--lit-text-2);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 22px;
-  margin-bottom: var(--if-space-1);
+  margin-block-end: var(--if-space-1);
 }
 .withdrawal-facts dd {
   margin: 0;
@@ -149,7 +149,7 @@
   align-self: start;
 }
 .withdrawal-return {
-  margin-top: var(--if-space-3);
+  margin-block-start: var(--if-space-3);
 }
 .withdrawal-back {
   display: inline-flex;
@@ -220,12 +220,12 @@
   overflow-wrap: anywhere;
 }
 .withdrawal-page > .bd-stack {
-  margin-bottom: var(--if-space-6);
+  margin-block-end: var(--if-space-6);
 }
 
 .withdrawal-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2, 0.5rem);
-  margin-top: var(--space-3, 0.75rem);
+  margin-block-start: var(--space-3, 0.75rem);
 }

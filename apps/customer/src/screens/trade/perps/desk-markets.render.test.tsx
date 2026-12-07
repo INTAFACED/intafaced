@@ -32,6 +32,8 @@ const state = vi.hoisted(() => ({
   tickers: {} as Record<string, unknown>,
   polled: {} as Record<string, unknown>,
   polledFailure: {} as Record<string, unknown>,
+  states: null as { asOf: string; value: { markets: { symbol: string; status: string | null }[] } } | null,
+  watched: [] as { channel: { ch: string; market: string }; watcher: { update: (u: unknown) => void; down: () => void } }[],
 }));
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => state.session }));
@@ -56,8 +58,36 @@ vi.mock('../../../features/watchlists', async (original) => {
 });
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
-  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { value: state.tickers } }),
+  useVenueTickers: () => ({ status: 'ready', asOf: 0, data: { asOf: '2026-12-07T09:00:00Z', value: state.tickers } }),
+  useVenueMarketStates: () => (state.states ? { status: 'ready', asOf: 0, data: state.states } : { status: 'loading' }),
 }));
+vi.mock('../../../features/trade/venue/live-market', () => ({
+  liveMarket: {
+    watch: (channel: { ch: string; market: string }, watcher: { update: (u: unknown) => void; down: () => void }) => {
+      const entry = { channel, watcher };
+      state.watched.push(entry);
+      return () => {
+        state.watched = state.watched.filter((w) => w !== entry);
+      };
+    },
+  },
+}));
+/** A venue ticker as svc-trade's `GET /venue/tickers` answers it: every figure the desk contract's quotes read, null unless given. */
+const ticker = (symbol: string, fig: Record<string, string | null> = {}) => ({
+  symbol,
+  last: null,
+  mark: null,
+  bid: null,
+  ask: null,
+  open: null,
+  high: null,
+  low: null,
+  change: null,
+  changePct: null,
+  baseVolume: null,
+  quoteVolume: null,
+  ...fig,
+});
 vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/shared-read')>()),
   useVenueRead: (_load: unknown, key: string) => ({
@@ -117,6 +147,8 @@ beforeEach(() => {
   state.tickers = {};
   state.polled = {};
   state.polledFailure = {};
+  state.states = null;
+  state.watched = [];
   localStorage.clear();
 });
 
@@ -278,8 +310,8 @@ describe('the watchlist', () => {
 
   it('shows each market’s day, signed, and a missing figure as missing', () => {
     state.tickers = {
-      'BTC-PERP': { symbol: 'BTC-PERP', last: null, mark: '97000.5', change: '-3813.5', changePct: '-0.0378', quoteVolume: '1250000000' },
-      'ETH-PERP': { symbol: 'ETH-PERP', last: null, mark: '3100', change: '12.5', changePct: '0.004', quoteVolume: null },
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '100814', quoteVolume: '1250000000' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3087.5' }),
     };
     render(column());
     expect($$('thead th').map((th) => th.textContent)).toEqual([
@@ -302,7 +334,45 @@ describe('the watchlist', () => {
     expect(['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell('ETH-PERP', c))).toEqual(['—', '—', '—', '—']);
   });
 
-  it('reads bid, ask, average volume and the 52-week range for the rows on screen only', () => {
+  it('reads its quotes through the desk contract: the 24h move from the price 24 hours ago, bid and ask, a halted market marked (#14439)', () => {
+    state.tickers = {
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '96000.5', bid: '97000', ask: '97001' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3200', bid: '3099.5', ask: null }),
+    };
+    state.states = {
+      asOf: '2026-12-07T09:00:00Z',
+      value: {
+        markets: [
+          { symbol: 'BTC-PERP', status: 'trading' },
+          { symbol: 'ETH-PERP', status: 'halted' },
+        ],
+      },
+    };
+    render(column());
+    const figures = (symbol: string) => ['24h chg', '24h %', 'Bid', 'Ask'].map((c) => cell(symbol, c));
+    expect(figures('BTC-PERP')).toEqual(['+1,000', '+1.04%', '97,000', '97,001']);
+    expect(figures('ETH-PERP')).toEqual(['−100', '−3.13%', '3,099.5', '—']);
+    const halted = $('tr[data-symbol="ETH-PERP"]');
+    expect(halted?.dataset.halted).toBe('yes');
+    expect(halted?.textContent).toContain('ETH-PERP · Halted');
+    expect($('tr[data-symbol="BTC-PERP"]')?.dataset.halted).toBeUndefined();
+    expect($('tr[data-symbol="BTC-PERP"]')?.textContent).not.toContain('Halted');
+  });
+
+  it('moves the picked market’s bid and ask by its book on svc-ws between reads, and only that market’s', () => {
+    state.tickers = {
+      'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', bid: '97000', ask: '97001' }),
+      'ETH-PERP': ticker('ETH-PERP', { mark: '3100', bid: '3099', ask: '3101' }),
+    };
+    render(column());
+    expect(state.watched.map((w) => `${w.channel.ch}:${w.channel.market}`).sort()).toEqual(['book:BTC-PERP', 'trades:BTC-PERP']);
+    const book = state.watched.find((w) => w.channel.ch === 'book')!;
+    act(() => book.watcher.update({ ch: 'book', at: Date.parse('2026-12-07T09:00:05Z'), bids: [['97010', '1']], asks: [['97012', '2']] }));
+    expect(['Bid', 'Ask'].map((c) => cell('BTC-PERP', c))).toEqual(['97,010', '97,012']);
+    expect(['Bid', 'Ask'].map((c) => cell('ETH-PERP', c))).toEqual(['3,099', '3,101']);
+  });
+
+  it('reads average volume and the 52-week range for the rows on screen only', () => {
     const watched = new Map<Element, (entries: { isIntersecting: boolean }[]) => void>();
     vi.stubGlobal(
       'IntersectionObserver',
@@ -312,11 +382,7 @@ describe('the watchlist', () => {
         disconnect = () => undefined;
       },
     );
-    for (const [symbol, bid] of [
-      ['BTC-PERP', '97000'],
-      ['ETH-PERP', '3099'],
-    ]) {
-      state.polled[`best:${symbol}`] = { value: { symbol, bid, ask: null } };
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
       state.polled[`venue-year:${symbol}`] = {
         asOf: '2026-12-03T09:00:00Z',
         value: [{ openAt: '2026-12-02T00:00:00Z', openPrice: '9', highPrice: '1200', lowPrice: '8', closePrice: '10', baseVolume: '500' }],
@@ -326,9 +392,9 @@ describe('the watchlist', () => {
     act(() => {
       for (const [el, told] of watched) if (el.closest('tr[data-symbol="BTC-PERP"]')) told([{ isIntersecting: true }]);
     });
-    const figures = (symbol: string) => ['Avg volume', 'Bid', 'Ask', '52-week range'].map((c) => cell(symbol, c));
-    expect(figures('BTC-PERP')).toEqual(['5.0K', '97,000', '—', '8 – 1,200']);
-    expect(figures('ETH-PERP')).toEqual(['—', '—', '—', '—']);
+    const figures = (symbol: string) => ['Avg volume', '52-week range'].map((c) => cell(symbol, c));
+    expect(figures('BTC-PERP')).toEqual(['5.0K', '8 – 1,200']);
+    expect(figures('ETH-PERP')).toEqual(['—', '—']);
     vi.unstubAllGlobals();
   });
 
@@ -487,8 +553,8 @@ describe('the tabs: All, Favourites, Gainers and Losers (#13043)', () => {
     sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['ETH-PERP', 'PURR-USDC'] }],
   };
   const MOVED = {
-    'BTC-PERP': { symbol: 'BTC-PERP', last: null, mark: '97000.5', change: '-3813.5', changePct: '-0.0378', quoteVolume: null },
-    'ETH-PERP': { symbol: 'ETH-PERP', last: null, mark: '3100', change: '12.5', changePct: '0.004', quoteVolume: null },
+    'BTC-PERP': ticker('BTC-PERP', { mark: '97000.5', open: '100814' }),
+    'ETH-PERP': ticker('ETH-PERP', { mark: '3100', open: '3087.5' }),
   };
 
   it('sit under the list’s name, in one named group, All pressed on the venue’s perpetuals', () => {

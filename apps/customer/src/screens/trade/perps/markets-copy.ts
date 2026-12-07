@@ -5,6 +5,7 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Markets: 'Markets',
   'Search markets': 'Search markets',
   'Contract on venue': '{symbol} · {venue}',
+  'Halted name': '{symbol} · Halted',
   Watchlists: 'Watchlists',
   'Switch watchlist': 'Watchlist {name}: switch to another',
   Perpetuals: 'Perpetuals',

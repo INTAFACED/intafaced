@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { Button, EmptyState } from '../../shared/ui';
+import { Select } from '@intafaced/ui/lit';
+import { Button, EmptyState, Field } from '../../shared/ui';
 import { displayAmount } from '../../shared/money';
 import type { Resource } from '../../shared/resource';
 import { ReportedTime } from './bank-context';
@@ -116,39 +117,23 @@ export function DepositRecordsView({
   return (
     <DepthPanel title={t('recordsTitle')} lead={t('recordsLead')}>
       <div className="bd-filter">
-        <label className="lt-field">
-          <span>{t('filterAsset')}</span>
-          <select value={filters.assetId ?? ''} onChange={(event) => onFilters({ ...filters, assetId: event.target.value || undefined })}>
-            <option value="">{t('filterAny')}</option>
-            {assets.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="lt-field">
-          <span>{t('filterStatus')}</span>
-          <select
-            value={filters.status ?? ''}
-            onChange={(event) => onFilters({ ...filters, status: (event.target.value || undefined) as DepositStatus | undefined })}
-          >
-            <option value="">{t('filterAny')}</option>
-            {DEPOSIT_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t(`status_${status}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="lt-field">
-          <span>{t('filterTx')}</span>
-          <input defaultValue={filters.txId ?? ''} onBlur={(event) => text('txId')(event.target.value)} />
-        </label>
-        <label className="lt-field">
-          <span>{t('filterAddress')}</span>
-          <input defaultValue={filters.address ?? ''} onBlur={(event) => text('address')(event.target.value)} />
-        </label>
+        <Select
+          label={t('filterAsset')}
+          value={filters.assetId ?? ''}
+          onChange={(value) => onFilters({ ...filters, assetId: value || undefined })}
+          options={[{ value: '', label: t('filterAny') }, ...assets]}
+        />
+        <Select
+          label={t('filterStatus')}
+          value={filters.status ?? ''}
+          onChange={(value) => onFilters({ ...filters, status: (value || undefined) as DepositStatus | undefined })}
+          options={[
+            { value: '', label: t('filterAny') },
+            ...DEPOSIT_STATUSES.map((status) => ({ value: status, label: t(`status_${status}`) })),
+          ]}
+        />
+        <Field label={t('filterTx')} defaultValue={filters.txId ?? ''} onBlur={(event) => text('txId')(event.target.value)} />
+        <Field label={t('filterAddress')} defaultValue={filters.address ?? ''} onBlur={(event) => text('address')(event.target.value)} />
       </div>
       {resource.status === 'loading' ? (
         <p className="lt-muted" role="status">

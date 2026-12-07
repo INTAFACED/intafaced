@@ -10,6 +10,7 @@
  * and filters and sorts its rows (`filterRows`, `sortRowsBy`). Without `view` the table draws exactly as before.
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   ariaSortOf,
@@ -74,6 +75,12 @@ export interface TableViewControl {
   filters?: Readonly<Record<string, ColumnFilterKind>>;
   total: number;
   words: TableViewWords;
+  /**
+   * Where the settings key is drawn in place of the table's own tools: the head of the panel the table sits in, as the
+   * redesign's desk puts it before the panel's ⋮. Null while that head is not drawn yet: no key until it is. The filter
+   * chips, count and Clear filters stay with the table. Absent, the key stays with the table.
+   */
+  keyAt?: HTMLElement | null;
 }
 
 /**
@@ -516,10 +523,15 @@ export function Table<Row>({
       )}
     </table>
   );
-  const corner = view !== undefined && askedFilters(view, inMode).length === 0;
-  const tools = view ? (
-    <TableTools columns={inMode} view={view} count={rows.length} measure={measure} caption={caption} corner={corner} />
-  ) : null;
+  const asked = view !== undefined && askedFilters(view, inMode).length > 0;
+  const keyAway = view?.keyAt !== undefined;
+  const corner = view !== undefined && !asked && !keyAway;
+  const tools =
+    view && (asked || !keyAway) ? (
+      <TableTools columns={inMode} view={view} count={rows.length} measure={measure} caption={caption} corner={corner} />
+    ) : null;
+  const awayKey =
+    view?.keyAt != null ? createPortal(<TableKey columns={inMode} view={view} measure={measure} caption={caption} />, view.keyAt) : null;
   const drawn = scroll ? (
     <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={caption}>
       {corner ? tools : null}
@@ -533,6 +545,7 @@ export function Table<Row>({
     <div className="lt-table-view">
       {corner && scroll ? null : tools}
       {drawn}
+      {awayKey}
     </div>
   );
 }
@@ -542,7 +555,7 @@ function askedFilters<Row>(view: TableViewControl, columns: readonly Column<Row>
   return Object.entries(view.value.filter ?? {}).filter(([key, f]) => filterAsks(f) && columns.some((c) => c.key === key));
 }
 
-/** Above an arranged table: a chip per filter in force (each takes its filter off), the count they leave, and the key. */
+/** Above an arranged table: a chip per filter in force (each takes its filter off), the count they leave, and the key (unless it is drawn at `keyAt`). */
 function TableTools<Row>({
   columns,
   view,
@@ -565,10 +578,6 @@ function TableTools<Row>({
     return c ? (c.chooserLabel ?? c.label) : key;
   };
   const asked = askedFilters(view, columns);
-  const free = arrangeColumns(
-    columns.filter((c) => !c.fixed),
-    value.order,
-  ).map((c) => c.key);
   return (
     <div className="lt-table-tools" data-corner={corner ? '' : undefined}>
       {asked.length > 0 ? (
@@ -601,18 +610,39 @@ function TableTools<Row>({
           </button>
         </>
       ) : null}
-      <TableViewMenu
-        caption={caption}
-        columns={columns.map((c) => ({ key: c.key, label: c.chooserLabel ?? c.label, fixed: c.fixed, sortType: c.sortType }))}
-        freeOrder={free}
-        value={value}
-        sorts={view.sorts}
-        filters={view.filters ?? {}}
-        words={words}
-        onChange={view.onChange}
-        measure={measure}
-      />
+      {view.keyAt === undefined ? <TableKey columns={columns} view={view} measure={measure} caption={caption} /> : null}
     </div>
+  );
+}
+
+/** The table's settings key and its popover, wherever it is drawn. */
+function TableKey<Row>({
+  columns,
+  view,
+  measure,
+  caption,
+}: {
+  columns: readonly Column<Row>[];
+  view: TableViewControl;
+  measure: () => Record<string, number>;
+  caption: string;
+}) {
+  const free = arrangeColumns(
+    columns.filter((c) => !c.fixed),
+    view.value.order,
+  ).map((c) => c.key);
+  return (
+    <TableViewMenu
+      caption={caption}
+      columns={columns.map((c) => ({ key: c.key, label: c.chooserLabel ?? c.label, fixed: c.fixed, sortType: c.sortType }))}
+      freeOrder={free}
+      value={view.value}
+      sorts={view.sorts}
+      filters={view.filters ?? {}}
+      words={view.words}
+      onChange={view.onChange}
+      measure={measure}
+    />
   );
 }
 

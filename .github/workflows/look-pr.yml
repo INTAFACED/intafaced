@@ -7,7 +7,7 @@
 #    merge commit, or `after`). When main's tip does not build, the base is the newest commit of main before it that
 #    builds, at most 64 back, with a notice naming it (tooling/ci/look-base.mjs, #12150): a red main is not the pull
 #    request's fault, and the fix for it must still be judged. The head is never searched: a head that does not build fails.
-# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in three shards, in the pinned Playwright image the daily gate uses.
+# 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in six shards, in the pinned Playwright image the daily gate uses.
 #    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the daily
 #    gate on both sides (axe, worst-pixel contrast, 130% copy, obscured focus, font, targets, money on glass, CSP, the
 #    phone's right-to-left, 200% text and forced colours). The run fails when the head adds a finding on a new-look page
@@ -17,7 +17,7 @@
 #    nobody (policy.mjs restoredFindings, revert.mjs; project-state#3697). Any other pull request is judged as before.
 # 3. `desk`: the perp desk's speed, base against head (tooling/ci/desk-perf/desk-perf.mjs, #12065).
 # 4. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
-#    `pictures-<k>-of-3.json`, for the CI review.
+#    `pictures-<k>-of-6.json`, for the CI review.
 #
 # The rules come from main, as in look-gate.yml: main's copy of the gate runs once it has `--pr`, so a pull request can't
 # loosen the gate it is judged by. Read-only: no token is used, nothing is written but the artifacts.
@@ -104,17 +104,20 @@ jobs:
           if-no-files-found: error
 
   look:
-    name: Look gate on the rooms it changes (${{ matrix.shard }}/3)
+    name: Look gate on the rooms it changes (${{ matrix.shard }}/6)
     needs: [build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40 # healthy run: about 8 min with a few rooms reached; a kit change that reaches every room takes longer
+    timeout-minutes: 40 # healthy run: about 5 min with a few rooms reached; a kit change that reaches every room takes longer
     container:
       # mcr.microsoft.com/playwright:v1.65.0-noble, the version in the lockfile (as look-gate.yml).
       image: mcr.microsoft.com/playwright@sha256:6e3fb709361521eb27161606e6da6d2674e5e89fa16516cb37d6fdd91372273d
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Six, not three: each shard shot its 115 rooms on both sides in 5.8 min, and the slowest shard ended the whole CI
+        # run in 4 of the last 10 pull-request runs, at 10.1 to 11.6 min (#14466, 7 Dec 2026). The gate splits the rooms
+        # round-robin for any count (look-gate.mjs --shard k/n); the seal and the CI review read the count from the job name.
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -180,7 +183,7 @@ jobs:
           # This job's container runs sh, not bash: no arrays.
           set --
           if [ -f "$RUNNER_TEMP/parent/index.html" ]; then set -- --parent "$RUNNER_TEMP/parent"; fi
-          node "$GATE" --pr --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" "$@" --shard ${{ matrix.shard }}/3 --out look-pr-out
+          node "$GATE" --pr --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" "$@" --shard ${{ matrix.shard }}/6 --out look-pr-out
 
       - name: Keep the pictures and the report
         if: success() || failure()
