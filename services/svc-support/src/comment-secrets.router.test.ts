@@ -23,7 +23,6 @@ const authConfig = {
 const AGENT = '44444444-4444-4444-8444-444444444444';
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const SESSION = '66666666-6666-4666-8666-666666666666';
-const BODY = Buffer.from('hello').toString('base64');
 const CUSTOMER_SCOPES = ['support:read', 'support:write'];
 const AGENT_SCOPES = ['support:ops', 'support:read', 'support:write'];
 

@@ -11,7 +11,6 @@ import { loadArtifact } from '../src/chain/artifacts.js';
 import { assertSepoliaRegistry, type DeploymentRegistry } from '../src/deployments/registry.js';
 import { CIRCLE_USDC_BASE_SEPOLIA, namedAddress, parseSepoliaDeployEnv, SEPOLIA_CHAIN_ID } from './sepolia-deploy-env.js';
 
-const TEST = '0x780627a9d781edf08bd81fbf2263fa85dd8c135e' as Address;
 const CONTRIBUTE = 1_000_000n; // 1 USDC (6-dec) — raiseCap on the live FairLaunch
 
 const sepolia = defineChain({

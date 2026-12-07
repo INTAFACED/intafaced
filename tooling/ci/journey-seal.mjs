@@ -83,7 +83,6 @@ import {
   judge,
   judgeOwn,
   provenAt,
-  manifestsAt,
   moneyRule,
   NO_LANE,
   betaLane,

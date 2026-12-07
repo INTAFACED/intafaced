@@ -12,7 +12,6 @@ import { ORIGIN, api, signUpUnchecked, tool } from './stack.mjs';
 // prove part of one and say which slice. Steps whose screens are not built yet fail at their first check, on a short
 // timeout, so the run stays inside its time limit.
 const J = 'J-identity-08';
-const UNBUILT = { timeout: 5_000 };
 const LEVELS = ['none', 'basic', 'full', 'institutional'];
 const GATED = ['deposit', 'withdraw', 'trade', 'card', 'earn'];
 /** Every capability the TEST mapping gives level Full (tooling/profiles/test-owner-values/identity.json). */

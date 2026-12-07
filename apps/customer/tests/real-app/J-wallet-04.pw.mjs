@@ -80,9 +80,6 @@ async function saveWithCode(page, { label, network, address, tag }) {
   return { status: res.status(), body: await res.json().catch(() => null) };
 }
 
-/** The refusal code in a tRPC error answer. */
-const codeOf = (body) => body?.error?.data?.code ?? body?.error?.json?.data?.code ?? body?.error?.message ?? JSON.stringify(body);
-
 test(`${J} #1 opens the address book from Withdraw: empty, with only the assets and networks the registry publishes`, async ({ page }) => {
   test.setTimeout(180_000);
   const who = await signUp(page, 'wa');

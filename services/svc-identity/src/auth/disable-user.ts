@@ -11,7 +11,6 @@ import { AuthError, type AuthService } from './auth-service.js';
 const IdRow = z.object({ id: z.string() });
 const StatusRow = z.object({ status: z.string() });
 import { requireUserId } from './revoke-all-api-keys.js';
-import { type DualControlCmd } from './four-eyes.js';
 import { PrivilegedDualControlError, requirePrivilegedDualControl, type PrivilegedApprovalCmd } from './privileged-dual-control.js';
 import type { ActionApprovalService } from './action-approval-service.js';
 

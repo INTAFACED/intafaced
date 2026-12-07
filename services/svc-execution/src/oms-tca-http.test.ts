@@ -13,7 +13,6 @@ import { refuseUnsetTcaClaim } from './oms-tca-refuse.js';
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
 
 const SECRET = 'a-execution-oms-tca-http-test-edge-secret';
-const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 const MILL = ['oms-tca.ts', 'oms-tca-parent.ts', 'oms-tca-markouts.ts'] as const;
 

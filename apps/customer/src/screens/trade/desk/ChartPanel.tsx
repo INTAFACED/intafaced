@@ -10,7 +10,6 @@ import { deskCopy } from './copy';
 import { Menu, refusalCopy, Skeleton, StateBlock, type Loadable } from './deps';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import type { DeskMarket } from './market';
-import { placesOf } from './text';
 import { MarketRulesList } from './MarketRules';
 import { zoneName } from './time';
 import { flowCopy } from './order-flow-copy';

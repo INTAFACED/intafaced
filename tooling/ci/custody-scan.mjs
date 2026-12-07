@@ -150,9 +150,6 @@ function* walk(dir, extensions) {
   }
 }
 
-/** Repo-relative path with forward slashes. */
-const relPath = (file) => relative(ROOT, file).split(sep).join('/');
-
 const violations = [];
 let filesScanned = 0;
 

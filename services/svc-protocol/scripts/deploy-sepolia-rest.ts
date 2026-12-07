@@ -13,7 +13,6 @@ import { createAddressAfterOneTx, namedAddress, parseSepoliaDeployEnv, SEPOLIA_C
 
 const TEST = '0x780627a9d781edf08bd81fbf2263fa85dd8c135e' as Address;
 const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e' as Address;
-const POOL = '0x19F9639830DC27093Ff34f7E01Da8a26f1aE3D28' as Address;
 const SA = '0xfb4f4D2385C3291E2601bf36d8c1Dc1c930f08E0' as Address;
 const TOKEN_FACTORY = '0x2df184ca3191285b772b6f65bb310ff8117bf5fd' as Address;
 const POOL_FACTORY = '0x0ddaf1c1d7b3cabb38b083052e73d4285dce8611' as Address;

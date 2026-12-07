@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { AuthError } from './auth-service.js';
 import { disableUser, installDisabledMintRefuse, requireDisableUserId } from './disable-user.js';
 import { ACTION_APPROVAL_MISSING, stubActionApprovals } from './privileged-dual-control.js';
-import { DUAL_CONTROL_MISSING } from './four-eyes.js';
 
 type UserRow = { id: string; status: string; archived?: boolean };
 type KeyRow = { id: string; user_id: string; revoked: boolean };

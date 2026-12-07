@@ -9,7 +9,6 @@ const ORIGIN = 'https://admin.example';
 const EDGE = 'http://edge:4000';
 const KEY = Buffer.alloc(32, 4);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
-const COURSE_ID = '33333333-3333-4333-8333-333333333333';
 const NOW = new Date();
 const URL_ = `${ORIGIN}/api/academy-media`;
 const ITEM_ID = '44444444-4444-4444-8444-444444444444';

@@ -15,7 +15,6 @@ import { createSubAccountOwnershipClient } from './sub-account-ownership.js';
  * The receiver here is the contracts verifier the callee uses, fed the request exactly as it went on the wire.
  */
 const SECRET = 'test-internal-service-secret-32-chars';
-const USER = '11111111-1111-4111-8111-111111111111';
 const realFetch = globalThis.fetch;
 
 function keys() {

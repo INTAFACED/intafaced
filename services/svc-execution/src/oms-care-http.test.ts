@@ -15,7 +15,6 @@ import { refuseUnsetDiscretionCap } from './oms-discretion-refuse.js';
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
 
 const SECRET = 'a-execution-oms-care-test-edge-secret';
-const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 const MILL = [
   'oms-claim.ts',
