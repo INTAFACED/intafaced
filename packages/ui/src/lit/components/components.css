@@ -3557,8 +3557,9 @@ button.lt-book-last-price {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges, the second sharing the first's, and no
-   fade (the redesign's code, issue 13770). */
+/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges and no fade (the redesign's code, issue
+   13770); the second draws no edge at its start, standing on the first's, so it is 33 wide as the reference's (issue
+   14333). */
 [data-lit-keys='joined'] {
   display: inline-flex;
   gap: 0;
@@ -3576,7 +3577,9 @@ button.lt-book-last-price {
   color: var(--lit-text-1);
 }
 [data-lit-keys='joined'] > .lit-button + .lit-button {
-  margin-inline-start: -1px;
+  inline-size: 33px;
+  min-inline-size: 33px;
+  border-inline-start-width: 0;
 }
 [data-lit-keys='joined'] > .lit-button:first-child {
   border-start-start-radius: 4px;

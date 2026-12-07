@@ -14,26 +14,47 @@ const read = (locator, props) =>
     return Object.fromEntries(props.map((p) => [p, whole(s.getPropertyValue(p))]));
   }, props);
 
-/** One control at rest, under the pointer and held down: its layer (background-image) and its text colour in each. */
+/** One control's fill, words and edge, grouped as the desk's parity reading groups them. */
+const LOOK = {
+  fill: ['background-color', 'background-image'],
+  text: ['color'],
+  edge: ['border-top-color', 'border-bottom-color', 'box-shadow', 'outline-style'],
+};
+const looks = (locator) =>
+  locator.evaluate(
+    (el, groups) =>
+      Object.fromEntries(
+        Object.entries(groups).map(([g, props]) => [g, props.map((p) => getComputedStyle(el).getPropertyValue(p)).join('|')]),
+      ),
+    LOOK,
+  );
+
+/** One control at rest, under the pointer and held down: its layer (background-image), its text colour and its whole look in each. */
 async function reactions(page, control) {
   const props = ['background-image', 'color'];
   await page.mouse.move(2, 2);
-  const rest = await read(control, props);
+  const rest = { ...(await read(control, props)), look: await looks(control) };
   await control.hover();
-  const over = await read(control, props);
+  const over = { ...(await read(control, props)), look: await looks(control) };
   await page.mouse.down();
-  const down = await read(control, props);
+  const down = { ...(await read(control, props)), look: await looks(control) };
   await page.mouse.up();
   return { rest, over, down };
 }
 
+/** Which of fill, text and edge differ from rest to `state`. */
+const changes = (rest, state) => Object.keys(LOOK).filter((g) => rest.look[g] !== state.look[g]);
+
 /** The layer's share of text 1, read from a `linear-gradient(colour / a, ...)`; null when there is none. */
 const share = (image) => (image === 'none' ? null : Number(/\/ ([\d.]+)\)/.exec(image)?.[1] ?? 1));
 
-// Issue 13772: the settings dialog's close key, its Theme list, its tick boxes and the shortcuts' group tabs react as the
-// redesign's controls do (issue 13051): at once, with no fade; the group tabs under the pointer take a layer of text 1
-// at 10%, held 15%, the words keeping their colour. The close key's corners are 6, the group tabs' 4; the Theme list leaves room for its
-// chevron at its end (10 and 28).
+// Issue 13772: the settings dialog's close key, its Theme list, its tick boxes and the shortcuts' group tabs react as
+// the redesign's controls do (issue 13051): at once, with no fade; the group tabs under the pointer take a layer of
+// text 1 at 10%, held 15%, the words keeping their colour. Issue 13828, as the redesign's recorded settings measure:
+// the close key's corners are 4 and only its fill reacts, its edge and cross staying; the page keys are 12 before their
+// words and 4 after, with corners of 4; the Theme list is 8 on either side with corners of 4, its words stopping short
+// of its chevron, and like the redesign's it is open to the pointer and its fill reacts (it offers Dark alone: the beta
+// is dark only). The group tabs' corners are 4.
 test('desk settings and shortcuts: the close key, Theme list, ticks and group tabs react at once, as the redesign', async ({ page }) => {
   await openDesk(page, 1710, 985, () => routeDeskSettings(page));
   await page.getByTestId('perps-settings-key').click();
@@ -43,32 +64,44 @@ test('desk settings and shortcuts: the close key, Theme list, ticks and group ta
 
   const close = dialog.locator('.lt-sheet-head > button');
   expect(await read(close, ['border-top-left-radius', 'transition-duration'])).toEqual({
-    'border-top-left-radius': '6px',
+    'border-top-left-radius': '4px',
     'transition-duration': '0s',
   });
 
+  const pageKey = page.getByTestId('perps-settings-tab-orders');
+  expect(await read(pageKey, ['padding-left', 'padding-right', 'border-top-left-radius'])).toEqual({
+    'padding-left': '12px',
+    'padding-right': '4px',
+    'border-top-left-radius': '4px',
+  });
+
   const theme = page.getByTestId('perps-settings-display').locator('.lt-select-button');
-  expect(await read(theme, ['padding-left', 'padding-right', 'transition-duration'])).toEqual({
-    'padding-left': '10px',
-    'padding-right': '28px',
+  expect(await read(theme, ['padding-left', 'padding-right', 'border-top-left-radius', 'transition-duration'])).toEqual({
+    'padding-left': '8px',
+    'padding-right': '8px',
+    'border-top-left-radius': '4px',
     'transition-duration': '0s',
   });
-  // Dark is the beta's only theme: the list offers it alone and reacts as the redesign's (issue 14334), its layer under the
-  // pointer and held, and held its edge too.
+  // The words end before the chevron drawn at the list's end (12 from it, 8 wide).
+  const [words, list] = await Promise.all([theme.locator('span').first().boundingBox(), theme.boundingBox()]);
+  expect(list.x + list.width - (words.x + words.width)).toBeGreaterThanOrEqual(24);
   await expect(theme).toBeEnabled();
   const picked = await reactions(page, theme);
-  expect([share(picked.rest['background-image']), share(picked.over['background-image']), share(picked.down['background-image'])]).toEqual([
-    null,
-    0.1,
-    0.15,
-  ]);
+  // Held, its edge too, as the redesign's (issue 14334's parity reading).
+  expect([changes(picked.rest, picked.over), changes(picked.rest, picked.down)]).toEqual([['fill'], ['fill', 'edge']]);
+  // The press opened the list, Dark its one choice; a second shuts it.
+  await expect(page.getByTestId('perps-settings-display').getByRole('option')).toHaveText(['Dark']);
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-expanded', 'false');
 
   await page.getByTestId('perps-settings-tab-chart-display').click();
   const tick = page.getByTestId('perps-settings-chart-candleBody');
   await expect(tick).toBeVisible();
   expect((await read(tick, ['transition-duration']))['transition-duration']).toBe('0s');
 
-  await page.keyboard.press('Escape');
+  // Pressing the close key last: it shuts the dialog.
+  const shut = await reactions(page, close);
+  expect([changes(shut.rest, shut.over), changes(shut.rest, shut.down)]).toEqual([['fill'], ['fill']]);
   await expect(dialog).toHaveCount(0);
   await page.getByTestId('perps-settings-key').click();
   await page.getByTestId('perps-menu-shortcuts').click();

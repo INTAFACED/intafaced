@@ -151,11 +151,12 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   expect(m.pill.pad, at).toBeCloseTo(16, 1);
 
   const [out, into] = m.zoom;
+  expect(out.width, at).toBeCloseTo(34, 0);
+  expect(into.width, at).toBeCloseTo(33, 0);
   for (const key of m.zoom) {
-    expect(key.width, at).toBeCloseTo(34, 0);
     expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.border, at).toBe('1px');
   }
-  // Joined: the second box shares the first's edge.
-  expect(Math.abs(into.left - (out.right - 1)), at).toBeLessThanOrEqual(0.5);
+  // Joined: the second box draws no edge at its start and stands on the first's (issue 14333).
+  expect(Math.abs(into.left - out.right), at).toBeLessThanOrEqual(0.5);
 });

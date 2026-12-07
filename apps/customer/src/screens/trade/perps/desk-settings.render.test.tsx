@@ -257,9 +257,13 @@ describe('the settings dialog', () => {
     draw();
     openSettings();
     const theme = testId('perps-settings-theme')!;
-    // A list of the one theme there is: open, as the redesign's reacts (issue 14334), offering Dark alone.
-    expect(theme.querySelector<HTMLButtonElement>('[role="combobox"]')!.disabled).toBe(false);
-    expect(theme.querySelector('[role="combobox"]')!.textContent).toBe('Dark');
+    // Open as the redesign's list is (issue 13828), it offers Dark alone: the beta is dark only.
+    const list = theme.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    expect(list.disabled).toBe(false);
+    expect(list.textContent).toBe('Dark');
+    act(() => list.click());
+    expect([...theme.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Dark']);
+    act(() => list.click());
     expect(theme.dataset.value).toBe('dark');
     act(() => testId('perps-settings-accessible')!.click());
     act(() => testId('perps-settings-privacy')!.click());

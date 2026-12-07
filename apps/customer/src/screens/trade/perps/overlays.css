@@ -162,9 +162,10 @@
   height: 1.8571rem;
   white-space: nowrap;
   margin: 0;
-  padding: 0 0.6429rem;
+  padding-block: 0;
+  padding-inline: 0.8571rem 0.2857rem; /* the redesign's 12 before the words, 4 after (issue 13828) */
   border: 0;
-  border-radius: 0.4286rem;
+  border-radius: 0.2857rem;
   background: none;
   color: var(--lo-muted);
   font: inherit;
@@ -981,7 +982,7 @@
 /* The close key: the kit's "×" word kept for the reader, a 16px cross drawn in its place. */
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button {
   display: inline-flex;
-  border-radius: 0.4286rem;
+  border-radius: 0.2857rem;
   transition: none;
   align-items: center;
   justify-content: center;
@@ -990,6 +991,11 @@
   inline-size: 2rem;
   block-size: 2rem;
   font-size: 0;
+}
+/* Under the pointer and while pressed only its fill reacts, as the redesign's (issue 13828): its edge and cross stay. */
+.pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button:is(:hover, :active) {
+  border-color: transparent;
+  color: var(--lit-text-2);
 }
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) > .lt-sheet-head > button::before {
   content: '';
@@ -1156,13 +1162,19 @@
 }
 .pd .lo-select-wrap .lt-select-button {
   min-block-size: 2.2857rem;
-  padding-inline: 0.7143rem 2rem;
+  padding-inline: 0.5714rem;
+  border-radius: 0.2857rem;
   font-size: 0.9286rem;
   transition: none;
 }
 /* Pressed, a list draws the edge it keeps while open (the redesign's S05 Theme list). */
 .pd .lo-select-wrap .lt-select-button:not(:disabled):active {
   border-color: var(--lit-line-strong);
+}
+/* The redesign's 8 on either side (issue 13828): the words stop short of the chevron drawn at the list's end. */
+.pd .lo-select-wrap .lt-select-button > span:first-child {
+  min-inline-size: 0;
+  margin-inline-end: 1.1429rem;
 }
 .pd .lo-select-wrap > span {
   position: absolute;
