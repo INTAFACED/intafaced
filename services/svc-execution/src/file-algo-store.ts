@@ -9,9 +9,9 @@ import { dirname, join } from 'node:path';
 import { InMemoryAlgoPauseStore, type AlgoPauseIds, type AlgoPauseKey, type AlgoPauseStore } from './oms-pause.js';
 import { InMemoryApprovedAlgoParentStore, type ApprovedAlgoParent, type ApprovedAlgoParentStore } from './oms-start.js';
 
-export const EXECUTION_ALGO_STORE_PATH_UNSET = 'execution.algo_store_path_unset' as const;
+const EXECUTION_ALGO_STORE_PATH_UNSET = 'execution.algo_store_path_unset' as const;
 
-export class ExecutionAlgoStorePathUnsetError extends Error {
+class ExecutionAlgoStorePathUnsetError extends Error {
   readonly code = EXECUTION_ALGO_STORE_PATH_UNSET;
 
   constructor() {

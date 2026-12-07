@@ -24,7 +24,6 @@ import {
   type QuoteRequest,
   type SorCostTerms,
   type VenueKind,
-  type RestLatencyGrade,
 } from '@intafaced/venue-adapter';
 
 export type OmsPlanVenue = {
@@ -46,8 +45,8 @@ export type OmsPlanInput = {
   readonly now?: Date;
 };
 
-export type OmsPlanOk = { readonly ok: true; readonly report: ExecutionReport };
-export type OmsPlanRefuseReason =
+type OmsPlanOk = { readonly ok: true; readonly report: ExecutionReport };
+type OmsPlanRefuseReason =
   | 'internal_venue'
   | 'kill_switch'
   | 'unknown_tenant'
@@ -182,21 +181,4 @@ export async function planOmsRoute(input: OmsPlanInput, registry?: SealedHouseTe
   const plan = await planRoute({ symbol: input.symbol, side: input.side, amount: requested }, sources, { now, costTermsByVenue });
 
   return { ok: true, report: buildExecutionReport(plan) };
-}
-
-export function latencyGradeWire(venueId: string, over: Partial<RestLatencyGrade> = {}): RestLatencyGrade {
-  return {
-    venueId,
-    measurement: 'rest-round-trip',
-    grade: 'A',
-    provisional: false,
-    samples: 20,
-    p50Ms: 30,
-    p95Ms: 40,
-    rejectRateBps: 0,
-    errorRateBps: 0,
-    staleMs: 0,
-    reasons: [],
-    ...over,
-  };
 }
