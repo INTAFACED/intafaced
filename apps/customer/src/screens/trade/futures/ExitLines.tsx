@@ -135,17 +135,9 @@ export function ExitLines({
   };
 
   const liquidation = position?.liquidationPrice.known ? position.liquidationPrice.value : null;
-  const orderPrices = openOrders
-    .filter((o) => o.symbol === market.symbol && (o.status === 'open' || o.status === 'partially_filled' || o.trigger?.state === 'waiting'))
-    .filter((o) => drawsOrderKind(look, orderKindOf(o)))
-    .map((o) => o.trigger?.price ?? o.price);
+  // Auto-scale fits the candles (issue 14401): a resting order far from the price is not taken in, or the candles flatten.
   const inView: string[] = [];
-  for (const price of [
-    look.openPositions ? position?.entryPrice : null,
-    shownStop?.trigger?.price,
-    shownTarget?.trigger?.price,
-    ...orderPrices,
-  ]) {
+  for (const price of [look.openPositions ? position?.entryPrice : null, shownStop?.trigger?.price, shownTarget?.trigger?.price]) {
     if (price && parseAmount(price) > 0n && !hideBalances) inView.push(price);
   }
   useChartPricesInView(host, inView.map(chartValue), inView.join(','));
