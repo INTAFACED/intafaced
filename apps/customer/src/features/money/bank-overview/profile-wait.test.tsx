@@ -16,6 +16,9 @@ let reads: Array<{ path: string; input: unknown }> = [];
 let answerList: (rows: unknown[]) => void = () => {};
 const api: ApiClient = {
   async call(record: { module: string; path: string }, input: unknown) {
+    // The identity service's level: verified to the bank's level, so the business list is asked for (issue 14402).
+    if (record.module === 'identity' && record.path === 'kyc.status')
+      return { ok: true, data: { tier: 'full', tradingOnly: false, records: [] } };
     if (record.path === 'business.list')
       return new Promise((resolve) => {
         answerList = (rows) => resolve({ ok: true, data: rows });
