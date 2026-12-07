@@ -7,7 +7,7 @@
 import type { FastifyInstance } from 'fastify';
 import { refuseLiveTapeData, type TapeLabelRefusal } from './tape-label-refuse.js';
 
-type TapeLabelDoorBody = {
+export type TapeLabelDoorBody = {
   readonly complete?: boolean;
   readonly kind?: string | null;
   readonly label?: string | null;

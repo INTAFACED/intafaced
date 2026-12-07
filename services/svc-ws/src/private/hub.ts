@@ -167,7 +167,7 @@ function isLiveZeroBlotterPayload(value: unknown): boolean {
   return false;
 }
 
-function isLiveZeroBlotterFrame(frame: string): boolean {
+export function isLiveZeroBlotterFrame(frame: string): boolean {
   try {
     return isLiveZeroBlotterPayload(JSON.parse(frame) as unknown);
   } catch {
@@ -179,7 +179,7 @@ function isLiveZeroBlotterFrame(frame: string): boolean {
  * Matching 404 / no private blotter. Absence, not engine-down — callers must
  * not coerce it into `{ orders: [] }` or a status frame.
  */
-class PrivateNoBlotterError extends Error {
+export class PrivateNoBlotterError extends Error {
   constructor(readonly userId: string) {
     super(`${userId}: matching holds no blotter`);
     this.name = 'PrivateNoBlotterError';

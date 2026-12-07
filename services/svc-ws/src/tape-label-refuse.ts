@@ -5,7 +5,7 @@
  * instrument. L2 is never L3. Mill sbe-l2-tape / trade/hub / routes are not recut.
  */
 
-type TapeLabelRefuseReason = 'tape_label_unset' | 'origin_unset' | 'connected_lie' | 'instrument_remap' | 'l2_is_not_l3';
+export type TapeLabelRefuseReason = 'tape_label_unset' | 'origin_unset' | 'connected_lie' | 'instrument_remap' | 'l2_is_not_l3';
 
 export type TapeLabelRefusal = {
   readonly ok: false;

@@ -89,7 +89,7 @@ export function isLiveZeroTapePayload(value: unknown): boolean {
   return false;
 }
 
-function isLiveZeroTapeFrame(frame: string): boolean {
+export function isLiveZeroTapeFrame(frame: string): boolean {
   try {
     return isLiveZeroTapePayload(JSON.parse(frame) as unknown);
   } catch {

@@ -63,7 +63,7 @@ export type LiveCredentialErrorCode =
   | 'auth.passkey_missing'
   | 'auth.passkey_verify_unavailable';
 
-class LiveCredentialError extends Error {
+export class LiveCredentialError extends Error {
   constructor(
     message: string,
     readonly code: LiveCredentialErrorCode,

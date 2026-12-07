@@ -19,7 +19,7 @@ import type { HubLogger } from './depth/hub.js';
  *   drops `/ready` flags and this loop re-attaches — depth keeps serving.
  */
 
-interface BusLifecycleConnectResult {
+export interface BusLifecycleConnectResult {
   /** Tear down bus + subscriptions on stop or before a retry. */
   readonly close: () => Promise<void>;
   /** Public tape consumer attached. */

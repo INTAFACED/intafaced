@@ -40,7 +40,7 @@ export const PRIVATE_STREAM_PATH = '/private/stream';
  * Open-positions hydrate threw. Not a snapshot, so a client cannot read it as
  * `{ positions: [] }` — that frame is reserved for a read that succeeded empty.
  */
-const POSITIONS_SNAPSHOT_UNAVAILABLE = 'positions.snapshot_unavailable' as const;
+export const POSITIONS_SNAPSHOT_UNAVAILABLE = 'positions.snapshot_unavailable' as const;
 
 /** Application close: access token `exp` elapsed (HTTP 401 is upgrade-only). */
 export const CLOSE_UNAUTHORIZED = 4003;
@@ -298,7 +298,7 @@ function liveCredentialInput(seat: PrivateSeat) {
  * socket and then let an earlier frame out. A rejection latches the sink:
  * `onDead` once, close, and no `socket.send` for a frame still waiting.
  */
-function sinkFor(
+export function sinkFor(
   socket: WebSocket,
   seat: { readonly expiresAtMs: number; readonly lease: Pick<PrivateAuthorityLease, 'isCurrent'> },
   live?: { assert: () => Promise<void>; onDead: () => void },

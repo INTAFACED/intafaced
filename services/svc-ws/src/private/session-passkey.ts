@@ -78,7 +78,7 @@ function missing(): never {
 }
 
 /** Enrolled + identity-verified passkey may keep `/private/stream` open. Never invent enrolled/verified. Never invent a challenge. */
-function assertSessionPasskey(body: unknown): void {
+export function assertSessionPasskey(body: unknown): void {
   if (optionalPasskeyVerified(body) === true) return;
   const lastVerifiedAt = optionalLastVerifiedAt(body);
   if (lastVerifiedAt) return;
