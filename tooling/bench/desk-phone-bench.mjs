@@ -401,7 +401,8 @@ async function main(opts) {
   const { readLatestEmailConfirmToken } = await import(pathToFileURL(path.join(ROOT, 'tooling/scripts/local-test-state.mjs')).href);
   const gates = await import(pathToFileURL(path.join(ROOT, 'tooling/scripts/local-test-gates.mjs')).href);
   const require = createRequire(path.join(ROOT, 'package.json'));
-  const { chromium } = await import(pathToFileURL(require.resolve('@playwright/test')).href);
+  // Through require: imported as ESM, Playwright's CommonJS entry has no named `chromium` (only `default.chromium`).
+  const { chromium } = require('@playwright/test');
   const t = {
     state: facts.localStackState(),
     edge: facts.stackUrl('edge'),
