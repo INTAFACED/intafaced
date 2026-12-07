@@ -17,77 +17,90 @@ import { relative } from 'node:path';
 import { afterAll, expect, vi } from 'vitest';
 import { listed, PACKAGE_ROOT } from './clock-readers.mjs';
 
-const RealDate = globalThis.Date;
 // Past this many reads with no frame of this repository's code, the file counts as a reader: unknown is never "no".
 const MAX_LOOKS = 2000;
-let read = '';
-let looks = 0;
-let fakeAtRealTime = false;
-// Installing fake timers reads the real clock once to start them; that read is judged by fakeAtRealTime, not counted.
-let installing = false;
-
 const OWN = /\/(apps|packages|services|tooling)\//;
-function note() {
-  if (read || installing) return;
-  if (++looks > MAX_LOOKS) {
-    read = `more than ${MAX_LOOKS} clock reads, none placed`;
-    return;
-  }
-  const limit = Error.stackTraceLimit;
-  Error.stackTraceLimit = 14;
-  const stack = new Error().stack ?? '';
-  Error.stackTraceLimit = limit;
-  const own = stack
-    .split('\n')
-    .slice(3)
-    .find((f) => OWN.test(f) && !f.includes('node_modules') && !f.includes('/scripts/clock-reads-setup.mjs'));
-  if (own) read = own.trim();
+
+/**
+ * The watch is installed once per worker and its finding cleared for each test file: a worker that keeps its globals
+ * from one file to the next runs this file again, and a second proxy around the first would count every read twice.
+ */
+function watchDate() {
+  const state = { read: '', looks: 0, fakeAtRealTime: false, installing: false };
+  // Installing fake timers reads the real clock once to start them; that read is judged by fakeAtRealTime, not counted.
+  const note = () => {
+    if (state.read || state.installing) return;
+    if (++state.looks > MAX_LOOKS) {
+      state.read = `more than ${MAX_LOOKS} clock reads, none placed`;
+      return;
+    }
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 14;
+    const stack = new Error().stack ?? '';
+    Error.stackTraceLimit = limit;
+    const own = stack
+      .split('\n')
+      .slice(3)
+      .find((f) => OWN.test(f) && !f.includes('node_modules') && !f.includes('/scripts/clock-reads-setup.mjs'));
+    if (own) state.read = own.trim();
+  };
+  globalThis.Date = new Proxy(globalThis.Date, {
+    construct(target, args, newTarget) {
+      if (args.length === 0) note();
+      return Reflect.construct(target, args, newTarget);
+    },
+    apply(target, self, args) {
+      note();
+      return Reflect.apply(target, self, args);
+    },
+    get(target, key, receiver) {
+      if (key === 'now') {
+        return () => {
+          note();
+          return target.now();
+        };
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  return state;
 }
 
-globalThis.Date = new Proxy(RealDate, {
-  construct(target, args, newTarget) {
-    if (args.length === 0) note();
-    return Reflect.construct(target, args, newTarget);
-  },
-  apply(target, self, args) {
-    note();
-    return Reflect.apply(target, self, args);
-  },
-  get(target, key, receiver) {
-    if (key === 'now') {
-      return () => {
-        note();
-        return target.now();
-      };
+/** vi's fake timers, watched for a clock left at the real time; once per vitest instance, which a worker may renew. */
+function watchFakeTimers(state) {
+  const useFakeTimers = vi.useFakeTimers.bind(vi);
+  const setSystemTime = vi.setSystemTime.bind(vi);
+  vi.useFakeTimers = (config) => {
+    const fakesDate = !config?.toFake || config.toFake.includes('Date');
+    if (fakesDate && config?.now === undefined) state.fakeAtRealTime = true;
+    state.installing = true;
+    try {
+      return useFakeTimers(config);
+    } finally {
+      state.installing = false;
     }
-    return Reflect.get(target, key, receiver);
-  },
-});
+  };
+  vi.setSystemTime = (time) => {
+    state.fakeAtRealTime = false;
+    state.installing = true;
+    try {
+      return setSystemTime(time);
+    } finally {
+      state.installing = false;
+    }
+  };
+}
 
-const useFakeTimers = vi.useFakeTimers.bind(vi);
-const setSystemTime = vi.setSystemTime.bind(vi);
-vi.useFakeTimers = (config) => {
-  const fakesDate = !config?.toFake || config.toFake.includes('Date');
-  if (fakesDate && config?.now === undefined) fakeAtRealTime = true;
-  installing = true;
-  try {
-    return useFakeTimers(config);
-  } finally {
-    installing = false;
-  }
-};
-vi.setSystemTime = (time) => {
-  fakeAtRealTime = false;
-  installing = true;
-  try {
-    return setSystemTime(time);
-  } finally {
-    installing = false;
-  }
-};
+const WATCH = Symbol.for('intafaced.clock-watch');
+const state = (globalThis[WATCH] ??= watchDate());
+if (!vi[WATCH]) {
+  watchFakeTimers(state);
+  vi[WATCH] = true;
+}
+Object.assign(state, { read: '', looks: 0, fakeAtRealTime: false, installing: false });
 
 afterAll(() => {
-  const why = read || (fakeAtRealTime ? 'fake timers started at the real time' : '');
+  const why = state.read || (state.fakeAtRealTime ? 'fake timers started at the real time' : '');
   if (!why) return;
   const file = relative(PACKAGE_ROOT, expect.getState().testPath ?? '');
   const out = process.env.INTAFACED_CLOCK_READS;

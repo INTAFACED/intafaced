@@ -21,6 +21,8 @@ export default defineConfig((env) => {
       environment: 'happy-dom',
       testTimeout: 120_000,
       // The harness collects each closed part's garbage itself (render-record/harness.tsx renderPart).
+      // Processes, not the app's worker threads: a thread takes no --expose-gc, which the recording's collection needs.
+      pool: 'forks',
       execArgv: ['--expose-gc'],
       // The trade chart's engine draws on a canvas, which happy-dom gives no context or colours; it throws after the
       // room's markup is drawn. Only that engine's own throw is let through: every other error still fails the run.
