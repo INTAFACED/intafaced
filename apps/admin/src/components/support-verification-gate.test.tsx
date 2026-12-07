@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { SupportVerificationChecks, SupportVerificationView, VerificationReply } from '@/lib/support/verification';
+import type { SupportVerificationView, VerificationReply } from '@/lib/support/verification';
 import { VerificationGateView, type VerificationGateViewProps } from './support-verification-gate';
 
 /**
