@@ -80,7 +80,7 @@ export function SubscriptionsRoom({
  * When the next run is due. An active schedule whose next run is already in the past has not had that run recorded
  * (the service moves the date forward as each run is recorded), so it says so instead of naming a time that has gone.
  */
-function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
+export function NextRun({ status, nextRunAt }: { status: string; nextRunAt: string }) {
   const now = useNow(30_000);
   const { requestedLocale } = uiCopy.useCopy();
   if (status !== 'active') return <>{c.t('noNextRun')}</>;

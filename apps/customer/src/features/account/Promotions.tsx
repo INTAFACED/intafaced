@@ -62,6 +62,8 @@ type Known = {
 type Problem = 'storage' | 'locks' | 'another';
 const empty: ShareJournal = { records: [], failed: false };
 
+export { PromotionTabs, promotionsViewFor, type PromotionsView } from './promotion-tabs';
+
 export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   const view = promotionsViewFor(path);
   const { api, userId, session } = useSession();

@@ -20,6 +20,9 @@ export type PayoutPicture = {
   tally: PayoutTally;
 };
 
+/** How many approval requests are read to know each settlement's newest one. */
+const APPROVALS_READ = 50;
+
 async function readStatus(portal: PortalApi, merchantId: string, status: PayoutStatus, signal: AbortSignal) {
   const direct = await portal.payoutPage({ status }, undefined, signal, 25);
   if (direct.ok) {

@@ -20,7 +20,7 @@ export function availableRow(asset: string, holdings: readonly Holding[] | null,
 export type EarnPool = { name: string; assetId: string; kind: 'flexible' | 'fixed'; aprBps: number; termDays: number | null };
 
 /** The date a fixed-term deposit made today would mature, about: today + the pool's term. UTC date, never invented for flexible pools. */
-function maturityDate(termDays: number, now: Date): string {
+export function maturityDate(termDays: number, now: Date): string {
   const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + termDays));
   return at.toISOString().slice(0, 10);
 }

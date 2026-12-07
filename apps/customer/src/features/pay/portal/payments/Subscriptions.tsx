@@ -23,7 +23,7 @@ import { createSubscriptionWithRecovery, replaySubscriptionCreate } from './subs
 import { cadenceLabel, pathLabel } from './subscription-words';
 import { SubscriptionPriceFact, SubscriptionPricePicker, subscriptionPriceLabel } from '../catalog/SubscriptionPrice';
 
-export { SubscriptionDetailView, SubscriptionsView } from './SubscriptionList';
+export { NextRun, SubscriptionDetailView, SubscriptionsView } from './SubscriptionList';
 
 type Subscription = z.infer<typeof subscriptionSchema>;
 type Mandate = z.infer<typeof mandateSchema>;

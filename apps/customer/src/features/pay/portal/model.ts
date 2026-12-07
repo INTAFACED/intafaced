@@ -1,5 +1,6 @@
 import { parseAmount } from '../../../shared/money';
 import type { Freshness, HaltScope, HaltStatus, PaymentEvent, Series, Snapshot } from './schemas';
+import { capKinds } from './schemas';
 
 /**
  * Pure helpers for the merchant portal. Money here is only ever compared or formatted: amounts are decimal

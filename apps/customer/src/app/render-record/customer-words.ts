@@ -18,7 +18,7 @@ const NAMED_BY_STEPS: Record<string, string> = {
 const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/account', '/uc/account']) };
 
 /** The text a person sees: drawings, styles, screen-reader-only text, a closed disclosure's body and every tag and attribute removed. */
-function visibleText(html: string): string {
+export function visibleText(html: string): string {
   return (
     html
       .replace(/<(svg|style|script)\b[\s\S]*?<\/\1>/gi, ' ')

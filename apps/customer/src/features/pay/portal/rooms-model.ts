@@ -14,7 +14,7 @@ export type RoomContext = {
   /** The fee INTAFACED has published for new accounts, as the server states it (with its TEST mark), or null until one is published. */
   starterFee: StarterFee | null;
 };
-type RoomHeader = { title: string; purpose: string; action?: ReactNode };
+export type RoomHeader = { title: string; purpose: string; action?: ReactNode };
 
 /**
  * One portal page. `header` is the title, purpose and one action; `render` is the page body. `here` names the
