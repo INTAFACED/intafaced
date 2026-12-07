@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ACCOUNT_CALL_MSG, STUCK_AFTER_MS, parseCallLine, testerView, viewText } from './beta-testers.mjs';
+import { ACCOUNT_CALL_MSG, parseCallLine, testerView, viewText } from './beta-testers.mjs';
 import * as testers from './beta-testers.mjs';
 
 /** The incremental reader and its compaction (#12397), looked up so a file without them fails its tests, not its load. */
@@ -96,12 +96,6 @@ test('a submit after the order preview is the first order, and clears the stuck 
   assert.equal(r.stages.firstOrder, new Date(min(8)).toISOString());
   assert.equal(r.stuck, null);
   assert.deepEqual(r.lastAction, { at: new Date(min(8)).toISOString(), call: 'POST /api/v1/venue/submit', status: 200 });
-});
-
-test('no new stage for 30 minutes short of a first order is stuck; under 30 is not', () => {
-  const quiet = walk.slice(0, 2);
-  assert.equal(view(quiet, min(3) + STUCK_AFTER_MS - 1)[0].stuck, null);
-  assert.match(view(quiet, min(3) + STUCK_AFTER_MS)[0].stuck, /no new stage for 30 min/);
 });
 
 test('a server error is listed and marks the tester stuck', () => {

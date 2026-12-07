@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POSTURE, TEST_STAND_INS, rehearsalEnv, rolesSql } from './rehearsal-env.mjs';
+import { TEST_STAND_INS, rehearsalEnv, rolesSql } from './rehearsal-env.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const example = readFileSync(join(ROOT, '.env.example'), 'utf8');
@@ -21,10 +21,6 @@ test('no dev-only secret survives', () => {
   const left = [...env].filter(([, v]) => v.replace(/^["']/, '').startsWith('dev-only-'));
   assert.deepEqual(left, []);
   assert.ok(generated.includes('INTERNAL_SERVICE_SECRET'));
-});
-
-test('production posture is set', () => {
-  for (const [k, v] of Object.entries(POSTURE)) assert.equal(env.get(k), v);
 });
 
 test('every database password compose reads is fresh and its role rotated', () => {

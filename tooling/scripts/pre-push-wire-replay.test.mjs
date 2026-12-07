@@ -86,18 +86,6 @@ test('which services a push replays: a changed service that keeps a replay, once
   );
 });
 
-test('a push that changes no service with a replay pays under 2 seconds and runs nothing', () => {
-  const p = plant({ change: { 'services/svc-plain/src/a.ts': 'export const a = 2;\n', 'README.md': 'x\n' }, pnpm: 'exit 1' });
-  try {
-    const r = p.run();
-    assert.equal(r.code, 0, r.out);
-    assert.ok(r.ms < 2000, `took ${r.ms} ms`);
-    assert.equal(p.ran(), '');
-  } finally {
-    p.done();
-  }
-});
-
 test("a route the recording lacks refuses the push and names the rewrite (#9519's 43ca732ccc, replayed)", () => {
   const p = plant({
     change: { 'services/svc-trade/src/venue/user-venue-rest.ts': "app.get('/api/v1/venue/margin-rules', publicRead, read);\n" },

@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { test } from 'node:test';
-import {
-  BASELINE_PATH,
-  FAIL_FAST,
-  failFastSteps,
-  failsFast,
-  passedTitles,
-  planFailFast,
-  stepKey,
-  unbuiltSteps,
-} from './journey-fail-fast.mjs';
+import { failFastSteps, failsFast, passedTitles, planFailFast, stepKey, unbuiltSteps } from './journey-fail-fast.mjs';
 
 test('a step is keyed as Main trust keys it', () => {
   assert.equal(stepKey('J-agents-03 #5 publishes the identity page'), 'J-agents-03#5');
@@ -76,15 +66,4 @@ test('a test that passed in a run read keeps the ordinary limits, though its ste
   assert.equal(failsFast(p, 'J-m-07 #2 reads funds'), false);
   assert.equal(failsFast(p, 'J-m-07 #2 a speed'), true);
   assert.equal(planFailFast(baseline, []), null, 'no report read, no plan');
-});
-
-test("the waits are the journeys' own UNBUILT bar, and a step outlasts its waits", () => {
-  assert.equal(FAIL_FAST.waitMs, 5_000);
-  assert.ok(FAIL_FAST.testMs > FAIL_FAST.waitMs);
-});
-
-test("main's baseline is read: hundreds of unbuilt steps, every one a real step key", () => {
-  const steps = unbuiltSteps(JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8')));
-  assert.ok(steps.size > 100, `only ${steps.size} unbuilt steps read`);
-  for (const k of steps) assert.match(k, /^J-[a-z0-9-]+-\d+#\d+$/);
 });

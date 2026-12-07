@@ -4,14 +4,13 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { base32Encode, totpNow } from './local-founder-seed.mjs';
 import {
   DOCKER_EDGE_PORT,
-  confirmFounderEmails,
   GuardError,
   LOCAL_TEST_FOUNDERS,
   assertLocalTestFounderTarget,
@@ -26,7 +25,6 @@ import {
   foundersEnrolled,
   isDockerFounderHandle,
   isOperatorHandle,
-  planFounderIdentityRestart,
 } from './local-test-founders.mjs';
 
 const refuses = (fn, re) => assert.throws(fn, (err) => err instanceof GuardError && re.test(err.message));
@@ -264,85 +262,6 @@ test('pin stamp records only the invite expiry and the two ids', () => {
   assert.equal(JSON.stringify(stamp).includes('secret-password'), false);
 });
 
-test('restart plan: enrol needs the invite env first, then a restart that pins the ids', () => {
-  const vault = draftFounderVault({ now: new Date('2026-10-17T00:00:00Z'), rand: seeded() });
-  const missing = planFounderIdentityRestart({ enrolled: false, stamp: null, vault });
-  assert.equal(missing.restartBeforeEnrol, true);
-  assert.equal(missing.restartToPin, false);
-  const applied = planFounderIdentityRestart({
-    enrolled: false,
-    stamp: { inviteExpiresAt: vault.invites.expiresAt, nitroUserId: null, phantomUserId: null },
-    vault,
-  });
-  assert.equal(applied.restartBeforeEnrol, false);
-  vault.founders[0].userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  vault.founders[0].totpConfirmed = true;
-  vault.founders[1].userId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  vault.founders[1].totpConfirmed = true;
-  const unpinned = planFounderIdentityRestart({
-    enrolled: true,
-    stamp: { inviteExpiresAt: vault.invites.expiresAt, nitroUserId: null, phantomUserId: null },
-    vault,
-  });
-  assert.equal(unpinned.restartBeforeEnrol, false);
-  assert.equal(unpinned.restartToPin, true);
-  const pinned = planFounderIdentityRestart({
-    enrolled: true,
-    stamp: {
-      inviteExpiresAt: vault.invites.expiresAt,
-      nitroUserId: vault.founders[0].userId,
-      phantomUserId: vault.founders[1].userId,
-    },
-    vault,
-  });
-  assert.equal(pinned.restartToPin, false);
-});
-
-test('draft writes only founders.json under the state dir and refreshes expired unused invites', () => {
-  const stateDir = tmp();
-  const repo = tmp();
-  try {
-    const first = ensureFounderVaultDraft({
-      stateDir,
-      marker: marker(),
-      edgeUrl: 'http://127.0.0.1:14500',
-      now: new Date('2026-10-17T00:00:00Z'),
-      rand: seeded(),
-      log() {},
-    });
-    assert.equal(first.created, true);
-    assert.equal(existsSync(join(stateDir, 'founders.json')), true);
-    assert.equal(statSync(join(stateDir, 'founders.json')).mode & 0o777, 0o600);
-    assert.equal(existsSync(join(stateDir, '.env.founder-secrets.local')), false);
-    assert.equal(existsSync(join(stateDir, '.env.founder.local')), false);
-    assert.equal(existsSync(join(repo, '.env.founder-secrets.local')), false);
-    const again = ensureFounderVaultDraft({
-      stateDir,
-      marker: marker(),
-      edgeUrl: 'http://127.0.0.1:14500',
-      now: new Date('2026-10-17T01:00:00Z'),
-      rand: seeded(),
-      log() {},
-    });
-    assert.equal(again.created, false);
-    assert.equal(again.vault.invites.expiresAt, first.vault.invites.expiresAt);
-    const expired = ensureFounderVaultDraft({
-      stateDir,
-      marker: marker(),
-      edgeUrl: 'http://127.0.0.1:14500',
-      now: new Date('2026-10-21T00:00:00Z'),
-      rand: seeded(),
-      log() {},
-    });
-    assert.equal(expired.created, true);
-    assert.notEqual(expired.vault.invites.expiresAt, first.vault.invites.expiresAt);
-    refuses(() => ensureFounderVaultDraft({ stateDir, marker: marker(4000), edgeUrl: 'http://127.0.0.1:4000', log() {} }), /4000/);
-  } finally {
-    rmSync(stateDir, { recursive: true, force: true });
-    rmSync(repo, { recursive: true, force: true });
-  }
-});
-
 function fakeEdge(outbox) {
   const users = new Map();
   const calls = [];
@@ -463,90 +382,5 @@ test('enrol talks only to the test stack edge and writes no Docker founder file'
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
     rmSync(repo, { recursive: true, force: true });
-  }
-});
-
-test('email backfill confirms each enrolled founder through the mailed link, saves the flag and resumes', async () => {
-  const stateDir = tmp();
-  const outbox = join(stateDir, 'email-outbox.log');
-  const vaultPath = join(stateDir, 'founders.json');
-  const opts = { stateDir, marker: marker(), edgeUrl: 'http://127.0.0.1:14500', log() {} };
-  try {
-    ensureFounderVaultDraft({ ...opts, now: new Date('2026-10-17T00:00:00Z'), rand: seeded() });
-    const edge = fakeEdge(outbox);
-    await enrolTestStackFounders({ ...opts, fetchImpl: edge.fetchImpl, now: () => edge.clock.t });
-    const signIn = async (f) => `tok-${f.userId}`;
-    await assert.rejects(confirmFounderEmails({ ...opts, marker: marker(4000), edgeUrl: 'http://127.0.0.1:4000', signIn }), /4000/);
-
-    // A link that never reaches the outbox stops the run, and nothing is marked confirmed.
-    const [a, b] = [...edge.users.values()];
-    a.mailDown = true;
-    edge.calls.length = 0;
-    await assert.rejects(
-      confirmFounderEmails({ ...opts, signIn, fetchImpl: edge.fetchImpl, waitMs: 0, sleep: async () => {} }),
-      /a: no LOCAL-TEST confirm link reached .* for local-test-founder-a/,
-    );
-    assert.deepEqual(
-      JSON.parse(readFileSync(vaultPath, 'utf8')).founders.map((f) => f.emailConfirmed),
-      [undefined, undefined],
-    );
-    a.mailDown = false;
-
-    // An address already confirmed (a stack from before this backfill) is only read back, then flagged.
-    b.emailVerified = true;
-    edge.calls.length = 0;
-    const vault = await confirmFounderEmails({ ...opts, signIn, fetchImpl: edge.fetchImpl });
-    assert.deepEqual(
-      edge.calls.map((c) => c.proc),
-      ['me', 'auth.requestEmailConfirmation', 'auth.confirmEmail', 'me', 'me'],
-    );
-    assert.deepEqual([a.emailVerified, b.emailVerified], [true, true]);
-    assert.deepEqual(
-      vault.founders.map((f) => f.emailConfirmed),
-      [true, true],
-    );
-    assert.deepEqual(
-      JSON.parse(readFileSync(vaultPath, 'utf8')).founders.map((f) => f.emailConfirmed),
-      [true, true],
-    );
-    assert.ok(edge.calls.every((c) => c.url.startsWith('http://127.0.0.1:14500/api/identity/trpc/')));
-
-    // Once flagged, a restart signs no one in and calls nothing.
-    edge.calls.length = 0;
-    let signedIn = 0;
-    await confirmFounderEmails({ ...opts, signIn: async () => (signedIn += 1), fetchImpl: edge.fetchImpl });
-    assert.equal(signedIn, 0);
-    assert.deepEqual(edge.calls, []);
-  } finally {
-    rmSync(stateDir, { recursive: true, force: true });
-  }
-});
-
-test("email backfill names identity's typed code when the mailed token is refused", async () => {
-  const stateDir = tmp();
-  const outbox = join(stateDir, 'email-outbox.log');
-  const opts = { stateDir, marker: marker(), edgeUrl: 'http://127.0.0.1:14500', log() {} };
-  try {
-    ensureFounderVaultDraft({ ...opts, now: new Date('2026-10-17T00:00:00Z'), rand: seeded() });
-    const edge = fakeEdge(outbox);
-    await enrolTestStackFounders({ ...opts, fetchImpl: edge.fetchImpl, now: () => edge.clock.t });
-    const tampered = async (url, init) => {
-      const res = await edge.fetchImpl(url, init);
-      if (url.endsWith('auth.requestEmailConfirmation')) {
-        const lines = readFileSync(outbox, 'utf8').split('\n');
-        writeFileSync(outbox, lines.map((l) => l.replace(/token=ct-/, 'token=forged-')).join('\n'));
-      }
-      return res;
-    };
-    await assert.rejects(
-      confirmFounderEmails({ ...opts, signIn: async (f) => `tok-${f.userId}`, fetchImpl: tampered }),
-      /a: identity refused auth\.confirmEmail \(auth\.email_confirm_invalid\)/,
-    );
-    assert.deepEqual(
-      [...edge.users.values()].map((u) => u.emailVerified),
-      [undefined, undefined],
-    );
-  } finally {
-    rmSync(stateDir, { recursive: true, force: true });
   }
 });

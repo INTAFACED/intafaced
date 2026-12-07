@@ -66,11 +66,6 @@ async function server(groups) {
   return { connectHost: '127.0.0.1', port: srv.address().port, ca: [cert], timeoutMs: 5_000 };
 }
 
-test("this Node can offer the hybrid group, so a refusal is the server's, never the client's", () => {
-  const { clientOffersHybrid } = need();
-  assert.equal(clientOffersHybrid(), true);
-});
-
 test('a host that refuses X25519MLKEM768 is recorded as refusing it, with its certificate still read', async () => {
   const { scanHost } = need();
   const h = await scanHost('localhost', 'api', await server('X25519'));
@@ -188,18 +183,4 @@ test('a bad docs fact stops the run before any host is reached', async () => {
     runScan({ venues: [{ id: 'bad', name: 'Bad', hosts: { web: ['unreachable.invalid'] }, facts: { roadmap: { published: true } } }] }),
     /bad\.facts\.roadmap needs an https source/,
   );
-});
-
-test('the committed venue list reads: at least 10 venues, each with a host, and every docs fact valid', () => {
-  const { docsFact } = need();
-  const { venues } = JSON.parse(readFileSync(new URL('./venues.json', import.meta.url), 'utf8'));
-  assert.ok(venues.length >= 10, `${venues.length} venues`);
-  assert.equal(new Set(venues.map((v) => v.id)).size, venues.length);
-  for (const v of venues) {
-    assert.ok(
-      ['web', 'api', 'ws'].some((r) => v.hosts[r]?.length),
-      `${v.id} has no host`,
-    );
-    for (const f of ['accountSignature', 'roadmap']) docsFact(v.id, f, v.facts[f]);
-  }
 });

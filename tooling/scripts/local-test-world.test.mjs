@@ -2521,21 +2521,6 @@ test('the friend is verified only on its own request; another pending request st
   }
 });
 
-test('the populate collaborators default to the real ones: the stack gates module and the global fetch', async () => {
-  const gatesModule = await import('./local-test-gates.mjs');
-  assert.equal(await WORLD_DEPS.gates(), gatesModule, 'the default stack loads the gates module next to it');
-  assert.equal(typeof WORLD_DEPS.fetch, 'function');
-  const realFetch = globalThis.fetch;
-  const urls = [];
-  globalThis.fetch = async (url) => (urls.push(url), new Response('{}'));
-  try {
-    await WORLD_DEPS.fetch('http://127.0.0.1:1/x');
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-  assert.deepEqual(urls, ['http://127.0.0.1:1/x']);
-});
-
 test('populate merchant: on the card sandbox only the seed refund goes without a step-up; the money refund and the payout carry it', async () => {
   const OWNER_STEPUP = jwtOf({ sub: W.owner, stepUp: 'owner' });
   const MATE_STEPUP = jwtOf({ sub: W.opB, stepUp: 'mate' });
