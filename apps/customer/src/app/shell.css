@@ -555,8 +555,8 @@
   font-family: var(--lit-font-ui);
 }
 
-/* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issue 12740): the
-   panel's paint with one line under it, the open door a raised tab. Its inline padding is the page gutter of the kit's
+/* The top bar, the app's and the public pages' alike, drawn as the desk's own top bar (issues 12740, 14306): on the
+   page's own ground with no line under it, as the desk's bar sits on its page, the open door the desk's raised layout tab. Its inline padding is the page gutter of the kit's
    PageGrid, so the bar's edges line up with the panels below; from 2000px of screen it draws 1.2 times larger, as
    PageGrid's page does. It sits above the phone dock (40) so its popovers never fall behind it, and under dialogs (50). */
 :root :is(.tb, .public-header) {
@@ -571,8 +571,8 @@
   gap: 1.7143rem;
   padding-block: 0;
   padding-inline: clamp(1rem, 2vw, 2.5rem);
-  background: var(--lit-solid-bg);
-  border-block-end: 1px solid var(--lit-line);
+  background: var(--lit-page);
+  border-block-end: 1px solid transparent;
   box-shadow: none;
 }
 @media (min-width: 125rem) {
@@ -650,12 +650,13 @@
 }
 :root .tb-tab {
   align-self: center;
-  block-size: 2.5714rem;
-  border-radius: var(--if-space-2);
+  /* The desk's layout tab (redesign/shell.css .tab-pill): 32px tall, 8px corners, its words a shade over text 2. */
+  block-size: 2.2857rem;
+  border-radius: 0.5714rem;
   padding-inline: 0.8571rem;
-  color: var(--lit-text-2);
-  font-size: var(--lit-type-body-size);
-  font-weight: 500;
+  color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
+  font-size: 0.9286rem;
+  font-weight: 400;
   transition:
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
@@ -664,10 +665,11 @@
 :root .tb-item--open .tb-tab {
   color: var(--lit-text-1);
 }
-/* The open door is a raised tab, as the desk's open layout is, not an underline. */
+/* The open door is a raised tab, as the desk's open layout is (.tab-pill--active), not an underline. */
 :root .tb-tab[aria-current='page'] {
   color: var(--lit-text-1);
-  background: var(--lit-secondary-bg);
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
+  font-weight: 700;
 }
 :root .tb-right {
   gap: 1.7143rem;
@@ -781,9 +783,21 @@
   padding-inline: 0.2143rem;
   font-size: 0.7857rem;
   line-height: 1.0714rem;
-  box-shadow: 0 0 0 0.1429rem var(--lit-solid-bg);
+  box-shadow: 0 0 0 0.1429rem var(--lit-page);
 }
-/* The account: a plain icon, as the bar's other icons. */
+/* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
+:root .tb .tb-icon-button {
+  inline-size: 2.4286rem;
+  block-size: 2.4286rem;
+  border-radius: 0.4286rem;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
+}
+:root .tb .tb-icon-button:hover,
+:root .tb .tb-icon-button[aria-expanded='true'] {
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+}
+/* The account: a plain icon, as the bar's other icons (the merchant portal's bar; the desk draws its own in frame.css). */
 :root .tb-account > .tb-icon-button {
   inline-size: 2.4286rem;
   block-size: 2.4286rem;
@@ -794,6 +808,21 @@
 :root .tb-account > .tb-icon-button[aria-expanded='true'] {
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
+}
+/* In the app's bar the account is the desk's round key (frame.css .topbar-account): a light disc with the person in
+   text 3. Under the pointer and while open it keeps its fill, as the desk's does, and a ring of text 3 marks it. */
+:root .tb .tb-account > .tb-icon-button {
+  inline-size: 2.2857rem;
+  block-size: 2.2857rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  color: var(--lit-text-3);
+}
+:root .tb .tb-account > .tb-icon-button:hover,
+:root .tb .tb-account > .tb-icon-button[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
+  box-shadow: 0 0 0 0.1429rem var(--lit-text-3);
+  color: var(--lit-text-3);
 }
 :root .tb-account-menu {
   max-block-size: calc(100dvh - var(--lit-topbar-h) - var(--if-banner-offset, 0rem) - 2rem);

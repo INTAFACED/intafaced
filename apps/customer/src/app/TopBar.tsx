@@ -361,7 +361,7 @@ export function TopBar({
     );
   return (
     <>
-      <header data-testid="tb" className="tb" data-obscures="top">
+      <header data-testid="tb" className="tb" data-obscures="top" data-panels="tiles">
         <a className="tb-brand" href="/home" aria-label={t('Go to Home')}>
           <BrandBar />
         </a>

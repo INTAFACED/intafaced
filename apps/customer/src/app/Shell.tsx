@@ -11,6 +11,16 @@ import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { AlertPopups } from '../screens/notifications/AlertPopups';
 
+/**
+ * The rooms whose panels are the desk's flat tiles, as the redesign draws them (issue 14306): Home, Activity, Notifications
+ * and More. Their `main` carries the kit's tile mode (`data-panels="tiles"`, packages/ui/src/lit/tokens.ts), which re-values
+ * the panel and tile corners and takes the rim off for everything inside, as the desk's tiles have.
+ */
+export function drawsDeskTiles(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
+}
+
 /** The signed-in frame (UI-SPEC 3.1): sticky top bar, content, phone tab bar. New screens render straight into `main`; old views are wrapped in `.legacy-room` by their caller. */
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
   const { t } = shellCopy.useCopy();
@@ -36,7 +46,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               {t('Skip to content')}
             </a>
             <TopBar door={door} path={path} onSignOut={() => void logout().then(afterSignOut(currentReturnLocation()))} />
-            <main id="main" tabIndex={-1}>
+            <main id="main" tabIndex={-1} data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
               {logoutNote === 'not-confirmed' && (
                 // The server did not confirm: its cookie still signs this browser in on reload, so do not say "signed out".
                 <p className="tb-note" role="status">
