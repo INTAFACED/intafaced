@@ -56,6 +56,28 @@ const RECORD = {
   kind: 'agent',
 };
 
+/** The assistant's calls as svc-trade answers them: a refused order's long code and its two long order ids. */
+const ACTIVITY = [
+  {
+    at: '2026-12-07T13:18:00.000Z',
+    tool: 'place_order',
+    outcome: 'refused',
+    status: 422,
+    code: 'trade.venue.insufficient_balance',
+    order: { clientOrderId: 'agent-2e204150-ab06-4ac2-bd05-226ee10b1b7e', venueOrderId: '0x00000000000000000000000000000000000000cc' },
+    requestId: 'req-1',
+  },
+  {
+    at: '2026-12-07T13:17:00.000Z',
+    tool: 'GET /api/v1/venue/balances',
+    outcome: 'refused',
+    status: 403,
+    code: null,
+    order: null,
+    requestId: 'req-2',
+  },
+];
+
 vi.mock('../session/session', () => {
   const api = {
     rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
@@ -109,6 +131,8 @@ vi.mock('../session/session', () => {
         return abandonAnswers
           ? { ok: true, data: { ...ACCOUNT, status: 'abandoned', subAccount: null, balances: null } }
           : { ok: false, reason: 'unreachable', message: 'Gateway error', code: 'trade.venue_unreachable' };
+      if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
+        return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
       if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
         connected = true;
         return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount } };
@@ -374,5 +398,31 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     await click(button(host, 'Done'));
     expect(host.textContent).not.toContain('ifc_agent_TEST_key');
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
+  });
+
+  it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {
+    connected = true;
+    const host = await render();
+    const row = host.querySelector(`tr[data-key="${KEY_ID}"]`) as HTMLElement;
+    await click([...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Activity') as HTMLButtonElement);
+    const activity = host.querySelector('[data-testid="agent-connect__activity"]') as HTMLElement;
+    const table = activity.querySelector('table') as HTMLTableElement;
+    // The kit's stacked table (templates.css, data-stack="always"): each cell its own line under its column's name.
+    expect(table.getAttribute('data-stack')).toBe('always');
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(heads).toEqual(['Time', 'Tool', 'Outcome', 'Status', 'Code', 'Order id', 'Venue order id']);
+    const first = [...(table.querySelector('tr[data-request="req-1"]') as HTMLElement).querySelectorAll('td')];
+    expect(first.map((td) => td.getAttribute('data-label'))).toEqual(heads);
+    expect(first.map((td) => td.textContent)).toEqual([
+      '2026-12-07 13:18 UTC',
+      'place_order',
+      'Refused',
+      '422',
+      'trade.venue.insufficient_balance',
+      ACTIVITY[0]!.order!.clientOrderId,
+      ACTIVITY[0]!.order!.venueOrderId,
+    ]);
+    // Each value is its own box beside its label, so a value longer than the row breaks inside it (overflow-wrap).
+    for (const td of table.querySelectorAll('tbody td')) expect(td.children).toHaveLength(1);
   });
 });

@@ -273,20 +273,29 @@ function Activity({ keyId, name }: { keyId: string; name: string }) {
           <ScrollTable
             label={t('activityTitle')}
             headers={[t('colTime'), t('colTool'), t('colOutcome'), t('colStatus'), t('colCode'), t('colOrder'), t('colVenueOrder')]}
+            stack
           >
             {resource.data.rows.map((r) => (
               <tr key={r.requestId} data-request={r.requestId} data-outcome={r.outcome}>
-                <td>
+                <td data-label={t('colTime')}>
                   <time dateTime={r.at}>{utcTime(r.at)}</time>
                 </td>
-                <td>
+                <td data-label={t('colTool')}>
                   <code lang="und">{r.tool}</code>
                 </td>
-                <td>{outcome(r)}</td>
-                <td>{r.status}</td>
-                <td>{r.code === null ? t('none') : <code lang="und">{r.code}</code>}</td>
-                <td>{r.order === null ? t('none') : <code lang="und">{r.order.clientOrderId}</code>}</td>
-                <td>{r.order?.venueOrderId ? <code lang="und">{r.order.venueOrderId}</code> : t('none')}</td>
+                <td data-label={t('colOutcome')}>
+                  <span>{outcome(r)}</span>
+                </td>
+                <td data-label={t('colStatus')}>
+                  <span>{r.status}</span>
+                </td>
+                <td data-label={t('colCode')}>{r.code === null ? <span>{t('none')}</span> : <code lang="und">{r.code}</code>}</td>
+                <td data-label={t('colOrder')}>
+                  {r.order === null ? <span>{t('none')}</span> : <code lang="und">{r.order.clientOrderId}</code>}
+                </td>
+                <td data-label={t('colVenueOrder')}>
+                  {r.order?.venueOrderId ? <code lang="und">{r.order.venueOrderId}</code> : <span>{t('none')}</span>}
+                </td>
               </tr>
             ))}
           </ScrollTable>

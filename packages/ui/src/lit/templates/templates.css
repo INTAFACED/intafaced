@@ -2427,6 +2427,16 @@ button.lt-tab:focus-visible {
   content: attr(data-label);
   color: var(--lit-text-2);
 }
+/* A stacked value longer than its row (an error code, an order id, a call's path) breaks inside its words and keeps to
+   the row's end, beside its label, so it never runs past the table's box (intafaced #14581). */
+.lt-table[data-stack='always'] td[data-label]::before {
+  flex-shrink: 0;
+}
+.lt-table[data-stack='always'] td[data-label] > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
 .lt-table[data-stack='always']:has(td[data-label]) tbody th {
   display: block;
   border: 0;
