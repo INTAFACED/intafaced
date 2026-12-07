@@ -1011,7 +1011,7 @@ jobs:
           TOTAL: ${{ strategy.job-total }}
           # Read-only (the job's contents and actions read): J-home-ia-11 #5's deployed test reads the newest receipt of main's
           # Deployed hosts workflow (deployed-hosts.yml), which alone holds the hosts' Access pass.
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then
