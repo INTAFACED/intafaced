@@ -5,6 +5,7 @@ import { approverSessions, makeContext } from '../../../../tooling/scripts/local
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
 import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, libraryPointsOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
+import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
@@ -411,25 +412,59 @@ test(`${J} #3 switches between candles, bars, line, area, columns and Heikin Ash
   page,
   stepPicture,
 }) => {
-  await openChart(page);
-  const styles = page.getByRole('group', { name: 'Chart style', exact: true }).first();
-  const pick = async (label, id) => {
-    await styles.getByRole('button', { name: label, exact: true }).click();
-    await expect(canvas(page)).toHaveAttribute('data-style', id);
-    await expect(styles.getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts). On the
+  // desk the chart type is the chart settings' Display page's Chart type, kept with the account's desk settings, so it
+  // is kept on this device across a reload. The desk reads the venue door only for a signed-in person, so this file's
+  // account signs in. What is drawn is read back from the drawing library's own chart (chart-drawn.mjs).
+  await spyOnCharts(page);
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=15m');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const host = desk.getByTestId('pc-host');
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await host.getAttribute('data-first')) % STEP_MS['15m']).toBe(0);
+  /** The chart's main series as the library holds it: pane 0's one series that is not the volume columns. */
+  const main = async () => {
+    const drawnNow = await drawnChart(host);
+    const found = drawnNow.series.filter((s) => s.pane === 0 && s.options?.priceFormat?.type !== 'volume');
+    expect(found.length, 'one main series on the price pane').toBe(1);
+    return found[0];
+  };
+  const held = async () => ({
+    bars: Number(await host.getAttribute('data-bars')),
+    first: Number(await host.getAttribute('data-first')),
+  });
+  const pick = async (id) => {
+    const key = page.getByTestId('perps-settings-key');
+    if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
+    await key.click();
+    await page.getByTestId('perps-menu-settings').click();
+    await page.getByTestId('perps-settings-tab-chart-display').click();
+    const choice = page.getByTestId(`perps-settings-chart-mode-${id}`);
+    await choice.click();
+    await expect(choice).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('perps-settings')).toHaveCount(0);
   };
 
   // The plain bars match the TEST venue's own 15m candles, open, high, low and close.
-  await pick('Candles', 'candles');
+  await pick('candles');
   let bars = [];
   await expect
-    .poll(async () => {
-      const got = await libraryPoints(page);
-      const held = await drawn(page);
-      bars = got.points;
-      return [got.type, got.own, got.points.length === held.held, got.points[0]?.time * 1000 === held.heldFirst];
-    })
-    .toEqual(['Candlestick', true, true, true]);
+    .poll(
+      async () => {
+        const [series, h] = [await main(), await held()];
+        bars = series.bars;
+        return [series.type, bars.length === h.bars, bars[0]?.time * 1000 === h.first];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual(['Candlestick', true, true]);
   const venueRows = (await venueCandles(SYMBOL, '15m', 240)).value;
   const byTime = new Map(venueRows.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
   const shared = bars.slice(0, -1).filter((b) => byTime.has(b.time));
@@ -449,53 +484,46 @@ test(`${J} #3 switches between candles, bars, line, area, columns and Heikin Ash
       .some((ha, i) => !near(ha.close, bars[i].close) || !near(ha.open, bars[i].open)),
   ).toBe(true);
 
-  for (const [label, id, kind] of [
-    ['Bars', 'bars', 'Bar'],
-    ['Line', 'line', 'Line'],
-    ['Area', 'area', 'Area'],
-    ['Columns', 'columns', 'Histogram'],
-    ['Heikin Ashi', 'heikin-ashi', 'Candlestick'],
-    ['Candles', 'candles', 'Candlestick'],
+  /** The same bars re-drawn with the glyph of `id`: the library's series of `kind`, point by point over the plain bars. */
+  const drawsWith = async (id, kind) =>
+    expect
+      .poll(
+        async () => {
+          const [series, h] = [await main(), await held()];
+          return [series.type, series.bars.length === h.bars, series.bars[0]?.time * 1000 === h.first, drawsAs(id, series.bars, bars)];
+        },
+        { timeout: 30_000, message: `drawn as ${id}` },
+      )
+      .toEqual([kind, true, true, 'ok']);
+
+  for (const [id, kind] of [
+    ['bars', 'Bar'],
+    ['line', 'Line'],
+    ['area', 'Area'],
+    ['columns', 'Histogram'],
+    ['heikin-ashi', 'Candlestick'],
+    ['candles', 'Candlestick'],
   ]) {
-    await pick(label, id);
-    await expect
-      .poll(async () => {
-        const held = await drawn(page);
-        const got = await libraryPoints(page);
-        return [
-          held.type,
-          held.bars === held.held,
-          held.first === held.heldFirst,
-          held.last === held.heldLast,
-          got.type,
-          got.own,
-          drawsAs(id, got.points, bars),
-        ];
-      })
-      .toEqual([kind, true, true, true, kind, true, 'ok']);
+    await pick(id);
+    await drawsWith(id, kind);
   }
 
-  // Choice persists across a reload on this device.
-  await pick('Heikin Ashi', 'heikin-ashi');
+  // The choice is kept on this device across a reload.
+  await pick('heikin-ashi');
+  await drawsWith('heikin-ashi', 'Candlestick');
   await page.reload();
-  await expect(canvas(page)).toHaveAttribute('data-style', 'heikin-ashi');
-  await expect(styles.getByRole('button', { name: 'Heikin Ashi', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect
-    .poll(async () => {
-      const held = await drawn(page);
-      const got = await libraryPoints(page);
-      return [
-        held.type,
-        held.bars === held.held,
-        held.first === held.heldFirst,
-        held.last === held.heldLast,
-        got.type,
-        got.own,
-        drawsAs('heikin-ashi', got.points, bars),
-      ];
-    })
-    .toEqual(['Candlestick', true, true, true, 'Candlestick', true, 'ok']);
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await drawsWith('heikin-ashi', 'Candlestick');
+  const key = page.getByTestId('perps-settings-key');
+  if (!(await key.isVisible())) await page.getByTestId('perps-bar-more').click();
+  await key.click();
+  await page.getByTestId('perps-menu-settings').click();
+  await page.getByTestId('perps-settings-tab-chart-display').click();
+  await expect(page.getByTestId('perps-settings-chart-mode-heikin-ashi')).toBeChecked();
+  await page.keyboard.press('Escape');
   await stepPicture();
+  // TEST clean-up (not a step): the account's chart goes back to candles for this file's other steps.
+  await pick('candles');
 });
 
 test(`${J} #4 scrolls back to the oldest bar on the launch model, more history loads with a stated depth, and keys zoom and pan`, async ({
@@ -572,38 +600,89 @@ test(`${J} #5 jumps to a date on the launch model and sees it, or is told there 
   page,
   stepPicture,
 }) => {
-  await openChart(page, `${CHART}?interval=15m`);
-  const date = page.getByLabel('Go to date', { exact: true }).first();
-  const go = async (ms) => {
-    const at = new Date(ms);
-    await date.fill(new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16));
-    await page.getByRole('button', { name: 'Go', exact: true }).first().click();
-  };
-  const note = page.getByTestId('chart-date-note');
-  // Two years back: older than the 720 bars a 15m chart keeps (7.5 days).
-  await go(Date.now() - 730 * 86_400_000);
-  await expect(note).toContainText('older than the 720 bars this interval keeps');
-  // Inside those 720 bars but two hours before the earliest trade on the TEST venue: no data.
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout (`chartFocusHref`, places.ts), and
+  // Go to date is the desk chart's menu item (DeskGoToDate.tsx). The desk reads older candles back from the venue page
+  // by page until it holds the date or the venue answers none: it keeps no 720-bar cap of its own, as the room did, so a
+  // date before the venue's first candle is told there is no data that far back and names that candle. The desk reads
+  // the venue door only for a signed-in person, so this file's account signs in.
+  await spyOnCharts(page);
+  await signIn(page, run.read().account);
+  await page.goto('/trade/futures?symbol=BTC-PERP&open=chart&interval=15m');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  const desk = page.getByTestId('perps-chart').first();
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  const host = desk.getByTestId('pc-host');
   const step = STEP_MS['15m'];
+  await expect.poll(async () => Number(await host.getAttribute('data-bars')), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(async () => Number(await host.getAttribute('data-first')) % step).toBe(0);
+
+  const form = desk.getByRole('form', { name: 'Go to date', exact: true });
+  const open = async () => {
+    if (await form.isVisible()) return;
+    await desk.getByRole('button', { name: 'Panel menu', exact: true }).click();
+    await page.getByTestId('perps-chart-go-to-date').click();
+    await expect(form).toBeVisible();
+  };
+  // The date as the person's own clock writes it in the field.
+  const local = (ms) =>
+    page.evaluate((at) => {
+      const d = new Date(at);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    }, ms);
+  const go = async (ms) => {
+    await open();
+    await form.getByRole('textbox', { name: 'Go to date', exact: true }).fill(await local(ms));
+    await form.getByRole('button', { name: 'Go', exact: true }).click();
+  };
+  const note = desk.getByTestId('perps-chart-date-note');
+
+  // The TEST venue's first 15m candle, read straight from its own record: its history starts inside the last 7.5 days.
   const since = (Math.floor(Date.now() / step) - 719) * step;
   await closedMinute(page, since);
   const deep = (await venueCandles(SYMBOL, '15m', 720, since)).value;
-  const earliest = Math.min(...deep.map((row) => Date.parse(row.openAt)));
+  const earliest = Math.min(...deep.map((row) => Math.floor(Date.parse(row.openAt) / step) * step));
   expect(earliest - 2 * 3_600_000, 'TEST venue history starts inside the 7.5-day 15m window').toBeGreaterThan(since);
+
+  // Two years back: the chart reads back to the venue's first candle and says there is no data that far back, naming it.
+  await go(Date.now() - 730 * 86_400_000);
+  await expect(note).toContainText('There’s no data that far back', { timeout: 30_000 });
+  await expect(note).toContainText(String(new Date(earliest).getFullYear()));
+  await expect.poll(async () => Number(await host.getAttribute('data-first')), { timeout: 30_000 }).toBe(earliest);
+  // Two hours before the venue's first trade: no data that far back either, and nothing older is drawn. Closing Go to date
+  // first clears the last answer, so the note read is this date's own.
+  await form.getByRole('button', { name: 'Close go to date', exact: true }).click();
+  await expect(note).toHaveCount(0);
   await go(earliest - 2 * 3_600_000);
-  await expect(note).toContainText('There’s no data that far back: this market has no trades from that date until');
-  // A time that has bars, 100 bars before the newest: centres that bar and clears the note.
-  await canvas(page).focus();
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press('+');
-  const before = await drawn(page);
-  const target = before.heldLast - 100 * STEP_MS['15m'];
-  await go(target);
+  await expect(note).toContainText('There’s no data that far back');
+  await expect(host).toHaveAttribute('data-first', String(earliest));
+
+  // A time that has bars, in the middle of what is held: zoomed in, the chart centres the candle open then and clears the note.
+  const box = await host.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, -400);
+  const held = { first: Number(await host.getAttribute('data-first')), last: Number(await host.getAttribute('data-last')) };
+  const bars = (held.last - held.first) / step + 1;
+  expect(bars, 'the venue holds more than 40 15m bars for BTC-PERP').toBeGreaterThan(40);
+  await expect
+    .poll(async () => {
+      const range = (await drawnChart(host)).range;
+      return range !== null && range.to - range.from < bars / 2;
+    })
+    .toBe(true);
+  const target = held.first + Math.floor(bars / 2) * step;
+  await go(target + 7 * 60_000);
+  await expect(desk.getByTestId('perps-chart-date')).toHaveAttribute('data-centred', String(target));
   await expect(note).toHaveCount(0);
   await expect
     .poll(async () => {
-      const [got, v] = [await drawn(page), await view(page)];
-      const index = (target - got.heldFirst) / STEP_MS['15m'];
-      return Math.abs((v.from + v.to) / 2 - index) <= 1 && v.to < got.bars - 1;
+      const drawn = await drawnChart(host);
+      const index = mainSeries(drawn).bars.findIndex((bar) => bar.time * 1000 === target);
+      const middle = (drawn.range.from + drawn.range.to) / 2;
+      return index >= 0 && Math.abs(middle - index) <= 1 && drawn.range.to < mainSeries(drawn).bars.length - 1;
     })
     .toBe(true);
   await stepPicture();
