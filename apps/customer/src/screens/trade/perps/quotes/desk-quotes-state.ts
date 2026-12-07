@@ -4,7 +4,7 @@
  * dash, never as zero.
  */
 import type { MarketDataFrame } from '@intafaced/contracts/desk-api-streams.generated';
-import { dec, ratio, roundScaled, sub, times, toFixedString } from '../../../../data/decimal';
+import { dec, ratio, roundScaled, str, sub, times, toFixedString } from '../../../../data/decimal';
 import type { DeskQuotes } from './desk-quotes-adapter';
 
 /** What the stream has told about one market. */
@@ -82,13 +82,22 @@ export function quoteRows(symbols: readonly string[], snapshot: DeskQuotes | nul
 
 const HUNDRED = dec('100');
 
-/** The move since the price 24 hours ago, as a signed percentage with two places; null when either side is missing. */
-export function changePct(row: QuoteRow): string | null {
+/** The move since the price 24 hours ago: the signed difference and the signed ratio, exact; null when either side is missing. */
+export function dayMove(row: Pick<QuoteRow, 'last' | 'price24hAgo'>): { readonly change: string; readonly ratio: string } | null {
   const last = dec(row.last);
   const prev = dec(row.price24hAgo);
-  if (last === null || prev === null || HUNDRED === null) return null;
-  const move = ratio(sub(last, prev), prev);
+  if (last === null || prev === null) return null;
+  const change = sub(last, prev);
+  const move = ratio(change, prev);
   if (move === null) return null;
-  const pct = roundScaled(times(move, HUNDRED), 2);
+  return { change: str(change), ratio: str(move) };
+}
+
+/** The move since the price 24 hours ago, as a signed percentage with two places; null when either side is missing. */
+export function changePct(row: QuoteRow): string | null {
+  const move = dayMove(row);
+  const ratioScaled = dec(move?.ratio);
+  if (ratioScaled === null || HUNDRED === null) return null;
+  const pct = roundScaled(times(ratioScaled, HUNDRED), 2);
   return `${pct >= 0n ? '+' : ''}${toFixedString(pct, 2)}%`;
 }
