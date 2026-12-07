@@ -599,7 +599,7 @@ test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device
   await key.click();
   await trusted.getByTestId('perps-menu-connect-device').click();
   const dialog = trusted.getByTestId('connect-device');
-  await expect(dialog.getByRole('heading', { name: 'Connect mobile device' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Connect mobile device', exact: true })).toBeVisible();
   await expect(dialog.getByTestId('connect-device-qr')).toBeVisible();
   await expect(dialog.getByTestId('connect-device-empty')).toBeVisible({ timeout: 15_000 });
 
@@ -613,22 +613,22 @@ test(`${J} #5 a TEST phone paired through the desk menu's "Connect mobile device
   ({ code, step } = await nextCode(totp, secret, step));
   await phone.fill('input[name=totp]', code);
   await fillSignIn(phone, who.email, who.password);
-  await expect(phone.getByRole('heading', { name: 'Authorise this device' })).toBeVisible({ timeout: 10_000 });
+  await expect(phone.getByRole('heading', { name: 'Authorise this device', exact: true })).toBeVisible({ timeout: 10_000 });
 
   // The open dialog reads the waiting list again by itself and shows the phone, named as one.
   const row = dialog.getByTestId('connect-device-row');
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await expect(row).toContainText('Safari on iOS');
-  await row.getByRole('button', { name: 'Approve Safari on iOS' }).click();
+  await row.getByRole('button', { name: 'Approve Safari on iOS', exact: true }).click();
   const form = dialog.getByTestId('connect-device-approve');
-  await expect(form.getByText('Confirm it is you. Approve only a sign-in you just made yourself.')).toBeVisible();
+  await expect(form.getByText('Confirm it is you. Approve only a sign-in you just made yourself.', { exact: true })).toBeVisible();
 
   // Confirmed with the authenticator: the same step-up and the same approve call as Security's card.
   ({ code, step } = await nextCode(totp, secret, step));
-  await form.getByLabel('6-digit code from your authenticator app').fill(code);
+  await form.getByLabel('6-digit code from your authenticator app', { exact: true }).fill(code);
   const approved = trusted.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/trustedDevices.approve'));
   const relisted = trusted.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/trustedDevices.list'));
-  await form.getByRole('button', { name: 'Confirm with code' }).click();
+  await form.getByRole('button', { name: 'Confirm with code', exact: true }).click();
   expect((await approved).status()).toBe(200);
   await relisted;
   await expect(dialog.getByRole('status').filter({ hasText: 'Approved. Your phone signs in within a few seconds.' })).toBeVisible();
