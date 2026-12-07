@@ -15,7 +15,7 @@ import type { Candle } from '../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TOKENS = ['--if-bg', '--if-fg-2', '--if-grid', '--if-line', '--if-up', '--if-down', '--if-lime'];
+const TOKENS = ['--lit-page', '--lit-text-2', '--lit-line', '--lit-line-strong', '--market-up', '--market-down', '--lit-text-1'];
 const UP = 'rgb(4, 4, 4)';
 const DOWN = 'rgb(5, 5, 5)';
 

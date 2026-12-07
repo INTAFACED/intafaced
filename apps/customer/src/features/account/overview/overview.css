@@ -1,0 +1,218 @@
+/*
+ * The account overview (intafaced issue 14390, the redesign's S23): one long column of status blocks under the person's
+ * name and the account's links, the value beside its ring. Only the kit's role tokens (--lit-*) and its spacing and
+ * motion steps (--if-space-*, --if-t-*, --if-ease); sides are logical.
+ */
+@layer components {
+  .acov {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-8);
+    width: min(var(--if-container-max), calc(100% - 3.5rem));
+    margin-inline: auto;
+    margin-block: var(--if-space-8) var(--if-space-16);
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
+  }
+  .acov * {
+    box-sizing: border-box;
+  }
+  .acov-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-2);
+  }
+  .acov-title {
+    min-block-size: var(--lit-type-title-line);
+  }
+  .acov-bone {
+    display: inline-block;
+    inline-size: 12rem;
+    block-size: var(--lit-type-title-size);
+    border-radius: var(--lit-radius-chip);
+    background: var(--lit-solid-bg-raised);
+  }
+  .acov-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-1) var(--if-space-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .acov-nav a {
+    display: inline-block;
+    padding-block: var(--if-space-1);
+    border-block-end: 2px solid transparent;
+    color: var(--lit-text-2);
+    font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+    text-decoration: none;
+    transition:
+      color var(--if-t-fast) var(--if-ease),
+      border-color var(--if-t-fast) var(--if-ease);
+  }
+  .acov-nav a:hover {
+    color: var(--lit-text-1);
+  }
+  .acov-nav a[aria-current='page'] {
+    border-block-end-color: var(--lit-accent);
+    color: var(--lit-text-1);
+  }
+  .acov-nav a:focus-visible,
+  .acov-link:focus-visible {
+    outline: 2px solid var(--lit-focus);
+    outline-offset: 2px;
+  }
+  .acov-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-10);
+  }
+  .acov-muted {
+    color: var(--lit-text-2);
+  }
+
+  /* The value and its ring: figures on the start side, the ring beside them; stacked on a phone. */
+  .acov-value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 16.25rem;
+    align-items: center;
+    gap: var(--if-space-8);
+  }
+  .acov-value__figures {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+  }
+  .acov-parts {
+    margin: var(--if-space-5) 0 0;
+    border-block-end: 1px solid var(--lit-line-strong);
+  }
+  .acov-part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem 10rem;
+    align-items: baseline;
+    padding-block: var(--if-space-3);
+  }
+  .acov-part + .acov-part {
+    border-block-start: 1px solid var(--lit-line);
+  }
+  .acov-part dt,
+  .acov-part dd {
+    margin: 0;
+    font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+  }
+  .acov-part__share,
+  .acov-part__amount {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .acov-ring {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 16.25rem;
+    aspect-ratio: 1;
+    margin: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--lit-accent) var(--acov-arc), var(--lit-solid-bg-raised) 0);
+  }
+  .acov-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0.875rem;
+    border-radius: 50%;
+    background: var(--lit-page);
+  }
+  .acov-ring__label {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--if-space-1);
+    text-align: center;
+  }
+
+  /* A status block: its name with its state on one line, a line on what it is, and its one way onward. */
+  .acov-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-2);
+    padding-inline: var(--if-space-6);
+  }
+  .acov-block__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--if-space-2);
+    margin: 0;
+  }
+  .acov-block__state {
+    color: var(--lit-accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .acov-programmes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-10);
+  }
+  .acov-table {
+    border-collapse: collapse;
+    font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+  }
+  .acov-table th,
+  .acov-table td {
+    padding-block: var(--if-space-1);
+    padding-inline: 0 var(--if-space-5);
+    text-align: start;
+    font-weight: var(--lit-type-body-weight);
+  }
+  .acov-table td {
+    font-variant-numeric: tabular-nums;
+  }
+  .acov-table--holdings {
+    inline-size: 100%;
+    max-inline-size: 40rem;
+  }
+  .acov-table--holdings thead th {
+    color: var(--lit-text-3);
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .acov-table--holdings td {
+    text-align: end;
+  }
+  .acov-link {
+    align-self: flex-start;
+    color: var(--lit-accent);
+    font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+    text-decoration: none;
+  }
+  .acov-link:hover {
+    text-decoration: underline;
+  }
+
+  @media (max-width: 47.99rem) {
+    .acov {
+      width: calc(100% - 2rem);
+      margin-block-start: var(--if-space-5);
+    }
+    .acov-value {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .acov-ring {
+      inline-size: min(16.25rem, 100%);
+      justify-self: center;
+    }
+    .acov-part {
+      grid-template-columns: minmax(0, 1fr) 4.5rem 8rem;
+    }
+    .acov-block {
+      padding-inline: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .acov-nav a {
+      transition: none;
+    }
+  }
+}

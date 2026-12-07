@@ -798,7 +798,7 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   // The theme: the chart's ground is the app's own ground token.
   const ground = await host().evaluate((el) => {
     const css = getComputedStyle(el);
-    return css.getPropertyValue('--lt-ground').trim() || css.getPropertyValue('--if-bg').trim();
+    return css.getPropertyValue('--lt-ground').trim() || css.getPropertyValue('--lit-page').trim();
   });
   expect(ground).not.toBe('');
   await expect.poll(async () => (await drawnChart(host())).options.layout.background.color).toBe(ground);

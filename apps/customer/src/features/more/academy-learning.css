@@ -27,11 +27,11 @@
   margin-top: 0;
 }
 .academy-learning-stack h2 {
-  font-size: var(--if-text-xl);
+  font-size: var(--lit-type-figure-size);
   line-height: 1.25;
 }
 .academy-learning-stack .more-body {
-  font-size: var(--if-text-md);
+  font-size: 1rem;
   line-height: 26px;
 }
 .academy-learning-stack .more-body p:empty {
@@ -51,7 +51,7 @@
   align-items: center;
 }
 .academy-learning-lessons li[aria-current='step'] {
-  border-left: 2px solid var(--if-lime);
+  border-inline-start: 0.1429rem solid var(--lit-text-1);
   padding-left: var(--if-space-3);
 }
 .academy-learning-link {
@@ -59,17 +59,17 @@
   min-height: 44px;
   align-items: center;
   padding: var(--if-space-2-5) var(--if-space-3-5);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--if-r-sm);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: 0.5714rem;
   font-weight: 600;
   text-decoration: none;
-  color: var(--color-text);
+  color: var(--lit-text-1);
 }
 .academy-learning-link:hover {
-  border-color: var(--if-lime);
+  border-color: var(--lit-text-1);
 }
 .academy-learning-link:focus-visible {
-  outline: 2px solid var(--if-focus);
+  outline: 2px solid var(--lit-focus);
   outline-offset: 3px;
 }
 .academy-learning-actions {
@@ -83,24 +83,24 @@
   display: grid;
   gap: var(--if-space-4);
   padding: var(--if-space-5);
-  border: 1px solid var(--color-divider);
+  border: 1px solid var(--lit-line-strong);
   border-radius: 10px;
-  background: var(--color-surface-raised);
+  background: var(--lit-solid-bg-raised);
 }
 .academy-learning-receipt {
-  border-left: 2px solid var(--if-lime);
+  border-inline-start: 0.1429rem solid var(--lit-text-1);
 }
 .academy-learning-ref {
   overflow-wrap: anywhere;
-  font-size: var(--if-text-sm);
+  font-size: var(--lit-type-label-size);
   line-height: 1.5;
 }
 .academy-learning-meta {
   display: flex;
   flex-wrap: wrap;
   gap: var(--if-space-2);
-  font-size: var(--if-text-sm);
-  color: var(--color-muted);
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-2);
 }
 @media (max-width: 800px) {
   .academy-learning-layout {
@@ -142,8 +142,8 @@
 }
 
 .academy-learning-stack .more-body h3 {
-  font-size: var(--if-text-lg);
-  line-height: var(--if-leading-lg);
+  font-size: 1.2143rem;
+  line-height: 1.5714rem;
 }
 .academy-learning-stack .more-body ol,
 .academy-learning-stack .more-body ul {
@@ -156,11 +156,11 @@
 
 .academy-learning-lessons li {
   padding: var(--if-space-4) 0;
-  border-top: 1px solid var(--color-divider);
+  border-block-start: 1px solid var(--lit-line-strong);
 }
 .academy-learning-lessons strong {
-  font-size: var(--if-text-md);
-  line-height: var(--if-leading-md);
+  font-size: 1rem;
+  line-height: 1.4286rem;
   font-weight: 400;
 }
 .academy-learning-lessons li[aria-current='step'] strong {
@@ -169,14 +169,14 @@
 .academy-learning-lessons small {
   display: block;
   margin-top: var(--if-space-2);
-  color: var(--color-muted);
-  font-size: var(--if-text-base);
-  line-height: var(--if-leading-base);
+  color: var(--lit-text-2);
+  font-size: 0.9286rem;
+  line-height: 1.4286rem;
 }
 .academy-learning-lessons small code {
   display: block;
   margin-top: var(--if-space-1);
-  font-size: var(--if-text-sm);
+  font-size: var(--lit-type-label-size);
 }
 .academy-learning-lessons .academy-learning-link {
   width: 112px;

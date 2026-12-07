@@ -10,9 +10,6 @@ const messages = {
   'Market not found title': 'We couldn’t find that market',
   'Market not found body': 'Check the pair in the address, or pick a market from the list.',
   'See all markets': 'See all markets',
-  'Not on venue title': '{pair} isn’t on the venue',
-  'Not on venue body': 'The venue you trade on doesn’t list {pair} as a spot market. Pick a market it lists.',
-  'Open listed pair': 'Open {pair}',
   'Market closed title': 'This market isn’t open',
   'Market closed body': 'You can’t trade it right now. You can still look at its price and chart.',
 

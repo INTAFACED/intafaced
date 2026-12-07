@@ -35,9 +35,9 @@ export interface SchemeColors {
 }
 /** Token names per scheme; the chart reads their values from the page at draw time. */
 export const SCHEME_TOKENS: Readonly<Record<ColourScheme, { up: string; down: string; line: string }>> = {
-  standard: { up: '--if-up', down: '--if-down', line: '--if-lime' },
-  inverted: { up: '--if-down', down: '--if-up', line: '--if-lime' },
-  mono: { up: '--if-fg', down: '--if-fg-3', line: '--if-fg' },
+  standard: { up: '--market-up', down: '--market-down', line: '--lit-text-1' },
+  inverted: { up: '--market-down', down: '--market-up', line: '--lit-text-1' },
+  mono: { up: '--lit-text-1', down: '--lit-text-3', line: '--lit-text-1' },
 };
 
 /**

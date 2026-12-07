@@ -1,0 +1,31 @@
+/* The market pair: gain and loss as this person reads them. Nothing here draws; a room reads `--market-*` for a gain or
+   a loss, and the kit's `--lit-up` and `--lit-down` stay the fixed hues. The red-for-up preference (data-up-color,
+   account/View.tsx) swaps the pair. A part of the page with its own palette ([data-palette], the new perp desk's Lime A)
+   re-values the look's roles, so each name is declared again inside it: a custom property that reads another resolves
+   where it is declared, and on the root alone a chart there drew the root's up and down (intafaced issue 11370). Loaded
+   with the kit's sheets (lit-look-styles.ts). */
+:root[data-look='lit']:not([data-up-color='red']),
+:root[data-look='lit']:not([data-up-color='red']) [data-palette] {
+  --market-up: var(--lit-up);
+  --market-up-text: var(--lit-up-text);
+  --market-down: var(--lit-down);
+  --market-down-text: var(--lit-down-text);
+}
+:root[data-look='lit'][data-up-color='red'],
+:root[data-look='lit'][data-up-color='red'] [data-palette] {
+  --market-up: var(--lit-down);
+  --market-up-text: var(--lit-down-text);
+  --market-down: var(--lit-up);
+  --market-down-text: var(--lit-up-text);
+}
+/* Tints and hovers of the pair, light enough that a loss reads 4.5:1 on one; the volume bars are the pair, dimmed. */
+:root[data-look='lit'],
+:root[data-look='lit'] [data-palette] {
+  --market-up-bg: color-mix(in srgb, var(--market-up) 16%, transparent);
+  --market-down-bg: color-mix(in srgb, var(--market-down) 16%, transparent);
+  --market-up-bg-soft: color-mix(in srgb, var(--market-up) 12%, transparent);
+  --market-up-hover: color-mix(in srgb, var(--market-up) 88%, var(--lit-on-accent));
+  --market-down-hover: color-mix(in srgb, var(--market-down) 88%, var(--lit-on-accent));
+  --market-vol-up: color-mix(in srgb, var(--market-up) 45%, var(--lit-page));
+  --market-vol-down: color-mix(in srgb, var(--market-down) 45%, var(--lit-page));
+}

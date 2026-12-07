@@ -5,6 +5,7 @@
   },
   "rooms": [
     "/",
+    "/account/investing",
     "/agents",
     "/agents/:agentId",
     "/agents/connect",
