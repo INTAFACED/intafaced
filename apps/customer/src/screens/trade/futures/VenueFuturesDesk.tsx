@@ -1,7 +1,7 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import { useRef, useState } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
-import { useVenueMarketStates, useVenueTickers } from '../../../data';
+import { useMemo, useRef, useState } from 'react';
+import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
+import { useVenueMarketStates, useVenueTickers, type VenueMarketStates } from '../../../data';
 import { isVerifyFirst } from '../../../shared/api';
 import '../desk/venue-widgets.css';
 import { Button, Field, Radio } from '@intafaced/ui/lit';
@@ -36,6 +36,8 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { Contracts } from './DeskContracts';
 import { GatedList } from './GatedList';
+import { EmptyBook, EmptyChart, EmptyContract, EmptyTicket } from './EmptyDesk';
+import { deskCopy } from './desk-copy';
 import type { DeskFrame } from './desk-parts';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -250,12 +252,89 @@ function UnverifiedDesk({
   const perps = listing.filter((m) => m.kind === 'perpetual');
   if (perps.length === 0) return refused;
   return (
-    <UnverifiedContext.Provider value={true}>
+    <UnverifiedContext.Provider value="verify">
       <div data-testid="if-futures" className="xd" data-venue="on">
         <Contracts status={status} listing={listing} perps={perps} requested={requested} header={header} alerts={null} frame={frame} />
       </div>
     </UnverifiedContext.Provider>
   );
+}
+
+/**
+ * The desk for a person who is not signed in, on a deployment whose venue door is on: the same workspace a
+ * signed-in trader gets, its panels, layouts and motion, drawn as the unverified desk is from the venue's public market
+ * list, chart and book. Each panel that needs an account says so, and its key opens the sign-in sheet over the desk
+ * (J-cex-spot-01 #1); nothing is asked before it. With no perpetual on the public list, every control is drawn off with
+ * the one real reason. The door's status is a private read, so the desk's venue is the public list's own.
+ */
+export function SignedOutVenueDesk({
+  states,
+  requested,
+  frame,
+}: {
+  states: VenueMarketStates;
+  requested: string | null;
+  frame: DeskFrame;
+}) {
+  const { t } = futuresVenueCopy.useCopy();
+  const status = useMemo(() => publicStatusOf(states), [states]);
+  const tickers = useVenueTickers();
+  const listing = publicMarkets(states, tickers.status === 'ready' ? tickers.data : null);
+  const perps = listing.filter((m) => m.kind === 'perpetual');
+  if (perps.length === 0) return <NoPublicContract />;
+  return (
+    <VenueFrame mode={{ mode: 'on', status, reload: () => undefined }}>
+      <UnverifiedContext.Provider value="sign-in">
+        <div data-testid="if-futures" className="xd" data-venue="public">
+          <Contracts
+            status={status}
+            listing={listing}
+            perps={perps}
+            requested={requested}
+            header={<VenueHeader status={status} title={t('Futures on venue')} />}
+            alerts={null}
+            frame={frame}
+          />
+        </div>
+      </UnverifiedContext.Provider>
+    </VenueFrame>
+  );
+}
+
+/** Signed out, with no perpetual on the venue's public list: every control drawn off, and the ticket still signs in. */
+function NoPublicContract() {
+  const { t } = deskCopy.useCopy();
+  return (
+    <div data-screen="futures" data-venue="public">
+      <DeskTemplate
+        title={t('Futures desk')}
+        mode="pro"
+        state={{ kind: 'ready' }}
+        instrument={<EmptyContract />}
+        chart={<EmptyChart />}
+        book={<EmptyBook />}
+        ticket={<EmptyTicket signIn />}
+      />
+    </div>
+  );
+}
+
+/**
+ * The venue as its public market list names it. The list publishes no chain, deposit or builder, so each is none here,
+ * and a signed-out desk offers nothing they would be read for. Nothing on the desk reads `proofLevel`; the list's TEST
+ * mark is the one this venue says of itself.
+ */
+function publicStatusOf(states: VenueMarketStates): VenueUp {
+  const { venue, test, label } = states.value;
+  return {
+    enabled: true,
+    available: true,
+    venue: { id: venue.id, displayName: venue.displayName, proofLevel: test ? 'simulator' : 'live' },
+    test,
+    ...(label ? { label } : {}),
+    chainId: null,
+    builder: null,
+  };
 }
 
 /** A market with every live figure taken out: its specs alone, for a desk whose markets read has gone stale. */

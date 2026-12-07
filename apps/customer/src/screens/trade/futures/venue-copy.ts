@@ -199,6 +199,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Gated list': 'Which contracts you may open',
   'Gated open': 'Open for your account',
   'Gated blocked': 'Blocked for your account',
+  'Gated sign in': 'Which contracts are open to you depends on your account. Sign in to see them.',
   'Contract strip': 'Contract',
   Family: 'Family',
   family_perpetual: 'Perpetual',

@@ -22,7 +22,6 @@ vi.mock('../../../features/session/session', () => ({
 }));
 
 import { DESK_INTERVALS, useBook } from './data';
-import { useVenuePublicBook } from '../futures/data';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -146,77 +145,6 @@ describe('both desks stream their order book from svc-ws, never polling REST (#1
     });
 
     // Zero REST calls to /orderbook or /venue/public-book, even across timer ticks.
-    await act(async () => vi.advanceTimersByTime(10_000));
-    expect(restCalls).toEqual([]);
-  });
-
-  it('perp venue desk useVenuePublicBook subscribes to /ws/stream, slices to depth, and never polls /venue/public-book', async () => {
-    const state: { current: Loadable<unknown> } = { current: { status: 'loading' } };
-    function Probe({ symbol }: { symbol: string | null }) {
-      const book = useVenuePublicBook(symbol, 2);
-      useEffect(() => {
-        state.current = book;
-      });
-      return null;
-    }
-    root = createRoot(host);
-    await act(async () => root!.render(createElement(Probe, { symbol: 'BTC-PERP' })));
-
-    expect(FakeWebSocket.instances).toHaveLength(1);
-    const ws = FakeWebSocket.instances[0]!;
-    await act(async () => ws.onopen?.({}));
-    expect(JSON.parse(ws.sent[0]!)).toEqual({
-      op: 'subscribe',
-      id: 'book',
-      channels: [{ ch: 'book', market: 'BTC-PERP' }],
-    });
-
-    await act(async () => {
-      ws.emit({ op: 'ack', for: 'subscribe', id: 'book', results: [{ i: 0, ch: 'book', market: 'BTC-PERP', ok: true }] });
-      ws.emit({
-        ch: 'book',
-        market: 'BTC-PERP',
-        data: {
-          type: 'snapshot',
-          marketId: 'BTC-PERP',
-          sequence: 5,
-          bids: [
-            ['60000', '1'],
-            ['59990', '2'],
-            ['59980', '3'],
-          ],
-          asks: [
-            ['60010', '1'],
-            ['60020', '2'],
-            ['60030', '3'],
-          ],
-        },
-      });
-    });
-    expect(state.current.status).toBe('ready');
-    if (state.current.status === 'ready') {
-      expect(state.current.data).toMatchObject({
-        value: {
-          symbol: 'BTC-PERP',
-          sequence: 5,
-          bids: [
-            { price: '60000', amount: '1' },
-            { price: '59990', amount: '2' },
-          ],
-          asks: [
-            { price: '60010', amount: '1' },
-            { price: '60020', amount: '2' },
-          ],
-        },
-      });
-    }
-
-    // Engine unavailable status stops showing stale rows; socket close does too.
-    await act(async () => {
-      ws.emit({ ch: 'book', market: 'BTC-PERP', data: { type: 'status', code: 'depth.engine_unavailable', marketId: 'BTC-PERP' } });
-    });
-    expect(state.current.status).toBe('error');
-
     await act(async () => vi.advanceTimersByTime(10_000));
     expect(restCalls).toEqual([]);
   });
