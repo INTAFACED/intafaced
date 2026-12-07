@@ -1,9 +1,13 @@
+import { createHash } from 'node:crypto';
 import { abs, add, compare, div, max, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
+  type UserVenueAdlRules,
+  type UserVenueInsuranceFund,
+  type UserVenueLiquidationStatus,
   type PlaceUserOrderIntent,
   type UserVenueAccount,
   type UserVenueAccountMode,
@@ -1628,7 +1632,70 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     throw refusal(this.venue.id, 'venue_rejected', `no isolated position is open on ${symbol}`);
   }
+
+  /**
+   * The position's liquidation state on `symbol` and the venue's rules for it (J-derivatives-07 #1 #3): the venue's latest
+   * liquidation there, read from the account's own fills as `liquidations` reads it, and its price and fee rules in its own
+   * words (`HL_LIQUIDATION_PRICE_RULE`, `HL_LIQUIDATION_FEE_RULE`). The venue reports a liquidation only once it has
+   * filled, so one it reports is done; none is `none`. A spot market has no position to liquidate and refuses.
+   */
+  async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
+    const m = await this.market(symbol);
+    if (m.kind !== 'perpetual') throw refusal(this.venue.id, 'not_offered', `${symbol} is spot: it has no position to liquidate`);
+    const all = await this.liquidations(account, new Date(0));
+    const latest = all.value.filter((l) => l.symbol === symbol).at(-1) ?? null;
+    return this.asOf({
+      symbol,
+      state: latest ? latest.state : 'none',
+      liquidationId: latest ? latest.liquidationId : null,
+      priceRule: HL_LIQUIDATION_PRICE_RULE,
+      feeRule: HL_LIQUIDATION_FEE_RULE,
+    });
+  }
+
+  /**
+   * The venue's insurance fund: Hyperliquid publishes none. Its documents name no insurance fund; what backstops a
+   * liquidation is the liquidator vault, "a component strategy of HLP" (Hyperliquid's liquidations page, read 7 Dec 2026).
+   * So `known: false`, which the app reads as "not published by this venue", never a zero.
+   */
+  async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {
+    return this.asOf({ known: false });
+  }
+
+  /**
+   * The venue's auto-deleveraging rules, in its own words (`HL_ADL_RULES_TEXT`), with a version a person acknowledges: the
+   * venue numbers none, so the version is the words' own digest, and a change to the words is a new version.
+   */
+  async adlRules(): Promise<AsOf<UserVenueAdlRules | null>> {
+    return this.asOf({ version: HL_ADL_RULES_VERSION, text: HL_ADL_RULES_TEXT });
+  }
 }
+
+const HL_LIQUIDATIONS_PAGE = 'https://hyperliquid.gitbook.io/hyperliquid-docs/trading/liquidations';
+const HL_ADL_PAGE = 'https://hyperliquid.gitbook.io/hyperliquid-docs/trading/auto-deleveraging';
+
+/** Hyperliquid's price rule for a liquidation, quoted from its liquidations page (read 7 Dec 2026). */
+const HL_LIQUIDATION_PRICE_RULE =
+  `As Hyperliquid's liquidations page (${HL_LIQUIDATIONS_PAGE}) says: "Liquidations use the mark price, which combines ` +
+  `external CEX prices with Hyperliquid's book state." A position is liquidated when "the account equity falls below the ` +
+  `maintenance margin", and "the positions are first attempted to be entirely closed by sending market orders to the book".`;
+
+/** Hyperliquid's fee rule for a liquidation, quoted from the same page: the fee on each part is its ordinary trading fee. */
+const HL_LIQUIDATION_FEE_RULE =
+  `As Hyperliquid's liquidations page (${HL_LIQUIDATIONS_PAGE}) says: "Unlike CEXs there is no clearance fee on liquidations." ` +
+  `The fee on each part is the trading fee the venue charged on that fill.`;
+
+/** Hyperliquid's auto-deleveraging rules, quoted from its auto-deleveraging page (read 7 Dec 2026). */
+const HL_ADL_RULES_TEXT =
+  `As Hyperliquid's auto-deleveraging page (${HL_ADL_PAGE}) says: "Auto-deleveraging strictly ensures that the platform ` +
+  `stays solvent." "If a user's account value or isolated position value becomes negative, the users on the opposite side ` +
+  `of the position" "are ranked by unrealized pnl and leverage used." The ranking is ` +
+  `"(mark_price / entry_price) * (notional_position / account_value)". "Those traders' positions are closed at the ` +
+  `previous mark price against the now underwater user". "Backstop liquidated positions have no special treatment in the ` +
+  `ADL queue logic." "Auto-deleveraging is an important final safeguard on the solvency of the platform."`;
+
+/** The version of `HL_ADL_RULES_TEXT`: the venue numbers none, so its words' digest; new words are a new version. */
+const HL_ADL_RULES_VERSION = `hyperliquid-adl-${createHash('sha256').update(HL_ADL_RULES_TEXT).digest('hex').slice(0, 12)}`;
 
 /** Exact digest of a book's full resting levels, so same-ms reads at different depths share one sequence. */
 function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]): string {

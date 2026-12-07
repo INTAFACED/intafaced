@@ -2016,6 +2016,58 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
   });
 
+  it("liquidation status: the venue's latest liquidation on the market, its price and fee rules in its own words (#14493)", async () => {
+    const fake = fakeVenue();
+    const fill = (tid: number, time: number, coin: string, oid: number) => ({
+      coin,
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time,
+      dir: 'Close Long',
+      startPosition: '0.2',
+      closedPnl: '-40',
+      oid,
+      crossed: true,
+      fee: '0.18',
+      tid,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+    });
+    let fills: Record<string, unknown>[] = [];
+    fake.info.userFillsByTime = () => fills;
+    const venue: UserVenue = venueWith(fake);
+    const status = async (symbol: string) => {
+      if (!venue.liquidationStatus) throw new Error('the adapter must read liquidation status');
+      return (await venue.liquidationStatus(account, symbol)).value;
+    };
+    // None yet: `none`, no id, and the venue's rules all the same.
+    expect(await status('ETH-PERP')).toEqual({
+      symbol: 'ETH-PERP',
+      state: 'none',
+      liquidationId: null,
+      priceRule: expect.stringContaining('"Liquidations use the mark price'),
+      feeRule: expect.stringContaining('"Unlike CEXs there is no clearance fee on liquidations."'),
+    });
+    // Two on ETH and one on BTC: ETH reads its latest, done; another market's never counts.
+    fills = [fill(1, NOW + 1, 'ETH', 60), fill(2, NOW + 2, 'ETH', 61), fill(3, NOW + 3, 'BTC', 62)];
+    expect(await status('ETH-PERP')).toMatchObject({ state: 'done', liquidationId: '61' });
+    expect(await status('BTC-PERP')).toMatchObject({ state: 'done', liquidationId: '62' });
+    // Spot holds no position to liquidate.
+    await expect(status('PURR-USDC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+  });
+
+  it('insurance fund and ADL rules: Hyperliquid publishes no fund, and its ADL rules carry a version of their own words (#14493)', async () => {
+    const venue: UserVenue = venueWith(fakeVenue());
+    if (!venue.insuranceFund || !venue.adlRules) throw new Error('the adapter must read the fund and the ADL rules');
+    // Never a zero: not published.
+    expect((await venue.insuranceFund()).value).toEqual({ known: false });
+    const rules = (await venue.adlRules()).value;
+    expect(rules?.text).toContain('"Auto-deleveraging strictly ensures that the platform stays solvent."');
+    expect(rules?.version).toMatch(/^hyperliquid-adl-[0-9a-f]{12}$/);
+    expect((await venue.adlRules()).value?.version).toBe(rules?.version);
+  });
+
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
     const fake = fakeVenue();
     const asked: Record<string, unknown>[] = [];
