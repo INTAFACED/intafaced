@@ -574,7 +574,7 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect(fake.exchangeBodies).toHaveLength(0);
   });
 
-  // J-agents-08 #2 (#14490): the sub-accounts the app offers an agent are the venue's own list of the owner's.
+  // J-agents-08 #2: the sub-accounts the app offers an agent are the venue's own list of the owner's.
   it("subAccounts lists the owner's sub-accounts by their venue address and name, none when the venue answers null, on the main account only", async () => {
     const fake = fakeVenue();
     const SUB_A = '0x00000000000000000000000000000000000000A1';
