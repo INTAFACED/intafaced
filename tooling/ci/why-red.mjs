@@ -7,7 +7,7 @@
  *   node tooling/ci/why-red.mjs --orphans       every open PR nobody has pushed to since its CI run went stale
  *
  * The repository is `-R owner/name` (or `--repo`), else the current checkout's `origin`, else INTAFACED/intafaced: from a
- * project-state or claude-hub worktree, `node ~/code/intafaced/tooling/ci/why-red.mjs <PR>` reads that repository's PR.
+ * worktree of another of the factory's repositories, `node ~/code/intafaced/tooling/ci/why-red.mjs <PR>` reads its PR.
  *
  * Measured on 2026-10-23 across ten thread transcripts: a red CI took 7 to 10 calls and 30-40K characters to explain,
  * because the tail of a job log is runner cleanup (Postgres checkpoints, git), so threads fetched 3,000 and then 40,000
@@ -520,7 +520,7 @@ export function summarize({
     out.push(refused);
     return out;
   }
-  // A repository with no merge seal (project-state, claude-hub) is green once its checks are.
+  // A repository with no merge seal (the factory's others) is green once its checks are.
   const sealSeen = !sealed || checks.some((c) => c.name === SEAL);
   const othersRunning = running.filter((c) => c.name !== SEAL);
   // A newer push to the same PR cancels this head's run (ci.yml concurrency): nothing on this head to fix.
@@ -711,7 +711,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const ri = args.findIndex((a) => a === '--repo' || a === '-R');
   const repo = ri >= 0 ? (args[ri + 1] ?? '') : (originRepo() ?? DEFAULT_REPO);
   const ref = args.find((a, i) => !a.startsWith('-') && (ri < 0 || i !== ri + 1));
-  // The agents' gh (claude-hub machine/app/bin/gh) reads with the repository's own token when GH_REPO names it.
+  // The agents' gh wrapper reads with the repository's own token when GH_REPO names it.
   process.env.GH_REPO ??= repo;
   const usage = () => {
     console.error('usage: why-red.mjs <PR number | 40-char sha> [-R owner/name] | --orphans [-R owner/name]');
