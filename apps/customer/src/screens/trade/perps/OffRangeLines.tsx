@@ -6,7 +6,6 @@
  * a new price, and a line brought into view loses its tag. They only show: a tag takes no press.
  */
 import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../shared/chart-drawing';
 import { chartValue } from '../../../shared/chart-value';
@@ -34,16 +33,18 @@ export function edgeOf(y: number | null, height: number): Edge | null {
   return null;
 }
 
+/**
+ * The tags stand in the chart's frame from the first render, hidden until the chart paints and places them; with no
+ * chart drawn yet (or none at all) they stay hidden.
+ */
 export function OffRangeLines({ host, lines }: { host: OffRangeHost | null; lines: readonly ChartOrderLine[] }) {
-  return host && lines.length > 0 ? <Tags host={host} lines={lines} /> : null;
-}
-
-function Tags({ host, lines }: { host: OffRangeHost; lines: readonly ChartOrderLine[] }) {
   const { t } = perpsChartCopy.useCopy();
   const tags = useRef<(HTMLSpanElement | null)[]>([]);
   const place = () => {
+    if (!host) return;
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
+    const chartBox = host.element.getBoundingClientRect();
     const stacked: Record<Edge, number> = { above: 0, below: 0 };
     lines.forEach((line, n) => {
       const el = tags.current[n];
@@ -51,12 +52,16 @@ function Tags({ host, lines }: { host: OffRangeHost; lines: readonly ChartOrderL
       const edge = width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height) : null;
       el.hidden = edge === null;
       if (edge === null) return;
+      // The frame the tag stands in may start above or before the chart: the tag is placed from the chart's own box.
+      const frame = (el.offsetParent ?? el.parentElement)?.getBoundingClientRect();
+      const top = frame ? chartBox.top - frame.top : 0;
+      const end = frame ? frame.right - chartBox.right : 0;
       el.dataset.edge = edge;
       // A second tag at the same edge stands under (or over) the first, never on it.
       el.style.setProperty('--orl-nth', String(stacked[edge]++));
-      el.style.setProperty('--orl-pane-top', `${pane.top}px`);
+      el.style.setProperty('--orl-pane-top', `${top + pane.top}px`);
       el.style.setProperty('--orl-pane-height', `${pane.height}px`);
-      el.style.insetInlineEnd = `${width}px`;
+      el.style.insetInlineEnd = `${end + width}px`;
     });
   };
   const latest = useRef(place);
@@ -66,46 +71,42 @@ function Tags({ host, lines }: { host: OffRangeHost; lines: readonly ChartOrderL
     return { bind: () => undefined, updateAllViews: () => undefined, paneViews: () => views, priceAxisViews: () => [] };
   });
   const key = lines.map((line) => `${line.price}:${line.title ?? ''}:${line.tone ?? line.side}`).join('|');
-  useSeriesPrimitive(host.main, null, primitive, { paint: place, scene: `${key}` });
-  const stage = host.element.parentElement;
-  return stage
-    ? createPortal(
-        <>
-          {lines.map((line, n) => {
-            const price = displayAmount(line.price);
-            const title = line.title ?? t(line.side === 'buy' ? 'Side buy' : 'Side sell');
-            return (
-              <span
-                key={n}
-                ref={(el) => {
-                  tags.current[n] = el;
-                }}
-                hidden
-                className="off-range-line"
-                data-tone={line.tone ?? (line.side === 'buy' ? 'up' : 'down')}
-                data-testid="chart-off-range-line"
-                data-price={line.price}
-              >
-                <span className="off-range-arrow" data-dir="above" aria-hidden>
-                  <ArrowUp size={12} />
-                </span>
-                <span className="off-range-arrow" data-dir="below" aria-hidden>
-                  <ArrowDown size={12} />
-                </span>
-                <span className="sr-only" data-dir="above">
-                  {t('Line above view', { title, price })}
-                </span>
-                <span className="sr-only" data-dir="below">
-                  {t('Line below view', { title, price })}
-                </span>
-                <span aria-hidden>
-                  {title} · {price}
-                </span>
-              </span>
-            );
-          })}
-        </>,
-        stage,
-      )
-    : null;
+  useSeriesPrimitive(host?.main, null, primitive, { paint: place, scene: `${key}` });
+  return (
+    <>
+      {lines.map((line, n) => {
+        const price = displayAmount(line.price);
+        const title = line.title ?? t(line.side === 'buy' ? 'Side buy' : 'Side sell');
+        return (
+          <span
+            key={n}
+            ref={(el) => {
+              tags.current[n] = el;
+            }}
+            hidden
+            className="off-range-line"
+            data-tone={line.tone ?? (line.side === 'buy' ? 'up' : 'down')}
+            data-testid="chart-off-range-line"
+            data-price={line.price}
+          >
+            <span className="off-range-arrow" data-dir="above" aria-hidden>
+              <ArrowUp size={12} />
+            </span>
+            <span className="off-range-arrow" data-dir="below" aria-hidden>
+              <ArrowDown size={12} />
+            </span>
+            <span className="sr-only" data-dir="above">
+              {t('Line above view', { title, price })}
+            </span>
+            <span className="sr-only" data-dir="below">
+              {t('Line below view', { title, price })}
+            </span>
+            <span aria-hidden>
+              {title} · {price}
+            </span>
+          </span>
+        );
+      })}
+    </>
+  );
 }
