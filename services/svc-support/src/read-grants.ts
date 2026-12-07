@@ -201,8 +201,8 @@ export class ReadGrants {
     };
     if (ticket.status === 'closed') return fail('support.ticket_closed', 'a closed request opens no read');
     const grant = await this.book.latest(ticket.id);
-    if (!grant) return fail(READ_GRANT_REQUIRED, 'the customer has not granted support a read on this request', 'none');
-    if (Date.parse(grant.expiresAt) <= at.getTime()) return fail(READ_GRANT_REQUIRED, "the customer's grant has ended", 'expired');
+    if (!grant && kind !== 'balance') return fail(READ_GRANT_REQUIRED, 'the customer has not granted support a read on this request', 'none');
+    if (grant && Date.parse(grant.expiresAt) <= at.getTime()) return fail(READ_GRANT_REQUIRED, "the customer's grant has ended", 'expired');
 
     const ownerName = SUPPORT_DISCLOSURE_OWNER[kind];
     const unwired = (why: string) => fail('support.disclosure_unwired', `${ownerName} ${why}`, ownerName);
@@ -211,7 +211,7 @@ export class ReadGrants {
       if (!this.owners.balance) return unwired('serves the desk no read door here');
       const balances = await this.owners.balance(ticket.userId).catch(() => null);
       if (balances === null) return unwired('gave no verified answer');
-      answer = { kind, readAt, grantExpiresAt: grant.expiresAt, balances };
+      answer = { kind, readAt, grantExpiresAt: grant?.expiresAt ?? readAt, balances };
     } else if (kind === 'destination') {
       const withdrawalIds = (await this.linkedWithdrawals(ticket.id)).slice(0, SUPPORT_READ_DESTINATIONS_MAX);
       if (withdrawalIds.length === 0) return fail(READ_WITHDRAWAL_UNLINKED, 'no withdrawal is linked to this request');
@@ -220,7 +220,7 @@ export class ReadGrants {
       // Only the linked withdrawals are an answer: anything else is no answer at all.
       if (withdrawals === null || withdrawals.some((row) => !withdrawalIds.includes(row.withdrawalId)))
         return unwired('gave no verified answer');
-      answer = { kind, readAt, grantExpiresAt: grant.expiresAt, withdrawals };
+      answer = { kind, readAt, grantExpiresAt: grant?.expiresAt ?? readAt, withdrawals };
     } else {
       return unwired('serves the desk no read door yet');
     }
