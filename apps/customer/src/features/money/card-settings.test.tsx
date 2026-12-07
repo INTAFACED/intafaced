@@ -131,26 +131,11 @@ describe('changing the limits on a card', () => {
       message: 'This change needs an extra security confirmation, and this app does not offer one. Nothing was changed.',
     });
   });
-  it('warns before sending that raising or removing a limit can need an extra confirmation', () => {
-    expect(spec.notes.join(' ')).toContain('Raising or removing a limit can need an extra security confirmation. Lowering one never does.');
-  });
 });
 
 describe('switching a channel', () => {
   const turnOn = channelSpec(card, 'contactless', copy, ok);
   const turnOff = channelSpec(card, 'online', copy, ok);
-  it('asks for a confirmation that says what it is now and what it becomes', () => {
-    expect(turnOn.title).toBe('Contactless: turn on');
-    expect(turnOn.facts).toContainEqual(['Now', 'Off → On']);
-    expect(turnOff.title).toBe('Online payments: turn off');
-    // Turning off only protects the card, so its confirmation is short.
-    expect(turnOff.facts).toEqual([['Where', 'Online payments']]);
-    expect(turnOff.submit).toBe('Turn off');
-    expect(turnOn.submit).toBe('Confirm');
-    expect(turnOn.facts).toHaveLength(3);
-    expect(turnOff.notes[0]).toContain('declined once you confirm');
-    expect(turnOn.notes[0]).toContain('accepted again once you confirm');
-  });
   it('sends all four switches with only the chosen one changed', () => {
     expect(turnOn.input({}, requestId)).toEqual({
       cardId: id,

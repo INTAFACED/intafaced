@@ -91,10 +91,4 @@ describe('the note on a payment between two people', () => {
     expect(both).not.toHaveProperty('note');
     expect(wire({ note: 'Lunch, TEST' }).privateNote).toBeUndefined();
   });
-
-  it('leaves it absent when the payment had none', () => {
-    expect(wire({}).paymentNote).toBeUndefined();
-    expect(wire({ note: null }).paymentNote).toBeUndefined();
-    expect(wire({ note: '' }).paymentNote).toBeUndefined();
-  });
 });

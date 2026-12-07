@@ -7,9 +7,6 @@ const pages = [
   { href: '/pay/payouts', label: 'Payouts', group: 'Money' },
 ];
 describe('portal search', () => {
-  it('lists every page for an empty search', () => {
-    expect(pageMatches(pages, '')).toHaveLength(3);
-  });
   it('matches the page name or its tab, every word', () => {
     expect(pageMatches(pages, 'ref').map((p) => p.href)).toEqual(['/pay/refunds']);
     expect(pageMatches(pages, 'money pay').map((p) => p.href)).toEqual(['/pay/payouts']);

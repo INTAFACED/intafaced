@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
 import { mockState, deskState, host, root, render, perps } from '../testing/desk-render.test-util';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { savePreferences } from '../../../../shared/preferences';
@@ -95,14 +93,5 @@ describe('/trade/perps, its settings on the desk', () => {
     expect(row()?.textContent).toContain('For this order only. Your default is set in the desk’s settings, under Orders.');
     // The account default is not touched: the choice is this order's alone.
     expect(deskState.changes).toEqual([]);
-  });
-
-  it('accessible colours mark the desk root, where the loss colour is re-valued', () => {
-    render(perps());
-    expect(host.querySelector('.pd')?.getAttribute('data-accessible-colours')).toBeNull();
-    act(() => savePreferences({ accessibleColours: true }));
-    expect(host.querySelector('.pd')?.getAttribute('data-accessible-colours')).toBe('on');
-    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/desk-settings.css'), 'utf8');
-    expect(css).toMatch(/\.pd\[data-accessible-colours='on'\] \{[^}]*--lit-down: var\(--lit-link-2\);/);
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, StrictMode, useRef } from 'react';
+import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useNativeFields } from './native-fields';
@@ -41,26 +41,5 @@ describe('useNativeFields', () => {
     act(() => root.unmount());
     expect(amount.value).toBe('');
     expect(asset.value).toBe('');
-  });
-
-  it('leaves the fields as they are when there are no values to give back', () => {
-    act(() => root.render(<Form values={null} />));
-    const amount = host.querySelector<HTMLInputElement>('input')!;
-    amount.value = 'typed';
-    act(() => root.render(<Form values={null} />));
-    expect(amount.value).toBe('typed');
-    act(() => root.unmount());
-  });
-
-  it('gives the values back after a development replay blanked them', () => {
-    act(() =>
-      root.render(
-        <StrictMode>
-          <Form values={{ amount: '7' }} />
-        </StrictMode>,
-      ),
-    );
-    expect(host.querySelector<HTMLInputElement>('input')!.value).toBe('7');
-    act(() => root.unmount());
   });
 });

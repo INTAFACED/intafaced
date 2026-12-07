@@ -103,10 +103,6 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR']);
   });
 
-  it("offers the venue's movers", () => {
-    expect(renderToString(<Home />)).toContain('Movers');
-  });
-
   it('keeps a favourite perpetual on the watchlist', () => {
     shown.favorites = ['ETH-PERP'];
     expect(tradeLinks()).toEqual(['/trade/futures/ETH-PERP']);

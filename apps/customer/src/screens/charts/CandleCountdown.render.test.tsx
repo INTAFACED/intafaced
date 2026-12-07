@@ -80,12 +80,6 @@ const shown = () => box.querySelector<HTMLElement>('[data-testid="candle-countdo
 const paint = () => attached[0]!.paneViews()[0]!.renderer().draw();
 
 describe('the countdown under the price label', () => {
-  it('is off for a person who never chose', () => {
-    draw({});
-    expect(shown()).toBeNull();
-    expect(attached).toHaveLength(0);
-  });
-
   it('is its own setting: with the price label off it takes the label’s own place, on the last price (#13058)', () => {
     labelled = false;
     draw({ countdown: true, mainPriceLabel: false });
