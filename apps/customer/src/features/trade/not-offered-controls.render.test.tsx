@@ -3,7 +3,8 @@
 // (packages/venue-hyperliquid/src/not-offered.ts) is offered only once the venue answers the read that feature needs.
 // On the beta's venue the read is refused `not_offered`, so the room says the venue doesn't offer it and draws no
 // field or button that would ask the person to sign something the adapter then refuses. On a venue that answers the read
-// (the TEST simulator), the same controls stay.
+// (the TEST simulator), the same controls stay. Sub-accounts are read by one gate and opened by another: a venue may list
+// the ones it holds and still open none and move nothing into them, so opening and moving wait on its `subAccountActions`.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -72,20 +73,38 @@ const MARKET_FIELDS: Pick<VenueMarket, 'symbol' | 'marginAccount'> = {
 const MARKET = MARKET_FIELDS as VenueMarket;
 
 it('the venue room offers no sub-account to open where the venue refuses sub-accounts, and says so', () => {
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts run={run} onMoved={() => undefined} />);
   expect(el.querySelector('[data-line="not-published"]')?.textContent).toBe('This venue offers no sub-accounts.');
   expect(buttons(el)).not.toContain('Open sub-account');
   expect(fields(el)).not.toContain('Name for a new sub-account');
 });
 
-it('the venue room still offers a sub-account to open where the venue answers its sub-accounts', () => {
+it('the venue room still offers a sub-account to open where the venue answers its sub-accounts and opens them', () => {
   reads.answer = 'answered';
-  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test run={run} onMoved={() => undefined} />);
+  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts run={run} onMoved={() => undefined} />);
   expect(buttons(el)).toContain('Open sub-account');
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
+  expect(el.querySelector('[data-line="not-opened"]')).toBeNull();
 });
 
-const VENUE = { id: 'hyperliquid-testnet', name: 'TEST venue', down: null, modes: ['one_way'], moves: false } as const;
+it('the venue room offers no sub-account to open where the venue lists its sub-accounts but opens none, and says so', () => {
+  reads.answer = 'answered';
+  const el = draw(<SubAccountsPanel owner="0xowner" balances={null} test opensSubAccounts={false} run={run} onMoved={() => undefined} />);
+  expect(el.querySelector('[data-line="not-opened"]')?.textContent).toBe(
+    'This venue opens no sub-account and moves nothing into one from here.',
+  );
+  expect(buttons(el)).not.toContain('Open sub-account');
+  expect(fields(el)).not.toContain('Name for a new sub-account');
+});
+
+const VENUE = {
+  id: 'hyperliquid-testnet',
+  name: 'TEST venue',
+  down: null,
+  modes: ['one_way'],
+  moves: false,
+  opensSubAccounts: true,
+} as const;
 
 it('the all-venues positions offer no sub-account to open on a venue that refuses sub-accounts, and say so', () => {
   const el = draw(
@@ -103,6 +122,25 @@ it('the all-venues positions still offer a sub-account to open on a venue that a
   );
   expect(el.querySelectorAll('button').length).toBeGreaterThan(0);
   expect(el.querySelector('[data-line="not-published"]')).toBeNull();
+});
+
+it('the all-venues positions offer no sub-account to open on a venue that lists its sub-accounts but opens none, and say so', () => {
+  reads.answer = 'answered';
+  const el = draw(
+    <SubAccounts
+      owner="0xowner"
+      venue={{ ...VENUE, opensSubAccounts: false }}
+      mainRows={[]}
+      marketOf={() => null as never}
+      run={run}
+      onDone={() => undefined}
+    />,
+  );
+  expect(el.querySelector('[data-line="not-opened"]')?.textContent).toBe(
+    'TEST venue opens no sub-account and moves no margin between accounts from here.',
+  );
+  expect(el.querySelectorAll('button')).toHaveLength(0);
+  expect(el.querySelectorAll('input')).toHaveLength(0);
 });
 
 it('a market’s own margin account offers no move in or out where the venue refuses it, and says so', () => {

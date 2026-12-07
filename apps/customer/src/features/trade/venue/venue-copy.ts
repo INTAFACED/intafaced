@@ -198,6 +198,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Sub-accounts not offered': 'This venue offers no sub-accounts: {detail}',
   'Sub-accounts not published': 'This venue offers no sub-accounts.',
   'No sub-accounts': 'You have no sub-accounts on this venue.',
+  'Sub-accounts not opened here': 'This venue opens no sub-account and moves nothing into one from here.',
   'Sub-account name': 'Name for a new sub-account',
   'Open sub-account': 'Open sub-account',
   'Sub-account': 'Sub-account',

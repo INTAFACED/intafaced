@@ -2341,6 +2341,12 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly positionMoves?: boolean;
   /**
+   * True when the venue opens a sub-account and moves coins between it and the main account (`create_sub_account`,
+   * `sub_account_transfer`). A venue that declares nothing does neither, though it may still list the sub-accounts it
+   * holds (`subAccounts`): the room offers no opening and no move there, and says so.
+   */
+  readonly subAccountActions?: boolean;
+  /**
    * Who signs this venue's trading actions (orders, cancels, changes, leverage): `owner_wallet` when the owner's wallet
    * signs them on the network it is on; `session_key` when their EIP-712 domain names a chain no wallet signs on
    * (Hyperliquid's L1 actions name chain 1337), so they are signed by an agent key the owner approved once (the trading

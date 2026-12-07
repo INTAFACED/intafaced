@@ -95,6 +95,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   subsNotOffered: '{venue} offers no sub-accounts: {detail}',
   subsNotPublished: '{venue} offers no sub-accounts.',
   subsNone: 'No sub-accounts on {venue}.',
+  subsNotOpened: '{venue} opens no sub-account and moves no margin between accounts from here.',
   subTitle: 'Sub-account {name}',
   subFree: 'Free USDC on this account',
   mainFree: 'Free USDC on the main account',

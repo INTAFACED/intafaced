@@ -1028,6 +1028,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       // As the venue it stands for: one net position per contract (no hedge mode), unless this TEST venue declares more.
       positionModes: options.positionModes ?? ['one_way'],
       ...(options.positionMoves ? { positionMoves: true } : {}),
+      // It opens sub-accounts and moves coins into them, unless strict real-venue mode refuses either, as the adapter it
+      // stands for does (venue-hyperliquid not-offered.ts): then it declares neither, and the room offers neither.
+      ...(options.realVenue &&
+      (Object.hasOwn(options.realVenue.intents, 'create_sub_account') || Object.hasOwn(options.realVenue.intents, 'sub_account_transfer'))
+        ? {}
+        : { subAccountActions: true }),
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
       ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),

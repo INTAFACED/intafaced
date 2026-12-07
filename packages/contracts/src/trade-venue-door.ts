@@ -89,6 +89,8 @@ export const venueStatusSchema = z.union([
     replacesCarryBuilderFee: z.boolean().optional(),
     // J-derivatives-32: whether a resting stop or target moves in place; where none does, a move places it anew, then cancels the old.
     movesTriggersInPlace: z.boolean().optional(),
+    // Whether the venue opens sub-accounts and moves coins into them; where it doesn't, the room offers neither.
+    subAccountActions: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
     // once (a venue whose orders name a chain no wallet signs on). Absent from an older door: the owner's wallet.
@@ -122,6 +124,8 @@ export const venueStatusSchema = z.union([
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           // J-derivatives-05 #7: true when the venue moves an open position between the main account and a sub-account.
           positionMoves: z.boolean().optional(),
+          // True when the venue opens sub-accounts and moves margin between them and the main account.
+          subAccountActions: z.boolean().optional(),
           // INTAFACED/intafaced#13178: the chain this venue pays a withdrawal on (null: it declares none).
           withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),

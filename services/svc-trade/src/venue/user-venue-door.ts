@@ -1289,6 +1289,8 @@ export class UserVenueDoor {
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
+      // Whether the venue opens sub-accounts and moves coins into them: the room offers either only where it does.
+      subAccountActions: venue.venue.subAccountActions === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),

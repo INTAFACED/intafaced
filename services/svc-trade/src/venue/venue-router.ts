@@ -220,6 +220,7 @@ export class UserVenueRouter {
       health: VenueHealth;
       positionModes?: readonly VenuePositionMode[];
       positionMoves?: boolean;
+      subAccountActions?: boolean;
       withdrawalChainId?: number | null;
     }[]
   > {
@@ -237,6 +238,7 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
+          subAccountActions: v.venue.subAccountActions === true,
           withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {

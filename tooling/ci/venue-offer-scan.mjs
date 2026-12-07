@@ -45,8 +45,10 @@ export const OFFER_GATES = {
   set_position_mode: { field: 'positionModes' },
   move_position: { field: 'positionMoves' },
   update_isolated_margin: { read: 'isolatedMargin' },
-  create_sub_account: { read: 'subAccounts' },
-  sub_account_transfer: { read: 'subAccounts' },
+  // A venue may list the sub-accounts it holds and still open none and move nothing into them (Hyperliquid's adapter):
+  // its sub-accounts read says nothing about either action, its descriptor does.
+  create_sub_account: { field: 'subAccountActions' },
+  sub_account_transfer: { field: 'subAccountActions' },
   market_margin_transfer: { read: 'marketMargin' },
   set_account_mode: { read: 'accountMode' },
   vault_transfer: { read: 'vaults' },

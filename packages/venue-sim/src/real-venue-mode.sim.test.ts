@@ -221,6 +221,14 @@ describe('strict real-venue mode', () => {
     expect((await answerTestVenue(sim, 'POST', '/arrivals', subAccounts))[0]).toBe(200);
   });
 
+  it('3. declares it opens sub-accounts and moves coins into them only where the real venue offers both', () => {
+    expect(makeStrictSim().sim.venue.subAccountActions).toBeUndefined();
+    const transferOnly = makeStrictSim(undefined, { realVenue: { intents: { sub_account_transfer: 'TEST' }, reads: [] } });
+    expect(transferOnly.sim.venue.subAccountActions).toBeUndefined();
+    expect(makeStrictSim(undefined, { realVenue: { intents: {}, reads: [] } }).sim.venue.subAccountActions).toBe(true);
+    expect(makeStrictSim(undefined, { realVenue: undefined }).sim.venue.subAccountActions).toBe(true);
+  });
+
   it('4. makes a signed cancel visible on openOrders and orderByClientId only one poll later (while releasing the lock at once)', async () => {
     const { sim, account } = makeStrictSim();
     sim.deposit(account, 'USDC', a('10000'), 'dep:cancel:1');

@@ -25,12 +25,15 @@ export function SubAccountsPanel({
   owner,
   balances,
   test,
+  opensSubAccounts,
   run,
   onMoved,
 }: {
   owner: string;
   balances: AsOf<VenueBalance[]> | null;
   test: boolean;
+  /** True where the venue declares it opens sub-accounts and moves coins into them (its `subAccountActions`). */
+  opensSubAccounts: boolean;
   run: RunAction;
   onMoved: () => void;
 }) {
@@ -105,9 +108,15 @@ export function SubAccountsPanel({
       {list.map((s) => (
         <SubAccountBalances key={s.subAccount} owner={owner} subAccount={s.subAccount} name={s.name} />
       ))}
-      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
-          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
-      {subs.data ? (
+      {/* Opening one and moving into one are offered only where the venue declares it does both: a venue may list the
+          sub-accounts it holds and still refuse either (packages/venue-hyperliquid/src/not-offered.ts), so nothing here
+          asks a person to sign what it would refuse. */}
+      {subs.data && !opensSubAccounts ? (
+        <p className="lt-quiet" data-line="not-opened">
+          {t('Sub-accounts not opened here')}
+        </p>
+      ) : null}
+      {subs.data && opensSubAccounts ? (
         <>
           <label className="lt-field">
             <span>{t('Sub-account name')}</span>
@@ -118,7 +127,7 @@ export function SubAccountsPanel({
           </Button>
         </>
       ) : null}
-      {list.length > 0 ? (
+      {opensSubAccounts && list.length > 0 ? (
         <>
           <label className="lt-field">
             <span>{t('Sub-account')}</span>

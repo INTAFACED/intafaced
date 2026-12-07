@@ -79,11 +79,23 @@ interface Venue {
   readonly modes: readonly VenuePositionMode[];
   /** True where the venue moves an open position between the main account and a sub-account. */
   readonly moves: boolean;
+  /** True where the venue opens sub-accounts and moves margin between them and the main account. */
+  readonly opensSubAccounts: boolean;
 }
 
 function venuesOf(status: VenueUp): Venue[] {
   const listed = status.venues ?? [];
-  if (listed.length === 0) return [{ id: status.venue.id, name: status.venue.displayName, down: null, modes: ['one_way'], moves: false }];
+  if (listed.length === 0)
+    return [
+      {
+        id: status.venue.id,
+        name: status.venue.displayName,
+        down: null,
+        modes: ['one_way'],
+        moves: false,
+        opensSubAccounts: status.subAccountActions === true,
+      },
+    ];
   return listed
     .filter((v): v is typeof v & { venueId: string } => v.venueId !== null)
     .map((v) => ({
@@ -92,6 +104,7 @@ function venuesOf(status: VenueUp): Venue[] {
       down: v.health.state === 'down' ? String((v.health as { reason?: unknown }).reason ?? '') : null,
       modes: v.positionModes ?? ['one_way'],
       moves: v.positionMoves === true,
+      opensSubAccounts: v.subAccountActions === true,
     }));
 }
 
@@ -1240,9 +1253,15 @@ export function SubAccounts({
       {list.map((s) => (
         <SubAccountCard key={s.subAccount} owner={owner} venue={v} id={s.subAccount} name={s.name} marketOf={marketOf} />
       ))}
-      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
-          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
-      {subs.data ? (
+      {/* Opening one and moving margin are offered only where the venue declares it does both: a venue may list the
+          sub-accounts it holds and still refuse either (packages/venue-hyperliquid/src/not-offered.ts), so nothing here
+          asks a person to sign what it would refuse. */}
+      {subs.data && !v.opensSubAccounts ? (
+        <p className="lt-hint" data-line="not-opened">
+          {t('subsNotOpened', words)}
+        </p>
+      ) : null}
+      {subs.data && v.opensSubAccounts ? (
         <>
           <label className="lt-field">
             <span>{t('subName')}</span>
@@ -1253,7 +1272,7 @@ export function SubAccounts({
           </Button>
         </>
       ) : null}
-      {list.length > 0 ? (
+      {v.opensSubAccounts && list.length > 0 ? (
         <fieldset className="lt-stack" data-testid="positions-move-margin">
           <legend>{t('moveTitle')}</legend>
           <label className="lt-field">
