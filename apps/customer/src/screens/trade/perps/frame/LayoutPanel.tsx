@@ -8,6 +8,7 @@ import {
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
 import { TestMark } from '../../../../features/trade/venue/VenueKit';
+import { usePublicStep } from '../../../../features/trade/venue/public-reads';
 import type { TableViews } from '../../../../features/trade/venue/table-view';
 import { useMediaQuery } from '../../../../shared/outside';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
@@ -152,6 +153,9 @@ export function LayoutPanel({
   const colour = desk.links?.members[panel.id];
   const isChart = panel.type === 'chart';
   const roomForBook = useMediaQuery(`(min-width: ${Math.ceil((BOOK_BESIDE * DESK_GRID_COLUMNS) / panel.grid.w)}px)`);
+  // A visitor's first screen is the venue's chart and its order book (J-cex-spot-01 #1): their chart opens with its book
+  // whatever the width, the candles narrower.
+  const visitor = usePublicStep() === 'sign-in';
   const same = desk.panels.filter((one) => one.type === panel.type);
   const testId = same[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const bookId = useId();
@@ -278,7 +282,7 @@ export function LayoutPanel({
               head={head}
               name={name}
               testId={testId}
-              bookStartsOpen={parts.kind === 'spot' || (roomForBook && same.length === 1 && !leavesBookShut(desk))}
+              bookStartsOpen={parts.kind === 'spot' || ((roomForBook || visitor) && same.length === 1 && !leavesBookShut(desk))}
               spot={parts.kind === 'spot' ? (shown.symbol === parts.market.symbol ? parts.spotChart : {}) : undefined}
               onAlertAt={(price) => openAlert(shown.symbol, price)}
               alertItems={[

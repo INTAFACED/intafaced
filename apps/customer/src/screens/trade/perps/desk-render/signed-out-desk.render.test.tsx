@@ -58,6 +58,14 @@ describe('/trade/futures signed out, the venue door on', () => {
     expect(host.querySelector('[data-testid="venue-test"]')?.textContent).toBe('TEST');
   });
 
+  it('opens the chart with its order book beside it, even where the window is narrower than the book needs', () => {
+    mockState.publicStates = publicList();
+    signedOut();
+    const book = panel('chart')!.querySelector('[data-testid="venue-book-tape"]');
+    expect(book).not.toBeNull();
+    expect(book!.hasAttribute('hidden')).toBe(false);
+  });
+
   it('lists the venue’s perpetuals alone, and opens the contract the link names', () => {
     mockState.publicStates = publicList();
     signedOut('?symbol=ETH-PERP');
