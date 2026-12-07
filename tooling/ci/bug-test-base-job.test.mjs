@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as bugScript from './bug-test-base.mjs';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
@@ -34,6 +35,67 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /pull-requests: read/);
   assert.match(bug, /if: steps\.bug\.outputs\.issue != ''\n\s+env:\n\s+ISSUE: \$\{\{ steps\.bug\.outputs\.issue \}\}/);
   assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
+});
+
+/**
+ * The bug-test job's judging steps, in order: the output each names its bug by (`issue`, `issue_2`, …), whether it runs
+ * main's copy on the base for exactly that bug, and whether it still runs after an earlier one went red.
+ */
+export function judgingSteps(text) {
+  const at = text.indexOf('\n  bug-test:\n');
+  const rest = text.slice(at + 1);
+  const end = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  const job = end === -1 ? rest : rest.slice(0, end + 1);
+  return job
+    .split(/\n {6}- /)
+    .slice(1)
+    .filter((s) => /^name: The test for issue /.test(s))
+    .map((s) => {
+      const out = /^name: The test for issue \$\{\{ steps\.bug\.outputs\.(issue(?:_\d+)?) \}\} on the code before the fix\n/.exec(s)?.[1];
+      const esc = String(out).replace(/\./g, '\\.');
+      return {
+        out,
+        judges:
+          new RegExp(`\\n\\s+ISSUE: \\$\\{\\{ steps\\.bug\\.outputs\\.${esc} \\}\\}\\n`).test(s) &&
+          new RegExp(`\\n\\s+if: [^\\n]*steps\\.bug\\.outputs\\.${esc} != ''`).test(s) &&
+          /\n\s+SCRIPT: \$\{\{ steps\.bug\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1(?:\n|$)/.test(s),
+        afterRed: /\n\s+if: \$\{\{ !cancelled\(\) && steps\.judge\.outcome != 'skipped' && /.test(s),
+      };
+    });
+}
+
+// #14294: the job judged only the first bug a pull request closes.
+test('one judging step per bug slot, each named after its bug and judging it, the later ones run after a red one', () => {
+  assert.equal(typeof bugScript.BUG_SLOTS, 'number', 'bug-test-base.mjs has no BUG_SLOTS');
+  const steps = judgingSteps(ci);
+  assert.deepEqual(
+    steps.map((s) => s.out),
+    Array.from({ length: bugScript.BUG_SLOTS }, (_, i) => (i === 0 ? 'issue' : `issue_${i + 1}`)),
+  );
+  assert.ok(steps.every((s) => s.judges));
+  assert.ok(steps.slice(1).every((s) => s.afterRed));
+  assert.match(
+    job('bug-test'),
+    /- name: The test for issue \$\{\{ steps\.bug\.outputs\.issue \}\} on the code before the fix\n\s+id: judge\n/,
+  );
+});
+
+test('fails (planted): a slot dropped, one judging the wrong bug, or one skipped after a red', () => {
+  const slot = (k) => ci.indexOf(`      - name: The test for issue \${{ steps.bug.outputs.issue_${k} }}`);
+  const dropped = ci.slice(0, slot(5)) + ci.slice(ci.indexOf('\n\n', slot(5)) + 1);
+  const planted = [
+    dropped,
+    ci.replace('ISSUE: ${{ steps.bug.outputs.issue_3 }}', 'ISSUE: ${{ steps.bug.outputs.issue }}'),
+    ci.replace(
+      "if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_2 != '' }}",
+      "if: steps.bug.outputs.issue_2 != ''",
+    ),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, ci);
+    const steps = judgingSteps(text);
+    assert.equal(steps.length === bugScript.BUG_SLOTS && steps.every((s) => s.judges) && steps.slice(1).every((s) => s.afterRed), false);
+  }
 });
 
 /**
