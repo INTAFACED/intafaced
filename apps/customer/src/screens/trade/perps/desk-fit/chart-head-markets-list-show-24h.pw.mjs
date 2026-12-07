@@ -90,6 +90,8 @@ for (const [width, height] of DESK_SIZES) {
     await deskReady(page);
     if (width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
     const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
+    // 58,878 rests past the five levels the book opens at: Zoom out shows the ten the desk reads.
+    await page.getByTestId('perps-book-zoom-out').click();
     const size = page.getByTestId('perps-book-size');
     await expect(size.locator('input')).toHaveValue('0.00018');
     await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
