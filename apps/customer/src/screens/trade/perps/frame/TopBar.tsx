@@ -32,8 +32,7 @@ export function TopBar({
 }: {
   /** The market the trading keys act on now, which the shortcuts sheet names. */
   keyMarket: string;
-  /** What the bar reads of the desk: the venue's state and the connected wallet. */
-  parts: Pick<DeskParts, 'status' | 'owner'>;
+  parts: DeskParts;
   alertsOpen: boolean;
   galleryOpen: boolean;
   toggleAlerts: () => void;
