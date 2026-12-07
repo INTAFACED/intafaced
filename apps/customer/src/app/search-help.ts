@@ -20,7 +20,7 @@ export type HelpCap = number | null | 'loading' | 'failed';
 const HELP_MIN_CHARS = 2;
 const HELP_DEBOUNCE_MS = 250;
 
-interface HelpRow {
+export interface HelpRow {
   id: string;
   title: string;
   /** Language of the title, for the `lang` attribute (published copy can differ from the page language). */
