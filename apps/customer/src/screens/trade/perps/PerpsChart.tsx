@@ -23,6 +23,7 @@ import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { PriceBell } from '../../charts/PriceBell';
+import { OffRangeLines } from './OffRangeLines';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../charts/latest-label';
 import { useReadClock } from '../../charts/candle-countdown';
@@ -680,6 +681,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
+              <OffRangeLines host={host} lines={ownLines} />
               {behind || replaying ? null : (
                 <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
               )}

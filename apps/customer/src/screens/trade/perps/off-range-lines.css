@@ -1,0 +1,44 @@
+/* A line priced outside the chart's view, named at the plot's top or bottom edge just inside the price scale
+   (OffRangeLines); its place comes from the chart's paint. A tag at the top stands under the order strip's band. */
+.off-range-line {
+  --orl-step: 1.5rem;
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  block-size: 1.25rem;
+  padding-inline: 0.375rem;
+  border: 1px solid currentColor;
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg-raised);
+  font-size: var(--lit-type-caption-size);
+  white-space: nowrap;
+  pointer-events: none;
+  margin-inline-end: 0.25rem;
+}
+.off-range-line[hidden] {
+  display: none;
+}
+.off-range-line[data-edge='above'] {
+  inset-block-start: calc(var(--orl-pane-top) + var(--pc-clear-top, 0rem) + 0.25rem + var(--orl-nth) * var(--orl-step));
+}
+.off-range-line[data-edge='below'] {
+  inset-block-start: calc(var(--orl-pane-top) + var(--orl-pane-height) - 1.5rem - var(--orl-nth) * var(--orl-step));
+}
+.off-range-line[data-tone='up'] {
+  color: var(--market-up-text);
+}
+.off-range-line[data-tone='down'] {
+  color: var(--market-down-text);
+}
+.off-range-line[data-tone='neutral'] {
+  color: var(--lit-text-2);
+}
+.off-range-line > .off-range-arrow {
+  display: inline-flex;
+}
+.off-range-line[data-edge='above'] > [data-dir='below'],
+.off-range-line[data-edge='below'] > [data-dir='above'] {
+  display: none;
+}
