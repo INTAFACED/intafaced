@@ -135,7 +135,7 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
   const links = page.getByTestId('acct-nav').locator('a');
   expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
   expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
-    Array(5).fill(Math.round(2.25 * unit)),
+    Array(5).fill(Math.round(1.7143 * unit)),
   );
   expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
     '/uc/account',
@@ -338,6 +338,75 @@ for (const [tier, tag, status] of [
     expect(errors).toEqual([]);
   });
 }
+
+/** The desk's look on the settings panel (issue 14308): computed styles, read in the page. */
+const deskLook = (page) =>
+  page.evaluate(() => {
+    const css = (node) => getComputedStyle(node);
+    // A shadow or rim shows when any colour in it is not fully transparent.
+    const shows = (value) =>
+      [...value.matchAll(/rgba?\(([^)]*)\)/g)].some(([, parts]) => {
+        const alpha = parts.split(',')[3];
+        return alpha === undefined || parseFloat(alpha) > 0;
+      });
+    const frame = document.querySelector('[data-testid="acct"]');
+    const probe = document.createElement('div');
+    probe.style.background = 'var(--lit-solid-bg)';
+    frame.append(probe);
+    const panelFill = css(probe).backgroundColor;
+    probe.remove();
+    const open = document.querySelector('[data-testid="acct-nav"] a[aria-current="page"]');
+    const surfaces = [...document.querySelectorAll('[data-testid="acct-body"] .lit-surface')];
+    return {
+      frameEdge: css(frame).borderTopColor,
+      frameFill: css(frame).backgroundColor,
+      panelFill,
+      openBars: [css(open).borderInlineStartWidth, css(open).borderBottomWidth],
+      openFill: css(open).backgroundColor,
+      surfaces: surfaces.length,
+      rimmed: surfaces.filter((node) => [css(node).boxShadow, getComputedStyle(node, '::before').backgroundImage].some(shows)).length,
+    };
+  });
+
+test("desk look (#14308): the settings panel is a desk tile, its open section a raised pill, its rooms' panels and review dialog the desk's", async ({
+  page,
+}) => {
+  const errors = watch(page);
+  await mock(page, { 'kyc.status': () => kyc('basic', [kycRecord()]) });
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await open(page, '/verification');
+    await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
+    const look = await deskLook(page);
+    // A tile: the panel's fill, no edge of its own.
+    expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
+    expect(look.frameFill).toBe(look.panelFill);
+    // The open section: a raised pill, with no accent bar beside it or under it.
+    expect(look.openBars).toEqual(['0px', '0px']);
+    expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
+    // The room's panels draw no rim, lip or shadow, as the desk's tiles draw none.
+    expect(look.surfaces).toBeGreaterThan(0);
+    expect(look.rimmed).toBe(0);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByTestId('verification__request').getByLabel('Country code').fill('DE');
+  await page.getByRole('button', { name: 'Review request' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Review your request');
+  const dialogLook = await dialog.evaluate((node) => {
+    const css = getComputedStyle(node);
+    const title = getComputedStyle(node.querySelector('.lt-sheet-title'));
+    return { edge: css.borderTopColor, title: [Math.round(parseFloat(title.fontSize)), title.fontWeight] };
+  });
+  // The desk's settings window: no edge, its title 13px bold.
+  expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
+  expect(dialogLook.title).toEqual([13, '700']);
+  await snap(page, 'verification-review-1440x900');
+  expect(errors).toEqual([]);
+});
 
 test('verification: empty and error states', async ({ page }) => {
   await mock(page, { 'kyc.status': () => kyc('none', []) });
