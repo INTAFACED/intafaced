@@ -30,6 +30,7 @@ import {
   type UserVenueArrival,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
@@ -101,6 +102,9 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
  * its next block after the time, and its history follows its own answer by a moment.
  */
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
+
+/** The venue's own name for the chain its linked spot tokens and HYPE reach the testnet account from (`depositRoutes`). */
+const HYPEREVM_NETWORK = 'HyperEVM testnet';
 
 /**
  * The venue publishes a perpetual's mark (`markPx`) and oracle (`oraclePx`) only as they are now, in its asset contexts,
@@ -1484,6 +1488,32 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           }
         : null,
     });
+  }
+
+  /**
+   * `UserVenue.depositRoutes` (J-wallet-24 #5 #6) from `spotMeta`: one row per token of a spot market the venue lists. A
+   * token linked to a HyperEVM contract (`evmContract`), and HYPE, the HyperEVM's own coin, reach the account on the
+   * venue by Hyperliquid's own route: sent on the HyperEVM to the token's system address, credited to the same address.
+   * The venue names that route and publishes no words of its own for it, so `how` is null. Every other token has no
+   * route the venue publishes (`network` null): not offered. Its USDC bridge is `UserVenueDepositRoute`, not this list.
+   */
+  async depositRoutes(): Promise<AsOf<readonly UserVenueAssetRoute[]>> {
+    const meta = obj(await this.info({ type: 'spotMeta' }), 'spotMeta');
+    const tokens = new Map<number, { name: string; linked: boolean }>();
+    for (const t of arr(meta.tokens, 'spotMeta.tokens')) {
+      const token = obj(t, 'token');
+      tokens.set(int(token.index, 'token index'), { name: str(token.name, 'token name'), linked: token.evmContract != null });
+    }
+    const routes = new Map<string, UserVenueAssetRoute>();
+    for (const m of arr(meta.universe, 'spotMeta.universe')) {
+      for (const index of arr(obj(m, 'spot market').tokens, 'spot market tokens')) {
+        const token = tokens.get(int(index, 'spot market token'));
+        if (token === undefined) throw new Error(`venue answer: spot market token ${String(index)} is not in spotMeta`);
+        const byEvm = token.linked || token.name === 'HYPE';
+        routes.set(token.name, { asset: token.name, network: byEvm ? HYPEREVM_NETWORK : null, how: null });
+      }
+    }
+    return this.asOf([...routes.values()].sort((x, y) => x.asset.localeCompare(y.asset)));
   }
 
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
