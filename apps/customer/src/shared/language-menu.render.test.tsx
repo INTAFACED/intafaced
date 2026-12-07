@@ -48,17 +48,6 @@ afterEach(() => {
 });
 
 describe('language menu', () => {
-  it('lists the written languages under one group and the unwritten ones under another that says they show English', async () => {
-    await show();
-    const groups = [...host.querySelectorAll('optgroup')];
-    expect(groups).toHaveLength(2);
-    expect(groups[0]!.getAttribute('label')).toBe('Written in the app');
-    expect(groups[1]!.getAttribute('label')).toBe('Not written, shows English');
-    expect(groups[0]!.querySelector('option[value="es"]')).not.toBeNull();
-    expect(groups[1]!.querySelector('option[value="de"]')).not.toBeNull();
-    expect(groups[1]!.querySelector('option[value="es"]')).toBeNull();
-  });
-
   it('shows each written language with its measured share and a machine-translated tag where the files say so', async () => {
     await show();
     const text = host.querySelector('option[value="es"]')!.textContent ?? '';

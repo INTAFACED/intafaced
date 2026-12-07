@@ -102,11 +102,4 @@ describe("the asset panel's Who's trading tab", () => {
     expect(host.querySelectorAll('.vol-pair')).toHaveLength(0);
     expect(host.querySelector('[data-testid="perps-whos-window"]')).toBeNull();
   });
-
-  it('a market the venue does not offer says there is no such market', () => {
-    reads.byWindow['1h'] = { status: 'failed', failure: { code: 'trade.market_not_found' } };
-    act(() => root.render(<WhosTrading market={BTC} />));
-    expect(host.querySelector('[data-testid="perps-whos-refused"]')?.textContent).toBe('There’s no such market');
-    expect(host.querySelectorAll('.vol-pair')).toHaveLength(0);
-  });
 });

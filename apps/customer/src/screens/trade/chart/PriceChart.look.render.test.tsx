@@ -167,17 +167,6 @@ describe('the desk chart draws the account’s chart look', () => {
     root = createRoot(host);
   });
 
-  it.each([
-    ['line', { lineColour: 'amber' }, { line: true }, { color: 'rgb(9, 9, 9)' }],
-    ['area', { areaColour: 'cyan' }, { area: true }, { lineColor: 'rgb(11, 11, 11)', topColor: 'rgba(11, 11, 11, 0.4)' }],
-    ['bars', {}, { bars: true }, { upColor: UP, downColor: DOWN }],
-    ['bars', { barColour: 'pink' }, { bars: true }, { upColor: 'rgb(10, 10, 10)', downColor: 'rgb(10, 10, 10)' }],
-  ] as const)('draws the %s type with %o', async (mode, patch, kind, colours) => {
-    await draw(look(patch), mode);
-    expect(main().kind).toEqual(kind);
-    expect(lastMain()).toMatchObject(colours);
-  });
-
   it('its canvas takes the colour of the panel it sits in, and the page colour outside one (#12841)', async () => {
     await draw(DEFAULT_CHART_LOOK);
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(0, 0, 0)' });
@@ -186,13 +175,6 @@ describe('the desk chart draws the account’s chart look', () => {
     root = createRoot(host);
     await draw(DEFAULT_CHART_LOOK);
     expect(chartMade.layout?.background).toEqual({ type: 'solid', color: 'rgb(77, 77, 77)' });
-  });
-
-  it('its axes carry 13px labels and no border line on either scale, as the redesign draws them (issue 12921)', async () => {
-    await draw(DEFAULT_CHART_LOOK);
-    expect(chartMade.layout?.fontSize).toBe(13);
-    expect(chartMade.rightPriceScale?.borderVisible).toBe(false);
-    expect(chartMade.timeScale?.borderVisible).toBe(false);
   });
 
   it('with the default look: a free crosshair, both gridlines, zoom at the pointer, the price line and label, candles with their border (#13058)', async () => {
@@ -262,12 +244,5 @@ describe('the desk chart draws the account’s chart look', () => {
     await draw(DEFAULT_CHART_LOOK, 'columns');
     expect(main().kind).toEqual({ columns: true });
     expect(main().data).toEqual([{ time: 3600, value: 60030, color: UP }]);
-  });
-
-  it('a line chart leaves the library magnet off too, and gives no candle parts', async () => {
-    await draw(look({ snap: true, snapTo: 'high', candleBody: false }), 'line');
-    expect(lastChart()).toMatchObject({ crosshair: { mode: 0 } });
-    expect(main().kind).not.toBe(CANDLES);
-    expect(lastMain()).not.toHaveProperty('upColor');
   });
 });

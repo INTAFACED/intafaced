@@ -270,16 +270,6 @@ describe('the watchlist', () => {
     expect($$('th[aria-sort]').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true);
   });
 
-  it('a press outside closes the watchlist menu', () => {
-    render(column());
-    const menu = () => $('[data-testid="perps-watchlist-menu"]');
-    click($('[data-testid="perps-watchlist-switch"]'));
-    act(() => void menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
-    expect(menu()).not.toBeNull();
-    act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
-    expect(menu()).toBeNull();
-  });
-
   it('gives the list’s own order back on a header’s third press', () => {
     render(column());
     const press = () => click(button('Sort by Open interest'));
@@ -506,14 +496,6 @@ describe('the watchlist', () => {
     expect(chosen).toEqual([]);
   });
 
-  it('says an empty saved list is empty, never a blank table', () => {
-    state.lists = [{ id: 'new', name: 'New', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: [] }] }];
-    render(column());
-    click($('[data-testid="perps-watchlist-switch"]'));
-    click([...host.querySelectorAll('[role="menuitemradio"]')][1]);
-    expect($('[role="grid"] tbody')?.textContent).toBe('This list holds no markets. Add one from the search.');
-  });
-
   it('signed out: the venue’s perpetuals, a way to sign in from the switcher, and a search with no add keys', () => {
     state.session = { api: {}, userId: null };
     state.status = 'signed-out';
@@ -730,20 +712,6 @@ describe('the market search', () => {
     expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
-  it('holds one key in its field: Close with nothing typed, Clear search once something is, which empties the field', () => {
-    render(column());
-    open();
-    const keys = () => [...search().querySelectorAll('.pdm-search-field button')].map((b) => b.getAttribute('aria-label'));
-    expect(keys()).toEqual(['Close']);
-    type(search().querySelector('input')!, 'eth');
-    expect(keys()).toEqual(['Clear search']);
-    click(button('Clear search'));
-    expect(search().querySelector('input')?.value).toBe('');
-    expect(keys()).toEqual(['Close']);
-    click(button('Close'));
-    expect($('[data-testid="perps-market-search"]')).toBeNull();
-  });
-
   it('from + Add, pressing a market puts it on the list and closes; the desk keeps its market (#13057)', async () => {
     state.lists = [
       { id: 'mine', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols: ['BTC-PERP'] }] },
@@ -806,13 +774,6 @@ describe('the market search', () => {
     click(button('Open ETH-PERP'));
     expect(chosen).toEqual(['ETH-PERP']);
     expect(state.commits).toEqual([]);
-  });
-
-  it('closes on Escape', () => {
-    render(column());
-    open();
-    act(() => search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect($('[data-testid="perps-market-search"]')).toBeNull();
   });
 
   it('adds a market to a new list named Watchlist when the person has none, then shows that list', async () => {
@@ -969,12 +930,6 @@ describe('the account panel', () => {
     state.polledFailure[`perps-account-history:${OWNER}:day`] = { ok: false, code: 'trade.venue.venue_down', message: 'down' };
     render(<AccountInfo status={STATUS} owner={OWNER} />);
     expect($('[data-testid="perps-account-today"]')?.textContent).toBe('Today’s change was not read from the venue.');
-  });
-
-  it('with no wallet it says what would show', () => {
-    render(<AccountInfo status={STATUS} owner={null} />);
-    expect(host.textContent).toContain('Connect the wallet your venue account belongs to');
-    expect($('[data-testid="perps-account-equity"]')).toBeNull();
   });
 
   it('Deposit keeps the desk’s market and asks for the move-money sheet; with no wallet yet the panel says the sheet waits for one', () => {

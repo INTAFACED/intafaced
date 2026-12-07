@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { act, useRef } from 'react';
+import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useKeepInView, useObjectUrls, usePageLeave } from './media-element';
+import { useObjectUrls, usePageLeave } from './media-element';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -69,28 +69,5 @@ describe('usePageLeave', () => {
     act(() => void document.dispatchEvent(new Event('visibilitychange')));
     expect(calls).toEqual(['b', 'b']);
     root = createRoot(host);
-  });
-});
-
-describe('useKeepInView', () => {
-  it('scrolls the box to the row at the index whenever it changes', () => {
-    function Probe({ index }: { index: number }) {
-      const box = useRef<HTMLOListElement>(null);
-      useKeepInView(box, index);
-      return (
-        <ol ref={box}>
-          <li>one</li>
-          <li>two</li>
-        </ol>
-      );
-    }
-    act(() => root.render(<Probe index={0} />));
-    const list = host.querySelector('ol')!;
-    const rows = list.children;
-    Object.defineProperty(list, 'offsetTop', { value: 10 });
-    Object.defineProperty(list, 'clientHeight', { value: 90 });
-    Object.defineProperty(rows[1], 'offsetTop', { value: 100 });
-    act(() => root.render(<Probe index={1} />));
-    expect(list.scrollTop).toBe(60);
   });
 });

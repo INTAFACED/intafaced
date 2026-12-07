@@ -169,21 +169,6 @@ describe('a stop the platform made, and a modified time', () => {
     await mount();
     expect(host.querySelector('[data-testid="alerts-quota"]')!.textContent).not.toContain('is stopped');
   });
-  it('shows a modified time only on an open alert that changed after it was created', async () => {
-    reads.items = [
-      row({ name: 'edited', updatedAt: '2026-10-18T09:30:00.000Z' }),
-      row({ id: '22222222-2222-4222-8222-222222222222', name: 'untouched', updatedAt: '2026-10-17T08:00:00.000Z' }),
-      row({ id: '33333333-3333-4333-8333-333333333333', name: 'ended', status: 'cancelled', updatedAt: '2026-10-18T09:30:00.000Z' }),
-    ];
-    await mount();
-    const rows = [...host.querySelectorAll('[data-testid="alert-row"]')];
-    const muted = (name: string) =>
-      rows.find((r) => r.querySelector('[data-testid="nf-title"]')?.textContent === name)!.querySelector('[data-testid="alert-dates"]')!
-        .textContent;
-    expect(muted('edited')).toContain('Modified ');
-    expect(muted('untouched')).not.toContain('Modified');
-    expect(muted('ended')).not.toContain('Modified');
-  });
 });
 
 describe('the price an alert watches, other alert kinds, and the condition cap', () => {

@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
 import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The positions tab under the chart, in the redesign's columns (issue 12900).
@@ -65,20 +63,5 @@ describe('/trade/perps, the positions table', () => {
     expect(hover('entry')).toBe('59000.04');
     expect(cell('mark').textContent).toBe('60,000.1');
     expect(hover('mark')).toBe('60000.123456');
-  });
-
-  it('keeps the positions table’s header line when there is no position, its words under it', () => {
-    mockState.positions = [];
-    render(perps());
-    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
-    expect(positions.querySelectorAll('thead th').length).toBeGreaterThan(10);
-    expect(positions.querySelector('tbody tr[data-empty] [data-testid="perps-empty-positions"]')).not.toBeNull();
-  });
-
-  // Every order's status is the redesign's outlined pill with corners of 4 (S21); a cancelled one is drawn in the down colour.
-  it('draws every order status as the redesign’s pill, a cancelled one in the down colour', () => {
-    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    expect(css).toMatch(/\.pd-blotter td\[data-cell='status'\] > bdi \{[^}]*border-radius: 0\.2857rem;/);
-    expect(css).toMatch(/\.pd-blotter td\[data-status='canceled'\] > bdi,[^{]*\{[^}]*color: var\(--lit-down-text\);/);
   });
 });

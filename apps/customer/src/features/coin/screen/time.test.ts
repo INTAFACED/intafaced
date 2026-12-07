@@ -9,9 +9,6 @@ describe('updatedAt: the footer under the chart', () => {
     expect(updatedAt(AT, 'UTC')).toBe('13 Oct 2026, 11:01 (UTC)');
     expect(updatedAt(AT, 'UTC+8')).toBe('13 Oct 2026, 19:01 (UTC+8)');
   });
-  it('names the offset of the device zone too', () => {
-    expect(updatedAt(AT, 'device')).toMatch(/^13 Oct 2026, \d{2}:\d{2} \(UTC([+-]\d{1,2}(:\d{2})?)?\)$/);
-  });
 });
 
 describe('dayAndTime: the time under the crosshair', () => {

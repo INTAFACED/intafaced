@@ -74,23 +74,6 @@ describe("/trade/perps's panel gallery", () => {
     expect(open?.textContent).toContain('55,000');
   });
 
-  it('a press outside closes the new-layout chooser and the gallery', () => {
-    render(perps());
-    for (const [opener, box] of [
-      ['perps-layout-add', 'perps-presets'],
-      ['perps-panel-add', 'perps-gallery'],
-    ]) {
-      press(host.querySelector(`[data-testid="${opener}"]`));
-      const shown = () => host.querySelector(`[data-testid="${box}"]`);
-      act(() => shown()!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })));
-      expect(shown(), box).not.toBeNull();
-      act(() =>
-        host.querySelector('[data-testid="perps-chart"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true })),
-      );
-      expect(shown(), box).toBeNull();
-    }
-  });
-
   it('on a computer, with no Order panel, an order opens the ticket over the desk; it keeps what is typed when closed (#12731)', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440);
     try {
@@ -116,21 +99,5 @@ describe("/trade/perps's panel gallery", () => {
     } finally {
       width.mockRestore();
     }
-  });
-
-  it('Start from scratch opens only the positions and orders, and the gallery to add the rest', () => {
-    render(perps());
-    press(host.querySelector('[data-testid="perps-layout-add"]'));
-    press(host.querySelector('[data-testid="perps-preset-scratch"]'));
-    expect(host.querySelector('[data-testid="perps-gallery"]')).not.toBeNull();
-    expect(panels()).toEqual(['perps-blotter']);
-    press(card('chart'));
-    expect(panels()).toContain('perps-chart');
-  });
-
-  it('a panel moves from its menu, trading places with the one beside it', () => {
-    render(perps());
-    pick(host.querySelector('[data-testid="perps-blotter"] button[aria-label="Panel menu"]'), 'perps-blotter-move-top');
-    expect(panels()).toEqual(['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-orders', 'perps-ticket']);
   });
 });

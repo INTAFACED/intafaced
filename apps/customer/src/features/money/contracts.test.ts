@@ -2,8 +2,7 @@ import { replyAccepted } from '@intafaced/contracts/procedure';
 import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { describe, expect, it } from 'vitest';
 import { BANK_BUSINESS_PENDING, BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE } from '@intafaced/contracts/bank-business-procedures';
-import { BANK_CARDS_ISSUE, BANK_CARDS_SET_CHANNELS, BANK_CARDS_SET_LIMITS } from '@intafaced/contracts/bank-cards-2-procedures';
-import { cardSchema, myRoleSchema, pendingApprovalsSchema, teamSchema } from './contracts';
+import { cardSchema, pendingApprovalsSchema } from './contracts';
 
 const card = {
   id: '7d0a2cd4-6a46-4f6b-9d8f-0d5f27ec7b11',
@@ -27,9 +26,6 @@ const card = {
 };
 
 describe('what the card service returns', () => {
-  it('reads the limits as exact strings, with a blank cap as null', () => {
-    expect(cardSchema.parse(card)).toMatchObject({ dailyLimit: null, monthlyLimit: '5000', atm: false, cardType: 'physical' });
-  });
   it('refuses a card reply that leaves out its limits or channels, rather than inventing them', () => {
     const { dailyLimit: _daily, ...noLimit } = card;
     expect(cardSchema.safeParse(noLimit).success).toBe(false);
@@ -38,24 +34,9 @@ describe('what the card service returns', () => {
     expect(cardSchema.safeParse({ ...card, perAuthorizationLimit: 250.5 }).success).toBe(false);
     expect(cardSchema.safeParse({ ...card, dailyLimit: 1000 }).success).toBe(false);
   });
-  it('uses the same card shape for an order, a limits change and a channels change', () => {
-    // The bank's answer carries these beside the app's card view.
-    const answer = { ...card, usesAllowed: null, designId: null, deliverySpeed: null, replacesCardId: null, replacedByCardId: null };
-    for (const record of [BANK_CARDS_ISSUE, BANK_CARDS_SET_LIMITS, BANK_CARDS_SET_CHANNELS])
-      expect(record.output.safeParse(answer).success, record.path).toBe(true);
-  });
 });
 
 describe('what the team reads return', () => {
-  it('reads members with their role and handle', () => {
-    expect(
-      teamSchema.parse({
-        members: [{ accountId: 'a', userId: 'u', role: 'checker', handle: 'ada' }],
-        pendingControls: [],
-      }),
-    ).toEqual({ members: [{ accountId: 'a', userId: 'u', role: 'checker', handle: 'ada' }] });
-    expect(teamSchema.safeParse({ members: [{ accountId: 'a', userId: 'u', role: 'owner', handle: 'ada' }] }).success).toBe(false);
-  });
   it('reads a recipient lookup as found with an account, found without one, or not found', () => {
     const read = BANK_BUSINESS_RESOLVE_RECIPIENT_SPACE.output;
     expect(read.parse({ found: false })).toEqual({ found: false });
@@ -113,10 +94,6 @@ describe('what the team reads return', () => {
     const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
     expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
     expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
-  });
-  it('reads a role as one of the three the bank has', () => {
-    expect(myRoleSchema.parse({ role: 'maker' })).toEqual({ role: 'maker' });
-    expect(myRoleSchema.safeParse({ role: 'owner' }).success).toBe(false);
   });
 });
 

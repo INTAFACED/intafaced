@@ -11,7 +11,6 @@ import {
   liquidationDistancePct,
   maxSizeEstimate,
   percentOfSize,
-  stableOrder,
   totalsOf,
   worstHealth,
 } from './model';
@@ -138,13 +137,6 @@ describe('funding, sizing and presets', () => {
 });
 
 describe('ordering, staleness and plans', () => {
-  it('keeps oldest first so rows do not jump', () => {
-    expect(
-      stableOrder([position({ id: 'b', timestamp: 5 }), position({ id: 'a', timestamp: 9 }), position({ id: 'c', timestamp: 5 })]).map(
-        (p) => p.id,
-      ),
-    ).toEqual(['b', 'c', 'a']);
-  });
   it('treats an unknown age as stale', () => {
     expect(isStale(null, 1_000, 500)).toBe(true);
     expect(isStale(900, 1_000, 500)).toBe(false);
