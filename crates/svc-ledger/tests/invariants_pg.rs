@@ -1,8 +1,8 @@
 //! I12, the Postgres half of the ledger's invariants (intafaced#14571), searched on a real database: the engine's tip
 //! lock, `ledger_posted_keys`' replay, the sign rule a balance keeps, `reconcile_balances` and `verify_chain` over the
-//! book the search wrote. `invariants.rs` holds the pure half at a million cases; a booked post costs about a
-//! millisecond here, so this one draws `LEDGER_PG_INVARIANT_CASES` (default 10,000) to fit CI's budget, a failure
-//! naming its seed, worker and case index. Its own throwaway database (`support`): without a URL it skips; with
+//! book the search wrote. `invariants.rs` holds the pure half at a million cases; a case costs about 8 ms here on a CI
+//! runner (10,000 took past 60 s on #14591's first run), so this one draws `LEDGER_PG_INVARIANT_CASES` (default 5,000)
+//! to stay inside the invariant files' 60 s, a failure naming its seed, worker and case index. Its own throwaway database (`support`): without a URL it skips; with
 //! `REQUIRE_POSTGRES=1` (CI) it fails.
 //!
 //! Each worker owns its people and its own-funds wallet, so whatever order the tip lock lets their posts through, each
@@ -48,8 +48,8 @@ fn cases() -> u64 {
     std::env::var("LEDGER_PG_INVARIANT_CASES")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(10_000)
-        .max(10_000)
+        .unwrap_or(5_000)
+        .max(5_000)
 }
 
 fn acct(
