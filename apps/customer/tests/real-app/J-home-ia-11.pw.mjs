@@ -614,14 +614,14 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
     Object.entries(want).map(([role, host]) => [role, host, 'served']),
   );
   expect(JSON.parse(readFileSync(HOST_RECEIPT, 'utf8'))).toEqual(served);
-  // Each build id is the stack's own build: the apex stand-in's descriptor and the Customer descriptor as built on disk,
-  // and the invitation index as served at /join, which loads the invitation build's own assets.
+  // Each build id is the stack's own build: the apex stand-in's descriptor, and the Customer and invitation descriptors as
+  // built on disk; the invitation index served at /join loads the invitation build's own assets.
   const buildIds = Object.fromEntries(served.hosts.map((host) => [host.role, host.buildId]));
   expect(buildIds.apex).toBe(buildIdOf(readFileSync(path.join(STATE, 'apex-test', 'apex-deployment.json'))));
   expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(customerDist(), 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'invitation-deployment.json'))));
   const join = await page.request.get(`${INVITATION}/join`);
   const joinBody = await join.text();
-  expect(buildIds.join).toBe(buildIdOf(joinBody));
   const builtAssets = readFileSync(path.join(ROOT, 'apps', 'invitation', 'dist', 'index.html'), 'utf8').match(/\/assets\/[^"']+/g);
   expect(builtAssets?.length, 'the invitation build references its assets').toBeGreaterThan(0);
   for (const asset of builtAssets) expect(joinBody).toContain(asset);
@@ -641,14 +641,12 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// They are private behind Cloudflare Access; the check reads them with CI's Access pass, which only a run of main's own
-// code is given (real-app-journeys.yml), so a pull request's code never holds it: on a pull request's run this one test is
-// skipped, and the step's local #5 above still runs. Everywhere else it runs, red by name (BLOCKED deployed_hosts) until
-// the hosts serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
+// They are private behind a sign-in, and each publishes to anyone only what this check reads: its build descriptor, and
+// on the join host one api probe. So the check runs on every run with no secret, red by name (BLOCKED deployed_hosts)
+// until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
 /** The hosts the owner named for the deployment. */
 const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
-  test.skip(process.env.GITHUB_EVENT_NAME === 'pull_request', "a pull request's run never holds the hosts' Access pass");
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
   const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
     INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
@@ -667,5 +665,8 @@ test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a 
     ['apex', DEPLOYED_HOSTS.apex, 'served'],
     ['app', DEPLOYED_HOSTS.app, 'served'],
     ['join', DEPLOYED_HOSTS.join, 'served'],
-  ]);
+  ]); // The right builds: the app and join hosts serve this repository's own Customer and invitation descriptors, byte for byte.
+  const buildIds = Object.fromEntries(receipt.hosts.map((host) => [host.role, host.buildId]));
+  expect(buildIds.app).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'customer', 'public', 'customer-deployment.json'))));
+  expect(buildIds.join).toBe(buildIdOf(readFileSync(path.join(ROOT, 'apps', 'invitation', 'public', 'invitation-deployment.json'))));
 });

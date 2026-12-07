@@ -15,6 +15,7 @@ const inviteIndex = '<!doctype html><html><body><div id="app"></div></body></htm
 const descriptor = JSON.stringify({ product: 'intafaced-customer', frontend: 'react', transport: 'same-origin', schemaVersion: 1 });
 const apexDescriptor = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1 });
 const apexStandIn = JSON.stringify({ product: 'intafaced-apex', schemaVersion: 1, test: true });
+const inviteDescriptor = JSON.stringify({ product: 'intafaced-invitation', schemaVersion: 1 });
 const edgeError = (path) => JSON.stringify([{ error: { message: 'No procedure', code: -32004, data: { code: 'NOT_FOUND', path } } }]);
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
@@ -58,7 +59,12 @@ async function stubs(handlers) {
 const healthy = {
   apex: (path) => (path === '/apex-deployment.json' ? [200, apexDescriptor] : [200, '<!doctype html><main>marketing</main>']),
   app: (path) => (path === '/customer-deployment.json' ? [200, descriptor] : [200, customerIndex]),
-  join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError(path.slice('/api/ops/trpc/'.length))] : [200, inviteIndex]),
+  join: (path) =>
+    path.startsWith('/api/ops/trpc/')
+      ? [404, edgeError(path.slice('/api/ops/trpc/'.length))]
+      : path === '/invitation-deployment.json'
+        ? [200, inviteDescriptor]
+        : [200, inviteIndex],
 };
 
 async function withRun(handlers, mutate, assertions) {
@@ -150,13 +156,13 @@ test('a deployed apex whose own index mounts #root is served when its descriptor
   });
 });
 
-test('each served build id is the hash of what that host served: the apex and app descriptors, the join index', async () => {
+test('each served build id is the hash of the descriptor that host served', async () => {
   await withRun(healthy, undefined, async ({ run }) => {
     const { hosts } = await run();
     const id = (body) => createHash('sha256').update(body).digest('hex').slice(0, 16);
     assert.deepEqual(
       hosts.map((host) => host.buildId),
-      [id(apexDescriptor), id(descriptor), id(inviteIndex)],
+      [id(apexDescriptor), id(descriptor), id(inviteDescriptor)],
     );
   });
 });
@@ -232,7 +238,7 @@ test('a host that does not resolve, answers an error, redirects or times out is 
 test('an api path whose prefix was rewritten is host.proxy_prefix_changed; a non-edge answer is host.proxy_unproven', async () => {
   const rewritten = {
     ...healthy,
-    join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError('ops/trpc/host-dispatch.probe')] : [200, inviteIndex]),
+    join: (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError('ops/trpc/host-dispatch.probe')] : healthy.join(path)),
   };
   await withRun(rewritten, undefined, async ({ run }) => {
     const { ok, hosts } = await run();
@@ -242,7 +248,8 @@ test('an api path whose prefix was rewritten is host.proxy_prefix_changed; a non
     assert.match(join.detail, /ops\/trpc\/host-dispatch\.probe/);
   });
   // The index fallback answering the api path means the edge was never reached.
-  await withRun({ ...healthy, join: () => [200, inviteIndex] }, undefined, async ({ run }) => {
+  const fallback = (path) => (path === '/invitation-deployment.json' ? [200, inviteDescriptor] : [200, inviteIndex]);
+  await withRun({ ...healthy, join: fallback }, undefined, async ({ run }) => {
     const { hosts } = await run();
     assert.equal(hosts.find((host) => host.role === 'join').result, 'host.proxy_unproven');
   });
@@ -435,24 +442,21 @@ test('LOCAL TEST: the command checks loopback sites with the real fetch and exit
   });
 });
 
-test('behind Cloudflare Access, the service token goes with every request to the named hosts, and never into the receipt', async () => {
-  const sent = [];
-  const id = 'test-client-id.access';
-  const secret = 'test-client-secret';
-  await withRun(healthy, { CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret }, async ({ stub, run, receiptFile }) => {
-    const fetchImpl = (url, init) => (sent.push([new URL(url).hostname, init.headers]), stub.fetchImpl(url, init));
-    const result = await run({ fetchImpl });
-    assert.equal(result.ok, true);
-    assert.equal(sent.length, 5);
-    for (const [host, headers] of sent) {
-      assert.ok(['apex.test', 'app.test', 'join.test'].includes(host), host);
-      assert.equal(headers['cf-access-client-id'], id);
-      assert.equal(headers['cf-access-client-secret'], secret);
-    }
-    assert.ok(!readFileSync(receiptFile, 'utf8').includes(secret));
+test("each host is read only at the paths it publishes to anyone: its descriptor, and the join host's one api probe", async () => {
+  await withRun(healthy, undefined, async ({ run, stub }) => {
+    assert.equal((await run()).ok, true);
+    assert.deepEqual(stub.hits, {
+      apex: ['GET /apex-deployment.json'],
+      app: ['GET /customer-deployment.json'],
+      join: ['GET /invitation-deployment.json', 'GET /api/ops/trpc/host-dispatch.probe'],
+    });
   });
-  // One of the two alone, or LOCAL TEST mode, sends neither.
-  const { accessHeaders } = await import('./host-dispatch.mjs');
-  assert.deepEqual(accessHeaders({ CF_ACCESS_CLIENT_ID: id }, false), {});
-  assert.deepEqual(accessHeaders({ CF_ACCESS_CLIENT_ID: id, CF_ACCESS_CLIENT_SECRET: secret }, true), {});
+});
+
+test('the join host serving an index but no invitation descriptor is host.join_wrong_build', async () => {
+  const join = (path) => (path.startsWith('/api/ops/trpc/') ? [404, edgeError(path.slice('/api/ops/trpc/'.length))] : [200, inviteIndex]);
+  await withRun({ ...healthy, join }, undefined, async ({ run }) => {
+    const { hosts } = await run();
+    assert.equal(hosts.find((host) => host.role === 'join').result, 'host.join_wrong_build');
+  });
 });
