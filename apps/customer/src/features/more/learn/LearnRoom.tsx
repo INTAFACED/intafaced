@@ -21,8 +21,8 @@ import { learnCopy } from './learn-copy';
 import './learn.css';
 
 /** How many items a course shows as cards, and how many more as the "more to learn" list (the redesign's 3 and 4). */
-export const CARDS = 3;
-export const MORE = 4;
+const CARDS = 3;
+const MORE = 4;
 
 type ItemState = AcademyCourseOutline['items'][number]['state'];
 type Retry = () => void;
