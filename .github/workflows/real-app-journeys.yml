@@ -201,7 +201,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          CHANGED: ${{ github.event.pull_request.changed_files }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -246,12 +246,13 @@ jobs:
             { echo "mode=run"; echo "target=$canary"; } >> "$GITHUB_OUTPUT"
             exit 0
           }
+          # The seal's own reader on the pull request as it is now, its head still this checkout (journey-touch.mjs
+          # pullPaths; the branch's copy only until main has --pull-files): never the event's changed_files, which a base
+          # change leaves stale (#14603). 3,000 files or more, which GitHub can't list whole, fails it.
           list="$RUNNER_TEMP/changed.txt"
-          names="$RUNNER_TEMP/names.txt"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename' > "$names" || full "this pull request's files couldn't be read"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > "$list" || full "this pull request's files couldn't be read"
-          listed=$(wc -l < "$names")
-          if [ "$listed" -lt "${CHANGED:-0}" ] || [ "$listed" -ge 3000 ]; then full "GitHub listed $listed of this pull request's ${CHANGED} changed files"; fi
+          node "$GITHUB_WORKSPACE/.base/tooling/ci/journey-touch.mjs" --pull-files "$PR" "$list" 2>/dev/null ||
+            node tooling/ci/journey-touch.mjs --pull-files "$PR" "$list" || full "this pull request's files couldn't be read"
+          listed=$(wc -l < "$list")
           # GitHub's Revert button undoes a change and adds none: the seal asks no run of it unless it touches shared
           # setup (revertOf, isSharedSetup), so then none runs.
           seal="$GITHUB_WORKSPACE/.base/tooling/ci/journey-seal.mjs"

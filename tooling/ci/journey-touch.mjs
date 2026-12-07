@@ -93,7 +93,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { JOURNEY_TEST, isSharedSetup } from './journey-seal.mjs';
+import { JOURNEY_TEST, isSharedSetup, pullFiles } from './journey-seal.mjs';
 import { TOUCH_JOB } from './main-first.mjs';
 import {
   REACH_MAP_MODE,
@@ -1345,10 +1345,34 @@ function readPicks(repo, sha, runs, self) {
   return picks;
 }
 
+/**
+ * A pull request's changed paths as its journeys run picks from them (real-app-journeys.yml's pick step): the seal's own
+ * reader (journey-seal.mjs pullFiles: a renamed file by both names, 3,000 or more fails closed), so the pick and the seal
+ * read one list. The pull request is read as it is now and its head must still be `sha`, the run's checkout; the event's
+ * `changed_files` decides nothing. (Failure it prevents: a base change left that count stale, 26 against a whole
+ * listing of 3, so the pick fell back to the CANARY and never read the reach map while the seal applied it, and the seal
+ * asked for journeys the run never ran: #14599, #14603.)
+ */
+export async function pullPaths(get, repo, n, sha) {
+  const head = (await get(`/repos/${repo}/pulls/${n}`))?.head?.sha;
+  if (!sha || head !== sha) throw new Error(`#${n}'s head is ${head ?? 'unreadable'}, not this run's checkout ${sha || '(none)'}`);
+  return pullFiles(get, repo, n);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--reuse') return reuseMain();
   if (args[0] === '--carried') return carriedMain();
+  // --pull-files <n> <out>: the pull request's changed paths, one a line (pullPaths), for the pick step.
+  if (args[0] === '--pull-files') {
+    const paths = await pullPaths(
+      async (path) => JSON.parse(ghApi(path.replace(/^\//, ''))),
+      process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced',
+      Number(args[1]),
+      process.env.HEAD_SHA,
+    );
+    return writeFileSync(args[2], paths.map((p) => `${p}\n`).join(''));
+  }
   if (args[0] === '--dispatch') return console.log(dispatchTarget(process.env.JOURNEYS_TARGET, checkoutJourneyFiles()));
   // --fallback: the CANARY with every file of each of its journeys, for a pull request's run when its paths can't be
   // read or judged (real-app-journeys.yml's pick step): never the full suite.
