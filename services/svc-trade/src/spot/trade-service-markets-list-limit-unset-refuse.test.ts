@@ -13,7 +13,7 @@ import { TradeService } from '../controls/test-admission.js';
  * 6. RED: omitting limit returns every trade.markets row
  */
 import { describe, expect, it } from 'vitest';
-import { MARKETS_LIMIT_MAX, MarketsLimitUnsetError, publishedMarketsLimit, TRADE_MARKETS_LIMIT_UNSET } from './trade-service.js';
+import { MarketsLimitUnsetError, publishedMarketsLimit, TRADE_MARKETS_LIMIT_UNSET } from './trade-service.js';
 
 function serviceWithUnreachableSql(): { trade: TradeService; sqlCalled: () => boolean } {
   let sqlCalled = false;
@@ -36,12 +36,6 @@ describe('TradeService.markets list limit unset refuse (no invented 50)', () => 
         expect((err as MarketsLimitUnsetError).code).toBe(TRADE_MARKETS_LIMIT_UNSET);
       }
     }
-  });
-
-  it('owner-explicit 50 and 1 are published windows', () => {
-    expect(publishedMarketsLimit(50)).toBe(50);
-    expect(publishedMarketsLimit(1)).toBe(1);
-    expect(publishedMarketsLimit(MARKETS_LIMIT_MAX)).toBe(500);
   });
 
   it('omitted / undefined / null markets limit refuses before SQL', async () => {

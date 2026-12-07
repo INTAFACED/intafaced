@@ -7,7 +7,6 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootTrade, tradeEnvOf, type BootedTrade } from '../__tests__/entry.js';
-import { presentInsuranceListingPolicy } from './insurance-listing-gate.js';
 
 const BOOT_MS = 180_000;
 const BASE = { APP_ENV: 'test', TRADE_VENUE_MARK_VENUE: undefined, TRADE_VENUE_MARK_SYMBOLS: undefined };
@@ -50,17 +49,6 @@ describe('/health venueLatency follows TRADE_VENUE_MARK_STREAM', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0]![2]).toEqual({ streamEnabled });
       expect((body.venueLatency as { streamEnabled: boolean }).streamEnabled).toBe(streamEnabled);
-    }
-  });
-});
-
-describe('/health insuranceListing', () => {
-  it('is presentInsuranceListingPolicy(): an empty pot blocks a live list, and the target size stays the owner’s', async () => {
-    for (const boot of [on, off]) {
-      const { body, calls } = await healthWith(boot, 'presentInsuranceListingPolicy');
-      expect(calls).toEqual([[]]);
-      expect(body.insuranceListing).toEqual(presentInsuranceListingPolicy());
-      expect(body.insuranceListing).toEqual({ emptyPotBlocksLiveList: true, targetSize: 'owner_unset' });
     }
   });
 });

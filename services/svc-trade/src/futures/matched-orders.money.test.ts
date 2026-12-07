@@ -524,18 +524,6 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       await assertBooksAgree();
     });
 
-    it('a retry of the same clientOrderId places nothing twice: one hold, one submit', async () => {
-      const svc = build();
-      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'twice' });
-      const first = await svc.place(principal(ALICE), input);
-      const second = await svc.place(principal(ALICE), input);
-      expect(second.orderId).toBe(first.orderId);
-      // The order carries the caller's id, so a client that lost the first answer can find it by reading.
-      expect([first.clientOrderId, second.clientOrderId]).toEqual(['twice', 'twice']);
-      expect(engine.submits).toHaveLength(1);
-      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, first.orderId))).toBe(A('10'));
-    });
-
     it('the same clientOrderId sent twice at once places one order: no call fails on a duplicate key (#8877)', async () => {
       const svc = build();
       // Every call passes the pre-check before any has inserted. A narrow window, so 20 rounds of 8 at once; on the

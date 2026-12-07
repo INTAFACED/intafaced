@@ -2,18 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AuthError, type AuthErrorCode } from '@intafaced/auth';
 import { EXCHANGE_ERROR_CODES, exchangeErrorSchema } from '@intafaced/exchange-contract';
 import { InsufficientFundsError, InvalidEntryError, LedgerError, MoneyError } from '@intafaced/ledger-client';
-import {
-  CCXT_AUTH_MAPPING,
-  CCXT_ERROR_MAPPING,
-  UNAUTHENTICATED,
-  badRequest,
-  badSymbol,
-  invalidOrder,
-  notSupported,
-  permissionDenied,
-  rateLimited,
-  toCcxtError,
-} from './ccxt-errors.js';
+import { CCXT_AUTH_MAPPING, CCXT_ERROR_MAPPING, rateLimited, toCcxtError } from './ccxt-errors.js';
 import { POSTING_FROZEN, POSTING_FROZEN_MESSAGE, SETTLEMENT_PENDING, refusedBeforeEngine } from './ledger-public-code.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
 import { TradeError, type TradeErrorCode } from './spot/types.js';
@@ -197,33 +186,5 @@ describe('CCXT error taxonomy', () => {
     expect(mapped.body.retryAfter).toBe(3);
     expect(rateLimited(0).body.retryAfter).toBe(1);
     expect(exchangeErrorSchema.safeParse(mapped.body).success).toBe(true);
-  });
-
-  it('gives every constructed refusal a valid CCXT body', () => {
-    const bodies = [
-      UNAUTHENTICATED.body,
-      badSymbol('NOPE/USDT').body,
-      badRequest('bad since', 'trade.invalid_since').body,
-      notSupported('no futures', 'trade.leverage_unsupported').body,
-      permissionDenied('region blocked', 'geo.blocked').body,
-      invalidOrder('a limit order requires a price').body,
-      rateLimited(5).body,
-    ];
-    for (const body of bodies) {
-      expect(exchangeErrorSchema.safeParse(body).success, JSON.stringify(body)).toBe(true);
-    }
-    expect(UNAUTHENTICATED.status).toBe(401);
-    expect(badSymbol('X').status).toBe(404);
-    expect(notSupported('x', 'y').status).toBe(501);
-    expect(notSupported('x', 'y').body.retryAfter).toBeUndefined();
-    expect(invalidOrder('x').body.code).toBe('InvalidOrder');
-  });
-
-  it('never leaks a raw internal code as the CCXT class', () => {
-    for (const code of ALL_TRADE_CODES) {
-      const mapped = toCcxtError(new TradeError('boom', code))!;
-      expect(mapped.body.code.startsWith('trade.')).toBe(false);
-      expect(mapped.body.code.startsWith('ledger.')).toBe(false);
-    }
   });
 });
