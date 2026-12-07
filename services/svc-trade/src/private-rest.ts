@@ -3682,6 +3682,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     if (!principal) return;
 
     try {
+      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
       const market = await deps.marketById(order.marketId);
       const symbol = market?.symbol ?? order.marketId;
@@ -3739,6 +3741,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       return reply.code(503).send({ error: 'order amendments are not configured', code: 'trade.amendments_unconfigured' });
     }
     try {
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const amendments = await deps.orderAmendments(principal, req.params.id);
       return reply.code(200).send({ orderId: req.params.id, amendments });
     } catch (err) {
