@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 45 s on CI (#14528).
 // garden/no-raw-stream on planted files: the two sockets the trade book and the chart's candles once opened beside the one
 // stream fire, as do `window.`/`globalThis.` openers and an EventSource, in the customer app and the console; the one
 // stream itself, a test, a code path outside an app and a WebSocket only named in a type stay quiet. The real tree has none.
