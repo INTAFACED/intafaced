@@ -327,7 +327,8 @@ function keyList(keys) {
 function roomKeys(app, p) {
   const room = roomFor(app.rooms, p);
   if (!room) return 'No room row in `apps/customer/src/app/rooms/` names it by a fixed path (a computed row), so its keys were not read.';
-  if (!room.screen) return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/screens/\`, so its keys are not mapped.`;
+  if (!room.screen)
+    return `Its room (\`${room.path}\`) has no screen under \`apps/customer/src/features/<id>/screen/\` or \`apps/customer/src/screens/\`, so its keys are not mapped.`;
   const keys = app.screenKeys(room.screen);
   return keys.length ? `Keys its screen binds: ${keyList(keys)}.` : 'Its screen binds no key by name.';
 }
@@ -983,7 +984,15 @@ async function launch(opts, io) {
       io.say(`${PREFIX} launch: the stack could not be readied: ${e.message}. Clean up: ${RUN} stop`);
       return 1;
     }
-  } else io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+  } else {
+    io.say(`${PREFIX} launch: already readied ${record.readiedAt}`);
+    // The beta's stack is readied once and then updated for weeks, so the TEST options it lists are listed again here:
+    // a new contract appears and none expires. A failure is said and leaves the stack up.
+    if (!opts.only) {
+      const r = await io.run(['node', path.join(HERE, 'local-test-gates.mjs'), 'options'], { capture: false });
+      if (r.code !== 0) io.say(`${PREFIX} launch: the TEST paper options were not listed again (exited ${r.code})`);
+    }
+  }
   const d = await doctor(io, { quiet: true });
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!d.ok) return 1;
@@ -1193,6 +1202,12 @@ async function stop(io) {
 
 const CUSTOMER_SRC = path.join(CHECKOUT, 'apps', 'customer', 'src');
 
+/** A redesigned screen's entry: features/<id>/screen/index.tsx (tooling/shape/feature-folders.mjs), else the desk's screens/<id>/. */
+export const screenIndex = (src, id) => {
+  const moved = path.join(src, 'features', id, 'screen', 'index.tsx');
+  return fs.existsSync(moved) ? moved : path.join(src, 'screens', id, 'index.tsx');
+};
+
 /**
  * What the map reads from the app's own source: its rooms, the keys each redesigned screen's code binds (its static
  * import closure), the keys the shell binds on every page, and the stack's TEST stand-ins.
@@ -1221,7 +1236,7 @@ export function appFacts(src = CUSTOMER_SRC, doc = path.join(CHECKOUT, 'docs', '
       if (!screens.has(id))
         screens.set(
           id,
-          keysFrom(path.join(src, 'screens', id, 'index.tsx')).filter((k) => !shellAt.has(k.at)),
+          keysFrom(screenIndex(src, id)).filter((k) => !shellAt.has(k.at)),
         );
       return screens.get(id);
     },

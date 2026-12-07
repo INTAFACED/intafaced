@@ -98,7 +98,7 @@ test('login seats count the Access viewers seen, against a limit only when one i
   assert.match(warn.line, /10 left/);
 });
 
-test('the wallet provider warns on any quota refusal (429) in the last hour, and counts each outcome (#11063)', () => {
+test('the wallet provider warns on any service-reported quota refusal (429) in the last hour, and stays unread otherwise on the owner provider (#11063, #12498)', () => {
   const at = (minutesAgo) => NOW - minutesAgo * 60_000;
   const outcomes = [
     { at: at(70), outcome: 'quota', status: 429 }, // older than the hour: not counted
@@ -106,30 +106,34 @@ test('the wallet provider warns on any quota refusal (429) in the last hour, and
     { at: at(20), outcome: 'refused', status: 401 },
     { at: at(10), outcome: 'down', status: null },
   ];
-  const ok = walletProviderLimit({ outcomes, now: NOW });
-  assert.equal(ok.state, 'ok');
+  const noQuota = walletProviderLimit({ outcomes, now: NOW });
+  assert.equal(noQuota.state, 'unread');
   assert.match(
-    ok.line,
-    /1 of 3 signatures at the owner's provider signed in the last hour, 0 refused over its signing quota \(429\), 1 refused otherwise, 1 unanswered/,
+    noQuota.line,
+    /1 of 3 service-reported outcomes at the owner's provider signed in the last hour, 0 refused over its signing quota \(429\), 1 refused otherwise, 1 unanswered/,
   );
-  assert.match(ok.line, /what is left of its quota is not read/);
+  assert.match(noQuota.line, /embeddedWallet\.outcome is service-only/);
+  assert.match(noQuota.line, /paid-signatures/);
   const warn = walletProviderLimit({ outcomes: [...outcomes, { at: at(1), outcome: 'quota', status: 429 }], now: NOW });
   assert.equal(warn.state, 'warn');
   assert.match(warn.line, /1 refused over its signing quota \(429\)/);
   assert.match(warn.line, /the last quota refusal at 09:29 UTC/);
-  // Exactly an hour ago is outside the window.
-  assert.equal(walletProviderLimit({ outcomes: [{ at: at(60), outcome: 'quota', status: 429 }], now: NOW }).state, 'ok');
+  // Exactly an hour ago is outside the window: no longer warn, and unread (never falsely ok) on the owner's provider.
+  assert.equal(walletProviderLimit({ outcomes: [{ at: at(60), outcome: 'quota', status: 429 }], now: NOW }).state, 'unread');
+  assert.equal(walletProviderLimit({ provider: 'test', outcomes: [{ at: at(60), outcome: 'quota', status: 429 }], now: NOW }).state, 'ok');
 });
 
-test('the wallet provider with no signatures in the hour is ok and says so; with no log it is unread, never ok', () => {
+test('on the owner provider with no outcomes in the hour, walletProviderLimit is unread (never falsely ok); TEST stays ok and missing log is unread (#12498)', () => {
   const none = walletProviderLimit({ outcomes: [], now: NOW });
-  assert.equal(none.state, 'ok');
-  assert.match(none.line, /no signature asked at the owner's provider in the last hour/);
-  const test = walletProviderLimit({ provider: 'test', outcomes: [], now: NOW });
-  assert.equal(test.state, 'ok');
-  assert.match(test.line, /new wallets at the TEST provider/);
-  assert.match(test.line, /no signature at the owner's provider in the last hour/);
-  // An older wallet at the owner's provider still signs there while new ones are TEST: its quota refusals still warn.
+  assert.equal(none.state, 'unread');
+  assert.match(none.line, /browser signing quota refusals \(429\) are unread/);
+  assert.match(none.line, /embeddedWallet\.outcome is service-only/);
+  assert.match(none.line, /paid-signatures/);
+  const testProvider = walletProviderLimit({ provider: 'test', outcomes: [], now: NOW });
+  assert.equal(testProvider.state, 'ok');
+  assert.match(testProvider.line, /new wallets at the TEST provider/);
+  assert.match(testProvider.line, /no service-reported outcome at the owner's provider in the last hour/);
+  // An older wallet at the owner's provider still signs there while new ones are TEST: a service-reported quota refusal still warns.
   const older = walletProviderLimit({ provider: 'test', outcomes: [{ at: NOW - 60_000, outcome: 'quota', status: 429 }], now: NOW });
   assert.equal(older.state, 'warn');
   assert.match(older.line, /new wallets at the TEST provider/);
@@ -227,6 +231,36 @@ test('readLimits reads all four live, from the funded file, the venue log, the i
   assert.equal(broken[1].state, 'unread');
   assert.match(broken[1].line, /HTTP 429/);
   assert.equal(broken[3].state, 'unread');
+});
+
+test('readLimits on the owner provider reports wallet-provider as unread while paid-signatures tracks monthly spend (#12498)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-limits-turnkey-'));
+  const paths = {
+    testnet: path.join(root, 'testnet-funded.json'),
+    invited: path.join(root, 'invited.json'),
+    venueLog: path.join(root, 'test-venue.log'),
+    protocolLog: path.join(root, 'protocol.log'),
+  };
+  fs.writeFileSync(paths.testnet, JSON.stringify({ funder: FUNDER, accounts: {} }));
+  fs.writeFileSync(paths.invited, JSON.stringify({ tokens: {} }));
+  fs.writeFileSync(paths.venueLog, `${minuteLine('2026-11-27T09:29:00.000Z', 10)}\n`);
+  fs.writeFileSync(
+    paths.protocolLog,
+    `${JSON.stringify({ msg: 'protocol.paid_signatures', month: '2026-11', count: 12, ceiling: 400, at: new Date(NOW).toISOString() })}\n`,
+  );
+  const limits = await readLimits(paths, {
+    now: NOW,
+    seatLimit: '50',
+    walletProvider: 'turnkey',
+    paidCeiling: 400,
+    spotFree: async () => '500',
+  });
+  const wallet = limits.find((l) => l.name === 'wallet-provider');
+  const paid = limits.find((l) => l.name === 'paid-signatures');
+  assert.equal(wallet?.state, 'unread');
+  assert.match(wallet?.line ?? '', /embeddedWallet\.outcome is service-only/);
+  assert.equal(paid?.state, 'ok');
+  assert.equal(paid?.line, 'paid signatures this month: 12 of 400');
 });
 
 test('the status report puts each limit on its own line, state first', () => {

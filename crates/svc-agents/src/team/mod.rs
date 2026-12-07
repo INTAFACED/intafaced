@@ -189,7 +189,7 @@ pub fn guard(fail: TeamFail) -> TrpcError {
         }
         TeamFail::Run(RunError::Trpc(t)) => t,
         TeamFail::Run(RunError::Store(s)) => TrpcError::plain("INTERNAL_SERVER_ERROR", s.message),
-        TeamFail::Run(RunError::Other(m)) | TeamFail::Thrown(m) => {
+        TeamFail::Run(RunError::DefiniteRefusal(m) | RunError::Other(m)) | TeamFail::Thrown(m) => {
             TrpcError::plain("INTERNAL_SERVER_ERROR", m)
         }
     }

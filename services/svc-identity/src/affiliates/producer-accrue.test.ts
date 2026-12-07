@@ -221,4 +221,36 @@ describe('D26-P1-O2 S2S producer accrue', () => {
     expect(res.json().rows[0].sourceModule).toBe('pay');
     await f.close();
   });
+
+  it('preserves commission attribution when a settled fee is redelivered after a referrer rebind (#9938)', async () => {
+    const f = Fastify();
+    const parent = new Map([[PAYER, BENE0]]);
+    registerAffiliateProducerAccrue(f, {
+      internalSecret: SECRET,
+      referral: { loadParentMap: async () => parent },
+      freeze: { frozenIds: async () => new Set<string>() },
+      accruals: new MemoryAccrualStore(),
+      accrualTierLaw: publishedLaw,
+      programmeDepth: 5,
+    });
+    const report = () => {
+      const body = JSON.stringify(payload({ feeEventId: 'pay.settle:test', sourceModule: 'pay' }));
+      return f.inject({
+        method: 'POST',
+        url: AFFILIATE_PRODUCER_PATH,
+        headers: { ...serviceAuthHeadersForBody('svc-pay', SECRET, body), 'content-type': 'application/json' },
+        payload: body,
+      });
+    };
+    try {
+      expect((await report()).statusCode).toBe(200);
+      parent.set(PAYER, 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+      const replay = await report();
+      expect(replay.statusCode).toBe(200);
+      expect(replay.json()).toMatchObject({ inserted: 0 });
+      expect(replay.json().rows).toEqual([expect.objectContaining({ beneficiaryId: BENE0, hop: 0, commissionAmount: '13' })]);
+    } finally {
+      await f.close();
+    }
+  });
 });

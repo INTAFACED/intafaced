@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { z } from 'zod';
+import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import { fetchMe } from '../../data/identity';
 import type { ApiResult } from '../../shared/api';
@@ -8,9 +7,10 @@ import { Failure } from './kit-parts';
 import { verifyEmailCopy } from './verify-email-copy';
 import { IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, IDENTITY_AUTH_CONFIRM_EMAIL_CODE } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
-
-// hand-declared-ok: svc-identity's auth.requestEmailConfirmation and auth.confirmEmailCode answers have no browser-safe schema in packages/contracts yet
-const confirmedSchema = z.object({ confirmed: z.literal(true) });
+import { confirmedSchema } from '@intafaced/contracts/customer-account-verifyemail';
+import { useMounted } from '../../shared/outside';
+import { held, useResource } from '../../shared/resource';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
@@ -44,23 +44,28 @@ export function VerifyEmail() {
   const [unread, setUnread] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [missing, setMissing] = useState(false);
-  const mounted = useRef(true);
+  const mounted = useMounted();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (controller.signal.aborted || me.kind !== 'ok' || me.userId !== userId || me.emailVerified === undefined) return;
-      setStatus(me.emailVerified ? 'verified' : 'unverified');
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const read = useResource(
+    (signal): Promise<ApiResult<Status | null>> =>
+      userId
+        ? fetchMe(api, signal).then((me) => ({
+            ok: true,
+            data:
+              me.kind !== 'ok' || me.userId !== userId || me.emailVerified === undefined
+                ? null
+                : me.emailVerified
+                  ? 'verified'
+                  : 'unverified',
+          }))
+        : held(),
+    `verify-email:${userId}`,
+  );
+  const [seenRead, setSeenRead] = useState<typeof read.resource | null>(null);
+  if (read.resource.status === 'ready' && read.resource !== seenRead) {
+    setSeenRead(read.resource);
+    if (read.resource.data) setStatus(read.resource.data);
+  }
 
   function clear() {
     setRefusal(null);
@@ -145,7 +150,7 @@ export function VerifyEmail() {
       {unread && <p role="alert">{t('unread')}</p>}
       {problem ? (
         <p role="alert">
-          {problem} {code && <small lang="zxx">{code}</small>}
+          {problem} {code && <RefusalReference code={code} />}
         </p>
       ) : (
         refusal && <Failure result={refusal} />

@@ -395,7 +395,7 @@ export async function assertCurrentFounder(
  * freeze (each of these doors also lifts what it stops, which still needs its own second founder). A prefix door covers its
  * sub-paths; `/api/accounts` is that one path only, so closures and tier moves stay held. Sign-in and sign-out never come here.
  */
-export const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly prefix: boolean }[] = [
+const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly prefix: boolean }[] = [
   { path: '/api/console-mode', prefix: true },
   { path: '/api/ledger-freeze', prefix: true },
   { path: '/api/kill-switch', prefix: true },
@@ -415,7 +415,7 @@ export const READ_ONLY_EXEMPT_PATHS: readonly { readonly path: string; readonly 
  * controls to svc-ops. The read is the banner's own (`loadConsoleMode`), so the two cannot disagree, and it runs only after
  * the founder check, so a refused session never reaches svc-ops.
  */
-export async function assertConsoleWritable(request: Request, session: FounderSession, config: AdminSessionConfig): Promise<void> {
+async function assertConsoleWritable(request: Request, session: FounderSession, config: AdminSessionConfig): Promise<void> {
   const path = new URL(request.url).pathname;
   if (READ_ONLY_EXEMPT_PATHS.some((door) => path === door.path || (door.prefix && path.startsWith(`${door.path}/`)))) return;
   const { view } = await loadConsoleMode({ session, config });
@@ -451,7 +451,7 @@ export function founderCookie(value: string, maxAge: number): string {
   return `${ADMIN_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
 }
 
-export function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
+function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
   if (!value || typeof value !== 'object') throw new AdminSessionError('admin.upstream_invalid', 502);
   const row = value as Record<string, unknown>;
   const session = {

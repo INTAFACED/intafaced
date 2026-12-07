@@ -114,6 +114,18 @@ function scopesOf(p, node) {
 
 /** What a name means where it is used: a declaration in an enclosing scope, a parameter, an import, or nothing. */
 export function bindingOf(p, node, name) {
+  // The name in `export { x } from './y'` is y's x: an import, though the file declares nothing of that name.
+  const sp = p.parents.get(node);
+  const reexport = sp?.type === 'ExportSpecifier' && sp.local === node ? p.parents.get(sp) : undefined;
+  if (reexport?.type === 'ExportNamedDeclaration' && reexport.source)
+    return {
+      kind: 'import',
+      from: reexport.source.value,
+      imported: name,
+      statement: reexport,
+      specifier: sp,
+      typeOnly: reexport.exportKind === 'type' || sp.exportKind === 'type',
+    };
   for (const scope of scopesOf(p, node)) {
     const fn = p.parents.get(scope);
     const owner =

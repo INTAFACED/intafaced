@@ -1,42 +1,36 @@
-import type { Plugin } from 'vite';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import app from './vite.config';
+import { aheadFiles, clockAhead } from './scripts/clock-readers.mjs';
 
 // One time zone and one default language, set before the workers start (they inherit them), so no recording depends on
 // the machine's: a date the app formats with the runtime's defaults reads the same on every machine.
 process.env.TZ = 'UTC';
 process.env.LC_ALL = 'en_US.UTF-8';
 
-const BROWSER = '\0esm-env-browser';
-
-/**
- * number-flow asks esm-env whether it runs in a browser. Vitest's `development` condition answers no, and the hero figure
- * then throws reading a motion preference it never made; here it gets a browser's answer, as it does in the app.
- */
-const inTheBrowser: Plugin = {
-  name: 'render-record-esm-env-browser',
-  enforce: 'pre',
-  resolveId: (id) => (id === 'esm-env/browser' ? BROWSER : null),
-  load: (id) => (id === BROWSER ? 'export default true;' : null),
-};
-
 /**
  * The rendered-output recording (src/app/render-record): every Customer room drawn as the look gate draws it, compared
- * part by part with what main recorded. Its own run, so number-flow renders as a browser renders it.
+ * part by part with what main recorded.
  */
-export default defineConfig((env) =>
-  mergeConfig(app(env), {
-    plugins: [inTheBrowser],
+export default defineConfig((env) => {
+  const config = mergeConfig(app(env), {
     test: {
       include: ['src/app/render-record/**/*.compare.tsx'],
+      // CI runs the Customer tests in pieces (tooling/ci/test-shards.mjs SPLIT, vitest's --shard): a piece may draw none of
+      // the recordings. Only a sharded run passes with no file; a whole run with none still fails.
+      passWithNoTests: process.argv.some((arg) => arg.startsWith('--shard')),
       environment: 'happy-dom',
-      server: { deps: { inline: ['@number-flow/react', 'number-flow', 'esm-env'] } },
       testTimeout: 120_000,
       // The harness collects each closed part's garbage itself (render-record/harness.tsx renderPart).
+      // Processes, not the app's worker threads: a thread takes no --expose-gc, which the recording's collection needs.
+      pool: 'forks',
       execArgv: ['--expose-gc'],
       // The trade chart's engine draws on a canvas, which happy-dom gives no context or colours; it throws after the
       // room's markup is drawn. Only that engine's own throw is let through: every other error still fails the run.
       onUnhandledError: (error) => !String((error as Error)?.stack ?? '').includes('vendor/lightweight-charts.standalone'),
     },
-  }),
-);
+  });
+  // The year-ahead run takes only the recordings that read the real clock (scripts/clock-readers.mjs); mergeConfig
+  // would add the app config's own list to this one, so the list is set here, after the merge.
+  if (clockAhead()) config.test = { ...config.test, include: aheadFiles('render') };
+  return config;
+});

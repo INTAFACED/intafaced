@@ -6,7 +6,7 @@ import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import type { Resource } from '../../../shared/resource';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useMiningWorkers } from '../MiningRooms';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';

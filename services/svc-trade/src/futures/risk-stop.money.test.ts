@@ -35,6 +35,7 @@ import {
   type RiskStopDeps,
   type RiskStopService,
 } from './risk-stop.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -200,7 +201,7 @@ describe('pre-liquidation stop', () => {
     stopAt = A('95.25');
     book = new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),

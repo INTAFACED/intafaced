@@ -87,6 +87,8 @@ pub enum Side {
         proceeds_usd: Option<Amount>,
         /// A withdrawal to outside (`kind: 'moved_out'`); false: a sale.
         moved_out: bool,
+        /// `None`: the main account.
+        space: Option<String>,
     },
     Move {
         from: Option<String>,
@@ -196,6 +198,7 @@ pub struct EngineSale {
     pub cost_usd: Option<Amount>,
     pub realized_usd: Option<Amount>,
     pub matches: Vec<LotMatch>,
+    pub space: Option<String>,
 }
 
 /// `EngineLot`.
@@ -514,6 +517,7 @@ pub fn run_lot_engine(
                 Side::Dispose {
                     proceeds_usd,
                     moved_out,
+                    space,
                 } => {
                     let rule = rules.rule(at);
                     let rule = if *moved_out {
@@ -525,18 +529,19 @@ pub fn run_lot_engine(
                     } else {
                         rule
                     };
-                    let mut open = book.take_open(None);
+                    let mut open = book.take_open(space.as_deref());
                     sales.push(dispose(
                         &mut book,
                         m,
                         *proceeds_usd,
                         *moved_out,
+                        space.clone(),
                         &mut open,
                         rule,
                         &mut residuals,
                         apart,
                     ));
-                    book.put_open(None, open);
+                    book.put_open(space.as_deref(), open);
                 }
             }
         }
@@ -758,7 +763,7 @@ fn carry(
     }
 }
 
-/// One sale or withdrawal (`dispose`), drawn from the main account's open lots.
+/// One sale or withdrawal (`dispose`), drawn from the account's open lots.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript function's own parameters"
@@ -768,6 +773,7 @@ fn dispose(
     m: &Movement,
     proceeds_usd: Option<Amount>,
     moved_out: bool,
+    space: Option<String>,
     open: &mut Vec<usize>,
     rule: SaleRule,
     residuals: &mut Vec<&'static str>,
@@ -924,5 +930,6 @@ fn dispose(
             _ => None,
         },
         matches,
+        space,
     }
 }

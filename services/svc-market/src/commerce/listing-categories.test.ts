@@ -7,6 +7,7 @@ import { createEdgeContext, encodePrincipal, MARKET_LISTING_CATEGORIES, signPrin
 import { createMarketRouter } from '../router.js';
 import { userCopy } from '../user-copy.js';
 import { MarketError } from '../vendor-service.js';
+import type { MarketLedger } from '../ledger-client.js';
 import { CommerceService } from './commerce-service.js';
 
 /**
@@ -62,9 +63,7 @@ function service(opts?: { commissionBps?: number | null; sql?: unknown; vendors?
   return new CommerceService(
     (opts?.sql ?? refusingSql()) as never,
     (opts?.vendors ?? { myVendor: vi.fn(), claimSlot: vi.fn() }) as never,
-    {
-      post: vi.fn(),
-    } as never,
+    { postRecipe: vi.fn() } satisfies Partial<MarketLedger> as never,
     {
       commissionBps: opts?.commissionBps === undefined ? 500 : opts.commissionBps,
     },

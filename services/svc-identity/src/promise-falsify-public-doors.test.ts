@@ -19,6 +19,7 @@
  *   (Phase A S-ID / D-S-11 — wire existing doors, do not rebuild).
  */
 import { randomUUID } from 'node:crypto';
+import { affiliatePayoutLedgerOver } from './ledger-client.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -40,7 +41,6 @@ import type { FreezeService } from './affiliates/freeze-service.js';
 import type { CommissionRow } from './affiliates/commission.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } from './boot.testkit.js';
 import { createIdentityRouter } from './router.js';
-import type { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { stubActionApprovals } from './auth/privileged-dual-control.js';
 import { userCopy } from './user-copy.js';
 
@@ -280,11 +280,10 @@ async function mountDoors(auth: MemorySubAccountAuth, money: MoneyMountOpts = {}
   const router = createIdentityRouter(auth as unknown as AuthService, {} as RankService, {
     registrationOpen: true,
     actionApprovals: stubActionApprovals(),
-    // The revoke door reads the money services first; these doors test ownership, so the read answers "empty".
-    subAccountDelete: { assertEmpty: async () => undefined } as unknown as SubAccountDeleteService,
     // TEST programme depth (RC-campaigns-07): blank refuses every accrual and payout before the rate law.
     programmeDepth: 5,
     ...money,
+    ledger: money.ledger && affiliatePayoutLedgerOver(money.ledger),
   });
   const app = Fastify({ logger: false });
   retainRawBody(app);
@@ -491,17 +490,30 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
     assertNoInventedBalance(strangerRows);
   });
 
-  it('revoke over the wire is self-only — stranger cannot retire owner books', async () => {
+  it('subAccounts.revoke is removed over the wire and subAccounts.create refuses delegated principals', async () => {
     const mine = await books.createSubAccount(OWNER, 'keep');
-    const attack = await post(
-      app,
-      'subAccounts.revoke',
-      { subAccountId: mine.id },
-      signedHeaders(principal({ sub: STRANGER, userId: STRANGER })),
-    );
-    expect(attack.statusCode).toBe(200);
-    expect(unwrapData(attack.body)).toEqual({ revoked: false });
+    const gone = await post(app, 'subAccounts.revoke', { subAccountId: mine.id }, signedHeaders(principal({ sub: OWNER, userId: OWNER })));
+    expect(gone.statusCode).toBe(404);
     expect(books.books.get(mine.id)?.revoked).toBe(false);
+
+    const fromKey = await post(
+      app,
+      'subAccounts.create',
+      { label: 'key-created' },
+      signedHeaders(principal({ sub: OWNER, userId: OWNER, kid: 'key-1' })),
+    );
+    expect(fromKey.statusCode).toBe(403);
+    expect(fromKey.body.error?.data?.code).toBe('FORBIDDEN');
+
+    const fromSub = await post(
+      app,
+      'subAccounts.create',
+      { label: 'sub-created' },
+      signedHeaders(principal({ sub: OWNER, userId: OWNER, sub_account: mine.id })),
+    );
+    expect(fromSub.statusCode).toBe(403);
+    expect(fromSub.body.error?.data?.code).toBe('FORBIDDEN');
+    expect(books.books.size).toBe(1);
   });
 });
 

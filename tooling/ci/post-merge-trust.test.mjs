@@ -6,9 +6,15 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   ISSUE_LABELS,
   LOST_SHARD_TITLE,
+  MONEY_WORKFLOW_FILE,
+  browserCheckSteps,
+  failingBrowserChecks,
+  MONEY_ROLLUP_STEP,
+  moneyBisectDispatch,
   breakingCommitLines,
   checkRedShas,
   commitLines,
@@ -521,6 +527,118 @@ async function replay(state) {
   return null;
 }
 
+test('#14166: a red run file with no journey steps opens one regression issue, and closes it once the file is green', () => {
+  // The shape of main's report on run 47642659556 (817c650f6), which read green with 11 of registry-blockers' tests red.
+  const fail = (title, message) => ({
+    title,
+    file: 'registry-blockers.pw.mjs',
+    tests: [{ status: 'unexpected', results: [1, 2].map(() => ({ status: 'failed', error: { message } })) }],
+  });
+  const pass = (title, file) => ({ title, file, tests: [{ status: 'expected', results: [{ status: 'passed' }] }] });
+  const report = {
+    suites: [
+      {
+        file: 'registry-blockers.pw.mjs',
+        specs: [
+          fail('registry blocker: repeat-buy', 'Error: repeat-buy: its room names no blocker where the person sees it'),
+          fail('registry blocker: bank-salary', 'Error: bank-salary: its room names no blocker'),
+          pass('registry blocker: card-pin', 'registry-blockers.pw.mjs'),
+        ],
+      },
+      { file: 'rooms-fit.pw.mjs', specs: [pass('every room fits', 'rooms-fit.pw.mjs')] },
+      { file: 'J-a-01.pw.mjs', specs: [pass('J-a-01 #1 x', 'J-a-01.pw.mjs')] },
+    ],
+  };
+  for (const fn of ['runFileStates', 'runFileIssueActions', 'runFileIssueTitle', 'runFileIssueBody'])
+    assert.equal(typeof trust[fn], 'function', `Main trust reads run files with no journey steps (${fn})`);
+  const states = trust.runFileStates(report);
+  eq(states.green, ['rooms-fit.pw.mjs'], 'a file whose every test passed is green; a journey file is no run file');
+  eq(
+    states.red.map((r) => [r.file, r.failing.map((f) => f.title)]),
+    [['registry-blockers.pw.mjs', ['registry blocker: bank-salary', 'registry blocker: repeat-buy']]],
+    'the red file names its failing tests only',
+  );
+
+  const none = trust.runFileIssueActions(states, []);
+  eq(
+    none.open.map((r) => r.file),
+    ['registry-blockers.pw.mjs'],
+    'no open issue: one opens',
+  );
+  eq(none.close, [], 'nothing to close');
+  const title = trust.runFileIssueTitle('registry-blockers.pw.mjs');
+  assert.equal(title, 'Run file red on main: registry-blockers.pw.mjs');
+  eq(trust.runFileIssueActions(states, [{ number: 5, title }]).open, [], 'its issue open: no second one');
+
+  const body = trust.runFileIssueBody(states.red[0], { sha: 'a'.repeat(40), runId: 47642659556, runUrl: 'u/1' });
+  assert.match(body, /`registry-blockers\.pw\.mjs` has 2 failing tests on `aaaaaaaaaa` \(\[run 47642659556\]\(u\/1\)\)/);
+  assert.match(body, /- `registry blocker: repeat-buy` \(unexpected\): Error: repeat-buy: its room names no blocker/);
+  assert.match(body, /closes itself/);
+  eq(trust.ISSUE_LABELS.break, ['regression'], 'opened as a pick 1 label');
+
+  const green = trust.runFileStates({
+    suites: [{ file: 'registry-blockers.pw.mjs', specs: [pass('registry blocker: repeat-buy', 'registry-blockers.pw.mjs')] }],
+  });
+  const shut = trust.runFileIssueActions(green, [
+    { number: 5, title },
+    { number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') },
+  ]);
+  eq(
+    shut.close.map((c) => [c.file, c.issue.number]),
+    [['registry-blockers.pw.mjs', 5]],
+    'green again: its issue closes',
+  );
+  eq(
+    trust.runFileIssueActions({ red: [], green: [] }, [{ number: 6, title: trust.runFileIssueTitle('rooms-fit.pw.mjs') }]).close,
+    [],
+    'a file the run did not hold leaves its issue open',
+  );
+});
+
+test("#14211: a journey file's blocked or never-passed test opens no run-file issue, and one filed in error closes", () => {
+  // The shape of main's report on run 47651024274 (85651657bf): J-pay-03's `part of #1 … (blocked: …)` test is red by
+  // name on every stack, and Main trust filed it as a red run file with "no journey steps".
+  const spec = (title, file, ok) => ({
+    title,
+    file,
+    tests: [
+      ok
+        ? { status: 'expected', results: [{ status: 'passed' }] }
+        : {
+            status: 'unexpected',
+            results: [{ status: 'failed', error: { message: 'Error: blocked: handles are live, so Receive shows the handle' } }],
+          },
+    ],
+  });
+  const states = trust.runFileStates({
+    suites: [
+      {
+        file: 'J-pay-03.pw.mjs',
+        specs: [
+          spec('J-pay-03 #1 picks a handle', 'J-pay-03.pw.mjs', true),
+          spec(
+            'J-pay-03 part of #1 with no handles live, the Account ID in mono (blocked: handles are live on every stack; identity always serves me)',
+            'J-pay-03.pw.mjs',
+            false,
+          ),
+        ],
+      },
+      { file: 'registry-blockers.pw.mjs', specs: [spec('registry blocker: card-pin', 'registry-blockers.pw.mjs', true)] },
+    ],
+  });
+  eq(states.red, [], "a journey file's red test with no step title is the verdict's, not a run file's");
+  eq(states.green, ['registry-blockers.pw.mjs'], 'a journey file is neither red nor green here');
+
+  const misfiled = { number: 14211, title: trust.runFileIssueTitle('J-pay-03.pw.mjs') };
+  const kept = { number: 14196, title: trust.runFileIssueTitle('registry-blockers.pw.mjs') };
+  const acts = trust.runFileIssueActions({ red: [], green: [] }, [misfiled, kept]);
+  eq(
+    acts.close.map((c) => [c.file, c.issue.number, c.journey]),
+    [['J-pay-03.pw.mjs', 14211, true]],
+    'the issue filed on a journey file closes; a run file the run did not hold keeps its issue',
+  );
+});
+
 test('#11160: 27 Nov replayed, #11149 becomes a regression after the second full red since it was filed', async () => {
   const hit = await replay(() => 'failed');
   // The first full red on a newer commit than the settle's is 46010928139 (30d1f5d); the second is 46021278410 (2738089).
@@ -565,4 +683,105 @@ test('#11160: a flaky issue names its steps and where it was filed', () => {
   assert.deepEqual(flakyIssueSteps({ body: mine }), ['J-x-01#2']);
   assert.deepEqual(flakyIssueBase({ body: mine }), { sha: 'abcdef1234567' });
   assert.deepEqual(flakyIssueBase({ body: 'no mark', created_at: '2026-11-27T14:00:30Z' }), { at: '2026-11-27T14:00:30Z' });
+});
+
+test('#12784: a red or lost-shard run superseded by a newer finished green main run opens no break issue and asks no re-run', () => {
+  // 3 Dec 2026: run 47120319720 on e8148738ab (created 13:52:26Z) finished attempt 3 at 15:43:02Z with 90 lost shards,
+  // after newer main runs 47127349099 (14:29:59Z) and 47132233214 (14:54:58Z) had already finished green.
+  const newerGreen = trustRun(10, 'success', '2026-11-20T01:00:00Z');
+  const olderGreen = trustRun(8, 'success', '2026-11-19T00:00:00Z');
+  const newerPrGreen = { ...newerGreen, id: 11, event: 'pull_request' };
+  const newerRed = trustRun(12, 'failure', '2026-11-20T02:00:00Z');
+  const newerRunning = { ...newerGreen, id: 13, status: 'in_progress', conclusion: null };
+  eq(typeof trust.newerGreenRun, 'function', 'newerGreenRun is exported');
+  eq(
+    trust.newerGreenRun([olderGreen, newerPrGreen, newerRed, newerRunning], 9, '2026-11-20T00:00:00Z'),
+    null,
+    'no newer completed main green',
+  );
+  eq(trust.newerGreenRun([olderGreen, newerGreen, newerRed], 9, '2026-11-20T00:00:00Z')?.id, 10, 'finds newer completed main green');
+
+  const withWorkflowRuns = (runs, extra = {}) =>
+    trustRoutes({ previous: olderGreen, ...extra }).map((r) =>
+      r.path === '^/repos/o/r/actions/workflows/1/runs' ? { ...r, json: { workflow_runs: runs } } : r,
+    );
+
+  // Superseded lost-shard run (attempt 3, and attempt 1): no re-run, no lost-shard or time-limit issue.
+  for (const attempt of ['1', '3']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen], {
+        jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+        annotations: [{ message: 'The job has exceeded the maximum execution time of 30m0s' }],
+      }),
+    );
+    eq(res.status, 0, `superseded journeys attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded journeys attempt ${attempt} writes nothing (no re-run, no issue): ${res.stdout}`);
+    assert.match(res.stdout, /Superseded by newer green \[run 10\]/);
+  }
+
+  // Superseded whole-run check (attempt 1 and 2): no re-run, no break issue.
+  for (const attempt of ['1', '2']) {
+    const res = mainTrust(
+      { WORKFLOW_NAME: 'PR checks', CONCLUSION: 'failure', RUN_ATTEMPT: attempt },
+      withWorkflowRuns([newerGreen, olderGreen]),
+    );
+    eq(res.status, 0, `superseded whole-run attempt ${attempt} exits clean: ${res.stderr}`);
+    eq(res.writes, [], `superseded whole-run attempt ${attempt} writes nothing: ${res.stdout}`);
+  }
+
+  // Planted fault: with only a newer red run or newer PR green run (no newer main green), the lost-shard issue STILL opens.
+  const unsuperseded = mainTrust(
+    { WORKFLOW_NAME: 'Real-app journeys', CONCLUSION: 'failure', RUN_ATTEMPT: '2' },
+    withWorkflowRuns([newerPrGreen, newerRed, olderGreen], {
+      jobs: [{ id: 5, name: 'Journeys (shard 1 of 1)', conclusion: 'failure' }],
+    }),
+  );
+  eq(
+    opened(unsuperseded),
+    [[LOST_SHARD_TITLE, ['regression']]],
+    `without a newer main green, lost-shard issue still opens: ${unsuperseded.stdout}`,
+  );
+});
+
+test("a money check break is bisected on its failed steps' configs, read from the workflow itself (intafaced#13596)", () => {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  assert.ok(steps.size >= 6, `every harness step of the money check is found (${steps.size})`);
+  for (const [name, cfg] of steps) assert.ok(existsSync(cfg), `${name}: ${cfg} exists`);
+  const coin = steps.get('Coin room in the harness');
+  assert.equal(coin, 'apps/customer/src/features/coin/screen/coin.playwright.config.mjs');
+  const job = (...failed) => [
+    {
+      name: 'Money browser checks',
+      steps: [...steps.keys(), 'Install', 'Build the packages the customer app imports'].map((name) => ({
+        name,
+        conclusion: failed.includes(name) ? 'failure' : 'success',
+      })),
+    },
+  ];
+  assert.deepEqual(failingBrowserChecks(job('Coin room in the harness'), steps), [coin], 'only the failed step is probed');
+  assert.deepEqual(
+    failingBrowserChecks(job('Build the packages the customer app imports'), steps),
+    [...new Set(steps.values())],
+    'a build red probes every config (the probe builds first)',
+  );
+  assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
+  // #14094: the desk runs in its own job; the roll-up job's step, red whenever a part is, names no config of its own.
+  const desk = steps.get('Perp desk frame on the demo world');
+  assert.equal(desk, 'apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs');
+  assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
+  const split = [
+    { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },
+    { name: 'Money browser checks', steps: [{ name: MONEY_ROLLUP_STEP, conclusion: 'failure' }] },
+  ];
+  assert.deepEqual(failingBrowserChecks(split, steps), [desk], 'a red desk part probes the desk config alone');
+  assert.deepEqual(
+    moneyBisectDispatch({ good: 'a'.repeat(40), bad: 'b'.repeat(40), configs: [coin], runId: 47 }),
+    { ref: 'main', inputs: { good: 'a'.repeat(40), bad: 'b'.repeat(40), tests: coin, red_run: '47' } },
+    "main-bisect's own inputs: no new input, the configs ride `tests`",
+  );
+  const quoted = browserCheckSteps(
+    "      - name: 'A step'\n        run: pnpm exec playwright test --config apps/customer/src/a.playwright.config.mjs\n",
+  );
+  assert.equal(quoted.get('A step'), 'apps/customer/src/a.playwright.config.mjs', 'a quoted step name');
 });

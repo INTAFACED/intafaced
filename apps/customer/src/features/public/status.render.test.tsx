@@ -47,6 +47,17 @@ describe('/status', () => {
     expect(html).toContain('Not reported');
     expect(html).not.toContain('>Open<');
   });
+  it('labels each mode cell with its column, so on a phone each market stacks as labelled rows, never a squeezed three-column table (#11454)', () => {
+    load = {
+      status: 'ready',
+      asOf: 1,
+      data: [{ symbol: 'BTC/USDT', state: null, reasonCode: null, observedAt: null }],
+    };
+    const html = renderToString(<StatusPage />);
+    const row = html.slice(html.indexOf('data-testid="status-mode-BTC/USDT"'));
+    const cells = [...row.slice(0, row.indexOf('</tr>')).matchAll(/<td([^>]*)>/g)].map((hit) => hit[1]);
+    expect(cells).toEqual([' data-label="Market"', ' data-label="Mode"', ' data-label="What it means"']);
+  });
   it("names a market's maintenance window on its row, with a blank end as End time not set (J-cex-spot-14 #5)", () => {
     load = {
       status: 'ready',

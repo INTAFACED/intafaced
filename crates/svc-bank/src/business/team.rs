@@ -22,7 +22,7 @@ pub enum TeamError {
     /// `TeamMembershipIncomplete`: more members than one answer holds.
     Incomplete,
     /// The database failed.
-    Failed(Refusal),
+    Failed,
 }
 
 fn uuid_text(s: &str) -> bool {
@@ -62,7 +62,7 @@ pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, T
             })
             .collect::<Result<Vec<_>, Refusal>>()
     })
-    .map_err(TeamError::Failed)?;
+    .map_err(|_| TeamError::Failed)?;
     if rows.len() > MAX {
         return Err(TeamError::Incomplete);
     }
@@ -160,7 +160,7 @@ pub fn answer(store: &Store, body: &Value) -> Response {
             "bank.team_membership_incomplete",
         ),
         // Never an empty team and never the database's own words.
-        Err(TeamError::Failed(_)) => unavailable(),
+        Err(TeamError::Failed) => unavailable(),
     }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useResource } from '../../shared/resource';
 import { supportContactProblem } from '@intafaced/contracts/support-contact';
 import { SUPPORT_CONTACT_CHANNELS } from '@intafaced/contracts/support-desk-settings-procedures';
 import { useApi } from '../session';
@@ -8,7 +8,7 @@ import { supportEmail } from './support-desk';
  * The address owned by the build, or `null` while none is published. `VITE_SUPPORT_EMAIL` is read at call time so a screen
  * never holds a stale answer. There is no fallback address: every reader says "not set".
  */
-export function supportContactEmail(): string | null {
+function supportContactEmail(): string | null {
   return supportEmail(import.meta.env.VITE_SUPPORT_EMAIL as string | undefined);
 }
 
@@ -37,19 +37,7 @@ export function mergeSupportContact(
 /** Reads `support.contactChannels` (public: a signed-out visitor reads it too) and merges it with the build address. */
 export function useSupportContact(): SupportContact {
   const api = useApi();
-  const [state, setState] = useState<SupportContact>({ status: 'loading', email: supportContactEmail(), phone: null, chatHours: null });
-  useEffect(() => {
-    const controller = new AbortController();
-    void api
-      .call(SUPPORT_CONTACT_CHANNELS, undefined, { signal: controller.signal })
-      .then((answer) => {
-        if (controller.signal.aborted) return;
-        setState(mergeSupportContact(answer.ok ? { ok: true, ...answer.data } : { ok: false }, supportContactEmail()));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState(mergeSupportContact({ ok: false }, supportContactEmail()));
-      });
-    return () => controller.abort();
-  }, [api]);
-  return state;
+  const { resource } = useResource((signal) => api.call(SUPPORT_CONTACT_CHANNELS, undefined, { signal }), 'support-contact-channels');
+  if (resource.status === 'loading') return { status: 'loading', email: supportContactEmail(), phone: null, chatHours: null };
+  return mergeSupportContact(resource.status === 'ready' ? { ok: true, ...resource.data } : { ok: false }, supportContactEmail());
 }

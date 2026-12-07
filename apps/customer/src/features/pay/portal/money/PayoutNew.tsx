@@ -156,7 +156,7 @@ function PayoutNew({ portal, merchantId }: { portal: PortalApi; merchantId: stri
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
   const test = useTestMode();
-  const now = useNow();
+  const now = useNow(30_000);
   const { access, can } = useMerchantAccess();
   // Sending is the owner's; asking for approval follows the role's permission (`payout.request`).
   const sendReason = useMoneyReason('payout', 'send');

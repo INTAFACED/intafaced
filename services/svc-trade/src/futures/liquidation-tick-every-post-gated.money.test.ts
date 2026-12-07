@@ -8,13 +8,14 @@
  *   4. a closing rung's loss re-split when the pot shrank (probe M);
  *   5. a partial rung's loss re-amended to the pot leg when the fund refuses its insurance leg.
  * Each is reached here the way liquidation-rung-machine.test.ts reaches it. The gate keeps its real code; every call
- * is recorded with the tick line that asked, and the recording ledger checks that the recipe it is handed is the one
- * the gate passed just before. A gate that refuses at a path's own site posts nothing from that site.
+ * is recorded with the tick line that asked, and the recording ledger checks that the post the door builds is the
+ * one the gate passed just before. A gate that refuses at a path's own site posts nothing from that site.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatAmount,
   InsufficientFundsError,
+  stampPostAttempts,
   parseAmount as amt,
   type AccountRef,
   type Amount,
@@ -23,8 +24,19 @@ import {
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { memoryLiquidationAttemptStore, runLiquidationTick, type LiquidationTickDeps } from './liquidation-tick.js';
 import { memoryLiquidationRungStore, type RungPlan, type RungRowBook } from './liquidation-rungs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
 /** The tick line that called the gate: the frame below `postGuarded`, which is the first liquidation-tick frame. */
+
+/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
+function firstAttempt<E extends Error>(err: E): E {
+  stampPostAttempts(err, 1);
+  return err;
+}
+
 function callSite(stack: string | undefined): string {
   const frames = (stack ?? '').split('\n').filter((l) => l.includes('/futures/liquidation-tick.ts:'));
   const site = frames[1] ?? '';
@@ -64,10 +76,8 @@ const WIDE_POLICY = {
   targetBps: 15_000,
   maxTrancheBps: 10_000,
 };
-const potAccount: AccountRef = { ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'collateral', purpose: 'position:pos-1' };
-const avail: AccountRef = { ownerType: 'user', ownerId: USER, assetId: 'USDT', kind: 'available' };
-const fees: AccountRef = { ownerType: 'house', ownerId: 'fees:trade', assetId: 'USDT', kind: 'available' };
-const insAcct: AccountRef = { ownerType: 'house', ownerId: 'insurance-fund', assetId: 'USDT', kind: 'available' };
+/** A post as text, so the post the door builds can be compared with the one the gate was shown. */
+const body = (req: unknown) => JSON.stringify(req, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
 
 /** The rung machine's harness (liquidation-rung-machine.test.ts), with a ledger that checks each post was just gated. */
 function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean } = {}) {
@@ -125,19 +135,22 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
     attempts: memoryLiquidationAttemptStore(),
     ...(opts.rungStore === false ? {} : { rungs, newRungId: () => `rung-${++n}` }),
     acceptedMarks: memoryAcceptedMarkStore(),
-    ledger: {
+    ledger: tradeLedgerOver({
       async post(req: PostRequest) {
         // The recipe handed to the ledger must be the one the gate passed just before, at the same site.
         const last = gate.calls.at(-1);
-        if (!last || last.recipe !== req || !last.ok) ungated.push(req.idempotencyKey);
-        const site = last?.recipe === req ? last.site : 'ungated';
+        const same = last !== undefined && body(last.recipe) === body(req);
+        if (!same || !last.ok) ungated.push(req.idempotencyKey);
+        const site = same ? last.site : 'ungated';
         const insuranceLeg = req.entries.find((e) => e.direction === 'credit' && e.account.ownerId === 'insurance-fund');
         if (insuranceLeg && !booked.has(req.idempotencyKey) && insuranceLeg.amount > insurance.available) {
-          throw new InsufficientFundsError(
-            'house:insurance-fund',
-            'USDT',
-            formatAmount(insuranceLeg.amount),
-            formatAmount(insurance.available),
+          throw firstAttempt(
+            new InsufficientFundsError(
+              'house:insurance-fund',
+              'USDT',
+              formatAmount(insuranceLeg.amount),
+              formatAmount(insurance.available),
+            ),
           );
         }
         const potTake = req.entries
@@ -145,7 +158,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
           .reduce((sum, e) => sum + e.amount, 0n);
         const firstTime = !booked.has(req.idempotencyKey);
         if (potTake > 0n && firstTime && potTake > pot.amount) {
-          throw new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount));
+          throw firstAttempt(new InsufficientFundsError('user:position-pot', 'USDT', formatAmount(potTake), formatAmount(pot.amount)));
         }
         if (firstTime) pot.amount -= potTake;
         posts.push({ recipe: req, site });
@@ -161,7 +174,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
               : amt('1000000');
         return { account: ref, accountId: 'x', amount };
       },
-    } as LiquidationTickDeps['ledger'],
+    } as Pick<MemoryLedgerBook, 'post' | 'balance'>),
     now: () => AT,
     ladder: {
       depth: {
@@ -182,7 +195,7 @@ function harness(opts: { insurance?: Amount; pot?: Amount; rungStore?: boolean }
 
 type Harness = ReturnType<typeof harness>;
 
-async function storeRung(h: Harness, kind: 'closing' | 'partial', recipes: PostRequest[], plan: Partial<RungPlan>) {
+async function storeRung(h: Harness, kind: 'closing' | 'partial', calls: PostRecipeCall[], plan: Partial<RungPlan>) {
   const r = await h.rungs.begin({
     rungId: 'r1',
     positionId: 'pos-1',
@@ -191,7 +204,7 @@ async function storeRung(h: Harness, kind: 'closing' | 'partial', recipes: PostR
     fromSize: amt('10'),
     fromMargin: amt('100'),
     plan: {
-      recipes,
+      calls,
       sizeClosed: amt('10'),
       marginRemaining: 0n,
       marginTaken: 0n,
@@ -206,29 +219,17 @@ async function storeRung(h: Harness, kind: 'closing' | 'partial', recipes: PostR
   expect(r.status).toBe('created');
 }
 
-const loss = (potLeg: string, insLeg = '0', meta?: Record<string, string>): PostRequest => {
-  const ins = amt(insLeg);
-  return {
-    idempotencyKey: 'futures.loss:liq:pos-1:rung:r1:loss',
-    module: 'trade',
-    reason: 'futures.loss.realized',
-    ...(meta ? { meta } : {}),
-    entries: [
-      { account: potAccount, direction: 'credit', amount: amt(potLeg) },
-      ...(ins > 0n ? [{ account: insAcct, direction: 'credit' as const, amount: ins }] : []),
-      { account: fees, direction: 'debit', amount: amt(potLeg) + ins },
-    ],
-  };
-};
-const release = (amount: string): PostRequest => ({
-  idempotencyKey: 'futures.margin.release:pos-1:rung:r1',
-  module: 'trade',
-  reason: 'futures.margin.release',
-  entries: [
-    { account: potAccount, direction: 'credit', amount: amt(amount) },
-    { account: avail, direction: 'debit', amount: amt(amount) },
-  ],
-});
+const loss = (potLeg: string, insLeg = '0'): PostRecipeCall =>
+  futuresLossCall({
+    lossId: 'liq:pos-1:rung:r1:loss',
+    positionId: 'pos-1',
+    userId: USER,
+    assetId: 'USDT',
+    fromMargin: amt(potLeg),
+    fromInsurance: amt(insLeg),
+  });
+const release = (amount: string): PostRecipeCall =>
+  futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt(amount) });
 
 /** The five posting paths, each set up as liquidation-rung-machine.test.ts sets it up. */
 const PATHS: Array<{ name: string; setUp: () => Promise<Harness> }> = [
@@ -266,7 +267,7 @@ const PATHS: Array<{ name: string; setUp: () => Promise<Harness> }> = [
     name: 'a partial rung re-amends its loss to the pot leg when the fund refuses the insurance leg',
     setUp: async () => {
       const h = harness({ insurance: 0n });
-      await storeRung(h, 'partial', [loss('20', '5', { fromMargin: amt('20').toString(), fromInsurance: amt('5').toString() })], {
+      await storeRung(h, 'partial', [loss('20', '5')], {
         sizeClosed: amt('2'),
         marginRemaining: amt('80'),
         marginTaken: amt('20'),
@@ -294,7 +295,7 @@ describe('every post the liquidation tick makes passes the sub-account loss gate
       expect(h.ungated, path.name).toEqual([]);
       // Every post is gated, and the gate was asked once per post (a refused stored post is retried amended).
       expect(
-        h.posts.every((p) => gate.calls.some((c) => c.recipe === p.recipe && c.ok)),
+        h.posts.every((p) => gate.calls.some((c) => body(c.recipe) === body(p.recipe) && c.ok)),
         path.name,
       ).toBe(true);
       sitesByPath.push([...new Set(h.posts.map((p) => p.site))]);

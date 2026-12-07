@@ -259,6 +259,8 @@ export const priceAlerts = schema.table('price_alerts', {
   /** Out-of-app channels chosen for this alert; null follows the person's settings. See drizzle/20261114033918_notify_alert_delivery.sql. */
   channels: jsonb('channels').$type<('email' | 'push')[]>(),
   webhookUrl: text('webhook_url'),
+  /** 'ours' (market_id is our market id) or 'venue' (a venue symbol). See drizzle/20261201025955_notify_alert_venue_market.sql. */
+  marketKind: text('market_kind').$type<'ours' | 'venue'>().notNull().default('ours'),
 });
 
 /** One row per alert firing with a webhook: the body, every attempt and the next one due. See drizzle/20261114033918_notify_alert_delivery.sql. */

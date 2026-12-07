@@ -59,10 +59,19 @@ async function refusal(work: () => Promise<unknown>) {
 describe('the monthly ceiling on paid signatures', () => {
   it('the 401st prepare in a month is refused with the typed error in plain words, and the 1st of the next month passes', async () => {
     const { deps, paid, lines } = await setup(400);
-    for (let n = 1; n <= 400; n++)
-      expect(await spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: `order:${n}`, now: NOV })).toEqual({
-        counted: true,
-      });
+    // 10 distinct testers spend their 40-signature monthly shares to reach the 400 shared ceiling.
+    const testerId = (i: number) => `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`;
+    const testerAddress = (i: number) => getAddress(`0x444444444444444444444444444444444444${String(i).padStart(4, '0')}`);
+    const store = deps.store as MemoryEmbeddedWalletStore;
+    for (let u = 1; u <= 10; u++) {
+      const uid = testerId(u);
+      const addr = testerAddress(u);
+      await store.insert(row(uid, addr, false));
+      for (let n = 1; n <= 40; n++)
+        expect(await spendPaidSignature(deps, { userId: uid, address: addr, key: `order:${n}`, now: NOV })).toEqual({
+          counted: true,
+        });
+    }
     const refused = await refusal(() => spendPaidSignature(deps, { userId: TESTER, address: OWNER_ADDRESS, key: 'order:401', now: NOV }));
     expect(refused.code).toBe('wallet.paid_signatures_spent');
     expect(refused.message).toBe(
@@ -167,11 +176,12 @@ describe('the turnkey setting with the TEST provider beside it', () => {
   it('keeps the TEST provider for routed walkers on the test stack or the beta, and refuses to boot with it anywhere else', async () => {
     const { embeddedWalletFromSetting } = await import('./provider.js');
     const identity = 'http://127.0.0.1:4002';
-    const alone = embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, identity);
+    const auth = { internalSecret: 'protocol-paid-signatures-internal-secret' };
+    const alone = embeddedWalletFromSetting('turnkey', undefined, 'production', fetch, undefined, identity, auth);
     expect(alone.kind === 'ready' && alone.testRoute).toBeUndefined();
-    const beta = embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'staging', fetch, 'test-networks', identity);
+    const beta = embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'staging', fetch, 'test-networks', identity, auth);
     expect(beta.kind === 'ready' && beta.testRoute?.adapter.info.test).toBe(true);
-    expect(() => embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'production', fetch, undefined, identity)).toThrow(
+    expect(() => embeddedWalletFromSetting('turnkey', 'http://127.0.0.1:14561', 'production', fetch, undefined, identity, auth)).toThrow(
       /PROTOCOL_EMBEDDED_WALLET_TEST_URL beside turnkey.*Refusing to boot/,
     );
   });

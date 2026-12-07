@@ -19,12 +19,12 @@ import { SUPPORT_VIEW_PERSONAL_CAP_KEY, SUPPORT_VIEW_SHARED_CAP_KEY, supportTick
 import { ticketQueueScore } from './operator-queue.js';
 
 export const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
-export const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
-export const FILTER_INVALID = 'support.filter_invalid' as const;
-export const SORT_INVALID = 'support.sort_invalid' as const;
-export const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
-export const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
-export const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
+const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
+const FILTER_INVALID = 'support.filter_invalid' as const;
+const SORT_INVALID = 'support.sort_invalid' as const;
+const VIEW_NOT_OWNER = 'support.view_not_owner' as const;
+const VIEW_REVISION_STALE = 'support.view_revision_stale' as const;
+const VIEW_CONFLICT = 'support.idempotency_conflict' as const;
 
 /** Transport bound on one filter tree. Not an owner limit and never shown as one. */
 const MAX_FILTER_NODES = 32;
@@ -138,9 +138,12 @@ export function searchHits(ticket: SupportTicket, q: string): boolean {
   );
 }
 
-export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | null, now: Date): DeskFact[] {
+/** The moment and recovery set the queue scores with, so a score sort matches the score the queue shows. */
+export type ScoreAt = { readonly now: Date; readonly recovery: ReadonlySet<string> };
+
+export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | null, at: ScoreAt): DeskFact[] {
   return [...facts].sort((a, b) => {
-    const primary = sort ? compareOne(a, b, sort, now) : b.ticket.createdAt.localeCompare(a.ticket.createdAt);
+    const primary = sort ? compareOne(a, b, sort, at) : b.ticket.createdAt.localeCompare(a.ticket.createdAt);
     if (primary !== 0) return primary;
     const created = a.ticket.createdAt.localeCompare(b.ticket.createdAt);
     if (created !== 0) return created;
@@ -158,7 +161,7 @@ function viewDeleteKey(viewId: string, revision: number): string {
   return `view-delete:${viewId}:r${revision}`;
 }
 
-export function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
+function viewFingerprint(input: Pick<ViewSave, 'shared' | 'filter' | 'sort' | 'layout' | 'favourite' | 'reason'>): string {
   return createHash('sha256')
     .update(
       canonical({
@@ -280,9 +283,9 @@ function norm(value: string | null): string | null {
   return value === null ? null : UUID_RE.test(value) ? value.toLowerCase() : value;
 }
 
-function compareOne(a: DeskFact, b: DeskFact, sort: SupportViewSort, now: Date): number {
+function compareOne(a: DeskFact, b: DeskFact, sort: SupportViewSort, at: ScoreAt): number {
   if (sort.key === 'score') {
-    const delta = ticketQueueScore(a.ticket, now) - ticketQueueScore(b.ticket, now);
+    const delta = ticketQueueScore(a.ticket, at.now, at.recovery) - ticketQueueScore(b.ticket, at.now, at.recovery);
     return sort.dir === 'asc' ? delta : -delta;
   }
   if (sort.key === 'subject') {

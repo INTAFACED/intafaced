@@ -76,13 +76,13 @@ export function LaunchDraftDesk({
       </div>
       <form className="dk-stack" aria-label="New launch" onSubmit={(e) => e.preventDefault()}>
         <div className="dk-row">
-          <label>
-            Launch id
-            <input value={form.id} onChange={(e) => set('id')(e.target.value)} />
-          </label>
-          <label>
-            Issuer
-            <select value={form.issuerId} onChange={(e) => set('issuerId')(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="ld-launch-id">Launch id</label>
+            <input id="ld-launch-id" className="adm-input" value={form.id} onChange={(e) => set('id')(e.target.value)} />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-issuer">Issuer</label>
+            <select id="ld-issuer" className="adm-select" value={form.issuerId} onChange={(e) => set('issuerId')(e.target.value)}>
               <option value="">Choose</option>
               {issuers.map((i) => (
                 <option key={i.id} value={i.id}>
@@ -90,10 +90,10 @@ export function LaunchDraftDesk({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Type
-            <select value={form.type} onChange={(e) => set('type')(e.target.value)}>
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-type">Type</label>
+            <select id="ld-type" className="adm-select" value={form.type} onChange={(e) => set('type')(e.target.value)}>
               <option value="">Choose</option>
               {LAUNCH_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -101,30 +101,41 @@ export function LaunchDraftDesk({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
         <div className="dk-row">
-          <label>
-            Project name
-            <input value={form.projectName} onChange={(e) => set('projectName')(e.target.value)} />
-          </label>
-          <label>
-            Symbol
-            <input value={form.symbol} onChange={(e) => set('symbol')(e.target.value)} />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="ld-project-name">Project name</label>
+            <input
+              id="ld-project-name"
+              className="adm-input"
+              value={form.projectName}
+              onChange={(e) => set('projectName')(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-symbol">Symbol</label>
+            <input id="ld-symbol" className="adm-input" value={form.symbol} onChange={(e) => set('symbol')(e.target.value)} />
+          </div>
         </div>
         <div className="dk-row">
           {PERIOD_NAMES.map((name, i) => (
-            <label key={name}>
-              {name} (UTC)
-              <input type="datetime-local" value={form.periods[i]} onChange={(e) => setPeriod(i)(e.target.value)} />
-            </label>
+            <div key={name} className="adm-field">
+              <label htmlFor={`ld-period-${i}`}>{name} (UTC)</label>
+              <input
+                id={`ld-period-${i}`}
+                className="adm-input"
+                type="datetime-local"
+                value={form.periods[i]}
+                onChange={(e) => setPeriod(i)(e.target.value)}
+              />
+            </div>
           ))}
         </div>
         <div className="dk-row">
-          <label>
-            Allocation method
-            <select value={form.method} onChange={(e) => set('method')(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="ld-allocation-method">Allocation method</label>
+            <select id="ld-allocation-method" className="adm-select" value={form.method} onChange={(e) => set('method')(e.target.value)}>
               <option value="">Not set</option>
               {ALLOCATION_METHODS.map((m) => (
                 <option key={m} value={m}>
@@ -132,29 +143,57 @@ export function LaunchDraftDesk({
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Cap per account (blank: not set)
-            <input inputMode="decimal" value={form.perUserCap} onChange={(e) => set('perUserCap')(e.target.value)} />
-          </label>
-          <label>
-            Ticket size (blank: not set)
-            <input inputMode="decimal" value={form.ticketSize} onChange={(e) => set('ticketSize')(e.target.value)} />
-          </label>
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-cap-per-account-blank-not-set">Cap per account (blank: not set)</label>
+            <input
+              id="ld-cap-per-account-blank-not-set"
+              className="adm-input"
+              inputMode="decimal"
+              value={form.perUserCap}
+              onChange={(e) => set('perUserCap')(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-ticket-size-blank-not-set">Ticket size (blank: not set)</label>
+            <input
+              id="ld-ticket-size-blank-not-set"
+              className="adm-input"
+              inputMode="decimal"
+              value={form.ticketSize}
+              onChange={(e) => set('ticketSize')(e.target.value)}
+            />
+          </div>
         </div>
         <div className="dk-row">
-          <label>
-            Price (blank: not set)
-            <input inputMode="decimal" value={form.price} onChange={(e) => set('price')(e.target.value)} />
-          </label>
-          <label>
-            Currency (blank: not set)
-            <input value={form.paymentAsset} onChange={(e) => set('paymentAsset')(e.target.value)} />
-          </label>
-          <label>
-            Rate source (blank: not set)
-            <input value={form.rateSource} onChange={(e) => set('rateSource')(e.target.value)} />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="ld-price-blank-not-set">Price (blank: not set)</label>
+            <input
+              id="ld-price-blank-not-set"
+              className="adm-input"
+              inputMode="decimal"
+              value={form.price}
+              onChange={(e) => set('price')(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-currency-blank-not-set">Currency (blank: not set)</label>
+            <input
+              id="ld-currency-blank-not-set"
+              className="adm-input"
+              value={form.paymentAsset}
+              onChange={(e) => set('paymentAsset')(e.target.value)}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ld-rate-source-blank-not-set">Rate source (blank: not set)</label>
+            <input
+              id="ld-rate-source-blank-not-set"
+              className="adm-input"
+              value={form.rateSource}
+              onChange={(e) => set('rateSource')(e.target.value)}
+            />
+          </div>
         </div>
       </form>
       <ControlDesk

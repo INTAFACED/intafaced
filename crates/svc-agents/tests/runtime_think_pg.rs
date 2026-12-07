@@ -1775,3 +1775,31 @@ fn a_settle_landing_during_the_funds_read_never_lets_an_uncovered_hold_through()
         "nothing is held"
     );
 }
+
+/// #10081: a close that lands while a metered completion is at the provider leaves no usage window open on the
+/// closed session: either the close waits for the completion's window and settles it, or the completion is refused.
+#[test]
+fn closing_during_a_completion_leaves_no_window_open() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let gate = Gated::new(&w.provider, Mode::First);
+    let gateway = Gateway::new(vec![gate.clone() as Arc<dyn Provider>], table());
+    let x = w.rt(&w.plain, &gateway, &w.m);
+
+    let closed = std::thread::scope(|scope| {
+        let run = scope.spawn(|| think(&x, &session.id, "closing", "plan"));
+        gate.wait_ready();
+        let closed = runtime::close_settled(&x, &session.id);
+        gate.release();
+        let _ = run.join().unwrap();
+        closed
+    });
+
+    let closed = closed.unwrap_or_else(|_| runtime::close_settled(&x, &session.id).unwrap());
+    assert_eq!(closed.status, "closed");
+    assert!(
+        meter::open_windows(w.pool(), &session.id)
+            .unwrap()
+            .is_empty()
+    );
+}

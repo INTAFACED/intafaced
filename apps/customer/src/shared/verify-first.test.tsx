@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { wireRecord } from './record.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
@@ -29,7 +30,7 @@ const GATE_REPLY = {
 
 async function refusedBy(body: unknown, status = 403): Promise<Failed> {
   const api = createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status }) });
-  const result = await api.query('bank', 'spaces.list', {}, z.unknown());
+  const result = await api.call(wireRecord('bank', 'spaces.list', 'query', z.unknown()), {});
   if (result.ok) throw new Error('expected a refusal');
   return result;
 }

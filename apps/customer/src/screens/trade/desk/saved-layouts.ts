@@ -19,7 +19,12 @@ import {
   type DeskLayoutsValue,
   type SavedDeskLayout,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import { useAccountRecord, type AccountRecord, type RecordWrite } from '../../../features/preferences/account-record';
+import {
+  useAccountRecord,
+  type AccountRecord,
+  type AccountRecordKind,
+  type RecordWrite,
+} from '../../../features/preferences/account-record';
 import type { DeskLayout } from './workspace';
 
 export type { SavedDeskLayout, DeskLayoutsValue };
@@ -29,7 +34,7 @@ export type SavedLayouts = AccountRecord<DeskLayoutsValue>;
 export type LayoutWrite = RecordWrite;
 
 /** An id from the name and the time: lower-case letters, digits and dashes, unique enough for one person's list. */
-export function layoutId(name: string, now: Date): string {
+function layoutId(name: string, now: Date): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -132,15 +137,18 @@ export function exportFile(layout: SavedDeskLayout): { name: string; text: strin
 
 const storedSchema = deskLayoutsPreferenceSchema.extend({ outcome: z.literal('stored') });
 
+/** The record both desks' layouts are kept in: the spot desk's here, the perp desk's in `perps/layouts-book.ts`. */
+export const DESK_LAYOUTS_RECORD: AccountRecordKind<DeskLayoutsValue> = {
+  namespace: DESK_LAYOUTS_NAMESPACE,
+  schema: deskLayoutsPreferenceSchema,
+  stored: storedSchema,
+  empty: EMPTY_DESK_LAYOUTS,
+  requestId: deskLayoutsRequestId,
+};
+
 /** The signed-in account's saved desk layouts, and the writes on them. */
 export function useSavedLayouts() {
-  const { record, change } = useAccountRecord<DeskLayoutsValue>({
-    namespace: DESK_LAYOUTS_NAMESPACE,
-    schema: deskLayoutsPreferenceSchema,
-    stored: storedSchema,
-    empty: EMPTY_DESK_LAYOUTS,
-    requestId: deskLayoutsRequestId,
-  });
+  const { record, change } = useAccountRecord(DESK_LAYOUTS_RECORD);
   return { layouts: record, change };
 }
 export type SavedLayoutsState = ReturnType<typeof useSavedLayouts>;

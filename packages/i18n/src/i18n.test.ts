@@ -118,7 +118,8 @@ describe('catalog — the key set is closed and complete', () => {
     // A recurring buy suspended for insufficient funds (J-copy-bots-otc-16 #6) adds a title and a body key.
     // A venue position's margin alert, margin call and liquidation alert in the inbox (J-derivatives-06 #6) add three titles and three bodies.
     // A weekly Profit lock reaching its target in the inbox (J-wallet-26 #2) adds a title and a body key.
-    expect(MESSAGE_KEYS.length).toBeLessThanOrEqual(348);
+    // The margin-use warning on every linked venue account, on by default, adds a title, its TEST title and a body key.
+    expect(MESSAGE_KEYS.length).toBeLessThanOrEqual(351);
 
     for (const surface of ['common.', 'auth.', 'trade.', 'wallet.', 'p2p.', 'notify.', 'error.', 'support.', 'agents.', 'admin.']) {
       expect(

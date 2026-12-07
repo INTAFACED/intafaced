@@ -401,7 +401,7 @@ impl CoursePurchases<'_> {
                         c,
                         &format!(
                             "UPDATE academy.course_purchases \
-                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, \
+                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, failure = NULL, \
                              price = $2::text::numeric, asset = $3, chain_id = $4, token = $5, \
                              token_decimals = $6, receiver = $7, updated_at = $8::text::timestamptz \
                          WHERE id = $9::text::uuid AND state = $10 RETURNING {}",
@@ -715,14 +715,17 @@ impl CoursePurchases<'_> {
     /// The hash was lost: the wallet's own transfer of exactly the price to the receiver since the intent, not yet
     /// counted, and not one another open intent of this wallet could equally have paid.
     fn find_lost_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
-        let transfers = self.chain()?.transfers(
-            &row.token,
-            &row.payer,
-            &row.receiver,
-            u64::try_from(row.from_block).unwrap_or(0),
-        )?;
+        let Ok(from_block) = u64::try_from(row.from_block) else {
+            return Ok(row.clone());
+        };
+        let transfers =
+            self.chain()?
+                .transfers(&row.token, &row.payer, &row.receiver, from_block)?;
         let amount = Self::amount_of(row)?;
-        for transfer in transfers.iter().filter(|t| t.amount == amount) {
+        for transfer in transfers
+            .iter()
+            .filter(|t| t.amount == amount && t.block_number >= from_block)
+        {
             let used = sql::on_pool(self.pool, |c| {
                 first(
                     c,
@@ -785,19 +788,28 @@ impl CoursePurchases<'_> {
         t.from == from.to_lowercase() && t.to == to.to_lowercase() && t.amount == amount
     }
 
-    /// The payment as the chain shows it: reverted or paying something else fails; enough confirmations confirm.
+    /// The payment as the chain shows it: reverted, mined before the purchase opened, or paying something else fails;
+    /// enough confirmations confirm.
     fn confirm_payment(&self, row: &PurchaseRow) -> Result<PurchaseRow, Refusal> {
         let hash = row.tx_hash.clone().unwrap_or_default();
         let fact = self.chain()?.transaction(&hash, &row.token)?;
         let failure = match &fact {
             TxFact::Unseen => return Ok(row.clone()),
             TxFact::Reverted { .. } => Some("payment_reverted"),
-            TxFact::Mined { transfers, .. } => {
+            TxFact::Mined {
+                block_number,
+                transfers,
+                ..
+            } => {
                 let amount = Self::amount_of(row)?;
-                if transfers
-                    .iter()
-                    .any(|t| Self::matches(t, &row.payer, &row.receiver, amount))
-                {
+                let matched = u64::try_from(row.from_block).is_ok_and(|from_block| {
+                    *block_number >= from_block
+                        && transfers.iter().any(|t| {
+                            t.block_number >= from_block
+                                && Self::matches(t, &row.payer, &row.receiver, amount)
+                        })
+                });
+                if matched {
                     None
                 } else {
                     Some("payment_mismatch")
@@ -870,6 +882,8 @@ impl CoursePurchases<'_> {
         Ok(claimed.is_some())
     }
 
+    /// Writes a failed post's answer only while the purchase is still in the state this poster read: a poster whose
+    /// ledger call outlived the deadline finds another poster's answer already written, and reads it instead.
     fn record_failed_post(
         &self,
         row: &PurchaseRow,
@@ -881,13 +895,13 @@ impl CoursePurchases<'_> {
                 c,
                 &format!(
                     "UPDATE academy.course_purchases SET post_state = $1, post_reason = $2, updated_at = now() \
-                     WHERE id = $3::text::uuid RETURNING {}",
+                     WHERE id = $3::text::uuid AND state = $4 RETURNING {}",
                     columns()
                 ),
-                &[&state, &reason, &row.id],
+                &[&state, &reason, &row.id, &row.state],
             )
         })?;
-        Ok(after.unwrap_or_else(|| row.clone()))
+        after.map_or_else(|| self.reread(row), Ok)
     }
 
     fn failed_answer(

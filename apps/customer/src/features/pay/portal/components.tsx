@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, type ReactNode } from 'react';
+import { useLifetime } from '../../../shared/lifetime';
+import { keyOf } from '../../../shared/object-key';
 import type { ApiResult } from '../../../shared/api';
 import { MoneyDisplay } from './presentation';
-import { Button, StateBlock } from '@intafaced/ui';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { DateTime } from './ui/DateTime';
 import { activeHalts, type PayoutState } from './model';
 import { portalCopy } from './copy';
@@ -40,7 +42,7 @@ export function RefusalOnceProvider({ children }: { children: ReactNode }) {
 export function useSaidOnce(key: string): () => boolean {
   const once = useContext(RefusalOnce);
   const id = useId();
-  useEffect(() => () => once?.release(key, id), [once, key, id]);
+  useLifetime(() => once?.release(key, id), `${keyOf(once)}|${key}|${id}`);
   return () => !once || once.claim(key, id);
 }
 
@@ -85,7 +87,7 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
-          <Button variant="secondary" onClick={retry}>
+          <Button tone="secondary" onClick={retry}>
             {t('tryAgain')}
           </Button>
         )
@@ -187,8 +189,6 @@ export function Gate<T>({
   return <>{children(resource.data)}</>;
 }
 
-// ---- W3b -------------------------------------------------------------------------------------------------
-
 /** A figure or setting nobody has configured. It is never a zero and never a default. */
 export function NotConfigured({ children }: { children?: ReactNode }) {
   const { t } = portalCopy.useCopy();
@@ -238,33 +238,6 @@ export function HaltBanner({
         );
       })}
     </div>
-  );
-}
-
-/** Ordered steps with no clock where the service keeps none: it says so once instead of inventing times. */
-export function Steps({
-  items,
-  label,
-}: {
-  items: ReadonlyArray<{ title: string; detail?: string; state: 'done' | 'current' | 'todo' | 'bad' }>;
-  label: string;
-}) {
-  const { t } = portalCopy.useCopy();
-  return (
-    <ol className="pp-timeline pp-steps-list" aria-label={label}>
-      {items.map((item, i) => (
-        <li key={i} className={`pp-stepitem pp-stepitem--${item.state}`}>
-          <span className="pp-timeline-dot" aria-hidden="true" />
-          <div>
-            <strong>
-              {item.title}
-              <span className="lt-sr"> ({t(`stepItem_${item.state}` as 'stepItem_done')})</span>
-            </strong>
-            {item.detail && <p className="lt-muted">{item.detail}</p>}
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 

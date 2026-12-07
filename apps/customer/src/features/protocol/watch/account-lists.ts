@@ -1,5 +1,5 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
   ADDRESS_WATCHES_NAMESPACE,
@@ -14,6 +14,7 @@ import { useSession } from '../../session';
 import type { ApiResult } from '../../../shared/api';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../../watchlists';
 import { callAs } from '../../../shared/api';
+import { held, useResource } from '../../../shared/resource';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type Namespace = typeof TOKEN_WATCHLIST_NAMESPACE | typeof ADDRESS_WATCHES_NAMESPACE;
@@ -47,34 +48,37 @@ function useAccountList<T extends JsonValue>(
   stored: ZodType<{ version: number; value: T[] | null }>,
 ) {
   const { api, userId } = useSession();
-  const [list, setList] = useState<AccountList<T>>(userId ? { status: 'loading' } : { status: 'signed-out' });
-  const [revision, setRevision] = useState(0);
-  const record = useRef<{ version: number; value: T[] } | null>(null);
-
   const read = useCallback(
     async (signal?: AbortSignal) => callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schema, { signal }),
     [api, namespace, schema],
   );
+  const loaded = useResource(
+    (signal) => (userId ? read(signal) : held<{ version: number; value: T[] | null }>()),
+    `account-list:${namespace}:${userId ?? ''}`,
+  );
+  const [adopted, setAdopted] = useState<{ from: unknown; version: number; value: T[] } | null>(null);
+  const current =
+    adopted && adopted.from === loaded.resource
+      ? { version: adopted.version, value: adopted.value }
+      : loaded.resource.status === 'ready'
+        ? { version: loaded.resource.data.version, value: loaded.resource.data.value ?? [] }
+        : null;
+  const record = useRef(current);
+  record.current = current;
+  const shown = useRef(loaded.resource);
+  shown.current = loaded.resource;
   const adopt = useCallback((version: number, value: T[] | null) => {
     record.current = { version, value: value ?? [] };
-    setList({ status: 'ready', items: value ?? [] });
+    setAdopted({ from: shown.current, version, value: value ?? [] });
   }, []);
 
-  useEffect(() => {
-    record.current = null;
-    if (!userId) {
-      setList({ status: 'signed-out' });
-      return;
-    }
-    const controller = new AbortController();
-    setList({ status: 'loading' });
-    void read(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) adopt(result.data.version, result.data.value);
-      else setList({ status: 'failed', failure: result, reload: () => setRevision((count) => count + 1) });
-    });
-    return () => controller.abort();
-  }, [userId, read, adopt, revision]);
+  const list: AccountList<T> = !userId
+    ? { status: 'signed-out' }
+    : loaded.resource.status === 'failed'
+      ? { status: 'failed', failure: loaded.resource.failure, reload: loaded.reload }
+      : current
+        ? { status: 'ready', items: current.value }
+        : { status: 'loading' };
 
   const change = useCallback(
     async (update: (items: T[]) => T[]): Promise<ListWrite> => {

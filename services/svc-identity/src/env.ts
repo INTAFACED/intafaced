@@ -804,6 +804,15 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
       /**
+       * Owner-published reset and username-recovery requests per caller address inside the window.
+       * Blank / unset stays unpublished and refuses (`auth.reset_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
+      /**
        * Secret that turns an address into the identifier recovery flows are counted by (an HMAC key).
        * Blank / unset → unpublished; recovery requests refuse (`auth.reset_unwired`). At least 32 characters.
        */
@@ -935,6 +944,15 @@ const schema = serviceEnvSchema
         return v;
       }, z.coerce.number().int().min(1).max(86_400).optional()),
       /**
+       * Owner-published confirmation requests per caller address inside the rate window.
+       * Blank / unset stays unpublished and refuses (`auth.email_confirm_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
+      /**
        * Owner-published seconds before another confirmation mail to the same account (J-identity-01 #7). Blank / unset
        * refuses every request (`auth.email_confirm_unwired`). The ceiling is technical, not a default.
        */
@@ -962,49 +980,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(25).optional()),
-      /**
-       * Owner-published lifetime of a sign-up code, in seconds. NO DEFAULT: blank / unset refuses every sign-up
-       * (`identity.signup_unwired`), as do the four sign-up numbers below. One day is the ceiling.
-       */
-      IDENTITY_SIGNUP_CODE_TTL_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
-      /**
-       * Owner-published wrong codes allowed per sign-up before it locks. NO DEFAULT (`identity.signup_unwired`).
-       * The ceiling is 5.
-       */
-      IDENTITY_SIGNUP_CODE_MAX_ATTEMPTS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(5).optional()),
-      /**
-       * Owner-published seconds before another sign-up code may be sent. NO DEFAULT (`identity.signup_unwired`).
-       */
-      IDENTITY_SIGNUP_RESEND_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
-      /**
-       * Owner-published sign-ups and resends per address per window. NO DEFAULT (`identity.signup_unwired`).
-       * The ceiling is technical, not a default budget.
-       */
-      IDENTITY_SIGNUP_REQUEST_MAX: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(1000).optional()),
-      /**
-       * The window for IDENTITY_SIGNUP_REQUEST_MAX, in seconds. NO DEFAULT (`identity.signup_unwired`).
-       */
-      IDENTITY_SIGNUP_REQUEST_WINDOW_SECONDS: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return v;
-      }, z.coerce.number().int().min(1).max(86400).optional()),
       /**
        * Owner-published lifetime of a sign-in code, in seconds (I-signin-sessions-19). NO DEFAULT: blank / unset refuses
        * every code sign-in (`auth.codes_unwired`), as do the four sign-in code numbers below. One day is the ceiling.
@@ -1048,6 +1023,15 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return v;
       }, z.coerce.number().int().min(1).max(86400).optional()),
+      /**
+       * Owner-published sign-in codes per caller address inside the window, resends included. NO DEFAULT
+       * (`auth.codes_unwired`). Ceiling is technical, not a default.
+       */
+      IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX: z.preprocess((v) => {
+        if (v === undefined || v === null) return undefined;
+        if (typeof v === 'string' && v.trim() === '') return undefined;
+        return v;
+      }, z.coerce.number().int().min(1).max(10_000).optional()),
       /**
        * The owner's breached-password list (I-signin-sessions-04): a file of SHA-1 digests, one per line (`HASH` or
        * `HASH:count`), read once at boot. A new password on it is refused (`auth.password_breached`). Blank: nothing is

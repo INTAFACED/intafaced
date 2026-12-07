@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SERVICE_SIGNATURE_HEADER,
@@ -128,7 +129,7 @@ describe('assertEmailProved', () => {
 
 describe('OTC accept', () => {
   it('refuses a new accept while the email is unproved, before anything is bound', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'ep-otc-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'ep-otc-u' }));
     const now = new Date('2026-08-07T12:00:00.000Z');

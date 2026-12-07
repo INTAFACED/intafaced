@@ -21,7 +21,7 @@ export const VIDEO_STORE_REGION = 'local-test';
  * Object key → TEST file. The key is the one the academy spine names for its video (an owner constant); the bytes
  * are a generated 12-second TEST pattern in WebM, served with its real content type.
  */
-export const VIDEO_STORE_OBJECTS = {
+const VIDEO_STORE_OBJECTS = {
   'foundations/risk-first.mp4': { file: path.join(FIXTURES, 'academy-test-video.webm'), type: 'video/webm' },
 };
 
@@ -43,7 +43,7 @@ function amzDateMs(amzDate) {
 }
 
 /** Why a presigned GET is refused, or null when its signature is ours and it has not expired. */
-export function presignRefusal({ method, rawPath, query, host, secretKey, now = Date.now() }) {
+function presignRefusal({ method, rawPath, query, host, secretKey, now = Date.now() }) {
   const signature = query.get('X-Amz-Signature') ?? '';
   const amzDate = query.get('X-Amz-Date') ?? '';
   const expires = Number(query.get('X-Amz-Expires'));

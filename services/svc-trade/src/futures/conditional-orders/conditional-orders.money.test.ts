@@ -19,6 +19,7 @@ import { TEST_MAX_LEVERAGE_AMOUNT } from '../initial-margin.test-harness.js';
 import { createConditionalOrderService, type ConditionalOrderService } from './service.js';
 import { FUTURES_RESTING_UNSUPPORTED, refuseFuturesRestingLimit, type RestingLimitInput } from './resting.js';
 import { withPositionModeOpen } from '../position-mode.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
@@ -102,7 +103,7 @@ describe('futures conditional orders', () => {
     `;
     ledger = new MemoryLedger();
     marks = memoryMarkBook();
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

@@ -31,7 +31,6 @@ import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import { createTickerStatsReader } from './spot/ticker-stats.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import type { createMatchingClient } from './spot/matching-client.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createEmailProofClient } from './spot/email-proof.js';
@@ -105,12 +104,15 @@ import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
+import { registerBotPassDoor } from './algo/bot-pass-door.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { UserVenueDoorError } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
+import { SqlAgentConnectionStore } from './venue/agent-connection-store.js';
+import { installAgentKeyConfinement, isConfinedAgentKey } from './venue/agent-key-confinement.js';
 import { LiveRuns, parseLiveRunValues } from './quant/live-run/live-runs.js';
 import { StrategyHaltDesk } from './quant/live-run/halts.js';
 import { createQuantStrategySource } from './quant/live-run/ports.js';
@@ -202,6 +204,7 @@ import { sqlLeaderDirectory } from './copy/leader-directory.js';
 import { createCopyClosePort } from './copy/copy-close.js';
 import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
 import { sqlCopiedPositions } from './copy/copied-positions.js';
+import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
 import type { PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore } from './market-lifecycle.js';
@@ -403,7 +406,7 @@ function stub(name: string): never {
 /**
  * The app as `index.ts` builds it, from `const app = Fastify(...)` to the tRPC mount, in its order and with its
  * arguments. Every client that would dial a service, the database or the bus is a stub; a port `index.ts` builds from
- * a setting that is blank here (no NOTIFY_URL, QUANT_URL, drop-copy URL or identity admission secret) is built as it is.
+ * a setting that is blank here (no NOTIFY_URL, QUANT_URL or identity admission secret) is built as it is.
  */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
   const sql = stub('sql');
@@ -430,7 +433,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const emailProof: ReturnType<typeof createEmailProofClient> = stub('emailProof');
   const affiliateAccrue = stub('affiliateAccrue');
   const affiliatePayout = stub('affiliatePayout');
-  const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, undefined);
   const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
   const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
     spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -447,6 +449,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
   });
   installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
+  const agentConnectionStore = new SqlAgentConnectionStore(sql);
+  installAgentKeyConfinement(app, {
+    edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+    edgeTrust: edgeTrustFromEnv(env),
+    serviceName: env.SERVICE_NAME,
+    confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+  });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
@@ -491,7 +500,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     emailProof,
     affiliateAccrue,
     affiliatePayout,
-    dropCopyIngest,
     holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
     ifcDiscount: stub('ifcDiscount'),
     onHoldUnknownAlert: (a) => app.log.error({ alert: a }, 'order.hold reply lost'),
@@ -594,11 +602,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     agentDesk,
     ownAgentTrading,
     ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined });
+  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({
         door: userVenue,
+        entryExits: stub('entryExits'),
         store: new SqlEngineProtectionStore(sql),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -662,6 +671,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
           bindings: new SqlVenueFollowStore(sql),
           copyStore,
           placedMirrors: sqlPlacedMirrors(sql),
+          resultMeta: sqlFollowResultMeta(sql),
           slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
           admitCopy: (principal, businessId, payload, parent) =>
             trade.admitAccountOperation(principal, 'copy.mirror', businessId, payload, parent),
@@ -1188,6 +1198,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     bootSchedule: feeSchedule,
     snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
   });
+  registerBotPassDoor(app, {
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: undefined,
+    jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+    pass: async () => ({ grids: await grid.tickAll(), algos: await trade.tickAllAlgos() }),
+  });
   registerTierPassGrant(app, {
     sql,
     secret: env.INTERNAL_SERVICE_SECRET,
@@ -1523,7 +1539,6 @@ const SERVICES = [
   'svc-token',
   'svc-support',
   'svc-market',
-  'svc-fix',
   'svc-agents',
   'svc-tax',
 ] as const;

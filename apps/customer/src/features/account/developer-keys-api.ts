@@ -33,6 +33,8 @@ import type { ApiKeysCopyKey } from './api-keys-copy';
 import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
+import { passkeysIn } from './security-guards';
 import { IDENTITY_LIST_ORGS } from '@intafaced/contracts/identity-list-orgs-procedures';
 import {
   IDENTITY_DEVELOPER_KEYS_CREATE,
@@ -40,12 +42,18 @@ import {
   IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
   IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 } from '@intafaced/contracts/identity-developer-keys-records';
+import { orgsOut } from '@intafaced/contracts/customer-account-developer-keys-api';
 
 /** The most keys the room reads at once; the owner's cap is far below it. */
 const LIST_LIMIT = 200;
 
 export function readDeveloperKeys(api: ApiClient, signal: AbortSignal): Promise<ApiResult<ApiKeyList>> {
   return api.call(IDENTITY_DEVELOPER_KEYS_LIST, { limit: LIST_LIMIT }, { signal });
+}
+
+export function capRefusal(cap: ApiKeyList['cap']): 'capUnset' | 'capFull' | null {
+  if (cap.limit === null) return 'capUnset';
+  return cap.live >= cap.limit ? 'capFull' : null;
 }
 
 export function readKeyScopes(api: ApiClient, signal: AbortSignal): Promise<ApiResult<{ scopes: ApiKeyScopeEntry[] }>> {
@@ -64,8 +72,11 @@ export async function readKeySubaccounts(api: ApiClient, signal: AbortSignal): P
   return rows.ok ? { ok: true, data: rows.data.filter((row) => !row.revoked) } : rows;
 }
 
-/** The organisations the person belongs to; the key page shows each one's developer area (DV-console-01). */
-const orgsOut = z.object({ orgs: z.array(z.object({ id: z.string(), name: z.string(), role: z.string() })) });
+export async function readHasPasskey(api: ApiClient, signal: AbortSignal): Promise<ApiResult<boolean>> {
+  const rows = await callAs(api, IDENTITY_WEBAUTHN_LIST, { limit: 1 }, passkeysIn(1), { signal });
+  return rows.ok ? { ok: true, data: rows.data.length > 0 } : rows;
+}
+
 export function readMyOrgs(api: ApiClient, signal: AbortSignal): Promise<ApiResult<z.infer<typeof orgsOut>>> {
   return callAs(api, IDENTITY_LIST_ORGS, undefined, orgsOut, { signal });
 }

@@ -14,15 +14,16 @@ import { useSession } from '../../../features/session/session';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import type { DeskMarket } from '../../trade/desk/market';
 import { useChartCandles, type ChartInterval } from '../../trade/chart/candles';
-import { Button } from '../deps';
+import { Button, Checkbox } from '../deps';
 import type { ChartHost } from '../chart-host';
 import { pendingCommand, type GroupCommand } from '../group-commands';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
-import { studyDef, type StudyKind } from './catalogue';
+import { colourVar, studyDef, type StudyKind } from './catalogue';
 import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type StudyResult } from './compute';
 import {
   FRESH_STORE,
   addStudy,
+  currentKeys,
   isStudyStore,
   removeStudy,
   shownOn,
@@ -45,6 +46,7 @@ import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialog
 import { useStudyDraw } from './useStudyDraw';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
+import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
@@ -64,6 +66,26 @@ export interface StudiesBarProps {
   group?: StudyGroupLink;
   /** The object tree's indicator slot (the main chart only): every study is listed there with its actions. */
   treeSlot?: HTMLElement | null;
+  /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
+  account?: AccountStudies;
+  /** How this chart reads the studies kept on this device (a function that never changes); absent, as they are kept. */
+  read?: (store: StudyStore) => StudyStore;
+  /** The indicators this chart does not offer (`ChartFeatureset.studiesLeftOut`): not in the dialog, and a kept one draws nothing. */
+  leftOut?: readonly StudyKind[];
+  /**
+   * The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing.
+   * Each row's `note` is why its study draws nothing (a refusal, or not offered here), so the reason shows without managing.
+   */
+  menu?: {
+    managing: boolean;
+    rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
+  };
+}
+
+export interface AccountStudies {
+  store: StudyStore;
+  /** The same function on every render. */
+  change: (update: (now: StudyStore) => StudyStore) => void;
 }
 
 export interface StudyGroupLink {
@@ -308,6 +330,8 @@ function StudyRow({
   );
 }
 
+const asKept = (store: StudyStore): StudyStore => store;
+
 export function StudiesBar({
   host,
   market,
@@ -318,11 +342,22 @@ export function StudiesBar({
   replaying = false,
   group,
   treeSlot = null,
+  account,
+  read = asKept,
+  menu,
+  leftOut,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [store, setStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const deviceCurrent = useMemo(() => read(currentKeys(deviceStore)), [read, deviceStore]);
+  const store = account?.store ?? deviceCurrent;
+  const changeDevice = useCallback(
+    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(read(currentKeys(now)))),
+    [read, setDeviceStore],
+  );
+  const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
@@ -341,7 +376,8 @@ export function StudiesBar({
   const [feedState, setFeedState] = useState<FeedState>({ key: feedKey, higher: NO_HIGHER });
   const feeds: FeedState | null = feedState.key === feedKey ? feedState : null;
 
-  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval)), [store.studies, interval]);
+  const offered = useCallback((s: StudyInstance) => !(leftOut ?? []).includes(s.kind), [leftOut]);
+  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval) && offered(s)), [store.studies, interval, offered]);
   const hiddenHere = useMemo(() => store.studies.filter((s) => !shownOn(s, interval)), [store.studies, interval]);
   const needsTape = shown.some((s) => studyDef(s.kind).needs === 'tape');
   const needsFunding = shown.some((s) => studyDef(s.kind).needs === 'funding');
@@ -425,6 +461,12 @@ export function StudiesBar({
     setEditing(null);
   };
 
+  const noteOf = (s: StudyInstance): string | null => {
+    if (!offered(s)) return t('Not offered on this chart: its market has no such data.');
+    if (!shownOn(s, interval)) return word('Hidden on this interval');
+    const result = resultFor(s.id);
+    return result?.status === 'refused' ? reasonText(result, t, word) : null;
+  };
   const nameOf = (s: StudyInstance) => [word(studyDef(s.kind).name), studyValues(s)].filter((v) => v !== '').join(' ');
   // Flips this interval in the study as it is now in the store, so a quick second click or a dialog change is not lost.
   const toggleHere = (id: string) =>
@@ -435,6 +477,21 @@ export function StudiesBar({
         hiddenOn: shownOn(s, interval) ? [...s.hiddenOn, interval] : s.hiddenOn.filter((v) => v !== interval),
       });
     });
+
+  const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
+    const study = store.studies.find((x) => x.id === id);
+    const result = resultFor(id);
+    if (!study || result?.status !== 'ready') return [];
+    const at = cursor ?? lastTime;
+    const lines = result.series
+      .filter((x) => (x.pane === 'sub' && !layout.onMain.includes(id) ? 'own' : 'price') === pane)
+      .map((x) => ({
+        name: word(x.name),
+        text: (at === null ? null : valueAt(x, at)) ?? '—',
+        color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
+      }));
+    return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
+  };
 
   const paneControls = (s: StudyInstance) => {
     const name = nameOf(s);
@@ -448,9 +505,9 @@ export function StudiesBar({
     const orderIn = (now: StudyStore) =>
       now.studies.map((x) => x.id).filter((id) => subIds.includes(id) && !panesOf(now).onMain.includes(id));
     const button = (label: string, onClick: () => void, disabled = false) => (
-      <button type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      <Button tone="bare" type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
         {label}
-      </button>
+      </Button>
     );
     return (
       <span
@@ -494,57 +551,18 @@ export function StudiesBar({
     );
   };
 
-  return (
-    <section className="st" aria-label={t('Studies on this chart')} data-testid="studies">
-      {treeSlot &&
-        createPortal(
-          // Inside the object tree, so it takes the tree's row styles (drawings.css).
-          <div className="st-tree" data-testid="tree-indicators">
-            <h3 className="dw-tree-title" id={`st-tree-${workbench}`}>
-              {t('Indicators on this chart')}
-            </h3>
-            {store.studies.length === 0 ? <p className="dw-note">{t('No indicators on this chart')}</p> : null}
-            <ul className="dw-rows" aria-labelledby={`st-tree-${workbench}`}>
-              {store.studies.map((s) => {
-                const here = shownOn(s, interval);
-                return (
-                  <li key={s.id} className="dw-row" data-study-id={s.id} data-study-kind={s.kind} data-shown-here={here}>
-                    <span className="dw-row-name">
-                      {nameOf(s)}
-                      {!here ? (
-                        <>
-                          {' '}
-                          <span className="lt-muted">{word('Hidden on this interval')}</span>
-                        </>
-                      ) : null}
-                    </span>
-                    <div className="dw-row-actions">
-                      <button type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
-                        {here
-                          ? t('Hide on {interval}', { interval: intervalLabel(interval) })
-                          : t('Show on {interval}', { interval: intervalLabel(interval) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => setEditing(s.id)}>
-                        {t('Edit {name}', { name: nameOf(s) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => remove(s.id)}>
-                        {t('Remove {name}', { name: nameOf(s) })}
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>,
-          treeSlot,
-        )}
+  const parts = (
+    <>
       <div className="st-bar">
-        <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
-          {t('Indicators')}
-        </Button>
+        {menu ? null : (
+          <Button type="button" tone="secondary" onClick={() => setAdding(true)}>
+            {t('Indicators')}
+          </Button>
+        )}
         <div className="lt-actions" role="group" aria-label={t('Studies on this chart')}>
           {store.studies.map((s) => (
-            <button
+            <Button
+              tone="bare"
               key={s.id}
               type="button"
               className="st-chip"
@@ -553,20 +571,19 @@ export function StudiesBar({
               onClick={() => setEditing(s.id)}
             >
               {chipText(s, word)}
-            </button>
+            </Button>
           ))}
         </div>
-        <label className="st-check">
-          <input
-            type="checkbox"
-            checked={store.legendAlways}
-            onChange={(event) => setStore((now) => ({ ...now, legendAlways: event.target.checked }))}
-          />
-          <span>{t('Legend always shown')}</span>
-        </label>
-        <button type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
+        <Checkbox
+          className="st-check"
+          checked={store.legendAlways}
+          onCheckedChange={(legendAlways) => setStore((now) => ({ ...now, legendAlways }))}
+        >
+          {t('Legend always shown')}
+        </Checkbox>
+        <Button tone="bare" type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
           {t('Data window')}
-        </button>
+        </Button>
       </div>
 
       <div className="st-legend" data-testid="study-legend">
@@ -624,9 +641,76 @@ export function StudiesBar({
           )}
         </section>
       )}
+    </>
+  );
+
+  return (
+    <section className="st" aria-label={t('Studies on this chart')} data-testid="studies">
+      {treeSlot &&
+        createPortal(
+          // Inside the object tree, so it takes the tree's row styles (drawings.css).
+          <div className="st-tree" data-testid="tree-indicators">
+            <h3 className="dw-tree-title" id={`st-tree-${workbench}`}>
+              {t('Indicators on this chart')}
+            </h3>
+            {store.studies.length === 0 ? <p className="dw-note">{t('No indicators on this chart')}</p> : null}
+            <ul className="dw-rows" aria-labelledby={`st-tree-${workbench}`}>
+              {store.studies.map((s) => {
+                const here = shownOn(s, interval);
+                return (
+                  <li key={s.id} className="dw-row" data-study-id={s.id} data-study-kind={s.kind} data-shown-here={here}>
+                    <span className="dw-row-name">
+                      {nameOf(s)}
+                      {!here ? (
+                        <>
+                          {' '}
+                          <span className="lt-muted">{word('Hidden on this interval')}</span>
+                        </>
+                      ) : null}
+                    </span>
+                    <div className="dw-row-actions">
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
+                        {here
+                          ? t('Hide on {interval}', { interval: intervalLabel(interval) })
+                          : t('Show on {interval}', { interval: intervalLabel(interval) })}
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => setEditing(s.id)}>
+                        {t('Edit {name}', { name: nameOf(s) })}
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => remove(s.id)}>
+                        {t('Remove {name}', { name: nameOf(s) })}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>,
+          treeSlot,
+        )}
+      {menu && host ? (
+        <PaneLabels
+          element={host.element}
+          heights={() => host.chart.panes().map((pane) => pane.getHeight())}
+          labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
+          onPrice={shown.flatMap((s) => labelOf(s.id, 'price'))}
+        />
+      ) : null}
+      {menu?.rows(
+        store.studies.map((s) => ({ id: s.id, name: nameOf(s), note: noteOf(s), open: () => setEditing(s.id) })),
+        () => setAdding(true),
+      )}
+      {menu ? (
+        <div className="st-managed" hidden={!menu.managing}>
+          {parts}
+        </div>
+      ) : (
+        parts
+      )}
 
       <IndicatorDialog
         open={adding}
+        leftOut={leftOut}
         onOpenChange={setAdding}
         groupSize={group?.size ?? 0}
         onAdd={(kind: StudyKind, toGroup: boolean) =>

@@ -2,7 +2,6 @@ import type { SettingsBTools } from '../b-client';
 import { pagedResult } from '../../ui/page';
 import type { ApiResult } from '../../../../../shared/api';
 import { developersCopy } from './copy';
-import * as s from './schemas';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import {
   IDENTITY_API_KEYS_LIST,
@@ -26,14 +25,14 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /** An answer that says "no" in its data (`revoked: false`) is a refusal in words, never a quiet success. */
 const refusedWhen = <T>(result: ApiResult<T>, notDone: (data: T) => boolean, words: () => string): ApiResult<T> =>
   result.ok && notDone(result.data) ? { ok: false, reason: 'error', code: 'portal.local', message: words() } : result;
 
-export const developersApi = ({ query, identityQueryRecord, identityMutateRecord, queryRecord, mutateRecord }: SettingsBTools) => ({
-  // ---- API keys and request signing (identity service) ----
+export const developersApi = ({ identityQueryRecord, identityMutateRecord, queryRecord, mutateRecord }: SettingsBTools) => ({
   keysList: (signal?: AbortSignal) => identityQueryRecord(IDENTITY_API_KEYS_LIST, { limit: 200 }, signal),
   keyCreate: (input: { name: string; scopes: string[] }) => identityMutateRecord(IDENTITY_API_KEYS_CREATE, { ...input, mode: 'sandbox' }),
   keyRevoke: async (keyId: string) =>
@@ -47,7 +46,6 @@ export const developersApi = ({ query, identityQueryRecord, identityMutateRecord
   signingRotate: (keyId: string) => identityMutateRecord(IDENTITY_ROTATE_SIGNING_SECRET, { keyId }),
   ipsBind: (keyId: string, ips: string[]) => identityMutateRecord(IDENTITY_BIND_API_KEY_IP_ALLOWLIST, { keyId, ips }),
   ipsUnbind: (keyId: string, ip: string) => identityMutateRecord(IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST, { keyId, ip }),
-  // ---- webhooks (merchantOps.webhooks.*) ----
   endpointsList: async (cursor: string | undefined, status: string, search: string, signal?: AbortSignal) =>
     pagedResult(
       await queryRecord(
@@ -98,6 +96,6 @@ export const developersApi = ({ query, identityQueryRecord, identityMutateRecord
   deliveriesRecover: (endpointId: string, since: string, requestId: string) =>
     mutateRecord(PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER, { endpointId, since, requestId }),
   webhookPolicy: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_POLICY, {}, signal),
-  webhookCatalogue: (signal?: AbortSignal) => query('merchantOps.webhooks.catalogue', {}, s.catalogueSchema, signal),
+  webhookCatalogue: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE, {}, signal),
   webhookGuide: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_WEBHOOKS_GUIDE, {}, signal),
 });

@@ -15,11 +15,12 @@ if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
 const PERSON = '66666666-6666-4666-8666-666666666666';
+const personOf = (n: number) => `66666666-6666-4666-8666-${String(n).padStart(12, '0')}`;
 const MONTH = '1999-11';
 const NEXT = '1999-12';
 const AT = new Date('1999-11-30T23:59:00.000Z');
-const take = (store: PostgresPaidSignatureStore, n: number, month = MONTH, ceiling = 3) =>
-  store.take({ key: paidSignatureKey(PERSON, `k${n}`), userId: PERSON, month, at: AT }, ceiling);
+const take = (store: PostgresPaidSignatureStore, n: number, month = MONTH, ceiling = 3, userId = personOf(n)) =>
+  store.take({ key: paidSignatureKey(userId, `k${n}`), userId, month, at: AT }, ceiling);
 
 describe('paid signature store (Postgres)', () => {
   const cleanup = () => sql`DELETE FROM protocol.paid_signatures WHERE month IN (${MONTH}, ${NEXT})`;
@@ -34,18 +35,29 @@ describe('paid signature store (Postgres)', () => {
     await db.close();
   });
 
-  it('counts each key once a month, refuses past the ceiling, and starts the next month at zero', async () => {
+  it('counts each key once a month, refuses past the shared ceiling, and starts the next month at zero', async () => {
     const store = new PostgresPaidSignatureStore(sql);
     expect(await take(store, 1)).toEqual({ counted: true, refused: false, count: 1 });
     expect(await take(store, 1)).toEqual({ counted: false, refused: false, count: 1 });
     await take(store, 2);
     await take(store, 3);
-    expect(await take(store, 4)).toEqual({ counted: false, refused: true, count: 3 });
+    expect(await take(store, 4)).toEqual({ counted: false, refused: true, refusedBy: 'ceiling', count: 3 });
     expect(await store.count(MONTH)).toBe(3);
     expect(await take(store, 4, NEXT)).toEqual({ counted: true, refused: false, count: 1 });
   });
 
-  it('twenty prepares at once never take more than the ceiling', async () => {
+  it('caps one person below the shared ceiling under concurrent prepares while leaving the rest for another person (#12384)', async () => {
+    await cleanup();
+    const store = new PostgresPaidSignatureStore(sql);
+    const results = await Promise.all(Array.from({ length: 20 }, (_, n) => take(store, 200 + n, MONTH, 20, PERSON)));
+    // Under a shared ceiling of 20, one person's share is 2 (10%), leaving 18 for everyone else.
+    expect(results.filter((r) => r.counted)).toHaveLength(2);
+    expect(results.filter((r) => r.refused && r.refusedBy === 'person')).toHaveLength(18);
+    expect(await store.count(MONTH)).toBe(2);
+    expect(await take(store, 999, MONTH, 20, personOf(999))).toEqual({ counted: true, refused: false, count: 3 });
+  });
+
+  it('twenty prepares at once from distinct people never take more than the shared ceiling', async () => {
     await cleanup();
     const store = new PostgresPaidSignatureStore(sql);
     const results = await Promise.all(Array.from({ length: 20 }, (_, n) => take(store, 100 + n, MONTH, 5)));

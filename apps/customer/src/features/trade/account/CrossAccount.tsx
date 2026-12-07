@@ -4,8 +4,9 @@ import { ScrollTable } from '../../more';
 import { usePolled } from '../../protocol';
 import type { AsOf, VenueAccountSummary } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useVenueApi } from '../venue/VenueKit';
+import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * The venue account's cross collateral and its cross positions (J-derivatives-25 #7 #8), every figure exactly as the venue
@@ -32,7 +33,7 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
           <h3>{t('collateralTitle')}</h3>
           <p className="lt-hint">
             {t('collateralSource', { venue: venue.name })} ·{' '}
-            <span data-as-of={summary?.asOf}>{summary ? new Date(summary.asOf).toLocaleTimeString() : ''}</span>
+            <span data-as-of={summary?.asOf}>{summary ? localeTime(new Date(summary.asOf)) : ''}</span>
           </p>
           {rows === null ? (
             <p data-testid="cross-collateral-unpublished">{t('collateralUnpublished', { venue: venue.name })}</p>
@@ -111,7 +112,11 @@ export function CrossPositions({ owner, venue, asset, revision }: { owner: strin
               {t('sharedMargin', { amount: p.margin, asset })}
             </td>
             <td data-cell="liquidation" data-value={p.liquidationPrice.known ? p.liquidationPrice.value : ''}>
-              {p.liquidationPrice.known ? p.liquidationPrice.value : t('accountLevel')}
+              {p.liquidationPrice.known || ('none' in p.liquidationPrice && p.liquidationPrice.none) ? (
+                <Known value={p.liquidationPrice} render={(x) => x} />
+              ) : (
+                t('accountLevel')
+              )}
             </td>
           </tr>
         ))}

@@ -29,6 +29,7 @@ import {
   BRIDGE_ATTESTER_URL,
   BRIDGE_TOKEN,
   chainRecordPath,
+  PQ_RELAY_URL,
   RELAY_URL,
   SECOND_CHAIN_ID,
   SECOND_GATE_URL,
@@ -58,6 +59,14 @@ function swapPaymaster() {
   const file = chainRecordPath();
   if (!existsSync(file)) return null;
   return JSON.parse(readFileSync(file, 'utf8')).swapPaymaster ?? null;
+}
+
+/** The stack's TEST venue connection lifetime: one minute (the journeys'), or the whole seconds a start names. */
+export function venueConnectionTtl(raw) {
+  const value = raw?.trim() ?? '';
+  if (!value) return 'TEST:60';
+  if (!/^\d+$/.test(value)) throw new Error(`LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS must be whole seconds, got "${raw}"`);
+  return `TEST:${value}`;
 }
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, PUBLIC_ORIGIN }) => ({
@@ -105,8 +114,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // expiry step waits a minute, and a wallet sanctions list of one TEST address the journey derives from a TEST seed.
       // Production stays blank and connecting refuses protocol.venue_connection_ttl_unset / protocol.wallet_sanctions_unset.
       // `LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS=off` on a start or restart leaves the list blank instead, so the blank-list
-      // refusal can be seen too (J-wallet-09 #1).
-      PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: 'TEST:60',
+      // refusal can be seen too (J-wallet-09 #1). `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=<whole seconds>` on a start or
+      // restart sets another TEST lifetime: the beta's testers would otherwise see a connection expire the minute they
+      // sign it (#14305).
+      PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: venueConnectionTtl(process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS),
       // LOCAL TEST only: `LOCAL_STACK_TEST_REGION_SERVED=off` on a restart adds a TEST business block for the TEST region
       // AA (a user-assigned ISO code, no country; packages/config jurisdiction.ts testBusinessBlocksFromEnv), and edge.mjs
       // then stamps every request from AA, so the venue wallet's jurisdiction guard refuses denied.region_blocked with its
@@ -116,7 +127,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
         ? {}
         : { PROTOCOL_WALLET_SANCTIONS: 'TEST:0xe6d1aB28c0f3477FdBdAC2df19743CEae59e8A83' }),
       // LOCAL TEST only (same profile): the embedded self-custody wallet's provider (J-wallet-22) is the labelled TEST
-      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create my wallet
+      // provider this stack runs (local-test-wallet-provider.mjs), on loopback. Production stays blank and Create with a passkey
       // refuses wallet.embedded_provider_unset. `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=off` on a restart leaves it blank, so
       // that refusal can be seen too (J-wallet-22 #1); `=no-export` sets TEST:test-no-export, the same TEST provider
       // standing in for one whose plan offers no key export (J-wallet-22 #5); `=turnkey` names the owner's provider, reached
@@ -197,6 +208,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // LOCAL TEST only: the TEST chain's P2P escrow (seed-test-chain.ts ensureP2pEscrow), so a contract-escrow P2P order
       // (J-p2p-21) opens a real SovereignEscrow deal. Production stays blank and refuses protocol.escrow_not_deployed.
       ...(chain?.p2pEscrow ? { PROTOCOL_P2P_ESCROW_ADDRESS: chain.p2pEscrow } : {}),
+      // LOCAL TEST only, labelled in the same file: the post-quantum account (J-wallet-27), its factory on the TEST chain and
+      // the TEST relayer and its TEST daily cap on sends. Blank in production and on a stack opened on a public name, whose
+      // `sign.` host serves no page yet.
+      ...(chain?.pqFactory && !PUBLIC_ORIGIN
+        ? { PROTOCOL_PQ_FACTORY_ADDRESS: chain.pqFactory, PROTOCOL_PQ_RELAY_URL: PQ_RELAY_URL, PROTOCOL_PQ_RELAY_SENDS_PER_DAY: '1000' }
+        : {}),
       // LOCAL TEST only: the TEST chain's lending market (seed-test-chain.ts ensureLendingParts), so a wallet's lending
       // position is read from a real IsolatedLendingMarket. Production stays blank and refuses protocol.lending_market_unset.
       ...(() => {

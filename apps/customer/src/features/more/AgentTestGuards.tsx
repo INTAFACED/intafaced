@@ -21,7 +21,7 @@ type EngineRun = Extract<OwnAgentTestRun, { kind: 'engine_run' }>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** A code from svc-agents in the panel's words, with the code beside it: the one alert. */
-export function CodeAlert({ code }: { code: string }) {
+function CodeAlert({ code }: { code: string }) {
   const { t } = agentTestRunsCopy.useCopy();
   const key = `code_${code.replaceAll('.', '_')}`;
   return (

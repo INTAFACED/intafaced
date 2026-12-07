@@ -36,7 +36,7 @@
     "garden/asset-id-schema": "error",
     "garden/restart-through-helper": "error",
     "garden/no-history-comment": "error",
-    "garden/no-new-comment": "error",
+    "garden/no-low-value-comment": "error",
     "garden/no-copied-journey-function": "error",
     "garden/no-class-selector": "error",
     "garden/switch-needs-default": "error",
@@ -48,12 +48,25 @@
     "garden/no-raw-stored-search": "error",
     "garden/no-call-by-name": "error",
     "garden/no-runtime-swap": "error",
+    "garden/no-raw-ledger-post": "error",
+    "garden/no-hand-post-outcome": "error",
+    "garden/no-unlocked-read-modify-write": "error",
+    "garden/no-raw-stream": "error",
+    "garden/no-old-kit": "error",
+    "garden/no-own-market-read": "error",
+    "garden/no-read-only-use-owner": "error",
+    "garden/no-duplicate-wallet-bar": "error",
+    "garden/no-hand-venue-answer": "error",
     "garden/no-switch-router": "error",
+    "garden/no-bank-list": "error",
+    "garden/no-box-own-read": "error",
     "garden/no-cross-feature-import": "error",
+    "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
+    "garden/no-bare-locale-format": "error",
     "typescript/no-explicit-any": "error",
     "react-hooks/exhaustive-deps": "error",
     "react/refs": "off",
@@ -89,6 +102,25 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "apps/customer/src/screens/trade/perps/perps-fit.pw.mjs",
+        "apps/customer/src/screens/trade/perps/desk-fit/*.pw.mjs",
+        "apps/customer/src/screens/trade/perps/desk-render/*.test.tsx"
+      ],
+      "rules": { "max-lines": ["error", { "max": 350 }] }
+    },
+    {
+      "files": ["apps/customer/src/screens/trade/perps/perps-desk.render.test.tsx"],
+      "rules": { "max-lines": ["error", { "max": 923 }] }
+    },
+    {
+      "files": [
+        "apps/customer/src/screens/trade/perps/testing/*.test-util.mjs",
+        "apps/customer/src/screens/trade/perps/testing/*.test-util.tsx"
+      ],
+      "rules": { "max-lines": ["error", { "max": 600 }] }
     },
     {
       "files": ["apps/customer/src/screens/trade/desk/VenueSpotDesk.tsx"],

@@ -14,8 +14,9 @@ import { defineProcedure, type Refusals } from './procedure.js';
  * - Net result: the venue's realised result, less the venue's fee and our builder fee, plus or minus the funding the
  *   venue booked on the position while it was open, each part as the venue reports it. A closing fill the venue reports
  *   no realised result for leaves `realisedPnl` and `netPnl` null, never 0.
- * - The planned stop and target are the stop-loss and take-profit trigger orders the trade opened with: attached to the
- *   order of its first fill, else placed before its second fill. None: `null`, never guessed.
+ * - The planned stop and target are the stop-loss and take-profit trigger orders the trade opened with: attached to its
+ *   entry order (the order of its first fill, filled in one piece or several), else placed before another order's first
+ *   fill. None: `null`, never guessed.
  * - 1R = |entry − stop| × the largest size; R = net result ÷ 1R, to four places. No stop: `rMissing: 'no_stop_when_opened'`;
  *   a stop at the entry (1R = 0): `'stop_at_entry'`.
  * - MAE and MFE: the worst and best price the venue's 1-minute candles reached over the trade's time, in price, dollars
@@ -36,7 +37,11 @@ import { defineProcedure, type Refusals } from './procedure.js';
  */
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
-const READ = { caller: 'scope', scope: 'trade:read', module: 'trade' } as const;
+/**
+ * The trade jurisdiction as the venue's REST door runs it, the trading checks' clear counting (svc-trade
+ * `venue/venue-trade-clear.ts`): the journal reads the person's own venue account, which that door lets them trade.
+ */
+const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 
@@ -96,10 +101,13 @@ export const journalTradeFiguresSchema = z.object({
   realisedPnl: decimal.nullable(),
   venueFees: decimal,
   builderFees: decimal,
-  /** The funding the venue booked on the position while it was open (paid: below zero), and in how many payments. */
-  funding: decimal,
-  fundingPayments: z.number().int().min(0),
-  /** realisedPnl − venueFees − builderFees + funding; null with realisedPnl. */
+  /**
+   * The funding the venue booked on the position while it was open (paid: below zero), and in how many payments; both
+   * null when the venue offers no funding history, so the funding is not known.
+   */
+  funding: decimal.nullable(),
+  fundingPayments: z.number().int().min(0).nullable(),
+  /** realisedPnl − venueFees − builderFees + funding; null with realisedPnl or funding. */
   netPnl: decimal.nullable(),
   plannedStop: decimal.nullable(),
   plannedTarget: decimal.nullable(),

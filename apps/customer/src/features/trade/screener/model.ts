@@ -4,6 +4,7 @@
  * range, over every market or one watchlist. A blank bound is not set and filters nothing; it is never a default bound.
  * Money and prices stay decimal strings and scaled bigints: no float decides a row.
  */
+import { sortRows } from '@intafaced/ui/lit/templates';
 import {
   SCREEN_COLUMNS,
   SCREEN_TIMEFRAMES,
@@ -17,7 +18,30 @@ import { dec, ratio, str, sub } from '../../../data/decimal';
 export type ScreenColumn = (typeof SCREEN_COLUMNS)[number];
 export type ScreenTimeframe = (typeof SCREEN_TIMEFRAMES)[number];
 export type ScreenFilters = SavedScreen['filters'];
-export { SCREEN_COLUMNS, SCREEN_TIMEFRAMES };
+export type ScreenSort = NonNullable<SavedScreen['sort']>;
+export type ScreenKind = NonNullable<ScreenFilters['kind']>;
+export { SCREEN_TIMEFRAMES };
+
+/** The markets a screen is over: one saved with no kind is over spot markets. */
+export const kindOf = (filters: ScreenFilters): ScreenKind => filters.kind ?? 'spot';
+
+/** The columns a kind has figures for: a spot market has no funding, and the venue publishes no high or low for a perpetual. */
+export const columnsFor = (kind: ScreenKind): ScreenColumn[] =>
+  SCREEN_COLUMNS.filter((column) => (kind === 'spot' ? column !== 'funding' : column !== 'high' && column !== 'low'));
+
+/** The four starts: every market, ordered by one figure. */
+export const SCREEN_STARTS = {
+  gainers: { by: 'change', direction: 'desc' },
+  losers: { by: 'change', direction: 'asc' },
+  volume: { by: 'volume', direction: 'desc' },
+  funding: { by: 'funding', direction: 'desc' },
+} as const satisfies Record<string, ScreenSort>;
+export type ScreenStart = keyof typeof SCREEN_STARTS;
+const STARTS = Object.keys(SCREEN_STARTS) as ScreenStart[];
+
+/** The start this order is, or null when it is none of them. */
+export const startOf = (sort: ScreenSort | undefined): ScreenStart | null =>
+  STARTS.find((start) => SCREEN_STARTS[start].by === sort?.by && SCREEN_STARTS[start].direction === sort.direction) ?? null;
 
 export const BLANK_FILTERS: ScreenFilters = {
   quote: null,
@@ -29,7 +53,6 @@ export const BLANK_FILTERS: ScreenFilters = {
   universe: 'all',
   listId: null,
 };
-export const DEFAULT_COLUMNS: readonly ScreenColumn[] = ['last', 'change', 'volume'];
 
 /** A bound as typed: trimmed, and blank (or not a decimal) is null, never zero. */
 export function boundOf(text: string): string | null {
@@ -40,9 +63,59 @@ export function boundOf(text: string): string | null {
 /** A typed bound that is neither blank nor a decimal: the form says so instead of applying it. */
 export const isBadBound = (text: string) => text.trim() !== '' && boundOf(text) === null;
 
+/** The filter form as typed. */
+export type BoundKey = 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
+export const BOUNDS: readonly BoundKey[] = ['changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
+export type Draft = Record<BoundKey, string> & { quote: string; over: string; kind: ScreenKind };
+
+export const draftOf = (filters: ScreenFilters): Draft => ({
+  quote: filters.quote ?? '',
+  changeMin: filters.changeMin ?? '',
+  changeMax: filters.changeMax ?? '',
+  volumeMin: filters.volumeMin ?? '',
+  lastMin: filters.lastMin ?? '',
+  lastMax: filters.lastMax ?? '',
+  over: filters.universe === 'list' && filters.listId ? `list:${filters.listId}` : 'all',
+  kind: kindOf(filters),
+});
+
+export const filtersOf = (draft: Draft): ScreenFilters => {
+  const listId = draft.over.startsWith('list:') ? draft.over.slice(5) : null;
+  return {
+    quote: draft.quote === '' ? null : draft.quote,
+    changeMin: boundOf(draft.changeMin),
+    changeMax: boundOf(draft.changeMax),
+    volumeMin: boundOf(draft.volumeMin),
+    lastMin: boundOf(draft.lastMin),
+    lastMax: boundOf(draft.lastMax),
+    universe: listId ? 'list' : 'all',
+    listId,
+    ...(draft.kind === 'perpetual' ? { kind: draft.kind } : {}),
+  };
+};
+
 export interface Row {
   market: MarketRow;
   ticker: TickerRow | undefined;
+  /** A perpetual's funding rate an hour, as a ratio; null or absent when the venue publishes none. */
+  funding?: string | null;
+}
+
+/**
+ * A row's 24 h volume: a spot market's in its base asset; a perpetual's in its quote asset, so contracts on different
+ * coins compare.
+ */
+export const volumeOf = ({ ticker }: Row, kind: ScreenKind): string | null =>
+  (kind === 'spot' ? ticker?.baseVolume24h : ticker?.quoteVolume24h) ?? null;
+
+/** The rows in a screen's order; a row whose figure is unknown stays last both ways. With no order, the listing's. */
+export function orderRows(rows: readonly Row[], sort: ScreenSort | undefined, kind: ScreenKind): Row[] {
+  const columns = [
+    { id: 'change', sortType: 'decimal' as const, sortValue: (row: Row) => row.ticker?.changePct24h ?? null },
+    { id: 'volume', sortType: 'decimal' as const, sortValue: (row: Row) => volumeOf(row, kind) },
+    { id: 'funding', sortType: 'decimal' as const, sortValue: (row: Row) => row.funding ?? null },
+  ];
+  return sortRows(rows, columns, sort ? { columnId: sort.by, direction: sort.direction } : null);
 }
 
 /** The filter steps in the order they are applied; the empty state names the first that leaves nothing. */
@@ -76,7 +149,7 @@ function passes(step: FilterStep, row: Row, filters: ScreenFilters, universe: Re
     case 'changeMax':
       return atMost(points(ticker?.changePct24h), filters.changeMax);
     case 'volumeMin':
-      return atLeast(dec(ticker?.baseVolume24h), filters.volumeMin);
+      return atLeast(dec(volumeOf(row, kindOf(filters))), filters.volumeMin);
     case 'lastMin': {
       const bound = filters.lastMin;
       const last = dec(ticker?.last);
@@ -105,9 +178,14 @@ export function screen(
   tickers: Readonly<Record<string, TickerRow>> | undefined,
   filters: ScreenFilters,
   universe: readonly string[] | null,
+  funding: Readonly<Record<string, string | null>> = {},
 ): Screened {
   const inList = universe === null ? null : new Set(universe);
-  let rows: Row[] = markets.map((market) => ({ market, ticker: tickers?.[market.symbol] }));
+  let rows: Row[] = markets.map((market) => ({
+    market,
+    ticker: tickers?.[market.symbol],
+    funding: funding[market.symbol] ?? null,
+  }));
   for (const step of STEPS) {
     const before = rows.length;
     rows = rows.filter((row) => passes(step, row, filters, inList));
@@ -119,7 +197,7 @@ export function screen(
 /** The open hour/day bar's start for a timeframe, in epoch ms. */
 const TIMEFRAME_MS: Record<Exclude<ScreenTimeframe, '24h'>, number> = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 export const isCandleTimeframe = (tf: ScreenTimeframe): tf is Exclude<ScreenTimeframe, '24h'> => tf !== '24h';
-export const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
+const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
 
 /** [time, open, high, low, close, volume] as the candle read sends it. */
 export type CandleRow = readonly [number, string, string, string, string, string];
@@ -175,6 +253,7 @@ const CSV_HEADER: Record<ScreenColumn, (tf: ScreenTimeframe) => string> = {
   volume: () => 'volume_24h',
   high: () => 'high_24h',
   low: () => 'low_24h',
+  funding: () => 'funding_1h',
 };
 
 /**
@@ -186,6 +265,7 @@ export function resultsCsv(
   columns: readonly ScreenColumn[],
   tf: ScreenTimeframe,
   changeOf: (row: Row) => string | null,
+  kind: ScreenKind = 'spot',
 ): string {
   const shown = orderedColumns(columns);
   const lines = [['symbol', ...shown.map((column) => CSV_HEADER[column](tf))].join(',')];
@@ -194,9 +274,10 @@ export function resultsCsv(
     const value: Record<ScreenColumn, string | null | undefined> = {
       last: ticker?.last,
       change: changeOf(row),
-      volume: ticker?.baseVolume24h,
+      volume: volumeOf(row, kind),
       high: ticker?.high24h,
       low: ticker?.low24h,
+      funding: row.funding,
     };
     lines.push([cell(row.market.symbol), ...shown.map((column) => cell(value[column]))].join(','));
   }

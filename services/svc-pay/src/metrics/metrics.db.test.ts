@@ -34,6 +34,7 @@ import {
   type MetricsRuntime,
 } from './index.js';
 import type { MerchantDayRow, StatusRow, LinkRow } from './compute.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * W2 acceptance suite for the metrics read model. Postgres is real: the figures
@@ -258,7 +259,7 @@ describe('svc-pay metrics read model PG-hard', { timeout: 30_000 }, () => {
       new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 }),
       new BankPayoutAbsentAdapter(),
     ]);
-    pay = new PayService(sql, ledger, rails, {
+    pay = new PayService(sql, payLedgerOver(ledger), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

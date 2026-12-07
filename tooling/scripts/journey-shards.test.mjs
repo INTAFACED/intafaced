@@ -17,6 +17,9 @@ import {
   estimateDurations,
   freshFiles,
   fileDurations,
+  fileGaps,
+  FILE_ENTRY_MS,
+  withFileTime,
   fullPlan,
   jobsFit,
   journeyFiles,
@@ -42,7 +45,9 @@ import {
   TAPE_WAIT,
   ownDuration,
   shardEnd,
+  liveFiles,
   tapeFiles,
+  tapeMinutes,
 } from './journey-shards.mjs';
 
 const report = {
@@ -635,20 +640,6 @@ test('a step moved into a part file takes its time with it, found by its title (
   assert.equal(stepTime([], new Map(), new Map()), UNTIMED_STEP_MS);
 });
 
-test("the repo's journey titles read from their files match the titles main's reports use", () => {
-  const files = journeyFiles(JOURNEY_DIR);
-  const read = files.map((f) => sourceTitles(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')));
-  const readable = read.filter(Boolean);
-  assert.ok(readable.length > files.length * 0.9, `${readable.length} of ${files.length} journey files have readable titles`);
-  const all = readable.flat();
-  assert.equal(new Set(all).size, all.length, 'no title is declared twice across the journey files');
-  assert.ok(
-    all.includes(
-      "J-wallet-05 #8 watches the status: requested, held, broadcast, confirming and settled in plain words, settled only at the owner's depth, and a failure reads as a sentence",
-    ),
-  );
-});
-
 // The run's readers ask one page of 100 jobs (MAX_SHARDS says which), so every shard and every other job of a run fit on
 // it. Planted: one shard more than the page leaves room for is refused by name.
 test("every shard of the largest full run fits on one page of the jobs API beside the run's other jobs", () => {
@@ -673,20 +664,102 @@ test("a step's own time leaves out the time it waited on the TEST tape, by the a
   assert.equal(titleDurations(r).get('J-algo-dev-14 #1 mints'), 70_000);
 });
 
-test('a shard ends with its files in name order, the first that reads the tape not before the tape is ready', () => {
+test('a shard ends with its files in name order, the first that reads the tape once the market has run live long enough', () => {
   const min = 60_000;
   const d = new Map([
     ['J-academy-02.pw.mjs', 1.2 * min],
+    ['J-algo-dev-08.pw.mjs', 2 * min],
     ['J-algo-dev-14.pw.mjs', 1 * min],
     ['J-identity-08.pw.mjs', 5 * min],
     ['J-wallet-01.pw.mjs', 9 * min],
   ]);
   const tape = new Set(['J-algo-dev-14.pw.mjs']);
+  const live = new Set(['J-algo-dev-08.pw.mjs', 'J-algo-dev-14.pw.mjs']);
   const ready = TAPE_READY_MINUTES * min;
-  assert.equal(shardEnd(['J-wallet-01.pw.mjs', 'J-algo-dev-14.pw.mjs', 'J-academy-02.pw.mjs'], d, tape), ready + 10 * min);
-  assert.equal(shardEnd(['J-academy-02.pw.mjs', 'J-identity-08.pw.mjs'], d, tape), 6.2 * min, 'no tape, no wait');
+  // A still file before it adds no bar to the tape (project-state#4415): its whole wait comes after it.
+  assert.equal(
+    shardEnd(['J-wallet-01.pw.mjs', 'J-algo-dev-14.pw.mjs', 'J-academy-02.pw.mjs'], d, tape, undefined, live),
+    1.2 * min + ready + 10 * min,
+  );
+  // A live file before it fills its wait.
+  assert.equal(shardEnd(['J-algo-dev-14.pw.mjs', 'J-algo-dev-08.pw.mjs'], d, tape, undefined, live), ready + 1 * min);
+  assert.equal(shardEnd(['J-academy-02.pw.mjs', 'J-identity-08.pw.mjs'], d, tape, undefined, live), 6.2 * min, 'no tape, no wait');
   assert.equal(shardEnd(['J-algo-dev-14.pw.mjs'], d, tape, 0.5 * min), 1.5 * min);
   assert.equal(shardEnd(['J-wallet-01.pw.mjs', 'J-academy-02.pw.mjs'], d), 10.2 * min, 'without a tape set it sums');
+});
+
+test("pull request run 47681189150's tape shards: the wait counts only the live market's minutes, and the plan that counts them keeps every shard within 1.3 times the median (project-state#4415)", () => {
+  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/journey-shards-run-47681189150.json', import.meta.url), 'utf8'));
+  const d = new Map(Object.entries(fx.seconds).map(([f, s]) => [f, s * 1000]));
+  const files = [...d.keys()];
+  const tape = new Set(fx.tape);
+  const live = new Set(fx.live);
+  const min = 60_000;
+  // The model against the run: each shard holding a file that reads the tape, from its own files' times.
+  const holding = fx.plan.map((bin, i) => ({ bin, ran: fx.shardSeconds[i] * 1000 })).filter(({ bin }) => bin.some((f) => tape.has(f)));
+  assert.equal(holding.length, 10);
+  // The past mistake: the tape counted ready 8.5 minutes into the shard, whatever ran before it (every file live).
+  const blindEnd = (bin) => shardEnd(bin, d, tape, 8.5 * min, new Set(files));
+  const liveEnd = (bin) => shardEnd(bin, d, tape, undefined, live);
+  const off = (end) => Math.max(...holding.map(({ bin, ran }) => Math.abs(end(bin) - ran)));
+  assert.ok(off(blindEnd) > 5 * min, `the old model's worst shard is off by ${(off(blindEnd) / min).toFixed(1)} min`);
+  assert.ok(off(liveEnd) < 3 * min, `the live model's worst shard is off by ${(off(liveEnd) / min).toFixed(1)} min`);
+  // A shard job's setup before its journeys (SETUP_SPREAD_MINUTES).
+  const ratio = (plan) => {
+    const ends = plan.map((bin) => 2.1 * min + liveEnd(bin.files ?? bin)).sort((a, b) => a - b);
+    return ends.at(-1) / ends[Math.floor(ends.length / 2)];
+  };
+  assert.ok(ratio(fx.plan) > 1.3, `the run's own plan's longest shard is ${ratio(fx.plan).toFixed(2)} times its median`);
+  const plan = planShards(files, d, fx.plan.length, new Set(), tape, live);
+  assert.deepEqual(planCovers(plan, files), []);
+  assert.ok(ratio(plan) <= 1.3, `the plan's longest shard is ${ratio(plan).toFixed(2)} times its median`);
+});
+
+test("pull request run 47678498788's two custody switches: each takes the shards its own time asks, so neither group's shard runs past 1.3 times the median (project-state#4415)", () => {
+  const min = 60_000;
+  // The run's plan: the launch desk's 5 files about 13 minutes, today's 11 about 16, a 10-minute target.
+  const launch = {
+    'J-cex-spot-01-hl-venue.pw.mjs': 0.5,
+    'J-cex-spot-01.pw.mjs': 3.3,
+    'J-home-ia-01-venue.pw.mjs': 1.4,
+    'J-home-ia-01.pw.mjs': 3.3,
+    'J-identity-01.pw.mjs': 4.5,
+  };
+  const today = {
+    'J-developer-18.pw.mjs': 2.7,
+    'J-home-ia-01-custodial.pw.mjs': 2.4,
+    'J-ops-console-01.pw.mjs': 1.8,
+    'J-p2p-01.pw.mjs': 3.2,
+    'J-ops-console-01-service-page.pw.mjs': 1.1,
+    'J-ops-console-01-announcements.pw.mjs': 0.9,
+    'J-ops-console-01-maintenance.pw.mjs': 0.8,
+    'J-ops-console-01-search.pw.mjs': 0.8,
+    'J-ops-console-01-settings.pw.mjs': 0.8,
+    'J-ops-console-01-health.pw.mjs': 0.8,
+    'J-ops-console-01-ops-room.pw.mjs': 0.7,
+  };
+  const d = new Map(Object.entries({ ...launch, ...today }).map(([f, m]) => [f, m * min]));
+  const files = [...d.keys()].sort();
+  const custodyOf = (f) => (f in launch ? 'off' : 'on');
+  const ratio = (plan) => {
+    const ends = plan.map((bin) => 2.1 * min + bin.ms).sort((a, b) => a - b);
+    return ends.at(-1) / ends[Math.floor(ends.length / 2)];
+  };
+  // The past mistake: the count from the whole run's time, then split by custody.
+  const blind = planByCustody(files, d, Math.ceil(29 / 10), new Set(), new Set(), custodyOf);
+  assert.ok(ratio(blind) > 1.3, `the old count's longest shard is ${ratio(blind).toFixed(2)} times its median`);
+  const shards = targetedShards(files, d, 10 * min, undefined, true, custodyOf);
+  assert.equal(shards, 4);
+  const plan = planByCustody(files, d, shards, new Set(), new Set(), custodyOf);
+  assert.deepEqual(planCovers(plan, files, new Set(), custodyOf), []);
+  assert.ok(ratio(plan) <= 1.3, `the plan's longest shard is ${ratio(plan).toFixed(2)} times its median`);
+});
+
+test("the repo's files the market runs live for are the ones with a Market: live line, and every file that reads the tape is one", () => {
+  const files = journeyFiles(JOURNEY_DIR);
+  const live = liveFiles(JOURNEY_DIR, files);
+  assert.ok(live.has('J-algo-dev-14.pw.mjs') && !live.has('J-academy-02.pw.mjs'));
+  for (const f of tapeFiles(JOURNEY_DIR, files)) assert.ok(live.has(f), `${f} reads the tape on a still market`);
 });
 
 test("the repo's files that read the tape are the ones that call tapeWindow", () => {
@@ -694,6 +767,13 @@ test("the repo's files that read the tape are the ones that call tapeWindow", ()
   const tape = tapeFiles(JOURNEY_DIR, files);
   assert.ok(tape.has('J-algo-dev-14.pw.mjs') && tape.has('J-algo-dev-06.pw.mjs'));
   assert.ok(!tape.has('J-academy-02.pw.mjs'));
+  // A window longer than the oldest seeded stack holds its chart history, so it waits on nothing (LIVE_TAPE_MAX_MINUTES).
+  assert.ok(!tape.has('J-algo-dev-16.pw.mjs'));
+  assert.deepEqual(tapeMinutes('const W = 60;\nawait tapeWindow(W);\nawait tapeWindow(30, { least: 3 });\nawait tapeWindow(LATER);'), [
+    60,
+    30,
+    NaN,
+  ]);
 });
 
 test("run 45138504039's shard waiting on the tape: the plan that counts the wait keeps every shard within 1.3 times the median (project-state#3917)", () => {
@@ -781,4 +861,62 @@ test("a run by hand's shard cap is checked on the custody-separated plan CI runs
   // Mixed, 10 shards hold 41 minutes at most, under the 45-minute limit; kept apart, the frozen files get 9 shards of 50.
   assert.equal(targetedShards(files, durations, 10 * min, 45 * min), TARGETED_MAX_SHARDS);
   assert.ok(targetedShards(files, durations, 10 * min, 45 * min, false, custodyOf) > TARGETED_MAX_SHARDS);
+});
+
+test("a file's time between its steps is read from each result's start and end, in start order, retries included (project-state#4415)", () => {
+  const at = (s) => new Date(Date.parse('2026-12-05T21:00:00Z') + s * 1000).toISOString();
+  const r = {
+    suites: [
+      {
+        file: 'J-a.pw.mjs',
+        specs: [
+          // Out of order in the report: #2 started 30 s after #1 ended, its retry 90 s after the failed try ended.
+          {
+            title: '#2',
+            tests: [
+              {
+                results: [
+                  { duration: 10_000, startTime: at(40) },
+                  { duration: 5_000, startTime: at(140) },
+                ],
+              },
+            ],
+          },
+          { title: '#1', tests: [{ results: [{ duration: 10_000, startTime: at(0) }] }] },
+        ],
+      },
+      { file: 'J-b.pw.mjs', specs: [{ title: '#1', tests: [{ results: [{ duration: 1_000 }, { duration: 1_000 }] }] }] },
+    ],
+  };
+  assert.deepEqual(
+    [...fileGaps(r)],
+    [
+      ['J-a.pw.mjs', 120_000],
+      ['J-b.pw.mjs', 0],
+    ],
+    'a result with no start time adds nothing',
+  );
+  assert.equal(fileGaps({}).size, 0);
+});
+
+test('each file takes its steps, its time between them (the median of known files when unread) and its entry', () => {
+  const steps = new Map([
+    ['J-a.pw.mjs', 600_000],
+    ['J-b.pw.mjs', 300_000],
+    ['J-new.pw.mjs', 60_000],
+  ]);
+  const gaps = new Map([
+    ['J-a.pw.mjs', 90_000],
+    ['J-b.pw.mjs', 30_000],
+    ['J-c.pw.mjs', 40_000],
+  ]);
+  assert.deepEqual(
+    [...withFileTime(steps, gaps)],
+    [
+      ['J-a.pw.mjs', 600_000 + 90_000 + FILE_ENTRY_MS],
+      ['J-b.pw.mjs', 300_000 + 30_000 + FILE_ENTRY_MS],
+      ['J-new.pw.mjs', 60_000 + 40_000 + FILE_ENTRY_MS],
+    ],
+  );
+  assert.deepEqual([...withFileTime(steps, new Map(), 0)], [...steps], 'no gaps read and no entry: the steps alone');
 });

@@ -11,7 +11,8 @@
  *   PATCH  /api/v1/venue/spot-orders/:id            { triggerPrice, limitPrice? }: a live stop's new trigger
  *   DELETE /api/v1/venue/spot-orders/:id            cancel: what rests on the venue for it is cancelled there
  *   GET    /api/v1/venue/spot-agent?owner=          the spot-order key and whether the venue lists it approved
- *   POST   /api/v1/venue/spot-agent/prepare         { owner }: the unsigned approval of that key, for the wallet
+ *   POST   /api/v1/venue/spot-agent/prepare         { owner }: the unsigned approval (or renewal) of that key, for the wallet
+ *   POST   /api/v1/venue/spot-agent/revoke          { owner }: stops our signing, cancels live spot conditionals & TWAPs, prepares revoke_agent
  *
  * Reads need trade:read, writes trade:write, and every route the trade jurisdiction. Amounts travel as decimal strings.
  * A refusal answers its code as `error` and `intafacedCode`, with its words as `message`.
@@ -22,7 +23,7 @@ import { encodeVenueWire } from '@intafaced/venue-contracts';
 import { privateRead, privateWrite } from '../route-inventory.js';
 import { SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';
 import { UserVenueDoorError } from './user-venue-door.js';
-import { refusedAgentKey, venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
+import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
 export const SPOT_ORDERS_PATH = '/api/v1/venue/spot-orders';
 
@@ -31,11 +32,9 @@ export function attachSpotConditionalRoutes(
   spot: VenueSpotConditionals | null,
   deps: UserVenueRestDeps & { readonly regionOf?: (req: FastifyRequest) => string },
 ): void {
-  async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
+  function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
-    // A key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
-    if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);
     } catch (error) {
@@ -118,5 +117,12 @@ export function attachSpotConditionalRoutes(
     if (!principal) return;
     const owner = raw(req).owner;
     return answer(reply, (s) => s.prepareAgent(principal, typeof owner === 'string' ? owner : ''));
+  });
+
+  app.post('/api/v1/venue/spot-agent/revoke', privateWrite, async (req, reply) => {
+    const principal = await admit(req, reply, 'trade:write');
+    if (!principal) return;
+    const owner = raw(req).owner;
+    return answer(reply, (s) => s.revokeAgent(principal, typeof owner === 'string' ? owner : ''));
   });
 }

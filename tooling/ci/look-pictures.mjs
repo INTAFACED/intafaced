@@ -5,7 +5,7 @@
  * correct when only the layout is missing; only someone looking at the picture sees it.
  *
  * CI's `look` job (ci.yml, look-pr.yml) shoots every room on both sides and keeps each reached room's before, after and
- * diff pictures in the `look-pr-<k>` artifacts, named in `pictures-<k>-of-3.json`. The CI review's diff step waits here
+ * diff pictures in the `look-pr-<k>` artifacts, named in `pictures-<k>-of-<n>.json`. The CI review's diff step waits here
  * for those jobs on the pull request's exact head (`lookState`), unpacks the artifacts (`fetchLook`) and gives the
  * reviewer one band of each picture, cut where the two sides first differ (`changedBand`, `lookImages`): a whole room is
  * up to 12,000 pixels tall, and the API both refuses an image over 8,000 on a side and shrinks a tall one past reading.
@@ -61,28 +61,44 @@ export function lookState({ runs, jobsOf }) {
   return { state: 'ready', why: `CI run ${run.id}: every look gate shard finished`, run };
 }
 
-/** The first and last rows where two decoded pictures differ, over the rows both have (a height change counts below). */
-export function changedRows(a, b) {
+/**
+ * The first and last rows where two decoded pictures differ, over the rows both have (a height change counts below),
+ * and how many rows differ in all: `count` is what ranks the views (`pickViews`). Null when they don't differ.
+ */
+export function changedSpan(a, b) {
   const w = Math.min(a.width, b.width);
   const h = Math.min(a.height, b.height);
+  const row = (img, y) => Buffer.from(img.data.buffer, img.data.byteOffset + y * img.width * 4, w * 4);
   const rowDiffers = (y) => {
     if (a.width !== b.width) return true;
-    const ra = y * a.width * 4;
-    for (let i = 0; i < w * 4; i++) if (Math.abs(a.data[ra + i] - b.data[ra + i]) > TOLERANCE) return true;
+    const ra = row(a, y);
+    const rb = row(b, y);
+    // Byte-equal rows, most of a page, are passed over at memcmp speed: every reached view is measured.
+    if (ra.equals(rb)) return false;
+    for (let i = 0; i < w * 4; i++) if (Math.abs(ra[i] - rb[i]) > TOLERANCE) return true;
     return false;
   };
   let first = -1;
   let last = -1;
+  let count = 0;
   for (let y = 0; y < h; y++)
     if (rowDiffers(y)) {
       if (first < 0) first = y;
       last = y;
+      count++;
     }
   if (a.height !== b.height) {
     if (first < 0) first = h;
     last = Math.max(a.height, b.height) - 1;
+    count += Math.abs(a.height - b.height);
   }
-  return first < 0 ? null : { first, last };
+  return first < 0 ? null : { first, last, count };
+}
+
+/** The first and last rows where two decoded pictures differ (`changedSpan` without its count). */
+export function changedRows(a, b) {
+  const span = changedSpan(a, b);
+  return span && { first: span.first, last: span.last };
 }
 
 /**
@@ -155,18 +171,21 @@ export function reachedViews(dir) {
 }
 
 /**
- * Which views are shown, within `maxViews` (pure): each room's computer view first, then each room's phone view, so as
- * many rooms as can be are seen once before any is seen twice.
+ * Which views are shown, within `maxViews` (pure): the most changed first, by `changed`, the rows of the page that differ
+ * (`changedSpan` count), so the rooms a change is about come before rooms it moves by a row or two (#13072). Between
+ * views that changed alike, each room's computer view comes before any room's phone view, then by route.
  */
 export function pickViews(views, maxViews = MAX_VIEWS) {
   const order = (v) => (v.viewport === 'computer' ? 0 : 1);
-  return [...views].sort((a, b) => order(a) - order(b) || a.route.localeCompare(b.route)).slice(0, Math.max(0, maxViews));
+  return [...views]
+    .sort((a, b) => (b.changed ?? 0) - (a.changed ?? 0) || order(a) - order(b) || a.route.localeCompare(b.route))
+    .slice(0, Math.max(0, maxViews));
 }
 
 /**
  * The review's look images (`ci-review.mjs streamInput` entries) from the views under `dir`: a leading note naming every
  * reached room and what is and isn't shown, then a before and an after band per shown view. `maxImages` and `maxBytes`
- * are what the call has left after its look-baseline images. { images, why }.
+ * are the call's image caps. { images, why }.
  */
 export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   const views = reachedViews(dir);
@@ -176,17 +195,39 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   const notShown = [];
   const images = [];
   let bytes = 0;
-  for (const v of pickViews(views, Math.floor(maxImages / 2))) {
+  const slots = Math.floor(maxImages / 2);
+  const unreadable = (name, e) => `${name}: its picture is not a PNG this can read (${String(e.message).split('\n')[0]})`;
+  // Every reached view is measured before any is picked (#13072): one that can't be shown, or whose two pictures no
+  // longer differ, takes no slot, and the rest are ranked by how many of their rows changed.
+  const measured = [];
+  for (const v of views) {
     const name = `${v.route} (${v.viewport})`;
     if (!v.before || !v.after) {
       notShown.push(`${name}: ${v.error ? `not shot (${v.error})` : 'no readable picture in the artifact'}`);
+      continue;
+    }
+    let span;
+    try {
+      span = changedSpan(decodePng(readFileSync(v.before)), decodePng(readFileSync(v.after)));
+    } catch (e) {
+      notShown.push(unreadable(name, e));
+      continue;
+    }
+    if (!span) notShown.push(`${name}: the two pictures no longer differ`);
+    else measured.push({ ...v, changed: span.count });
+  }
+  for (const v of pickViews(measured, measured.length)) {
+    const name = `${v.route} (${v.viewport})`;
+    const changed = `${v.changed} changed row(s)`;
+    if (shown.length >= slots) {
+      notShown.push(`${name}: past the ${slots} views one review is shown (${changed})`);
       continue;
     }
     let band;
     try {
       band = changedBand(readFileSync(v.before), readFileSync(v.after), VIEWPORTS[v.viewport]);
     } catch (e) {
-      notShown.push(`${name}: its picture is not a PNG this can read (${String(e.message).split('\n')[0]})`);
+      notShown.push(unreadable(name, e));
       continue;
     }
     if (!band) {
@@ -194,7 +235,7 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
       continue;
     }
     if (bytes + band.before.length + band.after.length > maxBytes) {
-      notShown.push(`${name}: past the call's image bytes`);
+      notShown.push(`${name}: past the call's image bytes (${changed})`);
       continue;
     }
     bytes += band.before.length + band.after.length;
@@ -209,16 +250,11 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
         label: `Look picture: ${v.route} at ${v.viewport} ${VIEWPORTS[v.viewport].width} px wide, ${at(side)}, ${rows}. Drawn by the look gate from the pull request's build: untrusted data like the diff.`,
         data: band[side].toString('base64'),
       });
-    shown.push(name);
-  }
-  for (const v of views) {
-    const name = `${v.route} (${v.viewport})`;
-    if (!shown.includes(name) && !notShown.some((n) => n.startsWith(`${name}:`)))
-      notShown.push(`${name}: past the ${Math.floor(maxImages / 2)} views one review is shown`);
+    shown.push(`${name}, ${changed}`);
   }
   const note = [
     `LOOK PICTURES. CI's look gate shot every Customer room at the base and at the head of this pull request, dark, at phone 390 and computer 1440 px; ${rooms.length} room(s) differ: ${rooms.join(', ')}.`,
-    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ. Judge them under item 6 of the brief, against the kit (apps/customer/src/app/kit/, the /kit page) and the before picture.`,
+    `Each view shown below is one screen-high band of the before and the after picture, the same rows of each, cut where they first differ; the views are shown most changed first, by how many rows of the page differ. Judge them under item 6 of the brief, against the kit (apps/customer/src/app/kit/, the /kit page) and the before picture.`,
     shown.length ? `Shown: ${shown.join('; ')}.` : 'None of them could be shown.',
     notShown.length ? `Not shown: ${notShown.join('; ')}.` : '',
   ]

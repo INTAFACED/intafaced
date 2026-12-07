@@ -103,6 +103,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
   PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /**
@@ -566,9 +567,11 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
           ({ ctx }) => wrapOps(async () => need().webhooks.policy(await callerOf(ctx))),
           payRefusal,
         ),
-        catalogue: read
-          .input(z.object({}).strict())
-          .query(({ ctx }) => wrapOps(async () => need().webhooks.catalogue(await callerOf(ctx)))),
+        catalogue: mountRecord(
+          PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
+          ({ ctx }) => wrapOps(async () => need().webhooks.catalogue(await callerOf(ctx))),
+          payRefusal,
+        ),
         guide: mountRecord(
           PAY_MERCHANT_OPS_WEBHOOKS_GUIDE,
           ({ ctx }) => wrapOps(async () => need().webhooks.guide(await callerOf(ctx))),

@@ -300,7 +300,7 @@ fn door_decides(call: &door::Call, status: u16, body: &str) -> bool {
         Pre::CoachRun => {
             ["agents.execute_scope_unset", "agents.execute_person_only"].contains(&message.as_str())
         }
-        Pre::None => false,
+        Pre::None | Pre::PersonMfa => false,
     };
     call.slice == Slice::Door
         || matches!(status, 401 | 404)

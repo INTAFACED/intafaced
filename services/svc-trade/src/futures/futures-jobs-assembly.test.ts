@@ -10,7 +10,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 
-const runs = vi.hoisted(() => ({ inputs: [] as Array<{ tick: string; input: unknown }> }));
+const runs = vi.hoisted(() => ({
+  inputs: [] as Array<{ tick: string; input: unknown }>,
+  fundingResult: null as Record<string, unknown> | null,
+}));
 
 /** Each tick the jobs can run, by the module that defines it, replaced by a recorder. */
 vi.mock('./liquidation-tick.js', async (importOriginal) => ({
@@ -24,7 +27,7 @@ vi.mock('./funding-tick.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   runFundingTick: async (input: unknown, marketId: string) => {
     runs.inputs.push({ tick: 'runFundingTick', input: { input, marketId } });
-    return { status: 'skipped', reason: 'no_rate', periodId: `${marketId}:no_rate:x` };
+    return runs.fundingResult ?? { status: 'skipped', reason: 'no_rate', periodId: `${marketId}:no_rate:x` };
   },
 }));
 vi.mock('./dated-futures-settlement.js', async (importOriginal) => ({
@@ -61,6 +64,7 @@ const FUNDING_MS = 22_000;
 const COMPUTER_MS = 33_000;
 
 afterEach(() => {
+  runs.fundingResult = null;
   vi.doUnmock('./ladder-policy.test-harness.js');
   vi.resetModules();
 });
@@ -228,5 +232,68 @@ describe('the dated settlement job', () => {
     // Only the owner's own price reaches the scan as the settlement price.
     const owner = async () => '3';
     expect((await scanOf({ ownerSettlementPriceFor: owner, lastTradePrice, markPrice })).ownerSettlementPriceFor).toBe(owner);
+  });
+
+  it('reports recorded funding shortfalls through onError instead of discarding the tick result', async () => {
+    const errors: Array<{ name: string; message: string }> = [];
+    runs.fundingResult = {
+      status: 'settled',
+      periodId: 'm1:p1',
+      marketId: 'm1',
+      rate: '0.01',
+      legCount: 1,
+      summary: '1 leg(s), total transfer 4 (1 shortfall(s) recorded)',
+      shortfalls: [
+        {
+          periodId: 'm1:p1',
+          marketId: 'm1',
+          payerPositionId: 'pB',
+          payeePositionId: 'pD',
+          reason: 'ledger_insufficient_funds',
+          amount: '3',
+        },
+      ],
+    };
+    await driveAll(
+      {
+        onError: (name: string, err: unknown) => {
+          errors.push({ name, message: err instanceof Error ? err.message : String(err) });
+        },
+      },
+      { fundingMarketIds: ['m1'] },
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.name).toBe('futures.funding.m1');
+    expect(errors[0]?.message).toContain('trade.funding_shortfall');
+    expect(errors[0]?.message).toContain('pB->pD:3(ledger_insufficient_funds)');
+  });
+
+  it('reports unrecoverable funding periods through onError instead of silently writing them off', async () => {
+    const errors: Array<{ name: string; message: string }> = [];
+    runs.fundingResult = {
+      status: 'skipped',
+      reason: 'no_rate',
+      periodId: 'm1:no_rate:2026-12-02T00:00:00.000Z',
+      unrecoverablePeriods: [
+        {
+          periodId: 'm1:2026-01-01T00:00:00.000Z',
+          marketId: 'm1',
+          reason: 'missing_member_snapshots',
+          memberPositionIds: ['pos-legacy-1'],
+        },
+      ],
+    };
+    await driveAll(
+      {
+        onError: (name: string, err: unknown) => {
+          errors.push({ name, message: err instanceof Error ? err.message : String(err) });
+        },
+      },
+      { fundingMarketIds: ['m1'] },
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.name).toBe('futures.funding.m1');
+    expect(errors[0]?.message).toContain('trade.funding_unrecoverable_period');
+    expect(errors[0]?.message).toContain('m1:2026-01-01T00:00:00.000Z(missing_member_snapshots;members=pos-legacy-1)');
   });
 });

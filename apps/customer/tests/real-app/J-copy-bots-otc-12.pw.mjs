@@ -7,6 +7,7 @@ import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest } from '
 import { tableIn, bodyRows } from './tables.mjs';
 import { HOLD_MAX_MS } from '../../../../tooling/scripts/local-test-market.mjs';
 import { chooseTab } from './tabs.mjs';
+import { botPass } from './job-pass.mjs';
 
 // J-copy-bots-otc-12, in the running app (docs/roadmap/journeys.json): two founders pause copy or bots by lead, bot type
 // or symbol on the console's /trade-ops/kill-switch, "Copy and bots" tab. One test per step, titled
@@ -287,8 +288,9 @@ test(`${J} #2 pauses a bot type such as grid: a new grid is refused and running 
   expect(refused.status, JSON.stringify(refused.body).slice(0, 400)).not.toBe(200);
   expect(codeOf(refused.body), JSON.stringify(refused.body).slice(0, 400)).toBe('trade.bots_paused_by_platform');
   expect((await gridList(owner)).length).toBe(listed);
-  // The running grid continues: still live after the bot ticks have passed, with its level orders still working.
-  await page.waitForTimeout(20_000);
+  // The running grid continues: one whole bot pass after the pause ticks it, and it is still live with its level orders
+  // still working.
+  expect((await botPass()).grids, 'the bot pass after the pause ticked the running grid').toContain(gridId);
   const after = await gridGet(owner, gridId);
   expect(after.status).toMatch(/^(running|paused_range)$/);
   expect(after.statusReason ?? '').not.toContain('paused_by_platform');
@@ -346,10 +348,14 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
 
   await twoFounders(browser, pauseScope('symbol', 'ETH/USDT'));
 
-  // Bot slices on ETH/USDT stop: over three slice intervals the bot takes no slice (no child placed, no miss), and it is
-  // still live, not ended.
+  // Bot slices on ETH/USDT stop: one whole scheduler pass after the halt answers the halt for this bot, ahead of whether
+  // its slice is due, and the bot takes no slice (no child placed, no miss); it is still live, not ended.
   const slicesAtHalt = slicesOf(await algoGet(owner, twapId));
-  await page.waitForTimeout(65_000);
+  const pass = await botPass();
+  expect(
+    pass.algos.find((a) => a.id === twapId)?.result,
+    `the scheduler pass after the halt: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+  ).toEqual({ kind: 'idle', reason: 'paused_by_platform' });
   const halted = await algoGet(owner, twapId);
   expect(slicesOf(halted), `no slice while the symbol is halted: ${JSON.stringify(halted).slice(0, 400)}`).toBe(slicesAtHalt);
   expect(halted.status).toBe('active');

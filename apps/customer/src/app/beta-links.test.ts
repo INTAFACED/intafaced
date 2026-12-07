@@ -1,5 +1,5 @@
 // The beta's links: the beta's build draws no `<a>` to a room the beta hides, wherever it is written, because its
-// JSX runtime is swapped for beta-links.ts; every other build keeps React's. The rooms drawn whole: render-record/beta-links.compare.tsx.
+// JSX runtime is swapped for beta-links.ts; every other build keeps React's. The rooms drawn whole: render-record/beta-links-parts.tsx.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cloneElement, type ReactElement } from 'react';
@@ -105,14 +105,21 @@ const PARKED = [
   '/support/chat',
   '/market/strategy',
   '/uc/recharge',
-  // Rooms whose every action has a standing blocker, and pages whose owner text is unpublished.
+  // Rooms whose every action has a standing blocker.
   '/chain',
   '/chain/blocks',
   '/protocol',
   '/protocol/rails',
-  '/help/mule-policy',
 ];
-const VENUE = ['/uc/trading-permissions', '/trade/positions', '/trade/account', '/trade/staking', '/trade/vaults', '/fees'];
+const VENUE = [
+  '/uc/trading-permissions',
+  '/trade/positions',
+  '/trade/account',
+  '/trade/futures?open=account',
+  '/trade/staking',
+  '/trade/vaults',
+  '/fees',
+];
 
 describe("the beta's parked rooms", () => {
   it('are left out of the menus, every drawn link and every move in code, for a personal account without the venue door', () => {
@@ -144,6 +151,35 @@ describe("the beta's parked rooms", () => {
     expect(jsx('a', { href: '/help/official-channels', children: 'Official channels' }).type).toBe('a');
     navigate('/help/official-channels');
     expect(at).toBe('/help/official-channels');
+  });
+
+  it("leave out the desk's account sheet (/trade/futures?open=account) without the venue door, and keep the desk (#13203)", () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', everyRoom);
+    let at = '';
+    vi.stubGlobal('history', { pushState: (_s: unknown, _t: string, to: string) => void (at = to) });
+    vi.stubGlobal('window', { dispatchEvent: () => true, scrollTo: () => undefined });
+    vi.stubGlobal('PopStateEvent', class {});
+    const sheet = '/trade/futures?open=account';
+    // The menus and More's tiles ask isHiddenPath with the whole href; drawn links ask betaDropsLink.
+    expect([sheet, `${sheet}#funds`, '/trade/futures?from=more&open=account'].filter((href) => !isHiddenPath(href))).toEqual([]);
+    expect([sheet, '/trade/futures?from=more&open=account'].filter((href) => !betaDropsLink(href))).toEqual([]);
+    expect(jsx('a', { href: sheet }).type).toBe(BetaDroppedLink);
+    // The desk itself, and its other parts, stay.
+    expect(
+      ['/trade/futures', '/trade/futures?open=alerts', '/trade/futures?symbol=ETH-PERP'].filter(
+        (href) => isHiddenPath(href) || betaDropsLink(href),
+      ),
+    ).toEqual([]);
+    // A move in code to the sheet lands on the desk, without the sheet.
+    navigate(`${sheet}#funds`);
+    expect(at).toBe('/trade/futures');
+    // and keeps the desk's other pairs (CI review note on 17c5b27b31).
+    navigate('/trade/futures?symbol=ETH-PERP&open=account');
+    expect(at).toBe('/trade/futures?symbol=ETH-PERP');
+    setBetaAccess({ business: false, venue: true });
+    expect(isHiddenPath(sheet)).toBe(false);
+    navigate(sheet);
+    expect(at).toBe(sheet);
   });
 
   it('come back in links once the account has the venue door, and stay in every other build', () => {

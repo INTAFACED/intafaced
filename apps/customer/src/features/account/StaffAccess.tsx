@@ -1,13 +1,14 @@
 // volt-room: /uc/safe/staff-access
 import { useMemo } from 'react';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema, type StaffAccessRow } from '@intafaced/contracts/staff-access';
-import { contractProcedure, readContract } from '../../shared/contract-call';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
+import { type StaffAccessRow } from '@intafaced/contracts/staff-access';
 import { defineCopy } from '../../shared/i18n';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { useSession } from '../session';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const copy = defineCopy('staff-access', {
   title: 'Staff access',
@@ -43,11 +44,6 @@ export function StaffAccessLink() {
 /** The most rows one read shows. */
 const STAFF_ACCESS_ROWS = 100;
 
-const staffAccessMine = contractProcedure('trade', 'staffAccess.mine', {
-  input: staffAccessMineInputSchema,
-  output: staffAccessMineOutputSchema,
-});
-
 type T = ReturnType<typeof copy.useCopy>['t'];
 
 /** The operator record's kind in the person's own words; a kind with no words of its own is named as it is. */
@@ -68,11 +64,11 @@ export function StaffAccess() {
   const { t, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource(
-    (signal) => readContract(api, staffAccessMine, { limit: STAFF_ACCESS_ROWS }, { signal }),
+    (signal) => api.call(TRADE_STAFF_ACCESS_MINE, { limit: STAFF_ACCESS_ROWS }, { signal }),
     `staff-access:${userId}`,
   );
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const rows: readonly StaffAccessRow[] | null = resource.status === 'ready' ? resource.data.rows : null;

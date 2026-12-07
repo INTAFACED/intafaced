@@ -5,13 +5,14 @@
  * alone draws the chart and the page says so. A frame is state, not an event: the newest frame for a bar replaces
  * the one before it, so a dropped frame is repaired by the next. Prices stay decimal strings.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Candle } from '../../data/types';
 import type { ChartInterval } from '../trade/chart/candles';
 import { isRecord } from '@intafaced/contracts/guards';
+import { useLiveSocket, type OpenSocket } from '../../shared/live-socket';
 
 /** The intervals the stream serves (services/svc-ws/src/mux/protocol.ts MUX_INTERVALS). Every other interval is polled. */
-export const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
+const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export const isStreamInterval = (interval: ChartInterval): boolean => (STREAM_INTERVALS as readonly string[]).includes(interval);
 
 export type StreamMode = 'stream' | 'poll';
@@ -82,17 +83,7 @@ export function mergeLive(polled: readonly Candle[], live: Candle | null): reado
   return [...polled, live];
 }
 
-export interface SocketLike {
-  onopen: ((event: unknown) => void) | null;
-  onmessage: ((event: { data: unknown }) => void) | null;
-  onerror: ((event: unknown) => void) | null;
-  onclose: ((event: unknown) => void) | null;
-  send(data: string): void;
-  close(): void;
-}
-export type OpenSocket = (url: string) => SocketLike;
-const defaultOpen: OpenSocket = (url) => new WebSocket(url) as unknown as SocketLike;
-export const streamUrl = (): string => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
+const streamUrl = (): string => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
 
 export interface CandleStream {
   mode: StreamMode;
@@ -100,73 +91,49 @@ export interface CandleStream {
   live: Candle | null;
 }
 interface Held extends CandleStream {
-  symbol: string;
-  interval: ChartInterval;
+  /** The start this frame belongs to: a new symbol, interval or switch starts again with nothing held. */
+  start: object;
 }
 
 /** Keeps one socket for `symbol` and `interval`; the poll stays the fallback whenever the socket is not delivering. */
-export function useCandleStream(symbol: string, interval: ChartInterval, open: OpenSocket = defaultOpen, enabled = true): CandleStream {
-  const [held, setState] = useState<Held>({ mode: 'poll', live: null, symbol, interval });
-  const openRef = useRef(open);
-  openRef.current = open;
-  useEffect(() => {
-    setState({ mode: 'poll', live: null, symbol, interval });
-    if (!enabled || !isStreamInterval(interval) || typeof WebSocket === 'undefined') return;
-    let closed = false;
-    let socket: SocketLike | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    let marketId: string | null = null;
-    let refused = false;
-    const connect = () => {
-      if (closed) return;
-      marketId = null;
-      refused = false;
-      try {
-        socket = openRef.current(streamUrl());
-      } catch {
-        retry = setTimeout(connect, RECONNECT_MS);
-        return;
-      }
-      const mine = socket;
-      mine.onopen = () => {
-        mine.send(JSON.stringify({ op: 'subscribe', id: 'candles', channels: [{ ch: 'candles', market: symbol, interval }] }));
-      };
-      mine.onmessage = (event) => {
-        if (closed || socket !== mine) return;
-        const incoming = parseIncoming(String(event.data));
+export function useCandleStream(symbol: string, interval: ChartInterval, open?: OpenSocket, enabled = true): CandleStream {
+  const start = useMemo(() => ({ symbol, interval, enabled }), [symbol, interval, enabled]);
+  const [held, setState] = useState<Held>({ mode: 'poll', live: null, start });
+  const subscription = useRef<{ marketId: string | null; refused: boolean }>({ marketId: null, refused: false });
+  const toPoll = () => setState((now) => (now.start === start ? { ...now, mode: 'poll' } : now));
+  useLiveSocket(
+    enabled && isStreamInterval(interval) && typeof WebSocket !== 'undefined' ? streamUrl() : null,
+    start,
+    {
+      admit: () => true,
+      open: (_connection, send) => {
+        subscription.current = { marketId: null, refused: false };
+        send(JSON.stringify({ op: 'subscribe', id: 'candles', channels: [{ ch: 'candles', market: symbol, interval }] }));
+      },
+      message: (data) => {
+        const incoming = parseIncoming(String(data));
+        const now = subscription.current;
         if (incoming.kind === 'ack') {
-          if (incoming.ok) marketId = incoming.marketId;
+          if (incoming.ok) now.marketId = incoming.marketId;
           else {
-            refused = true;
-            setState((now) => ({ ...now, mode: 'poll' }));
+            now.refused = true;
+            toPoll();
           }
-        } else if (incoming.kind === 'unavailable') setState((now) => ({ ...now, mode: 'poll' }));
+        } else if (incoming.kind === 'unavailable') toPoll();
         else if (incoming.kind === 'candle') {
           const { frame } = incoming;
-          if (refused || frame.interval !== interval || (marketId !== null && frame.marketId !== marketId)) return;
-          setState({ mode: 'stream', live: frame.candle, symbol, interval });
+          if (now.refused || frame.interval !== interval || (now.marketId !== null && frame.marketId !== now.marketId)) return;
+          setState({ mode: 'stream', live: frame.candle, start });
         }
-      };
-      const lost = () => {
-        if (closed || socket !== mine) return;
-        socket = null;
-        setState((now) => ({ ...now, mode: 'poll' }));
-        retry = setTimeout(connect, RECONNECT_MS);
-      };
-      mine.onerror = lost;
-      mine.onclose = lost;
-    };
-    connect();
-    return () => {
-      closed = true;
-      clearTimeout(retry);
-      const current = socket;
-      socket = null;
-      current?.close();
-    };
-  }, [symbol, interval, enabled]);
-  // A frame held from another symbol or interval (the effect resets after the first render with new props) is never shown.
+      },
+      error: toPoll,
+      reconnecting: toPoll,
+    },
+    RECONNECT_MS,
+    open,
+  );
+  // A frame held from another symbol, interval or start is never shown, not even on the first render after a change.
   // One object per state, so the chart's memo on this value holds between ticks.
-  const current = held.symbol === symbol && held.interval === interval;
+  const current = held.start === start;
   return useMemo(() => (current ? { mode: held.mode, live: held.live } : { mode: 'poll', live: null }), [current, held]);
 }

@@ -832,23 +832,3 @@ pub fn answer(
 }
 
 // ── Job doors ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `POST /internal/jobs/accrue-loan-interest`: every open loan through now.
-pub fn job_accrue(d: &Deps<'_>) -> Result<Json, Refusal> {
-    if !d.settings.accrual_enabled {
-        return Err(accrual_disabled());
-    }
-    Ok(accrue_report(&service::accrue_all(
-        d,
-        d.now,
-        Some(1_000.0),
-    )?))
-}
-
-/// `POST /internal/jobs/run-risk-sweep`: one sweep of `LOAN_SWEEP_BATCH_SIZE`.
-pub fn job_sweep(d: &Deps<'_>) -> Result<Json, Refusal> {
-    if !d.settings.risk_sweep_enabled {
-        return Err(sweep_disabled());
-    }
-    sweep::run_risk_sweep(d, d.now, d.settings.sweep_batch).map(|s| s.json())
-}

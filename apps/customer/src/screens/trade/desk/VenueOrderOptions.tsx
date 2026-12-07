@@ -2,7 +2,7 @@ import type { VenueMarket, VenueSelfTradeMode } from '../../../features/trade/ve
 import { word } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { Button, Segmented } from '@intafaced/ui/lit';
-import { Select } from '@intafaced/ui/lit/templates';
+import { ListSelect } from '@intafaced/ui/lit/templates';
 import { spotVenueCopy } from './venue-copy';
 import {
   OTHER_ORDER_TYPES,
@@ -41,7 +41,7 @@ export function NotOfferedTypes({ market, marketDisabledReason = null }: { marke
  * The order types the venue does not offer, on one quiet line for both desks: "Not offered by this venue: Stop · Take
  * profit". Each stays a disabled button whose name says it in full ("Stop: not offered by this venue").
  */
-export function NotOfferedChips({ types }: { types: readonly string[] }) {
+function NotOfferedChips({ types }: { types: readonly string[] }) {
   const v = venueCopy.useCopy().t;
   if (types.length === 0) return null;
   return (
@@ -88,7 +88,7 @@ export function VenueTifSelect({ market, tif, onTif }: { market: VenueMarket; ti
       <span className="lt-label" id="venue-tif-label">
         {t('Time in force')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         labelledBy="venue-tif-label"
         value={tif}
@@ -119,7 +119,7 @@ export function VenueSelfTradeSelect({ market }: { market: VenueMarket }) {
       <span className="lt-label" id="venue-stp-label">
         {t('Self trade')}
       </span>
-      <Select
+      <ListSelect
         size="sm"
         labelledBy="venue-stp-label"
         describedBy="venue-stp-note"

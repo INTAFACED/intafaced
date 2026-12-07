@@ -37,7 +37,8 @@ export function useVenueMarketStates(): Loadable<VenueMarketStates> {
 
 /**
  * The venue's own prices on each spot market it lists (J-cex-spot-14 #8): svc-trade's public `GET /api/v1/venue/tickers`,
- * the last print, best bid and ask and the 24h range and volume from the venue's own book and tape. Re-read on the same
+ * the last print and best bid and ask from the venue's own tape and book, and the 24h range and volume as the venue
+ * publishes them (null where it publishes none). Re-read on the same
  * 30 seconds as the market states.
  */
 export function useVenueTickers(): Loadable<VenueTickersRead> {
@@ -105,20 +106,25 @@ export function venueListingOf(m: VenueMarketState): ListingState {
   return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
 }
 
-/** A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN. */
+/**
+ * A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN,
+ * and not a tokenized equity (no equity licence is named, J-cex-spot-14 #10).
+ */
 export function venueMarketRow(m: VenueMarketState): MarketRow {
   const listing = venueListingOf(m);
   return {
     symbol: m.symbol,
     base: m.baseAsset,
     quote: m.quoteAsset,
-    orderable: listing === 'open',
+    orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
     minAmount: null,
     listedAt: m.listing.opensAt,
     listing,
     delistsAt: m.listing.delistsAt,
+    assetClass: m.assetClass ?? null,
+    venue: true,
   };
 }
 

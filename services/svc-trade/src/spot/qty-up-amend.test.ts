@@ -11,6 +11,7 @@ import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable,
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import type { Market } from './types.js';
 import { withNativeQtyUpAmend } from './qty-up-amend.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withNativeQtyUpAmend);
@@ -114,7 +115,7 @@ describe('svc-trade qty-up-amend (H8a PG-hard)', () => {
       await sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
       ledger = new MemoryLedger();
       matching = new StubMatching();
-      trade = new LayeredTradeService(sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+      trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -199,6 +200,52 @@ describe('svc-trade qty-up-amend (H8a PG-hard)', () => {
       });
       expect(ok).toMatchObject({ accepted: true, code: 'AMENDED' });
       expect(await heldFor(ALICE, 'USDT', original.id)).toBe('100');
+    });
+
+    it('refuses qty-down and same-remainder amend ahead of an unsettled engine fill without releasing the fill hold', async () => {
+      const BOB = '22222222-2222-4222-8222-222222222222';
+      await fund(ALICE, 'USDT', '1000');
+      await fund(BOB, 'BTC', '10');
+      const buy = await rest('10', '100', 'qty-up-layer-ahead-buy');
+      const sell = await trade.placeOrder(principalFor(BOB), {
+        marketId: btcusdt.id,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('10'),
+        price: amt('100'),
+        clientOrderId: 'qty-up-layer-ahead-sell',
+      });
+
+      // Engine matched 4 against Alice's resting buy; fill not yet in trade.fills.
+      matching.liveRemaining.set(buy.id, '6');
+
+      const down = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
+      expect(down).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_ahead_of_fill' });
+      expect(matching.amended).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+
+      const sameRem = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('6') });
+      expect(sameRem).toMatchObject({ accepted: false, code: 'NOT_AMENDABLE', reasonCode: 'trade.amend_ahead_of_fill' });
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+
+      await trade.settleFillEvent({
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '4',
+        sequence: 99,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      });
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+
+      const afterFill = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
+      expect(afterFill).toMatchObject({ accepted: true, code: 'AMENDED' });
+      expect(formatAmount(afterFill.order.qty)).toBe('7');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('300');
+      expect(await avail(ALICE, 'USDT')).toBe('300');
+      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 });

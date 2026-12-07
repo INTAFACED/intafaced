@@ -1,4 +1,3 @@
-// hand-declared-ok: the accountClosure answers are declared in svc-identity, not in packages/contracts yet
 import { z } from 'zod';
 import type { StepUpBegin } from './security-step-up';
 
@@ -19,7 +18,7 @@ const closureView = z.object({
 export type ClosureView = z.infer<typeof closureView>;
 export const closureStatus = z.object({ closure: closureView.nullable() });
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_SCOPE = 'identity.step_up.close_account';
 
 /** The body of `stepUp.begin` for closing or cancelling: the three fields the service re-hashes, the request id as target. */
 export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin {

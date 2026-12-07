@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-identity's receiveContacts answers have no schema in packages/contracts.
 /**
  * The caller's own ways to receive (PP-send-request-03, J-pay-03 #6): extra email addresses and phone numbers people
  * can pay them by, each proved with the code sent to it. svc-identity `receiveContacts.list`, `add`, `verify` and
@@ -18,16 +17,13 @@ import {
   IDENTITY_RECEIVE_CONTACTS_REMOVE,
 } from '@intafaced/contracts/identity-receive-contacts-procedures';
 import { callAs, type AppProcedure } from '../shared/api';
+import { receiveContactListSchema } from '@intafaced/contracts/customer-data-receive-contacts';
 
-const receiveContactListSchema = z.object({
-  contacts: z.array(z.object({ id: z.string().guid(), channel: z.enum(['email', 'phone']), target: z.string(), verified: z.boolean() })),
-  max: z.number().int().positive().nullable(),
-});
 export type ReceiveContactList = z.infer<typeof receiveContactListSchema>;
 export type ReceiveContact = ReceiveContactList['contacts'][number];
 export type ReceiveChannel = ReceiveContact['channel'];
 
-export const RECEIVE_CONTACT_CODES = [
+const RECEIVE_CONTACT_CODES = [
   'identity.receive_contact_invalid',
   'identity.receive_contact_unset',
   'identity.receive_contact_cap_reached',

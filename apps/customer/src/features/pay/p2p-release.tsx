@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { formatDateTime } from './portal/ui/format';
 import { StepUpConfirm } from '../money';
 import { payCopy } from './copy';
+import { Checkbox } from '@intafaced/ui/lit';
 import { PayAmount, PayDetails, ReviewedAction } from './volt/parts';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 import type { PersonalPayApi } from './pay-api';
@@ -21,6 +22,7 @@ const STEP_UP_REFUSALS = {
 
 const CHECKS = ['inMyBank', 'amountMatches', 'senderTerms', 'noReversal', 'stillProtected'] as const;
 type Check = (typeof CHECKS)[number];
+const unticked = () => Object.fromEntries(CHECKS.map((key) => [key, false])) as Record<Check, boolean>;
 
 /**
  * J-p2p-02 #5 (P-trade-orders-16, -07): the seller releases the escrow once they have seen the money in their own bank.
@@ -43,17 +45,15 @@ export function ReleaseAction({
   disabled: boolean;
 }) {
   const { t, requestedLocale } = releaseCopy.useCopy();
-  const [checks, setChecks] = useState<Record<Check, boolean>>({
-    inMyBank: false,
-    amountMatches: false,
-    senderTerms: false,
-    noReversal: false,
-    stillProtected: false,
-  });
+  const [checks, setChecks] = useState<Record<Check, boolean>>(unticked);
   // undefined: not confirmed yet; null: no factor on the account, so the release goes without one and svc-p2p decides.
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  // A confirmation names one order: another order on the same page asks again unless the window covers it.
-  useEffect(() => setApproval(undefined), [trade.id]);
+  const [order, setOrder] = useState(trade.id);
+  if (order !== trade.id) {
+    setOrder(trade.id);
+    setApproval(undefined);
+    setChecks(unticked());
+  }
   const buyer = useResource((signal) => pay.reputation(trade.buyerId, signal), `pay:reputation:${trade.buyerId}`);
   // A release confirmed in this session in the last ten minutes covers this one too; an unread window asks for a check.
   // The window belongs to the signed-in seller's session, not to one order.
@@ -72,6 +72,7 @@ export function ReleaseAction({
       title={t('release')}
       variant="primary"
       description={t('releaseWhy')}
+      onOpen={() => setChecks(unticked())}
       review={
         <div className="lt-stack" data-testid="order-release-review">
           <PayDetails
@@ -152,28 +153,18 @@ function ReleaseChecklist({
   onChange: (update: (current: Record<Check, boolean>) => Record<Check, boolean>) => void;
 }) {
   const { t } = releaseCopy.useCopy();
-  // A new order on the same page starts unticked.
-  useEffect(() => onChange(() => Object.fromEntries(CHECKS.map((key) => [key, false])) as Record<Check, boolean>), [trade.id]);
   return (
     <fieldset className="lt-stack lt-stack-tight" data-testid="order-release-checklist">
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
-        <label key={key}>
-          <input
-            type="checkbox"
-            checked={checks[key]}
-            onChange={(event) => {
-              // Read it now: React puts a controlled box back before a functional update runs.
-              const checked = event.target.checked;
-              onChange((current) => ({ ...current, [key]: checked }));
-            }}
-          />
-          <span>
-            {key === 'amountMatches'
-              ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency })
-              : t(key)}
-          </span>
-        </label>
+        <Checkbox
+          key={key}
+          checked={checks[key]}
+          // The kit reads the tick as the event fires, before React puts a controlled box back for the functional update.
+          onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}
+        >
+          {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
+        </Checkbox>
       ))}
     </fieldset>
   );

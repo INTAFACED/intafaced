@@ -40,6 +40,9 @@ import {
   customerDetailsEditInputSchema,
 } from './account-controls.js';
 
+/** What a phone number on record holds: zod trims it first, which JSON Schema cannot say before its pattern. */
+const PHONE_SAYS = 'trimmed, an optional + then a digit and 3 to 31 digits, spaces, brackets or dashes';
+
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `accountControls.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
 
@@ -628,6 +631,7 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS = defineProcedure({
       says: 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)',
     },
     customer_detail_review_holds: { at: 'output.openReview', says: 'an open review has no decision' },
+    phone_holds: { at: 'output.details.phone', says: PHONE_SAYS },
   },
   samples: [
     { verdict: 'accept', input: { userId: '11111111-1111-4111-8111-111111111111' } },
@@ -665,6 +669,7 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT = defineProcedure({
   checks: {
     customer_detail_changes_holds: { at: 'input.changes', says: 'at least one detail' },
     birth_date_holds: { at: 'input.changes.dateOfBirth', says: 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)' },
+    phone_holds: { at: 'input.changes.phone', says: PHONE_SAYS },
   },
   output: customerDetailsResultSchema,
   samples: [
@@ -679,6 +684,17 @@ export const IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT = defineProcedure({
       },
     },
     { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'phone_holds',
+      input: {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        userId: '11111111-1111-4111-8111-111111111111',
+        expectedVersion: '0',
+        reason: '11111111-1111-4111-8111-111111111111',
+        changes: { phone: ' 12 ' },
+      },
+    },
     {
       verdict: 'refuse',
       by: 'customer_detail_changes_holds',

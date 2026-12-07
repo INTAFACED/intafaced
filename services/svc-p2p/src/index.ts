@@ -7,6 +7,9 @@ import { JetStreamEventBus } from '@intafaced/events';
 import { env } from './env.js';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { installP2pS2sRawBody, p2pInternalServiceOf } from './s2s-auth.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { type SweepPassHanded, registerSweepDoor, sweepPasses } from './sweep-door.js';
+import { ageTakeQuote } from './test-age-door.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import {
   P2pService,
@@ -52,6 +55,8 @@ import { parsePostingThresholds } from './posting-eligibility.js';
 import { AdvertiserTermsAcceptances, advertiserTermsVersion, createAdvertiserTerms } from './advertiser-terms.js';
 import { createLocalTestKeyProvider } from './local-test-kms.js';
 import { createLocalTestReferencePrices } from './local-test-reference.js';
+import { parsePriceGuardBps } from './price-guard.js';
+import { registerTestReferenceDoor } from './test-reference-door.js';
 import { createIdentityContactReader, createTakeGate, unwiredContactReader } from './take-eligibility.js';
 
 // §9 — register the TracerProvider before the first span is created.
@@ -70,6 +75,7 @@ registerProcessHooks(
 
 // Local-test stand-ins refuse unless APP_ENV is exactly dev/test. Unset is not dev.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 /**
  * svc-p2p — peer-to-peer trading with escrow (§6.2).
@@ -147,6 +153,7 @@ const instruments = new InstrumentService(sql, {
 const offerLimits = offerLimitsFromEnv(env);
 const limitPosture = describeLimits(offerLimits);
 
+const testReferencePrices = createLocalTestReferencePrices(process.env);
 const p2p: P2pService = new P2pService(sql, ledger, bus, {
   instruments,
   feeBps: env.P2P_FEE_BPS,
@@ -203,6 +210,7 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
+  adMaxMethods: parseActiveOrderCap(env.P2P_AD_MAX_METHODS),
   deadlines: {
     escrowSeconds: publishedEscrowDeadlineSeconds(env.P2P_ESCROW_DEADLINE_SECONDS),
     paymentSeconds: publishedPaymentDeadlineSeconds(env.P2P_PAYMENT_DEADLINE_SECONDS),
@@ -214,7 +222,8 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   // priced from a stale number. svc-trade owns pricing (§5.2) and supplies this
   // when its mark-price surface lands. A test stack may set a labelled TEST
   // price per pair (local-test-reference.ts); unset, there is none, as in production.
-  referencePrices: createLocalTestReferencePrices(process.env),
+  referencePrices: testReferencePrices,
+  priceMaxDeviationBps: parsePriceGuardBps(env.P2P_PRICE_MAX_DEVIATION_BPS),
 });
 
 // §0.9. Stage 1: self-only, refuses while any escrow is live, and names what
@@ -244,7 +253,7 @@ const takeGate = createTakeGate({
 });
 
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 // P-trade-orders-07: a take is confirmed with identity's single-use same-person approval; without IDENTITY_URL
@@ -292,6 +301,14 @@ const edgeContext = buildEdgeContext(env);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 installP2pS2sRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { take_quote: ageTakeQuote(sql) },
+  installRawBody: false,
+});
+registerTestReferenceDoor(app, { source: testReferencePrices, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 
 const moderationPublic = moderationOnPublicDoor(isModerationConfigured(moderatorUserIds));
 
@@ -355,15 +372,7 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
   return reputationOnPublicDoor(snapshot, programmeVouch(record?.status, true));
 });
 
-// ── The sweeps ───────────────────────────────────────────────────────────────
-
-let sweeping = false;
-
-async function sweep(): Promise<void> {
-  // Never overlap: two concurrent sweeps would contend on the same row locks
-  // and turn a slow ledger into a lock storm.
-  if (sweeping) return;
-  sweeping = true;
+async function sweep(): Promise<SweepPassHanded | null> {
   try {
     const settled = await p2p.sweepSettlements(100);
     const swept = await p2p.sweepDeadlines(undefined, 100);
@@ -371,7 +380,7 @@ async function sweep(): Promise<void> {
     // notice that cannot be read must not cost the settlement and timeout lines below their log, or the purge its run.
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'fiat_sent_notice' }, 'p2p buyer-paid notice sweep failed — sellers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Seller reminders the fast path did not hand over, on their own catch for the same reason.
     const reminders = await p2p.sweepReminders(100).catch((err: unknown) => {
@@ -383,15 +392,24 @@ async function sweep(): Promise<void> {
       app.log.error({ err, sweep: 'offer_paused' }, 'p2p ad-paused notice sweep failed — makers may not be told yet');
       return { sent: 0, failures: [] };
     });
+    const guarded = await p2p.sweepPriceGuard().catch((err: unknown) => {
+      app.log.error({ err, sweep: 'price_guard' }, 'p2p price guard sweep failed — ads outside the band may still be listed');
+      return { hidden: 0, restored: 0 };
+    });
+    if (guarded.hidden > 0 || guarded.restored > 0) app.log.info(guarded, 'p2p price guard hid or restored ads');
     // Followed-trader notices (a new ad) the fast path did not hand over, on their own catch likewise.
     const followers = await p2p.sweepFollowerNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'follower_notice' }, 'p2p followed-trader notice sweep failed — followers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Remark-case notices (a reported payment note) the fast path did not hand over, on their own catch likewise.
     const remarks = await p2p.sweepRemarkCases(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'remark_case' }, 'p2p remark-case notice sweep failed — reported parties may not be told yet');
       return { sent: 0, failures: [] };
+    });
+    const affiliateAccruals = await p2p.sweepAffiliateAccruals(100).catch((err: unknown) => {
+      app.log.error({ err, sweep: 'affiliate_accrual' }, 'p2p affiliate accrual sweep failed — owed commissions will retry next tick');
+      return { accrued: 0, handed: [], failures: [] };
     });
 
     // Data retention, on the same tick. It runs last on purpose: it only ever
@@ -434,6 +452,12 @@ async function sweep(): Promise<void> {
         'p2p remark-case notice could not be handed to the bus — the reported party is not told yet',
       );
     }
+    for (const f of affiliateAccruals.failures) {
+      app.log.error(
+        { ...f, sweep: 'affiliate_accrual' },
+        'p2p affiliate accrual could not reach identity — owed commission stays queued for retry',
+      );
+    }
     for (const f of swept.failures) {
       app.log.error({ ...f, sweep: 'timeout' }, 'p2p timeout sweep could not act on a trade');
     }
@@ -446,18 +470,22 @@ async function sweep(): Promise<void> {
       const backlog = await p2p.moderationBacklog();
       app.log.warn({ escalated: swept.escalated, backlog }, 'p2p disputes past the moderator SLA — escrow held, awaiting a human ruling');
     }
+    return { fiatSentNotices: notices.handed, followerNotices: followers.handed };
   } catch (err) {
     // Never let a sweep failure kill the interval. The one thing worse than a
     // failing sweep is a sweep that stopped running.
     app.log.error({ err }, 'p2p sweep failed');
-  } finally {
-    sweeping = false;
+    return null;
   }
 }
 
-const sweepTimer = setInterval(() => void sweep(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
+// Never overlap: two concurrent sweeps would contend on the same row locks and turn a slow ledger into a lock storm.
+const sweeps = sweepPasses(sweep);
+registerSweepDoor(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, pass: sweeps.pass });
+
+const sweepTimer = setInterval(() => void sweeps.tick(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
 sweepTimer.unref();
-await sweep();
+await sweeps.tick();
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

@@ -18,6 +18,7 @@ import {
   kybRequestCreateInputSchema,
   kybRequestResultSchema,
   kybRequestCloseInputSchema,
+  kybRequestAnswerInputSchema,
 } from './kyb-information-requests.js';
 import { kybEntityTypesViewSchema } from './kyb-entity-types.js';
 import {
@@ -27,6 +28,7 @@ import {
   kybApplicationSubmitInputSchema,
   kybApplicationStartInputSchema,
   kybApplicationChangeTypeInputSchema,
+  kybApplicationSaveSectionInputSchema,
 } from './kyb-application.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -125,7 +127,7 @@ export const PAY_KYB_APPLICATION_CURRENT = defineProcedure({
   kind: 'query',
   path: 'kyb.application.current',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybApplicationCurrentInputSchema,
   output: kybApplicationViewSchema.nullable(),
   outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
@@ -142,7 +144,7 @@ export const PAY_KYB_APPLICATION_RESTART = defineProcedure({
   kind: 'mutation',
   path: 'kyb.application.restart',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybApplicationRestartInputSchema,
   output: kybApplicationViewSchema,
   outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
@@ -159,7 +161,7 @@ export const PAY_KYB_APPLICATION_SUBMIT = defineProcedure({
   kind: 'mutation',
   path: 'kyb.application.submit',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybApplicationSubmitInputSchema,
   output: kybApplicationViewSchema,
   outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
@@ -192,7 +194,7 @@ export const PAY_KYB_DOCUMENTS_UPLOAD = defineProcedure({
   kind: 'mutation',
   path: 'kyb.documents.upload',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybDocumentsUploadInputSchema,
   output: kybDocumentsUploadResultSchema,
   samples: [
@@ -211,7 +213,7 @@ export const PAY_KYB_REQUESTS_LIST = defineProcedure({
   kind: 'query',
   path: 'kyb.requests.list',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybRequestsListInputSchema,
   output: kybRequestsViewSchema,
   samples: [
@@ -324,7 +326,7 @@ export const PAY_KYB_APPLICATION_START = defineProcedure({
   kind: 'mutation',
   path: 'kyb.application.start',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybApplicationStartInputSchema,
   output: kybApplicationViewSchema,
   outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
@@ -341,12 +343,76 @@ export const PAY_KYB_APPLICATION_CHANGE_TYPE = defineProcedure({
   kind: 'mutation',
   path: 'kyb.application.changeType',
   access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: kybApplicationChangeTypeInputSchema,
   output: kybApplicationViewSchema,
   outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
   samples: [
     { verdict: 'accept', input: { applicationId: '11111111-1111-4111-8111-111111111111', entityType: 'private_company', country: 'AA' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** The business answers an open request once: a note, a file (scanned before it is kept), or both. */
+export const PAY_KYB_REQUESTS_ANSWER = defineProcedure({
+  ...base,
+  name: 'pay.kyb.requests.answer',
+  kind: 'mutation',
+  path: 'kyb.requests.answer',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
+  input: kybRequestAnswerInputSchema,
+  checks: {
+    kyb_request_answer_input_holds: { at: 'input', says: 'an answer needs a note or a file' },
+    note_holds: { at: 'input.note', says: '1 to 2000 characters' },
+  },
+  output: kybRequestResultSchema,
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', note: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'kyb_request_answer_input_holds', input: { requestId: '11111111-1111-4111-8111-111111111111' } },
+    {
+      verdict: 'refuse',
+      by: 'note_holds',
+      input: { requestId: '11111111-1111-4111-8111-111111111111', file: { contentType: 'USDC', bytesBase64: 'USDC' }, note: '' },
+    },
+  ],
+});
+
+/** Save one section; names the version it read. A stale version is a conflict. */
+export const PAY_KYB_APPLICATION_SAVE_SECTION = defineProcedure({
+  ...base,
+  name: 'pay.kyb.application.saveSection',
+  kind: 'mutation',
+  path: 'kyb.application.saveSection',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
+  input: kybApplicationSaveSectionInputSchema,
+  checks: { kyb_application_section_data_holds: { at: 'input.data', says: 'a section holds at most 100 fields' } },
+  output: kybApplicationViewSchema,
+  outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        applicationId: '11111111-1111-4111-8111-111111111111',
+        section: 'company_details',
+        expectedVersion: 0,
+        complete: false,
+        data: { legal_name: 'Example Ltd' },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'kyb_application_section_data_holds',
+      input: {
+        applicationId: '11111111-1111-4111-8111-111111111111',
+        section: 'company_details',
+        expectedVersion: 0,
+        complete: false,
+        data: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`field_${i}`, 'x'])),
+      },
+    },
   ],
 });

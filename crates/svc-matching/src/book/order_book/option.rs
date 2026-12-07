@@ -964,22 +964,6 @@ impl OrderBook {
             ..SubmitResult::default()
         }
     }
-
-    /// Whether this book holds a resting option under this id.
-    pub fn option_rest_seen(&self, order_id: &str) -> bool {
-        self.option.rest_of(order_id).is_some()
-    }
-
-    /// The account's net option position on one contract, from its lots.
-    pub fn option_position(&self, account_id: &str, strike: Amount, expiry: &str) -> Amount {
-        account_lots(
-            lots_of(&self.option.open, &contract_key(strike, expiry)),
-            account_id,
-        )
-        .map_or(Amount::ZERO, |l| {
-            l.iter().fold(Amount::ZERO, |t, lot| t + lot.qty)
-        })
-    }
 }
 
 fn strike_disagrees_take() -> Reject {
@@ -1039,6 +1023,7 @@ fn option_amend_patch(
     Ok(EngineAmend {
         order_id: cmd.order_id.clone(),
         expected_version: cmd.expected_version,
+        expected_remaining: cmd.expected_remaining,
         qty: cmd.qty,
         price: cmd.price,
         stop_price: None,

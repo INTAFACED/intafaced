@@ -1,9 +1,7 @@
 /**
  * FUTURES MARK POLICY — when a price is allowed to move money on a perp.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THIS IS NOT A NEW VOCABULARY. IT IS THE ONE FROM `prices.ts`, IN FUTURES.
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `services/svc-bank/src/loans/prices.ts` already decided when a mark may move
  * someone's money, and `docs/adr/2026-08-04-bank-vertical-law.md` binds futures
@@ -18,7 +16,7 @@
  * worse than either. Where the two files disagree, `prices.ts` is the original
  * and this one is wrong.
  *
- * ── The three properties that carry across, each already argued once ─────────
+ * ── The three properties that carry across, each already argued once
  *
  * THE ASYMMETRY. Warnings tolerate a stale mark; seizures do not. `prices.ts`:
  * "Refusing to warn a borrower because the feed is 40 seconds old leaves them

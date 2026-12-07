@@ -50,7 +50,7 @@ test('the wait: for a CI run, then for every look gate shard; none when the Look
 test('the review waits only for a change CI runs the look gate for', () => {
   const diff = (p) => `diff --git a/${p} b/${p}\nindex 1..2 100644\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
   assert.deepEqual(diffPaths(diff('apps/customer/src/x.tsx')), ['apps/customer/src/x.tsx', 'apps/customer/src/x.tsx']);
-  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/screens/pay/index.tsx'))), true);
+  assert.equal(reachesLook(diffPaths(diff('apps/customer/src/features/pay/screen/index.tsx'))), true);
   assert.equal(reachesLook(diffPaths(diff('packages/ui/src/lit/lit.css'))), true);
   assert.equal(reachesLook(diffPaths(diff('services/svc-bank/src/index.ts'))), false);
 });
@@ -167,6 +167,75 @@ test('the images: a note naming every reached room, then a before and an after b
   assert.deepEqual(
     lookImages(mkdtempSync(join(tmpdir(), 'look-none-')), { head: HEAD, base: BASE, maxImages: 20, maxBytes: 1e7 }).images,
     [],
+  );
+});
+
+/** An artifact of rooms, each `[route, paint by viewport]`: `paint` is the after side's changed rows, null for none. */
+function rooms(list) {
+  const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
+  const art = join(dir, 'look-pr-1');
+  const reached = list.map(([route, paint]) => {
+    const room = route.slice(1).replaceAll('/', '-');
+    mkdirSync(join(art, 'pictures', room), { recursive: true });
+    const views = ['phone', 'computer'].map((vp) => {
+      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, 1200));
+      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, 1200, paint[vp]));
+      return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png` };
+    });
+    return { route, room, views };
+  });
+  writeFileSync(join(art, 'pictures-1-of-3.json'), JSON.stringify({ shard: [1, 3], rooms: list.length, reached }));
+  return dir;
+}
+
+const shownViews = (got) =>
+  got.images
+    .filter((i) => i.data && /, before this pull request/.test(i.label))
+    .map((i) => /^Look picture: (\S+) at (\w+)/.exec(i.label).slice(1).join(' '));
+
+test('#13072: the room a change is about is shown before rooms it moves by a row or two, whatever their names', () => {
+  // #12991: the perp desk's redesign reached /trade/perps, but ten alphabetically earlier rooms a row or two apart
+  // took every slot, so the review never saw the desk.
+  const early = ['/agents/connect', '/bank/cards', '/bank/spaces', '/charts', '/home', '/pay/send', '/pay/request', '/trade/orders'];
+  const dir = rooms([
+    ...early.map((route, i) => [route, { computer: [100, 101 + (i % 2)], phone: [100, 101] }]),
+    ['/trade/futures', { computer: [200, 800], phone: [150, 1100] }],
+  ]);
+  const got = lookImages(dir, { head: HEAD, base: BASE, maxImages: 20, maxBytes: 20_000_000 });
+  const shown = shownViews(got);
+  assert.equal(shown.length, 10);
+  assert.deepEqual(shown.slice(0, 2), ['/trade/futures phone', '/trade/futures computer'], 'the most changed views come first');
+  // Every view left out is still named, with how much it changed.
+  assert.match(got.note, /Shown: \/trade\/futures \(phone\), 950 changed row\(s\); \/trade\/futures \(computer\), 600 changed row\(s\)/);
+  const left = /Not shown: (.*)\.$/m.exec(got.note)[1].split('; ');
+  assert.equal(left.length, 2 * early.length + 2 - 10);
+  assert.ok(
+    left.every((n) => /past the 10 views one review is shown \(\d+ changed row\(s\)\)$/.test(n)),
+    left.join('\n'),
+  );
+});
+
+test('#13072: a view whose two pictures do not differ takes no slot, and is named', () => {
+  const same = ['/a', '/b', '/c', '/d', '/e', '/f'].map((route) => [route, { computer: null, phone: null }]);
+  const dir = rooms([...same, ['/z', { computer: [10, 20], phone: [10, 30] }]]);
+  const got = lookImages(dir, { head: HEAD, base: BASE, maxImages: 4, maxBytes: 20_000_000 });
+  assert.deepEqual(shownViews(got), ['/z phone', '/z computer']);
+  for (const [route] of same)
+    for (const vp of ['computer', 'phone'])
+      assert.ok(got.note.includes(`${route} (${vp}): the two pictures no longer differ`), `${route} ${vp}`);
+});
+
+test('#13072: the picks rank by changed rows, computer first between equals', () => {
+  const views = [
+    { route: '/a', viewport: 'computer', changed: 2 },
+    { route: '/a', viewport: 'phone', changed: 2 },
+    { route: '/z', viewport: 'phone', changed: 300 },
+    { route: '/z', viewport: 'computer', changed: 40 },
+    { route: '/m', viewport: 'phone', changed: 40 },
+  ];
+  assert.deepEqual(
+    pickViews(views, 4).map((v) => `${v.route} ${v.viewport}`),
+    ['/z phone', '/z computer', '/m phone', '/a computer'],
   );
 });
 

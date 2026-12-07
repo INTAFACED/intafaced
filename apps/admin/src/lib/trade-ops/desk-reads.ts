@@ -40,8 +40,8 @@ import {
  * service. A page size is always sent: the service refuses a blank one rather than inventing it.
  */
 
-export const POSITIONS_PAGE_SIZE = 100;
-export const DESK_PAGE_SIZE = 100;
+const POSITIONS_PAGE_SIZE = 100;
+const DESK_PAGE_SIZE = 100;
 
 /** admin.positions.list. `accountId` is the user id; `market` is a market uuid. */
 export function readPositions(
@@ -141,8 +141,6 @@ export function readInsuranceHistory(ctx: TradeCtx, asset: string): Promise<Outc
   );
 }
 
-// ── One order, the reconcile sweep, the trade bust and the trade audit (J-cex-spot-18) ──────────────────────────
-
 /** admin.orders.get: one order in any state, with its fills and reject code. The service audits each read. */
 export function readOrder(ctx: TradeCtx, orderId: string): Promise<Outcome<OrderRead>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.orders.get', 'query', { orderId }, parseOrderRead));
@@ -202,7 +200,7 @@ export function carryOutBust(
   );
 }
 
-export const TRADE_AUDIT_PAGE_SIZE = 200;
+const TRADE_AUDIT_PAGE_SIZE = 200;
 
 /** admin.audit.feed: svc-trade's operator audit, oldest first, filtered by kind and account. */
 export function readTradeAudit(

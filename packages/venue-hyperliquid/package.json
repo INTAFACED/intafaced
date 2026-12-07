@@ -26,6 +26,7 @@
     "clean": "rimraf dist .turbo",
     "testnet:send": "tsx scripts/testnet-send.ts",
     "record:order": "tsx scripts/record-order.ts",
+    "record:funding": "tsx scripts/record-funding.ts",
     "faucet:activate": "tsx scripts/faucet-activate.ts"
   },
   "dependencies": {
@@ -33,7 +34,7 @@
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
     "@nktkas/hyperliquid": "0.33.3",
-    "viem": "^2.57.18"
+    "viem": "^2.58.8"
   },
   "devDependencies": {
     "@intafaced/venue-sim": "workspace:*",

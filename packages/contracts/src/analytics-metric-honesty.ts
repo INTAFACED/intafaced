@@ -67,7 +67,7 @@ export function analyticsMetricCatalogExportHeader(): string {
 }
 
 /** L3 — export lines. */
-export function analyticsMetricCatalogExportLines(): readonly string[] {
+function analyticsMetricCatalogExportLines(): readonly string[] {
   return ANALYTICS_METRICS_V0.map((m) => `${m.id},${m.kind},${m.money ? 1 : 0}`);
 }
 

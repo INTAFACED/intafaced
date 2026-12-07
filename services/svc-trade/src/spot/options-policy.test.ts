@@ -24,6 +24,7 @@ import {
 } from './options-policy.js';
 import { withBracketPlace } from './bracket-place.js';
 import { withOcoPlace } from './oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
@@ -79,7 +80,7 @@ describe('options.policy route (trade.options honesty door)', () => {
   it('router mounts describeOptionsPolicy on options.policy', async () => {
     const trade = new LayeredTradeService(
       {} as Sql,
-      new MemoryLedger(),
+      tradeLedgerOver(new MemoryLedger()),
       new StubMatching(),
       new StubPerks(),
       new MemoryEventBus('svc-trade'),

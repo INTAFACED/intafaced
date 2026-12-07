@@ -291,17 +291,22 @@ describe('current authority snapshot', () => {
 });
 
 describe('committed admission and immutable recovery', () => {
-  it.each(['payment.create', 'payment.authorize', 'payment.capture', 'payout'])('admits and binds recovery separately for %s', (kind) => {
-    const operation = { ...admissionInput.operation, kind };
-    const stored = { ...admission, operation };
-    const reference = { ...recovery, operation };
-    expect(operationAdmissionInputSchema.parse({ ...admissionInput, operation }).operation.kind).toBe(kind);
-    expect(operationAdmissionResultSchema.parse(stored).status).toBe('committed');
-    expect(recoveryMatchesAdmission(reference, stored)).toBe(true);
-    for (const otherKind of ['payment.create', 'payment.authorize', 'payment.capture', 'payout'].filter((entry) => entry !== kind)) {
-      expect(recoveryMatchesAdmission({ ...reference, operation: { ...operation, kind: otherKind } }, stored)).toBe(false);
-    }
-  });
+  it.each(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout'])(
+    'admits and binds recovery separately for %s',
+    (kind) => {
+      const operation = { ...admissionInput.operation, kind };
+      const stored = { ...admission, operation };
+      const reference = { ...recovery, operation };
+      expect(operationAdmissionInputSchema.parse({ ...admissionInput, operation }).operation.kind).toBe(kind);
+      expect(operationAdmissionResultSchema.parse(stored).status).toBe('committed');
+      expect(recoveryMatchesAdmission(reference, stored)).toBe(true);
+      for (const otherKind of ['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund', 'payout'].filter(
+        (entry) => entry !== kind,
+      )) {
+        expect(recoveryMatchesAdmission({ ...reference, operation: { ...operation, kind: otherKind } }, stored)).toBe(false);
+      }
+    },
+  );
 
   it('accepts durable operation-specific receipts and recovery references', () => {
     expect(operationAdmissionResultSchema.parse(admission).status).toBe('committed');

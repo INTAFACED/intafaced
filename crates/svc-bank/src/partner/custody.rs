@@ -332,6 +332,12 @@ impl Held<'_> {
         self.partner.lock().moves(user_id, q)
     }
 
+    /// The person's whole record at the partner, oldest first: every move, pay-ins and card moves included, so what they
+    /// held at a past moment is what they hold now less every move since (value over time).
+    pub fn record(&self, user_id: &str) -> Vec<Move> {
+        self.partner.lock().book.person(user_id).to_vec()
+    }
+
     /// `statement`.
     pub fn statement(
         &self,

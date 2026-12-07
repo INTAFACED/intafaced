@@ -105,12 +105,15 @@ export class AccountReadPace {
   }
 }
 
-/** An account pace from its raw setting: blank reads every account each tick; otherwise a whole number above zero. */
+/**
+ * An account pace from its raw setting: null when blank, and the reader applies its own default (the builder-fee poster
+ * reads every account each run; the balance watch, BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE); otherwise a whole number above zero.
+ */
 export function accountPaceSetting(raw: string, name: string): number | null {
   const v = raw.trim();
   if (v === '') return null;
   if (!/^\d+$/.test(v) || Number(v) < 1 || !Number.isSafeInteger(Number(v))) {
-    throw new Error(`${name} must be blank (every account each tick) or a whole number of accounts a minute above zero, not "${raw}"`);
+    throw new Error(`${name} must be blank (the reader's default) or a whole number of accounts a minute above zero, not "${raw}"`);
   }
   return Number(v);
 }

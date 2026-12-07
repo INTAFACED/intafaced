@@ -16,6 +16,7 @@ import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
 import type { LiquidationLadderDeps } from './liquidation-tick.js';
 import * as planner from './liquidation-planner.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The legacy planner, its real code still running, with every call recorded.
 vi.mock('./liquidation-planner.js', async (importOriginal) => {
@@ -64,7 +65,7 @@ describe('liquidation tick without published ladder refuses', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         async post(req: PostRequest) {
           posts.push(req);
           return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
@@ -72,7 +73,7 @@ describe('liquidation tick without published ladder refuses', () => {
         async balance(ref: AccountRef): Promise<Balance> {
           return { account: ref, accountId: `${ref.ownerType}:${ref.ownerId}`, amount: 0n as Amount };
         },
-      },
+      }),
     });
     expect(result.liquidated).toBe(0);
     expect(result.partial).toBe(0);
@@ -112,7 +113,7 @@ describe('the tick never falls through to the legacy planner, ladder or none', (
         closer: { async markLiquidated() {} },
         attempts: memoryLiquidationAttemptStore(),
         acceptedMarks: memoryAcceptedMarkStore(),
-        ledger: {
+        ledger: tradeLedgerOver({
           async post(req: PostRequest) {
             posts.push(req);
             return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
@@ -120,7 +121,7 @@ describe('the tick never falls through to the legacy planner, ladder or none', (
           async balance(ref: AccountRef): Promise<Balance> {
             return { account: ref, accountId: `${ref.ownerType}:${ref.ownerId}`, amount: 0n as Amount };
           },
-        },
+        }),
         ...(ladder ? { ladder } : {}),
       });
       expect(result.items, name).toHaveLength(1);

@@ -1,5 +1,8 @@
 // volt-room: /invite
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -12,7 +15,7 @@ import { invitationCopy as copy } from './invitation-copy';
 import { inviteTimeText } from './invite-time';
 import { usePreferences } from '../../shared/preferences';
 import { ReferrerChange } from './ReferrerChange';
-import { useShareVisit } from './share-visit';
+import { useShareVisit } from '../../shared/share-visit';
 import {
   currentReferrerFor,
   finishInvitation,
@@ -87,11 +90,9 @@ export function Invitation() {
   if (version.current.client !== api || version.current.owner !== userId || version.current.token !== token || version.current.url !== url)
     version.current = { client: api, owner: userId, token, url, generation: version.current.generation + 1 };
   const context = version.current;
-  const current = useRef(context),
-    privateContext = useRef(context),
-    mounted = useRef(true);
+  const current = useRef(context);
+  const mounted = useMounted();
   current.current = context;
-  const privateVisible = privateContext.current === context;
   const original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const sendAbort = useRef<AbortController | null>(null),
@@ -113,6 +114,12 @@ export function Invitation() {
     owner: userId,
     value: userId ? readInvitations(userId) : emptyJournal,
   }));
+  const [privateContext, setPrivateContext] = useState(context);
+  const privateVisible = privateContext === context;
+  if (!privateVisible) {
+    setPrivateContext(context);
+    discardPrivate();
+  }
   const sameContext = (captured: Context) =>
     mounted.current && current.current === captured && location.href === captured.url && captured.client.canWrite();
   const sameActor = (intent: Original) =>
@@ -168,46 +175,29 @@ export function Invitation() {
     const owner = current.current.owner;
     setStored({ owner, value: owner ? readInvitations(owner) : emptyJournal });
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const departed = () => {
-      const previous = version.current;
-      if (previous.url === location.href) return;
-      // Observe each departure before React can batch an A→B→A URL into A.
-      const next = { ...previous, url: location.href, generation: previous.generation + 1 };
-      version.current = next;
-      current.current = next;
-      discardPrivate();
-      invalidateNavigation((value) => value + 1);
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-      sendAbort.current?.abort();
-      readAbort.current?.abort();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    privateContext.current = context;
+  function departed() {
+    const previous = version.current;
+    if (previous.url === location.href) return;
+    // Observe each departure before React can batch an A→B→A URL into A.
+    const next = { ...previous, url: location.href, generation: previous.generation + 1 };
+    version.current = next;
+    current.current = next;
     discardPrivate();
-  }, [context]);
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === invitationKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readInvitations(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => window.removeEventListener('storage', changed);
-  }, [userId]);
-  useEffect(() => {
-    if (visibleReview) reviewHeading.current?.focus();
-  }, [visibleReview]);
-  useEffect(() => {
-    if (!busy && (visibleReceipts.length || unknowns.length || problem)) outcomeHeading.current?.focus();
-  }, [busy, receipts, problem, stored]);
+    invalidateNavigation((value) => value + 1);
+  }
+  useEventListener(window, 'popstate', departed);
+  useEventListener(window, 'hashchange', departed);
+  useLeave(() => {
+    sendAbort.current?.abort();
+    readAbort.current?.abort();
+  });
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === invitationKey(userId) || event.key === null)) setStored({ owner: userId, value: readInvitations(userId) });
+  });
+  useFocusStep([visibleReview], () => (visibleReview ? reviewHeading.current : null));
+  useFocusStep([busy, receipts, problem, stored], () =>
+    !busy && (visibleReceipts.length || unknowns.length || problem) ? outcomeHeading.current : null,
+  );
 
   function sync(owner: string) {
     if (mounted.current && current.current.owner === owner) setStored({ owner, value: readInvitations(owner) });

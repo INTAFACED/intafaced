@@ -265,6 +265,14 @@ describe('status subscriptions', () => {
     ]);
     expect((await h.subs.policy()).email).toBe('vendor.email');
   });
+
+  it('does not count an attempt when the confirmation has no sender (#10011)', async () => {
+    const h = await harness({ mailer: new NoMailer() });
+    await h.subscribe('pending@example.com');
+    expect((await h.subs.find('pending@example.com'))!.deliveries).toEqual([
+      expect.objectContaining({ status: 'pending', refusalCode: 'vendor.email', attempts: 0 }),
+    ]);
+  });
 });
 
 describe('status subscription review fixes', () => {
@@ -310,6 +318,22 @@ describe('status subscription review fixes', () => {
     const update = outbox.mail.at(-1)!;
     expect(linkIn(update, '/status/manage')).toBe(manageToken);
     expect(linkIn(update, '/status/unsubscribe')).toBe(manageToken);
+  });
+
+  it('a reminder whose email lease is still held by another worker stays undelivered (#10009)', async () => {
+    const mailer = new Outbox();
+    const h = await harness({ mailer });
+    await h.subscribe('wait@example.com');
+    await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
+    const subscriber = (await h.store.active())[0]!;
+    const notice = { id: 'm-lease', title: 'TEST', startsAt: new Date('2026-10-23T13:00:00Z'), components: [] };
+    const event = `${notice.id}:reminder:30`;
+    const key = `${event}:${subscriber.id}:r${subscriber.revision}:email`;
+    const claimedAt = new Date('2026-10-23T12:30:45Z');
+    await h.store.claimDelivery({ key, event, subscriberId: subscriber.id, channel: 'email' });
+    expect(await h.store.takeDelivery(key, claimedAt, new Date('2026-10-23T12:32:45Z'))).toBe(true);
+    h.at('2026-10-23T12:32:00Z');
+    expect(await h.subs.remind(notice, 30)).toEqual({ undelivered: 1 });
   });
 });
 
@@ -492,5 +516,30 @@ describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
     expect((await store.deliveries('s'))[0]).toMatchObject({ status: 'pending', attempts: 0 });
     await store.settleDelivery('k', 'accepted', null, later, second);
     expect((await store.deliveries('s'))[0]).toMatchObject({ status: 'accepted', attempts: 1 });
+  });
+
+  it('a new subscription does not receive a retry from before it subscribed (#10010)', async () => {
+    class Flaky extends Outbox {
+      failUpdates = true;
+      override async send(mail: StatusMail): Promise<MailOutcome> {
+        if (this.failUpdates && mail.subject.startsWith('Status update')) return { status: 'failed' };
+        return super.send(mail);
+      }
+    }
+    const mailer = new Flaky();
+    const h = await harness({ mailer });
+    const address = 'returning@example.com';
+    await h.subscribe(address, ['trading']);
+    const { manageToken } = await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
+    const before = { id: 'n-before-resubscribe', kind: 'incident' as const, title: 'TEST', body: 'TEST', components: ['trading'] };
+    await h.subs.fanOut(before);
+    expect((await h.subs.eventDeliveries(before.id)).rows[0]?.status).toBe('failed');
+    await h.subs.unsubscribe(manageToken);
+    h.at('2026-10-23T12:01:00Z');
+    await h.subscribe(address, ['deposits']);
+    await h.subs.confirm(linkIn(mailer.mail.at(-1)!, '/status/confirm'));
+    mailer.failUpdates = false;
+    await h.subs.retry(before);
+    expect(mailer.mail.filter((mail) => mail.subject.startsWith('Status update'))).toHaveLength(0);
   });
 });

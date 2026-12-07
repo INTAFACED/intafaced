@@ -219,7 +219,7 @@ async function shownMarks(page) {
     .evaluateAll((items) => items.map((li) => ({ mark: li.dataset.mark, price: li.dataset.price, bar: li.dataset.bar })));
 }
 
-const chart = (page) => page.getByTestId('trade-replay').getByRole('img', { name: /Price chart of/ });
+const chart = (page) => page.getByTestId('trade-replay').getByRole('application', { name: /Price chart of/ });
 
 const rowOf = (page, v) => page.locator(`[data-testid="journal-row"][data-trade="${v.open.fillId}"]`);
 
@@ -399,9 +399,18 @@ test(`${J} #4 leaves replay: the live chart again; the journal trade and its fig
   const { row: before } = await openReplay(page, v);
   await page.getByRole('button', { name: 'Step', exact: true }).click();
   await page.getByTestId('replay-leave').click();
-  // The market's live chart: every bar up to now, no replay.
-  await expect(page).toHaveURL(new RegExp(`/charts/${SYMBOL}\\?interval=1m$`));
-  const live = page.getByRole('img', { name: /Price chart of/ }).first();
+  // The market's live chart: every bar up to now, no replay. It is the desk's Chart focus layout on the market at the
+  // replay's interval (`chartFocusHref(SYMBOL, 'perpetual', '1m')`, places.ts; issue 13043), where `/charts/:symbol` is
+  // to forward.
+  await expect(page).toHaveURL(new RegExp(`/trade/futures\\?symbol=${SYMBOL}&open=chart&interval=1m(&|$)`));
+  const desk = page.getByTestId('perps-chart');
+  await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', SYMBOL);
+  await expect(desk.getByTestId('perps-chart-interval')).toContainText('1m');
+  const live = desk.getByTestId('pc-host');
   await expect.poll(async () => Number(await live.getAttribute('data-last')), { timeout: 30_000 }).toBeGreaterThanOrEqual(v.exitBar);
   await expect.poll(async () => Number(await live.getAttribute('data-bars'))).toBeGreaterThan(v.start + 1);
   await expect(page.getByTestId('replay-position')).toHaveCount(0);

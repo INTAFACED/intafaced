@@ -21,7 +21,7 @@ const follow: CopyFollow = {
     permittedMarkets: ['BTC-USDT'],
     maxNotionalPerOrder: parseAmount('100'),
     maxAggregateExposure: parseAmount('1000'),
-    expiresAt: new Date('2026-12-01T00:00:00.000Z'),
+    expiresAt: new Date('2099-12-01T00:00:00.000Z'),
   },
   region: 'SG',
   createdAt: new Date('2026-08-14T00:00:00.000Z'),

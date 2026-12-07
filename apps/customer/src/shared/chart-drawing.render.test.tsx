@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useRef } from 'react';
+import { act, useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useAttributeChanges, usePointerFollow, useSeriesPrimitive, useTouchAction } from './chart-drawing';
@@ -192,6 +192,11 @@ describe('chart stage', () => {
     const log: string[] = [];
     const hosts: Array<string | null> = [];
     const chart = fakeChart(log);
+    /** A part drawn on the chart, as a drawing or a study is: it lets go of the chart when the page goes. */
+    function Part() {
+      useEffect(() => () => void log.push('part-lets-go'), []);
+      return null;
+    }
     function Probe({ kind, bars, focus }: { kind: string; bars: Array<{ t: number }>; focus: { index: number; nonce: number } | null }) {
       const el = useRef<HTMLDivElement>(element);
       const stage = useChartStage<string, StageChart<FakeSeries>, FakeSeries, string>(el, {
@@ -210,8 +215,8 @@ describe('chart stage', () => {
         plan: (before) => (before ? { kind: 'update', from: before.length - 1 } : { kind: 'reset' }),
         points: () => ({ points: bars.map((b) => b.t), report: null }),
       });
-      useCentredBar(stage.chart, focus);
-      return null;
+      useCentredBar(stage.chart, focus, (index) => index);
+      return <Part />;
     }
     const bars = [{ t: 1 }, { t: 2 }];
     act(() => root.render(<Probe kind="candles" bars={bars} focus={null} />));
@@ -220,7 +225,7 @@ describe('chart stage', () => {
     });
     act(() => root.render(<Probe kind="candles" bars={[...bars, { t: 3 }]} focus={null} />));
     act(() => root.render(<Probe kind="line" bars={[...bars, { t: 3 }]} focus={{ index: 50, nonce: 1 }} />));
-    act(() => root.unmount());
+    await act(async () => root.unmount());
     root = createRoot(container);
     expect(hosts).toEqual([null, 'host:s1', 'host:s2', null]);
     expect(log).toEqual([
@@ -239,6 +244,8 @@ describe('chart stage', () => {
       'update:s2',
       'unsub-move',
       'unsub-range',
+      // The chart goes after the parts drawn on it, or the library throws "Object is disposed".
+      'part-lets-go',
       'remove-chart',
     ]);
   });

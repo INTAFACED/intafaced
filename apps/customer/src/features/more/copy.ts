@@ -838,8 +838,6 @@ const messages = {
   'common.check.original.outcome': 'Check original outcome',
   'common.this.action.has.no.universal.recovery.lookup':
     'This action has no universal recovery lookup. Keep its records and contact Support before sending another request.',
-  'common.acting.as.account': 'Acting as account ',
-  'common.the.service.enforces.your.scope.and.jurisdiction': '. The service applies its access and jurisdiction rules.',
   'common.back': 'Back',
   'academy.authoritative.identity.rank.perks.returned.academy.holds': 'Perks from your identity rank. Academy holds no perk money.',
   'academyprogrammes.no.decision.recorded': 'No decision recorded',
@@ -1820,8 +1818,6 @@ const es = {
   'common.check.original.outcome': 'Comprobar resultado original',
   'common.this.action.has.no.universal.recovery.lookup':
     'Esta acción no tiene una consulta universal de recuperación. Conserva sus registros y contacta con Support antes de enviar otra solicitud.',
-  'common.acting.as.account': 'Actuando como cuenta ',
-  'common.the.service.enforces.your.scope.and.jurisdiction': '. El servicio aplica sus reglas de acceso y jurisdicción.',
   'common.back': 'Volver',
   'academy.authoritative.identity.rank.perks.returned.academy.holds':
     'Ventajas de tu rango de identidad. La Academia no guarda dinero de ventajas.',
@@ -2804,8 +2800,6 @@ const fr = {
   'common.check.original.outcome': 'Vérifier le résultat initial',
   'common.this.action.has.no.universal.recovery.lookup':
     'Cette action ne dispose d’aucune consultation universelle de récupération. Conserve ses enregistrements et contacte Support avant d’envoyer une autre demande.',
-  'common.acting.as.account': 'Action au nom du compte ',
-  'common.the.service.enforces.your.scope.and.jurisdiction': '. Le service applique ses règles d’accès et de juridiction.',
   'common.back': 'Retour',
   'academy.authoritative.identity.rank.perks.returned.academy.holds':
     'Avantages de ton rang d’identité. L’Académie ne détient aucun argent d’avantages.',

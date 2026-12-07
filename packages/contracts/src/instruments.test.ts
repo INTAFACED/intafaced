@@ -415,4 +415,15 @@ describe('TEST_SUNDAY_MINUTE', () => {
     expect(next?.open).toBe(true);
     expect(next?.at.toISOString().slice(0, 16)).toBe('2026-11-22T00:00');
   });
+  // The flip is reported at its own instant, not at the read's seconds past it.
+  it('reports the exact instant it opens, whatever the seconds of the read', () => {
+    expect(nextScheduleTransition(schedule, new Date('2026-11-21T23:59:37.123Z'))).toEqual({
+      open: true,
+      at: new Date('2026-11-22T00:00:00.000Z'),
+    });
+    expect(nextScheduleTransition(schedule, new Date('2026-11-22T00:00:30.000Z'))).toEqual({
+      open: false,
+      at: new Date('2026-11-22T00:01:00.000Z'),
+    });
+  });
 });

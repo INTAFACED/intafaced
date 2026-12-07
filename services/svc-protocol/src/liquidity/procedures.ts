@@ -41,7 +41,7 @@ import { mountProtocolRecord } from '../record-mount.js';
 import { chainDown, classifyChainError, isZeroAddress } from '../chain/availability.js';
 import { loadArtifact } from '../chain/artifacts.js';
 import { MAX_SWAP_SLIPPAGE_BPS } from '../amm/slippage.js';
-import { amountOut, entryOf, floorBy, optimalPair, positionFigures, sharesFor, swapPart } from './maths.js';
+import { amountOut, entryOf, floorBy, optimalPair, positionFigures, shareOfPoolAfter, sharesFor, swapPart } from './maths.js';
 
 /**
  * Providing liquidity (D-liquidity-01..04, J-dex-protocol-12), Protocol Plane only. Every procedure reads the chain the
@@ -295,7 +295,7 @@ export function createLiquidityProcedures(deps: LiquidityDeps) {
           amount1: pair.amount1.toString(),
           shares: shares.toString(),
           totalSupply: p.supply.toString(),
-          shareOfPoolBps: Number((shares * 10_000n) / (p.supply + shares || 1n)),
+          shareOfPoolBps: shareOfPoolAfter(p.supply, shares),
           blockNumber: p.block.toString(),
           quoteTtlSeconds,
           router: r,

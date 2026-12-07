@@ -217,6 +217,37 @@ async function venueNow(owner, since) {
   return { fills, candles };
 }
 
+/**
+ * Trade A (and B's opening minute) rebuilt in the step from the TEST venue's own record, read straight from the venue
+ * (its fills, funding payments, 1-minute candles and the stop order A opened with), never from what an earlier step kept.
+ */
+async function tradeAFromVenue(s) {
+  const fills = (await venueRecord(s.owner, '/fills', { since: s.since })).value.filter((f) => f.symbol === SYMBOL);
+  const of = (name) => {
+    const mine = fills.filter((f) => f.venueClientOrderId === s.ids[name]);
+    expect(mine, `${name}: one fill on the venue`).toHaveLength(1);
+    return mine[0];
+  };
+  const A = expected(
+    of('A1').fillId,
+    'long',
+    [
+      [of('A1'), '0.1'],
+      [of('A2'), '0.1'],
+    ],
+    [
+      [of('A3'), '0.1'],
+      [of('A4'), '0.1'],
+    ],
+    '0.2',
+  );
+  withNet(A, fundingOn(A, await fundingSince(s.owner, s.since)));
+  const candles = (await venueRecord(s.owner, '/candles', { symbol: SYMBOL, interval: '1m', limit: 720, since: s.since })).value;
+  const history = (await venueRecord(s.owner, '/order-history')).value;
+  const stop = history.find((r) => r.order.venueClientOrderId === s.ids.Astop);
+  return { A, candles, stop, bOpen: of('B1').filledAt };
+}
+
 /** TEST setup, not a step (the Starts line). */
 async function startsLine(browser) {
   const page = await browser.newPage();
@@ -459,7 +490,21 @@ test(`${J} #2 opens the trade scaled into and closed in two parts: its fills wit
   test.setTimeout(240_000);
   const s = state();
   await openJournal(page, s);
-  const { A } = s.trades;
+  // Its fills, fees, funding and net result as the venue's own record reports them now, read in this step.
+  const fills = (await venueRecord(s.owner, '/fills', { since: s.since })).value;
+  const { A } = await tradeAFromVenue(s);
+  expect(A).toEqual(s.trades.A);
+  for (const f of A.fills) {
+    const at = fills.find((v) => v.fillId === f.fillId);
+    expect(at, `fill ${f.fillId} on the venue`).toBeTruthy();
+    expect([at.filledAt, at.price, at.amount, at.venueFee, at.builderFee]).toEqual([
+      f.filledAt,
+      f.price,
+      f.amount,
+      f.venueFee,
+      f.builderFee,
+    ]);
+  }
   const detail = await openTrade(page, A);
   await checkFills(detail, A);
   // Two opening fills and both closing fills in the one trade, its largest size the two opens together.
@@ -487,13 +532,19 @@ test(`${J} #3 reads its MAE and MFE: how far the price went against and for the 
   const s = state();
   await openJournal(page, s);
   const { A, B } = s.trades;
+  // The venue's own 1-minute candles, read in this step: none in B's minute (past the history it keeps), A's whole.
+  const venue = await tradeAFromVenue(s);
+  expect(venue.bOpen).toBe(B.openedAt);
+  expect(venue.candles.some((c) => Date.parse(c.openAt) === minuteOf(B.openedAt))).toBe(false);
+  const want = excursion(venue.A, venue.candles);
+  expect(want).toEqual(s.excursion.A);
   // Where the venue's candles are missing (B's minute is past the history it keeps): "incomplete", never a figure.
   const b = await openTrade(page, B);
   const missing = b.getByTestId('journal-excursion');
   await expect(missing).toHaveAttribute('data-complete', 'false');
   for (const part of ['mae', 'mfe']) await expect(missing.locator(`[data-part="${part}"] dd`)).toHaveText('incomplete');
   const detail = await openTrade(page, A);
-  await checkExcursion(detail, s.excursion.A);
+  await checkExcursion(detail, want);
   await expect(detail.getByTestId('journal-excursion')).toContainText('1-minute candles');
   await stepPicture();
 });
@@ -505,12 +556,19 @@ test(`${J} #4 reads its planned and actual R: 1R as entry to the stop it opened 
   test.setTimeout(240_000);
   const s = state();
   await openJournal(page, s);
-  const { A, B } = s.trades;
+  const { B } = s.trades;
+  // The stop A opened with and its net result, from the venue's own record read in this step: its stop-loss order placed
+  // before its next fill, its fills, fees and funding.
+  const venue = await tradeAFromVenue(s);
+  expect(venue.stop?.order.trigger).toMatchObject({ role: 'stop_loss', price: STOP });
+  expect(Date.parse(venue.stop.placedAt)).toBeLessThan(Date.parse(venue.A.fills[1].filledAt));
+  const want = rOf(venue.A, venue.stop.order.trigger.price);
+  expect(want).toEqual(s.r);
   const b = await openTrade(page, B);
   await expect(b.getByTestId('journal-r').locator('[data-part="r"] dd')).toHaveText('no R: no stop when opened');
   await expect(b.getByTestId('journal-r').locator('[data-part="risk"]')).toHaveCount(0);
-  const detail = await openTrade(page, A);
-  await checkR(detail, s.r);
+  const detail = await openTrade(page, venue.A);
+  await checkR(detail, want);
   await stepPicture();
 });
 
@@ -554,6 +612,7 @@ test(`${J} #6 closes another TEST position on the desk, then opens Journal: one 
   const close = row.getByTestId('venue-close');
   await close.getByRole('textbox').fill('100');
   await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
   await continueInWallet(page);
   await expect(close).toHaveCount(0, { timeout: 20_000 });
   await expect

@@ -487,6 +487,21 @@ describe('boot guard — production-like postures refuse to start unscreened', (
     }
   });
 
+  it('refuses a local-test:-sourced list in prod/staging — local-test: is not counsel', () => {
+    const localTestList = parseScreeningList('KP:programme-ref', 'local-test:sanctions');
+    expect(screeningMoneyGrade(localTestList)).toBe('fixture');
+    expect(consultScreeningList(localTestList, 'DE').outcome).toBe('fixture');
+    for (const appEnv of SCREENING_ENFORCED_ENVS) {
+      expect(() =>
+        assertScreeningConfigured({
+          APP_ENV: appEnv,
+          INTAFACED_SANCTIONS_REGIONS: 'KP:programme-ref',
+          INTAFACED_SANCTIONS_LIST_SOURCE: 'local-test:sanctions',
+        }),
+      ).toThrow(ScreeningMoneyPostureError);
+    }
+  });
+
   it('boots in prod once a counsel-grade list is supplied', () => {
     const status = assertScreeningConfigured({
       APP_ENV: 'prod',
@@ -529,7 +544,20 @@ describe('the process-wide list is read from the environment', () => {
     expect(activeScreeningList().source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
 
     process.env.INTAFACED_SANCTIONS_REGIONS = 'AA:placeholder';
-    expect(activeScreeningList().regions.map((r) => r.region)).toEqual(['AA']);
+    // On test the env list comes first and the unsigned rows are added to it.
+    expect(activeScreeningList().regions.map((r) => r.region)).toEqual([
+      'AA',
+      'CU',
+      'IR',
+      'KP',
+      'SY',
+      'UA-43',
+      'UA-40',
+      'UA-14',
+      'UA-09',
+      'UA-65',
+      'UA-23',
+    ]);
 
     // And `checkAccess` with no explicit list honours it — this is the path
     // every production call site takes.

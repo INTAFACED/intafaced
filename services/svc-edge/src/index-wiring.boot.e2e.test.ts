@@ -236,12 +236,13 @@ let identity: StandIn;
 let bank: StandIn;
 let pay: StandIn;
 let matching: StandIn;
+let protocol: StandIn;
 let edge: Edge;
 let unwiredEdge: Edge;
 const children: ChildProcess[] = [];
 let sandboxToken = '';
 
-const allStandIns = () => [identity, bank, pay, matching];
+const allStandIns = () => [identity, bank, pay, matching, protocol];
 const counts = () => allStandIns().map((s) => s.seen.length);
 
 beforeAll(async () => {
@@ -295,10 +296,23 @@ beforeAll(async () => {
     json(res, 200, { ok: true });
   });
   matching = await standIn((seen, res) => (seen.url === '/health' ? json(res, 200, { halted: true }) : json(res, 200, { inFlight: [] })));
+  protocol = await standIn((_seen, res) => json(res, 200, { result: { data: { ok: true } } }));
 
-  edge = await bootEdge({ IDENTITY_URL: identity.url, BANK_URL: bank.url, PAY_URL: pay.url, MATCHING_URL: matching.url });
+  edge = await bootEdge({
+    IDENTITY_URL: identity.url,
+    BANK_URL: bank.url,
+    PAY_URL: pay.url,
+    MATCHING_URL: matching.url,
+    PROTOCOL_URL: protocol.url,
+  });
   children.push(edge.child);
-  unwiredEdge = await bootEdge({ IDENTITY_URL: identity.url, BANK_URL: bank.url, PAY_URL: pay.url, MATCHING_URL: undefined });
+  unwiredEdge = await bootEdge({
+    IDENTITY_URL: identity.url,
+    BANK_URL: bank.url,
+    PAY_URL: pay.url,
+    MATCHING_URL: undefined,
+    PROTOCOL_URL: protocol.url,
+  });
   children.push(unwiredEdge.child);
 }, 120_000);
 
@@ -465,6 +479,31 @@ describe('index.ts: the proxy forward', () => {
     expect(headers.accept).toBe('application/json');
     expect(res.headers['x-request-id']).toMatch(UUID);
     expect(headers['x-request-id']).toBe(res.headers['x-request-id']);
+  });
+
+  it('refuses a signed-in person calling embeddedWallet.spend and embeddedWallet.outcome at the edge (#12384)', async () => {
+    const before = protocol.seen.length;
+    const auth = await bearer(SESSION, ['protocol:read']);
+    const spend = await call(edge, '/api/protocol/trpc/embeddedWallet.spend', {
+      method: 'POST',
+      headers: { authorization: auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: USER, address: '0x4444444444444444444444444444444444444444', actionKey: 'forged:1' }),
+    });
+    expect(spend.status, spend.text).toBe(404);
+    expect(spend.body.code).toBe('edge.s2s_not_proxied');
+
+    const outcome = await call(edge, '/api/protocol/trpc/embeddedWallet.outcome', {
+      method: 'POST',
+      headers: { authorization: auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: USER, outcome: 'quota', status: 429 }),
+    });
+    expect(outcome.status, outcome.text).toBe(404);
+    expect(outcome.body.code).toBe('edge.s2s_not_proxied');
+    expect(protocol.seen.slice(before)).toEqual([]);
+
+    const status = await call(edge, '/api/protocol/trpc/embeddedWallet.status', { headers: { authorization: auth } });
+    expect(status.status, status.text).toBe(200);
+    expect(protocol.seen.slice(before).map((s) => s.url)).toEqual(['/trpc/embeddedWallet.status']);
   });
 });
 

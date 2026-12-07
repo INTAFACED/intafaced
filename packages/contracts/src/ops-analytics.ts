@@ -4,7 +4,7 @@
  * Replica + lag law only. No cube SQL, no warehouse process, no write path.
  * Money figures on any future metric MUST be decimal strings (never JS number).
  *
- * ── Source databases (read replicas; OLTP remains SoT) ─────────────────────
+ * ── Source databases (read replicas; OLTP remains SoT)
  *   · ledger  — money movements (svc-ledger)
  *   · trade   — orders/fills facts (svc-trade)
  *   · identity — non-money cohort dims only (no balances)

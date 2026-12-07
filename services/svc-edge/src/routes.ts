@@ -24,7 +24,7 @@ export interface Upstream {
   /**
    * The module this prefix belongs to, stated rather than derived.
    *
-   * ── Why this field exists, and what it cost to not have it ────────────────
+   * ── Why this field exists, and what it cost to not have it
    *
    * An earlier revision derived the module by stripping `/api/` off the prefix.
    * That works for twelve of the thirteen routes and fails silently on the one
@@ -116,7 +116,7 @@ export const ENFORCEABLE_MODULES: ReadonlySet<ModuleId> = new Set(UPSTREAMS.map(
  * Modules that are DEPLOYED but do not sit behind this edge — and are therefore
  * NOT killable from the operator control plane.
  *
- * ── Why this list has to exist, and why it must stay short ──────────────────
+ * ── Why this list has to exist, and why it must stay short
  *
  * "Enforced at the door" is only a real property if the door is the only way in.
  * The kill-switch is an `onRequest` hook on svc-edge, so it can refuse exactly
@@ -236,9 +236,34 @@ export function resolve(pathname: string): Resolved | null {
  * its "loopback only" check reads the socket, which on a shared host is the edge's own (project-state #2711). So the
  * edge refuses the whole TEST namespace by name: a new TEST door named the usual way is closed without a new rule.
  */
-export function isS2sPath(path: string): boolean {
-  const name = firstSegmentName(path);
-  return name === null || name === 'internal' || isTestDoorName(name);
+const SERVICE_ONLY_TRPC_PROCEDURES: Readonly<Partial<Record<ModuleId, ReadonlySet<string>>>> = {
+  protocol: new Set(['embeddedwallet.spend', 'embeddedwallet.outcome', 'venuewallet.check', 'venuewallet.screen']),
+};
+
+export function isS2sPath(path: string, module?: ModuleId): boolean {
+  const segments = decodedPathSegments(path);
+  if (segments === null) return true;
+  const first = normalizeSegment(segments[0] ?? '');
+  if (first === 'internal' || isTestDoorName(first)) return true;
+  const second = segments[1];
+  if (first === 'trpc' && second !== undefined) {
+    const restricted: ReadonlySet<string>[] = [];
+    if (module !== undefined) {
+      const forModule = SERVICE_ONLY_TRPC_PROCEDURES[module];
+      if (forModule !== undefined) restricted.push(forModule);
+    } else {
+      for (const set of Object.values(SERVICE_ONLY_TRPC_PROCEDURES)) {
+        if (set !== undefined) restricted.push(set);
+      }
+    }
+    if (restricted.length > 0) {
+      for (const proc of second.split(',')) {
+        const name = normalizeSegment(proc);
+        if (restricted.some((set) => set.has(name))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** `test`, or `test-` / `test_` and more: never `testnet` or `tests`, which name product paths, not TEST doors. */
@@ -246,25 +271,27 @@ function isTestDoorName(name: string): boolean {
   return name === 'test' || name.startsWith('test-') || name.startsWith('test_');
 }
 
+function normalizeSegment(segment: string): string {
+  const [beforeParam = ''] = segment.split(';');
+  return beforeParam
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/^[\s.]+|[\s.]+$/g, '');
+}
+
 /**
- * The first segment of `path` as a router behind the edge could read it: escapes decoded, `\` read as `/`, empty
- * segments skipped, a `;` parameter dropped, Unicode compatibility forms folded (`ｉ` is `i`), case and surrounding
- * whitespace or dots ignored. The raw comparison it replaced let `/%69nternal/x` through (project-state #2703).
- * Null for a path that cannot be decoded, which `isS2sPath` refuses: a path nobody can read is not a public door.
+ * The segments of `path` as a router behind the edge could read them: escapes decoded, `\` read as `/`, empty segments
+ * skipped. Null for a path that cannot be decoded, which `isS2sPath` refuses: a path nobody can read is not a public
+ * door.
  */
-function firstSegmentName(path: string): string | null {
+function decodedPathSegments(path: string): string[] | null {
   let decoded: string;
   try {
     decoded = decodeURIComponent(path);
   } catch {
     return null;
   }
-  const first = decoded.split(/[\\/]+/).find((segment) => segment.length > 0) ?? '';
-  return first
-    .split(';')[0]!
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/^[\s.]+|[\s.]+$/g, '');
+  return decoded.split(/[\\/]+/).filter((segment) => segment.length > 0);
 }
 
 /**

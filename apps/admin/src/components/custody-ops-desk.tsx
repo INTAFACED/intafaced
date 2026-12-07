@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useLeaveSignal } from '@/lib/hooks/use-outside';
 import { Chip } from '@/components/chip';
 import { fetchCustodyOps, fetchTask, postDecision, type DecisionReply } from '@/lib/custody-ops/browser';
 import {
@@ -121,7 +122,7 @@ function Approvers({ part }: { part: Part<readonly CustodyApprover[]> }) {
 }
 
 /** Open custody items: why custody and the ledger differ right now. Read-only; resolving one is done where its deposit is handled. */
-export function OpenItemsList({ part }: { part: Part<OpenItems> }) {
+function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   if (part.kind === 'failed') return <PartFailed name="Open custody items" part={part} />;
   const { items, sums } = part.data;
   if (part.data.total === 0)
@@ -362,31 +363,29 @@ export function CustodyOpsDesk({ initial, userId }: { initial: CustodyOpsRead; u
   const [busy, setBusy] = useState<Decision | null>(null);
   const [reply, setReply] = useState<DecisionReply | null>(null);
   const [stale, setStale] = useState(false);
-  const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
+  const leaving = useLeaveSignal();
 
   const reload = useCallback(async () => {
-    const next = await fetchCustodyOps(alive.current?.signal);
-    if (alive.current?.signal.aborted) return false;
+    const next = await fetchCustodyOps(leaving());
+    if (leaving()?.aborted) return false;
     if (next) setRead(next);
     return next !== null;
-  }, []);
-  const open = useCallback(async (id: string) => {
-    setPickedId(id);
-    setReply(null);
-    setProblem(null);
-    const answer = await fetchTask(id, alive.current?.signal);
-    if (alive.current?.signal.aborted) return;
-    if (answer.ok) setTask(answer.task);
-    else {
-      setTask(null);
-      setProblem(answer.refusal);
-    }
-  }, []);
+  }, [leaving]);
+  const open = useCallback(
+    async (id: string) => {
+      setPickedId(id);
+      setReply(null);
+      setProblem(null);
+      const answer = await fetchTask(id, leaving());
+      if (leaving()?.aborted) return;
+      if (answer.ok) setTask(answer.task);
+      else {
+        setTask(null);
+        setProblem(answer.refusal);
+      }
+    },
+    [leaving],
+  );
 
   async function decide(decision: Decision, confirm: string) {
     if (!task || busy) return;
@@ -397,12 +396,12 @@ export function CustodyOpsDesk({ initial, userId }: { initial: CustodyOpsRead; u
       payloadHash: decision === 'cancel' ? null : task.payloadHash,
       confirm,
     });
-    if (alive.current?.signal.aborted) return;
+    if (leaving()?.aborted) return;
     setBusy(null);
     setReply(answer);
     // Always read the state again, whatever the answer: a refused or unknown decision may still have changed the task.
-    const fresh = await fetchTask(task.id, alive.current?.signal);
-    if (alive.current?.signal.aborted) return;
+    const fresh = await fetchTask(task.id, leaving());
+    if (leaving()?.aborted) return;
     if (fresh.ok) setTask(fresh.task);
     const listed = await reload();
     setStale(!fresh.ok || !listed);

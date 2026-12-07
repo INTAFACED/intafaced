@@ -9,6 +9,7 @@ import { ROOT, api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { ageRecord } from './test-age.mjs';
+import { MINUTE, clearOfWeekTurn, weekTurnWait } from './clock.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey, TEST_WALLET } from './test-wallet.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
@@ -53,6 +54,11 @@ const SIZE = '0.1';
 /** The gain per BTC #2 and #5 close at: 0.1 BTC × 3000 = about 300 TEST USDC of realised profit, past the 200 target. */
 const GAIN = '3000';
 const DAY = 86_400_000;
+/**
+ * #1 to #5 count one UTC week from the lock's real start, so they all run inside it: the sum of their timeouts (420 + 300 +
+ * 300 + 300 + 360 s). A file started nearer Monday 00:00 UTC waits the week out first (clock.mjs `weekTurnWait`).
+ */
+const ONE_WEEK_STEPS = 28 * MINUTE;
 /** The TEST venue's published withdrawal fee (packages/venue-sim simulator.ts default switches). */
 const VENUE_FEE = '1';
 const OWNER_VALUES = JSON.parse(readFileSync(path.join(ROOT, 'tooling/profiles/test-owner-values/trade.json'), 'utf8')).values;
@@ -210,7 +216,8 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   page,
   stepPicture,
 }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(420_000 + weekTurnWait(Date.now(), ONE_WEEK_STEPS));
+  await clearOfWeekTurn(page, ONE_WEEK_STEPS);
   const who = await signUp(page, 'jwallet26');
   const walletKey = testWalletKey();
   const coldKey = keccak256(toHex(`INTAFACED LOCAL TEST cold wallet (${J}) ${who.handle}`));
@@ -283,6 +290,17 @@ test(`${J} #1 opens Profit lock, sets a weekly target of TEST 200 USDC, a 50 per
   expect(asOf).toBeLessThanOrEqual(Date.now() + 5_000);
   await expect(panel.getByTestId('profit-lock-offer')).toHaveCount(0);
   await stepPicture();
+
+  // The connection's end (a minute, on this stack) takes nothing away: the saved lock and the week's profit stay readable
+  // with no new signature, on this page and after a reload.
+  const expired = page.getByRole('heading', { name: 'Connection expired', exact: true });
+  await expect(expired).toBeVisible({ timeout: 75_000 });
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    await expect(expired).toBeVisible({ timeout: 30_000 });
+    await expect(panel.getByTestId('profit-lock-setting')).toContainText(`Weekly target ${TARGET} TEST USDC`, { timeout: 30_000 });
+    await expect(panel.getByTestId('profit-lock-profit')).toContainText(`Realised profit ${realised} TEST USDC`);
+  }
 });
 
 test(`${J} #2 closes TEST trades whose realised profit passes 200 this week: one "Profit lock ready" message naming the week's profit as the venue reports it, the share and the address; it does not repeat that week`, async ({

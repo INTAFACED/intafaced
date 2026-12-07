@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   SPOT_CONDITIONAL_KINDS,
   type SpotConditionalKind,
@@ -10,13 +10,15 @@ import {
   type SpotLegView,
   type VenueMarket,
 } from '../../../features/trade/venue-api';
-import { VENUE_POLL_MS, outcomeText, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VENUE_POLL_MS, heldKeys, outcomeText, useVenueApi, useWhenConnected } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { refusalOf, useExitSigner, useSignPrepared, type Refusal } from '../futures/VenueProtect';
 import { canonical } from '../futures/venue-protect-logic';
-import { Button } from '@intafaced/ui/lit';
+import { useBalance } from '../futures/desk-view';
+import { Button, Field } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
@@ -65,6 +67,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
+  const connected = useWhenConnected(owner);
   const personSigner = useExitSigner(owner);
   const [kind, setKind] = useState<SpotConditionalKind>('stop_limit');
   const [side, setSide] = useState<'buy' | 'sell'>('sell');
@@ -78,7 +81,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const counter = useRef(0);
   // One client id per drafted order: a second press of Place is the same order, never a second one.
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
-  const list = usePolled((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
@@ -150,13 +153,14 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     }
     busy.current = true;
     try {
-      const created = await venue.createSpotOrder(req);
+      const created = await connected(() => venue.createSpotOrder(req));
       if (!created.ok) return setRefusal({ message: created.message, code: created.code ?? null });
       const made = created.data;
       if (made.restsOn === 'venue') {
         const answer = await sign(made);
         const refused = refusalOf(answer, (r) => outcomeText(v, r));
         if (refused) return setRefusal(refused);
+        if (made.prepared.venueClientOrderId) heldKeys(owner).set(made.prepared.venueClientOrderId, made.actionKey);
         return setOutcome(t('Placed venue'));
       }
       if (made.entry && !made.entry.signed) {
@@ -294,12 +298,7 @@ function ReviewRows({ legs }: { legs: SpotFeeLeg[] }) {
 }
 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  return (
-    <label className="lt-field">
-      <span>{label}</span>
-      <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  );
+  return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
 /** The agent permission our engine needs: the spot-order key approved on the person's venue account, once. */
@@ -308,17 +307,20 @@ export function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
+  const connected = useWhenConnected(owner);
+  const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
+  const [revokedNote, setRevokedNote] = useState(false);
   const busy = useRef(false);
 
   async function approve() {
     if (busy.current) return;
     busy.current = true;
     setRefusal(null);
+    setRevokedNote(false);
     try {
-      const prepared = await venue.prepareSpotAgent(owner);
+      const prepared = await connected(() => venue.prepareSpotAgent(owner));
       if (!prepared.ok) return setRefusal({ message: prepared.message, code: prepared.code ?? null });
       const answer = await sign(prepared.data);
       const refused = refusalOf(answer, (r) => outcomeText(v, r));
@@ -330,22 +332,65 @@ export function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
+  async function revoke() {
+    if (busy.current) return;
+    busy.current = true;
+    setRefusal(null);
+    try {
+      const res = await venue.revokeSpotAgent(owner);
+      if (!res.ok) return setRefusal({ message: res.message, code: res.code ?? null });
+      setAccepted(false);
+      if (res.data.revoke) {
+        const answer = await sign(res.data.revoke);
+        const refused = refusalOf(answer, (r) => outcomeText(v, r));
+        if (refused) return setRefusal(refused);
+      }
+      setRevokedNote(true);
+    } finally {
+      busy.current = false;
+      agent.reload();
+    }
+  }
+
   const approved = agent.data?.approved === true || accepted;
+  const needsRenewal = agent.data?.needsRenewal === true;
+  const revokePending = agent.data?.revokePending === true;
   return (
     <section className="lt-stack" aria-label={t('Agent permission')} data-testid="spot-agent">
       <h3 className="lt-label">{t('Agent permission')}</h3>
       <p>{t('Agent note')}</p>
       {approved ? (
-        <p role="status">{t('Agent approved')}</p>
+        <>
+          <p role="status">{t('Agent approved')}</p>
+          {agent.data?.validUntil ? <p className="lt-note">{t('Agent expires', { at: agent.data.validUntil })}</p> : null}
+          <div className="lt-actions">
+            {needsRenewal ? (
+              <Button tone="primary" onClick={() => void approve()}>
+                {t('Agent renew')}
+              </Button>
+            ) : null}
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          </div>
+        </>
       ) : agent.failure ? (
         <RefusalAlert refusal={{ message: agent.failure.message, code: agent.failure.code ?? null }} />
       ) : agent.data ? (
-        <Button tone="primary" onClick={() => void approve()}>
-          {t('Agent approve')}
-        </Button>
+        <div className="lt-actions">
+          <Button tone="primary" onClick={() => void approve()}>
+            {t('Agent approve')}
+          </Button>
+          {revokePending ? (
+            <Button tone="secondary" onClick={() => void revoke()}>
+              {t('Agent revoke')}
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <p className="lt-note">{t('Agent checking')}</p>
       )}
+      {revokedNote && !approved ? <p role="status">{t('Agent revoked')}</p> : null}
       <RefusalAlert refusal={refusal} />
     </section>
   );
@@ -400,22 +445,23 @@ const LIVE = new Set(['entry', 'placing', 'open', 'armed']);
 const REASONS = ['entry_filled_nothing', 'take_profit_ended', 'cancelled', 'ended_on_venue'] as const;
 const isReason = (r: string | null): r is (typeof REASONS)[number] => REASONS.includes(r as (typeof REASONS)[number]);
 
-function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string): string {
+function legLine(t: CT, leg: SpotLegView, asset: (leg: SpotLegView) => string, shown: (text: string) => string): string {
   return t('leg_line', {
     role: t(`role_${leg.role}`),
     side: t(`side_${leg.side}`),
-    quantity: canonical(leg.quantity),
-    price: leg.type === 'market' ? t('leg_market') : leg.price ? t('leg_price', { price: canonical(leg.price) }) : '',
-    trigger: leg.triggerPrice ? t('leg_trigger', { price: canonical(leg.triggerPrice) }) : '',
+    quantity: shown(canonical(leg.quantity)),
+    price: leg.type === 'market' ? t('leg_market') : leg.price ? t('leg_price', { price: shown(canonical(leg.price)) }) : '',
+    trigger: leg.triggerPrice ? t('leg_trigger', { price: shown(canonical(leg.triggerPrice)) }) : '',
     where: leg.restsOn === 'venue' ? t('leg_venue') : t('leg_engine'),
     status: t(`leg_${leg.status}`),
-    locked: leg.locked && parseAmount(leg.locked) > 0n ? t('leg_locked', { locked: canonical(leg.locked), asset: asset(leg) }) : '',
+    locked: leg.locked && parseAmount(leg.locked) > 0n ? t('leg_locked', { locked: shown(canonical(leg.locked)), asset: asset(leg) }) : '',
     linked: leg.linkedTo ? t('leg_linked', { role: t(`role_${leg.linkedTo}`).toLowerCase() }) : '',
   });
 }
 
 function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onChanged: () => void }) {
   const { t } = spotConditionalCopy.useCopy();
+  const balance = useBalance();
   const venue = useVenueApi();
   const [editing, setEditing] = useState(false);
   const [trigger, setTrigger] = useState(o.triggerPrice ?? '');
@@ -453,10 +499,10 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
         {t(`side_${o.side}`)}
       </td>
       <td data-cell="size" data-label={t('col_size')}>
-        {canonical(o.quantity)}
+        {balance(canonical(o.quantity))}
       </td>
       <td data-cell="trigger" data-label={t('col_trigger')}>
-        {o.triggerPrice ? canonical(o.triggerPrice) : ''}
+        {o.triggerPrice ? balance(canonical(o.triggerPrice)) : ''}
       </td>
       <td data-cell="reference" data-label={t('col_reference')}>
         {o.referencePrice ? `${canonical(o.referencePrice)} (${t('Reference note')})` : live ? t('reference_none') : ''}
@@ -472,7 +518,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {o.expireAt ? (
             <span data-expire-at={o.expireAt}>
               {' · '}
-              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: new Date(o.expireAt).toLocaleString() })}
+              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: localeDateTime(new Date(o.expireAt)) })}
             </span>
           ) : null}
         </span>
@@ -484,7 +530,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
         <ul>
           {o.legs.map((leg) => (
             <li key={leg.role} data-leg={leg.role} data-leg-status={leg.status} data-rests-on={leg.restsOn}>
-              {legLine(t, leg, asset)}
+              {legLine(t, leg, asset, balance)}
             </li>
           ))}
         </ul>

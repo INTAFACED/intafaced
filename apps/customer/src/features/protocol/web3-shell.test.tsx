@@ -5,11 +5,16 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown> } = { chain: undefined, keyed: {} };
+const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown>; session?: unknown } = { chain: undefined, keyed: {} };
 vi.mock('../session/session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return { ...real, useApi: () => api as never, useSession: () => ({ session: null }) as never };
+  return {
+    ...real,
+    useApi: () => api as never,
+    useSession: () =>
+      ({ session: answers.session ?? null, logout: async () => ({ ok: true }), retryLogout: async () => ({ ok: true }) }) as never,
+  };
 });
 vi.mock('../../shared/resource', () => ({
   // Only the chain status is answered; every other source stays loading, so the rooms show their own checking state.
@@ -39,6 +44,31 @@ const chain = (configuredChainId: number) => ({
 });
 
 describe('Web3 shell', () => {
+  // The Web3 frame draws the desk's chrome: icons on its phone bar, the bell and the account key in its bar.
+  it("draws the desk's phone bar, each entry an icon over its name, and marks it as covering the page's foot", () => {
+    answers.chain = chain(84532);
+    const html = page('/wallet');
+    const bar = /<nav class="mobile-doors web3-doors"[^>]*>(.*?)<\/nav>/.exec(html);
+    expect(bar?.[0]).toContain('data-obscures="bottom"');
+    const entries = [...(bar?.[1] ?? '').matchAll(/<a [^>]*>(.*?)<\/a>/g)].map((m) => m[1]!);
+    expect(entries.map((entry) => entry.replace(/<svg.*<\/svg>/, ''))).toEqual(['Swap', 'Pools', 'Wallet', 'Explorer', 'All']);
+    for (const entry of entries) expect(entry).toMatch(/^<svg[^>]*aria-hidden="true"/);
+  });
+  it("keeps the desk's notifications and account keys in the bar when signed in, and Log in when signed out", () => {
+    answers.chain = chain(84532);
+    expect(page('/wallet')).not.toContain('aria-label="Account menu"');
+    expect(page('/wallet')).toContain('>Log in</a>');
+    answers.session = { userId: 'u-test' };
+    try {
+      const html = page('/wallet');
+      const bar = /<header[^>]*data-testid="tb"[^>]*>(.*?)<\/header>/.exec(html)?.[1] ?? '';
+      expect(bar).toContain('aria-label="Account menu"');
+      expect(bar).toMatch(/aria-label="Notifications/);
+      expect(bar).not.toContain('>Log in</a>');
+    } finally {
+      answers.session = undefined;
+    }
+  });
   it('shows the testnet chip, the Not INTACHAIN pill, the wallet chip and the nav, and never says Parked', () => {
     answers.chain = chain(84532);
     const html = page('/dex');

@@ -19,7 +19,8 @@ import {
 } from './liquidation-tick.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { MemoryLedgerBook } from '@intafaced/ledger-client';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const SECRET = 'a-trade-margin-call-public-door-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -145,7 +146,7 @@ function baseDeps(overrides: Partial<PrivateRestDeps> = {}): PrivateRestDeps {
 describe('D26-P1-T1b public doors — margin call observable', () => {
   it('tick → durable deliver → GET /positions/:id/margin-call returns delivered call', async () => {
     const store = memoryMarginCallStore();
-    const ledger: Pick<LedgerClient, 'post' | 'balance'> = {
+    const ledger: Pick<MemoryLedgerBook, 'post' | 'balance'> = {
       async post() {
         throw new Error('must not post on margin-call');
       },
@@ -169,7 +170,7 @@ describe('D26-P1-T1b public doors — margin call observable', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: durableMarginCallNotifier(store),
       ladder: {

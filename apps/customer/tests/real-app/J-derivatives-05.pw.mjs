@@ -21,7 +21,8 @@ import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt
 // second). Every figure the page shows is checked against the TEST venue's own record, read straight from the venue by
 // the venue fixture (`venueRecord`), never through our door; the ledger is read before and after to show it posts nothing. Every figure is TEST.
 const J = 'J-derivatives-05';
-const ROOM = '/trade/positions';
+// The desk's Positions panel, its All venues tab: what /trade/positions opens (one workspace).
+const ROOM = '/trade/futures?open=positions';
 const BTC = 'BTC-PERP';
 const STOCK = 'XSTK-PERP';
 const FUNDS = '5000';
@@ -172,9 +173,38 @@ async function rowsMatchVenues(rows, v, owner) {
 /** The totals row equals the sum of the rows above it, column by column. */
 async function totalsAddUp(table, rows) {
   const total = table.locator('tbody tr[data-row="total"]');
-  await expect(total).toContainText(`Total (${rows.length} positions)`);
+  // One position is said in the singular.
+  await expect(total).toContainText(`Total (${rows.length} ${rows.length === 1 ? 'position' : 'positions'})`);
   for (const name of ['notional', 'margin', 'unrealised'])
     expect(same(await cellText(total, name), sum(rows.map((r) => r[name]))), `total ${name}`).toBe(true);
+}
+
+/** Each row's figures, market name and keys, and each line of the totals, as the browser lays them out: how many lines each
+ * takes, and whether the market's name sits inside the table's own region and the window. */
+async function cellLayout(table) {
+  return table.evaluate((root) => {
+    // The table's own scrolling region: the box that holds the table.
+    const region = root.querySelector('table').parentElement;
+    const box = region.getBoundingClientRect();
+    const out = [];
+    for (const cell of root.querySelectorAll('tbody [data-cell]')) {
+      // A figure's line boxes, or a row of keys' own boxes (a key's icon and label sit at different heights inside it):
+      // a box that starts below the first one's foot is a second line.
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const parts = cell.children.length > 0 ? [...cell.children].map((c) => c.getBoundingClientRect()) : [...range.getClientRects()];
+      const boxes = parts.filter((b) => b.width > 0 && b.height > 0).sort((a, b) => a.top - b.top);
+      const lines = boxes.length === 0 ? 0 : 1 + boxes.filter((b) => b.top >= boxes[0].bottom - 1).length;
+      const r = cell.getBoundingClientRect();
+      out.push({
+        cell: cell.getAttribute('data-cell'),
+        text: cell.textContent.trim(),
+        lines,
+        inView: r.left >= box.left - 1 && r.right <= box.right + 1 && r.left >= 0 && r.right <= window.innerWidth,
+      });
+    }
+    return out;
+  });
 }
 
 /** TEST setup, not a step (the Starts line): a verified account, its wallet, TEST USDC on both venues and three positions. */
@@ -209,12 +239,16 @@ async function startsLine(browser) {
 test(`${J} #1 opens /trade/positions: positions on every connected venue with product tags and the venue named; totals equal the sum of rows`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(600_000);
   await startsLine(browser);
   const s = state();
   const v = await venuesNow();
-  await openRoom(page, s);
+  // The step's address, /trade/positions, opens the desk on its Positions panel's All venues tab, the address kept.
+  await openRoom(page, s, '/trade/positions');
+  await expect(page).toHaveURL(/\/trade\/positions(?:\?|$)/);
+  await expect(page.getByTestId('perps-blotter-venues')).toHaveAttribute('aria-pressed', 'true');
   const table = page.getByTestId('positions-all');
   await expect(table.locator('tbody tr:not([data-row="total"])')).toHaveCount(3, { timeout: 30_000 });
   // Every row is the venue's own position, the venue named; the page and the venues are read until they agree (a mark
@@ -234,6 +268,17 @@ test(`${J} #1 opens /trade/positions: positions on every connected venue with pr
   await expect(async () => {
     await totalsAddUp(table, await shownRows(table));
   }).toPass({ timeout: 20_000 });
+  // At 1440x900 (the config's window) no figure, market name or row of keys breaks over two lines: the table scrolls in its
+  // region instead, and the market's name stays in view.
+  expect(page.viewportSize()).toEqual({ width: 1440, height: 900 });
+  const layout = await cellLayout(table);
+  expect(layout.filter((c) => c.cell === 'market')).toHaveLength(3);
+  expect(layout.filter((c) => c.lines !== 1)).toEqual([]);
+  expect(layout.filter((c) => c.cell === 'market' && !c.inView)).toEqual([]);
+  // The desk's panels scroll on their own, and connecting the wallet may have left the last column on the ticket below the
+  // window: the picture shows the table with its totals, as a person scrolls to it.
+  await table.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   await ledgerUntouched(s);
 });
 
@@ -541,6 +586,7 @@ test(`${J} #5 closes all positions: a reviewed list, then each position closed o
 
 test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-account's positions with totals; a sibling's id is refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const s = state();
@@ -548,49 +594,60 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   const wallet = await openRoom(page, s);
   const subs = page.locator(`[data-testid="positions-subs"][data-venue="${v.a.id}"]`);
   await expect(subs).toBeVisible();
-  // The person opens a sub-account on the first venue from the room, signed on the main account.
-  const name = `TEST jd5 ${s.tag}`;
-  await subs.getByRole('textbox', { name: 'Sub-account name', exact: true }).fill(name);
-  const asked = signatures(wallet);
-  await subs.getByRole('button', { name: 'Open a sub-account', exact: true }).click();
-  await continueInWallet(page);
-  await expect(subs).toContainText('The venue accepted it.', { timeout: 20_000 });
-  expect(signatures(wallet)).toBe(asked + 1);
-  const listed = await record(v.a, s.owner, '/sub-accounts');
-  const sub = listed.find((x) => x.name === name);
-  expect(sub, JSON.stringify(listed)).toBeTruthy();
-  // TEST setup on that sub-account, straight on the venue as its owner: USDC, and two positions.
-  await fund(v.a, s.owner, '1000', sub.subAccount);
-  await signedOn(v.a, s.key, leverage(BTC, 10), sub.subAccount);
-  await signedOn(v.a, s.key, leverage(STOCK, 2), sub.subAccount);
-  await signedOn(v.a, s.key, take(BTC, 'buy', '0.01', '60100', `order:jd5:${s.tag}:sub-btc`), sub.subAccount);
-  await signedOn(v.a, s.key, take(STOCK, 'buy', '1', '201', `order:jd5:${s.tag}:sub-stock`), sub.subAccount);
-  run.write({ ...run.read(), subAccount: sub.subAccount });
+  // The person opens two sub-accounts on the first venue from the room, each signed on the main account. TEST setup on
+  // each, straight on the venue as its owner: USDC and two positions, of different sizes on each, so a card that showed
+  // the other's rows, total or free USDC fails.
+  const opened = [];
+  for (const { name, usdc, btc, stock } of [
+    { name: `TEST jd5 ${s.tag}`, usdc: '1000', btc: ['buy', '0.01', '60100'], stock: '1' },
+    { name: `TEST jd5 second ${s.tag}`, usdc: '1500', btc: ['sell', '0.02', '59900'], stock: '0.5' },
+  ]) {
+    await subs.getByRole('textbox', { name: 'Sub-account name', exact: true }).fill(name);
+    const asked = signatures(wallet);
+    await subs.getByRole('button', { name: 'Open a sub-account', exact: true }).click();
+    await continueInWallet(page);
+    await expect(subs).toContainText('The venue accepted it.', { timeout: 20_000 });
+    expect(signatures(wallet)).toBe(asked + 1);
+    const listed = await record(v.a, s.owner, '/sub-accounts');
+    const id = listed.find((x) => x.name === name)?.subAccount;
+    expect(id, JSON.stringify(listed)).toBeTruthy();
+    await fund(v.a, s.owner, usdc, id);
+    await signedOn(v.a, s.key, leverage(BTC, 10), id);
+    await signedOn(v.a, s.key, leverage(STOCK, 2), id);
+    await signedOn(v.a, s.key, take(BTC, ...btc, `order:jd5:${s.tag}:${id}:btc`), id);
+    await signedOn(v.a, s.key, take(STOCK, 'buy', stock, '201', `order:jd5:${s.tag}:${id}:stock`), id);
+    opened.push({ name, id });
+  }
+  // #7 moves margin on the first one.
+  run.write({ ...run.read(), subAccount: opened[0].id });
 
-  const card = subs.locator(`[data-testid="positions-sub"][data-sub-account="${sub.subAccount}"]`);
-  await expect(card).toContainText(`Sub-account ${name}`);
-  await expect(card.locator('tbody tr:not([data-row="total"])')).toHaveCount(2, { timeout: 30_000 });
-  await expect(async () => {
-    const venueRows = await positionsOn(v.a, s.owner, sub.subAccount);
-    const rows = await shownRows(card);
-    expect(rows.map((r) => r.market).sort()).toEqual(venueRows.map((p) => p.symbol).sort());
-    for (const p of venueRows) {
-      const r = rows.find((x) => x.market === p.symbol);
-      expect(r.venue).toBe(v.a.name);
-      for (const [cell, figure] of [
-        ['size', p.size],
-        ['entry', p.entryPrice],
-        ['mark', p.markPrice],
-        ['margin', p.margin],
-        ['unrealised', p.unrealisedPnl],
-      ])
-        expect(same(r[cell], figure), `${p.symbol} ${cell}`).toBe(true);
-    }
-    await totalsAddUp(card, rows);
-    expect(
-      same((await card.locator('[data-value="sub-free"]').innerText()).trim(), (await usdcOn(v.a, s.owner, sub.subAccount)).free),
-    ).toBe(true);
-  }).toPass({ timeout: 30_000 });
+  // One card for each sub-account, each with its own positions, total and free USDC, the venue's own figures.
+  await expect(subs.getByTestId('positions-sub')).toHaveCount(opened.length, { timeout: 30_000 });
+  for (const { name, id } of opened) {
+    const card = subs.locator(`[data-testid="positions-sub"][data-sub-account="${id}"]`);
+    await expect(card).toContainText(`Sub-account ${name}`);
+    await expect(card.locator('tbody tr:not([data-row="total"])')).toHaveCount(2, { timeout: 30_000 });
+    await expect(async () => {
+      const venueRows = await positionsOn(v.a, s.owner, id);
+      const rows = await shownRows(card);
+      expect(rows.map((r) => r.market).sort()).toEqual(venueRows.map((p) => p.symbol).sort());
+      for (const p of venueRows) {
+        const r = rows.find((x) => x.market === p.symbol);
+        expect(r.venue).toBe(v.a.name);
+        expect(r.side).toBe(p.side === 'long' ? 'Long' : 'Short');
+        for (const [cell, figure] of [
+          ['size', p.size],
+          ['entry', p.entryPrice],
+          ['mark', p.markPrice],
+          ['margin', p.margin],
+          ['unrealised', p.unrealisedPnl],
+        ])
+          expect(same(r[cell], figure), `${name} ${p.symbol} ${cell}`).toBe(true);
+      }
+      await totalsAddUp(card, rows);
+      expect(same((await card.locator('[data-value="sub-free"]').innerText()).trim(), (await usdcOn(v.a, s.owner, id)).free)).toBe(true);
+    }).toPass({ timeout: 30_000 });
+  }
   // The second venue: no sub-accounts there, said so.
   await expect(page.locator(`[data-testid="positions-subs"][data-venue="${v.b.id}"]`)).toContainText(`No sub-accounts on ${v.b.name}.`);
 
@@ -599,7 +656,7 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
   const otherOwner = other.address.toLowerCase();
   await signedOn(v.a, other, { kind: 'create_sub_account', name: 'TEST sibling', subAccountKey: `own:sub-account:${otherOwner}:sibling` });
   const sibling = (await record(v.a, otherOwner, '/sub-accounts'))[0].subAccount;
-  await page.goto(`${ROOM}?subAccount=${sibling}`);
+  await page.goto(`${ROOM}&subAccount=${sibling}`);
   await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
   const addressed = page.getByTestId('positions-addressed');
   await expect(addressed.locator('[data-refusal="trade.venue_sub_account_not_own"]')).toContainText(
@@ -607,6 +664,9 @@ test(`${J} #6 opens sub-account positions as the main wallet: each venue sub-acc
     { timeout: 20_000 },
   );
   await expect(addressed.locator('li')).toHaveCount(0);
+  // The refusal for the sibling's id, in the panel's own scroll, on screen for the picture.
+  await addressed.scrollIntoViewIfNeeded();
+  await stepPicture(page);
   // The door itself refuses the read, for every account read.
   const client = await api(s.account);
   for (const path of ['positions', 'balances']) {

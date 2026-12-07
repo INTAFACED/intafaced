@@ -14,6 +14,7 @@ import {
   encodePrincipal,
   signPrincipalHeader,
   SERVICE_NAMES,
+  serviceAuthHeadersForBody,
   signPrincipalHeaderEd25519,
 } from '@intafaced/contracts';
 import { MODULES } from '@intafaced/config';
@@ -204,5 +205,43 @@ describe('svc-quant index.ts, booted', () => {
     expect(answers.length).toBeGreaterThan(3);
     const stamped = answers.filter((answer) => /"custodial":\s*false|non-custodial by construction/i.test(answer.text));
     expect(stamped.map((answer) => answer.url)).toEqual([]);
+  });
+
+  describe('the TEST age door (packages/service-kit test-age.ts)', () => {
+    const SECRET = 'test-age-door-quant-secret-0123456789';
+    const AGE = { subject: 'edit_lock', id: 's1', ms: 46_000 };
+    const ask = (app: FastifyInstance, body: unknown, secret = SECRET, as = 'local-test-stack') => {
+      const payload = JSON.stringify(body);
+      return app.inject({
+        method: 'POST',
+        url: '/internal/test/age',
+        headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody(as, secret, payload) },
+        payload,
+      });
+    };
+
+    it('closed by default: even a call signed with the stack secret ages nothing, as the secret is not read', async () => {
+      const { app } = await boot({ TEST_AGE_DOOR: undefined, APP_ENV: 'test', INTERNAL_SERVICE_SECRET: SECRET });
+      const res = await ask(app, AGE);
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject({ error: 'test_age.unauthenticated' });
+    });
+
+    // Under APP_ENV staging or prod the shared config refuses dev material before the door is read; the door's own
+    // APP_ENV refusal is service-kit's test-age.test.ts. NODE_ENV=production passes the config and meets the door.
+    it('on under NODE_ENV=production, the service refuses to start', async () => {
+      await expect(boot({ TEST_AGE_DOOR: 'on', APP_ENV: 'test', NODE_ENV: 'production' })).rejects.toThrow(
+        /TEST_AGE_DOOR=on is a TEST stack's door/,
+      );
+    });
+
+    it('open on a TEST stack: a call signed with another secret or as svc-edge is refused; with no database there is no edit lock to age', async () => {
+      const { app } = await boot({ TEST_AGE_DOOR: 'on', APP_ENV: 'test', INTERNAL_SERVICE_SECRET: SECRET });
+      expect((await ask(app, AGE, 'another-secret-of-thirty-two-chars-x')).statusCode).toBe(401);
+      expect((await ask(app, AGE, SECRET, 'svc-edge')).json()).toMatchObject({ error: 'test_age.unauthenticated' });
+      const res = await ask(app, AGE);
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'test_age.invalid' });
+    });
   });
 });

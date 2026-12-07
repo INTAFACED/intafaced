@@ -1,3 +1,10 @@
+import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
+import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
+import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
+import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
+import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
+import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { VenueGrid } from './grid/venue-grid.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
@@ -5,6 +12,8 @@ import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
+import type { MarginUseWatch } from './venue/margin-use-watch.js';
+import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
 import type { VenueProfitLocks } from './venue/profit-lock.js';
 import { profitLockRouter } from './venue/profit-lock-router.js';
 import { tradeJournalRouter } from './venue/trade-journal-router.js';
@@ -12,6 +21,8 @@ import type { TradeJournalDeps } from './venue/trade-journal.js';
 import type { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { dailyLossRouter } from './venue/daily-loss-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { entryExitsRouter } from './venue/entry-exits-router.js';
+import type { VenueEntryExits } from './venue/entry-exits.js';
 import type { UserVenueDoor } from './venue/user-venue-door.js';
 import { builderFeeAdminRouter, type BuilderFeeReconReader } from './builder-fee/builder-fee-admin.js';
 import { agentDeskAdminRouter } from './venue/agent-desk-admin.js';
@@ -39,7 +50,7 @@ import {
 } from '@intafaced/contracts/trpc';
 import { AuthError, requireTier, TIER_ORDER, type Principal } from '@intafaced/auth';
 import { checkAccess } from '@intafaced/config';
-import { formatAmount, parseAmount, InsufficientFundsError, LedgerError } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema, timeInForceSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type FillRecord, type Market, type OrderRecord, type TimeInForce } from './spot/types.js';
@@ -82,7 +93,6 @@ import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema } from '@intafaced/contracts/staff-access';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
@@ -161,6 +171,7 @@ import {
 } from '@intafaced/contracts/trade-otc-procedures';
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 /**
  * svc-trade's API (§5.2).
@@ -424,10 +435,6 @@ export function toTrpcError(err: unknown): TRPCError {
       cause: err,
     });
   }
-  if (err instanceof InsufficientFundsError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
   if (
     err instanceof FillsMineLimitUnsetError ||
     err instanceof OrderHistoryLimitUnsetError ||
@@ -790,6 +797,13 @@ async function placeAttributedOrder(
   }
 }
 
+/** The outside facts the desk shows; built once at start-up in index.ts. */
+export interface DeskFacts {
+  readonly coins: CoinFactsReader;
+  readonly headlines: HeadlinesReader;
+  readonly optionsVolume: OptionsVolumeReader;
+}
+
 export function createTradeRouter(
   trade: TradeService,
   otc?: OtcDeskService,
@@ -815,6 +829,9 @@ export function createTradeRouter(
   dailyLoss?: VenueDailyLossLimits | null,
   venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
   profitLocks?: VenueProfitLocks | null,
+  marginUse?: MarginUseWatch | null,
+  entryExits?: VenueEntryExits | null,
+  facts?: DeskFacts | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -873,10 +890,9 @@ export function createTradeRouter(
      * that names their account, with the operator and the time, newest first.
      */
     staffAccess: router({
-      mine: scopedProcedure('trade:read')
-        .input(staffAccessMineInputSchema)
-        .output(staffAccessMineOutputSchema)
-        .query(async ({ ctx, input }) => {
+      mine: mountRecord(
+        TRADE_STAFF_ACCESS_MINE,
+        async ({ ctx, input }) => {
           if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
           try {
             return await admin.staffAccessOf(ctx.principal, input);
@@ -885,7 +901,9 @@ export function createTradeRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
             throw toTrpcError(err);
           }
-        }),
+        },
+        tradeRefusal,
+      ),
     }),
     /** `support.tradeSummary`: read-only, svc-support only (D-ops-06). The case check is svc-support's; this door audits the read. */
     support: supportTradeSummaryRouter(supportSummary),
@@ -902,12 +920,14 @@ export function createTradeRouter(
     riskAlerts: riskAlertsRouter(riskAlerts),
     /** `profitLock.*`: the weekly Profit lock on the person's own venue account (venue/profit-lock-router.ts). */
     profitLock: profitLockRouter(profitLocks),
+    ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
     /** `journal.*`: the perps trade journal of the person's own venue account (venue/trade-journal-router.ts). */
     journal: tradeJournalRouter(journal),
     /** `dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (venue/daily-loss-router.ts). */
     dailyLoss: dailyLossRouter(dailyLoss),
     /** `venueOrderLabels.list`: the person's own order labels, for a browser reading its own orders from the venue (venue/order-labels-router.ts). */
     venueOrderLabels: venueOrderLabelsRouter(venueDoor),
+    entryExits: entryExitsRouter(entryExits),
     health: publicProcedure
       .output(z.object({ ok: z.boolean(), service: z.literal('svc-trade') }))
       .query(() => ({ ok: true, service: 'svc-trade' as const })),
@@ -1556,6 +1576,28 @@ export function createTradeRouter(
      * Options product policy (trade.options / SOCKET §13).
      * Settlement asset law stamp required before listing — no invented live set.
      */
+    /**
+     * Public facts the desk shows beside a market (the asset panel's Fundamentals and Recent headlines), read from an outside source that
+     * the answer names. No source set: each refuses by name.
+     */
+    facts: router({
+      coin: mountRecord(
+        TRADE_COIN_FACTS,
+        ({ input }) => asFactsTrpc(() => (facts?.coins ?? unsetCoinFacts).coin(input.asset)),
+        tradeRefusal,
+      ),
+      headlines: mountRecord(
+        TRADE_HEADLINES,
+        ({ input }) => asFactsTrpc(() => (facts?.headlines ?? unsetHeadlines).headlines(input)),
+        tradeRefusal,
+      ),
+      optionsVolume: mountRecord(
+        TRADE_OPTIONS_DAY_VOLUME,
+        ({ input }) => asFactsTrpc(() => (facts?.optionsVolume ?? unsetOptionsVolume).dayVolume(input.asset)),
+        tradeRefusal,
+      ),
+    }),
+
     options: router({
       policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),
       ...optionsDeskProcedures(trade),

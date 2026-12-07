@@ -11,9 +11,13 @@ export const personCopy = areaCopy({
     Account: 'Account',
     'Your account and security': 'Your account and security',
     'Your profile and account ID': 'Your profile and account ID',
+    'Account overview': 'Account overview',
+    'Your trading account’s value, holdings and programmes': 'Your trading account’s value, holdings and programmes',
     'Passkeys, sign-in checks and your devices': 'Passkeys, sign-in checks and your devices',
     'Create an API key': 'Create an API key',
     'Keys for your own programs to read and trade': 'Keys for your own programs to read and trade',
+    'Post-quantum account': 'Post-quantum account',
+    'An account where moving money out needs a post-quantum signature': 'An account where moving money out needs a post-quantum signature',
     'Staff access': 'Staff access',
     'Trading permissions': 'Trading permissions',
     'The builder fee you let us charge on each venue, and its revoke': 'The builder fee you let us charge on each venue, and its revoke',
@@ -135,6 +139,14 @@ export const personRooms = areaRooms('person', personCopy, [
     hidden: true,
   },
   { path: '/uc/account', title: 'Account', description: 'Your profile and account ID', area: 'person', screen: 'account' },
+  // The account overview (intafaced issue 14390, the redesign's S23): the trading account's value, holdings and programmes.
+  {
+    path: '/account/investing',
+    title: 'Account overview',
+    description: 'Your trading account’s value, holdings and programmes',
+    area: 'person',
+    screen: 'account',
+  },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
   {
     path: '/uc/safe/compromised',
@@ -142,6 +154,13 @@ export const personRooms = areaRooms('person', personCopy, [
     description: 'End every sign-in and key, freeze the account and work through a checklist',
     area: 'person',
     hidden: true,
+    screen: 'account',
+  },
+  {
+    path: '/uc/safe/post-quantum',
+    title: 'Post-quantum account',
+    description: 'An account where moving money out needs a post-quantum signature',
+    area: 'person',
     screen: 'account',
   },
   {

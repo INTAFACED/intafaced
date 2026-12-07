@@ -4,11 +4,12 @@ import {
   LedgerError,
   classifyPostOutcome,
   formatAmount,
+  provesPostNotCommitted,
+  refusedWith,
   parseAmount,
-  recipes,
-  type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type {
   StaffHold,
   StaffHoldConfirmInput,
@@ -57,10 +58,11 @@ export interface StaffHoldLedgerKey {
 }
 
 /**
- * The ledger calls this desk makes: one post per attempt (no transport retry) and the read by key. svc-ops reads the
- * `txByKey` door only, so the read answers who booked the key, never the entries (ADR 3.7 rule 5).
+ * The ledger calls this desk makes: one recipe post per attempt (no transport retry) on the ledger's `postRecipe` door,
+ * which builds the post itself, and the read by key. svc-ops reads the `txByKey` door only, so the read answers who
+ * booked the key, never the entries (ADR 3.7 rule 5).
  */
-export interface StaffHoldLedger extends Pick<LedgerClient, 'post'> {
+export interface StaffHoldLedger extends RecipePoster {
   findByKey(idempotencyKey: string): Promise<StaffHoldLedgerKey | null>;
 }
 
@@ -442,8 +444,6 @@ export class StaffHoldDesk {
     return found;
   }
 
-  /* ---------------------------------------------------------------- internals */
-
   private async act(
     holdNo: string,
     requestKey: string,
@@ -497,23 +497,33 @@ export class StaffHoldDesk {
     return { hold: view(after.hold, after.movements), outcome };
   }
 
-  private request(hold: HoldRow, m: MovementRow): PostRequest {
-    const base = { holdNo: hold.holdNo, userId: hold.userId, assetId: hold.assetId, amount: parseAmount(m.amount) };
-    if (m.kind === 'place') return recipes.staffHoldPlace(base);
+  /** The recipe and inputs the ledger's door posts for a movement: the ledger builds the post, never this desk. */
+  private call(hold: HoldRow, m: MovementRow): PostRecipeCall {
+    const base = { holdNo: hold.holdNo, userId: hold.userId, assetId: hold.assetId, amount: m.amount };
+    if (m.kind === 'place') return { recipe: 'staffHoldPlace', input: base };
     if (m.kind === 'release') {
       const cause =
         m.cause === 'expiry'
           ? { kind: 'expiry' as const, expiresAt: m.expiresAt ?? '' }
           : { kind: 'approval' as const, approvalId: m.approvalId ?? '' };
-      return recipes.staffHoldRelease({ ...base, releaseNo: m.no, cause });
+      return { recipe: 'staffHoldRelease', input: { ...base, releaseNo: m.no, cause } };
     }
-    return recipes.staffHoldConfirm({
-      ...base,
-      attempt: m.no,
-      approvalId: m.approvalId ?? '',
-      confirmAccount: m.confirmAccount ?? '',
-      heldRemaining: parseAmount(m.amount),
-    });
+    return {
+      recipe: 'staffHoldConfirm',
+      input: { ...base, attempt: m.no, approvalId: m.approvalId ?? '', confirmAccount: m.confirmAccount ?? '', heldRemaining: m.amount },
+    };
+  }
+
+  /** A movement's call, built by the door's own builder before anything is sent: inputs the door would refuse throw here. */
+  private checkedCall(hold: HoldRow, m: MovementRow): PostRecipeCall {
+    const call = this.call(hold, m);
+    postRecipeRequest(call);
+    return call;
+  }
+
+  /** The post the door builds from a movement's call (its key, module and reason), with the door's own builder. */
+  private request(hold: HoldRow, m: MovementRow): PostRequest {
+    return postRecipeRequest(this.call(hold, m)).request;
   }
 
   /** One post under the movement's key, its answer recorded on the row. */
@@ -524,19 +534,21 @@ export class StaffHoldDesk {
       const m = locked.movements.find((r) => r.requestKey === requestKey);
       if (!m || (m.status !== 'settling' && m.status !== 'pending_retry') || inDoubt(m)) return null;
       await locked.attempt(requestKey, this.iso());
-      return { request: this.request(locked.hold, m), uncertain: m.uncertain };
+      return { call: this.checkedCall(locked.hold, m), uncertain: m.uncertain };
     });
     if (!sent) return;
     let outcome: Omit<AttemptOutcome, 'at'>;
     try {
-      const tx = await ledger.post(sent.request);
+      const tx = await ledger.postRecipe(sent.call);
       outcome = { status: 'posted', uncertain: sent.uncertain, txId: tx.id, code: null };
     } catch (err) {
-      const cls = classifyPostOutcome(err, { singleAttempt: true });
-      if (sent.uncertain || cls === 'unknown') {
+      // One attempt by this call, the first under the key unless the row is in doubt: a reply that proves nothing (a
+      // transport that retried included) leaves the movement in doubt, for its key to decide.
+      const unsent = classifyPostOutcome(err, { singleAttempt: true }) === 'unsent';
+      if (sent.uncertain || !provesPostNotCommitted(err, { singleAttempt: true })) {
         outcome = { status: 'settling', uncertain: true, txId: null, code: null };
-      } else if (cls === 'unsent' || (err instanceof LedgerError && err.code === 'ledger.frozen')) {
-        outcome = { status: 'pending_retry', uncertain: false, txId: null, code: cls === 'unsent' ? LEDGER_POST_UNSENT : 'ledger.frozen' };
+      } else if (unsent || refusedWith(err, ['ledger.frozen'], { singleAttempt: true })) {
+        outcome = { status: 'pending_retry', uncertain: false, txId: null, code: unsent ? LEDGER_POST_UNSENT : 'ledger.frozen' };
       } else {
         outcome = { status: 'refused', uncertain: false, txId: null, code: err instanceof LedgerError ? err.code : LEDGER_POST_LOST };
       }

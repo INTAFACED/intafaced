@@ -8,8 +8,8 @@
  *
  * `confirm` swaps `users.email` under a row lock. A unique violation answers
  * exactly like a wrong code. Other sessions are revoked. Open password-reset
- * proofs are consumed. The old address is told afterwards; a failed notice
- * does not undo the swap.
+ * proofs and sign-in codes are consumed. The old address is told afterwards; a
+ * failed notice does not undo the swap.
  *
  * `users.email` has a BEFORE UPDATE trigger that clears `email_verified_at`
  * whenever the address changes. The stamp is set again in a second statement

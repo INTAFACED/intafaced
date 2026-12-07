@@ -134,4 +134,26 @@ describe('runVenueHistoryOnce', () => {
     expect(calls[0]).toBe('prints test-venue BBB-USDC 1');
     expect(await runVenueHistoryOnce({ history, venue: null }, { prints: true, book: true, build: true })).toBe(0);
   });
+
+  it('uses daysToBuild when available and skips rebuilding days that are already up to date (#12448)', async () => {
+    const calls: string[] = [];
+    const store = partial<SqlVenueHistory>({
+      recordPrints: async () => ({ kept: 0, broken: false }),
+      activeDays: async () => {
+        calls.push('activeDays');
+        return { tradeDays: ['2026-11-29'], bookDays: ['2026-11-29'] };
+      },
+      daysToBuild: async () => {
+        calls.push('daysToBuild');
+        return { tradeDays: [], candleDays: [], bookDays: [] };
+      },
+      buildTrades: async (m: VenueMarket, d: string) => (calls.push(`trades ${m.symbol} ${d}`), MANIFEST),
+      buildCandles: async (m: VenueMarket, d: string) => (calls.push(`candles ${m.symbol} ${d}`), MANIFEST),
+      buildBook: async (m: VenueMarket, d: string) => (calls.push(`book_snapshots ${m.symbol} ${d}`), MANIFEST),
+    } as Record<string, unknown>);
+    const history = { bookIntervalMs: 2000 } as never;
+    const built = await runVenueHistoryOnce({ history, venue: { source: source(), store } }, { prints: false, book: false, build: true });
+    expect(built).toBe(0);
+    expect(calls).toEqual(['daysToBuild', 'daysToBuild']);
+  });
 });

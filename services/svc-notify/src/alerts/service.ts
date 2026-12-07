@@ -15,7 +15,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import { isValidPositivePrice } from './decimal.js';
+import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
   evaluatePriceAlert,
@@ -43,7 +43,10 @@ import {
   type AlertFrequency,
   ALERT_OUT_CHANNELS,
   type AlertOutChannel,
+  type AlertMarketKind,
+  marketKindOf,
 } from './types.js';
+import { darkVenueMarks, type VenueMarkSource } from './venue-http-mark.js';
 import { createDarkWhaleMarkSource } from './whale-mark.js';
 import {
   checkWebhookUrl,
@@ -72,7 +75,7 @@ import {
   type UnpublishedAlertKind,
 } from './types.js';
 
-export const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
+const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
 
 /** Price alert target unpublished. Blank is not a number. */
 export class NotifyPriceUnsetError extends Error {
@@ -87,7 +90,7 @@ export class NotifyPriceUnsetError extends Error {
 }
 
 /** Caller-supplied target. Blank stays blank — never invent a price. */
-export function assertRealAlertPrice(targetPrice: string | null | undefined): string {
+function assertRealAlertPrice(targetPrice: string | null | undefined): string {
   if (typeof targetPrice !== 'string' || targetPrice.trim() === '') {
     throw new NotifyPriceUnsetError();
   }
@@ -120,11 +123,11 @@ export function assertNotifyAlertsListLimit(limit: number | null | undefined): n
   return Math.min(100, n);
 }
 
-export const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
-export const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
-export const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
-export const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
-export const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
+const NOTIFY_ALERT_EXPIRY_MAX_UNSET = 'notify.alert_expiry_max_unset' as const;
+const NOTIFY_ALERT_TEXT_LIMIT_UNSET = 'notify.alert_text_limit_unset' as const;
+const NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET = 'notify.alert_conditions_limit_unset' as const;
+const NOTIFY_ALERT_QUOTA_UNSET = 'notify.alert_quota_unset' as const;
+const NOTIFY_ALERT_FREQUENCY_UNSET = 'notify.alert_frequency_unset' as const;
 
 /** Owner settings an alert's expiry and text depend on. Blank (null) is never replaced by a default: the create refuses. */
 export type AlertLimits = {
@@ -156,7 +159,11 @@ export const NO_ALERT_LIMITS: AlertLimits = {
   burstMaxTriggers: null,
 };
 
+/** The venue's market list could not be read when a venue alert was made: refused, never stored unchecked. */
+export const NOTIFY_VENUE_MARKETS_UNAVAILABLE = 'notify.venue_markets_unavailable' as const;
+
 export type AlertLimitCode =
+  | typeof NOTIFY_VENUE_MARKETS_UNAVAILABLE
   | typeof NOTIFY_ALERT_EXPIRY_MAX_UNSET
   | typeof NOTIFY_ALERT_TEXT_LIMIT_UNSET
   | typeof NOTIFY_ALERT_CONDITIONS_LIMIT_UNSET
@@ -193,7 +200,7 @@ export class AlertLimitError extends Error {
 }
 
 const DAY_MS = 86_400_000;
-export const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
+const ALERT_PLACEHOLDERS = ['market', 'price', 'condition', 'time'] as const;
 const CONDITION_WORDS: Record<AlertCondition, string> = {
   crossing: 'crossing',
   crossing_up: 'crossing up',
@@ -330,8 +337,21 @@ const FIRE_COPY: Record<
  * at all is not something a deployment should be able to differ on quietly. An
  * operator who wants alerts stopped has the fan-out kill-switch, which stops the
  * write rather than the read.
+ *
+ * Three seconds, so the app's pop-up lands within 10 s of the cross, and a crossing alert sees the mark on its first side
+ * before it passes the level. A pass still running when the next is due is skipped (`serialSweep`, sweep-driver.ts).
  */
-export const ALERT_SWEEP_INTERVAL_MS = 60_000;
+export const ALERT_SWEEP_INTERVAL_MS = 3_000;
+
+/**
+ * The side of its level the mark that fired an alert is on, which its text names. Not the stored direction: a `crossing`
+ * alert stores `above` as a placeholder, and a fall through its level must read "crossed below". A mark exactly at the
+ * level is on the side the alert watches.
+ */
+function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'direction'>): 'above' | 'below' {
+  const cmp = compareDecimalStrings(markPrice, alert.targetPrice);
+  return cmp === 0 ? alert.direction : cmp < 0 ? 'below' : 'above';
+}
 
 /** The founder console's alert engine read is not wired in this process. */
 const NOTIFY_ALERT_OPS_UNWIRED = 'notify.alert_ops_unwired' as const;
@@ -419,7 +439,7 @@ export type AlertTriggerDelivery = {
 };
 
 /** The out-of-app channels a create or edit stores: those offered for alerts, each once. Anything else is refused by name. */
-export function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
+function assertAlertChannels(channels: readonly string[] | null | undefined): readonly AlertOutChannel[] | null {
   if (channels === undefined || channels === null) return null;
   for (const c of channels) {
     if (!(ALERT_OUT_CHANNELS as readonly string[]).includes(c)) throw new AlertValidationError('alert.channel_invalid', `channel=${c}`);
@@ -439,6 +459,19 @@ export class AlertService {
     private readonly triggerLog: AlertTriggerLog = new MemoryAlertTriggerLog(),
     private readonly delivery: AlertDeliveryDeps = { webhooks: new MemoryAlertWebhookStore(), policy: NO_WEBHOOK_POLICY },
   ) {}
+
+  /** Prices and the market list for alerts on the venue's markets. Dark until wired: no venue alert can be made or fire. */
+  private venueMarks: VenueMarkSource = darkVenueMarks;
+
+  /** Wires the venue's public market list and prices (index.ts, at start-up, beside `attachOpsReader`). */
+  attachVenueMarks(venue: VenueMarkSource): void {
+    this.venueMarks = venue;
+  }
+
+  /** The price port an alert's market is marked from: the venue's for a venue symbol, else ours. */
+  private marksFor(marketKind: AlertMarketKind): MarkSource {
+    return marketKind === 'venue' ? this.venueMarks : this.marks;
+  }
 
   /** The owner's webhook policy as the alerts page publishes it. */
   webhookPolicy(): AlertWebhookPolicy {
@@ -466,8 +499,8 @@ export class AlertService {
   }
 
   /** The market's symbol (`BTC/USDT`) from the market list the marks read, or its id when the list cannot say. Kept for a minute. */
-  private async marketLabel(marketId: string, at: Date): Promise<string> {
-    if (!this.marks.marketIdsBySymbol) return marketId;
+  private async marketLabel(marketId: string, at: Date, marketKind: AlertMarketKind = 'ours'): Promise<string> {
+    if (marketKind === 'venue' || !this.marks.marketIdsBySymbol) return marketId;
     if (!this.labels || at.getTime() - this.labels.at > 60_000) {
       const bySymbol = await this.marks.marketIdsBySymbol().catch(() => null);
       if (bySymbol) this.labels = { at: at.getTime(), byId: new Map([...bySymbol].map(([symbol, id]) => [id, symbol] as const)) };
@@ -506,6 +539,7 @@ export class AlertService {
     const frequency = assertAlertFrequency(input.frequency, input.condition ?? 'greater_than', this.limits);
     const channels = assertAlertChannels(input.channels);
     const webhookUrl = await checkWebhookUrl(input.webhookUrl, this.delivery.policy, this.delivery.resolve ?? systemResolve);
+    if (input.marketKind === 'venue') await this.assertVenueListed(kind, input.marketId);
     // Only price alerts have a quota setting. A blank one refuses the create, as every other blank owner limit does.
     let maxOpen: number | undefined;
     if (kind === 'price') {
@@ -536,6 +570,22 @@ export class AlertService {
         throw new AlertLimitError('alert.quota_reached', `a person may hold ${err.limit} open price alerts`);
       }
       throw err;
+    }
+  }
+
+  /**
+   * A venue market is stored only when the venue door lists it now. An unlisted symbol is the caller's to fix; a list that
+   * cannot be read is refused by name rather than stored unchecked.
+   */
+  private async assertVenueListed(kind: string, symbol: string): Promise<void> {
+    if (kind !== 'price') throw new AlertValidationError('alert.invalid_market', `kind=${kind} on a venue market`);
+    const listing = await this.venueMarks.listing(symbol.trim());
+    if (listing === 'unlisted') throw new AlertValidationError('alert.venue_market_unlisted', `the venue lists no market ${symbol}`);
+    if (listing === 'unavailable') {
+      throw new AlertLimitError(
+        NOTIFY_VENUE_MARKETS_UNAVAILABLE,
+        'the venue market list cannot be read — refuse rather than store unchecked',
+      );
     }
   }
 
@@ -770,6 +820,14 @@ export class AlertService {
     return { markSource: 'live', canFire: true, code: null };
   }
 
+  /** Whether a watch on a venue market can fire: the venue mark port is wired, and out-of-app channels as for every alert. */
+  venueEvaluationStatus(): AlertEvaluationStatus {
+    if (this.venueMarks.kind !== 'live') return { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' };
+    const ooa = this.namedOutOfAppRefusal();
+    if (ooa) return { markSource: 'live', canFire: false, code: ooa.code };
+    return { markSource: 'live', canFire: true, code: null };
+  }
+
   /**
    * Whether a whale watch this deployment holds can fire at all.
    *
@@ -852,14 +910,17 @@ export class AlertService {
     if (triggerLogDays !== null) {
       await this.triggerLog.prune(new Date(at.getTime() - triggerLogDays * 86_400_000));
     }
-    const markets = await this.store.activeMarkets();
+    const markets = [
+      ...(await this.store.activeMarkets()).map((marketId) => ({ marketId, marketKind: 'ours' as const })),
+      ...(await this.store.activeMarkets('venue')).map((marketId) => ({ marketId, marketKind: 'venue' as const })),
+    ];
     let fired = 0;
     let held = 0;
     let refused = 0;
     const refusals: Record<string, number> = {};
 
-    for (const marketId of markets) {
-      const report = await this.evaluateMarket(marketId, at);
+    for (const { marketId, marketKind } of markets) {
+      const report = await this.evaluateMarket(marketId, at, marketKind);
       for (const result of report.results) {
         if (result.outcome.kind === 'fire') {
           fired += 1;
@@ -897,9 +958,9 @@ export class AlertService {
    * send. Only when create produced or recovered a row do we retire the watch.
    * Fan-out off leaves the watch active for a later pass.
    */
-  async evaluateMarket(marketId: string, at: Date = new Date()): Promise<EvaluateMarketReport> {
+  async evaluateMarket(marketId: string, at: Date = new Date(), marketKind: AlertMarketKind = 'ours'): Promise<EvaluateMarketReport> {
     await this.store.expireDue(at);
-    const actives = await this.store.listActiveByMarket(marketId);
+    const actives = await this.store.listActiveByMarket(marketId, marketKind);
     const results: EvaluateMarketReport['results'][number][] = [];
     // Every side a price alert here chose. With any, the mark and the sides come from one read, so this pass judges every
     // alert of the market on the same book; with none, the mark is quoted exactly as before sides existed.
@@ -911,8 +972,11 @@ export class AlertService {
         }),
       ),
     ];
-    const { mark: quote, sides: bySide } = await this.sourcedBook(marketId, sides, at);
-    const whaleQuote = await this.sourcedWhaleQuote(marketId, at);
+    const { mark: quote, sides: bySide } = await this.sourcedBook({ marketId, marketKind }, sides, at);
+    const whaleQuote: MarkQuote =
+      marketKind === 'ours'
+        ? await this.sourcedWhaleQuote(marketId, at)
+        : { kind: 'unavailable', reason: 'refused', detail: 'no flow mark on a venue market' };
 
     for (const alert of actives) {
       const route = quoteRoute(alert);
@@ -948,14 +1012,20 @@ export class AlertService {
         notificationId: null,
       };
     }
-    const evaluation = alert.kind === 'whale' ? this.whaleEvaluationStatus() : this.evaluationStatus();
+    const evaluation =
+      alert.kind === 'whale'
+        ? this.whaleEvaluationStatus()
+        : marketKindOf(alert) === 'venue'
+          ? this.venueEvaluationStatus()
+          : this.evaluationStatus();
     const route = quoteRoute(alert);
+    const marketKind = marketKindOf(alert);
     const quote =
       route.kind === 'whale'
         ? await this.sourcedWhaleQuote(alert.marketId, at)
         : route.kind === 'side'
-          ? sideQuote((await this.sourcedBook(alert.marketId, [route.side], at)).sides, route.side)
-          : await this.sourcedQuote(alert.marketId, at);
+          ? sideQuote((await this.sourcedBook({ marketId: alert.marketId, marketKind }, [route.side], at)).sides, route.side)
+          : await this.sourcedQuote(alert.marketId, at, marketKind);
     const applied = await this.applyEvaluation(alert, quote, at);
     const refreshed = (await this.store.get(userId, alertId)) ?? alert;
     return {
@@ -966,9 +1036,10 @@ export class AlertService {
     };
   }
 
-  private async sourcedQuote(marketId: string, at: Date): Promise<MarkQuote> {
-    const raw = await this.marks.quote(marketId, at);
-    return acceptAlertMark(this.marks, raw, at);
+  private async sourcedQuote(marketId: string, at: Date, marketKind: AlertMarketKind = 'ours'): Promise<MarkQuote> {
+    const marks = this.marksFor(marketKind);
+    const raw = await marks.quote(marketId, at);
+    return acceptAlertMark(marks, raw, at);
   }
 
   /**
@@ -976,18 +1047,19 @@ export class AlertService {
    * `quoteBook` cannot name a side, so each one refuses `notify.price_source_unavailable`; it is never answered with the mark.
    */
   private async sourcedBook(
-    marketId: string,
+    { marketId, marketKind }: { readonly marketId: string; readonly marketKind: AlertMarketKind },
     sides: readonly AlertPriceSide[],
     at: Date,
   ): Promise<{ mark: MarkQuote; sides: ReadonlyMap<AlertPriceSide, MarkQuote> }> {
+    const marks = this.marksFor(marketKind);
     const out = new Map<AlertPriceSide, MarkQuote>();
-    if (sides.length === 0 || !this.marks.quoteBook) {
+    if (sides.length === 0 || !marks.quoteBook) {
       for (const side of sides) out.set(side, sideUnavailable);
-      return { mark: await this.sourcedQuote(marketId, at), sides: out };
+      return { mark: await this.sourcedQuote(marketId, at, marketKind), sides: out };
     }
-    const book = await this.marks.quoteBook(marketId, sides, at);
-    for (const side of sides) out.set(side, acceptAlertMark(this.marks, book.sides.get(side) ?? sideUnavailable, at));
-    return { mark: acceptAlertMark(this.marks, book.mark, at), sides: out };
+    const book = await marks.quoteBook(marketId, sides, at);
+    for (const side of sides) out.set(side, acceptAlertMark(marks, book.sides.get(side) ?? sideUnavailable, at));
+    return { mark: acceptAlertMark(marks, book.mark, at), sides: out };
   }
 
   private async sourcedWhaleQuote(marketId: string, at: Date): Promise<MarkQuote> {
@@ -1012,11 +1084,15 @@ export class AlertService {
       await this.store.setLastSide(alert.userId, alert.id, outcome.side);
     }
 
-    if (outcome.kind === 'fire') {
+    const repeating = alert.frequency === 'every_crossing';
+    let firing = outcome.kind === 'fire' ? { markPrice: outcome.markPrice, at } : null;
+    if (firing === null && !ooa && !repeating && alert.status === 'active') firing = await this.unfinishedFiring(alert);
+
+    if (firing !== null) {
       // A repeating alert numbers its triggers, so each crossing is its own inbox row even at the same mark.
-      const repeating = alert.frequency === 'every_crossing';
       const seq = repeating ? alert.fireCount + 1 : 1;
-      const created = await this.fireNotification(alert, outcome.markPrice, at, repeating ? seq : null);
+      const { markPrice, at: firedAt } = firing;
+      const created = await this.fireNotification(alert, markPrice, firedAt, repeating ? seq : null);
       const reachedInbox = created.notification !== null || created.dispatch !== null;
       if (reachedInbox) {
         // A replay finds the notification already written: its id comes back on the dispatch, so the trigger still names it and
@@ -1030,26 +1106,55 @@ export class AlertService {
             seq,
             userId: alert.userId,
             url: alert.webhookUrl,
-            body: await this.webhookBody(alert, outcome.markPrice, at, seq),
-            at,
+            body: await this.webhookBody(alert, markPrice, firedAt, seq),
+            at: firedAt,
           });
         }
         // Logged after the inbox has it and before the watch is counted or marked fired: a crash between the two retries and
         // the (alert id, number) key makes the second record a no-op. A blank retention writes no log; the alert fires regardless.
         if ((await this.ownerLimits()).triggerLogDays !== null) {
-          await this.triggerLog.record(triggerOf(alert, outcome.markPrice, at, notificationId, seq));
+          await this.triggerLog.record(triggerOf(alert, markPrice, firedAt, notificationId, seq));
         }
         // Known limit: a crash between the inbox write above and this count leaves the count and the remembered side as they
         // were. The retry sends nothing new (same key). If the mark has fallen back across the level before that retry, the
         // next crossing reuses this number and its inbox key, so that one crossing goes unannounced. It takes a crash inside
         // this window and a reversal inside one sweep; the trigger log and the count still agree.
         if (repeating)
-          await this.store.recordRepeat(alert.userId, alert.id, alert.fireCount, at, outcome.side ?? null, this.burstRule() ?? undefined);
-        else await this.store.markFired(alert.userId, alert.id, at);
+          await this.store.recordRepeat(
+            alert.userId,
+            alert.id,
+            alert.fireCount,
+            firedAt,
+            outcome.kind === 'fire' ? (outcome.side ?? null) : null,
+            this.burstRule() ?? undefined,
+          );
+        else if (!(await this.deliveryOwed(alert.userId, created, notificationId)))
+          await this.store.markFired(alert.userId, alert.id, firedAt);
       }
     }
 
     return { outcome, notificationId };
+  }
+
+  /**
+   * Whether a one-shot alert's firing still owes a send, so the alert stays active for the next sweep to finish it.
+   * This pass's own report is not the whole answer: a "check now" racing another finds a channel held by the other and asks
+   * for another go, though the other then sends it. So a report asking for another go is checked against the delivery rows:
+   * only a row that failed and will be tried again, or one still being sent, holds the alert. The check that settles the last
+   * row reads them after it and marks the alert fired.
+   */
+  private async deliveryOwed(userId: string, created: CreateResult, notificationId: string | null): Promise<boolean> {
+    if (!created.dispatch?.retry) return false;
+    if (notificationId === null || typeof this.notify.deliveriesFor !== 'function') return true;
+    const rows = await this.notify.deliveriesFor(userId, notificationId);
+    return rows.some((row) => row.status === 'failed' || (row.status === 'pending' && row.attempts > 0));
+  }
+
+  private async unfinishedFiring(alert: PriceAlert): Promise<{ markPrice: string; at: Date } | null> {
+    if (typeof this.notify.findBySource !== 'function') return null;
+    const row = await this.notify.findBySource(alert.userId, FIRE_COPY[alert.kind].sourceSubject, `${alert.id}:once`);
+    const markPrice = row?.params['markPrice'];
+    return row && typeof markPrice === 'string' ? { markPrice, at: row.createdAt } : null;
   }
 
   /** What the webhook receives: the alert's own facts and the mark that fired it, nothing more. */
@@ -1059,7 +1164,7 @@ export class AlertService {
       alertId: alert.id,
       fireNumber: seq,
       kind: alert.kind,
-      market: await this.marketLabel(alert.marketId, at),
+      market: await this.marketLabel(alert.marketId, at, marketKindOf(alert)),
       marketId: alert.marketId,
       condition: alert.condition,
       targetPrice: alert.targetPrice,
@@ -1084,12 +1189,12 @@ export class AlertService {
       // The channels the person chose for this alert are the whole out-of-app choice; an older alert follows their settings.
       ...(alert.channels !== null ? { askedChannels: alert.channels, onlyAsked: true } : {}),
       params: {
-        market: await this.marketLabel(alert.marketId, at),
+        market: await this.marketLabel(alert.marketId, at, marketKindOf(alert)),
         firedAt: `${at.toISOString().slice(0, 19).replace('T', ' ')} UTC`,
         alertId: alert.id,
         alertKind: alert.kind,
         marketId: alert.marketId,
-        direction: alert.direction,
+        direction: firedSide(markPrice, alert),
         condition: alert.condition,
         targetPrice: alert.targetPrice,
         markPrice,

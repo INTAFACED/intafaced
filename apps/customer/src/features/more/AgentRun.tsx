@@ -1,5 +1,6 @@
 // volt-room: /agents/runs/:runId
-import { useEffect, useState } from 'react';
+import { betaDropsLink } from '../../app/beta-links';
+import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
 import { Button } from '@intafaced/ui/lit';
 import {
@@ -12,10 +13,15 @@ import {
   TextField,
 } from '@intafaced/ui/lit/templates';
 import { useApi } from '../session';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useResource } from '../../shared/resource';
+import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
 import { channelStatus } from '../../screens/notifications/notify-api';
 import { agentRunCopy } from './agent-run-copy';
+import { agentRefusal } from './AgentsCatalogue';
+import { RefusalReference } from '../../shared/refusal-reference';
 import {
   AGENTS_RUN_BACKGROUND_GET,
   AGENTS_RUN_BACKGROUND_STOP,
@@ -41,7 +47,7 @@ export function agentRunId(path: string): string | null {
 /**
  * One background run (/agents/runs/:runId, J-agents-06): its status, every step it took with its reply and cost, and
  * its result. While it is still going the page reads it again every second; it can be paused, resumed, asked more and
- * stopped. Every answer is svc-agents': a refusal shows its code, and someone else's run id reads as not found. On the
+ * stopped. Every answer is svc-agents': a refusal shows its words with its code as the reference, and someone else's run id reads as not found. On the
  * reading template: the run's status and steps are its body.
  */
 export function AgentRunPage({ runId }: { runId: string }) {
@@ -54,38 +60,31 @@ export function AgentRunPage({ runId }: { runId: string }) {
   const [repeated, setRepeated] = useState(false);
   const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
-  const [channelOff, setChannelOff] = useState<'vendor.email' | 'vendor.sms' | 'vendor.push' | null>(null);
 
   const live = run === null || !ENDED.includes(run.state);
-  useEffect(() => {
-    if (!live) return;
-    const controller = new AbortController();
-    const read = () =>
-      void api.call(AGENTS_RUN_BACKGROUND_GET, { runId }, { signal: controller.signal }).then((res) => {
-        if (controller.signal.aborted) return;
-        if (res.ok) return setRun(res.data);
-        if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
-      });
-    read();
-    const timer = setInterval(read, POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [api, runId, live]);
+  const shown = useMounted(true);
+  const polling = useRef(runId);
+  polling.current = runId;
+  useBackoffPoll(
+    live ? `agent-run:${runId}` : null,
+    async (signal) => {
+      const asked = runId;
+      const res = await api.call(AGENTS_RUN_BACKGROUND_GET, { runId: asked }, { signal });
+      if (!shown.current || polling.current !== asked) return;
+      if (res.ok) return setRun(res.data);
+      if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);
+    },
+    () => POLL_MS,
+  );
 
   // The channel the person asked to be told on, when it has no vendor: named as switched off, the inbox row stands.
   const notice = run?.notice ?? 'inapp';
-  useEffect(() => {
-    if (notice === 'inapp') return;
-    const controller = new AbortController();
-    void channelStatus(api, controller.signal).then((res) => {
-      if (!res.ok || controller.signal.aborted) return;
-      const row = res.data.find((c) => c.channel === notice);
-      setChannelOff(row && !row.configured ? (`vendor.${notice}` as const) : null);
-    });
-    return () => controller.abort();
-  }, [api, notice]);
+  const channels = useResource(
+    (signal) => (notice === 'inapp' ? Promise.resolve({ ok: true as const, data: [] }) : channelStatus(api, signal)),
+    `agent-run-channels:${notice}`,
+  );
+  const channel = channels.resource.status === 'ready' ? channels.resource.data.find((c) => c.channel === notice) : undefined;
+  const channelOff = channel && !channel.configured && notice !== 'inapp' ? (`vendor.${notice}` as const) : null;
 
   if (missing) {
     return (
@@ -153,7 +152,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           />
           {run.failureCode ? (
             <p role="alert">
-              {t('failed')} <code>{run.failureCode}</code>
+              <AgentRefusal message={run.failureCode} lead={t('failed')} />
             </p>
           ) : null}
           {run.resumedAt ? <p>{t('resumedFrom')}</p> : null}
@@ -203,7 +202,7 @@ export function AgentRunPage({ runId }: { runId: string }) {
           {repeated ? <p role="status">{t('alreadyStopped')}</p> : null}
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           <div className="lt-actions">
@@ -289,7 +288,7 @@ export function BackgroundRunStart({
           </Button>
           {refusal ? (
             <p role="alert">
-              {t('refused')} <code>{refusal}</code>
+              <AgentRefusal message={refusal} lead={t('refused')} />
             </p>
           ) : null}
           {started ? (
@@ -298,12 +297,28 @@ export function BackgroundRunStart({
               <code data-testid="run-id" lang="zxx">
                 {started.runId}
               </code>{' '}
-              · <span data-testid="run-status">{t(`state_${started.state}`)}</span> ·{' '}
-              <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+              · <span data-testid="run-status">{t(`state_${started.state}`)}</span>
+              {/* The beta leaves the run's page out (app/beta-links.ts): the line then ends at the status, with no "·" before nothing. */}
+              {betaDropsLink(`/agents/runs/${started.runId}`) ? null : (
+                <>
+                  {' · '}
+                  <a href={`/agents/runs/${started.runId}`}>{t('open')}</a>
+                </>
+              )}
             </p>
           ) : null}
         </>
       ) : null}
     </div>
+  );
+}
+
+/** A refusal or failure of a background run in words, after its lead ("Refused:"), its code kept only as the labelled support reference */
+function AgentRefusal({ message, lead }: { message: string; lead: string }) {
+  const refusal = agentRefusal(message);
+  return (
+    <>
+      {lead} {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
+    </>
   );
 }

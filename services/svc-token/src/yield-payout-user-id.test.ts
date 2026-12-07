@@ -10,6 +10,7 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { STAKE_TIERS } from './economics/staking.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * L1249. `yield_payouts.user_id` must be text, the same type as `stakes.user_id`.
@@ -174,7 +175,7 @@ describe('L1249 payout user id (the service)', () => {
         return { ...(await super.balance(ref)), amount: parseAmount(STAKE_AMOUNT) };
       }
     })();
-    const token = new TokenService(recorder, ledger, new MemoryEventBus('svc-token'), {
+    const token = new TokenService(recorder, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

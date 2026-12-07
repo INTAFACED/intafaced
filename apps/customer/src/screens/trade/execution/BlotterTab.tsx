@@ -4,7 +4,7 @@
  * which the tab says and the export marks.
  */
 import { useMemo, useState } from 'react';
-import { Button, SegmentedControl } from '../rooms/ui';
+import { Button, Segmented } from '@intafaced/ui/lit';
 import { Freshness } from '../rooms/RoomNotices';
 import { useClosedOrders, useFills, useOpenOrders, useRefreshPrivate } from '../desk/data';
 import { execCopy } from './copy';
@@ -107,12 +107,11 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
             onChange={(v) => set('parent', v)}
           />
         </div>
-        <SegmentedControl
-          aria-label={t('Source')}
-          size={32}
+        <Segmented<'all' | Source>
+          label={t('Source')}
           value={filter.source}
-          onValueChange={(v) => set('source', v as 'all' | Source)}
-          items={[
+          onChange={(v) => set('source', v)}
+          options={[
             { value: 'all', label: t('Source all') },
             { value: 'scaled', label: t('Source scaled') },
             { value: 'algo', label: t('Source algo') },
@@ -120,7 +119,7 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
           ]}
         />
         <Freshness asOf={asOf.length ? Math.min(...asOf) : null} />
-        <Button variant="secondary" size={32} disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
+        <Button size="sm" disabled={shown.length === 0} onClick={() => download(blotterCsv(shown))}>
           {t('Export what you see')}
         </Button>
       </div>
@@ -128,9 +127,9 @@ export function BlotterTab({ parents }: { parents: readonly ParentRead[] }) {
       <p className="lt-hint">{t('CSV is not a statement')}</p>
       {partial && open.status === 'ready' ? <Why>{t('History partly unread')}</Why> : null}
       {groups.length > 0 ? (
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm text-fg-2" aria-label={t('Scaled groups')}>
+        <ul className="lt-note m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0" aria-label={t('Scaled groups')}>
           {groups.map(([prefix, n], i) => (
-            <li key={prefix}>{t('Ladder {i}: {n} orders shown', { i: String(i + 1), n: String(n) })}</li>
+            <li key={prefix}>{t('Ladder orders shown', { i: String(i + 1), count: String(n) })}</li>
           ))}
         </ul>
       ) : null}

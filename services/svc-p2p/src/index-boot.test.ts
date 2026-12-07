@@ -144,4 +144,29 @@ describe('svc-p2p entrypoint', () => {
     expect(signed.status).toBe(200);
     expect(await signed.json()).toMatchObject({ blockers: [] });
   });
+
+  it('mounts the signed sweep door: one whole pass, answering what it handed over; an unsigned or edge call is refused', async () => {
+    const raw = '{}';
+    const post = (headers: Record<string, string>) =>
+      fetch(`${base}/internal/jobs/sweep`, { method: 'POST', body: raw, headers: { 'content-type': 'application/json', ...headers } });
+    expect((await post({})).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('svc-edge', INTERNAL_SECRET, raw))).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('local-test-stack', 'some-other-secret-that-is-long-enough', raw))).status).toBe(401);
+    const before = sweepSettlements.mock.calls.length;
+    const signed = await post(serviceAuthHeadersForBody('local-test-stack', INTERNAL_SECRET, raw));
+    expect(signed.status).toBe(200);
+    expect(await signed.json()).toEqual({ ok: true, handed: { fiatSentNotices: [], followerNotices: [] } });
+    expect(sweepSettlements.mock.calls.length).toBe(before + 1);
+  });
+
+  it('mounts the TEST age door closed by default: a signed call ages nothing, an unsigned or edge call is refused', async () => {
+    const raw = JSON.stringify({ subject: 'take_quote', id: '44444444-4444-4444-8444-444444444444', ms: 121_000 });
+    const post = (headers: Record<string, string>) =>
+      fetch(`${base}/internal/test/age`, { method: 'POST', body: raw, headers: { 'content-type': 'application/json', ...headers } });
+    expect((await post({})).status).toBe(401);
+    expect((await post(serviceAuthHeadersForBody('svc-edge', INTERNAL_SECRET, raw))).status).toBe(401);
+    const signed = await post(serviceAuthHeadersForBody('local-test-stack', INTERNAL_SECRET, raw));
+    expect(signed.status).toBe(403);
+    expect(await signed.json()).toMatchObject({ error: 'test_age.door_closed' });
+  });
 });

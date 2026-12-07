@@ -1,29 +1,9 @@
-// hand-declared-ok: the step-up begin and complete answers are declared in svc-identity, not in packages/contracts yet
-import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { signAssertion } from '../session';
 import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
 import { callAs } from '../../shared/api';
 import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
-
-const begun = z
-  .object({
-    challengeId: z.string().guid(),
-    totp: z.boolean(),
-    webauthn: z
-      .object({
-        challenge: z.string(),
-        timeout: z.number().optional(),
-        rpId: z.string().optional(),
-        allowCredentials: z
-          .array(z.object({ type: z.literal('public-key'), id: z.string(), transports: z.array(z.string()).optional() }))
-          .optional(),
-        userVerification: z.enum(['required', 'preferred', 'discouraged']).optional(),
-      })
-      .nullable(),
-  })
-  .passthrough();
-const approved = z.object({ stepUpApprovalId: z.string().min(1) }).passthrough();
+import { begun, approved } from '@intafaced/contracts/customer-account-security-step-up';
 
 // `target` is left out for a door that names none (the anti-phishing code is never sent as a target).
 // `amount` is sent for a door that binds one (a send's amount), exactly as the fields carry it.

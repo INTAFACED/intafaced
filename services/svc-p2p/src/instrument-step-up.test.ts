@@ -28,6 +28,7 @@ import {
   type InstrumentChange,
   type InstrumentStepUp,
 } from './instrument-step-up.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-18 (J-p2p-04 #3): adding, changing or removing a payment method is confirmed with a fresh passkey or
@@ -136,7 +137,7 @@ describe('svc-p2p payment-method confirmation (P-ads-merchant-18, J-p2p-04 #3)',
       label: 'Test rail',
       fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
     });
-    p2p = new P2pService(sql, new MemoryLedger(), new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {

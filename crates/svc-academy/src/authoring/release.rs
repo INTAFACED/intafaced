@@ -11,7 +11,7 @@ use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 use service_kit::time::js_date;
 
-use super::sql::{self, at, first, get, iso, iso_of, ms, opt_int, opt_iso_of, query};
+use super::sql::{self, at, first, get, iso, ms, opt_int, opt_iso_of, query};
 use super::{nullable, opt_text, refuse, text};
 use crate::curriculum::gates::{self, Decision, Window};
 use crate::curriculum::spine;
@@ -854,11 +854,6 @@ pub fn set_pacing(pool: &Store, input: &Value, operator: &str, now: i64) -> Resu
         )?;
         release_view(tx, course_id)
     })
-}
-
-/// `iso_of` re-exported for the outline.
-pub fn iso_col(row: &postgres::Row, column: &str) -> Result<String, Refusal> {
-    iso_of(row, column)
 }
 
 #[cfg(test)]

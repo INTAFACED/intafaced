@@ -6,6 +6,8 @@
 mod access_kid;
 #[path = "counts_as_money.rs"]
 mod counts_as_money;
+#[path = "envelope_accept.rs"]
+mod envelope_accept;
 #[path = "extreme_input_fails_closed.rs"]
 mod extreme_input_fails_closed;
 #[path = "integer_aliases.rs"]
@@ -16,16 +18,26 @@ mod metrics_golden;
 mod migrate_db;
 #[path = "nats_consume.rs"]
 mod nats_consume;
+#[path = "nats_dial.rs"]
+mod nats_dial;
 #[path = "nats_live.rs"]
 mod nats_live;
 #[path = "one_outbox.rs"]
 mod one_outbox;
 #[path = "outbox_db.rs"]
 mod outbox_db;
+#[path = "pool_idle.rs"]
+mod pool_idle;
+#[path = "refuse_redirect.rs"]
+mod refuse_redirect;
 #[path = "server_connections.rs"]
 mod server_connections;
 #[path = "server_reply.rs"]
 mod server_reply;
+#[path = "telemetry_export.rs"]
+mod telemetry_export;
+#[path = "url_field_trims.rs"]
+mod url_field_trims;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]

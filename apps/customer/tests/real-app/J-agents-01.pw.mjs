@@ -320,7 +320,7 @@ test(`${J} #2 selects two agents to compare: one table of tools, modes, caps and
     await expect(compare.getByRole('row').filter({ has: page.getByRole('cell', { name: row, exact: true }) })).toBeVisible();
   }
   // The caps come from each agent's stored guardrail, one per column: Navigator publishes 1 per session on the stack and
-  // Support helper 0.5 (services/svc-agents/src/support-agent/guardrail.ts).
+  // Support helper 0.5 (crates/svc-agents/src/factories/support.rs).
   await expect(compare.getByRole('row').filter({ hasText: 'Spend cap per session' }).getByRole('cell')).toHaveText([
     'Spend cap per session',
     '1 USDT per session',
@@ -538,7 +538,7 @@ async function agentsCall(procedure, input, method = 'POST') {
 }
 
 /** The exact cost the service's rate card puts on `usage` for `task`: each token count times its published rate per
- * million, rounded up once at the ledger's last place (services/svc-agents/src/metering/pricing.ts). */
+ * million, rounded up once at the ledger's last place (crates/svc-agents/src/metering/pricing.rs). */
 async function rateCardCost(task, usage) {
   const routes = await agentsCall('routes.list', undefined, 'GET');
   expect(routes.status).toBe(200);
@@ -807,14 +807,16 @@ test(`${J} #7 opens session history: the run with exact usage, refusal codes as 
     cost: await item.getByRole('definition').nth(2).innerText(),
   });
   expect(await usage(engine)).toEqual({ input: String(inputTokens), output: String(outputTokens), cost });
-  // The refusal #6 caused, in words and with its code.
+  // The refusal #6 caused, in words, with its code only as the labelled support reference.
   const refusal = history.getByRole('listitem').filter({ hasText: 'Refused' });
-  await expect(refusal).toContainText('This agent may not run that task agents.task_not_allowed');
+  await expect(refusal).toContainText('This agent may not run that task');
+  await expect(refusal.getByTestId('refusal-reference')).toHaveText('Reference · agents.task_not_allowed');
   await expect(selected).not.toContainText(agents.run.read().question);
 
   await page.reload();
   await agentSection(page, 'Sessions');
-  await expect(selected.getByRole('code')).toHaveText(ranSession());
+  // The session id is the region's first code; the refusal's support reference below it is a code too.
+  await expect(selected.getByRole('code').first()).toHaveText(ranSession());
   await expect(engine).toHaveCount(1);
 
   const other = await browser.newContext();
@@ -824,7 +826,7 @@ test(`${J} #7 opens session history: the run with exact usage, refusal codes as 
     await device.goto('/agents');
     await agentSection(device, 'Sessions');
     const there = device.getByRole('main').getByRole('region', { name: 'Selected session' });
-    await expect(there.getByRole('code')).toHaveText(ranSession());
+    await expect(there.getByRole('code').first()).toHaveText(ranSession());
     expect(
       await usage(
         there.getByRole('list', { name: 'Agent audit activity' }).getByRole('listitem').filter({ hasText: 'Engine response · Executed' }),

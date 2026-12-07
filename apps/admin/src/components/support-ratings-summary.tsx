@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { fetchRatingSummary } from '@/lib/support/browser';
 import { SCORES, WINDOW_DAYS, averageScore, formatShare, ratingWindow, type WindowDays } from '@/lib/support/ratings';
 import type { SupportRatingSummaryView } from '@/lib/support/types';
@@ -75,15 +76,12 @@ export function RatingsSummary() {
   const [days, setDays] = useState<WindowDays>(30);
   const [view, setView] = useState<SupportRatingSummaryView | null>(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchRatingSummary(ratingWindow(days, new Date()), controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-    });
-    return () => controller.abort();
-  }, [days]);
+    const next = await fetchRatingSummary(ratingWindow(days, new Date()), signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+  }, `support-ratings:${days}`);
   return <RatingsSummaryView days={days} onDays={setDays} view={view} loading={loading} />;
 }

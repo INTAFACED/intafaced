@@ -1,5 +1,5 @@
 // volt-room: /uc/account
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -11,20 +11,17 @@ import { subaccountCopy as copy } from './subaccount-copy';
 import { SubaccountDelete } from './SubaccountDelete';
 import { SubaccountFeatures } from './SubaccountFeatures';
 import { SubaccountUse } from './SubaccountUse';
-import { isDeleteRefusal } from './sub-account-delete';
 import {
   KIND_KEYS,
   createRefusalKey,
   finishSubaccount,
   isCreateRefusal,
   readSubaccounts,
-  sameSubaccount,
   saveSubaccount,
   subaccountBlocked,
   subaccountKey,
   subaccountLock,
   subaccountsIn,
-  type Subaccount,
   type SubaccountJournal,
   type SubaccountKind,
   type SubaccountRecord,
@@ -34,17 +31,15 @@ import { Membership } from './Membership';
 import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
-import { accountScreenCopy } from '../../screens/account/copy';
-import { useIdentity } from '../../screens/pay/identity-state';
+import { accountScreenCopy } from './screen/copy';
+import { useIdentity } from '../pay';
 import { featureById } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
-import {
-  IDENTITY_SUB_ACCOUNTS_CREATE,
-  IDENTITY_SUB_ACCOUNTS_REVOKE,
-  IDENTITY_SUB_ACCOUNTS_LIST,
-} from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { callAs } from '../../shared/api';
+import { useMounted, useEventListener } from '../../shared/outside';
+import { useLifetime } from '../../shared/lifetime';
 
 type Original = {
   owner: string;
@@ -52,14 +47,13 @@ type Original = {
   kind: SubaccountKind;
   label: string;
   purpose?: string;
-  row?: Subaccount;
   limit: number;
 };
-type Problem = 'storage' | 'locks' | 'another' | 'changed' | 'rowChanged' | 'preflight' | 'invalidLabel';
+type Problem = 'storage' | 'locks' | 'another' | 'changed' | 'preflight' | 'invalidLabel';
 type Receipt = {
   original: Original;
   record: SubaccountRecord;
-  result: 'created' | 'revoked' | 'noChange' | 'refused';
+  result: 'created' | 'refused';
   answer: ApiResult<unknown>;
   id?: string;
   retained: boolean;
@@ -70,7 +64,7 @@ const emptyJournal: SubaccountJournal = { records: [], failed: false };
 /** A known create refusal in this page's words; any other refusal in the service's own words. */
 function RefusalSentence({ receipt }: { receipt: Receipt }) {
   const { t } = copy.useCopy();
-  const key = receipt.original.kind === 'create' ? createRefusalKey(receipt.answer) : undefined;
+  const key = createRefusalKey(receipt.answer);
   if (key) return <p>{t(key)}</p>;
   return receipt.answer.ok ? null : <p lang="und">{receipt.answer.message}</p>;
 }
@@ -122,8 +116,8 @@ export function Account() {
     owner: userId,
     value: userId ? readSubaccounts(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    original = useRef<Original | null>(null),
+  const mounted = useMounted();
+  const original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const abort = useRef<AbortController | null>(null),
     form = useRef<HTMLFormElement | null>(null);
@@ -140,20 +134,13 @@ export function Account() {
         : Promise.resolve({ ok: true as const, data: [] }),
     `account-subaccounts:${userId}:${clientVersion.current.value}:${limit}`,
   );
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === subaccountKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readSubaccounts(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
+  useLifetime(() => abort.current?.abort(), userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === subaccountKey(userId) || event.key === null)) setStored({ owner: userId, value: readSubaccounts(userId) });
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     privateContext.current = { api, userId };
     original.current = null;
     abort.current?.abort();
@@ -166,42 +153,34 @@ export function Account() {
     setProblem(null);
     setPreflightFailure(null);
     setStored({ owner: userId, value: userId ? readSubaccounts(userId) : emptyJournal });
-  }, [api, userId]);
+  }
   const sameActor = (intent: Original) =>
     mounted.current && current.current.userId === intent.owner && current.current.api === intent.client && intent.client.canWrite();
   const same = (intent: Original) => sameActor(intent) && original.current === intent;
   const journal = stored.owner === userId ? stored.value : userId ? readSubaccounts(userId) : emptyJournal;
   const busy = Boolean(active && sameActor(active));
-  const blocked = (kind: SubaccountKind, target?: string) => !userId || busy || !api.canWrite() || subaccountBlocked(journal, kind, target);
+  const blocked = (kind: SubaccountKind) => !userId || busy || !api.canWrite() || subaccountBlocked(journal, kind);
   const visibleReceipts = receipts.filter((receipt) => sameActor(receipt.original));
   function sync(owner: string) {
     if (mounted.current && current.current.userId === owner) setStored({ owner, value: readSubaccounts(owner) });
   }
-  function open(kind: SubaccountKind, row?: Subaccount) {
-    if (!userId || blocked(kind, row?.id) || (running.current && sameActor(running.current))) return;
+  function open(kind: SubaccountKind) {
+    if (!userId || blocked(kind) || (running.current && sameActor(running.current))) return;
     const latest = readSubaccounts(userId);
     setStored({ owner: userId, value: latest });
-    if (subaccountBlocked(latest, kind, row?.id)) return;
+    if (subaccountBlocked(latest, kind)) return;
     const normalizedLabel = label.trim(),
       normalizedPurpose = purpose.trim();
-    if (kind === 'create' && (!normalizedLabel || normalizedLabel.length > 64)) {
+    if (!normalizedLabel || normalizedLabel.length > 64) {
       setProblem('invalidLabel');
       return;
     }
-    if (row?.revoked) return;
     const intent: Original = {
       owner: userId,
       client: api,
       kind,
-      label: kind === 'create' ? normalizedLabel : row!.label,
-      ...(kind === 'create'
-        ? normalizedPurpose
-          ? { purpose: normalizedPurpose }
-          : {}
-        : row?.purpose === null
-          ? {}
-          : { purpose: row?.purpose }),
-      ...(row ? { row: { ...row } } : {}),
+      label: normalizedLabel,
+      ...(normalizedPurpose ? { purpose: normalizedPurpose } : {}),
       limit,
     };
     original.current = intent;
@@ -243,7 +222,7 @@ export function Account() {
         }
         const latest = readSubaccounts(intent.owner);
         sync(intent.owner);
-        if (subaccountBlocked(latest, intent.kind, intent.row?.id)) {
+        if (subaccountBlocked(latest, intent.kind)) {
           if (latest.failed) setProblem('storage');
           return;
         }
@@ -256,21 +235,12 @@ export function Account() {
           setPreflightFailure(fresh);
           return;
         }
-        if (intent.kind === 'revoke') {
-          const row = fresh.data.find((item) => item.id === intent.row?.id);
-          if (!row || !intent.row || row.revoked || !sameSubaccount(row, intent.row)) {
-            setProblem('rowChanged');
-            reload();
-            return;
-          }
-        }
         if (!same(intent)) return;
         const record: SubaccountRecord = {
           owner: intent.owner,
           kind: intent.kind,
           requestId: crypto.randomUUID(),
           createdAt: new Date().toISOString(),
-          ...(intent.row ? { target: intent.row.id } : {}),
         };
         if (!saveSubaccount(record)) {
           sync(intent.owner);
@@ -280,36 +250,24 @@ export function Account() {
         sync(intent.owner);
         setIntents((previous) => ({ ...previous, [record.requestId]: intent }));
         if (!same(intent)) return;
-        const answer =
-          intent.kind === 'create'
-            ? await intent.client.call(
-                IDENTITY_SUB_ACCOUNTS_CREATE,
-                { label: intent.label, ...(intent.purpose ? { purpose: intent.purpose } : {}) },
-                { signal: controller.signal },
-              )
-            : await intent.client.call(IDENTITY_SUB_ACCOUNTS_REVOKE, { subAccountId: intent.row!.id }, { signal: controller.signal });
+        const answer = await intent.client.call(
+          IDENTITY_SUB_ACCOUNTS_CREATE,
+          { label: intent.label, ...(intent.purpose ? { purpose: intent.purpose } : {}) },
+          { signal: controller.signal },
+        );
         if (!same(intent)) return;
-        const known =
-          answer.ok || (intent.kind === 'create' && isCreateRefusal(answer)) || (intent.kind === 'revoke' && isDeleteRefusal(answer));
+        const known = answer.ok || isCreateRefusal(answer);
         if (known) {
           const retained = !finishSubaccount(record);
-          const createdId = answer.ok && 'id' in answer.data ? answer.data.id : undefined;
-          const result: Receipt['result'] = !answer.ok
-            ? 'refused'
-            : intent.kind === 'create'
-              ? 'created'
-              : 'revoked' in answer.data && answer.data.revoked
-                ? 'revoked'
-                : 'noChange';
+          const createdId = answer.ok ? answer.data.id : undefined;
+          const result: Receipt['result'] = answer.ok ? 'created' : 'refused';
           setReceipts((previous) => [
             ...previous,
             { original: intent, record, answer, result, retained, ...(createdId ? { id: createdId } : {}) },
           ]);
           if (answer.ok) {
-            if (intent.kind === 'create') {
-              setLabel('');
-              setPurpose('');
-            }
+            setLabel('');
+            setPurpose('');
             reload();
           }
         }
@@ -404,8 +362,7 @@ export function Account() {
                       </div>
                     </header>
                     <div className="lt-hint">
-                      <Copy k="boundary" />
-                      <Copy k="window" params={{ limit }} />
+                      <Copy k="boundary" /> <Copy k="window" params={{ limit }} />
                     </div>
                     {resource.status === 'loading' ? (
                       <Loading />
@@ -450,18 +407,7 @@ export function Account() {
                                 </time>
                               </div>
                               <span data-state={row.revoked ? 'revoked' : 'active'}>{t(row.revoked ? 'revoked' : 'active')}</span>
-                              {row.revoked ? (
-                                <span>{t('noAction')}</span>
-                              ) : (
-                                <Button
-                                  tone="secondary"
-                                  aria-label={t('reviewTarget', { id: row.id })}
-                                  disabled={blocked('revoke', row.id)}
-                                  onClick={() => open('revoke', row)}
-                                >
-                                  {t('reviewRevoke')}
-                                </Button>
-                              )}
+                              {row.revoked && <span>{t('noAction')}</span>}
                               {!row.revoked && !row.frozen && <SubaccountUse subAccountId={row.id} />}
                               {!row.revoked && <SubaccountFeatures subAccountId={row.id} />}
                               {!row.revoked && <SubaccountDelete subAccountId={row.id} onDeleted={reload} />}
@@ -531,14 +477,10 @@ export function Account() {
                               ? 'retained'
                               : visibleReceipts.at(-1)!.result === 'created'
                                 ? 'createdReceipt'
-                                : visibleReceipts.at(-1)!.result === 'revoked'
-                                  ? 'revokedReceipt'
-                                  : visibleReceipts.at(-1)!.result === 'noChange'
-                                    ? 'noChangeBody'
-                                    : 'refusedBody',
+                                : 'refusedBody',
                         )
                       : unknowns.length
-                        ? t(unknowns.at(-1)!.kind === 'create' ? 'unknownCreate' : 'unknownRevoke')
+                        ? t('unknownCreate')
                         : ''}
                 </p>
                 {(unknowns.length > 0 || visibleReceipts.length > 0) && (
@@ -550,10 +492,10 @@ export function Account() {
                       const sending = busy && ownIntent === active;
                       return (
                         <article data-testid="subaccounts__request" key={record.requestId}>
-                          <h2>{t(sending ? 'sending' : record.kind === 'create' ? 'unknownCreate' : 'unknownRevoke')}</h2>
+                          <h2>{t(sending ? 'sending' : 'unknownCreate')}</h2>
                           {!sending && (
                             <p role="status" className="lt-hint">
-                              {t(record.kind === 'create' ? 'unknownCreateBody' : 'unknownRevokeBody')}
+                              {t('unknownCreateBody')}
                             </p>
                           )}
                           {ownIntent ? (
@@ -569,14 +511,6 @@ export function Account() {
                             <p className="lt-hint">{t('memoryLost')}</p>
                           )}
                           <dl>
-                            {record.target && (
-                              <div>
-                                <dt>{t('target')}</dt>
-                                <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                                  <ShortReference id={record.target} />
-                                </dd>
-                              </div>
-                            )}
                             <div>
                               <dt>{t('request')}</dt>
                               <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
@@ -599,32 +533,8 @@ export function Account() {
                     })}
                     {visibleReceipts.map((receipt) => (
                       <article data-testid="subaccounts__request" key={receipt.record.requestId}>
-                        <h2>
-                          {t(
-                            receipt.result === 'noChange'
-                              ? 'noChangeTitle'
-                              : receipt.result === 'refused'
-                                ? receipt.original.kind === 'revoke'
-                                  ? 'revokeRefused'
-                                  : 'refused'
-                                : receipt.result === 'created'
-                                  ? 'createdReceipt'
-                                  : 'revokedReceipt',
-                          )}
-                        </h2>
-                        <p role="status">
-                          {t(
-                            receipt.result === 'noChange'
-                              ? 'noChangeBody'
-                              : receipt.result === 'refused'
-                                ? receipt.original.kind === 'revoke'
-                                  ? 'revokeRefusedBody'
-                                  : 'refusedBody'
-                                : receipt.result === 'created'
-                                  ? 'createdReceipt'
-                                  : 'revokedReceipt',
-                          )}
-                        </p>
+                        <h2>{t(receipt.result === 'refused' ? 'refused' : 'createdReceipt')}</h2>
+                        <p role="status">{t(receipt.result === 'refused' ? 'refusedBody' : 'createdReceipt')}</p>
                         <strong lang="und">{receipt.original.label}</strong>
                         {receipt.original.purpose && (
                           <p lang="und" className="lt-hint">
@@ -632,11 +542,11 @@ export function Account() {
                           </p>
                         )}
                         <dl>
-                          {(receipt.id || receipt.record.target) && (
+                          {receipt.id && (
                             <div>
                               <dt>{t('target')}</dt>
                               <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                                <ShortReference id={receipt.id ?? receipt.record.target} />
+                                <ShortReference id={receipt.id} />
                               </dd>
                             </div>
                           )}
@@ -673,7 +583,7 @@ export function Account() {
                   </section>
                 )}
                 {visibleReview && (
-                  <Sheet open title={t(visibleReview.kind === 'create' ? 'createReview' : 'revokeReview')} onClose={close}>
+                  <Sheet open title={t('createReview')} onClose={close}>
                     <div lang={languageFor('title')}>
                       <strong lang="und">{visibleReview.label}</strong>
                       {visibleReview.purpose && (
@@ -688,21 +598,11 @@ export function Account() {
                             <ShortReference id={visibleReview.owner} />
                           </dd>
                         </div>
-                        {visibleReview.row && (
-                          <div>
-                            <dt>{t('target')}</dt>
-                            <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                              <ShortReference id={visibleReview.row.id} />
-                            </dd>
-                          </div>
-                        )}
                       </dl>
-                      <p className="lt-hint">{t(visibleReview.kind === 'create' ? 'createConsequence' : 'revokeConsequence')}</p>
-                      <p className="lt-hint">
-                        {t(visibleReview.kind === 'create' ? 'createUnknownConsequence' : 'revokeUnknownConsequence')}
-                      </p>
+                      <p className="lt-hint">{t('createConsequence')}</p>
+                      <p className="lt-hint">{t('createUnknownConsequence')}</p>
                       <Button tone="primary" disabled={busy} onClick={() => void dispatch(visibleReview)}>
-                        {t(visibleReview.kind === 'create' ? 'create' : 'revoke')}
+                        {t('create')}
                       </Button>
                     </div>
                   </Sheet>

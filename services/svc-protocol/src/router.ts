@@ -47,6 +47,9 @@ import {
 } from './amm/fee-relay.js';
 import { priceTokens, type PriceSetting } from './amm/prices.js';
 import { createTokensRouter } from './amm/tokens-router.js';
+import { createPqAccountRouter } from './pq-account/router.js';
+import type { RelaySendStore } from './pq-account/relay-cap.js';
+import type { PqAccountSetting } from './pq-account/pq-account.js';
 import { createPortfolioRouter } from './amm/portfolio-router.js';
 import { portfolioChain } from './amm/portfolio.js';
 import { contractChain, createContractSourceRouter, type ContractChain } from './contract-source/router.js';
@@ -381,7 +384,16 @@ export interface ProtocolRouterDeps {
    * Absent = not wired: the provider setting reads blank and creating refuses `wallet.embedded_provider_unset`.
    */
   embeddedWallet?: EmbeddedWalletRouterDeps;
+  /** The post-quantum account's factory and relayer (J-wallet-27). Absent or null: turning it on refuses by name. */
+  pqAccount?: () => PqAccountSetting | null;
+  /** Where each relayer send of the post-quantum account is counted against the day's cap. Absent: every send fails. */
+  pqRelaySends?: RelaySendStore;
 }
+
+/** An unwired relayer-send store counts nothing, so the relayer is never asked rather than asked without a cap. */
+const unwiredRelaySendStore: RelaySendStore = {
+  take: () => Promise.reject(new Error('post-quantum relayer send store is not wired')),
+};
 
 /** An unwired label store answers nothing: every read and report fails as a server error rather than inventing a record. */
 const unwiredAddressRiskStore: AddressRiskStore = {
@@ -511,6 +523,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
     ? {
         ...venueWalletDeps,
         spend: (input: Parameters<typeof spendPaidSignature>[1]) => spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input),
+        embedded: embeddedWalletDeps.store,
       }
     : venueWalletDeps;
 
@@ -844,6 +857,17 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
         setting: () => ({ kind: 'unset' }),
       },
     ),
+    pqAccount: createPqAccountRouter({
+      chain: () => chain.client,
+      chainId: () => chain.config.chainId,
+      rpcUrl: () => chain.config.rpcUrl,
+      setting: () => deps.pqAccount?.() ?? null,
+      wallets: embeddedWalletDeps?.store ?? unwiredEmbeddedWalletStore,
+      spend: async (input) => (embeddedWalletDeps ? spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input) : undefined),
+      post: deps.postRelay ?? postJson,
+      relaySends: deps.pqRelaySends ?? unwiredRelaySendStore,
+      toTrpcError,
+    }),
 
     // ── Session keys list (D-portfolio-wallet-02): src/session/list.ts ──
     sessions: router({
@@ -887,8 +911,6 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       market: () => deps.lendingMarket?.() ?? null,
       toTrpcError,
     }),
-
-    // ── Registry (a read model, not custody) ──────────────────────────────
 
     /**
      * AMM (`protocol.amm`) — constant-product pools on the Protocol Plane.

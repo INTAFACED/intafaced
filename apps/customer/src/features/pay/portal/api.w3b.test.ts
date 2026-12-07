@@ -33,6 +33,7 @@ const PAYMENT = {
   capturedAmount: '10.5',
   refundedAmount: '0',
   createdAt: '2026-10-15T00:00:00.000Z',
+  customerRef: null,
 };
 const APPROVAL = {
   approvalId: 'cc000001-0000-4000-8000-000000000001',
@@ -78,7 +79,9 @@ describe('portal api (W3b reads)', () => {
     expect(result.ok).toBe(false);
   });
   it('accepts a well-formed payment list', async () => {
-    const { portal } = harness(() => ok({ items: [PAYMENT], nextCursor: null }));
+    const summary = { matchedCount: '1', succeededCount: '1', failedCount: '0', finishedCount: '1', successRate: '100' };
+    const row = { ...PAYMENT, customerEmail: null, pricingSnapshot: null, failure: null };
+    const { portal } = harness(() => ok({ items: [row], nextCursor: null, summary }));
     const result = await portal.payments(M, '', 25);
     expect(result.ok && result.data[0]?.amount).toBe('10.5');
   });

@@ -16,6 +16,8 @@ mod bank_ledger_http_pg;
 mod bindings_pg;
 #[path = "boot.rs"]
 mod boot;
+#[path = "claimed_names_pg.rs"]
+mod claimed_names_pg;
 #[path = "controls_pg.rs"]
 mod controls_pg;
 #[path = "controls_sources.rs"]
@@ -38,6 +40,8 @@ mod guards_pg;
 mod history_pg;
 #[path = "input_parity.rs"]
 mod input_parity;
+#[path = "invariants.rs"]
+mod invariants;
 #[path = "metrics.rs"]
 mod metrics;
 #[path = "operator_reverse_pg.rs"]
@@ -52,6 +56,8 @@ mod post_recipe_pg;
 mod posting_parity;
 #[path = "posting_pg.rs"]
 mod posting_pg;
+#[path = "queued_post_pg.rs"]
+mod queued_post_pg;
 #[path = "reconcile_pg.rs"]
 mod reconcile_pg;
 #[path = "reconcile_tick.rs"]

@@ -4,6 +4,7 @@
  * are TEST fixtures, not an owner directory or desk law.
  */
 import { OtcDeskService, readyTestAdmission } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
@@ -57,7 +58,7 @@ class CountingStore extends MemoryOtcQuoteStore {
 function desk(makers: Record<string, unknown>[], law: Partial<typeof LAW> = {}, extra: { accountAdmission?: TradingAdmissionPort } = {}) {
   const store = new CountingStore();
   const svc = new OtcDeskService(
-    new MemoryLedger(),
+    tradeLedgerOver(new MemoryLedger()),
     { stakeOf: async () => parseAmount('9999') },
     {
       law: { ...LAW, ...law },

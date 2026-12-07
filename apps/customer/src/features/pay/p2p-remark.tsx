@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
+import { Button, TextArea } from '@intafaced/ui/lit';
 import { PayFailure, PayState } from './volt/parts';
 import type { PersonalPayApi } from './pay-api';
 import { remarkCopy } from './p2p-remark-copy';
@@ -142,10 +142,7 @@ function RemarkForm({ trade, pay, onOpened }: { trade: Trade; pay: PersonalPayAp
           void send();
         }}
       >
-        <label className="lt-field">
-          <span>{t('remark')}</span>
-          <textarea value={remark} onChange={(event) => setRemark(event.target.value)} />
-        </label>
+        <TextArea label={t('remark')} value={remark} onChange={setRemark} />
         {quoted === '' ? (
           <p className="lt-muted">{t('remarkMissing')}</p>
         ) : tooLong ? (
