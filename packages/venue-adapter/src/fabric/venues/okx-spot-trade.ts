@@ -54,7 +54,7 @@ export function signOkxRequest(secret: string, timestamp: string, method: string
   return createHmac('sha256', secret).update(`${timestamp}${method}${requestPath}${body}`).digest('base64');
 }
 
-export function mapOkxSpotOrder(row: Record<string, unknown>, unified: string, now: Date): VenueOrder {
+function mapOkxSpotOrder(row: Record<string, unknown>, unified: string, now: Date): VenueOrder {
   const stateRaw = String(row.state ?? '');
   const status = OKX_ORDER_STATE[stateRaw];
   assertKnownOrderStatus(VENUE.id, status, stateRaw, 'order state');

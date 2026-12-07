@@ -69,7 +69,7 @@ export function ceilTo(value: Amount, dp: number): Amount {
   return ((value + s - 1n) / s) * s;
 }
 
-export type SettingSource = 'set' | 'derived';
+type SettingSource = 'set' | 'derived';
 export interface Resolved<T> {
   readonly value: T;
   readonly source: SettingSource;

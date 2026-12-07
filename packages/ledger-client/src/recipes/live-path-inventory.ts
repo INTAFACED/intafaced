@@ -24,7 +24,7 @@ export interface RecipeSocket {
 }
 
 /** How a registry recipe is accounted for against live money paths. */
-export type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
+type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
 
 /**
  * The §13 sockets. Socket reasons cite the ADR / park that keeps them unwired —
@@ -117,7 +117,7 @@ export const RECIPE_SOCKETS = {
   },
 } as const satisfies Partial<Record<RecipeName, RecipeSocket>>;
 
-export interface RecipeMatrixRow {
+interface RecipeMatrixRow {
   readonly name: RecipeName;
   readonly disposition: RecipeDisposition;
 }

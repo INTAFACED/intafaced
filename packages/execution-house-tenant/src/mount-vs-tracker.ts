@@ -12,7 +12,7 @@ import { describeHouseTenantPolicy } from './house-tenant-policy.js';
 
 export const HOUSE_TENANT_TRACKER_ID = 'execution.house-tenant' as const;
 
-export const HOUSE_TENANT_TENANT_DOORS = ['describe', 'kill'] as const;
+const HOUSE_TENANT_TENANT_DOORS = ['describe', 'kill'] as const;
 
 const HOUSE_TENANT_POLICY_DOOR = 'policy' as const;
 
@@ -40,7 +40,7 @@ export const HOUSE_TENANT_HONEST_GAPS = ['gap.internal_venue_half', 'gap.existen
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-export function houseTenantDoorsInExecutionRouter(): readonly (typeof HOUSE_TENANT_TENANT_DOORS)[number][] {
+function houseTenantDoorsInExecutionRouter(): readonly (typeof HOUSE_TENANT_TENANT_DOORS)[number][] {
   const routerPath = join(ROOT, 'services/svc-execution/src/router.ts');
   const src = readFileSync(routerPath, 'utf8');
   const start = src.search(/^\s{6}tenant:\s*router\(\{/m);
@@ -50,7 +50,7 @@ export function houseTenantDoorsInExecutionRouter(): readonly (typeof HOUSE_TENA
   return HOUSE_TENANT_TENANT_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function houseTenantPolicyDoorInExecutionRouter(): boolean {
+function houseTenantPolicyDoorInExecutionRouter(): boolean {
   const routerPath = join(ROOT, 'services/svc-execution/src/router.ts');
   const src = readFileSync(routerPath, 'utf8');
   return new RegExp(`\\b${HOUSE_TENANT_POLICY_DOOR}\\s*:\\s*publicProcedure`).test(src);
