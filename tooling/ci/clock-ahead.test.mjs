@@ -37,6 +37,11 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(job('rust-ahead'), /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
   for (const id of ['ahead', 'rust-ahead'])
     assert.match(job(id), /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, `${id} preloads the shift for every process`);
+  assert.match(
+    ahead,
+    /INTAFACED_CLOCK_AHEAD: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh pnpm test --continue/,
+    'a package that lists its clock readers (apps/customer/scripts/clock-readers.mjs) runs only those a year ahead',
+  );
   assert.match(ahead, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
 });
@@ -52,6 +57,7 @@ test('turbo lets the preload through to every task, so the vitest workers read t
     'FAKETIME_SKIP_CMDS',
   ])
     assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
+  assert.ok(turbo.globalPassThroughEnv.includes('INTAFACED_CLOCK_AHEAD'), 'the year-ahead switch reaches the vitest configs');
 });
 
 test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
@@ -71,7 +77,12 @@ const SHIFT_LIB = join(mkdtempSync(join(tmpdir(), 'clock-shift-')), 'clock-shift
 
 for (const [mode, extra, skip] of [
   ['libfaketime', { CLOCK_AHEAD_LIB: LIB }, !existsSync(LIB) && 'libfaketime is not installed here'],
-  ['shift', { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB }, !hasCc && 'no C compiler here'],
+  [
+    'shift',
+    { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB },
+    // clock-shift.c is an LD_PRELOAD library for Linux (CLOCK_TAI, CLOCK_REALTIME_COARSE): CI's runners, not a Mac.
+    (process.platform !== 'linux' && 'clock-shift.c builds only on Linux') || (!hasCc && 'no C compiler here'),
+  ],
 ]) {
   const run = (code) =>
     spawnSync('bash', [SCRIPT, process.execPath, '-e', code], { cwd: ROOT, env: { ...process.env, ...extra }, encoding: 'utf8' });

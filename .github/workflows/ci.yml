@@ -798,11 +798,11 @@ jobs:
             sort -u | head -n 10 | cut -c1-300 | sed 's/^/::error title=Type error::/'
 
   test-full:
-    # A run-everything change (full, and every push to main) splits the suite sixteen ways, one job each, by the package
+    # A run-everything change (full, and every push to main) splits the suite SHARD_COUNT ways (ci-affected.mjs), one job each, by the package
     # lists in tooling/ci/test-shards.mjs: the first shards hold whole packages, then one shard per piece of the packages too
     # slow for one shard (SPLIT there; vitest's --shard runs a piece). (Failure it prevents: svc-pay alone kept shard 3
     # of 8 at 12 to 14 minutes, the long pole of every run-everything run, measured 6 Nov 2026.) A change whose tests
-    # include a SPLIT package takes the sixteen shards too (ci-affected.mjs shardMatrix: such a `changed` job took 17 to
+    # include a SPLIT package takes all the shards too (ci-affected.mjs shardMatrix: such a `changed` job took 17 to
     # 37 minutes, the shards under 9). Any other change is one job, `changed`: the changed packages, their
     # dependents and the readers in tooling/ci/test-read-edges.json. The seal reads the matrix as one job (green only
     # when every shard is) and fails a skipped one unless the classifier said there was nothing to test.
@@ -1188,9 +1188,13 @@ jobs:
             node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
           fi
 
+      # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files read the real clock runs only those here
+      # (apps/customer/scripts/clock-readers.mjs; every other run of its tests fails a reader it does not list). A file that
+      # never reads the clock gives the same result on any date. Every other package runs whole.
       - name: Run pnpm test a year ahead
         env:
           CLOCK_AHEAD_SYSTEM: '1'
+          INTAFACED_CLOCK_AHEAD: '1'
         run: |
           set -o pipefail
           filters=()

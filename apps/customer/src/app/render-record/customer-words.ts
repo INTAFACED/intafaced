@@ -1,6 +1,6 @@
 /**
  * What a customer reads in a drawn room: no raw id, internal code or placeholder address (shared/reference.ts,
- * `rawTextIn`). render.compare.tsx holds every room the look gate draws to it. A long id is shown through
+ * `rawTextIn`). compare-parts.tsx holds every room the look gate draws to it. A long id is shown through
  * <ShortReference> (shared/ShortReference.tsx), a refusal code through its sentence (the code stays on a `data-*`
  * attribute), and a test machine's address in words. The developer rooms document the API's own codes and are left out.
  */

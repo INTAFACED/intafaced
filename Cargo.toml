@@ -33,3 +33,15 @@ allow_attributes_without_reason = "deny"
 [profile.release]
 # An arithmetic overflow stops the process instead of wrapping a number silently.
 overflow-checks = true
+
+# The ledger's invariant search (crates/svc-ledger/tests/invariants.rs, intafaced#14463) draws a million cases per
+# invariant; on four cores it took 264 s unoptimised and 45 s with these three packages optimised, which cost 42 s more
+# to build svc-ledger's tests from nothing (167 s to 209 s). Debug assertions and overflow checks stay on.
+[profile.test.package.svc-ledger]
+opt-level = 2
+
+[profile.test.package.service-kit]
+opt-level = 2
+
+[profile.test.package.sha2]
+opt-level = 3

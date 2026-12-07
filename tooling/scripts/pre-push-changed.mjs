@@ -12,7 +12,7 @@
  *   procedure registry  each package's procedure-registry.mjs --check              procedure-registry.test.ts
  *   recorded calls, ui tokens, ops-desk catalog, futures selectors: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
- *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
+ *   render record       compare-parts.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
  *   tooling tests       each changed tooling test file, each changed tooling/**\/x.mjs's own x.test.mjs and its folder's  the tooling-tests gate
  *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only), unless every
  *                       file is a generated list its own check proves (bug-test-base.mjs GENERATED_LISTS) or only
@@ -243,7 +243,7 @@ export function plan({
         'node apps/customer/scripts/futures-selectors.mjs --write, then commit the list it writes',
       ),
     );
-  if ((customer || ui) && has('apps/customer/src/app/render-record/render.compare.tsx'))
+  if ((customer || ui) && has('apps/customer/src/app/render-record/compare-parts.tsx'))
     checks.push({
       id: 'render record',
       build: '@intafaced/customer',
