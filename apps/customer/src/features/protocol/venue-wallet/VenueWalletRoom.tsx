@@ -439,20 +439,24 @@ export function VenueWalletRoom() {
 
   /**
    * Reads the venue's own record of this deposit, by its hash, until the venue credits it or says it won't, or the wait
-   * ends; the figure shown is the venue's, read each round.
+   * ends; the figure shown is the venue's, read each round. The list is read before the figure, so a figure read in the
+   * round the list says credited is read after the credit: a credit landing between the two reads never leaves the
+   * figure from before it on screen once the room stops reading.
    */
   async function followDeposit(hash: string) {
     if (!owner) return;
     const until = Date.now() + FOLLOW_MS;
     while (mounted.current && Date.now() < until) {
       await pause(FOLLOW_EVERY_MS);
+      const listed = await account.deposits(owner);
+      if (!mounted.current) return;
       const next = await readVenueFigure(account, summary, owner);
       if (!mounted.current) return;
       if (next) setFigure(next);
-      const listed = await account.deposits(owner);
-      if (!mounted.current) return;
       if (!listed.ok) continue;
       setDeposits(listed.data.value);
+      // An unread figure would leave the one from before the credit: the room reads again before it stops.
+      if (!next) continue;
       const outcome = depositOutcome(listed.data.value, hash);
       if (outcome?.status === 'credited') {
         setDepositNote((note) => (note ? { ...note, credited: true } : note));
