@@ -143,10 +143,10 @@ describe('the perp desk chart’s price scale with a far liquidation price', () 
     expect(scaleWith([exit('stop_loss', '50000'), exit('take_profit', '60000')])).toEqual({ minValue: 50000, maxValue: 60000 });
   });
 
-  it('takes in a resting order outside the bars, so its line stays on the chart once the liquidation price is left out', () => {
-    expect(scaleWith([resting('buy', '49000'), resting('sell', '58000', 'partially_filled')])).toEqual({
-      minValue: 49000,
-      maxValue: 58000,
+  it('leaves out a resting order far from the bars, so Auto-scale fits the candles (issue 14401)', () => {
+    expect(scaleWith([resting('buy', '40000'), resting('sell', '68000', 'partially_filled')])).toEqual({
+      minValue: 51500,
+      maxValue: 57000,
     });
   });
 

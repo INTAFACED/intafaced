@@ -165,6 +165,11 @@
     padding-inline: 0 0.8571rem;
     white-space: nowrap;
   }
+  /* Positions' Last holds the market's last trade, not a dash (issue 14398): 11px between its columns, not 12, keeps each
+     position on one line in Chart focus at 1710 wide. */
+  .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table :is(th, td) {
+    padding-inline-end: 0.7857rem;
+  }
   .pd-blotter .lt-table-scroll .lt-table tbody td {
     block-size: auto;
     padding-block: 0;

@@ -230,6 +230,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Leverage x': 'Leverage (times)',
   'Leverage set': 'Set on the venue: {times}x, {mode}',
   'Leverage not set': 'None set on the venue: sign a setting before your first order.',
+  'Go to leverage': 'Set leverage',
   'Sign leverage': 'Sign this leverage setting',
   'Leverage whole': 'Leverage is a whole number of times, 1 or more.',
   'Leverage cap': 'Up to {times}x: the cap the venue publishes for {symbol}.',

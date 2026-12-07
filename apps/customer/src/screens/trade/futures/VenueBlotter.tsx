@@ -4,7 +4,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced/ui/lit/templates';
-import { fmtPct, fmtPrice, useVenueTickers } from '../../../data';
+import { fmtPct, fmtPrice } from '../../../data';
+import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences, type Preferences } from '../../../shared/preferences';
@@ -514,7 +515,7 @@ function PositionsTable({
       key: 'last',
       label: t('Last price'),
       align: 'end',
-      cell: (row) => <LastPrice symbol={row.symbol} tick={tickOf(row.symbol)} />,
+      cell: (row) => <PositionLast symbol={row.symbol} tick={tickOf(row.symbol)} />,
       cellMarks: () => ({ 'data-cell': 'last' }),
     },
     {
@@ -615,12 +616,6 @@ function MarketPrice({ value, tick, hide }: { value: string; tick: string | null
 }
 
 /** The last trade the venue publishes for a contract; a dash where it publishes none (a perpetual's ticker has no last print). */
-function LastPrice({ symbol, tick }: { symbol: string; tick: string | null }) {
-  const read = useVenueTickers();
-  const last = read.status === 'ready' ? (read.data.value[symbol]?.last ?? null) : null;
-  return <>{fmtPrice(last, tick)}</>;
-}
-
 /** The redesign's tables open sorted by their first column, A to Z, with its arrow showing (issue 12900). */
 const OPENING_SORT: SortState = { columnId: 'market', direction: 'asc' };
 
