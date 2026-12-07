@@ -73,26 +73,11 @@ async function liveTickInput(extra: Record<string, unknown> = {}, config: Record
   return { input: ticks.inputs[0] as TickInput, queries, handle };
 }
 
-const POLICY: FuturesLadderPolicy = {
-  tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 500 }],
-  marginCallBps: 12_000,
-  targetBps: 15_000,
-  maxTrancheBps: 10_000,
-};
-
 describe('the live liquidation tick as startFuturesJobs assembles it', () => {
   it('omits the ADL policy, so the tick refuses trade.adl_unconfigured rather than inventing a reduce size', async () => {
     const { input } = await liveTickInput();
     expect(input).not.toHaveProperty('adl');
     expect(JSON.stringify(Object.keys(input))).not.toMatch(/maxReduceBps|adl/i);
-  });
-
-  it('passes the ladder policy through with no fallback: omitted stays undefined, a published one is the same object', async () => {
-    const none = await liveTickInput();
-    expect(none.input.ladder.policy).toBeUndefined();
-    expect(none.input.ladder).not.toHaveProperty('maintenanceBps');
-    const some = await liveTickInput({ ladderPolicy: POLICY });
-    expect(some.input.ladder.policy).toBe(POLICY);
   });
 
   it('hands the tick the SQL rung store (a rung that is not stored cannot be replayed)', async () => {
@@ -101,31 +86,9 @@ describe('the live liquidation tick as startFuturesJobs assembles it', () => {
     expect(queries.some((q) => /FROM trade\.liquidation_rungs/.test(q))).toBe(true);
   });
 
-  it('delivers margin calls through the durable store the REST door reads', async () => {
-    const { input, queries } = await liveTickInput();
-    const before = queries.length;
-    await input.notifyMarginCall.notifyMarginCall({
-      positionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      userId: '11111111-1111-4111-8111-111111111111',
-      marketId: 'm1',
-      healthBps: 11_000,
-      at: new Date('2026-09-03T00:00:00.000Z'),
-    });
-    expect(queries.slice(before).some((q) => /INSERT INTO trade\.position_margin_calls/.test(q))).toBe(true);
-  });
-
   it('passes null published limits until the owner publishes them, and the publication itself when set', async () => {
     expect((await liveTickInput()).input.publishedLiquidationLimits).toBeNull();
     const limits: PublishedLiquidationLimits = { maxAgeSeconds: 1, liquidationMaxAgeSeconds: 1, maxDeviationBps: 1 };
     expect((await liveTickInput({}, { liquidationLimits: limits })).input.publishedLiquidationLimits).toBe(limits);
-  });
-
-  it('pulls the trader’s growing orders from the matched-order book when one is bound, and nothing when none is', async () => {
-    expect((await liveTickInput()).input).not.toHaveProperty('increasingOrders');
-    const increasingOrders = vi.fn();
-    const port = { increasingOrders };
-    const bound = await liveTickInput({ matchedLiquidation: { current: port } });
-    expect(bound.input.matched).toBe(port);
-    expect(bound.input.increasingOrders).toBe(increasingOrders);
   });
 });

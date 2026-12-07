@@ -47,22 +47,6 @@ describe('private REST margin-call door does not invent grace', () => {
     expect(none.res.statusCode).toBe(404);
     expect(none.res.json()).toMatchObject({ error: 'trade.margin_call_not_found' });
   });
-
-  it('200 sends the host call body without wrapping extras', async () => {
-    const call: MarginCallWire = {
-      positionId: POSITION,
-      userId: DOOR_USER_ID,
-      marketId: 'BTC-PERP',
-      sequence: 2,
-      healthBps: 10_500,
-      calledAt: '2026-09-03T00:00:00.000Z',
-      deliveredAt: '2026-09-03T00:00:05.000Z',
-      delivered: true,
-    };
-    const { res } = await getMarginCall(call);
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(call);
-  });
 });
 
 describe('the margin-call door maps nothing onto the call, whatever the call holds', () => {

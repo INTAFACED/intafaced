@@ -1603,6 +1603,30 @@ async function backupIfDue(paths, now = Date.now()) {
   if (code !== 0) log(paths, `backup: exited ${code}; see the line above and backup.json`);
 }
 
+/** How often the wait between rounds looks for an ask. */
+const ASK_POLL_MS = 15_000;
+
+/**
+ * An ask the wait between rounds starts the next round for: a move (`beta-host.mjs move`), a move back (`back`), or a
+ * keep (`keep`) written since the last round started (#14577); a keep the last round already read stays until its time
+ * and must not wake every poll.
+ */
+function askWaiting(paths, since) {
+  if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
+  try {
+    // A file's time comes from the kernel's coarse clock, a few ms behind Date.now(): a second's slack, at worst one
+    // extra round that finds nothing to do.
+    return fs.statSync(paths.keep).mtimeMs >= since - 1000;
+  } catch {
+    return false;
+  }
+}
+
+/** The wait between rounds: `ms`, or until an ask (askWaiting), looked for every ASK_POLL_MS, so it starts within 15 seconds. */
+export async function waitForRound(paths, { ms, since, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) }) {
+  for (const until = clock() + ms; clock() < until && !askWaiting(paths, since);) await sleep(ASK_POLL_MS);
+}
+
 async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
@@ -1612,6 +1636,7 @@ async function serve(paths) {
   reportsLoop(paths);
   downLoop(paths);
   for (;;) {
+    const roundStart = Date.now();
     try {
       await round(paths);
     } catch (err) {
@@ -1658,12 +1683,7 @@ async function serve(paths) {
       } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    // A move asked for on demand (`beta-host.mjs move`) starts the next round within 15 seconds.
-    for (
-      const until = Date.now() + nextRoundIn(readJson(paths.status, null), everyMin);
-      Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);
-    )
-      await new Promise((r) => setTimeout(r, 15_000));
+    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart });
   }
 }
 
@@ -1742,7 +1762,7 @@ const FRONT_SERVICE = 'intafaced-beta-front.service';
  */
 export function frontUnitText(paths) {
   return `[Unit]
-Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, for https://beta.intafaced.com (cloudflared)
+Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
 
 [Service]

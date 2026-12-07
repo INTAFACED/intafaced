@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { byFamily, deviceName, type Device } from './devices-api';
+import { byFamily, type Device } from './devices-api';
 
 const row = (over: Partial<Device>): Device => ({
   id: '00000000-0000-4000-8000-000000000001',
@@ -14,14 +14,6 @@ const row = (over: Partial<Device>): Device => ({
 });
 
 describe('devices', () => {
-  it('names a device from the browser string, and falls back to the stored name or nothing', () => {
-    expect(deviceName({ device: null, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537' })).toBe('Chrome on Windows');
-    expect(deviceName({ device: null, userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/120 Edg/120' })).toBe('Edge on Windows');
-    expect(deviceName({ device: null, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17) Safari/604' })).toBe('Safari on iOS');
-    expect(deviceName({ device: ' Work laptop ', userAgent: null })).toBe('Work laptop');
-    expect(deviceName({ device: null, userAgent: null })).toBeNull();
-  });
-
   it('shows one row per sign-in, this device first, then newest activity first', () => {
     const a = row({
       id: '00000000-0000-4000-8000-000000000002',

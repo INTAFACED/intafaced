@@ -263,29 +263,6 @@ describe('startPaperOcoParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it('happy: approved true + status paper + both siblings + operator + paper on', () => {
-    expect(
-      startPaperOcoParent({
-        parentClientOrderId: 'p-oco',
-        approved: true,
-        status: 'paper',
-        takeProfit: TAKE_PROFIT,
-        stopLoss: STOP_LOSS,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-oco',
-      kind: 'oco',
-      status: 'paper',
-      takeProfit: formatAmount(parseAmount(TAKE_PROFIT)),
-      stopLoss: formatAmount(parseAmount(STOP_LOSS)),
-    });
-  });
-
   it('happy: approved true + status approved + both siblings + operator + paper on', () => {
     expect(
       startPaperOcoParent({

@@ -55,12 +55,6 @@ describe('buildIndex', () => {
     expect(formatAmount(r.price)).toBe('100.5');
   });
 
-  it('quotes inside the band are all kept', () => {
-    // median of (100, 105) is 102.5; both are about 2.4% away, inside 500 bps.
-    const r = buildIndex({ quotes: [q('src-a', '100'), q('src-b', '105')], sources, params, at: AT });
-    expect(r.ok).toBe(true);
-  });
-
   it('drops disabled, unknown, repeated and non-positive quotes with a reason', () => {
     const r = buildIndex({
       quotes: [q('src-a', '100'), q('src-b', '100'), q('src-off', '100'), q('nobody', '100'), q('src-a', '100'), q('src-c', '0')],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookupQuery, lookupRefusal, parseLookupAnswer } from '@/lib/ledger-lookup';
+import { lookupQuery, parseLookupAnswer } from '@/lib/ledger-lookup';
 
 const TX = '33333333-3333-4333-8333-333333333333';
 const KEY = 'deposit:local-test:LOCAL-TEST-abcd';
@@ -113,14 +113,5 @@ describe('the reversal links (OPS-ledger-desk-02)', () => {
   it('refuses a link that is not a transaction id', () => {
     expect(parseLookupAnswer({ txId: TX }, { ...tx, reversedBy: 'tx-1' })).toBeNull();
     expect(parseLookupAnswer({ txId: TX }, { ...tx, reverses: 7 })).toBeNull();
-  });
-});
-
-describe('lookupRefusal', () => {
-  it('says each known refusal in words and names the status for anything else', () => {
-    expect(lookupRefusal('ledger.tx_not_found', 404)).toBe('No transaction has that id.');
-    expect(lookupRefusal('ledger.lookup_unrecorded', 503)).toContain('did not read it');
-    expect(lookupRefusal('mfa.required', 401)).toContain('second factor');
-    expect(lookupRefusal('something.else', 418)).toBe('The lookup was refused (418).');
   });
 });

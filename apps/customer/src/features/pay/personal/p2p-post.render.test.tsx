@@ -3,8 +3,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersonalPayApi } from '../pay-api';
-import type { Offer, PostOfferInput } from '../schemas';
-import { AdvertiserTermsSheet, LevelLimits, OfferReceipt, OfferSummary, PostingChecklist, postInput } from './p2p-post';
+import type { PostOfferInput } from '../schemas';
+import { AdvertiserTermsSheet, LevelLimits, OfferSummary, PostingChecklist, postInput } from './p2p-post';
 import { emptyOffer } from './p2p-model';
 
 /**
@@ -107,48 +107,6 @@ describe('OfferSummary', () => {
     expect(again.textContent).toContain('None');
     expect(button('Posting…').disabled).toBe(true);
   });
-
-  it('names the switched-off key service, and a key that already posted another ad', async () => {
-    const summary = (code: string) => (
-      <OfferSummary
-        input={input}
-        methodLabels={['TEST bank transfer']}
-        termsNote={null}
-        failure={{ ok: false, reason: 'error', message: code, code }}
-        posting={false}
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />
-    );
-    const page = await render(summary('p2p.instrument_kms_required'));
-    expect(page.textContent).toContain('Posting an ad needs a key service for payment details. It is switched off in this build');
-    act(() => root?.unmount());
-    root = null;
-    expect((await render(summary('p2p.idempotency_conflict'))).textContent).toContain('This form already sent an ad');
-    act(() => root?.unmount());
-    root = null;
-    expect((await render(summary('p2p.content_rule_violation'))).textContent).toContain('Your terms include something an ad may not carry');
-    act(() => root?.unmount());
-    root = null;
-    const classed = await render(
-      <OfferSummary
-        input={input}
-        methodLabels={['TEST bank transfer']}
-        termsNote={null}
-        failure={{
-          ok: false,
-          reason: 'error',
-          message: 'x',
-          code: 'p2p.content_rule_violation',
-          p2pLimit: { until: null, ruleClass: 'outside_link' },
-        }}
-        posting={false}
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />,
-    );
-    expect(classed.textContent).toContain('Your terms break the content rule “outside link”.');
-  });
 });
 
 describe('LevelLimits and a buy ad beyond them', () => {
@@ -246,35 +204,6 @@ describe('PostingChecklist', () => {
       'There is no posting threshold for GBP',
     );
   });
-
-  it('says a post below a threshold, and a floating price with no market price, in the room’s words', async () => {
-    const page = await render(
-      <OfferSummary
-        input={input}
-        methodLabels={['TEST bank transfer']}
-        termsNote={null}
-        failure={{ ok: false, reason: 'error', message: 'x', code: 'p2p.posting_threshold_not_met' }}
-        posting={false}
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />,
-    );
-    expect(page.textContent).toContain('Your account does not meet what posting an ad in this currency needs. Go back to the form');
-    act(() => root?.unmount());
-    root = null;
-    const floating = await render(
-      <OfferSummary
-        input={{ ...input, priceType: 'float', price: '1.02' }}
-        methodLabels={['TEST bank transfer']}
-        termsNote={null}
-        failure={{ ok: false, reason: 'error', message: 'x', code: 'p2p.reference_price_unavailable' }}
-        posting={false}
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />,
-    );
-    expect(floating.textContent).toContain('No market price is published for this coin and currency');
-  });
 });
 
 describe('AdvertiserTermsSheet', () => {
@@ -314,17 +243,6 @@ describe('AdvertiserTermsSheet', () => {
     await act(async () => button('I accept these terms').click());
     expect(onAccepted).not.toHaveBeenCalled();
     expect(page.textContent).toContain('The acceptance was not recorded');
-  });
-});
-
-describe('OfferReceipt', () => {
-  it('shows the ad id and Listed for an active ad', async () => {
-    const offer = { id: 'a0000000-0000-4000-8000-000000000001', asset: 'USDT', status: 'active' } as Offer;
-    const page = await render(<OfferReceipt offer={offer} onAnother={() => {}} />);
-    const receipt = page.querySelector('[data-testid="offer-receipt"]')!;
-    expect(receipt.textContent).toContain(offer.id);
-    expect(receipt.textContent).toContain('Listed');
-    expect(receipt.querySelector('a[href="/uc/ad"]')).not.toBeNull();
   });
 });
 

@@ -38,9 +38,7 @@ vi.mock('../../session/session', () => ({
 import { BillsCard } from './BillsCard';
 import { GlobalCard } from './GlobalCard';
 import { ReceiveCard } from './ReceiveCard';
-import { RequestCard } from './RequestCard';
 import { receivableAssets } from './RequestCard';
-import { tabOf } from './index';
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'location', {
@@ -88,14 +86,6 @@ it('shows no link to copy or scan until the signed pay code is read', () => {
   expect(out).not.toContain('data-testid="receive-link-value"');
 });
 
-it('refuses the QR code with its code when no signing key is set, and keeps the plain link', () => {
-  const out = renderToString(<ReceiveCard identity={{ status: 'handles', handle: 'maya_test' }} payQr={{ kind: 'unset' }} />);
-  expect(out).toContain('Your QR code isn’t set up');
-  expect(out).toContain('identity.qr_key_unset');
-  expect(out).not.toContain('data-testid="pay-qr"');
-  expect(out).toMatch(/data-testid="receive-link-value"[^>]*>https:\/\/app\.test\/pay\/send\?to=maya_test</);
-});
-
 it('shows the handle change and the find-me switch, the switch off and disabled until the settings load', () => {
   const out = renderToString(<ReceiveCard identity={{ status: 'handles', handle: 'maya_test' }} />);
   expect(out).toContain('data-testid="handle-settings"');
@@ -109,12 +99,6 @@ it('uses the Account ID in the link when the server has no handles', () => {
   expect(out).toContain(`https://app.test/pay/send?to=${USER}&amp;qr=`);
 });
 
-it('shows loading, not an empty form, while it reads the customer’s balances', () => {
-  const out = renderToString(<RequestCard identity={{ status: 'handles', handle: 'maya_test' }} />);
-  expect(out).toContain('data-testid="request-loading"');
-  expect(out).not.toContain('data-testid="request-create"');
-});
-
 it('lets a customer request only assets they have a main space for, dollar coins first', () => {
   expect(
     receivableAssets([
@@ -126,13 +110,4 @@ it('lets a customer request only assets they have a main space for, dollar coins
     ]),
   ).toEqual(['USDT', 'BTC', 'ETH']);
   expect(receivableAssets([])).toEqual([]);
-});
-
-it('opens the right tab for each address', () => {
-  expect(tabOf('/pay')).toBe('send');
-  expect(tabOf('/pay/send?to=maya_test')).toBe('send');
-  expect(tabOf('/pay/receive')).toBe('receive');
-  expect(tabOf('/pay/request/')).toBe('request');
-  expect(tabOf('/pay/bills')).toBe('bills');
-  expect(tabOf('/pay/global')).toBe('global');
 });

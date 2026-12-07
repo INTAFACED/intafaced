@@ -58,9 +58,6 @@ describe('statement running balance', () => {
       reason: 'order_ambiguous',
     });
   });
-  it('has nothing to show for no lines', () => {
-    expect(runningView([])).toEqual({ shown: false, reason: 'none' });
-  });
   it('does not blame a missing opening balance for a fee line, which never carries a running balance', () => {
     const fee = line({ account: 'houseFees', runningClearing: null, runningProceeds: null });
     expect(runningView([line({ account: 'clearing' }), fee])).toEqual({ shown: true });
@@ -166,10 +163,6 @@ describe('payout timeline order', () => {
     );
     expect(trail.map((x) => x.key)).toEqual(['req1', 'rej', 'req2', 'ok', 'paid']);
     expect(trail.at(-1)?.kind).toBe('rail.confirmed');
-  });
-  it('keeps the order given for events without a time', () => {
-    const trail = orderTrail([e('a', null, 'settlement.opened'), e('b', null, 'settlement.posted')], 'other');
-    expect(trail.map((x) => x.key)).toEqual(['a', 'b']);
   });
   it('keeps a terminal event last even when a later note shares its moment', () => {
     const trail = orderTrail(

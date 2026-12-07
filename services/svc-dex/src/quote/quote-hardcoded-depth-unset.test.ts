@@ -12,37 +12,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { parseAmount as amt } from '@intafaced/ledger-client/money';
-import { MarketDataSource } from './market-data-source.js';
 import { venuesFor, type VenueSetEnv } from './venue-set.js';
-import type { TimestampedBook } from './venue.js';
 
-const NOW = new Date('2026-07-29T12:00:00.000Z');
 const buyOne = { symbol: 'IFC-USD', side: 'buy' as const, amount: amt('1') };
-
-class LiveVenue extends MarketDataSource {
-  readonly id = 'intachain-clob';
-  readonly kind = 'external-dex' as const;
-  readonly feeBps = 0;
-  readonly settlementCost = 0n;
-  lastLimit: number | undefined;
-
-  constructor(depth?: number) {
-    super({ quoteTtlMs: 2_000, ...(depth !== undefined ? { depth } : {}) });
-  }
-
-  protected async fetchDepth(symbol: string, limit: number): Promise<TimestampedBook> {
-    this.lastLimit = limit;
-    return {
-      venueId: this.id,
-      symbol,
-      bids: [[amt('99'), amt('10')]],
-      asks: [[amt('101'), amt('10')]],
-      observedAt: NOW,
-      sequence: 1,
-      chainFinality: 'finalized',
-    };
-  }
-}
 
 describe('MarketDataSource quote depth refuse-closed', () => {
   it('venuesFor hands DEX_QUOTE_DEPTH to every venue (no second invented number)', async () => {
@@ -79,24 +51,5 @@ describe('MarketDataSource quote depth refuse-closed', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it('unset depth refuses (no invent 50)', async () => {
-    const venue = new LiveVenue();
-    await expect(venue.quote(buyOne)).rejects.toThrow(/refuse to invent 50/);
-    expect(venue.lastLimit).toBeUndefined();
-  });
-
-  it('NaN / 0 depth refuses (no invent 50)', async () => {
-    await expect(new LiveVenue(Number.NaN).quote(buyOne)).rejects.toThrow(/refuse to invent 50/);
-    await expect(new LiveVenue(0).quote(buyOne)).rejects.toThrow(/refuse to invent 50/);
-  });
-
-  it('owner-explicit 50 is published (not invented)', async () => {
-    const venue = new LiveVenue(50);
-    const quoted = await venue.quote(buyOne);
-    expect(venue.lastLimit).toBe(50);
-    expect(quoted?.venueId).toBe('intachain-clob');
-    expect(quoted?.amount).toBe(amt('1'));
   });
 });

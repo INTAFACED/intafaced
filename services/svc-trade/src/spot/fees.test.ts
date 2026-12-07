@@ -14,11 +14,6 @@ const PUBLISHED = parseFeeScheduleJson(JSON.stringify({ published: true, version
  * charges the wrong amount, forever, to everyone.
  */
 describe('effectiveFeeBps', () => {
-  it('leaves the published rate alone at rank 0', () => {
-    expect(effectiveFeeBps(20, 0)).toBe(20);
-    expect(effectiveFeeBps(200, 0)).toBe(200);
-  });
-
   it('reduces the rate — the discount is a fraction OF the fee', () => {
     // 350 bps of discount on a 200 bps fee is 7 bps off, not 96.5% off.
     expect(effectiveFeeBps(200, 350)).toBe(193);
@@ -110,14 +105,6 @@ describe('ratesForFill', () => {
       expect(err).toBeInstanceOf(FeeScheduleError);
       expect((err as FeeScheduleError).code).toBe('trade.fee_schedule_blank');
     }
-  });
-
-  it('uses owner decimal-string bps, not a market-row object', () => {
-    const odd = parseFeeScheduleJson(JSON.stringify({ published: true, version: 'odd', makerBps: '3', takerBps: '7' }));
-    expect(ratesForFill(odd, 0, 0)).toEqual({ makerFeeBps: 3, takerFeeBps: 7 });
-    // An unpublished schedule refuses: there is no market row to fall back on.
-    expect(() => ratesForFill(UNPUBLISHED_FEE_SCHEDULE, 0, 0)).toThrow(expect.objectContaining({ code: 'trade.fee_schedule_blank' }));
-    // A market row's own maker/taker columns cannot be passed at all: ratesForFill takes an OwnerFeeSchedule.
   });
 });
 

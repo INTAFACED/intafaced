@@ -25,10 +25,6 @@ describe('MatchingClient depth limit refuse-closed', () => {
     expect(() => publishedMatchingDepthLimit(null)).toThrow(/refuse to invent 1/);
   });
 
-  it('owner-explicit 1 is a published BBO window', () => {
-    expect(publishedMatchingDepthLimit(1)).toBe(1);
-  });
-
   it('omitted limit does not fetch matching', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

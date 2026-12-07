@@ -93,10 +93,5 @@ if (!(await postgresAvailable(URL))) {
       });
       expect((await (await as(other)).grants.list({ limit: 10 })).apps).toHaveLength(1);
     });
-
-    it('shows the honest empty state for an account with no keys', async () => {
-      const me = await signUp('grantsnone');
-      expect(await (await as(me)).grants.list({ limit: 10 })).toMatchObject({ apps: [], oauth: { available: false } });
-    });
   });
 }

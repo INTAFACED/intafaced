@@ -45,7 +45,7 @@ export const CI_JOBS = {
 /** The test matrix's jobs: `Tests (1/16)` … or `Tests (changed)`. */
 export const TEST_JOB = /^Tests \(.+\)$/;
 /** ci.yml's Look job (look-pr.yml, #9325): a reusable workflow, so its jobs are named `Look / Build (before)`,
- *  `Look / Look gate on the rooms it changes (1/6)` …, and only a Look job skipped by its `if:` is named `Look`. */
+ *  `Look / Look gate on the rooms it changes (1/12)` …, and only a Look job skipped by its `if:` is named `Look`. */
 export const LOOK_JOB = /^Look( \/ .+)?$/;
 /** ci.yml's jobs that are not CI's verdict on the head: its own seal job (`CI jobs` on a pull request, which runs the pull
  *  request's copy and which a factory pause turns red until merge-seal.yml's seal is re-run) and START_JOB. */

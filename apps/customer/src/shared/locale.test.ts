@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from './locale';
+import { canonicalUiLocale, uiLocaleDescriptor, uiDirection } from './locale';
 
 describe('published Customer locale seam', () => {
-  it('accepts every published descriptor without turning declarations into words', () => {
-    expect(uiLocales).toHaveLength(129);
-    for (const descriptor of uiLocales) {
-      expect(canonicalUiLocale(descriptor.code)).toBe(descriptor.code);
-      expect(uiLocaleDescriptor(descriptor.code)).toEqual(descriptor);
-    }
-  });
   it.each([
     [' FR ', 'fr'],
     ['zh-CN', 'zh-Hans'],

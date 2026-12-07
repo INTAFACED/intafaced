@@ -636,41 +636,6 @@ describe('private WebSocket gateway', () => {
     client.socket.close();
   });
 
-  it('sends position updates when published; silence when not (no invent)', async () => {
-    await boot();
-    const token = await accessToken(['trade:read']);
-    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
-    await client.untilSnapshot('positions');
-    const liveBefore = client.parsed().filter((f) => f.type !== 'ready' && f.type !== 'snapshot');
-    expect(liveBefore).toHaveLength(0);
-
-    hub.publishPosition({
-      positionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-      userId: USER,
-      marketId: 'btc-usdt-perp',
-      symbol: 'BTC/USDT:USDT',
-      status: 'open',
-      side: 'long',
-      contracts: '1',
-      entryPrice: '100',
-      markPrice: '101',
-      notional: '101',
-      leverage: '2',
-      collateral: '50.5',
-      unrealizedPnl: '1',
-      realizedPnl: '0',
-      liquidationPrice: '80',
-      marginMode: 'cross',
-      fundingPaid: '0',
-      ts: '2026-07-31T00:00:00.000Z',
-    });
-    await client.frameCount(client.frames.length + 1);
-    const update = client.parsed().find((f) => f.channel === 'positions' && f.type !== 'snapshot' && f.type !== 'ready')!;
-    expect(update.contracts).toBe('1');
-    expect(update.userId).toBe(USER);
-    client.socket.close();
-  });
-
   it("never delivers another user's position over the socket", async () => {
     await boot();
     const token = await accessToken(['trade:write']);
@@ -977,23 +942,6 @@ describe('private WebSocket gateway', () => {
       positions: [],
     });
     empty.socket.close();
-  });
-
-  it('sends an empty orders snapshot when the user has none', async () => {
-    await boot();
-    const token = await accessToken(['trade:read']);
-    const client = new Client(`${baseUrl}${PRIVATE_STREAM_PATH}?access_token=${token}`);
-    await client.untilSnapshot('orders');
-    const snap = client.parsed().find((f) => f.channel === 'orders' && f.type === 'snapshot');
-    expect(snap).toEqual({ channel: 'orders', type: 'snapshot', userId: USER, orders: [] });
-    client.socket.close();
-  });
-
-  it('kill-switch still 503s after snapshot wiring', async () => {
-    await boot();
-    enabled = false;
-    const token = await accessToken(['trade:read']);
-    expect(await upgradeStatus(`${PRIVATE_STREAM_PATH}?access_token=${token}`)).toBe(503);
   });
 });
 

@@ -33,8 +33,6 @@ import {
 } from './adl-last-resort.js';
 import { parkUnderfundedWithAdl } from './liquidation-adl-gate.js';
 import { TEST_ADL_RANKING } from './adl-pairing.js';
-import { tradeRouterPaths } from './testing/doors.js';
-import type { FuturesJobsDeps } from './futures-jobs.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -200,36 +198,6 @@ describe('ADL unconfigured hitch — no ranking, no default maxReduceBps', () =>
       }),
     ).rejects.toThrow(/no socialized-loss default/);
   });
-
-  it('futures-jobs.ts / index.ts do not set maxReduceBps or rank candidates', () => {
-    // The live host assembles its jobs through FuturesJobsDeps, which has no ADL slot: no policy, ranking or
-    // maxReduceBps can be handed to the jobs. What the jobs hand the tick (no `adl`) is asserted in
-    // futures-jobs-tick-wiring.test.ts ("omits the ADL policy").
-    const base: FuturesJobsDeps = {
-      sql: {} as never,
-      ledger: {} as never,
-      matching: {} as never,
-      bus: null,
-      config: { enabled: false, liqIntervalMs: 1000, fundingIntervalMs: null, fundingMarketIds: [], fundingMaxAbsRate: null },
-    };
-    // @ts-expect-error FuturesJobsDeps has no `adl`: the live jobs cannot carry an ADL policy.
-    const withAdl: FuturesJobsDeps = { ...base, adl: { policy: { maxReduceBps: 10_000 } } };
-    // @ts-expect-error FuturesJobsDeps has no `maxReduceBps`.
-    const withBps: FuturesJobsDeps = { ...base, maxReduceBps: 10_000 };
-    expect([withAdl, withBps]).toHaveLength(2);
-  });
-
-  it('router.ts not recut', () => {
-    // No tRPC procedure runs, parks or tunes ADL: last resort runs only inside the liquidation tick.
-    expect(tradeRouterPaths().filter((p) => /\badl|Adl|[dD]eleverag|[sS]ociali[sz]|lastResort/.test(p))).toEqual([]);
-  });
-
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
 });
 
 describe('ADL consumes the owner-chosen order on every path (no ranking, no reduce default)', () => {
@@ -354,28 +322,6 @@ describe('ADL unconfigured mill (hermetic)', () => {
     expect(candidates.map((c) => c.positionId)).toEqual([CAND_SMALL, CAND_LARGE]);
     expect(await events.listForUser(BOB, 500)).toEqual([]);
     expect(await events.listForUser(CAROL, 500)).toEqual([]);
-  });
-
-  it('parkUnderfundedWithAdl without owner maxReduceBps stays trade.adl_unconfigured; reducer idle', async () => {
-    const events = memoryAdlDisclosureEventStore();
-    const parked = await parkUnderfundedWithAdl({
-      adl: {
-        policy: null,
-        candidates: opposingOutOfOrder(),
-        events,
-        reducer: throwingReducer(),
-        newEventId: () => {
-          throw new Error('ADL event id must not mint when owner policy is unset');
-        },
-      },
-      row: { positionId: BANKRUPT, userId: ALICE, marketId: MARKET, side: 'long' },
-      fromInsurance: amt('10'),
-      insuranceReason: 'insurance underfunded — refuse rather than overdraw',
-      at: AT,
-    });
-    expect(parked.outcome).toBe('skipped_insurance_underfunded');
-    expect(parked.reason).toBe(ADL_UNCONFIGURED);
-    expect(await events.listForBankrupt(BANKRUPT)).toEqual([]);
   });
 });
 

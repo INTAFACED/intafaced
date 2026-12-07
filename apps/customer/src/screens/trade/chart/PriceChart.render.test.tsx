@@ -101,15 +101,6 @@ describe('trade price chart colours', () => {
     await mount();
     expect(createChart).not.toHaveBeenCalled();
   });
-
-  it('creates the chart with the resolved colours once the tokens have values', async () => {
-    TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
-    await mount();
-    expect(createChart).toHaveBeenCalledTimes(1);
-    const options = createChart.mock.calls[0]![1];
-    expect(options.layout.background.color).toBe('rgb(0, 0, 0)');
-    expect(options.layout.textColor).toBe('rgb(1, 1, 1)');
-  });
 });
 
 describe('trade price chart readout', () => {

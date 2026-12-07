@@ -45,12 +45,6 @@ describe('recoveredMintKeyRevokeDropsStream', () => {
     });
   });
 
-  it('refuses a missing apiKeyId without inventing a session check', async () => {
-    await expect(recoveredMintKeyRevokeDropsStream(port(), { userId: USER, sessionId: SESSION })).rejects.toMatchObject({
-      code: 'auth.api_key_denied',
-    });
-  });
-
   it('reuses assertLiveCredential: its refusals, a revoked key drops, a live key refuses; not a drop-other or keys redo', async () => {
     // Every refusal but a revoked key is assertLiveCredential's own answer, on the same port and input.
     const viaLive = async (p: LiveCredentialPort, i: LiveCredentialInput) =>

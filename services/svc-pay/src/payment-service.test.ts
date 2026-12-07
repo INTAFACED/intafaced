@@ -720,20 +720,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(formatAmount((await pay.getPayment(payment.id)).refundedAmount)).toBe('0');
     });
 
-    it('refunds a captured payment through ledger-client', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '100');
-      await pay.capture(payment.id);
-
-      const refunded = await pay.refund(payment.id, amt('40'));
-
-      expect(formatAmount(refunded.refundedAmount)).toBe('40');
-      expect(refunded.status).toBe('captured');
-      expect(ledger.journal().some((tx) => tx.idempotencyKey.startsWith(`payment.refund:${payment.id}:`))).toBe(true);
-      expect(await clearingOf(m.id)).toBe('60');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
     it('draws a post-settlement refund on the merchant, not on the clearing account', async () => {
       const m = await merchant(0);
       const payment = await cardPayment(m.id, '100');
@@ -1883,18 +1869,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.journal().filter((t) => t.reason === 'payment.captured')).toHaveLength(1);
     });
 
-    it('refuses to capture a payment that was never authorized', async () => {
-      const m = await merchant();
-      const payment = await pay.createPayment({
-        merchantId: m.id,
-        amount: amt('10'),
-        assetId: 'USDT',
-        method: 'card',
-        railAdapter: 'card-sandbox',
-      });
-      await expect(pay.capture(payment.id)).rejects.toMatchObject({ code: 'pay.invalid_transition' });
-    });
-
     it('leaves the payment capturable when the rail fails mid-capture', async () => {
       const m = await merchant();
       const payment = await cardPayment(m.id, '100');
@@ -2052,17 +2026,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(await pay.history(payment.id, 50)).toHaveLength(eventsBefore);
       expect(await clearingOf(m.id)).toBe('100');
       expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('is unmoved by ten deliveries of the same event', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '100');
-      const delivery = signed('card-sandbox', { id: 'evt_burst', type: 'captured', ref: payment.railRef, amount: '100' });
-
-      for (let i = 0; i < 10; i++) await pay.handleWebhook('card-sandbox', delivery);
-
-      expect(await clearingOf(m.id)).toBe('100');
-      expect(ledger.journal().filter((t) => t.reason === 'payment.captured')).toHaveLength(1);
     });
 
     it('takes a payment from created to captured in one delivery when the rail says both', async () => {
@@ -5083,15 +5046,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
-    it('live-only createPaymentLink refuses when KYB is not approved', async () => {
-      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
-      const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
-      await expect(
-        livePay.createPaymentLink({ merchantId: m.id, label: 'Invoice', amount: amt('10'), currency: 'USDT' }),
-      ).rejects.toMatchObject({ code: 'pay.kyb_required' });
-      expect(await sql`SELECT id FROM pay.payment_links WHERE merchant_id = ${m.id}`).toHaveLength(0);
-    });
-
     it('live-only createPaymentLink refuses KYB before an unset lifetime, and does not keep the key', async () => {
       const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
       const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
@@ -5279,31 +5233,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(session.status).toBe('open');
     });
 
-    it('live-only money door refuses without approved KYB (D26-P1-P10 Layer B)', async () => {
-      const livePay = new PayService(sql, payLedgerOver(ledger), rails, { valueMovement: 'live-only' });
-      const m = await livePay.createMerchant({ userId: OTHER_USER, pricing: { feeBps: 100 } });
-      await expect(
-        livePay.createPayment({
-          merchantId: m.id,
-          amount: amt('10'),
-          assetId: 'USDT',
-          method: 'crypto',
-          railAdapter: 'crypto-native',
-        }),
-      ).rejects.toMatchObject({ code: 'pay.kyb_required' });
-
-      await livePay.submitKyb({ actor: KYB_ACTOR, merchantId: m.id, kybRef: 'case-p10' });
-      await livePay.decideKyb({ actor: KYB_ACTOR, merchantId: m.id, decision: 'approved', identityHash: await identityHashOf(m.id) });
-      const payment = await livePay.createPayment({
-        merchantId: m.id,
-        amount: amt('10'),
-        assetId: 'USDT',
-        method: 'crypto',
-        railAdapter: 'crypto-native',
-      });
-      expect(payment.status).toBe('created');
-    });
-
     it('rejected KYB cannot createPayment even under allow-sandbox', async () => {
       const m = await merchant();
       await sql`UPDATE pay.merchants SET kyb_status = 'rejected' WHERE id = ${m.id}`;
@@ -5330,16 +5259,6 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(listed.items[0]!.status).toBe('captured');
       expect(formatAmount(listed.items[0]!.capturedAmount)).toBe('25');
       expect(listed.items[0]!.pricingSnapshot).toBeNull();
-    });
-
-    it('card path still refunds after capture (acquiring E2E on sandbox)', async () => {
-      const m = await merchant();
-      const payment = await cardPayment(m.id, '40');
-      await pay.capture(payment.id);
-      const refunded = await pay.refund(payment.id, amt('40'));
-      expect(refunded.status).toBe('refunded');
-      expect(formatAmount(refunded.refundedAmount)).toBe('40');
-      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 });

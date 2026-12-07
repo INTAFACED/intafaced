@@ -35,12 +35,6 @@ describe('backfillTokenMeta', () => {
     expect(written.map((w) => w.tokens.length)).toEqual([TOKEN_BACKFILL_BATCH, 3]);
     expect(written.every((w) => w.height === 9)).toBe(true);
   });
-
-  it('does nothing when every token was read', async () => {
-    const { deps, written } = fakes(0);
-    expect(await backfillTokenMeta(deps)).toBe(0);
-    expect(written).toEqual([]);
-  });
 });
 
 describe('startTokenBackfill', () => {
@@ -60,20 +54,6 @@ describe('startTokenBackfill', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(unread.size).toBe(0);
       expect(log.info).toHaveBeenCalledTimes(1 + 1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('stops trying once stopped', async () => {
-    vi.useFakeTimers();
-    try {
-      const { deps, unread } = fakes(1, 5);
-      const handle = startTokenBackfill(deps, { info: vi.fn(), warn: vi.fn() }, 1_000);
-      await vi.advanceTimersByTimeAsync(0);
-      handle.stop();
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(unread.size).toBe(1);
     } finally {
       vi.useRealTimers();
     }

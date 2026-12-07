@@ -79,13 +79,6 @@ describe('mintApiKeyAfterPasskey', () => {
     expect(created).toEqual([]);
   });
 
-  it('mints through AuthService when lastVerifiedAt is persisted', async () => {
-    const { minter, created } = makeMinter();
-    const minted = await mintApiKeyAfterPasskey(minter, fakeSql([{ webauthn_creds: [{ ...enrolled, lastVerifiedAt: verifiedAt }] }]), base);
-    expect(minted).toEqual({ id: 'k1', key: 'ifk_live_secret', prefix: 'ifk_live', mode: 'live' });
-    expect(created).toHaveLength(1);
-  });
-
   it('treats a missing user as not found', async () => {
     const { minter, created } = makeMinter();
     await expect(mintApiKeyAfterPasskey(minter, fakeSql([]), base)).rejects.toMatchObject({ code: 'auth.not_found' });

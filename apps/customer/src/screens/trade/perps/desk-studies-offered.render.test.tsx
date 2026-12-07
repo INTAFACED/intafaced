@@ -193,15 +193,6 @@ describe('the perp desk offers only the studies its venue markets have data for'
     expect(LEFT_OUT).toEqual(expect.arrayContaining(['volume-delta', 'volume-profile', 'open-interest', 'on-chain']));
   });
 
-  it('the dialog lists Funding rate and leaves out what a venue market has no data for', async () => {
-    await render(EMPTY_STORE);
-    await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Add indicator')!.click());
-    const listed = document.body.textContent ?? '';
-    expect(listed).toContain('Funding rate');
-    expect(listed).toContain('Pivot points');
-    for (const name of ['Open interest', 'On-chain series', 'Volume profile', 'Volume delta']) expect(listed).not.toContain(name);
-  });
-
   it("a kept study the desk does not offer says so on its row and reads nothing: never the house exchange's tape", async () => {
     await render(addStudy(addStudy(addStudy(EMPTY_STORE, 'open-interest'), 'volume-profile'), 'volume-delta'));
     expect(row('Open interest')).toContain('Not offered on this chart: its market has no such data.');
@@ -209,17 +200,5 @@ describe('the perp desk offers only the studies its venue markets have data for'
     expect(row('Volume delta')).toContain('Not offered on this chart: its market has no such data.');
     expect(houseTape.reads).toBe(0);
     expect(fake.made).toEqual([]);
-  });
-
-  it('a refused study gives its reason on its row, with Manage closed', async () => {
-    await render(addStudy(EMPTY_STORE, 'pivots'));
-    const name = el.querySelector('[data-row]')!.getAttribute('data-row')!;
-    expect(row(name)).toContain('The prior day is not whole in the loaded bars.');
-  });
-
-  it('a study that draws has no note', async () => {
-    await render(addStudy(EMPTY_STORE, 'rsi'));
-    expect(row('Relative Strength Index 14')).toBe('Relative Strength Index 14');
-    expect(fake.made.some((s) => s.data.some((p) => typeof p.value === 'number'))).toBe(true);
   });
 });

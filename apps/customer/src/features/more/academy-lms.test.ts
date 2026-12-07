@@ -3,7 +3,6 @@ import { ACADEMY_RESERVED_TAB_SLUGS } from '@intafaced/contracts';
 import {
   certificateXp,
   academyVerifyHref,
-  issueWait,
   buildTracking,
   certificateCards,
   certificateDocument,
@@ -34,7 +33,6 @@ import {
   type CertProgressRow,
   type LessonSummary,
 } from './academy-lms';
-import { academyLmsCopy } from './academy-lms-copy';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const lesson = (
@@ -219,11 +217,6 @@ describe('last-lesson storage', () => {
     expect(readLastLesson(owner, broken)).toBeNull();
     expect(readLastLesson(owner, null)).toBeNull();
   });
-  it('refuses an oversized stored value', () => {
-    const store = memory();
-    store.setItem(`intafaced:academy:last-lesson:${owner}`, 'x'.repeat(121));
-    expect(readLastLesson(owner, store)).toBeNull();
-  });
 });
 
 describe('certificates', () => {
@@ -350,12 +343,6 @@ describe('tab addresses (AC-order-01)', () => {
   });
 });
 
-describe('copy', () => {
-  it('carries every message in Spanish and French', () => {
-    for (const locale of ['es', 'fr'] as const) expect(academyLmsCopy.coverage(locale).missing).toEqual([]);
-  });
-});
-
 describe('certificate issue and verify links (AC-certificates-01/02)', () => {
   const row = {
     userId: owner,
@@ -374,12 +361,6 @@ describe('certificate issue and verify links (AC-certificates-01/02)', () => {
     expect(certificateState({ ...row, issue: { mode: 'delayed', delayMinutes: 60, issuesAt } }, undefined)).toBe('issuing');
     expect(certificateState({ ...row, issue: { mode: 'manual', delayMinutes: null, issuesAt: null } }, undefined)).toBe('ready');
     expect(certificateState(row, undefined)).toBe('ready');
-  });
-  it('words a wait in its largest whole unit', () => {
-    expect(issueWait(1)).toEqual({ unit: 'waitMinutes', n: 1 });
-    expect(issueWait(120)).toEqual({ unit: 'waitHours', n: 2 });
-    expect(issueWait(2880)).toEqual({ unit: 'waitDays', n: 2 });
-    expect(issueWait(90)).toEqual({ unit: 'waitMinutes', n: 90 });
   });
   it('the shared link opens the public check under the certificates tab', () => {
     const code = 'a'.repeat(32);

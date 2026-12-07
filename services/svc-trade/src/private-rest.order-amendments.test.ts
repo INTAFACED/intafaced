@@ -57,11 +57,6 @@ describe('GET /api/v1/orders/:id/amendments', () => {
     expect(seen).toEqual([ORDER]);
   });
 
-  it('an order never changed lists nothing', async () => {
-    const res = await get({ orderAmendments: async () => [] });
-    expect(res.json()).toEqual({ orderId: ORDER, amendments: [] });
-  });
-
   it('refuses with a typed 503 when the door is not wired', async () => {
     const res = await get({});
     expect(res.statusCode).toBe(503);

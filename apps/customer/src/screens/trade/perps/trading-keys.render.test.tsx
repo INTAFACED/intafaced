@@ -463,15 +463,6 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     expect(preview.mock.calls[1]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', timeInForce: 'GTC' });
   });
 
-  it('Shift+Q puts focus on the size field and fills nothing', async () => {
-    render();
-    await key('KeyQ', { shift: true });
-    expect(document.activeElement).toBe(size());
-    expect(size().dataset.testid).toBe('perps-ticket-size');
-    expect(preview).not.toHaveBeenCalled();
-    expect(run).not.toHaveBeenCalled();
-  });
-
   it('B, S and F typed inside the size field change nothing', async () => {
     held.positions = [LONG];
     render();

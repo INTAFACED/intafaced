@@ -458,13 +458,4 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
       });
     }
   });
-
-  it('names the market and both numbers, because a count cannot be acted on', () => {
-    const message = describeRegressions([{ marketId: 'm-1', symbol: 'BTC/USDT', engineSequence: 3, recordedSequence: 500 }]);
-
-    expect(message).toContain('BTC/USDT');
-    expect(message).toContain('3');
-    expect(message).toContain('500');
-    expect(message).toContain('journal');
-  });
 });

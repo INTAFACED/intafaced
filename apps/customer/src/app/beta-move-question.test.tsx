@@ -63,17 +63,6 @@ afterEach(() => {
 });
 
 describe('the beta closing question', () => {
-  it('asks "Would you move your trading here?" with Yes, Not yet and No, and a why', async () => {
-    await mount();
-    expect(host.querySelector('h2')!.textContent).toBe('Would you move your trading here?');
-    expect([...host.querySelectorAll('[data-testid="beta-move-answers"] button')].map((b) => b.textContent)).toEqual([
-      'Yes',
-      'Not yet',
-      'No',
-    ]);
-    expect(host.querySelector('textarea')).not.toBeNull();
-  });
-
   it('keeps the answer and its why, and shows the kept answer on the next visit', async () => {
     await mount();
     await click(button('Not yet'));

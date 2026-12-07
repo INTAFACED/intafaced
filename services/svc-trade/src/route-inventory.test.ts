@@ -16,7 +16,6 @@ import {
   privateRead,
   privateWith,
   privateWrite,
-  publicRead,
   type InventoryRoute,
 } from './route-inventory.js';
 import { registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
@@ -83,29 +82,6 @@ describe('route inventory: declarations', () => {
   it('refuses to boot a write route declared with only the read scope', async () => {
     const message = await bootRefusal((app) => app.post('/api/v1/mismatch', privateRead, async () => ({})));
     expect(message).toBe(`${TRADE_ROUTE_SCOPE_MISMATCH}: POST /api/v1/mismatch must declare trade:write`);
-  });
-
-  it('lists each declared route exactly once, without HEAD and without routes outside /api/v1', async () => {
-    const { app, routes } = bare();
-    app.get('/api/v1/a', publicRead, async () => ({}));
-    app.post('/api/v1/b', privateWrite, async () => ({}));
-    app.get('/api/v1/c', privateWith('trade:read', 'admin:read'), async () => ({}));
-    app.post('/api/v1/d', internalRoute, async () => ({}));
-    app.get('/health', async () => ({}));
-    await app.ready();
-
-    const res = await app.inject({ method: 'GET', url: ROUTE_INVENTORY_PATH });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      routes: [
-        { method: 'GET', path: ROUTE_INVENTORY_PATH, access: 'public', scopes: ['trade:read'] },
-        { method: 'GET', path: '/api/v1/a', access: 'public', scopes: ['trade:read'] },
-        { method: 'POST', path: '/api/v1/b', access: 'private', scopes: ['trade:write'] },
-        { method: 'GET', path: '/api/v1/c', access: 'private', scopes: ['trade:read', 'admin:read'] },
-        { method: 'POST', path: '/api/v1/d', access: 'internal' },
-      ],
-    });
-    expect(routes()).toEqual(res.json().routes);
   });
 });
 

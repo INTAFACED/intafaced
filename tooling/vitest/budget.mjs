@@ -13,6 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import { localWorkerHeap, localWorkers } from '../scripts/local-jobs.mjs';
 import { RESULTS_ENV } from '../ci/test-results-reporter.mjs';
+import { TimedShardSequencer } from './timed-shard.mjs';
 
 /**
  * Node's own Web Storage off in the test workers on Node 25 and later, where it is on by default: with no
@@ -48,4 +49,18 @@ export const TEST_BUDGET = Object.freeze({
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
+  // A `--shard=<k>/<m>` run (CI's pieces of a slow package) splits the files by their measured seconds, not their count
+  // (tooling/vitest/timed-shard.mjs). Without --shard it changes nothing.
+  sequence: { sequencer: TimedShardSequencer },
 });
+
+/**
+ * The pool a config that prefers worker threads may use: threads only when the workers take no node flags. Node refuses
+ * a worker thread `--max-old-space-size` (and `--no-experimental-webstorage`): ERR_WORKER_INVALID_EXEC_ARGV, no test
+ * file runs. apps/customer moved to threads (#14459) while a shared machine bounds each worker's heap
+ * (INTAFACED_LOCAL_JOBS), so every Customer test failed there and the pre-push hook refused every push touching it
+ * (#14481). With flags, processes, which take them; with none (CI on Node 22), threads, as before.
+ */
+export function workerPool(budget = TEST_BUDGET) {
+  return budget.execArgv?.length ? 'forks' : 'threads';
+}

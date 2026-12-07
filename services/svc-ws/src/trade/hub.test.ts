@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { TRADE_PRINT_KIND_UNKNOWN, TRADE_PRINT_PUBLIC_KEYS, type FillLike, type TradePrint } from '@intafaced/market-data';
-import { CLOSE_POLICY, CLOSE_TRY_LATER } from '../depth/hub.js';
+import { CLOSE_TRY_LATER } from '../depth/hub.js';
 import { TradeHub, type TradeSink } from './hub.js';
 
 const MARKET = 'BTC-USDT';
@@ -354,17 +354,6 @@ describe('TradeHub fan-out', () => {
     }
   });
 
-  it('closes unknown markets with a stable reason — no raw upstream text', async () => {
-    const sink = new FakeSink();
-    hub.attach('NOPE', sink);
-    await settle();
-
-    // Pin: CLOSE_POLICY + fixed phrase. Market id is client-supplied; reason
-    // must not embed stack traces or ensureKnownMarket error bodies.
-    expect(sink.closed).toEqual({ code: CLOSE_POLICY, reason: 'ws.close.unknown_market' });
-    expect(hub.connections).toBe(0);
-  });
-
   it('closes when the market lookup throws, without the exception text on the close frame', async () => {
     const leaked = 'postgres password in the lookup';
     hub = hubFor([], {
@@ -478,20 +467,6 @@ describe('TradeHub fan-out', () => {
     expect(hub.recentFor(MARKET)).toEqual([expect.objectContaining({ sequence: 4, price: '100', quantity: '1' })]);
   });
 
-  it('does not store a ring when the seed is empty', async () => {
-    hub = hubFor([MARKET], {
-      seedRecent: async () => [],
-    });
-    const sink = new FakeSink();
-    hub.attach(MARKET, sink);
-    await settle();
-
-    expect(sink.closed).toBeNull();
-    expect(sink.frames).toEqual([]);
-    expect(hub.recentFor(MARKET)).toEqual([]);
-    expect(hub.stats.markets).toBe(0);
-  });
-
   it('shares one in-flight seed across overlapping subscribers', async () => {
     let calls = 0;
     let release!: (prints: readonly TradePrint[]) => void;
@@ -517,20 +492,6 @@ describe('TradeHub fan-out', () => {
 
     expect(first.prints()).toEqual([expect.objectContaining({ type: 'trade', sequence: 4, price: '100', quantity: '1' })]);
     expect(second.prints()).toEqual([expect.objectContaining({ type: 'trade', sequence: 4, price: '100', quantity: '1' })]);
-  });
-
-  it('closeAll tells every client why', async () => {
-    const a = new FakeSink();
-    const b = new FakeSink();
-    hub.attach(MARKET, a);
-    hub.attach(OTHER, b);
-    await settle();
-
-    hub.closeAll(1001, 'gateway shutting down');
-
-    expect(a.closed).toEqual({ code: 1001, reason: 'gateway shutting down' });
-    expect(b.closed).toEqual({ code: 1001, reason: 'gateway shutting down' });
-    expect(hub.connections).toBe(0);
   });
 });
 

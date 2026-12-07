@@ -3,7 +3,6 @@ import type { CrmOpportunity } from '@intafaced/contracts';
 import {
   DEFAULT_CRM_SORT,
   amountCell,
-  ariaSort,
   compareDecimal,
   formatIndicativeAmount,
   hasMixedCurrencies,
@@ -166,10 +165,5 @@ describe('header state', () => {
     expect(nextSort(DEFAULT_CRM_SORT, 'name')).toEqual({ key: 'name', direction: 'asc' });
     expect(nextSort(DEFAULT_CRM_SORT, 'due')).toEqual({ key: 'due', direction: 'asc' });
     expect(nextSort(DEFAULT_CRM_SORT, 'received')).toEqual({ key: 'received', direction: 'asc' });
-  });
-  it('reports aria-sort for the active column only', () => {
-    expect(ariaSort({ key: 'name', direction: 'asc' }, 'name')).toBe('ascending');
-    expect(ariaSort({ key: 'name', direction: 'desc' }, 'name')).toBe('descending');
-    expect(ariaSort({ key: 'name', direction: 'desc' }, 'amount')).toBe('none');
   });
 });

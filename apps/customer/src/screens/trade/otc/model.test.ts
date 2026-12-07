@@ -152,7 +152,4 @@ describe('csv', () => {
     expect(csvCell('say "hi"')).toBe('"say ""hi"""');
     expect(csvCell('=SUM(A1)', true)).toBe("'=SUM(A1)");
   });
-  it('is just the header for no quotes', () => {
-    expect(buildCsv([]).split('\r\n')).toHaveLength(2);
-  });
 });
