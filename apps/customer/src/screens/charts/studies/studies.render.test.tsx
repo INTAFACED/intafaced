@@ -204,6 +204,23 @@ afterEach(() => {
 });
 
 describe('a fresh workbench', () => {
+  it('draws a volume bar in the dimmed gain or loss colour of its candle, never the text colour (#14330)', async () => {
+    localStorage.clear();
+    // TEST bars: an even bar closes above its open, an odd one below.
+    const mixed = bars(240).map((b, i) => (i % 2 === 0 ? b : { ...b, o: String(Number(b.c) + 1) }));
+    const box = fake.host.element as HTMLElement;
+    document.body.append(box);
+    box.style.setProperty('--market-vol-up', 'rgb(1, 2, 3)');
+    box.style.setProperty('--market-vol-down', 'rgb(4, 5, 6)');
+    box.style.setProperty('--lit-text-1', 'rgb(9, 9, 9)');
+    await render({ bars: mixed });
+    const volume = fake.made.find((s) => !s.removed && s.pane === 1);
+    const colours = (volume?.data ?? []) as Array<{ color?: string }>;
+    expect(colours[0]?.color).toBe('rgb(1, 2, 3)');
+    expect(colours[1]?.color).toBe('rgb(4, 5, 6)');
+    expect(new Set(colours.map((p) => p.color))).toEqual(new Set(['rgb(1, 2, 3)', 'rgb(4, 5, 6)']));
+  });
+
   it('starts with Volume on, and removing it is kept', async () => {
     localStorage.clear();
     await render();
