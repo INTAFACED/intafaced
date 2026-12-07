@@ -2,7 +2,8 @@
 # a service to Rust is picked on numbers. It starts the LOCAL TEST stack with the beta's settings (tooling/beta/beta-host.mjs
 # betaStackSettings: custody off, the launch-desk profile, the beta's markets and TEST valuation prices), except that the
 # venue is mocked at its door by the stack's TEST venue simulator instead of Hyperliquid's test network, and runs
-# tooling/bench/desk-bench.mjs twice, so the two runs show the noise. The numbers go to the run's summary and an artifact.
+# tooling/bench/desk-bench.mjs twice, so the two runs show the noise, then tooling/bench/desk-phone-bench.mjs: the desk opened
+# in the Customer app at phone and computer size, cold and warm (#14464). The numbers go to the run's summary and an artifact.
 #
 # By hand (workflow_dispatch), and on a pull request that changes the bench itself. Not a required check: it proves no
 # journey step and gates nothing. It reaches no outside host, holds no deploy credential, and moves no real money.
@@ -71,6 +72,10 @@ jobs:
       - uses: ./.github/actions/journey-runner
       - name: Install
         run: pnpm install --frozen-lockfile
+      # The desk open bench's browser (#14464), as every journeys shard installs it.
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
 
       # The beta's own start: build, start and ready the stack (tooling/beta/beta-host.mjs `bring`).
       - name: Start the stack the beta runs (TEST funds only)
@@ -85,6 +90,13 @@ jobs:
       - name: Desk bench, run 2
         if: ${{ !cancelled() }}
         run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-2.cpuprofile" --max-cpu identity=2
+
+      # The desk opened in the app the way a person feels it (#14464): phone size (throttled as Lighthouse's mobile) and
+      # computer size, cold and on return after the app slept, 5 runs each; time to the chart's live price and bytes by
+      # kind. A measurement, so a slow figure does not fail the run.
+      - name: Desk open bench, phone and computer
+        if: ${{ !cancelled() }}
+        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
 
       - name: The stack's logs on a failure
         if: failure()
