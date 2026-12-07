@@ -4,7 +4,7 @@
  * How many drags of the axis may widen the scale. A market that has traded at one price has a flat bar and a scale a few
  * ticks wide, so a stop several dollars away takes a dozen drags or more (J-derivatives-32 #7, run 47626498819).
  */
-const SCALE_DRAGS = 20;
+export const SCALE_DRAGS = 20;
 
 /**
  * Reads the scale (`read()` answers `{ lo, hi }`) and widens it (`widen()`) until `price` sits `inset` of the scale's height

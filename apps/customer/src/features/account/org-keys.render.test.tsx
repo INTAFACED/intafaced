@@ -140,4 +140,10 @@ describe('the organisation area on the key page', () => {
     for (let i = 0; i < 5; i += 1) await settle();
     expect(host.textContent).toContain('The role is saved.');
   });
+
+  it('a person in no organisation sees no organisation area', async () => {
+    world.queries.listOrgs = [{ ok: true, data: { orgs: [] } }];
+    await render();
+    expect(host.querySelector('[data-testid="api-keys__org"]')).toBeNull();
+  });
 });

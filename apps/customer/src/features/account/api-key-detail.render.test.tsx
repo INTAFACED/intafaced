@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ApiKeyDetail as Detail, type ApiKeyRecord } from '@intafaced/contracts/api-keys';
+import { API_KEY_CHANGE_REFUSALS, type ApiKeyDetail as Detail, type ApiKeyRecord } from '@intafaced/contracts/api-keys';
 
 // TEST data only. The developer room's key list and key detail (DV-keys-03, J-developer-03 #1 and #9): every column, a
 // revoked key's reason, the revoke sheet with its optional reason and one Revoke, the detail's end date, idle expiry
@@ -60,7 +60,9 @@ vi.mock('../session/webauthn', () => ({
 
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeys } from './ApiKeys';
-import { ApiKeyDetail } from './ApiKeyDetail';
+import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
+import { apiKeysCopy } from './api-keys-copy';
+import { changeRefusal, idlePeriod } from './developer-keys-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The page's dialog opens modally; the test DOM has no modal layer, so opening only marks it open.
@@ -139,6 +141,62 @@ afterEach(() => {
 });
 
 describe('the key list', () => {
+  it('shows the safety guidance and the empty state with no keys', async () => {
+    world.queries['developerKeys.list'] = [list([])];
+    await render(<ApiKeys />);
+    expect(host.textContent).toContain('Keeping a key safe');
+    expect(host.textContent).toContain('You have no API keys.');
+    expect(host.querySelector('table')).toBeNull();
+  });
+
+  it('shows every column, links each name to its detail, and a revoked key says why with no Revoke', async () => {
+    const SUB = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    world.queries['developerKeys.list'] = [
+      list([live, frozen, { ...frozen, id: KEY.replace('0b', '0c'), name: 'old', revokedBy: null, accountId: SUB }]),
+    ];
+    world.queries['subAccounts.list'] = [
+      {
+        ok: true,
+        data: [
+          {
+            id: SUB,
+            label: 'Sub B',
+            purpose: null,
+            revoked: false,
+            frozen: false,
+            kind: 'standard',
+            nickname: null,
+            createdAt: '2026-11-01T00:00:00.000Z',
+          },
+        ],
+      },
+    ];
+    await render(<ApiKeys />);
+    const headers = [...host.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(headers).toEqual([
+      'Name',
+      'Prefix',
+      'Mode',
+      'Account',
+      'Permissions',
+      'IP addresses',
+      'Created',
+      'Ends',
+      'Last used',
+      'State',
+      'Actions',
+    ]);
+    // J-developer-15 #1: a key bound to a sub-account names it on the list; the account's own keys say so.
+    const accounts = [...host.querySelectorAll('[data-testid="api-keys__account"]')].map((td) => td.textContent);
+    expect(accounts).toEqual(['This account', 'This account', 'Sub-account: Sub B']);
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows[0]!.querySelector('a')!.getAttribute('href')).toBe(`/uc/safe/api-keys/${KEY}`);
+    expect(buttons(/Revoke/, rows[0]!)).toHaveLength(1);
+    expect(rows[1]!.textContent).toContain('Revoked when the account was frozen');
+    expect(buttons(/Revoke/, rows[1]!)).toHaveLength(0);
+    expect(rows[2]!.textContent).toContain('Revoked. The reason was not recorded.');
+  });
+
   it('shows no approval queue: an agent key cannot move money, so nothing waits (J-developer-15 #6)', async () => {
     world.queries['developerKeys.list'] = [list([live])];
     await render(<ApiKeys />);
@@ -180,6 +238,31 @@ describe('the key list', () => {
     await settleUntil(shows('This key is not on your account.'));
     expect(world.asked.find((a) => a.kind === 'mutate')!.input).toEqual({ keyId: KEY });
     expect(host.querySelector('dialog')).not.toBeNull();
+  });
+
+  it('counts the reason in code points as the service does: 200 emoji are sent, 201 refuse without sending', async () => {
+    world.queries['developerKeys.list'] = [list([live]), list([live])];
+    world.mutate = [{ ok: true, data: { changed: true, record: live } }];
+    await render(<ApiKeys />);
+    await act(async () => buttons(/^Revoke$/)[0]!.click());
+    const field = () => host.querySelector<HTMLInputElement>('dialog input[name="reason"]')!;
+    expect(field().maxLength).toBe(-1);
+    field().value = '\u{1F511}'.repeat(201);
+    await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
+    await settleUntil(shows('Use a reason of at most 200 characters'));
+    expect(world.asked.some((a) => a.kind === 'mutate')).toBe(false);
+    field().value = '\u{1F511}'.repeat(200);
+    await act(async () => host.querySelector<HTMLFormElement>('dialog form')!.requestSubmit());
+    await settleUntil(() => world.asked.some((a) => a.kind === 'mutate'));
+    expect(world.asked.find((a) => a.kind === 'mutate')!.input).toEqual({ keyId: KEY, reason: '\u{1F511}'.repeat(200) });
+  });
+
+  it('says a sentence for every typed refusal the contract names', () => {
+    for (const code of API_KEY_CHANGE_REFUSALS) {
+      const key = changeRefusal({ ok: false, reason: 'error', message: code, code });
+      expect(key, code).toBe(`changeRefused.${code}`);
+      for (const locale of ['en', 'es', 'fr'] as const) expect(apiKeysCopy.forLocale(locale).t(key!), code).not.toContain('changeRefused');
+    }
   });
 
   it('a lost answer closes the sheet, says it is unconfirmed and reads the list again', async () => {
@@ -270,6 +353,24 @@ describe('an account with no passkey (#13336)', () => {
 });
 
 describe('the key detail', () => {
+  it('reads the key id from the path only when it is one', () => {
+    expect(keyIdFromPath(`/uc/safe/api-keys/${KEY.toUpperCase()}`)).toBe(KEY);
+    expect(keyIdFromPath('/uc/safe/api-keys/new')).toBeNull();
+    expect(keyIdFromPath(`/uc/safe/api-keys/${KEY}/x`)).toBeNull();
+  });
+
+  it('shows the end date as its last day, idle expiry not set, and the IP policy', async () => {
+    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
+    await render(<ApiKeyDetail keyId={KEY} />);
+    const region = host.querySelector('section[aria-label="Key detail"]')!;
+    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
+    expect(region.textContent).toMatch(/Idle expiry\s*not set/);
+    expect(region.textContent).toContain('IP policy');
+    expect(region.textContent).toContain('Only from 203.0.113.7');
+    expect(region.textContent).toContain('An empty address list refuses every call.');
+    expect(world.asked[0]).toEqual({ kind: 'query', procedure: 'developerKeys.get', input: { keyId: KEY } });
+  });
+
   describe('on a fixed clock', () => {
     // Only Date is faked: the settle loop's setTimeout stays real, and no test here waits with settleUntil, whose
     // five-second limit reads Date.now() and would never pass on a frozen clock.
@@ -294,6 +395,19 @@ describe('the key detail', () => {
         expiry: 'Ended. Its last day was 2026-11-29 (UTC).',
         state: 'Ended',
       });
+    });
+
+    it('a key that ends at this very instant has already ended', async () => {
+      expect(await expiryOf('2026-11-30T12:00:00.000Z')).toEqual({
+        expiry: 'Ended. Its last day was 2026-11-30 (UTC).',
+        state: 'Ended',
+      });
+    });
+
+    it('a key that ends later still works through its last day, and its state is Active', async () => {
+      const { expiry, state } = await expiryOf('2026-12-01T00:00:00.000Z');
+      expect(expiry).toMatch(/^Works through 2026-11-30 \(UTC\)\. It stops at .+\.$/);
+      expect(state).toBe('Active');
     });
   });
 
@@ -360,6 +474,83 @@ describe('the key detail', () => {
       input: { requestId, factorProof: { webauthn: { id: 'cred' } } },
     });
     expect(world.asked).toContainEqual({ kind: 'query', procedure: 'developerKeys.rotationRequest', input: { keyId: KEY } });
+  });
+
+  it('nothing that loads after the key moves its Rotate button: the rotation request and usage arrive below it (#13486)', async () => {
+    const requestId = '2d8e4f3a-5b6c-4d7e-8f9a-0b1c2d3e4f5a';
+    let answerRequest!: (value: unknown) => void;
+    let answerUsage!: (value: unknown) => void;
+    world.queries['developerKeys.get'] = [detail(live)];
+    world.queries['developerKeys.rotationRequest'] = [new Promise((resolve) => (answerRequest = resolve))];
+    world.usage = new Promise((resolve) => (answerUsage = resolve));
+    await render(<ApiKeyDetail keyId={KEY} />);
+    const rotate = buttons(/^Rotate$/)[0]!;
+    expect(rotate).toBeDefined();
+    // Everything drawn before the button in the page, as it stands while the other reads are still out.
+    const above = () =>
+      [...host.querySelectorAll('*')]
+        .filter((el) => !el.contains(rotate) && el.compareDocumentPosition(rotate) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .map((el) => el.outerHTML)
+        .join('');
+    const before = above();
+    await act(async () => {
+      answerRequest({ ok: true, data: { request: { requestId, keyId: KEY, overlapSeconds: 0, createdAt: '2026-11-07T10:00:00.000Z' } } });
+      answerUsage({ ok: true, data: { state: 'none', asOf: '2026-11-07T08:00:00.000Z', keyId: KEY } });
+    });
+    await settleUntil(shows('Rotation request'));
+    expect(host.textContent).toContain('Rotation request');
+    expect(buttons(/^Rotate$/)[0]).toBe(rotate);
+    expect(above()).toBe(before);
+  });
+
+  it('asks for a day before sending anything', async () => {
+    world.queries['developerKeys.get'] = [detail(live)];
+    await render(<ApiKeyDetail keyId={KEY} />);
+    await act(async () => host.querySelector<HTMLFormElement>('form')!.requestSubmit());
+    expect(host.textContent).toContain('Choose a day.');
+    expect(world.asked.filter((a) => a.kind === 'mutate')).toHaveLength(0);
+  });
+
+  it('a key that is not yours reads as the typed not-found sentence', async () => {
+    world.queries['developerKeys.get'] = [{ ok: false, reason: 'refused', status: 404, code: 'identity.key_not_found', message: 'x' }];
+    await render(<ApiKeyDetail keyId={KEY} />);
+    expect(host.textContent).toContain('This key is not on your account.');
+  });
+});
+
+describe('the idle period and who revoked a key', () => {
+  it('states the idle period exactly: whole days, else whole hours, else seconds, never 0 days', () => {
+    expect(idlePeriod(90 * 86_400)).toEqual({ key: 'idleDays', params: { days: 90 } });
+    expect(idlePeriod(86_400)).toEqual({ key: 'idleDay' });
+    expect(idlePeriod(36 * 3_600)).toEqual({ key: 'idleHours', params: { hours: 36 } });
+    expect(idlePeriod(3_600)).toEqual({ key: 'idleHour' });
+    expect(idlePeriod(5_400)).toEqual({ key: 'idleSeconds', params: { seconds: 5_400 } });
+    expect(idlePeriod(1)).toEqual({ key: 'idleSecond' });
+  });
+
+  it.each([
+    [36 * 3_600, '36 hours'],
+    [5_400, '5,400 seconds'],
+    [86_400, '1 day'],
+  ])('shows an idle period of %i seconds as %s', async (seconds, words) => {
+    world.queries['developerKeys.get'] = [detail(live, seconds)];
+    await render(<ApiKeyDetail keyId={KEY} />);
+    const idle = host.querySelector('[data-testid="api-keys__idle"]')!.textContent!;
+    expect(idle.startsWith(words)).toBe(true);
+    expect(idle).not.toContain('0 days');
+  });
+
+  it('names a support recovery and a key that was never issued', async () => {
+    world.queries['developerKeys.list'] = [
+      list([
+        { ...frozen, revokedBy: 'support' },
+        { ...frozen, id: KEY, name: 'never', revokedBy: 'system' },
+      ]),
+    ];
+    await render(<ApiKeys />);
+    const rows = [...host.querySelectorAll('tbody tr')];
+    expect(rows[0]!.textContent).toContain('Revoked by our team during account recovery');
+    expect(rows[1]!.textContent).toContain('Revoked automatically: the key was never issued');
   });
 });
 

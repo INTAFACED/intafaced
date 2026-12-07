@@ -1,6 +1,6 @@
 import { defineCopy } from '../../shared/i18n';
 
-const recoveryKeysMessages = {
+export const recoveryKeysMessages = {
   title: 'Recovery keys',
   body: 'If you die, people you trust can move your trading balances to the one account you name here, with keys you give them now.',
   promise: 'Only keys you set can move your trading balances. Staff will not sell or transfer them.',

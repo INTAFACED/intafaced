@@ -113,4 +113,7 @@ describe('the page header', () => {
     expect(out).not.toContain('href="/pay/refunds/new"');
     expect(out).toMatch(/<button\b[^>]*\bdisabled\b/);
   });
+  it('shows the working link when nothing blocks it', () => {
+    expect(draw(null)).toContain('href="/pay/refunds/new"');
+  });
 });

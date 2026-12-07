@@ -37,6 +37,9 @@ describe('owner API-key metadata wire boundary', () => {
     ])
       expect(apiKeyRecordsFor(50).safeParse(rows).success).toBe(false);
   });
+  it.each([0, 201, 50.5, NaN, Infinity])('refuses an invalid window %s', (limit) => {
+    expect(() => apiKeyRecordsFor(limit)).toThrow(RangeError);
+  });
   it('uses the actual GET envelope and explicit limit with no owner/company argument or POST', async () => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>

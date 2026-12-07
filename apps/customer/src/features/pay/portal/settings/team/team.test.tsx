@@ -6,9 +6,10 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 });
 import type { PortalApi } from '../../api';
 import type { Invitation, Member, MemberRole, PermissionCatalogue, TeamEvent } from '../../schemas';
-import { list, noop, ready } from '../account/testing';
+import { pinOwner } from '../account/model';
+import { failed, list, noop, plain, ready, refusal } from '../account/testing';
 import { TeamView, InviteReview } from './Team';
-import { normaliseInviteEmail } from './email';
+import { inviteEmailOf, maskEmail, normaliseInviteEmail } from './email';
 
 const member = (patch: Partial<Member>): Member => ({
   memberId: 'a1',
@@ -59,11 +60,80 @@ const html = (role: MemberRole, extra: Partial<Parameters<typeof TeamView>[0]> =
   renderToString(<TeamView {...props(role, extra)} />);
 
 describe('team', () => {
+  it('pins the owner first and sorts the others by role then name', () => {
+    const order = pinOwner([viewer, member({}), owner, admin], 'Team member').map((m) => m.userId);
+    expect(order).toEqual(['owner-1', 'user-admin', 'user-finance', 'user-viewer']);
+  });
+  it('shows the owner row first in the page', () => {
+    const out = html('owner');
+    expect(out.indexOf('Account owner')).toBeGreaterThan(-1);
+    expect(out.indexOf('You')).toBeLessThan(out.indexOf('Ada'));
+    expect(out.indexOf('Ada')).toBeLessThan(out.indexOf('Accounts'));
+  });
+  it('has server filters (search, role, status) and no "loaded" tiles', () => {
+    const out = html('owner');
+    expect(out).toContain('role="search"');
+    expect(out).toContain('Search');
+    expect(out).toContain('>Role<');
+    expect(out).not.toContain('Members loaded');
+    expect(out).not.toContain('Read time is not a computation');
+    plain(out);
+  });
+  it('never shows a raw user id as a name', () => {
+    const out = html('owner');
+    expect(out).not.toContain('user-viewer');
+    expect(out).not.toContain('user-finance');
+  });
+  it('says plainly what an admin cannot do: refund, make links, send a payout, add a destination', () => {
+    const out = html('owner');
+    expect(out).toContain('Only the owner can refund payments, make payment links, send a payout or add a payout destination.');
+    expect(out).not.toContain('Everything the owner can');
+  });
+  it('says role changes need a verified session', () => {
+    expect(html('owner')).toContain('verified with two-step sign-in (MFA)');
+  });
+  it('opens a person to change their role or remove them, for someone who may', () => {
+    const out = html('owner', { selected: 'a1' });
+    expect(out).toContain('Manage Accounts');
+    expect(out).toContain('Change role');
+    expect(out).toContain('Remove');
+    expect(out).toContain('Invited by');
+  });
   it('locks the controls with a reason for someone who cannot manage the team', () => {
     const out = html('viewer', { selected: 'a1' });
     expect(out).not.toContain('>Change role<');
     expect(out).toContain('Only the owner or an admin can manage the team.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Send invitation<\/button>/);
+  });
+  it('offers pending invitations to accept or decline', () => {
+    const out = html('viewer', {
+      invitations: ready<Invitation[]>([{ memberId: 'i1', merchantId: 'm', role: 'developer', invitedAt: '2026-10-14T00:00:00.000Z' }]),
+    });
+    expect(out).toContain('Invitation to join a team as Developer');
+    expect(out).toContain('>Accept<');
+    expect(out).toContain('>Decline<');
+  });
+  it('shows team history with names, not ids', () => {
+    const out = html('owner');
+    expect(out).toContain('Accounts changed from Viewer to Finance');
+    expect(out).toContain('By You');
+  });
+  it('has loading, empty, no-match and failure states', () => {
+    expect(html('owner', { members: { status: 'loading' } })).toContain('aria-busy="true"');
+    expect(html('owner', { members: list<Member>([]) })).toContain('No members match');
+    expect(
+      html('owner', {
+        members: list<Member>([]),
+        filters: { ...props('owner').filters, search: 'zzz' },
+      }),
+    ).toContain('No one matches these filters');
+    expect(
+      html('owner', { members: { status: 'failed', failure: refusal('pay.merchant_ops_unavailable', 503, 'unreachable') } }),
+    ).toContain('Try again');
+    expect(failed('x', 500).status).toBe('failed');
+  });
+  it('says how many rows are shown and whether more exist', () => {
+    expect(html('owner', { members: list([owner, member({})], true) })).toMatch(/2 shown so far\. More are available\./);
   });
 });
 
@@ -82,11 +152,22 @@ describe('email invites', () => {
     for (const bad of ['', 'priya', 'a@b', 'a b@example.com', 'a@@example.com', `${'x'.repeat(250)}@example.com`])
       expect(normaliseInviteEmail(bad), bad).toBeNull();
   });
+  it('reads the address from a pending email member and masks it', () => {
+    expect(inviteEmailOf('email:priya.n@example.com')).toBe('priya.n@example.com');
+    expect(inviteEmailOf('user-viewer')).toBeNull();
+    expect(maskEmail('priya.n@example.com')).toBe('p***@example.com');
+  });
   it('lists a pending email invite as "Invited · masked address" and never shows the full address or the token', () => {
     const out = html('owner', { members: list([owner, pendingEmail]) });
     expect(out).toContain('Invited · p***@example.com');
     expect(out).not.toContain('priya.n@example.com');
     expect(out).not.toContain('email:');
+  });
+  it('opens a pending email invite with the masked address and what it waits for', () => {
+    const out = html('owner', { members: list([owner, pendingEmail]), selected: 'a9' });
+    expect(out).toContain('Invited email');
+    expect(out).toContain('Waiting for this person to confirm that email address and accept.');
+    expect(out).not.toContain('priya.n@example.com');
   });
   it('names a pending email member in the history by the masked address', () => {
     const out = html('owner', {
@@ -105,11 +186,26 @@ describe('email invites', () => {
     expect(out).toContain('Invited · p***@example.com was invited as Viewer');
     expect(out).not.toContain('priya.n@example.com');
   });
+  it('asks for an email address first, with the account ID as the secondary way', () => {
+    const out = html('owner');
+    expect(out).toContain('Email address *');
+    expect(out).toContain('Invite someone by email. They join after confirming that email and accepting.');
+    expect(out).toContain('Invite by account ID instead');
+    expect(out).not.toContain('Account ID *');
+    expect(out).not.toContain('not supported');
+  });
   it('lets only the owner grant admin, as the service does', () => {
     const owners = html('owner');
     const admins = html('admin');
     expect(owners.slice(owners.indexOf('id="invite"'))).toContain('<option value="admin">');
     expect(admins.slice(admins.indexOf('id="invite"'))).not.toContain('<option value="admin">');
+  });
+  it('shows the normalised address and the role in the review, with the wait stated', () => {
+    const out = renderToString(<InviteReview email="  Priya.N@Example.com " label="" role="finance" />);
+    expect(out).toContain('Invite priya.n@example.com as Finance. They join after confirming that email and accepting.');
+    expect(out).toContain('<code class="lt-mono">priya.n@example.com</code>');
+    expect(out).not.toContain('Account ID');
+    expect(out).not.toMatch(/has an account|no account|already/i);
   });
 });
 

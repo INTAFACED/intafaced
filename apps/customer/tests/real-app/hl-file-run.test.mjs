@@ -6,6 +6,7 @@ import { HL_REPLAY_KEY, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs'
 // exists, on the simulator until it does. A planted TEST key below, derived from a public name; it holds nothing.
 const KEY = privateKeyToAccount(`0x${'ab'.repeat(32)}`);
 const RAW = 'ab'.repeat(32);
+const never = () => false;
 const always = () => true;
 
 describe('hyperliquidFileRun', () => {
@@ -28,5 +29,9 @@ describe('hyperliquidFileRun', () => {
       const run = hyperliquidFileRun('J-x-venue', { env: { HL_VENUE_LIVE: live, HL_TESTNET_TRADER_KEY: RAW }, recorded: always });
       expect(run).toEqual({ kind: 'hl-recorded', key: HL_REPLAY_KEY, trader: privateKeyToAccount(HL_REPLAY_KEY).address.toLowerCase() });
     }
+  });
+
+  it('refuses a recording name that is not a plain file name', () => {
+    expect(() => hyperliquidFileRun('../x', { env: {}, recorded: never })).toThrow(/letters, digits/);
   });
 });

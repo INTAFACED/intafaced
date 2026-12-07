@@ -56,4 +56,11 @@ describe('email proof notice on trade rooms', () => {
     await show();
     expect(host.innerHTML).toBe('');
   });
+
+  it('shows nothing when signed out', async () => {
+    world.userId = null;
+    world.me = me({ userId: USER, handle: 'test_user', emailVerified: false });
+    await show();
+    expect(host.innerHTML).toBe('');
+  });
 });

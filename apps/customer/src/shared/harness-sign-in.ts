@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 
-const HARNESS_USER_ID = '00000000-0000-4000-8000-000000000001';
+export const HARNESS_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 export type HarnessSession = { accessToken: string; expiresAt: string; userId: string };
 

@@ -38,6 +38,12 @@ const publishForm = () => host.querySelector('form[aria-label="Publish a signal"
 // J-copy-bots-otc-22 #4 (#8342): the form showed before the boot refresh brought a token, so a fast Publish went out
 // with none and svc-edge answered 401 "Authentication required".
 describe('signals and webhooks wait for the session itself, not its context (#8342)', () => {
+  it('shows the publish form once the boot refresh brings a session', async () => {
+    state.session = { accessToken: 'session-token', userId: 'u1' };
+    await act(async () => root.render(<SignalsRoom path="/trade/bots/signals/publish" />));
+    expect(publishForm()).not.toBeNull();
+  });
+
   it('tells someone the boot refresh found signed out to sign in, with no form', async () => {
     await act(async () => root.render(<SignalsRoom path="/trade/bots/signals/publish" />));
     expect(publishForm()).toBeNull();

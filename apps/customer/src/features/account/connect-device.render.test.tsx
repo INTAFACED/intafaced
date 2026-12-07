@@ -79,6 +79,16 @@ afterEach(() => {
 });
 
 describe('Connect mobile device', () => {
+  it('shows the code that opens sign-in, and says no phone is waiting yet', async () => {
+    world.lists = [list([device(DESK, 'Desk browser', true)], [])];
+    await open();
+    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-empty"]') !== null);
+    const qr = dialog().querySelector('[data-testid="connect-device-qr"]')!;
+    expect(qr.getAttribute('data-value')).toBe(`${location.origin}/login`);
+    expect(dialog().querySelector('[data-testid="connect-device-empty"]')!.textContent).toContain('No phone is waiting yet');
+    expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
+  });
+
   it('approves a waiting phone with a step-up, then lists it as connected once it is trusted', async () => {
     world.lists = [
       list([device(DESK, 'Desk browser', true)], [waitingPhone]),
@@ -117,6 +127,19 @@ describe('Connect mobile device', () => {
     expect(dialog().textContent).toContain('Approved. Your phone signs in within a few seconds.');
     expect(dialog().querySelector('[data-testid="connect-device-connected"]')!.textContent).toContain('Safari on iOS');
     expect(dialog().querySelector('[data-testid="connect-device-row"]')).toBeNull();
+  });
+
+  it('words a refused approval and keeps the phone waiting', async () => {
+    world.lists = [list([device(DESK, 'Desk browser', true)], [waitingPhone])];
+    world.approveAnswer = { ok: false, reason: 'refused', code: 'auth.code_expired', message: 'x' };
+    await open();
+    await settleUntil(() => dialog()?.querySelector('[data-testid="connect-device-row"]') !== null);
+    act(() => dialog().querySelector<HTMLButtonElement>('[data-testid="connect-device-row"] button')!.click());
+    typeCode('123456');
+    await act(async () => dialog().querySelector('form')!.requestSubmit());
+    await settleUntil(() => dialog().querySelector('[role="alert"]') !== null);
+    expect(dialog().querySelector('[role="alert"]')!.textContent).toBe('That sign-in request has run out. Sign in on your phone again.');
+    expect(dialog().querySelector('[data-testid="connect-device-connected"]')).toBeNull();
   });
 
   it('with the new-device check off, says the phone signs in without approval', async () => {

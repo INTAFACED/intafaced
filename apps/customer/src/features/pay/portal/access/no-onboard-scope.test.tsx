@@ -36,6 +36,12 @@ describe('a personal account with no business and no pay:onboard', () => {
     });
   }
 
-  for (const _path of ['/pay/onboarding', '/pay/onboarding/business', '/pay/onboarding/verification', '/pay/onboarding/go-live']) {
+  for (const path of ['/pay/onboarding', '/pay/onboarding/business', '/pay/onboarding/verification', '/pay/onboarding/go-live']) {
+    it(`setup on ${path} starts with turning on two-step sign-in, never a refusal or a raw reference`, () => {
+      const out = renderToString(<MerchantPortal path={path} />);
+      expect(out).toContain('First, turn on two-step sign-in');
+      expect(out).toContain('href="/settings/security"');
+      expect(out).not.toMatch(/You don’t have access|does not have access|Ask the account owner|Reference|Try again/);
+    });
   }
 });
