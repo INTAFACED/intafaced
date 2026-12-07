@@ -25,6 +25,13 @@ describe('fmtUsd', () => {
     expect(fmtUsd('0.00001')).toBe('<$0.0001');
     expect(fmtUsd('0.0001')).toBe('$0.0001');
   });
+  it('uses a typographic minus and optional plus', () => {
+    expect(fmtUsd('-12')).toBe('−$12.00');
+    expect(fmtUsdChange('134.46')).toBe('+$134.46');
+    expect(fmtUsdChange('-134.46')).toBe('−$134.46');
+    expect(fmtUsdChange('0')).toBe('$0.00');
+    expect(fmtUsd('-0.001')).toBe('−$0.001');
+  });
   it('marks a tiny negative as below the smallest shown value', () => {
     expect(fmtUsd('-0.00001')).toBe('−<$0.0001');
   });
