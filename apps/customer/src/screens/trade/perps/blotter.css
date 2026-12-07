@@ -209,9 +209,9 @@
 
 /* A panel narrower than a position's one line (93rem) keeps the redesign's one header line and each position's figures on
    one line, as S02 and S21 draw them (issue 12921): a heading longer than its column's figures ends in "…" (its button keeps
-   the whole name), the figures stay whole, columns 8px apart, and the table scrolls sideways. A 1440 window's Trade layout
-   still shows every figure, the result and liquidation price included, with nothing scrolled (issue 12820). The keys and
-   the close control take the line under the figures, so they too show without a scroll. The rows share one set of columns
+   the whole name), the figures stay whole, columns 8px apart, and the table scrolls sideways. The result and liquidation
+   price come first, so they show with nothing scrolled (issue 12820). The keys and the close control take the lines under
+   the figures, so they too show without a scroll. The rows share one set of columns
    (a subgrid), so each heading stands over its figures. */
 @container room (min-width: 600px) {
   @container blotter (width < 93rem) {
@@ -252,12 +252,22 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='keys'] {
-      grid-column: 1 / 10;
+    /* The result, its percentage and the liquidation price come straight after the market, each heading moved with its
+       figures: the first columns are what a narrow panel shows with nothing scrolled (issue 12820; the narrow last column of
+       Trade's S01, issue 13830). The other figures follow on the same line, reached sideways as S01 draws them. */
+    .pd-blotter [data-testid='venue-positions'] .lt-table tr > :is(:nth-child(n + 2):nth-child(-n + 7), :nth-child(10), :nth-child(11)) {
+      order: 1;
     }
-    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td[data-cell='actions'] {
-      grid-column: 10 / -1;
-      justify-self: end;
+    /* The keys, then the close control, on lines under those first columns, so every key and the close show whole with
+       nothing scrolled. */
+    .pd-blotter [data-testid='venue-positions'] .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) {
+      grid-column: 1 / 5;
+      justify-self: start;
+      order: 2;
+      white-space: normal;
+    }
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) > bdi {
+      flex-wrap: wrap;
     }
   }
 }
@@ -283,7 +293,7 @@
   }
   /* A position's line of keys starts where its market's name does. */
   @container blotter (width < 93rem) {
-    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td[data-cell='keys'] {
+    .pd-blotter [data-testid='venue-positions'] .lt-table-scroll .lt-table tbody td:is([data-cell='keys'], [data-cell='actions']) {
       padding-inline-start: calc(1.1429rem - 1px);
     }
   }
