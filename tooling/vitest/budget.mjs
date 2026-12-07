@@ -49,3 +49,14 @@ export const TEST_BUDGET = Object.freeze({
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
 });
+
+/**
+ * The pool a config that prefers worker threads may use: threads only when the workers take no node flags. Node refuses
+ * a worker thread `--max-old-space-size` (and `--no-experimental-webstorage`): ERR_WORKER_INVALID_EXEC_ARGV, no test
+ * file runs. apps/customer moved to threads (#14459) while a shared machine bounds each worker's heap
+ * (INTAFACED_LOCAL_JOBS), so every Customer test failed there and the pre-push hook refused every push touching it
+ * (#14481). With flags, processes, which take them; with none (CI on Node 22), threads, as before.
+ */
+export function workerPool(budget = TEST_BUDGET) {
+  return budget.execArgv?.length ? 'forks' : 'threads';
+}

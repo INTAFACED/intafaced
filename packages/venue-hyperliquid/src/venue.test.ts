@@ -2181,6 +2181,20 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
 
+  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
+      expect((await venue.withdrawalTerms(asset)).value).toEqual({
+        asset,
+        fee: { known: false },
+        networkFee: { known: false },
+        arrivalSeconds: null,
+      });
+    }
+    await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+  });
+
   it('builder approval in tenths of a bp, agents with their expiry, leverage from the venue', async () => {
     const venue = venueWith(fakeVenue());
     expect((await venue.builderFeeApproval(account, BUILDER)).value).toBe(a('1'));
@@ -3548,6 +3562,58 @@ describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', 
   });
 });
 
+// Our builder address accrues builder fees only in the mode the venue requires (J-ops-console-28): the console reads the
+// builder's own mode from the venue, fresh, beside that requirement.
+describe("our builder address's account mode (J-ops-console-28)", () => {
+  const BUILDER = '0x00000000000000000000000000000000000000Bd';
+  const withBuilder = (abstraction: unknown) => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return abstraction;
+    };
+    return { fake, asked };
+  };
+
+  it("reads the builder's own mode as the venue reports it, beside the standard mode the venue requires for builder fees", async () => {
+    for (const abstraction of ['default', 'disabled']) {
+      const { fake, asked } = withBuilder(abstraction);
+      const read = await venueWith(fake).builderAccountMode(BUILDER);
+      expect(read.value).toEqual({
+        builder: BUILDER.toLowerCase(),
+        mode: { known: true, value: 'standard' },
+        required: { known: true, value: 'standard' },
+      });
+      expect(asked).toEqual([BUILDER.toLowerCase()]);
+    }
+    const { fake } = withBuilder('unifiedAccount');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+  });
+
+  it('a mode word it does not know is not known, never standard; a venue that cannot answer refuses (the console reads unknown)', async () => {
+    const { fake } = withBuilder('somethingNew');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
+    const down = fakeVenue();
+    await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
+    await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected' },
+    });
+  });
+
+  it('reads the venue again each time: the builder moves its mode by its own switch, which this adapter never signs', async () => {
+    const { fake, asked } = withBuilder('default');
+    const venue = venueWith(fake);
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'standard' });
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return 'unifiedAccount';
+    };
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+    expect(asked).toHaveLength(2);
+  });
+});
+
 // A fresh tester's grant lands in perps (the venue's default mode keeps spot apart), so a spot buy needs a
 // move from perps to spot. The adapter reads the account's mode and signs that move (J-derivatives-29 #1 #2).
 describe('the account mode and a move between spot and perps (J-derivatives-29)', () => {
@@ -4028,5 +4094,52 @@ describe('our builder fees as the venue records them: its totals and its claims 
     const fake = fakeVenue();
     fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
     await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
+  });
+});
+
+describe('how the venue takes each asset it lists as a deposit (J-wallet-24 #5 #6)', () => {
+  // `spotMeta` as the live testnet answers it: USDC and PURR linked to a HyperEVM contract, TEST not linked, HYPE native.
+  const LISTED = {
+    tokens: [
+      {
+        name: 'USDC',
+        szDecimals: 8,
+        weiDecimals: 8,
+        index: 0,
+        evmContract: { address: '0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206', evm_extra_wei_decimals: -2 },
+      },
+      {
+        name: 'PURR',
+        szDecimals: 0,
+        weiDecimals: 5,
+        index: 1,
+        evmContract: { address: '0xa9056c15938f9aff34cd497c722ce33db0c2fd57', evm_extra_wei_decimals: 13 },
+      },
+      { name: 'TEST', szDecimals: 1, weiDecimals: 8, index: 2, evmContract: null },
+      { name: 'HYPE', szDecimals: 2, weiDecimals: 8, index: 1105, evmContract: null },
+      { name: 'UNLISTED', szDecimals: 2, weiDecimals: 8, index: 7, evmContract: null },
+    ],
+    universe: [
+      { name: 'PURR/USDC', tokens: [1, 0], index: 0 },
+      { name: '@1', tokens: [2, 0], index: 1 },
+      { name: '@1035', tokens: [1105, 0], index: 1035 },
+    ],
+  };
+
+  it('one row per asset of a spot market: a linked token and HYPE by the HyperEVM, any other not offered; no words made up', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => LISTED;
+    expect((await venueWith(fake).depositRoutes()).value).toEqual([
+      { asset: 'HYPE', network: 'HyperEVM testnet', how: null },
+      { asset: 'PURR', network: 'HyperEVM testnet', how: null },
+      { asset: 'TEST', network: null, how: null },
+      { asset: 'USDC', network: 'HyperEVM testnet', how: null },
+    ]);
+  });
+
+  it('a spot market naming a token spotMeta does not list fails loudly, never as not offered', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => ({ ...LISTED, universe: [{ name: '@9', tokens: [999, 0], index: 9 }] });
+    await expect(venueWith(fake).depositRoutes()).rejects.toThrow(/spot market token 999 is not in spotMeta/);
   });
 });
