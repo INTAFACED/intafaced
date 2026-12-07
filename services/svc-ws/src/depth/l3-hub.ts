@@ -25,12 +25,12 @@ export type NativeL3Sink = DepthSink;
 
 export type NativeL3Probe = 'ok' | 'unavailable' | 'nobook' | 'engine' | 'unknown';
 
-interface NativeL3Frame extends NativeL3Queue {
+export interface NativeL3Frame extends NativeL3Queue {
   readonly type: 'snapshot';
   readonly transport: typeof DEPTH_TRANSPORT_POLL;
 }
 
-interface NativeL3UnavailableFrame {
+export interface NativeL3UnavailableFrame {
   readonly type: 'status';
   readonly code: typeof DEPTH_L3_UNAVAILABLE;
   readonly marketId: string;
@@ -43,7 +43,7 @@ interface NativeL3UnavailableFrame {
  */
 export const DEPTH_L3_NO_RESTING = 'depth.l3_no_resting' as const;
 
-interface NativeL3NoRestingFrame {
+export interface NativeL3NoRestingFrame {
   readonly type: 'status';
   readonly code: typeof DEPTH_L3_NO_RESTING;
   readonly marketId: string;

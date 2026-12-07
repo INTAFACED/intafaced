@@ -18,7 +18,7 @@ export const ORDERS_MARKET_PRELAUNCH = 'orders.market_prelaunch' as const;
 export const ORDERS_MARKET_EXPIRED = 'orders.market_expired' as const;
 export const ORDERS_MARKET_DELISTED = 'orders.market_delisted' as const;
 /** A halt this seat already heard is gone. Not OPEN, not a price, not a depth code. */
-const ORDERS_SUBMITS_RESUMED = 'orders.submits_resumed' as const;
+export const ORDERS_SUBMITS_RESUMED = 'orders.submits_resumed' as const;
 
 export type DepthMatchingTradingCode =
   | typeof DEPTH_MARKET_HALTED
@@ -43,7 +43,7 @@ const DEPTH_RANK: readonly DepthMatchingTradingCode[] = [
   DEPTH_VENUE_HALTED,
 ];
 
-function strongerTradingCode(
+export function strongerTradingCode(
   a: DepthMatchingTradingCode | null | undefined,
   b: DepthMatchingTradingCode | null | undefined,
 ): DepthMatchingTradingCode | null {
@@ -140,7 +140,7 @@ export function ordersCodeForDepth(code: DepthMatchingTradingCode): OrdersMatchi
   }
 }
 
-interface DepthMatchingTradingFrame {
+export interface DepthMatchingTradingFrame {
   readonly type: 'status';
   readonly code: DepthMatchingTradingCode;
   readonly marketId: string;
@@ -151,7 +151,7 @@ export function depthMatchingTradingFrame(marketId: string, code: DepthMatchingT
   return JSON.stringify(frame);
 }
 
-interface OrdersMatchingTradingFrame {
+export interface OrdersMatchingTradingFrame {
   readonly type: 'status';
   readonly code: OrdersMatchingTradingCode;
   readonly channel: 'orders' | 'fills';
@@ -172,7 +172,7 @@ export function ordersMatchingTradingFrame(
   return JSON.stringify(frame);
 }
 
-interface OrdersSubmitsResumedFrame {
+export interface OrdersSubmitsResumedFrame {
   readonly type: 'status';
   readonly code: typeof ORDERS_SUBMITS_RESUMED;
   readonly channel: 'orders' | 'fills';
@@ -187,4 +187,9 @@ export function ordersSubmitsResumedFrame(userId: string, channel: 'orders' | 'f
       ? { type: 'status', code: ORDERS_SUBMITS_RESUMED, channel, userId }
       : { type: 'status', code: ORDERS_SUBMITS_RESUMED, channel, userId, marketId };
   return JSON.stringify(frame);
+}
+
+/** A priced snapshot while matching is not taking submits is a tradable lie. */
+export function wouldInventTradableBook(hasRestingDepth: boolean, trading: DepthMatchingTradingCode | null): boolean {
+  return hasRestingDepth && trading !== null;
 }

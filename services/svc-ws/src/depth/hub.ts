@@ -111,7 +111,7 @@ export const CLOSE_GOING_AWAY = 1001;
  */
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
-interface DepthEngineStatusFrame {
+export interface DepthEngineStatusFrame {
   readonly type: 'status';
   readonly code: typeof DEPTH_ENGINE_UNAVAILABLE;
   readonly marketId: string;

@@ -19,6 +19,10 @@ import { assertApiKeyAccount, optionalAccountIdFromBody, KeyAccountError } from 
 import { assertUserActive, UserStatusError, type UserStatus } from './user-status.js';
 import { assertIdentitySessionPasskey, SessionPasskeyError } from './session-passkey.js';
 
+export { optionalExpiresAt } from './key-expires.js';
+export { optionalAccountIdFromBody } from './key-account.js';
+export { optionalUserStatusFromBody } from './user-status.js';
+
 export type OwnershipSnapshot = {
   readonly id: string;
   readonly userId: string;
@@ -44,7 +48,7 @@ export type AccountStatusSnapshot = {
   readonly status: UserStatus;
 };
 
-type LiveCredentialErrorCode =
+export type LiveCredentialErrorCode =
   | 'unavailable'
   | 'auth.api_key_denied'
   | 'auth.api_key_revoked'
@@ -63,7 +67,7 @@ type LiveCredentialErrorCode =
   | 'auth.passkey_missing'
   | 'auth.passkey_verify_unavailable';
 
-class LiveCredentialError extends Error {
+export class LiveCredentialError extends Error {
   constructor(
     message: string,
     readonly code: LiveCredentialErrorCode,
@@ -271,7 +275,7 @@ export function optionalBooleanFlag(body: unknown, ...keys: string[]): boolean |
   return undefined;
 }
 
-function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
+export function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.ipAllowlist ?? rec.ip_allowlist;
@@ -281,7 +285,7 @@ function optionalIpAllowlist(body: unknown): readonly string[] | undefined {
 }
 
 /** Origin list on the key body. Omitted = open. Never invent localhost. */
-function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
+export function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.originAllowlist ?? rec.origin_allowlist ?? rec.domain_whitelist ?? rec.domainWhitelist;
@@ -291,7 +295,7 @@ function optionalOriginAllowlist(body: unknown): readonly string[] | undefined {
 }
 
 /** Product/module list on the key body. Omitted = open. Never invent `trade`. */
-function optionalProductAllowlist(body: unknown): readonly string[] | undefined {
+export function optionalProductAllowlist(body: unknown): readonly string[] | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.productAllowlist ?? rec.product_allowlist ?? rec.productScopes ?? rec.product_scopes;

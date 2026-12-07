@@ -155,7 +155,7 @@ export interface PrivateOrderHubOptions {
  * wire is a priced empty blotter. Empty is absent: no frame, not a live zero
  * book of nothing. Ready frames are not a snapshot.
  */
-function isLiveZeroBlotterPayload(value: unknown): boolean {
+export function isLiveZeroBlotterPayload(value: unknown): boolean {
   if (Array.isArray(value) && value.length === 0) return true;
   if (value === null || typeof value !== 'object') return false;
   const rec = value as Record<string, unknown>;
@@ -167,7 +167,7 @@ function isLiveZeroBlotterPayload(value: unknown): boolean {
   return false;
 }
 
-function isLiveZeroBlotterFrame(frame: string): boolean {
+export function isLiveZeroBlotterFrame(frame: string): boolean {
   try {
     return isLiveZeroBlotterPayload(JSON.parse(frame) as unknown);
   } catch {
@@ -179,14 +179,14 @@ function isLiveZeroBlotterFrame(frame: string): boolean {
  * Matching 404 / no private blotter. Absence, not engine-down — callers must
  * not coerce it into `{ orders: [] }` or a status frame.
  */
-class PrivateNoBlotterError extends Error {
+export class PrivateNoBlotterError extends Error {
   constructor(readonly userId: string) {
     super(`${userId}: matching holds no blotter`);
     this.name = 'PrivateNoBlotterError';
   }
 }
 
-interface PrivateEngineStatusFrame {
+export interface PrivateEngineStatusFrame {
   readonly type: 'status';
   readonly code: typeof ORDERS_ENGINE_UNAVAILABLE;
   readonly channel: 'orders' | 'fills';

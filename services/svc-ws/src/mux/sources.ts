@@ -235,7 +235,7 @@ export class HttpCandleSource implements CandleSource {
 }
 
 /** CCXT row `[openTimeMs, open, high, low, close, volume]`. Exported for tests. `null` = refuse. */
-function parseCandleRow(row: unknown): WireCandle | null {
+export function parseCandleRow(row: unknown): WireCandle | null {
   if (!Array.isArray(row) || row.length < 6) return null;
   const [t, o, h, l, c, v] = row as unknown[];
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 0) return null;

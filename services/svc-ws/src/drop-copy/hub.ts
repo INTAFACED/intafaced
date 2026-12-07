@@ -6,6 +6,8 @@ import { isPublishedConnectionCeiling } from '../max-connections.js';
 import { isPublishedMaxLagTicks } from '../max-lag-ticks.js';
 import { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED } from '../gateway-policy.js';
 
+export { DROP_COPY_COMMON_UPSTREAM_FAILURE, DROP_COPY_GAP, DROP_COPY_RECOVERY_REQUIRED };
+
 /**
  * Independent drop-copy evidence stream (PX-S04 / PTX-M05-R03 bounded slice).
  *
@@ -20,7 +22,7 @@ export type DropCopySink = DepthSink;
 export const DROP_COPY_CHANNEL = 'drop_copy' as const;
 
 /** How complete this replica can honestly claim the tape is. Never `complete`. */
-type DropCopyCompleteness = 'SESSION' | 'RECOVERY_REQUIRED' | 'COMMON_UPSTREAM_FAILURE';
+export type DropCopyCompleteness = 'SESSION' | 'RECOVERY_REQUIRED' | 'COMMON_UPSTREAM_FAILURE';
 
 export interface DropCopyExecutionInput {
   readonly fillId: string;
@@ -73,13 +75,13 @@ interface Subscription {
   gapped: boolean;
 }
 
-function dropCopyCompleteness(input: { readonly bus: boolean; readonly sessionExecutions: number }): DropCopyCompleteness {
+export function dropCopyCompleteness(input: { readonly bus: boolean; readonly sessionExecutions: number }): DropCopyCompleteness {
   if (!input.bus) return 'COMMON_UPSTREAM_FAILURE';
   if (input.sessionExecutions > 0) return 'SESSION';
   return 'RECOVERY_REQUIRED';
 }
 
-function isInventedCompleteEmptyDropCopy(frame: string): boolean {
+export function isInventedCompleteEmptyDropCopy(frame: string): boolean {
   try {
     const rec = JSON.parse(frame) as Record<string, unknown>;
     if (rec.channel !== DROP_COPY_CHANNEL) return false;

@@ -29,7 +29,7 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent enrolled creds. Missing field → undefined (not []). */
-function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
+export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -42,7 +42,7 @@ function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
  * Identity body only. Never invent a clock.
  * Reads lastVerifiedAt / last_verified_at on the body, or on any cred with a non-empty string.
  */
-function optionalLastVerifiedAt(body: unknown): string | undefined {
+export function optionalLastVerifiedAt(body: unknown): string | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -78,7 +78,7 @@ function missing(): never {
 }
 
 /** Enrolled + identity-verified passkey may keep `/private/stream` open. Never invent enrolled/verified. Never invent a challenge. */
-function assertSessionPasskey(body: unknown): void {
+export function assertSessionPasskey(body: unknown): void {
   if (optionalPasskeyVerified(body) === true) return;
   const lastVerifiedAt = optionalLastVerifiedAt(body);
   if (lastVerifiedAt) return;

@@ -16,7 +16,7 @@ export class KeyAccountError extends Error {
 }
 
 /** Empty / missing is a missing account — never invent primary. */
-function optionalAccountId(value: unknown): string | undefined {
+export function optionalAccountId(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
   if (typeof value !== 'string') return undefined;
   const id = value.trim();
@@ -31,7 +31,7 @@ export function optionalAccountIdFromBody(body: unknown): string | undefined {
 }
 
 /** Bound key + presented account must be the same non-empty id. */
-function apiKeyAccountAllowed(boundAccountId: string | null | undefined, presentedAccountId: string | null | undefined): boolean {
+export function apiKeyAccountAllowed(boundAccountId: string | null | undefined, presentedAccountId: string | null | undefined): boolean {
   const bound = typeof boundAccountId === 'string' ? boundAccountId.trim() : '';
   const presented = typeof presentedAccountId === 'string' ? presentedAccountId.trim() : '';
   if (!bound || !presented) return false;

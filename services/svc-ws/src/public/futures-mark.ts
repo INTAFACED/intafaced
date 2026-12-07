@@ -34,7 +34,7 @@ export interface MarkFeed {
   read(symbol: string): Promise<PublishedMark | null>;
 }
 
-function futuresMarkChannel(symbol: string): string {
+export function futuresMarkChannel(symbol: string): string {
   return `${FUTURES_MARK_PREFIX}${symbol}`;
 }
 
@@ -56,7 +56,7 @@ export function markFrame(mark: PublishedMark): MarkFrame | null {
  * `GET /api/v1/futures/ticker` body. `markPrice: null` and a price with no
  * observation timestamp are both "no mark" — the timestamp is not invented here.
  */
-function parseTickerMark(symbol: string, body: unknown): PublishedMark | null {
+export function parseTickerMark(symbol: string, body: unknown): PublishedMark | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const rec = body as Record<string, unknown>;
   const price = rec.markPrice;
@@ -77,6 +77,22 @@ export function markIsStale(observedAt: string, nowMs: number, freshnessSeconds:
   const ageMs = nowMs - observed;
   if (ageMs < -30_000) return true;
   return ageMs > freshnessSeconds * 1000;
+}
+
+export class MemoryMarkFeed implements MarkFeed {
+  readonly #marks = new Map<string, PublishedMark>();
+
+  set(mark: PublishedMark): void {
+    this.#marks.set(mark.symbol, mark);
+  }
+
+  clear(symbol: string): void {
+    this.#marks.delete(symbol);
+  }
+
+  async read(symbol: string): Promise<PublishedMark | null> {
+    return this.#marks.get(symbol) ?? null;
+  }
 }
 
 export class HttpFuturesMarkFeed implements MarkFeed {

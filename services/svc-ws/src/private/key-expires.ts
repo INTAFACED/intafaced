@@ -12,7 +12,7 @@ export class KeyExpiresError extends Error {
   }
 }
 
-function requireNow(value: Date | string | number | null | undefined): Date {
+export function requireNow(value: Date | string | number | null | undefined): Date {
   if (value === null || value === undefined) {
     throw new KeyExpiresError('clock is required', 'auth.clock_missing');
   }
@@ -40,7 +40,7 @@ export function optionalExpiresAt(body: unknown): Date | undefined {
 }
 
 /** After expiresAt the stream drops. Missing expiry stays open. Missing clock refuses. */
-function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
+export function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
   const clock = requireNow(now);
   if (expiresAt === null || expiresAt === undefined) return false;
   if (typeof expiresAt === 'string' && expiresAt.trim() === '') return false;

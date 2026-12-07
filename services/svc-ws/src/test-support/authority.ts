@@ -3,7 +3,7 @@ import { currentAuthorityResultSchema } from '@intafaced/contracts/account-contr
 import type { CurrentAuthorityPort } from '../private/authority.js';
 
 /** Explicit fixture injection only; production boot never selects this port. */
-function eligibleAuthority(subject: CurrentAuthorityInput, durationMs = 5000, at = Date.now()): CurrentAuthorityResult {
+export function eligibleAuthority(subject: CurrentAuthorityInput, durationMs = 5000, at = Date.now()): CurrentAuthorityResult {
   const ref = subject.credential;
   return currentAuthorityResultSchema.parse({
     subject,

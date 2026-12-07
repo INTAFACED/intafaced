@@ -118,7 +118,7 @@ export const STREAM_PATH = '/stream';
 
 /** The channels `/stream?market=<id>&channel=` serves; `parseChannel` accepts exactly these. */
 export const STREAM_CHANNELS = ['depth', 'trades'] as const;
-type StreamChannel = (typeof STREAM_CHANNELS)[number];
+export type StreamChannel = (typeof STREAM_CHANNELS)[number];
 
 export interface WebSocketGatewayOptions {
   readonly server: Server;
