@@ -135,6 +135,8 @@ export const JOURNEY_CI = [
   'tooling/ci/journey-shard.test.mjs',
   // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
   'tooling/ci/postgres-skip-durability.sh',
+  // test-infra writes its test environment on every shard (#14586).
+  'tooling/ci/test-env.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
