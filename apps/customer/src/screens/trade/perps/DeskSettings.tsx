@@ -55,10 +55,16 @@ export function DeskSettingsKey({
   container,
   owner = null,
   keyMarket,
+  folded,
 }: {
   container?: React.RefObject<HTMLElement | null>;
   owner?: string | null;
   keyMarket: string;
+  /**
+   * On a phone the key sits in the top bar's folded menu: a choice that opens a window or leaves the desk folds that menu
+   * away (issue 14399, it stayed open over the part tabs once the window closed), and focus goes back to the menu's key.
+   */
+  folded?: { close: () => void; key: () => HTMLElement | null };
 }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
@@ -75,7 +81,13 @@ export function DeskSettingsKey({
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
   const key = useRef<HTMLButtonElement | null>(null);
-  const keyBack = useCallback(() => key.current, []);
+  const fold = useRef(folded);
+  fold.current = folded;
+  const keyBack = useCallback(() => fold.current?.key() ?? key.current, []);
+  const folding = (choose: () => void) => () => {
+    fold.current?.close();
+    choose();
+  };
   /**
    * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
    * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
@@ -96,7 +108,7 @@ export function DeskSettingsKey({
             key: 'settings',
             icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
-            onSelect: () => setOpen('display'),
+            onSelect: folding(() => setOpen('display')),
             testId: 'perps-menu-settings',
           },
           {
@@ -112,14 +124,14 @@ export function DeskSettingsKey({
             icon: <OverlayIcon name="keyboard" />,
             label: t('Menu shortcuts'),
             hint: `${MODIFIERS.mod} /`,
-            onSelect: () => setShortcuts(true),
+            onSelect: folding(() => setShortcuts(true)),
             testId: 'perps-menu-shortcuts',
           },
           {
             key: 'help',
             icon: <OverlayIcon name="help" />,
             label: t('Menu help'),
-            onSelect: () => navigate('/support'),
+            onSelect: folding(() => navigate('/support')),
             testId: 'perps-menu-help',
           },
         ]}
