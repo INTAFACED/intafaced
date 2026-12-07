@@ -106,7 +106,7 @@ describe('the trading tools and the Blueprint crew render outside the older wrap
     '/copy/lead/apply',
     '/trade/calendar',
     '/trade/copy',
-    '/trade/markets/downloads',
+    '/developers/downloads',
     '/trade/news',
     '/trade/orders',
     '/trade/orders?product=futures',

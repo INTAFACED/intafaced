@@ -1,4 +1,4 @@
-// volt-room: /trade/markets/downloads
+// volt-room: /developers/downloads
 import { useMemo, useState } from 'react';
 import {
   HISTORY_DATASETS_PATH,
@@ -35,7 +35,7 @@ function downloadHref(downloadPath: string): string {
 }
 
 /**
- * Historical tick, book and trade data downloads, /trade/markets/downloads (RC-cex-spot-05; J-cex-spot-15 #10).
+ * Historical tick, book and trade data downloads, /developers/downloads (RC-cex-spot-05; J-cex-spot-15 #10); the old address /trade/markets/downloads forwards here (issue 14349).
  * Reads `GET /api/v1/history/datasets` and `GET /api/v1/history/schemas` through the public REST client and lists
  * each published window with its row count, completeness %, sequence gaps, SHA-256 checksum, append-only corrections
  * and direct gzipped NDJSON download link.
