@@ -53,6 +53,26 @@ describe('?open=chart opens the Chart focus layout on the market (#13043)', () =
     expect(host.querySelector('[data-testid="perps-chart"] [aria-label="Link group 1, on ETH-PERP"]')).not.toBeNull();
   });
 
+  it('refuses by name an interval the feed does not offer, and the chart stays at its own (J-charts-desk-01 #8)', () => {
+    const chart = () => host.querySelector('[data-testid="perps-chart"]');
+    const note = () => chart()?.querySelector('[data-code="trade.datafeed.interval_unsupported"]');
+    history.replaceState(null, '', `${CHART_FOCUS}&interval=3d`);
+    render(atAddress());
+    expect(shown()).toBe('Chart focus');
+    expect(chart()?.querySelector('[data-testid="perps-chart-interval"]')?.textContent).toContain('5m');
+    expect(note()?.getAttribute('role')).toBe('status');
+    expect(note()?.textContent).toBe('This chart doesn’t offer the 3d interval Pick one of the intervals above. The chart stays at 5m.');
+    unmount();
+    // An interval the feed serves, or none named: nothing refused.
+    for (const path of [`${CHART_FOCUS}&interval=1h`, CHART_FOCUS]) {
+      history.replaceState(null, '', path);
+      render(atAddress());
+      expect(shown(), path).toBe('Chart focus');
+      expect(note(), path).toBeNull();
+      unmount();
+    }
+  });
+
   it('makes a Chart focus layout from the preset when the person deleted theirs', () => {
     render(perps());
     const tabs = () => [...host.querySelectorAll('[data-testid="perps-layouts"] .tab-main')].map((el) => el.textContent);

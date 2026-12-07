@@ -408,6 +408,11 @@
   .pdc-main > :is([data-testid='venue-read-problem'], .pdc-spot) {
     margin-block-start: 2.8571rem;
   }
+  /* A refusal the chart says first, straight under the strip (an interval the address asks for that the feed does not
+     offer, a price source refused), stands clear of the strip as a failed read's note does, never under its keys. */
+  .pdc-main > .order-bar + :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']) {
+    margin-block-start: 2.8571rem;
+  }
   .order-bar > :not(.ohlc) {
     pointer-events: auto;
   }
@@ -455,6 +460,10 @@
 }
 .pdc-main > [data-testid='exit-lines'] {
   padding-inline: 0.75rem;
+}
+/* The chart's refusals start where the strip's keys start, not on the panel's edge. */
+.pdc-main > :is([data-testid='perps-chart-interval-note'], [data-testid='perps-chart-source-note']) {
+  padding-inline: 0.6786rem;
 }
 
 /* The menus' own layer also holds the lists opened from them, which take presses. */
