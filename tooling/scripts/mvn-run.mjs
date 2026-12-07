@@ -2,7 +2,7 @@
  * Runs Maven for sbe-codec, and tries once more when Maven could not RESOLVE a plugin or dependency.
  *
  * Why (#8121, run 43227496169): Maven Central answered "Could not find artifact" for maven-resources-plugin 3.3.1 for a
- * few seconds, so sbe-codec's `build:jar` and the since-deleted svc-fix's `test` failed. Maven then wrote that miss into the local
+ * few seconds, so sbe-codec's `build:jar` and the since-deleted FIX gateway's `test` failed. Maven then wrote that miss into the local
  * repository, and sbe-codec's own `test` twenty seconds later failed on the cached miss ("was not found ... during a
  * previous attempt ... resolution is not reattempted") without asking Central again. The same job passed on its re-run.
  *
