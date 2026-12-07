@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHARD_COUNT } from './ci-affected.mjs';
-import { SPLIT, coverage, plan, shardList, testPackages } from './test-shards.mjs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PIECE_SECONDS, SPLIT, coverage, plan, readSeconds, shardList, splitOf, testPackages } from './test-shards.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -81,4 +84,37 @@ test('the real workspace: shards are disjoint and together equal the set `pnpm t
   assert.ok(realShards.length === SHARD_COUNT, 'one shard per matrix entry');
   const problems = coverage(realShards, real);
   assert.ok(problems.length === 0, `the real shards: ${problems.join('; ')}`);
+});
+
+test('splitOf: a package slower than the limit runs in as many pieces as bring each under it', () => {
+  assert.deepEqual(splitOf({ a: 150, b: 151, c: 664, d: 10 }, 150), { b: 2, c: 5 });
+});
+
+test('testPackages: weighed by measured seconds, an unmeasured package by its files at the measured rate', () => {
+  const root = mkdtempSync(join(tmpdir(), 'test-shards-'));
+  const pkg = (dir, name, files) => {
+    mkdirSync(join(root, dir, 'src'), { recursive: true });
+    writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name, scripts: { test: 'vitest run' } }));
+    for (let i = 0; i < files; i += 1) writeFileSync(join(root, dir, 'src', `t${i}.test.ts`), '');
+  };
+  pkg('services/fast', 'fast', 9); // 10 with the package itself
+  pkg('services/new', 'new', 4); // 5
+  assert.deepEqual(testPackages(root, { fast: 200 }), [
+    { name: 'fast', weight: 200 },
+    { name: 'new', weight: 100 },
+  ]);
+});
+
+test('the real measured seconds: every entry is a package with a test script, every piece fits the limit, the shards fit', () => {
+  const seconds = readSeconds(ROOT);
+  const real = testPackages(ROOT);
+  assert.ok(Object.keys(seconds).length > 0, 'test-seconds.json holds the measured packages');
+  for (const name of Object.keys(seconds))
+    assert.ok(
+      real.some((p) => p.name === name),
+      `${name} is in test-seconds.json but has no test script; run node tooling/ci/test-seconds.mjs --write`,
+    );
+  for (const [name, pieces] of Object.entries(SPLIT)) assert.ok(seconds[name] / pieces <= PIECE_SECONDS, `${name}'s pieces fit`);
+  const pieces = Object.values(SPLIT).reduce((a, b) => a + b, 0);
+  assert.ok(SHARD_COUNT > pieces, `SHARD_COUNT ${SHARD_COUNT} leaves shards for the whole packages beside ${pieces} pieces`);
 });
