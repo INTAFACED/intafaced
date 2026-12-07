@@ -51,7 +51,7 @@
   .acct-nav__title {
     grid-column: 1 / -1;
     margin: 0;
-    /* The desk's settings window head (perps overlays.css): 36px, its title 13px bold, one line under it. */
+    /* The desk's settings window head (perps overlays.css): its height, its small bold title and one line under it. */
     padding-block: 0.6429rem;
     padding-inline: 1.1429rem;
     border-block-end: 1px solid var(--lit-line);
@@ -59,7 +59,7 @@
     font: 700 0.9286rem / 1.2857rem var(--lit-font-ui);
     color: var(--lit-text-1);
   }
-  /* The desk's settings rail (.lo-settings-nav): no line beside it, its links 24px pills in text 2. */
+  /* The desk's settings rail (.lo-settings-nav): no line beside it, its links short pills in text 2. */
   .acct-nav ul {
     display: flex;
     flex-direction: column;
@@ -263,8 +263,8 @@
   --lit-radius-panel: var(--lit-radius-tile);
 }
 
-/* A dialog a room opens (Verification's review): the desk's settings window (perps overlays.css), glass with no edge,
-   8px corners, a 36px head behind one line and its title 13px bold. */
+/* A dialog a room opens (Verification's review): the desk's settings window (perps overlays.css), glass with no edge, the window's corners,
+   its head behind one line and its small bold title. */
 .acct-body .lt-dialog {
   padding: 0;
   overflow: hidden;
