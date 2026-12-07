@@ -255,7 +255,7 @@ vi.mock('../../../../data', async (original) => ({
   useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
 }));
 
-vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../../../features/trade', () => ({ ActionLimitWarning: () => null, useLiveBook: () => ({ status: 'loading' }) }));
 vi.mock('../../../../features/trade/use-venue-mode', async () => {
   const { useState } = await import('react');
   return {
