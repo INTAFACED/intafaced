@@ -228,7 +228,9 @@
   padding-inline: 1.142857143rem;
   color: var(--lit-text-2);
   font-size: 0.928571429rem;
-  font-weight: 400;
+  /* Every tab is 700, the chosen one and the others alike, as the reference draws them (#14335); the chosen one
+     differs by its colour and its ground. */
+  font-weight: 700;
   border-inline-start: 1px solid var(--border);
 }
 :where(.rd) .scan-tab:first-child {
@@ -236,7 +238,6 @@
 }
 :where(.rd) .scan-tab.is-active {
   color: var(--text);
-  font-weight: 700;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 23%, var(--lit-solid-bg));
 }
 :where(.rd) .scan-section {
