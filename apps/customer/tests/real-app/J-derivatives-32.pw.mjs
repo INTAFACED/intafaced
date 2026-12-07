@@ -219,7 +219,9 @@ async function bringOnScale(price, inset = 0) {
     async ({ lo, hi }) => {
       await page.mouse.move(x, y);
       await page.mouse.down();
-      await page.mouse.move(x, y + 300, { steps: 12 });
+      // A quarter of the chart's height, as 300px was of the chart over the positions: the scale widens by the drag's share of
+      // the pane, so a fixed drag widens a full-height chart (issue 13830) too little.
+      await page.mouse.move(x, y + Math.max(300, box.height * 0.25), { steps: 12 });
       await page.mouse.up();
       // The overlay reads the chart's scale once a second.
       await expect.poll(async () => JSON.stringify(await scaleNow())).not.toBe(JSON.stringify({ lo, hi }));
