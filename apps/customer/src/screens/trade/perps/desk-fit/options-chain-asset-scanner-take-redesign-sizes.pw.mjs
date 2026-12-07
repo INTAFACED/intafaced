@@ -220,7 +220,7 @@ for (const { width, height } of [
     await expect(scanner.locator('.scan-title')).toBeVisible();
     await asset.scrollIntoViewIfNeeded();
     await shot('redesign-asset');
-    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, the chosen tab 700 in text-1 and the others 400 in text-2.
+    // The asset's name and price at 21 (the name 400, the price 500), Buy and Short 700, every tab 700, the chosen one in text-1 and the others in text-2.
     const name = await look(asset.locator('.scan-name'));
     expect([name.size, name.weight]).toEqual(['21px', '400']);
     const price = await look(asset.locator('.scan-price'));
@@ -229,10 +229,10 @@ for (const { width, height } of [
     const assetTabs = await looks(asset.locator('.scan-tab'));
     expect(assetTabs.map((one) => [one.weight, one.color === one.text1, one.color === one.text2, one.cut])).toEqual([
       ['700', true, false, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
-      ['400', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
+      ['700', false, true, false],
     ]);
     // Each tab keeps the redesign's 16 on either side of its words (its spacing.04), a phone's too.
     for (const one of assetTabs) expect(one.across, one.text).toEqual(['16px', '16px']);
