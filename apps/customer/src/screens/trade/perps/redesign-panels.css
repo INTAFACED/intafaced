@@ -357,16 +357,21 @@
   gap: 0.571428571rem;
   margin-block-start: 0.428571429rem;
 }
+/* S03's ready-made scan keys: a solid key in the raised grey with no edge, its words bold in the main text, 4px corners and
+   9 in to the words; "Add filter" is the same words with no fill (issue 12921). */
 :where(.rd) .scan-chip {
   height: 1.714285714rem;
-  padding: 0 0.785714286rem;
-  border: 1px solid color-mix(in srgb, var(--lit-line-strong) 28%, var(--lit-line));
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--lit-solid-bg-raised) 79%, var(--lit-solid-bg));
-  color: color-mix(in srgb, var(--lit-text-1) 56%, var(--lit-text-2));
+  padding: 0 0.642857143rem;
+  border: 0;
+  border-radius: var(--lit-radius-chip);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
   font-size: 0.928571429rem;
   font-weight: 700;
   white-space: nowrap;
+}
+:where(.rd) .scan-chip.scan-add {
+  background: transparent;
 }
 :where(.rd) .lo-btn-primary {
   border-color: color-mix(in srgb, var(--lit-line-strong) 26%, var(--lit-line));
