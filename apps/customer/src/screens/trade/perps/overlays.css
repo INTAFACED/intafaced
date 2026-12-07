@@ -1313,8 +1313,11 @@
   }
   .pd .lo-settings-body {
     flex-direction: column;
+    min-block-size: 0;
   }
+  /* Across the top the list takes its own height again; it scrolls beside the page only at a computer. */
   .pd .lo-settings-nav {
+    contain: none;
     flex: none;
     inline-size: auto;
     display: flex;
