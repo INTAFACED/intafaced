@@ -97,12 +97,7 @@ export function TopBar({
           </Button>
           <DeskNews open={newsOpen} setOpen={setNewsOpen} />
           <span className="topbar-place" ref={barSlot.notices} />
-          <DeskSettingsKey
-            container={layer}
-            owner={parts.owner}
-            keyMarket={keyMarket}
-            folded={wide ? undefined : { close: () => setMore(false), key: () => menuKey.current }}
-          />
+          <DeskSettingsKey container={layer} owner={parts.owner} keyMarket={keyMarket} />
           <Button
             tone="bare"
             className="topbar-icon"
