@@ -255,6 +255,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Market margin in': 'Sign a move into this market’s margin',
   'Market margin out': 'Sign a move back to your main account',
   'Market margin amount invalid': 'Enter an amount above 0.',
+  'Market margin not published': 'This venue doesn’t publish a market’s own margin account, so no move into one is offered here.',
   Ticket: 'Order ticket',
   'Time in force': 'Time in force',
   'Ticket time in force default': 'For this order only. Your default is set in the desk’s settings, under Orders.',
