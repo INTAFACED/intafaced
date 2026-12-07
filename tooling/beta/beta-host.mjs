@@ -234,8 +234,14 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
  * wave opens them all again before the old ones close: 800. The TEST profile's 64 per address and 200 per hub refused
  * the room's 65th socket, and its storm ban then shut the whole network out for 20 s. Both are BETA_WS_SOCKETS; the
  * ban stays on, since the room never reaches the cap (beta-sockets.test.mjs).
+ * `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS` is BETA_VENUE_CONNECTION_TTL_SECONDS, below.
  */
 const BETA_WS_SOCKETS = '1000';
+/**
+ * A tester's signed venue connection lasts a day (TEST), not the journeys' one minute: on the minute, the room read
+ * "Connection expired" at the time it was signed (#14305). svc-protocol takes 30 s to 30 days.
+ */
+export const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
@@ -254,6 +260,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_CHAIN_HISTORY: '3600',
     LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
+    LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 /** The custody switch every process of the beta stack runs (BETA_STACK_SETTINGS), as launch does. */
