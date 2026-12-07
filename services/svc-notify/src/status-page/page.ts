@@ -45,7 +45,7 @@ export function buildStatusPage(input: {
   at: Date;
 }): StatusPage {
   const { definition, latest, window, feed, at } = input;
-  const open = feed.incidents.filter((incident) => incident.resolvedAt === null);
+  const open = feed.incidents;
   const byDay = new Map(window.map((day) => [`${day.componentId} ${day.date}`, day.states]));
   const components = definition.components.map((component) => {
     const reading = latest.find((r) => r.componentId === component.id) ?? null;
