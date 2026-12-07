@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
@@ -62,6 +64,29 @@ export function hostDispatchReceipt(file = new URL('./deployment/host-dispatch.j
   };
 }
 
+/**
+ * A Node built-in (`node:crypto`, `fs`) never reaches the browser. Vite alone only warns and puts an empty stand-in in
+ * its place, which fails at load; here a built-in that resolves to no real file (a package of
+ * the same name, such as npm's `buffer`, is a real file and passes) fails the build, naming the file that imported it.
+ * Server-side builds and vitest (which runs in Node) are not checked.
+ */
+export function noNodeBuiltins(): Plugin {
+  return {
+    name: 'intafaced-no-node-builtins',
+    apply: 'build',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!isBuiltin(source) || this.environment?.config.consumer === 'server') return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (resolved && !resolved.external && isAbsolute(resolved.id) && existsSync(resolved.id)) return null;
+      this.error(
+        `"${source}" is a Node built-in, imported by "${importer ?? '(entry)'}"; the browser has none, so the app would fail at load. ` +
+          'Keep Node-only code out of what the customer app imports (a separate export path), or use a browser API (crypto.subtle, @noble/hashes).',
+      );
+    },
+  };
+}
+
 const DEVELOPER_FILES = fileURLToPath(new URL('./src/features/developers/developers-files.ts', import.meta.url));
 const DEVELOPER_FILE = /^\/developers\/([a-z0-9-]+\.(?:md|txt|json))$/;
 const DEVELOPER_TYPE: Record<string, string> = { md: 'text/markdown', txt: 'text/plain', json: 'application/json' };
@@ -120,7 +145,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [tailwindcss(), testBanner(env)],
+        plugins: [noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -182,7 +207,17 @@ export default defineConfig(({ mode }) => {
   assertLocalTestBuildAllowed(mode, env);
   return {
     esbuild: { jsx: 'automatic' },
-    plugins: [tailwindcss(), homeBoot(), testBanner(env), hostDispatchReceipt(), developerDocs(), betaVolt(), signingPage(env)],
+    plugins: [
+      noNodeBuiltins(),
+      tailwindcss(),
+      homeBoot(),
+      testBanner(env),
+      hostDispatchReceipt(),
+      developerDocs(),
+      betaVolt(),
+      signingPage(env),
+    ],
+    worker: { plugins: () => [noNodeBuiltins()] },
     server: {
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
