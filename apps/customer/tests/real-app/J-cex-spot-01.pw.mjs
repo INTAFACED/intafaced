@@ -98,17 +98,19 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
   expect((await testVenue('/test/seed-prints', { symbol: 'BTC-PERP', entries: [entry] })).status).toBe(200);
   await page.goto('/');
   await expect(page).toHaveURL(/\/trade\/futures/);
-  await expect(page.getByTestId('venue-public-source')).toBeVisible({ timeout: 30_000 });
+  // The desk is the workspace a signed-in trader gets, drawn from the venue's public market list.
+  await expect(page.locator('[data-testid=if-futures][data-venue=public]')).toBeVisible({ timeout: 30_000 });
+  const market = page.getByTestId('venue-market');
   // Live: the chart draws the venue's candles, and the book's best prices are the venue's own.
-  const chart = page.getByTestId('venue-public-chart');
+  const chart = market.getByTestId('venue-chart');
   await expect(chart.locator('canvas').first()).toBeVisible({ timeout: 30_000 });
-  const symbol = await chart.getAttribute('data-market');
+  const symbol = await market.getAttribute('data-market');
   expect(symbol, 'the desk names the venue market it charts').toBeTruthy();
-  // The chart's legend (no pointer over it: the newest candle) on its first interval, 15m, is the venue's newest 15m
-  // candle, open, high, low and close, read from the venue on loopback, never the door the desk uses.
+  // The chart's legend (no pointer over it: the newest candle) on the desk's first interval, 5m, is the venue's newest
+  // 5m candle, open, high, low and close, read from the venue on loopback, never the door the desk uses.
   await page.mouse.move(0, 0);
   await expect(async () => {
-    const { status: code, body } = await testVenue('/candles', { symbol, interval: '15m', limit: 3 });
+    const { status: code, body } = await testVenue('/candles', { symbol, interval: '5m', limit: 3 });
     expect(code).toBe(200);
     expect(body.value.length, JSON.stringify(body).slice(0, 200)).toBeGreaterThan(0);
     const newest = body.value.at(-1);
@@ -120,8 +122,6 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
         .toBe(wireUnits(newest[field]));
   }).toPass({ timeout: 60_000 });
   // The book: the best bid and best ask drawn are the venue's own best level, price and size, on each side it rests.
-  const book = page.getByTestId('venue-public-book');
-  await expect(book).toHaveAttribute('data-market', symbol);
   await expect(async () => {
     const { status: code, body } = await testVenue('/book', { symbol, depth: 10 });
     expect(code).toBe(200);
@@ -131,23 +131,28 @@ test(`${J} #1 opens the app signed out: the live trading desk, with the venue's 
       ['bid', bids[0], (rows) => rows.first()],
       ['ask', asks[0], (rows) => rows.last()],
     ]) {
-      const rows = book.locator(`[data-testid=venue-public-book-row][data-side=${side}]`);
+      const rows = market.locator(`[data-testid=perps-book-row][data-side=${side}]`);
       if (!best) {
         await expect(rows).toHaveCount(0, { timeout: 1_000 });
         continue;
       }
-      const cells = row(rows).locator('td');
       await expect
-        .poll(async () => shownUnits(await cells.nth(0).innerText()), { message: `best ${side} price`, timeout: 1_000 })
+        .poll(async () => shownUnits(await row(rows).getByTestId('perps-book-price').innerText()), {
+          message: `best ${side} price`,
+          timeout: 1_000,
+        })
         .toBe(wireUnits(best.price));
       await expect
-        .poll(async () => shownUnits(await cells.nth(1).innerText()), { message: `best ${side} size`, timeout: 1_000 })
+        .poll(async () => shownUnits(await row(rows).getByTestId('perps-book-amount').innerText()), {
+          message: `best ${side} size`,
+          timeout: 1_000,
+        })
         .toBe(wireUnits(best.amount));
     }
   }).toPass({ timeout: 30_000 });
-  // Nothing is asked: no sheet, no form to fill in, until the ticket's own button is pressed.
+  // Nothing is asked: no sheet, no form to fill in, until the order panel's own key is pressed.
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const ticket = page.getByRole('complementary', { name: 'Ticket', exact: true });
+  const ticket = page.getByRole('region', { name: 'Order', exact: true });
   await stepPicture();
   await ticket.getByRole('link', { name: 'Sign in to trade', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Sign in or create your account', exact: true })).toBeVisible();
