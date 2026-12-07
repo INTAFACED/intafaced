@@ -204,6 +204,46 @@ describe('the agent account on the TEST venue', () => {
     expect((await create200()).agentPermission.reach).toBe('owner_accounts');
   });
 
+  it("#3: the move in names the venue's own asset where it declares one (Hyperliquid: USDC-PERP); the cap stays in USDC", async () => {
+    // Hyperliquid's adapter moves only its perpetual account's USDC, `USDC-PERP`, between a main account and a
+    // sub-account, and refuses `USDC` not_offered before signing: the first move must name what the venue declares.
+    const perpOnly = () =>
+      HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
+        (real) =>
+          new Proxy(real, {
+            get: (t, p, r) => (p === 'venue' ? { ...real.venue, subAccountTransferAssets: { USDC: 'USDC-PERP' } } : Reflect.get(t, p, r)),
+          }),
+      );
+    door = new UserVenueDoor({
+      connect: perpOnly,
+      appEnv: 'test',
+      store: actions,
+      stepUp: su.check,
+      builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(),
+    });
+    accounts = new AgentAccounts({
+      door,
+      store: new InMemoryAgentAccountStore(),
+      stepUp: su.check,
+      values: VALUES,
+      freeze: new MemoryFreezeRead(),
+      now: () => new Date(),
+    });
+    const accountId = id();
+    let v = await create200(accountId);
+    for (let i = 0; v.next && v.next.step !== 'move_in' && i < 3; i += 1) {
+      v = await accounts.submit(principal, accountId, v.next.actionKey, await sign(v.next.prepared));
+    }
+    expect(v.next?.step).toBe('move_in');
+    expect(v.next?.prepared.intent).toMatchObject({ kind: 'sub_account_transfer', asset: 'USDC-PERP', direction: 'into_sub_account' });
+    expect(v.asset).toBe('USDC');
+    expect(formatAmount(v.room)).toBe('50');
+  });
+
   it('#3: terms still answer when the venue cannot be read, with the reach not known', async () => {
     door = new UserVenueDoor({
       connect: () => HttpUserVenue.connect({ baseUrl: 'http://127.0.0.1:1', timeoutMs: 500 }),
