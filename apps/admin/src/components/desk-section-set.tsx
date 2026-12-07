@@ -27,7 +27,7 @@ export function DeskSectionSet({ setId, spec, view }: { setId: CommonDeskId; spe
       <h2 id="h-common-sections">Desk sections</h2>
       <p className="dk-muted">The same eight sections on every module desk. Each names what fills it here, or why nothing can yet.</p>
       <div className="dk-common">
-        {sections.map(({ id, title, fill }) => {
+        {sections.slice(0, sections.length - 1).map(({ id, title, fill }) => {
           if (fill.kind === 'unwired') {
             return (
               <article key={id} className="adm-callout" data-tone="warn" data-testid={`common-${id}`} data-state="unwired">
