@@ -43,10 +43,6 @@ export const JOURNEY_TITLE = /['"`]J-[a-z0-9-]+ #\d+/;
 export const BUG_LABELS = new Set(['bug', 'regression', 'main-unknown-red']);
 const DAY = 86_400_000;
 
-/**
- * The test files a job log names as failed: node:test's `test at <file>:<line>:<col>` (spec and dot reporters), or the
- * `location:` of a TAP `not ok` (the tap reporter).
- */
 const ESC = String.fromCharCode(27);
 const noColour = (line) =>
   line
@@ -54,6 +50,10 @@ const noColour = (line) =>
     .map((part, i) => (i ? part.replace(/^\[[0-9;]*m/, '') : part))
     .join('');
 
+/**
+ * The test files a job log names as failed: node:test's `test at <file>:<line>:<col>` (spec and dot reporters), or the
+ * `location:` of a TAP `not ok` (the tap reporter).
+ */
 export function failedInLog(log) {
   const files = new Set();
   let notOk = false;
