@@ -11,6 +11,7 @@ import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
 import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
@@ -21,7 +22,7 @@ import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
 import { measurePanels, settlePanels } from './desk-settle';
 import { askedToOpen } from './popover';
-import { PLACE_PANEL, layoutHref, layoutOf, useDeskPlace } from './places';
+import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from './places';
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
@@ -42,6 +43,7 @@ import {
   switchTo,
   treeOf,
   withDesk,
+  withSettings,
   holdsOptions,
   marketOf,
   type DeskPerpPresetId,
@@ -131,19 +133,33 @@ export function PerpsFrame(parts: DeskParts) {
   const [positionsAsked] = useState(() => place === 'positions');
   const desk =
     positionsAsked && !shown.panels.some((panel) => panel.type === 'positions') ? addPanel(shown, 'positions', deskMarket) : shown;
-  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' ? PLACE_PANEL[place] : null, (wanted) =>
+  useWhenSet<PerpPanelType>(place === 'journal' || place === 'whos-trading' || place === 'scanner' ? PLACE_PANEL[place] : null, (wanted) =>
     showHolding(
       wanted,
       desk,
       (update) => move(update, 'replace'),
       (held) => {
-        const preset = wanted === 'asset' ? 'scanner' : 'pnl';
+        const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;
       },
       deskMarket,
     ),
   );
+  // `?open=chart`: the Chart focus layout on the address's market, the person's own if they have one, else one made from
+  // the preset (where `/charts/:symbol` is to forward, issue 13043). With `&interval=`, its chart shows that interval.
+  const chartInterval = chartIntervalOf(path);
+  useWhenSet(place === 'chart' ? `chart-focus:${chartInterval ?? ''}` : null, () => {
+    if (isChartFocus(desk) && chartInterval === null) return;
+    move((held) => {
+      const shownNow = activeLayout(held);
+      const there = isChartFocus(shownNow.desk) ? shownNow : held.layouts.find((one) => isChartFocus(one.desk));
+      const made = there ? null : createLayout(held, 'chart-focus', names['chart-focus'], markets);
+      if (typeof made === 'string') return held;
+      const focus = made ?? (there && there.id !== held.active ? switchTo(held, there.id) : held);
+      return showing(chartInterval === null ? focus : atInterval(focus, chartInterval), deskMarket);
+    }, 'replace');
+  });
   const setDesk = (next: DeskWorkspaceV2) => setState((held) => withDesk(held, next));
   const [chartHosts, setChartHosts] = useState<Readonly<Record<string, SyncChartHost | null>>>({});
   const onChartHost = useCallback(
@@ -492,6 +508,17 @@ function showHolding(
     return showing(there ? switchTo(held, there.id) : made(held), deskMarket);
   });
 }
+
+/** The shown layout with its first chart at this interval, over the whole of its history (no range). */
+function atInterval(held: PerpLayouts, interval: ChartInterval): PerpLayouts {
+  const { desk } = activeLayout(held);
+  const chart = desk.panels.find((panel) => panel.type === 'chart');
+  if (!chart || (chart.settings.interval === interval && (chart.settings.range ?? null) === null)) return held;
+  return withDesk(held, withSettings(desk, chart.id, { interval, range: null }));
+}
+
+/** A layout made from the Chart focus preset that still holds a chart. */
+const isChartFocus = (desk: DeskWorkspaceV2) => desk.preset === 'chart-focus' && desk.panels.some((panel) => panel.type === 'chart');
 
 /** Each phone part's name on the bar that switches between them. */
 const TAB_WORDS = {

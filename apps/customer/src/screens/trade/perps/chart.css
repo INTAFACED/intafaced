@@ -350,7 +350,9 @@
   color: var(--text);
   pointer-events: none;
 }
-/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). */
+/* The Volume line at the plot's top corner, with the key that folds the volume pane away and brings it back (S01). The
+   word is plain bold text on the panel, no fill behind it, its first letter in line with the Long key's start above it:
+   S01 measures it 38.5 wide with an 8px ascender, about 11px (issue 12921). */
 .chart-body > .volume-line {
   position: absolute;
   z-index: 2;
@@ -361,14 +363,9 @@
   align-items: flex-start;
   gap: 0.285714286rem;
   color: var(--text);
-  font-size: 0.857142857rem;
-  font-weight: 500;
+  font-size: 0.785714286rem;
+  font-weight: 700;
   pointer-events: none;
-}
-.chart-body > .volume-line > span {
-  padding-inline: 0.285714286rem;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg-raised);
 }
 .chart-body > .volume-line > .volume-fold {
   display: grid;
@@ -401,7 +398,8 @@
     position: absolute;
     z-index: 3;
     inset-block-start: 0.5714rem;
-    inset-inline: 0.6786rem 4.2143rem;
+    /* It ends 0.7143rem before the price scale as drawn (PriceScaleEdge), 4.2143rem from the end before it is drawn. */
+    inset-inline: 0.6786rem calc(var(--pc-scale-inline, 3.5rem) + 0.7143rem);
     block-size: 1.7143rem;
     gap: 0.2857rem;
     padding: 0;
@@ -975,6 +973,24 @@
   gap: 0.25rem;
   padding: 0.25rem 0.5rem;
   border-block-start: 1px solid var(--lit-line);
+}
+.symbol-news {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+.symbol-news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.symbol-news-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
 }
 .pdc-date-form {
   display: flex;

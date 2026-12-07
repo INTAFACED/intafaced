@@ -260,6 +260,11 @@ const SHAPES = {
       </>
     ),
   },
+  // The scan title's pair, as the redesign's scanner picture (S03) draws it: two filled points 7 wide and 4 tall, 4 apart.
+  upDown: {
+    box: '0 0 7 12',
+    shape: <path d="M3.5 0 7 4H0L3.5 0ZM0 8h7l-3.5 4L0 8Z" />,
+  },
   sortUp: {
     box: '0 0 16 16',
     shape: (

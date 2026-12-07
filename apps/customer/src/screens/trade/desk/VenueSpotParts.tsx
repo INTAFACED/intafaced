@@ -97,6 +97,7 @@ export function SpotTables({
       <TabPanel id="venue-bottom" value="open" current={tab}>
         <OrdersTable
           orders={account.openOrders.data}
+          read={{ failure: account.openOrders.failure, venueName: status.venue.displayName }}
           test={status.test}
           onCancel={(o) => void cancel(o)}
           isPerpetual={perpetualIn(markets)}
@@ -298,6 +299,7 @@ export function SpotDeskFrame({
     orders: owner ? (
       <OrdersTable
         orders={orders.account.openOrders.data}
+        read={{ failure: orders.account.openOrders.failure, venueName: status.venue.displayName }}
         test={status.test}
         onCancel={(o) => void orders.cancel(o)}
         isPerpetual={perpetualIn(markets)}

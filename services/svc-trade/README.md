@@ -248,6 +248,14 @@ attempt limit reloading open orders and positions from the venue, or `ended` wit
 `trade.quant_live_runs`, `trade.quant_live_run_orders` (unique per action key; the next `seq` is taken under the run's
 row lock) and `trade.quant_live_run_events`.
 
+A start may carry `fund` (J-algo-dev-06 #8): the amount the deploy wizard stated, moved once from the person's main venue
+account into the run's sub-account by their own wallet, under `algo:fund:<strategy>:<run>:1`, before the agent
+permission is asked. The move is stored under its key before the run's row; whether it moved is the venue's record of it
+by the signed nonce (`transfer`), read on every start, read and submit while the run is `signing`. Signed and not listed
+(a crash after the signature, a lost answer) is `funding.state: 'unknown'`: only the same signed bytes may be sent again
+and no permission is asked until the venue lists it. A venue refusal abandons the run (`quant.live_fund_refused`). The
+same `runId` with another `fund` refuses `quant.live_run_reused`.
+
 ### The owner's own freeze (J-wallet-13)
 
 On identity's `selfFreezeApplied` (`src/self-freeze-events.ts`, idempotent by `identity.self_freeze.frozen:<freezeId>`),

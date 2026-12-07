@@ -687,8 +687,8 @@ export function VenueSideForm({
           <p className="lt-note lt-note-bad" role="alert">
             {t('Session closed note')}
           </p>
-        ) : access === 'verify' ? (
-          <VerifyNote />
+        ) : access === 'verify' || access === 'review' ? (
+          <VerifyNote review={access === 'review'} />
         ) : access === 'loading' ? (
           <p className="lt-note">{t('Checking verification')}</p>
         ) : access === 'unread' ? (

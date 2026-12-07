@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useContext, useRef, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useContext, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, DateOrInput, PortalContainer } from '@intafaced/ui/lit';
 import { useEventListener } from '../../../shared/outside';
 import type { Candle } from '../../../data/types';
@@ -8,6 +8,7 @@ import { CompareTools, type ComparedMarket } from '../../charts/CompareTools';
 import { DrawingsLayer } from '../../charts/drawings/DrawingsLayer';
 import { DrawingToolbar } from '../../charts/drawings/DrawingToolbar';
 import { ObjectTree } from '../../charts/drawings/ObjectTree';
+import { roomDrawings } from '../../charts/drawings/store';
 import { drawingsCopy, type drawingsMessages } from '../../charts/drawings/copy';
 import type { DrawingLimits } from '../../charts/drawings/model';
 import { TOOL_GROUPS, type ToolId } from '../../charts/drawings/tools';
@@ -117,7 +118,11 @@ export function DeskChartTools({
   const kept = record.status === 'ready' ? record.value : null;
   const { account: studies, refused: studiesRefused } = useDeskStudies(studiesKey, own);
   const ownId = own?.id ?? null;
-  const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId);
+  // The drawings this person made on this market in the Charts room show here until the account keeps a set for it.
+  const fromRoom = useMemo(() => roomDrawings(userId, symbol), [userId, symbol]);
+  const drawnHere = (value: DeskSettingsValue) => drawingsOf(value, symbol, ownId, fromRoom);
+  const fromRoomRef = useRef(fromRoom);
+  fromRoomRef.current = fromRoom;
   const ownRef = useRef(own);
   ownRef.current = own;
   const priceLines = useDeskPriceLines(symbol);
@@ -125,7 +130,7 @@ export function DeskChartTools({
   const saveDrawings = useCallback(
     async (doc: Parameters<typeof withDrawings>[2]) => {
       const chart = ownRef.current?.claim();
-      return (await change((value) => withDrawings(value, symbol, doc, chart))).ok;
+      return (await change((value) => withDrawings(value, symbol, doc, chart, fromRoomRef.current))).ok;
     },
     [change, symbol],
   );
@@ -150,7 +155,7 @@ export function DeskChartTools({
     const chart = own?.claim();
     const written = await change((value) => {
       const styled = withStudies(drawn === mode ? value : withChartLook(value, { mode: drawn }), plan.studies, chart);
-      return doc ? withDrawings(styled, symbol, doc, chart) : styled;
+      return doc ? withDrawings(styled, symbol, doc, chart, fromRoom) : styled;
     });
     if (!written.ok) return setApplied({ refused: 'Not saved' });
     setNonce((n) => n + 1);

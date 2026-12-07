@@ -147,7 +147,6 @@
     "/trade/positions",
     "/trade/risk",
     "/trade/risk/rules",
-    "/trade/screener",
     "/trade/staking",
     "/trade/terminal",
     "/trade/vaults",
