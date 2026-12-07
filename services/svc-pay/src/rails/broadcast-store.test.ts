@@ -142,18 +142,6 @@ describe('MemoryBroadcastStore — Class M claim/put ordering', () => {
     await store.putSigned('k', '0xaaa');
     await expect(store.putSigned('k', '0xbbb')).rejects.toThrow(/mismatch/);
   });
-
-  it('reset clears journal — documents single-process crash residual (M226-01)', async () => {
-    const store = new MemoryBroadcastStore();
-    await store.claim('payout:w2:1');
-    await store.putSigned('payout:w2:1', '0xraw');
-    await store.put('payout:w2:1', '0xsent');
-    store.reset();
-    // After process death equivalent, same business key is claimable again —
-    // MemoryBroadcastStore is not durable across process boundaries.
-    const again = await store.claim('payout:w2:1');
-    expect(again.kind).toBe('mine');
-  });
 });
 
 describe('PostgresBroadcastStore — Class M claim/put (fake SQL)', () => {

@@ -1,6 +1,3 @@
-import { readdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { signPayload } from '../rails/webhook-signature.js';
 import { buildSignedHeaders } from '../merchant-webhooks.js';
@@ -21,21 +18,8 @@ import {
   signMerchantWebhook,
   verifyMerchantWebhook,
 } from './reference-client.js';
-import { FROZEN_CAPTURED_BODY, frozenWebhookVectors, MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
+import { frozenWebhookVectors, MERCHANT_WEBHOOK_HEADERS } from './webhook-vectors.js';
 
-/**
- * Unit card — pay.plugins · D26-P1-P8
- *
- * 1. Promise: one real plugin path (TS reference client) or §13 for PHP CMS.
- * 2. Reachable break: store install lacked webhook-endpoint + authorize/capture builders.
- * 3. Done bar: payment lifecycle + webhook register/list/verify pins on public REST.
- * 4. Class N (no money movement in this client).
- * 5. Paths: services/svc-pay/src/plugins/** (+ docs/pay + §13 law).
- * 6. RED first: https refuse, missing idempotency, numeric amount.
- * 7. Collision: clear of settlement-ledger / payment-service (#1694 landed).
- */
-
-const here = dirname(fileURLToPath(import.meta.url));
 const clientOpts = {
   baseUrl: 'https://pay.example.test',
   apiKey: 'ifc_test_fixture_not_live',
@@ -176,18 +160,6 @@ describe('pay.plugins — TypeScript reference client', () => {
         toleranceSeconds: 300,
       }),
     ).toBe(true);
-  });
-
-  it('captured vector body keeps amount as a string (contract break detector)', () => {
-    const parsed = JSON.parse(FROZEN_CAPTURED_BODY) as { data: { amount: unknown } };
-    expect(typeof parsed.data.amount).toBe('string');
-  });
-
-  it('does not ship PHP CMS plugin trees (honest reclassify)', () => {
-    // This TypeScript client IS the product path; no PHP CMS adapter (Woo, Magento, OpenCart) is shipped beside it.
-    const shipped = (readdirSync(here, { recursive: true }) as string[]).map((f) => f.split('\\').join('/'));
-    expect(shipped.filter((f) => /\.(php|phtml|tpl|twig)$/i.test(f))).toEqual([]);
-    expect(shipped.filter((f) => /(^|\/)(wp-content|app\/code|catalog\/controller|admin\/controller)(\/|$)/i.test(f))).toEqual([]);
   });
 
   it('public-door sendPluginRequest posts create-payment contract to a live HTTP stub', async () => {

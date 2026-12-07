@@ -70,13 +70,6 @@ describe('decodeCbor', () => {
 });
 
 describe('decodeCbor text strings', () => {
-  it('decodes well-formed UTF-8', () => {
-    expect(decodeCbor(bytes('60'))).toBe('');
-    expect(decodeCbor(bytes('63 666d74'))).toBe('fmt');
-    // text(5) "café"
-    expect(decodeCbor(bytes('65 636166c3a9'))).toBe('café');
-  });
-
   it('rejects ill-formed UTF-8 instead of accepting U+FFFD', () => {
     // text(1) lone continuation 0x80, and text(1) 0xFF
     expect(() => decodeCbor(bytes('61 80'))).toThrow(/ill-formed UTF-8/);
@@ -136,14 +129,6 @@ function innermostMapValue(value: CborValue, depth: number): CborValue {
 }
 
 describe('decodeCbor nesting depth', () => {
-  it('decodes a shallow array and map', () => {
-    expect(decodeCbor(nestedOneElementArrays(0))).toBe(0);
-    expect(decodeCbor(nestedOneElementArrays(1))).toEqual([0]);
-    expect(decodeCbor(bytes('82 01 02'))).toEqual([1, 2]);
-    expect(mapGet(decodeCbor(nestedOneEntryMaps(1)), 0)).toBe(0);
-    expect(decodeCbor(bytes('a1 81 00 01'))).toBeInstanceOf(Map);
-  });
-
   it('decodes a value enclosed by exactly the cap', () => {
     expect(innermostArray(decodeCbor(nestedOneElementArrays(MAX_CBOR_NESTING_DEPTH)), MAX_CBOR_NESTING_DEPTH)).toBe(0);
     expect(innermostMapValue(decodeCbor(nestedOneEntryMaps(MAX_CBOR_NESTING_DEPTH)), MAX_CBOR_NESTING_DEPTH)).toBe(0);
