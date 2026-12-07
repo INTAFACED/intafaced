@@ -8,6 +8,7 @@ import {
   type UserVenueAccount,
   type UserVenueAccountMode,
   type VenueAccountMode,
+  type VenueBuilderAccountMode,
   type UserVenueAgent,
   type UserVenueAccountSummary,
   type UserVenueAccountHistory,
@@ -16,6 +17,7 @@ import {
   type UserVenueBalance,
   type UserVenueFill,
   type UserVenueFundingPayment,
+  type UserVenueLiquidation,
   type UserVenueIsolatedMargin,
   type UserVenueLeverage,
   type UserVenueSubAccount,
@@ -29,6 +31,7 @@ import {
   type UserVenueArrival,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
   VENUE_CANDLE_INTERVALS,
@@ -101,6 +104,9 @@ const REMOVAL_FLOOR_SHARE = parseAmount('0.1');
  */
 const SCHEDULED_CANCEL_SETTLE_MS = 5_000;
 
+/** The venue's own name for the chain its linked spot tokens and HYPE reach the testnet account from (`depositRoutes`). */
+const HYPEREVM_NETWORK = 'HyperEVM testnet';
+
 /**
  * The venue publishes a perpetual's mark (`markPx`) and oracle (`oraclePx`) only as they are now, in its asset contexts,
  * and no history of either. The adapter keeps what it read, one sample a coin in each `PRICE_SAMPLE_GAP_MS` (the newest
@@ -125,6 +131,13 @@ const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   unifiedAccount: 'unified',
   portfolioMargin: 'portfolio_margin',
 };
+
+/**
+ * The mode the venue requires of a builder address for it to accrue builder fees, as the venue publishes it in its
+ * builder codes documentation: "Builder code addresses must be in standard mode to accrue builder fees". No `info` read
+ * answers it, so it is the venue's published word, held here.
+ */
+const BUILDER_REQUIRED_MODE: VenueAccountMode = 'standard';
 
 /** How many intervals one read of an older candle page covers at least. */
 const OLDER_CANDLES_SPAN = 720;
@@ -746,6 +759,24 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
   }
 
+  /**
+   * Our builder address's account mode as the venue's `userAbstraction` reports it, beside the mode the venue requires
+   * for it to accrue builder fees (J-ops-console-28). Read fresh: the builder's mode moves only by the builder's own
+   * switch, which this adapter never signs, so a kept answer could hide the move. A mode the venue names that we don't
+   * know is not known, never standard.
+   */
+  async builderAccountMode(builder: string): Promise<AsOf<VenueBuilderAccountMode>> {
+    const b = builder.toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(b)) throw refusal(this.venue.id, 'venue_rejected', 'builder must be a 0x address');
+    const reported = await this.info({ type: 'userAbstraction', user: b }, { fresh: true });
+    const mode = typeof reported === 'string' ? (ABSTRACTION_MODE[reported] ?? null) : null;
+    return this.asOf({
+      builder: b,
+      mode: mode === null ? { known: false } : { known: true, value: mode },
+      required: { known: true, value: BUILDER_REQUIRED_MODE },
+    });
+  }
+
   /** The account's spot balances, and its perp account's USDC (named `USDC`; listed at zero while it holds nothing). */
   private async spotAndPerps(user: string): Promise<{ spot: UserVenueBalance[]; perps: UserVenueBalance[]; time: number | undefined }> {
     const [perp, spotState] = await Promise.all([
@@ -1084,35 +1115,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * stop keeps a smaller cap from looping.
    */
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
-    const seen = new Map<string, { [key: string]: Json }>();
-    /** Every fill id a page answered, before `since` too: paging stops on a page that adds none. */
-    const paged = new Set<string>();
-    // Read from the hour `since` falls in (`FILLS_GRID_MS`), so asks a few seconds apart are one shared read; the
-    // fills before `since` are left out below.
-    const sinceMs = since.getTime();
-    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
-    for (;;) {
-      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
-      let added = 0;
-      let lastTime = startTime;
-      for (const entry of page) {
-        const f = obj(entry, 'fill');
-        const id = fillIdOf(f);
-        const time = int(f.time, 'fill time');
-        lastTime = Math.max(lastTime, time);
-        if (!paged.has(id)) {
-          paged.add(id);
-          added += 1;
-          if (time >= sinceMs) seen.set(id, f);
-        }
-      }
-      if (page.length < FILLS_PAGE_CAP || added === 0) break;
-      if (lastTime === startTime) {
-        // A full page all in one millisecond: the next page would be the same one. Refuse loudly rather than drop fills.
-        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
-      }
-      startTime = lastTime;
-    }
+    const seen = await this.fillsSince(account, since);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
       const coin = str(f.coin, 'fill coin');
@@ -1144,6 +1147,96 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         x.filledAt.getTime() - y.filledAt.getTime() || compareTid(x.tid, y.tid) || (x.symbol < y.symbol ? -1 : x.symbol > y.symbol ? 1 : 0),
     );
     return this.asOf(list.map(({ tid: _tid, ...fill }) => fill));
+  }
+
+  /** The venue's raw fills since `since` by fill id, paged as `fills` describes. */
+  private async fillsSince(account: UserVenueAccount, since: Date): Promise<Map<string, { [key: string]: Json }>> {
+    const seen = new Map<string, { [key: string]: Json }>();
+    /** Every fill id a page answered, before `since` too: paging stops on a page that adds none. */
+    const paged = new Set<string>();
+    // Read from the hour `since` falls in (`FILLS_GRID_MS`), so asks a few seconds apart are one shared read; the
+    // fills before `since` are left out below.
+    const sinceMs = since.getTime();
+    let startTime = Math.floor(sinceMs / FILLS_GRID_MS) * FILLS_GRID_MS;
+    for (;;) {
+      const page = arr(await this.info({ type: 'userFillsByTime', user: this.user(account), startTime, aggregateByTime: false }), 'fills');
+      let added = 0;
+      let lastTime = startTime;
+      for (const entry of page) {
+        const f = obj(entry, 'fill');
+        const id = fillIdOf(f);
+        const time = int(f.time, 'fill time');
+        lastTime = Math.max(lastTime, time);
+        if (!paged.has(id)) {
+          paged.add(id);
+          added += 1;
+          if (time >= sinceMs) seen.set(id, f);
+        }
+      }
+      if (page.length < FILLS_PAGE_CAP || added === 0) break;
+      if (lastTime === startTime) {
+        // A full page all in one millisecond: the next page would be the same one. Refuse loudly rather than drop fills.
+        throw refusal(this.venue.id, 'venue_rejected', `more than ${FILLS_PAGE_CAP} fills at ${startTime}: cannot page past them`);
+      }
+      startTime = lastTime;
+    }
+    return seen;
+  }
+
+  /**
+   * The account's liquidations since `since`, oldest first, from its own fills (`userFillsByTime`): a fill the venue
+   * marks `liquidation` whose `liquidatedUser` is this account (or names nobody) is one part. The venue names no
+   * liquidation id, so a liquidation is the venue's liquidation order (`oid`) and each part is a fill (`fillIdOf`).
+   * A counterparty's fill on someone else's liquidation names that other user and is left out. Each order the venue
+   * reports has filled, so every liquidation is `done`; the fee is the fill's `fee` as the venue charged it.
+   */
+  async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
+    const user = this.user(account);
+    const byOrder = new Map<string, { [key: string]: Json }[]>();
+    for (const f of (await this.fillsSince(account, since)).values()) {
+      if (f.liquidation === undefined || f.liquidation === null) continue;
+      const liquidated = obj(f.liquidation, 'fill liquidation').liquidatedUser;
+      if (liquidated !== undefined && str(liquidated, 'liquidatedUser').toLowerCase() !== user) continue;
+      const id = String(int(f.oid, 'liquidation oid'));
+      byOrder.set(id, [...(byOrder.get(id) ?? []), f]);
+    }
+    const list: UserVenueLiquidation[] = [];
+    for (const [liquidationId, fills] of byOrder) {
+      const sorted = [...fills].sort(
+        (x, y) => int(x.time, 'fill time') - int(y.time, 'fill time') || compareTid(String(int(x.tid, 'tid')), String(int(y.tid, 'tid'))),
+      );
+      const [first] = sorted;
+      if (first === undefined) continue;
+      const coin = str(first.coin, 'fill coin');
+      const m = await this.marketOfCoin(coin);
+      // The position before the first part, signed (above zero: long); a sell closes a long where the venue sends none.
+      const before = typeof first.startPosition === 'string' ? amt(first.startPosition, 'fill startPosition') : null;
+      const side: 'long' | 'short' =
+        before !== null && compare(before, ZERO) !== 0
+          ? compare(before, ZERO) > 0
+            ? 'long'
+            : 'short'
+          : first.side === 'A'
+            ? 'long'
+            : 'short';
+      list.push({
+        liquidationId,
+        symbol: m?.symbol ?? coin,
+        side,
+        state: 'done',
+        parts: sorted.map((f) => ({
+          partId: fillIdOf(f),
+          size: amt(f.sz, 'fill sz'),
+          price: amt(f.px, 'fill px'),
+          fee: amt(f.fee, 'fill fee'),
+          feeAsset: str(f.feeToken, 'feeToken'),
+          liquidatedAt: new Date(int(f.time, 'fill time')),
+        })),
+        startedAt: new Date(int(first.time, 'fill time')),
+      });
+    }
+    list.sort((x, y) => x.startedAt.getTime() - y.startedAt.getTime() || compareTid(x.liquidationId, y.liquidationId));
+    return this.asOf(list);
   }
 
   /**
@@ -1396,6 +1489,32 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           }
         : null,
     });
+  }
+
+  /**
+   * `UserVenue.depositRoutes` (J-wallet-24 #5 #6) from `spotMeta`: one row per token of a spot market the venue lists. A
+   * token linked to a HyperEVM contract (`evmContract`), and HYPE, the HyperEVM's own coin, reach the account on the
+   * venue by Hyperliquid's own route: sent on the HyperEVM to the token's system address, credited to the same address.
+   * The venue names that route and publishes no words of its own for it, so `how` is null. Every other token has no
+   * route the venue publishes (`network` null): not offered. Its USDC bridge is `UserVenueDepositRoute`, not this list.
+   */
+  async depositRoutes(): Promise<AsOf<readonly UserVenueAssetRoute[]>> {
+    const meta = obj(await this.info({ type: 'spotMeta' }), 'spotMeta');
+    const tokens = new Map<number, { name: string; linked: boolean }>();
+    for (const t of arr(meta.tokens, 'spotMeta.tokens')) {
+      const token = obj(t, 'token');
+      tokens.set(int(token.index, 'token index'), { name: str(token.name, 'token name'), linked: token.evmContract != null });
+    }
+    const routes = new Map<string, UserVenueAssetRoute>();
+    for (const m of arr(meta.universe, 'spotMeta.universe')) {
+      for (const index of arr(obj(m, 'spot market').tokens, 'spot market tokens')) {
+        const token = tokens.get(int(index, 'spot market token'));
+        if (token === undefined) throw new Error(`venue answer: spot market token ${String(index)} is not in spotMeta`);
+        const byEvm = token.linked || token.name === 'HYPE';
+        routes.set(token.name, { asset: token.name, network: byEvm ? HYPEREVM_NETWORK : null, how: null });
+      }
+    }
+    return this.asOf([...routes.values()].sort((x, y) => x.asset.localeCompare(y.asset)));
   }
 
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
