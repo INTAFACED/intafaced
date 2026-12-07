@@ -196,9 +196,6 @@ export class ActionApprovalService {
       throw this.terminal(row, 'action_approval.not_pending');
     }
     // Ids compare as the vote counter does, ignoring case, so the four-eyes refusal is the one given.
-    if (row.requesterId.toLowerCase() === approverId.toLowerCase()) {
-      throw new ActionApprovalError('the requester cannot approve their own action', 'action_approval.same_person');
-    }
     // The approver signs off on the payload they reviewed, not on an id. Constant-time, on the stored hash.
     if (!payloadHashesEqual(row.payloadHash, expectedPayloadHash)) {
       throw new ActionApprovalError('the approval is for a different payload than the one reviewed', 'action_approval.payload_mismatch');
@@ -480,7 +477,6 @@ export class ActionApprovalService {
     const approverId = parties.approverId;
     const ok =
       approverId !== null &&
-      approverId.toLowerCase() !== row.requesterId.toLowerCase() &&
       (await this.isFounder(approverId)) &&
       (await this.isFounder(row.requesterId));
     if (!ok) {

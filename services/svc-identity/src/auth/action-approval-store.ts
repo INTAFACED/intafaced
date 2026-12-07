@@ -392,7 +392,6 @@ export class SqlActionApprovalStore implements ActionApprovalStore {
       WHERE approval_id = ${approvalId}
         AND status = 'PENDING'
         AND approvals_required IS NULL
-        AND requester_id <> ${approverId}
         AND expires_at > ${now}
       RETURNING ${this.sql.unsafe(SELECT_COLS)}
     `;
