@@ -93,8 +93,9 @@
 }
 /* Where the redesign's control changes nothing under the pointer or pressed (its stylesheets have no rule for it), ours
    takes no layer either (issue 14433): the trading-kind tabs, the chart foot's interval and auto-scale keys, the book's
-   Flatten, the account's range segments, the scanner's tabs, a moving dialog's title and the indicators' icon keys. A
-   narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
+   Flatten, the account's range segments, the scanner's chosen tab, a moving dialog's title and the indicators' icon keys.
+   A narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays.
+   The scanner's other tabs (Volatility, Fundamentals) do react in the redesign, so they keep the layer (issue 14437). */
 .pd
   .rd
   :is(
@@ -103,7 +104,7 @@
     .autoscale,
     [data-testid='perps-book-head-flatten'],
     .account-timeframes button[aria-label],
-    .scan-tab,
+    .scan-tab.is-active,
     .lt-dialog-move,
     .lo-fly-icon
   ):not(:disabled):is(:hover, :active, [data-highlighted]) {
