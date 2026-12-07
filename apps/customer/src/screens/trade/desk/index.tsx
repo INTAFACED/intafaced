@@ -401,22 +401,23 @@ function DeskSkeleton({ venue = { mode: 'checking' } }: { venue?: VenueMode }) {
 
 /**
  * Pro desk, `/trade/spot/:pair` and its bare `/trade/spot` (UI-SPEC 5.7). In venue mode (B1: `/api/v1/venue/status`
- * says the user-venue door is on) a pair the venue lists as spot trades on the customer's own venue account (VenueSpotDesk.tsx)
- * and a pair it doesn't list shows the new desk's "not on the venue" state (VenueSpotGate.tsx), never today's desk; every
- * deployment with the door off is today's desk unchanged.
+ * says the user-venue door is on) a pair the venue lists as spot trades on the customer's own venue account (VenueSpotDesk.tsx); everything else, and
+ * every deployment with the door off, is today's desk unchanged.
  */
 export default function TradeDeskScreen(props: ScreenProps) {
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take a custodial order in
   // the window before the venue desk appears.
   if (venue.mode === 'checking') return <DeskSkeleton venue={venue} />;
-  if (venue.mode !== 'on') return <TodayDeskScreen {...props} />;
+  const today = <TodayDeskScreen {...props} />;
+  if (venue.mode !== 'on') return today;
   return (
     <VenueSpotGate
       mode={venue}
       pair={normalizePair(props.params.pair ?? defaultDeskPair)}
       bare={props.params.pair === undefined}
       search={props.search}
+      fallback={today}
     />
   );
 }

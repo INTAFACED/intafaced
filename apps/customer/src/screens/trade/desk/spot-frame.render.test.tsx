@@ -575,12 +575,12 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
   });
 });
 
-/** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, which never draws today's desk. */
+/** The Spot page with the venue on, as /trade/spot/:pair opens it (desk/index.tsx): the gate, with today's desk as its fallback. */
 async function renderGate(pair: string) {
   root = createRoot(host);
   const mounted = root;
   const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
-  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} />));
+  await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
 }
 
 describe('/trade/spot opens the new desk (#12918)', () => {
@@ -590,15 +590,12 @@ describe('/trade/spot opens the new desk (#12918)', () => {
     expect(desk).not.toBeNull();
     expect(desk!.querySelectorAll('[data-testid="perps-frame"]')).toHaveLength(1);
     expect(desk!.closest('[data-palette="lime-a"]')?.getAttribute('data-screen')).toBe('spot');
+    expect(count('today-desk')).toBe(0);
   });
 
-  it('a pair the venue doesn’t list draws the new desk’s not-on-the-venue state, with a way to a listed pair (#14337)', async () => {
+  it('a pair the venue doesn’t list draws today’s desk, with no frame', async () => {
     await renderGate('NOTLISTED-USDT');
-    const desk = document.querySelector('[data-testid="if-desk"][data-unlisted="NOTLISTED-USDT"]');
-    expect(desk).not.toBeNull();
-    expect(desk!.textContent).toContain('NOTLISTED-USDT isn’t on the venue');
-    expect(desk!.querySelector<HTMLAnchorElement>(`a[href="/trade/spot/${market.symbol}"]`)?.textContent).toBe(`Open ${market.symbol}`);
-    expect(count('dk-order')).toBe(0);
+    expect(count('today-desk')).toBe(1);
     expect(count('perps-frame')).toBe(0);
   });
 
