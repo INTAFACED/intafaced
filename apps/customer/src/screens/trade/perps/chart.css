@@ -97,12 +97,6 @@
   overflow: hidden;
   white-space: nowrap;
 }
-/* The interval the chart draws, beside the market's name: kept whole while the figures give way. */
-.chart-header > .chart-head-interval {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 /* The first line's own start, so the price too can go on to the second. */
 .chart-figures::before {
   content: '';
@@ -110,6 +104,12 @@
 }
 .chart-figures > .chart-price {
   flex: none;
+}
+/* The interval the chart draws, first of the figures beside the market's name: the last of them to give way. */
+.chart-figures > .chart-head-interval {
+  flex: none;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .chart-figures > .chart-change {
   min-inline-size: 0;

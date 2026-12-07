@@ -447,11 +447,12 @@ export function PerpsChart({
         <span className="pd-head-cell pd-head-search">
           <ChartSearch head={head} />
         </span>
-        {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1). */}
-        <span className="chart-head-interval" data-testid="perps-chart-head-interval">
-          {intervalLabel(interval)}
-        </span>
         <span className="chart-figures">
+          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1):
+              first of the figures, so it is the last to give way. */}
+          <span className="chart-head-interval" data-testid="perps-chart-head-interval">
+            {intervalLabel(interval)}
+          </span>
           <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
             {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
