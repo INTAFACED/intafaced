@@ -258,7 +258,7 @@ pub fn enrol(
                 &user_id,
                 &source,
                 &bypassed,
-                &reason,
+                &source,
                 &actor_id,
                 &now.iso(),
             ],
