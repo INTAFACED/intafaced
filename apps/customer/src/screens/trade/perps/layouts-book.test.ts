@@ -340,17 +340,36 @@ describe('a table arranged in a layout’s panel', () => {
   });
 });
 
-describe('a Trade the account kept as it shipped before issue 13097', () => {
-  it("opens in Trade's arrangement now, its ticket on the first screen, with nothing written; one arranged since stays", async () => {
-    // Trade as accounts kept it before: the order ticket a window high below the last column.
-    const BEFORE: Record<string, { x: number; y: number; w: number; h: number }> = {
+type Grids = Record<string, { x: number; y: number; w: number; h: number }>;
+// Trade as accounts kept it before issue 13097 (the order ticket a window high below the last column), and as issue 13097
+// shipped it (the chart over the positions, the ticket over the recent orders), until the redesign's S01 (issue 13830).
+const KEPT_TRADES: [string, Grids][] = [
+  [
+    'before issue 13097',
+    {
       account: { x: 0, y: 0, w: 6, h: 10 },
       markets: { x: 0, y: 10, w: 6, h: 14 },
       chart: { x: 6, y: 0, w: 12, h: 24 },
       orders: { x: 18, y: 0, w: 6, h: 11 },
       positions: { x: 18, y: 11, w: 6, h: 13 },
       order: { x: 18, y: 24, w: 6, h: 24 },
-    };
+    },
+  ],
+  [
+    'as issue 13097 shipped it',
+    {
+      account: { x: 0, y: 0, w: 6, h: 10 },
+      markets: { x: 0, y: 10, w: 6, h: 14 },
+      chart: { x: 6, y: 0, w: 12, h: 14 },
+      positions: { x: 6, y: 14, w: 12, h: 10 },
+      order: { x: 18, y: 0, w: 6, h: 18 },
+      orders: { x: 18, y: 18, w: 6, h: 6 },
+    },
+  ],
+];
+
+describe.each(KEPT_TRADES)('a Trade the account kept %s', (_when, BEFORE) => {
+  it("opens in Trade's arrangement now, the redesign's S01, with nothing written; one arranged since stays", async () => {
     const savedAt = '2026-12-01T00:00:00.000Z';
     const shipped = first().layouts.map(({ id, name, desk }) => ({
       id,
@@ -363,11 +382,10 @@ describe('a Trade the account kept as it shipped before issue 13097', () => {
     const book = await device().open('a', a.io);
     const trade = named(book, 'Trade').desk;
     for (const one of trade.panels) expect(one.grid, one.id).toEqual(first().layouts[0]!.desk.panels.find((p) => p.id === one.id)!.grid);
-    expect(trade.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 0 });
-    // Theirs, arranged since, as they left it: its ticket still below the window.
+    expect(trade.panels.find((p) => p.id === 'chart')!.grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    // Theirs, arranged since, as they left it.
     expect(named(book, 'Mine').desk).toEqual(theirs.desk);
-    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: 0 });
-    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'order')!.grid).toMatchObject({ y: 24 });
+    expect(named(book, 'Mine').desk.panels.find((p) => p.id === 'orders')!.grid).toMatchObject({ x: 17, y: BEFORE.orders!.y });
     // Read, not rewritten: the account keeps what it had.
     expect(a.held.writes).toBe(0);
   });
