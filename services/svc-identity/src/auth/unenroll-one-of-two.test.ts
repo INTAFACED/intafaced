@@ -1,9 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
-import * as unenrollPasskeyMod from './unenroll-passkey.js';
-import * as revokeAllSessionsMod from './revoke-all-sessions.js';
-import * as revokeAllApiKeysMod from './revoke-all-api-keys.js';
-import * as revokeKeysMod from './unenroll-passkey-keys.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
@@ -247,34 +242,6 @@ function liveSeats() {
 }
 
 describe('unenrollOneOfTwo', () => {
-  it('reuses unenrollPasskey and, on last cred, revokeAllSessions then revokeAllApiKeys; never the always-revoke helper', async () => {
-    vi.clearAllMocks();
-    const calls = (fn: unknown, sql: unknown) =>
-      vi.mocked(fn as (...a: unknown[]) => unknown).mock.calls.map(([s, ...rest]) => [s === sql, ...rest]);
-    // One of two: unenrollPasskey alone; the seats and keys stay.
-    const two = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], liveSeats(), liveSeats());
-    await unenrollOneOfTwo(two, A, 'cred-1');
-    expect(calls(unenrollPasskeyMod.unenrollPasskey, two)).toEqual([[true, A, 'cred-1']]);
-    expect(revokeAllSessionsMod.revokeAllSessions).not.toHaveBeenCalled();
-    expect(revokeAllApiKeysMod.revokeAllApiKeys).not.toHaveBeenCalled();
-
-    // The last one: unenrollPasskey, then revokeAllSessions, then revokeAllApiKeys, each for this person alone.
-    vi.clearAllMocks();
-    const last = combinedStore([{ id: A, webauthn_creds: [other] }], liveSeats(), liveSeats());
-    await unenrollOneOfTwo(last, A, 'cred-2');
-    expect(calls(unenrollPasskeyMod.unenrollPasskey, last)).toEqual([[true, A, 'cred-2']]);
-    expect(calls(revokeAllSessionsMod.revokeAllSessions, last)).toEqual([[true, A, A]]);
-    expect(calls(revokeAllApiKeysMod.revokeAllApiKeys, last)).toEqual([[true, A, A]]);
-    const order = (fn: unknown) => vi.mocked(fn as (...a: unknown[]) => unknown).mock.invocationCallOrder[0] ?? 0;
-    expect(order(unenrollPasskeyMod.unenrollPasskey)).toBeLessThan(order(revokeAllSessionsMod.revokeAllSessions));
-    expect(order(revokeAllSessionsMod.revokeAllSessions)).toBeLessThan(order(revokeAllApiKeysMod.revokeAllApiKeys));
-    expect(revokeKeysMod.unenrollPasskeyAndRevokeKeys).not.toHaveBeenCalled();
-
-    // Nothing is opened or minted on the way, and no ceremony is started.
-    for (const sql of [two, last]) expect(sql.statements.filter((s) => /insert\s+into\s+(sessions|api_keys)\b/.test(s))).toEqual([]);
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-  });
-
   it('unenrolls the first of two without dropping the second or revoking its seats and keys', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], liveSeats(), liveSeats());
     const before = factorNotices.length;

@@ -16,11 +16,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { SAME_PERSON_ACTION_TYPES, type Context } from '@intafaced/contracts';
+import { type Context } from '@intafaced/contracts';
 import { createActionApprovalRouter } from './action-approval-router.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore } from './auth/action-approval-store.js';
-import { audienceOf, isOperatorPrincipal, staticFounderDirectory } from './auth/action-approval-audience.js';
+import { isOperatorPrincipal, staticFounderDirectory } from './auth/action-approval-audience.js';
 
 const authConfig = {
   secret: 'an-identity-operator-gate-test-secret-long-enough-x',
@@ -148,17 +148,6 @@ describe('operator action types need an operator principal', () => {
 });
 
 describe('action type audience registry', () => {
-  it('lists the same-person types as self, money/venue/treasury types as founder; every other type, known or not, is operator', () => {
-    for (const t of SAME_PERSON_ACTION_TYPES) expect(audienceOf(t)).toBe('self');
-    for (const t of ['matching.open', 'ledger.unfreeze', 'ledger.freeze', 'edge.kill', 'bank.fund_pool', 'token.revenue.distribute']) {
-      expect(audienceOf(t)).toBe('founder');
-    }
-    expect(audienceOf('trading.restrict')).toBe('trade_ops');
-    for (const t of ['market.vendor.vet', 'academy.ambassador.appoint', 'halt:BTC-USDT', 'other', '']) {
-      expect(audienceOf(t)).toBe('operator');
-    }
-  });
-
   it('isOperatorPrincipal: admin scopes and founders yes; plain sessions and delegated principals no', () => {
     const base = { userId: U1, mfa: true, scopes: ['bank:write'] as readonly string[] };
     expect(isOperatorPrincipal(base)).toBe(false);

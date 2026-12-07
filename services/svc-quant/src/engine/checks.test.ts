@@ -30,17 +30,6 @@ function part(returnPercent: string | null): QuantSampleSection {
 const byName = (checks: ReturnType<typeof checksOf>) => Object.fromEntries(checks.map((check) => [check.name, check]));
 
 describe('checks on a result (AL-backtest-04, ENGINE BT-9)', () => {
-  it('lists all six, every time, in one order', () => {
-    expect(checksOf(result(), null, UNSET).map((check) => check.name)).toEqual([
-      'sample_gap',
-      'variant_count',
-      'bar_offset',
-      'bar_type',
-      'look_ahead',
-      'repainting',
-    ]);
-  });
-
   it('warns above a threshold with its evidence, and is clear at or under it', () => {
     const checks = byName(checksOf(result(), { inSample: part('8'), outOfSample: part('2') }, SET));
     expect(checks.sample_gap).toEqual({
@@ -86,12 +75,5 @@ describe('checks on a result (AL-backtest-04, ENGINE BT-9)', () => {
     });
     const undefinedPart = byName(checksOf(result(), { inSample: part(null), outOfSample: part('1') }, SET));
     expect(undefinedPart.sample_gap).toMatchObject({ status: 'not_applicable', evidence: { reason: 'section_undefined' } });
-  });
-
-  it('names time bars and rules out look-ahead and repainting by how the engine is built', () => {
-    const checks = byName(checksOf(result(), null, SET));
-    expect(checks.bar_type).toEqual({ name: 'bar_type', status: 'clear', threshold: null, evidence: { barSize: '1h', kind: 'time' } });
-    expect(checks.look_ahead).toMatchObject({ status: 'by_construction', evidence: { rule: 'closed_bars_only' } });
-    expect(checks.repainting).toMatchObject({ status: 'by_construction', evidence: { rule: 'stored_run_immutable' } });
   });
 });

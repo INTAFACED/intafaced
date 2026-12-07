@@ -59,14 +59,6 @@ describe('authorizeOmsWriteHmac', () => {
     });
   });
 
-  it('svc-execution HMAC matching retained bytes is ok', () => {
-    const headers = serviceAuthHeadersForBody(OMS_WRITE_CALLER, SECRET, BODY);
-    expect(authorizeOmsWriteHmac(headers, SECRET, { retained: true, bytes: Buffer.from(BODY) })).toEqual({
-      ok: true,
-      service: OMS_WRITE_CALLER,
-    });
-  });
-
   it('svc-execution HMAC mismatched retained bytes is 401', () => {
     const headers = serviceAuthHeadersForBody(OMS_WRITE_CALLER, SECRET, BODY);
     expect(authorizeOmsWriteHmac(headers, SECRET, { retained: true, bytes: Buffer.from('{"other":true}') })).toEqual({

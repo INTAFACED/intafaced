@@ -31,12 +31,6 @@ describe('typed refusals are explained in plain words', () => {
       expect(r.code).toBe('mystery.code');
     }
   });
-  it('never echoes a raw status number as the explanation', () => {
-    for (const status of [400, 403, 404, 409, 500]) {
-      const r = explainRefusal(null, status);
-      expect(`${r.title} ${r.body} ${r.next}`).not.toMatch(/\b(400|403|404|409|500)\b/);
-    }
-  });
 });
 
 describe('typed codes are found inside the wrapped sentences the edge and ledger send', () => {

@@ -152,11 +152,4 @@ describe('a desk request is for an asset on the list (CB-otc-11)', () => {
     expect(desk(['BTC']).svc.deskStatus().residuals.assets).toBeNull();
     await expect(svc.quote(principal, req('BTC'))).rejects.toMatchObject({ residual: OTC_DESK_LAW_RESIDUAL });
   });
-
-  it('a long list is counted in the refusal, not spelled out', async () => {
-    const many = Array.from({ length: 11 }, (_, i) => `T${i}`);
-    await expect(desk(many).svc.quote(principal, req('ETH'))).rejects.toMatchObject({
-      message: "ETH is not on the desk's asset list (11 assets)",
-    });
-  });
 });

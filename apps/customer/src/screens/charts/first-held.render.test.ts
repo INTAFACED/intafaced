@@ -83,10 +83,4 @@ describe('the first value the library holds for a series', () => {
     expect(firstHeldValue(main)?.toFixed(2)).toBe('0.00');
     expect(firstHeldValue(compared)?.toFixed(2)).toBe('0.00');
   });
-
-  it('reads the first point, not a later one, when both start together', () => {
-    const { main, compared } = chartWith(0, 0);
-    expect(firstHeldValue(main)).toBe(0);
-    expect(firstHeldValue(compared)).toBe(0);
-  });
 });

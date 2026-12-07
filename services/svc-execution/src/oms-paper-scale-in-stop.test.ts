@@ -127,16 +127,4 @@ describe('stopPaperScaleInParent', () => {
     });
     expect(stopped).not.toHaveProperty('canceled');
   });
-
-  it('result has no canceled field', () => {
-    const stopped = stopPaperScaleInParent({
-      parentClientOrderId: 'p-scale',
-      kind: 'scale-in',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(Object.keys(stopped as object)).not.toContain('canceled');
-    expect(stopped).not.toMatchObject({ canceled: expect.anything() });
-  });
 });

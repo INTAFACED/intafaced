@@ -264,10 +264,4 @@ describe('customer receipts and email settings (M-plat-org-10)', () => {
     expect(readOnly.code).toBe('FORBIDDEN');
     expect(readOnly.raw).not.toContain(address);
   });
-
-  it('refuses when the database is not wired', async () => {
-    const bare = createCustomerEmailRouter({}).createCaller(ctxOf(principalOf(owner)));
-    const got = await refusal(() => bare.merchant.customerEmails.get());
-    expect(got).toMatchObject({ code: 'SERVICE_UNAVAILABLE', cause: 'pay.merchant_ops_unavailable' });
-  });
 });

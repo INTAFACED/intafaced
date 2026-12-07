@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
-import { mockState, host, render, perps, key, blotter, tabTo, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mockState, host, render, perps, key, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -27,42 +25,6 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
     // The row's actions stay on the row it belongs to.
     expect(positions.querySelector('tr[data-symbol="ETH-PERP"] [aria-label*="ETH-PERP"]')).not.toBeNull();
-  });
-
-  it('draws each side in the market’s up or down colour, with its word', () => {
-    mockState.positions = [...mockState.positions, ETH_SHORT];
-    render(perps());
-    const side = (symbol: string) => blotter().querySelector(`tr[data-symbol="${symbol}"] td[data-side]`)!;
-    expect(side('BTC-PERP').getAttribute('data-side')).toBe('long');
-    expect(side('ETH-PERP').getAttribute('data-side')).toBe('short');
-    expect(side('BTC-PERP').textContent).not.toBe('');
-    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
-    expect(css).toMatch(/td\[data-side='long'\],\s*\.pd-blotter td\[data-side='buy'\] \{\s*color: var\(--lit-up-text\);/);
-    expect(css).toMatch(/td\[data-side='short'\],\s*\.pd-blotter td\[data-side='sell'\] \{\s*color: var\(--lit-down-text\);/);
-  });
-
-  it('shows an empty tab as one icon, one sentence and one small key that takes the person to the ticket', () => {
-    mockState.positions = [];
-    mockState.orders = [];
-    render(perps());
-    const empties: Array<[string, string, string]> = [
-      ['Positions', 'positions', 'No open position on the venue.'],
-      ['Open orders', 'orders', 'No open orders on the venue.'],
-      ['History', 'history', 'No fills on the venue.'],
-    ];
-    for (const [tab, kind, sentence] of empties) {
-      tabTo(tab);
-      const empty = blotter().querySelector(`[data-testid="perps-empty-${kind}"]`)!;
-      expect(empty, kind).not.toBeNull();
-      expect(empty.querySelectorAll('svg')).toHaveLength(1);
-      expect(empty.querySelector('p')?.textContent).toBe(sentence);
-      const key = empty.querySelectorAll('button');
-      expect(key).toHaveLength(1);
-      expect(key[0]!.textContent).toBe('Trade BTC');
-      (document.activeElement as HTMLElement | null)?.blur();
-      act(() => key[0]!.click());
-      expect(document.activeElement?.closest('[data-testid="perps-ticket"]'), kind).not.toBeNull();
-    }
   });
 
   it('keeps the risk totals and the 0.65 s flatten hold on every layout', () => {

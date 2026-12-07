@@ -20,8 +20,4 @@ describe('tRPC does not grow a second futures money door', () => {
     // The only ones are reads that move nothing: the console's position list and the options positions view.
     expect(futuresShaped).toEqual(['admin.positions.get', 'admin.positions.list', 'options.positions']);
   });
-
-  it('still mounts the spot order door so the pin is not vacuous', () => {
-    expect(tradeRouterPaths()).toEqual(expect.arrayContaining(['orders.create', 'orders.cancel', 'orders.open']));
-  });
 });

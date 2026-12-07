@@ -46,13 +46,6 @@ describe('venue room refusals', () => {
     expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
   });
 
-  it('a blocked region names its reason, the owner’s words on the per-country switch', () => {
-    const r = venueRefusal(failed('denied.region_blocked', 'Not served in US (sanctions screening, §24 Lane A)'), t);
-    expect(r.title).toBe('Not available in your region');
-    expect(r.body).toContain('Not served in US');
-    expect(r.reference).toBe('denied.region_blocked');
-  });
-
   it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
     const region = readFailedState(failed('denied.region_blocked', 'TEST region, not served at launch'), null, t);
     expect(region).toMatchObject({

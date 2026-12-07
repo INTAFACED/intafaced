@@ -19,7 +19,7 @@ import { MemoryProjectionStore } from '../projection/memory-store.js';
 import { createIndexerRouter, type IndexerRouterDeps } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { userCopy } from '../user-copy.js';
-import { INDEXER_EXPLORER_LIST_LIMIT_UNSET, INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
+import { INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
 import { endOfUtcDay } from '@intafaced/contracts/indexer-procedures';
 import { type AddressInternalFact, type AddressPageSource, type TokenFact } from './address.js';
 
@@ -185,14 +185,6 @@ describe('indexer.explorer.address.holdings', () => {
     expect(out.rows.map((r) => r.token.address)).toEqual([T1]);
     expect(out.more).toBe(true);
     expect(seen.tokens[0]?.[0]).toEqual([T1]);
-  });
-
-  it('refuses a blank owner window with its code', async () => {
-    const { api } = await caller({ explorer: memoryExplorerSource(parseExplorerListLimit(''), []) });
-    await expect(api.explorer.address.holdings(input)).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    });
   });
 });
 

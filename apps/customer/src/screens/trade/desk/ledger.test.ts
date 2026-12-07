@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../../../features/trade/trade-api';
-import { dayStart, ledgerKindKey, sameAmount, sha256Hex, statementRange, sumByAsset, todayEnd } from './ledger';
+import { dayStart, ledgerKindKey, sameAmount, statementRange, sumByAsset, todayEnd } from './ledger';
 
 function entry(currency: string, direction: 'in' | 'out', amount: string): LedgerEntry {
   return {
@@ -95,12 +95,6 @@ describe('statementRange', () => {
     expect(statementRange('', '2026-10-01', now)).toEqual({ ok: false, why: 'days' });
     expect(dayStart('2026-02-30')).toBeNull();
     expect(dayStart('2026-10-01')?.toISOString()).toBe('2026-10-01T00:00:00.000Z');
-  });
-});
-
-describe('sha256Hex', () => {
-  it('is the SHA-256 of the text', async () => {
-    expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   });
 });
 

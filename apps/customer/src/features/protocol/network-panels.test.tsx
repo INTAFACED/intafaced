@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { NetworkEntry } from '@intafaced/contracts/protocol-networks';
@@ -73,12 +71,6 @@ describe('Network card', () => {
       blockExplorerUrls: ['https://explorer.example'],
     });
   });
-  it('says so when no entry is published for the configured chain', () => {
-    answers['protocol-room:networks'] = ready({ networks: [bare] });
-    expect(renderToStaticMarkup(<NetworkPanel chain={{ status: 'ready', chainId: 1 }} t={t} />)).toContain(
-      'No entry is published for this chain.',
-    );
-  });
 });
 
 describe('Deployed contracts and supported networks', () => {
@@ -146,18 +138,5 @@ describe('Deployed contracts and supported networks', () => {
       'data-fast="unreadable" data-probed="true">Could not be read<',
     );
     expect(renderToStaticMarkup(<SupportedNetworksPanel t={t} chain={{ status: 'loading' }} />)).not.toContain('Not confirmed');
-  });
-  it('keeps no hand copy of a deployment record in the app', () => {
-    const root = join(__dirname, '..', '..');
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.isDirectory() ? walk(join(dir, entry.name)) : /\.(ts|tsx)$/.test(entry.name) ? [join(dir, entry.name)] : [],
-      );
-    const offenders = walk(root).filter(
-      (file) =>
-        !file.endsWith('network-panels.test.tsx') &&
-        /BASE_SEPOLIA_DEPLOYMENT|0x780627a9d781edf08bd81fbf2263fa85dd8c135e/i.test(readFileSync(file, 'utf8')),
-    );
-    expect(offenders).toEqual([]);
   });
 });

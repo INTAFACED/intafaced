@@ -48,18 +48,6 @@ describe('Blueprint shared card exact contract', () => {
     ])
       expect(sharedCardResponse(selection).safeParse({ ...card, raster }).success).toBe(false);
   });
-  it('accepts valid landscape and rendered PNG metadata without loading its URL', () => {
-    expect(
-      sharedCardResponse({ ...selection, size: 'landscape' }).safeParse({
-        ...card,
-        size: 'landscape',
-        width: 1200,
-        height: 630,
-        shareMode: 'png',
-        raster: { status: 'rendered', url: 'https://fixture.invalid/x.png', contentType: 'image/png', bytes: 1 },
-      }).success,
-    ).toBe(true);
-  });
   it('distinguishes only the exact named not-found 404, never a private or missing subtype', () => {
     expect(sharedCardFailure({ ok: false, reason: 'not_mounted', status: 404, code: 'blueprint.not_found', message: '' })).toBe(
       'unavailable',

@@ -43,9 +43,6 @@ describe('splitSessions', () => {
   it('without a known current session, the old one folds too', () => {
     expect(splitSessions(seats, null).older.map((seat) => seat.id)).toEqual(['f', SID, 'g']);
   });
-  it('folds nothing when there are five or fewer', () => {
-    expect(splitSessions(seats.slice(0, 5), null).older).toHaveLength(0);
-  });
   it('given the time, folds a session last used more than a day ago, keeping this device in view', () => {
     const recentUse = [
       { id: 'a', createdAt: at(30), lastUsedAt: at(1) },

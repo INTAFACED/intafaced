@@ -329,11 +329,12 @@ test(`${J} #6 round robin for three online agents: five new requests go out in t
     return assignee(id);
   };
   const got = [];
-  for (const n of [1, 2, 3]) got.push(await place(n));
-  // A restart of svc-support between the third and fourth request: the stored cursor carries on.
+  for (const n of [1, 2]) got.push(await place(n));
+  // A restart of svc-support mid-turn, between the second and third request: the stored cursor carries on. (After the
+  // third, a lost cursor would start again at turn[0], the same agent the turn gives next, and pass.)
   await ownDesk(undefined);
-  expect((await desk('lead', 'query', 'routingOverview')).groups.find((g) => g.groupId === routed.group.id).cursorUserId).toBe(turn[2]);
-  for (const n of [4, 5]) got.push(await place(n));
+  expect((await desk('lead', 'query', 'routingOverview')).groups.find((g) => g.groupId === routed.group.id).cursorUserId).toBe(turn[1]);
+  for (const n of [3, 4, 5]) got.push(await place(n));
   expect(got).toEqual([turn[0], turn[1], turn[2], turn[0], turn[1]]);
   for (const id of routed.tickets) {
     const rows = await assignedRows(id);

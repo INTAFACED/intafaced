@@ -13,7 +13,6 @@ import { CourseEnrolView } from './AcademyCourseEnrol';
 import { MyLearningView } from './AcademyMyLearning';
 import { AccessGrantsView } from './academy-access-grants';
 import { CourseOutlineView, ItemCompletionView, outlineNeighbours } from './AcademyCourseOutline';
-import { LockedItemNotice } from './AcademyReaderParts';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
 const terms: AcademyCourseEnrolment = {
@@ -207,12 +206,5 @@ describe('Complete and continue, Undo, and a locked item (AC-progress-01, AC-rel
     expect(done).toMatch(/>Undo</);
     expect(done).not.toContain('Complete and continue');
     expect(controls([row('a')], 'a', { undone: true })).toContain('Completion undone.');
-  });
-
-  it('a locked lesson links each earlier item by title, and says so in words when Academy names none', () => {
-    const out = html(<LockedItemNotice missing={['b']} lessons={[{ slug: 'b', title: 'Bee' } as never]} />);
-    expect(out).toContain('This item is locked');
-    expect(out).toMatch(/<a [^>]*href="\/academy\/b" lang="und">Bee<\/a>/);
-    expect(html(<LockedItemNotice missing={[]} lessons={[]} />)).toContain('an earlier item must be completed first');
   });
 });

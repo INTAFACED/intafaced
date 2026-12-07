@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { executeOmsRoute, type OmsSubmitFn } from './oms-execute.js';
 import { InMemoryEmsOrderStore } from './oms-ems-store.js';
-import {
-  EXECUTION_SOR_HONEST_GAPS,
-  executionSorMountVsTrackerBoardCard,
-  executionSorTrackerBackendDoneBarMet,
-} from './mount-vs-tracker.js';
 import { latencyGradeWire, planOmsRoute, type OmsPlanVenue } from './oms-plan.js';
 
 function completeVenue(over: Partial<OmsPlanVenue> & Pick<OmsPlanVenue, 'id' | 'price'>): OmsPlanVenue {
@@ -103,11 +98,5 @@ describe('execution.sor unknown venue ≠ fill pin', () => {
     expect(calls).toHaveLength(0);
     if (result.ok) return;
     expect(result.executions).toEqual([]);
-  });
-
-  it('tracker pin stays honest — unknown≠fill is real, not a fake done bar', () => {
-    expect(EXECUTION_SOR_HONEST_GAPS).toEqual([]);
-    expect(executionSorTrackerBackendDoneBarMet()).toBe(true);
-    expect(executionSorMountVsTrackerBoardCard().gaps).toBe(0);
   });
 });

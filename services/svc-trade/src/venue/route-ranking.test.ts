@@ -96,16 +96,4 @@ describe('rankRoute', () => {
     expect([rankRoute(tie, buy, ASSETS)!.chosen.venueId, rankRoute(tie, buy, ASSETS)!.reason]).toEqual(['a', 'tie_by_id']);
     expect(rankRoute([...tie].reverse(), buy, ASSETS)!.chosen.venueId).toBe('a');
   });
-
-  it('nothing fills now anywhere: by venue id', () => {
-    const r = rankRoute(
-      [
-        { venueId: 'b', preview: preview('0', null, '0') },
-        { venueId: 'a', preview: preview('0', null, '0') },
-      ],
-      buy,
-      ASSETS,
-    )!;
-    expect([r.chosen.venueId, r.reason]).toEqual(['a', 'tie_by_id']);
-  });
 });

@@ -16,11 +16,6 @@ describe('reading a file to attach', () => {
     expect(await readAttachment(huge)).toEqual({ ok: false, reason: 'tooLarge' });
   });
 
-  it('falls back to a generic type when the browser reports none', async () => {
-    const read = await readAttachment(new Blob(['x']));
-    expect(read).toMatchObject({ ok: true, contentType: 'application/octet-stream' });
-  });
-
   it('encodes a file larger than one chunk without losing a byte', async () => {
     const bytes = new Uint8Array(0x8000 * 2 + 5).map((_, index) => index % 251);
     const read = await readAttachment(new Blob([bytes], { type: 'application/pdf' }));

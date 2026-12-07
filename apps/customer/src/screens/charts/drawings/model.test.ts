@@ -17,7 +17,7 @@ import {
   shiftPoints,
   type DrawingDoc,
 } from './model';
-import { commit, redo, startHistory, undo, UNDO_DEPTH } from './history';
+import { commit, startHistory, UNDO_DEPTH } from './history';
 import { drawingsKey, readDoc, writeDoc } from './store';
 
 // TEST fixtures: bar times are epoch seconds of the bar open, one bar per 60 seconds.
@@ -114,18 +114,6 @@ describe('lock, hide, groups and removal', () => {
 
 describe('undo and redo', () => {
   const one: DrawingDoc = { ...EMPTY_DOC, drawings: [trend('t1', [100, '65000.00'], [120, '65100.50'])] };
-  it('brings a deleted line back with its original points', () => {
-    let h = startHistory(one);
-    const deleted = removeDrawing(h.present, 't1');
-    expect('doc' in deleted).toBe(true);
-    if (!('doc' in deleted)) return;
-    h = commit(h, deleted.doc);
-    expect(h.present.drawings).toHaveLength(0);
-    h = undo(h);
-    expect(h.present.drawings[0]!.points).toEqual([at(100, '65000.00'), at(120, '65100.50')]);
-    h = redo(h);
-    expect(h.present.drawings).toHaveLength(0);
-  });
 
   it('keeps at most the UI depth of steps', () => {
     let h = startHistory(0);

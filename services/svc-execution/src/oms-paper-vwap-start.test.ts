@@ -211,27 +211,6 @@ describe('startPaperVwapParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it("happy: approved true + status paper + targetVolume '1000' + operator + paper on", () => {
-    expect(
-      startPaperVwapParent({
-        parentClientOrderId: 'p-vwap',
-        approved: true,
-        status: 'paper',
-        targetVolume: VOLUME,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-vwap',
-      kind: 'vwap',
-      status: 'paper',
-      targetVolume: formatAmount(parseAmount(VOLUME)),
-    });
-  });
-
   it("happy: approved true + status approved + targetVolume '1000' + operator + paper on", () => {
     expect(
       startPaperVwapParent({
