@@ -10,6 +10,8 @@ import { useResource } from '../../../shared/resource';
 import { useSeriesMarks, type SeriesMark } from '../../../shared/chart-marks';
 import { chartValue } from '../../../shared/chart-value';
 import { displayAmount } from '../../../shared/money';
+import { isVerifyFirst } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { Waiting } from '../../more';
 import { useApi } from '../../session';
 import { TestMark } from '../venue/volt/VoltVenue';
@@ -44,6 +46,13 @@ export function TradeReplay({ owner, tradeId }: { owner: string; tradeId: string
     </a>
   );
   if (read.resource.status === 'loading') return <Waiting label={t('replayLoading')} />;
+  if (read.resource.status === 'failed' && isVerifyFirst(read.resource.failure))
+    return (
+      <section className="lt-stack" data-testid="trade-replay">
+        <VerifyFirstNote code={read.resource.failure.code ?? undefined} />
+        {back}
+      </section>
+    );
   if (read.resource.status === 'failed')
     return (
       <section className="lt-stack" data-testid="trade-replay">
