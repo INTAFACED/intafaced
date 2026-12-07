@@ -40,7 +40,7 @@
     flex: none;
   }
   .pdc-main .chart-footer :is(.tf, .interval, .interval-btn, .autoscale, .autoscale-name) {
-    font-size: 0.857142857rem;
+    font-size: var(--lit-type-label-size);
     font-weight: 600;
   }
 }
@@ -229,7 +229,7 @@
   block-size: 1.714285714rem;
   padding-inline: 0.571428571rem;
   border-radius: var(--lit-radius-chip);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 /* The two keys are one grey, as the redesign's workspace and scanner pictures (S01, S03) draw them; only the words tell
@@ -271,7 +271,7 @@
 .chart-footer .autoscale-name {
   margin-inline-start: -0.357142857rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -313,7 +313,7 @@
 /* The Range menu is the redesign's range picker (`time_range_select`, issue 13829): 32 tall, 13px bold, 12px ends. */
 .pdc-main .chart-footer > .range-menu .interval-btn {
   padding-inline: 0.857142857rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 
@@ -341,7 +341,7 @@
   inset-inline: 6rem;
   margin: 0;
   color: var(--muted);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   text-align: center;
   pointer-events: none;
 }
@@ -375,7 +375,7 @@
   align-items: flex-start;
   gap: 0.285714286rem;
   color: var(--text);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   font-weight: 700;
   pointer-events: none;
 }
@@ -433,7 +433,7 @@
     min-inline-size: 4.7143rem;
     block-size: 1.7143rem;
     padding-inline: 0.5714rem;
-    font-size: 0.9286rem;
+    font-size: var(--lit-type-body-size);
     font-weight: 700;
   }
   .order-bar > .position-pill {
@@ -444,7 +444,7 @@
   .order-bar > .ohlc {
     block-size: 1.7143rem;
     margin-inline-start: 0.8929rem;
-    font-size: 0.9286rem;
+    font-size: var(--lit-type-body-size);
   }
   .ohlc [data-testid='pc-legend'] {
     line-height: 1.7143rem;
@@ -564,7 +564,7 @@
 /* The market's trading session, with the band's own colour before its words. */
 .pdc-session {
   color: var(--lit-text-2);
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdc-session::before {
   content: '';
@@ -608,7 +608,7 @@
   flex-direction: column;
   gap: 0.15rem;
   margin: 0;
-  font-size: 0.857rem;
+  font-size: var(--lit-type-label-size);
 }
 .pdc-pnl-figures {
   display: grid;
@@ -775,7 +775,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: start;
   gap: 0 0.5714rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.2857rem;
 }
 /* With the head's Flatten (a perpetuals ladder), its square stands between the figures and the position and order lines. */
@@ -814,7 +814,7 @@
 }
 .pdc-book[data-only='book'] .lt-book {
   font-family: var(--lit-font-ui);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 .pdc-book[data-only='book'] .lt-book th:first-child {
   text-align: center;
@@ -842,7 +842,7 @@
   block-size: 1.7143rem;
   padding-inline: 1.1429rem;
   border-radius: 999rem;
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   line-height: 1;
   transition: none;
@@ -1028,7 +1028,7 @@
 }
 .symbol-news-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--lit-type-menu-size);
   font-weight: 600;
 }
 .pdc-date-form {

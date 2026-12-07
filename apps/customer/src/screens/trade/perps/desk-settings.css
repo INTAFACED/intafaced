@@ -20,7 +20,7 @@
 }
 :where(.pd) .lo-color-label {
   color: var(--lo-soft);
-  font-size: 0.9286rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.pd) .lo-swatches {
   display: flex;
