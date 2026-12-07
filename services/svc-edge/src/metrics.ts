@@ -74,7 +74,7 @@ export function markAuthOutcome(req: FastifyRequest, outcome: AuthOutcome): void
  * `_unrouted`, and `resolve()` returning null is the honest answer for a path
  * the edge did not forward.
  */
-export function moduleLabel(rawUrl: string): string {
+function moduleLabel(rawUrl: string): string {
   const pathname = rawUrl.split('?')[0] ?? rawUrl;
   if (!pathname.startsWith('/api/')) return MODULE_LOCAL;
   return resolve(pathname)?.upstream.module ?? MODULE_UNROUTED;

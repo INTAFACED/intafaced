@@ -14,10 +14,10 @@ const NETWORK_FAILURE =
 /** Text forge prints once it has a compiler and is compiling or running tests. */
 const REACHED_TESTS = /Compiling \d+ files|No files changed, compilation skipped|Ran \d+ tests?|Ran \d+ test suites?/;
 
-export const FORGE_ATTEMPTS = 3;
+const FORGE_ATTEMPTS = 3;
 
 /** True when a failed forge run broke on its download before any compile or test ran. */
-export function failedOnDownload(status, output) {
+function failedOnDownload(status, output) {
   if (status === 0) return false;
   return NETWORK_FAILURE.test(output) && !REACHED_TESTS.test(output);
 }

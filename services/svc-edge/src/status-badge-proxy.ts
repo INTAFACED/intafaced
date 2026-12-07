@@ -17,7 +17,7 @@ import { UPSTREAMS } from './routes.js';
  */
 
 const NOTIFY_PREFIX = UPSTREAMS.find((u) => u.module === 'notify')?.prefix ?? '/api/notify';
-export const STATUS_BADGE_PATH = `${NOTIFY_PREFIX}/status/badge.svg`;
+const STATUS_BADGE_PATH = `${NOTIFY_PREFIX}/status/badge.svg`;
 
 const BADGE_HEADERS = ['cache-control', 'content-security-policy'] as const;
 
