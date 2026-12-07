@@ -42,6 +42,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--pdt-row-gap);
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-ticket'],
+.pd [data-testid='perps-ticket'] .pdt-fields {
   font-size: var(--lit-type-body-size);
 }
 
@@ -89,11 +92,15 @@
 .pd [data-testid='venue-order-types'] > .xd-not-offered {
   flex-basis: 100%;
   justify-content: flex-end;
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-order-types'] > .xd-not-offered {
   font-size: var(--lit-type-caption-size);
 }
 .pd [data-testid='venue-order-types'] > .pdt-types-words {
   margin-inline-end: auto;
   color: var(--lit-text-2);
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-order-types'] > .pdt-types-words {
   font-size: var(--lit-type-body-size);
 }
 /* The Order type list: its key the width of every other control, its list as wide as its longest option and whole,
@@ -103,6 +110,8 @@
 }
 .pd [data-testid='venue-order-types'] .lt-select-button {
   min-block-size: var(--pdt-control-h);
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-order-types'] .lt-select-button {
   font-size: var(--lit-type-body-size);
 }
 .pd [data-testid='venue-order-types'] .lt-select-list {
@@ -194,17 +203,24 @@
   color: var(--lit-text-2);
 }
 
-/* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. */
+/* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. The
+   ticket's own sizes reach only the perp ticket; the spot desk's ticket keeps the size it inherits (#14392). */
 .pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
 .pd :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
 .pd .pdt-fields > [data-testid='venue-price-band'] {
   margin: 0;
   color: var(--lit-text-3);
-  font-size: var(--lit-type-caption-size);
   line-height: 1.35;
+}
+.pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket'], .pdt-fields) > .lt-note,
+.pd [data-testid='perps-ticket'] :is([data-testid='venue-ticket'], .pdt-fields) > .lt-stack-tight .lt-note,
+.pd [data-testid='perps-ticket'] .pdt-fields > [data-testid='venue-price-band'] {
+  font-size: var(--lit-type-caption-size);
 }
 .pd [data-testid='venue-price-band'] .lt-row {
   min-block-size: var(--pdt-control-h);
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-price-band'] .lt-row {
   font-size: var(--lit-type-body-size);
 }
 
@@ -217,7 +233,7 @@
   border-block-start: 1px solid var(--lit-line);
   background: var(--lit-solid-bg);
 }
-.pd [data-testid='venue-ticket-summary'] {
+.pd [data-testid='perps-ticket'] [data-testid='venue-ticket-summary'] {
   font-size: var(--lit-type-caption-size);
 }
 .pd [data-testid='venue-ticket-summary'] .lt-kv > div {
@@ -237,6 +253,8 @@
   border: 0;
   background: none;
   color: var(--lit-down-text);
+}
+.pd [data-testid='perps-ticket'] [data-testid='venue-ticket'] > .lt-callout-bad {
   font-size: var(--lit-type-body-size);
 }
 
@@ -306,6 +324,8 @@
 .pd .pdt-estimate {
   display: grid;
   gap: 0.2rem;
+}
+.pd [data-testid='perps-ticket'] .pdt-estimate {
   font-size: var(--lit-type-body-size);
 }
 .pd .pdt-estimate > .lt-row > .lt-strong {
@@ -314,6 +334,8 @@
 .pd .pdt-estimate > .lt-note {
   margin: 0;
   color: var(--lit-text-2);
+}
+.pd [data-testid='perps-ticket'] .pdt-estimate > .lt-note {
   font-size: var(--lit-type-caption-size);
 }
 
