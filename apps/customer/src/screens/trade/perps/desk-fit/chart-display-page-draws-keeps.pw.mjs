@@ -41,8 +41,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   expect(await zoomOut()).toBeLessThan(0.01);
 
   // ── Crosshair snap and its target ──
-  // The pointer over a bar of the plot: with snap off the app sets no crosshair; on, it sets the crosshair on the bar's
-  // open, close, high or low, the one picked, or on the nearest of the four.
+  // The pointer over a bar of the plot: with snap off the app sets no crosshair; on (as a fresh desk starts, on the open),
+  // it sets the crosshair on the bar's open, close, high or low, the one picked, or on the nearest of the four.
   let at = 0;
   const hover = async () => {
     const box = await host(page).boundingBox();
@@ -69,6 +69,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     await expect.poll(() => crosshairMoves(host(page))).toBeGreaterThan(moves);
     expect((await crosshairsSet(host(page))).length).toBe(before);
   };
+  await snapped('open');
+  await set(page, 'chart-display', [['snap', false]]);
   await notSnapped();
   await settingsAt(page, 'chart-display');
   for (const target of ['open', 'close', 'ohlc', 'high', 'low'])
@@ -197,7 +199,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await page.getByTestId('perps-settings-chart-display-reset').click();
   await expect(page.getByTestId('perps-settings-chart-mode-candles')).toBeChecked();
   await expect(page.getByTestId('perps-settings-chart-zoom-cursor')).toBeChecked();
-  await expect(page.getByTestId('perps-settings-chart-snap')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('perps-settings-chart-snap')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('perps-settings-chart-snapTo-open')).toBeChecked();
   await closeSettings(page);
   await expect.poll(async () => (await main(page)).type).toBe('Candlestick');
   expect(await candle()).toMatchObject({ borderVisible: true, wickVisible: true });
@@ -205,5 +208,5 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     expect(await looks(option, /down/i.test(option) ? '--market-down' : '--market-up'), option).toBe(true);
   expect(await anchored()).toBe(false);
   expect(await grid()).toEqual([true, true]);
-  await notSnapped();
+  await snapped('open');
 });
