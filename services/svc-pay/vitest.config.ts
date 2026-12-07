@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     env: {
       APP_ENV: 'test',
@@ -9,5 +10,5 @@ export default defineConfig({
       // strict defaults and proves refusal through the actual signed HTTP mount.
       INTAFACED_SCREENING_FAIL_CLOSED: 'off',
     },
-  },
+  }),
 });

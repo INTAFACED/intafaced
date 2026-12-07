@@ -1,3 +1,4 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
-export default defineConfig({ test: { ...TEST_BUDGET, globals: true } });
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
+export default defineConfig({ test: clockTests(import.meta.url, { ...TEST_BUDGET, globals: true }) });

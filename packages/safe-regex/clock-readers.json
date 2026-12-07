@@ -1,0 +1,4 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": ["src/safe-regex.test.ts"]
+}

@@ -22,8 +22,13 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(ahead, /a year ahead passed the planted test dated a week ahead/, 'the first shard proves the check fails');
   assert.match(
     ahead,
-    /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
-    'the plant goes through turbo',
+    /INTAFACED_CLOCK_AHEAD=1 bash tooling\/ci\/clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
+    'the plant goes through turbo, and through the listed files only, as the run below',
+  );
+  assert.match(
+    ahead,
+    /node tooling\/vitest\/clock-readers\.mjs --add packages\/events src\/planted-clock-ahead\.test\.ts\n/,
+    "the plant is listed as a clock reader, as the watch on today's run demands",
   );
   // The crates the `rust-parts` jobs test, part by part (#12185: the touched crates and their dependents, else the whole
   // workspace; rust-scope.mjs PARTS).
@@ -40,7 +45,7 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(
     ahead,
     /INTAFACED_CLOCK_AHEAD: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh pnpm test --continue/,
-    'a package that lists its clock readers (apps/customer/scripts/clock-readers.mjs) runs only those a year ahead',
+    'a package that lists its clock readers (tooling/vitest/clock-readers.mjs) runs only those a year ahead',
   );
   assert.match(ahead, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);

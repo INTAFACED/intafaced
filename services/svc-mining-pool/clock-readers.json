@@ -1,0 +1,23 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/edge-trust.test.ts",
+    "src/epoch-jobs.money.test.ts",
+    "src/http.test.ts",
+    "src/ledger-client-keys.test.ts",
+    "src/ledger-client.test.ts",
+    "src/local-test-fixture-boot.test.ts",
+    "src/pow-solo.db.test.ts",
+    "src/probe.test.ts",
+    "src/procedure-samples.test.ts",
+    "src/reads.db.test.ts",
+    "src/router.mount.test.ts",
+    "src/server-boot.test.ts",
+    "src/storage-safeguards.test.ts",
+    "src/stratum-door.db.test.ts",
+    "src/submit-share-keys.test.ts",
+    "src/submit-share.test.ts",
+    "src/window-store.db.test.ts",
+    "src/wire-replay.test.ts"
+  ]
+}

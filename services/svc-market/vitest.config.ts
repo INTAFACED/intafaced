@@ -1,8 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     // Existing service fixtures exercise commerce/authority without a live
     // screening list. router.mount.test.ts explicitly restores default blank
@@ -14,5 +15,5 @@ export default defineConfig({
       INTAFACED_SCREENING_FAIL_CLOSED: 'off',
       PROCEDURE_REFUSALS_STRICT: '1',
     },
-  },
+  }),
 });

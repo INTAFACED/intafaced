@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 /**
  * THE OPERATOR CONSOLE'S TESTS.
@@ -41,11 +42,11 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  * never collected as a test file.
  */
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     environment: 'node',
-  },
+  }),
   // tsconfig.json says `jsx: preserve` because Next owns the emit. Vitest has no
   // Next in front of it, so the transform is named here instead (Vite 8
   // transforms with Oxc, so the option is `oxc`, not `esbuild`).

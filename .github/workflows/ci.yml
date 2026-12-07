@@ -1147,21 +1147,25 @@ jobs:
           echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
           if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
 
-      # Through the same route as the run below (pnpm test, so turbo, so vitest's workers): turbo passes a task only the
-      # environment turbo.json lets through, and a run that lost the preload on the way would read today's clock and pass.
+      # Through the same route as the run below (pnpm test, so turbo, so vitest's workers, INTAFACED_CLOCK_AHEAD=1 so only
+      # the package's listed files): turbo passes a task only the environment turbo.json lets through, and a run that lost
+      # the preload on the way would read today's clock and pass. The plant is listed as a clock reader first, as the
+      # watch on today's run demands (tooling/vitest/clock-readers.mjs), and the list put back after.
       - name: The check fails on a planted test dated a week ahead
         if: strategy.job-index == 0
         run: |
           plant=packages/events/src/planted-clock-ahead.test.ts
           printf "import { expect, it } from 'vitest';\n\nit('a date a week ahead is still ahead', () => {\n  expect(Date.parse('%s')).toBeGreaterThan(Date.now());\n});\n" \
             "$(date -u -d '+7 days' +%FT%TZ)" > "$plant"
+          node tooling/vitest/clock-readers.mjs --add packages/events src/planted-clock-ahead.test.ts
           pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
-          if bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
+          if INTAFACED_CLOCK_AHEAD=1 bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
             cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated a week ahead"; exit 1
           fi
           grep -q 'a date a week ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
             { cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead failed, but not on the planted test"; exit 1; }
           rm "$plant"
+          git checkout -- packages/events/clock-readers.json
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
       - name: Build this job's packages
@@ -1188,9 +1192,10 @@ jobs:
             node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
           fi
 
-      # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files read the real clock runs only those here
-      # (apps/customer/scripts/clock-readers.mjs; every other run of its tests fails a reader it does not list). A file that
-      # never reads the clock gives the same result on any date. Every other package runs whole.
+      # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files can depend on the date runs only those here
+      # (tooling/vitest/clock-readers.mjs, apps/customer/scripts/clock-readers.mjs; every other run of its tests fails one
+      # it does not list). A file that reads no clock, opens no connection out of its process and starts no process gives
+      # the same result on any date. A package with no list, or testing outside vitest, runs whole.
       - name: Run pnpm test a year ahead
         env:
           CLOCK_AHEAD_SYSTEM: '1'

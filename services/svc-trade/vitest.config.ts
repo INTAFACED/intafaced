@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 // Business fixtures exercise trade behaviour with an explicitly unconfigured
 // screening socket (the same stance as svc-bank / svc-agents / svc-token). Tests
@@ -10,7 +11,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 // import. These are labelled test-only placeholders, not real secrets; they only
 // apply when the variable is not already exported by the caller.
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     setupFiles: ['./vitest.futures-open-fixture.ts'],
     env: {
@@ -25,5 +26,5 @@ export default defineConfig({
       EDGE_PRINCIPAL_SECRET: process.env.EDGE_PRINCIPAL_SECRET ?? 'test-only-edge-principal-secret-0123456789',
       INTERNAL_SERVICE_SECRET: process.env.INTERNAL_SERVICE_SECRET ?? 'test-only-internal-service-secret-0123456789',
     },
-  },
+  }),
 });

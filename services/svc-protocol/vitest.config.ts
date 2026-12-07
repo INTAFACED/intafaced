@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 /**
  * ONE ANVIL, ONE FILE AT A TIME.
@@ -10,7 +11,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  * file the author did not touch.
  */
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     fileParallelism: false,
     // Business fixtures isolate the blank screening socket. The strict-screening test in
@@ -20,5 +21,5 @@ export default defineConfig({
       APP_ENV: 'test',
       INTAFACED_SCREENING_FAIL_CLOSED: 'off',
     },
-  },
+  }),
 });

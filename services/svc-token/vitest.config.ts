@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 /**
  * svc-token Postgres suites share `token.buyback_runs` (GiST exclusion) and
@@ -7,7 +8,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  * empty-row failures — serialize file runs for this package only.
  */
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     fileParallelism: false,
     // Unit/API fixtures exercise service behavior without owner screening
@@ -16,5 +17,5 @@ export default defineConfig({
       APP_ENV: 'test',
       INTAFACED_SCREENING_FAIL_CLOSED: 'off',
     },
-  },
+  }),
 });

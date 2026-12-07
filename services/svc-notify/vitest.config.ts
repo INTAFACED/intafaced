@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from '../../tooling/vitest/clock-readers.mjs';
 
 // Business fixtures isolate the blank screening socket. Mounted-request tests
 // explicitly arm strict policy; production defaults remain unchanged.
@@ -11,12 +12,12 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 // parallel file's "frozen once published" or alert-status check runs against
 // the older rule and goes red at random. Same remedy as svc-p2p and svc-token.
 export default defineConfig({
-  test: {
+  test: clockTests(import.meta.url, {
     ...TEST_BUDGET,
     fileParallelism: false,
     env: {
       APP_ENV: 'test',
       INTAFACED_SCREENING_FAIL_CLOSED: 'off',
     },
-  },
+  }),
 });

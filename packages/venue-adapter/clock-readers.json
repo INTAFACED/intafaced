@@ -1,0 +1,32 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/aggregation-mount-vs-tracker.test.ts",
+    "src/aggregation-tracker-status-pin.test.ts",
+    "src/cost-model-unscored-zero-weight.test.ts",
+    "src/cost-model.test.ts",
+    "src/fabric/book-feed.test.ts",
+    "src/fabric/capture-lake-bridge.test.ts",
+    "src/fabric/capture-routing-public-doors.test.ts",
+    "src/fabric/capture-routing.test.ts",
+    "src/fabric/cross-check.test.ts",
+    "src/fabric/latency.test.ts",
+    "src/fabric/rate-limit.test.ts",
+    "src/fabric/venues/aggregation-trading-door.test.ts",
+    "src/fabric/venues/binance-routing.test.ts",
+    "src/fabric/venues/binance-spot.test.ts",
+    "src/fabric/venues/bybit-spot-book-join.test.ts",
+    "src/fabric/venues/bybit-spot.test.ts",
+    "src/fabric/venues/factory-account.test.ts",
+    "src/fabric/venues/factory.test.ts",
+    "src/fabric/venues/null-mid-pin.test.ts",
+    "src/fabric/venues/okx-spot.test.ts",
+    "src/fabric/venues/operator-venue-account-maps.test.ts",
+    "src/fabric/venues/operator-venue-trade-maps.test.ts",
+    "src/fabric/venues/signed-adapters-adversarial.test.ts",
+    "src/fabric/venues/trading-half-policy.test.ts",
+    "src/fabric/venues/venue-operator-credentials.test.ts",
+    "src/sor-cost-refuse-pin.test.ts",
+    "src/venue-adapter.test.ts"
+  ]
+}

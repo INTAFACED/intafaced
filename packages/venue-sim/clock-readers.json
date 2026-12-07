@@ -1,0 +1,16 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/book-stream.test.ts",
+    "src/builder-approvals.sim.test.ts",
+    "src/builder-claims.sim.test.ts",
+    "src/builder-fee-cap.sim.test.ts",
+    "src/chain-deposits.test.ts",
+    "src/leverage-change.sim.test.ts",
+    "src/preview.test.ts",
+    "src/real-venue-mode.sim.test.ts",
+    "src/simulator.test.ts",
+    "src/trades-stream.test.ts",
+    "src/trigger-move.sim.test.ts"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/campaigns.pg.test.ts",
+    "src/competitions.pg.test.ts",
+    "src/distributions.pg.test.ts",
+    "src/draws.pg.test.ts",
+    "src/drops.pg.test.ts",
+    "src/fee-rebate.pg.test.ts",
+    "src/fee-saver.pg.test.ts",
+    "src/index-boot.test.ts",
+    "src/owed.pg.test.ts",
+    "src/participants.test.ts",
+    "src/passes.test.ts",
+    "src/pools.pg.test.ts",
+    "src/procedure-samples.test.ts",
+    "src/referrals.pg.test.ts",
+    "src/reward-payer.pg.test.ts",
+    "src/risk.pg.test.ts",
+    "src/router.test.ts",
+    "src/tasks.pg.test.ts",
+    "src/test-age-door.test.ts",
+    "src/trial-passes.pg.test.ts",
+    "src/vouchers.pg.test.ts",
+    "src/watch.pg.test.ts",
+    "src/welcome.pg.test.ts",
+    "src/wire-replay.test.ts",
+    "src/withheld-hold.pg.test.ts"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/claim.test.ts",
+    "src/connection-idle-timeout.test.ts",
+    "src/db.test.ts",
+    "src/infra-journal.test.ts",
+    "src/postgres-available-probe.test.ts",
+    "src/queryable.test.ts",
+    "src/stored-rows.test.ts",
+    "src/test-postgres.test.ts"
+  ]
+}

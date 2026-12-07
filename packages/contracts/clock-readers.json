@@ -1,0 +1,33 @@
+{
+  "about": "Written by tooling/vitest/clock-readers.mjs: the test files whose result can depend on the date, the only ones the year-ahead run takes.",
+  "files": [
+    "src/account-controls.test.ts",
+    "src/action-approval-client.test.ts",
+    "src/bank-approver-eligibility.test.ts",
+    "src/bank-internal-withdrawal.test.ts",
+    "src/bank-own-spaces.test.ts",
+    "src/bank-scam-transfer.test.ts",
+    "src/bank-send-destination.test.ts",
+    "src/browser-entry-closure.test.ts",
+    "src/caller-builders.test.ts",
+    "src/contracts.test.ts",
+    "src/crm-privacy.test.ts",
+    "src/edge.test.ts",
+    "src/guards.test.ts",
+    "src/identity-watchlists.test.ts",
+    "src/instruments.test.ts",
+    "src/operation-identity-client.test.ts",
+    "src/ops-analytics-warehouse.test.ts",
+    "src/outreach-invitation-transport.test.ts",
+    "src/pay-custody-deposit.test.ts",
+    "src/person-door.test.ts",
+    "src/procedure-mount-guards.test.ts",
+    "src/procedure-mount.test.ts",
+    "src/procedure-registry.test.ts",
+    "src/s2s-env.test.ts",
+    "src/service-auth-http.test.ts",
+    "src/service-auth.test.ts",
+    "src/session-access.test.ts",
+    "src/trade-venue-activity.test.ts"
+  ]
+}
