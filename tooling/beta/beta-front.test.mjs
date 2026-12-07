@@ -1160,7 +1160,7 @@ test('the tour: each fresh browser and each Start over takes an address no earli
   const { tourScript } = await import('./beta-front.mjs');
   const alice = viewerToken('alice@gmail.com');
   // One browser: its own storage; the script runs on a page with no fields, and the chip's text is read back.
-  const browser = (stored = {}) => {
+  const browser = (stored = {}, world = {}) => {
     const items = new Map(Object.entries(stored));
     const nodes = {};
     const node = (id) => (nodes[id] ??= { textContent: '', onclick: null });
@@ -1178,6 +1178,7 @@ test('the tour: each fresh browser and each Start over takes an address no earli
       location: { href: '' },
       addEventListener() {},
       Event: class {},
+      ...world,
     };
     const run = () => vm.runInNewContext(tourScript(alice), page);
     run();
@@ -1207,6 +1208,21 @@ test('the tour: each fresh browser and each Start over takes an address no earli
     seen.add(one.address());
   }
   assert.match(one.password(), /^Tour-[0-9a-f]{18}-Aa1$/, 'the chip still shows the password in use');
+
+  // #14435: every Start over inside one millisecond, with the same random draw each time, still takes a new address.
+  const still = {
+    Date: { now: () => 1_765_000_000_000 },
+    crypto: { getRandomValues: (b) => b.fill(7) },
+  };
+  const fast = browser({}, still);
+  const fastSeen = new Set([fast.address()]);
+  for (let i = 0; i < 20; i += 1) {
+    fast.again();
+    fast.run();
+    assert.match(fast.address(), pattern);
+    assert.ok(!fastSeen.has(fast.address()), `Start over ${i + 1} in the same millisecond takes an address no earlier tour used`);
+    fastSeen.add(fast.address());
+  }
 
   const old = browser({ 'intafaced-tour': JSON.stringify({ n: 3, pw: 'Tour-0123456789abcdef01-Aa1', used: [] }) });
   assert.equal(old.address(), `${alice}.tour3@local-test.invalid`, 'a browser mid-tour by the old counter keeps its account');
