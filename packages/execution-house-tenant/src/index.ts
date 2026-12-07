@@ -73,9 +73,3 @@ export {
   type HouseVsTenantRefusal,
   type HouseVsTenantResult,
 } from './house-vs-tenant.js';
-export {
-  HOUSE_TENANT_HONEST_GAPS,
-  HOUSE_TENANT_TRACKER_ID,
-  houseTenantMountVsTrackerBoardCard,
-  houseTenantTrackerBackendDoneBarMet,
-} from './mount-vs-tracker.js';
