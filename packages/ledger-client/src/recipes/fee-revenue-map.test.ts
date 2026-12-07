@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { FEATURES } from '../../../../tooling/tracker/features.mjs';
 import { recipes, type RecipeName } from './index.js';
 import { FEE_REVENUE_PATHS, RECIPES_TOUCHING_HOUSE_FEES, type FeeRevenueClosure } from './fee-revenue-map.js';
 
@@ -44,7 +45,19 @@ function recipesTouchingHouseFeesFromSource(): RecipeName[] {
   return [...found].sort();
 }
 
+function trackerIds(): Set<string> {
+  return new Set(FEATURES.map((feature) => feature.id));
+}
+
 describe('D26-P0-09 fee + revenue recipe map', () => {
+  it('every matrix recipe closure names a registry key (no invented recipes)', () => {
+    const registry = new Set(Object.keys(recipes) as RecipeName[]);
+    for (const [pathId, closure] of Object.entries(FEE_REVENUE_PATHS) as [string, FeeRevenueClosure][]) {
+      if (closure.kind !== 'recipe') continue;
+      expect(registry.has(closure.recipe), `${pathId} → recipe '${closure.recipe}' must exist in recipes registry`).toBe(true);
+    }
+  });
+
   it('every recipe that posts houseFees is on the matrix (closed or named)', () => {
     const fromSource = recipesTouchingHouseFeesFromSource();
     expect(fromSource).toEqual([...RECIPES_TOUCHING_HOUSE_FEES].sort());
@@ -56,6 +69,31 @@ describe('D26-P0-09 fee + revenue recipe map', () => {
 
     for (const name of fromSource) {
       expect(covered.has(name), `recipe '${name}' touches houseFees but is missing from FEE_REVENUE_PATHS`).toBe(true);
+    }
+  });
+
+  it('every §13 / tracker socket id exists in features.mjs', () => {
+    const ids = trackerIds();
+    for (const [pathId, closure] of Object.entries(FEE_REVENUE_PATHS) as [string, FeeRevenueClosure][]) {
+      if (closure.kind !== 'socket') continue;
+      if (closure.socket.startsWith('DIRECTION§')) continue;
+      expect(ids.has(closure.socket), `${pathId} → socket '${closure.socket}' missing from features.mjs`).toBe(true);
+    }
+  });
+
+  it('matrix is non-empty and every path has a non-empty note', () => {
+    const entries = Object.entries(FEE_REVENUE_PATHS);
+    expect(entries.length).toBeGreaterThanOrEqual(14);
+    for (const [pathId, closure] of entries as [string, FeeRevenueClosure][]) {
+      expect(closure.note.trim().length, `${pathId} needs a note`).toBeGreaterThan(8);
+      expect(closure.kind === 'recipe' || closure.kind === 'socket').toBe(true);
+    }
+  });
+
+  it('no matrix recipe row invents a name outside the registry export', () => {
+    // Belt: RECIPES_TOUCHING_HOUSE_FEES itself must be a subset of registry.
+    for (const name of RECIPES_TOUCHING_HOUSE_FEES) {
+      expect(typeof recipes[name]).toBe('function');
     }
   });
 });
