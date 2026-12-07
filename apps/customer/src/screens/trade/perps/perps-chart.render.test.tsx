@@ -278,11 +278,11 @@ describe('the perp chart panel', () => {
   it("names the market and the interval it draws in the panel's header, and the header follows a new pick (J-charts-desk-01 #1)", () => {
     draw(layers());
     const header = host.querySelector('header.chart-header')!;
-    expect(header.querySelector<HTMLInputElement>('[role="combobox"]')!.value).toBe('BTC-PERP');
-    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')!.textContent).toBe('5m');
+    expect(header.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe('BTC-PERP');
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('5m');
     press(byId('perps-chart-interval'));
     press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
-    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')!.textContent).toBe('1h');
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('1h');
   });
 
   it('collapses the book and trades column and opens it again', () => {
