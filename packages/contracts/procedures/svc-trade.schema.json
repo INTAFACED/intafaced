@@ -20215,7 +20215,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.journal_unavailable": "SERVICE_UNAVAILABLE",
@@ -20797,7 +20797,7 @@
       "access": {
         "caller": "scope",
         "scope": "trade:read",
-        "module": "trade"
+        "check": "venueTradeClear"
       },
       "refusals": {
         "trade.journal_unavailable": "SERVICE_UNAVAILABLE",
