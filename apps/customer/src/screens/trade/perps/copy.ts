@@ -70,6 +70,7 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Closed trades': 'Closed trades',
   'Options chain': 'Options chain',
   Payoff: 'Payoff',
+  Social: 'Social',
   'Payoff needs a contract': 'Pick a contract in the chain to see its payoff at expiry.',
   'Payoff needs terms': 'This contract is missing terms, so its payoff is not known.',
   'Payoff needs numbers': 'Enter a size and a limit price in the ticket to see the payoff at expiry.',

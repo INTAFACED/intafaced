@@ -138,6 +138,7 @@ export const DESK_PANEL_TYPES = [
   'scanner',
   'pnl',
   'closed-trades',
+  'social',
 ] as const;
 export type KnownDeskPanelType = (typeof DESK_PANEL_TYPES)[number];
 export const isKnownPanelType = (type: string): type is KnownDeskPanelType => DESK_PANEL_TYPES.some((known) => known === type);
