@@ -149,6 +149,12 @@ test('planted: a full-suite change whose own ci.yml ran one shard fails; the who
   // ci.yml is in the change, so its Rust job runs too (ci-affected.mjs classify `rust`).
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all, 'Rust']), files: full }).ok, true);
   assert.equal(judgeCiJobs({ run: run(1), jobs: green([...all.slice(1), 'Rust']), files: full }).ok, false, 'one shard short');
+  // A pull request that splits the suite wider than main's count passes on its own whole matrix, never on a narrower one.
+  const wider = Array.from({ length: 20 }, (_, i) => `Tests (${i + 1}/20)`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider, 'Rust']), files: full }).ok, true, 'a whole wider matrix');
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...wider.slice(1), 'Rust']), files: full }).ok, false, 'a wider matrix one short');
+  const narrower = Array.from({ length: 8 }, (_, i) => `Tests (${i + 1}/8)`);
+  assert.equal(judgeCiJobs({ run: run(1), jobs: green([...narrower, 'Rust']), files: full }).ok, false, 'never a narrower one');
 });
 
 test('planted: a change that reaches Rust fails without a green Rust job; Rust files alone need no test shard', () => {
