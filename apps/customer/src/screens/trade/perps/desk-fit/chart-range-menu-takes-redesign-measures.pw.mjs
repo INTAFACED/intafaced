@@ -5,7 +5,7 @@ useDemoNode();
 
 // A chart too narrow for its row of ranges shows one Range menu in their place, drawn as the redesign's range picker
 // (`time_range_select`, issue 13829): 32 tall, its words 13px bold, 12px ends, 4px corners, no fade, its fill alone
-// changing under the pointer and while pressed.
+// changing under the pointer and while pressed, its menu open.
 test('desk at 390x844: the Range menu is the redesign range picker, 32 tall with 13px bold words and 12px ends', async ({ page }) => {
   await openDesk(page, 390, 844);
   const chart = page.getByTestId('perps-chart');
@@ -37,6 +37,24 @@ test('desk at 390x844: the Range menu is the redesign range picker, 32 tall with
   await key.hover();
   const over = await look();
   await page.mouse.down();
+  // The press opens the menu and moves focus into it, so the key is never :active: what a person sees while holding it is
+  // its fill under the pointer. The list is first laid out over the key and then moved above it, which drops :hover for a
+  // frame or two; read it once the open menu has settled with the key back under the pointer, three frames running.
+  await expect(key).toHaveAttribute('aria-expanded', 'true');
+  await key.evaluate(
+    (el) =>
+      new Promise((settled) => {
+        const r = el.getBoundingClientRect();
+        let calm = 0;
+        const frame = () => {
+          const under = el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          calm = under && el.matches(':hover') ? calm + 1 : 0;
+          if (calm >= 3) settled();
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
   const held = await look();
   await page.mouse.move(1, 1);
   await page.mouse.up();

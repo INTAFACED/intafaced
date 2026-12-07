@@ -138,3 +138,45 @@ describe('the Equity chart names its two lines (#13557)', () => {
     expect(drawn('[data-line="made"]').dash).not.toBe(drawn('[data-line="rules"]').dash);
   });
 });
+
+describe('a refusal for want of verification (#14346)', () => {
+  const refusal = {
+    ok: false,
+    reason: 'forbidden',
+    status: 403,
+    code: 'denied.kyc_required',
+    message: 'Verify your identity to use this.',
+  };
+
+  it('the journal says verification is needed and links to it, never "The journal couldn’t be read"', async () => {
+    call.mockResolvedValue(refusal);
+    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />));
+    const note = host.querySelector('[data-refusal="verify"]');
+    expect(note?.getAttribute('data-code')).toBe('denied.kyc_required');
+    expect(note?.querySelector('a')?.getAttribute('href')).toBe('/verification');
+    expect(host.textContent).not.toContain('The journal couldn’t be read');
+    expect(host.querySelector('[data-testid="journal-refused"]')).toBeNull();
+  });
+
+  it('a trade’s replay does the same, and keeps its way back to the journal', async () => {
+    call.mockResolvedValue(refusal);
+    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal?replay=t1" />));
+    const note = host.querySelector('[data-refusal="verify"]');
+    expect(note?.querySelector('a')?.getAttribute('href')).toBe('/verification');
+    expect(host.querySelector('[data-testid="replay-refused"]')).toBeNull();
+    expect(host.querySelector('[data-testid="replay-back"]')).not.toBeNull();
+  });
+
+  it('any other refusal still reads as the journal’s own failure', async () => {
+    call.mockResolvedValue({
+      ok: false,
+      reason: 'unavailable',
+      status: 503,
+      code: 'trade.journal_unavailable',
+      message: 'No venue is connected',
+    });
+    await act(async () => root.render(<JournalView owner="0x1111111111111111111111111111111111111111" path="/trade/journal" />));
+    expect(host.querySelector('[data-testid="journal-refused"]')?.textContent).toBe('The journal couldn’t be read: No venue is connected');
+    expect(host.querySelector('[data-refusal="verify"]')).toBeNull();
+  });
+});

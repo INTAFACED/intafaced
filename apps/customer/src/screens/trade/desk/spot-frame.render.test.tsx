@@ -523,6 +523,18 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
     }
   });
 
+  // The beta's spot desk is this frame, and its chart is how the beta's menus reach the chart workbench `/charts/<pair>`
+  // (tooling/ci/menu-reach.mjs): without the link there, every step on that room stops counting (J-charts-desk-07 #6).
+  for (const layout of DESK_SPOT_PRESET_IDS)
+    it(`the chart links its market's workbench, Full chart, once on the ${layout} preset`, async () => {
+      await renderSpot(layout);
+      const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-testid="dk-open-workbench"]')];
+      expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+        [`/charts/${market.symbol.replace('/', '-')}`, 'Full chart'],
+      ]);
+      expect(links[0]!.closest('[hidden]')).toBeNull();
+    });
+
   it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
     await renderSpot();
     const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
