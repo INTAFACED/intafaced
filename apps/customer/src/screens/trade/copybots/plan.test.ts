@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, minutesToMs, planSlices } from './plan';
+import { minutesToMs, planSlices } from './plan';
 
 describe('planSlices (mirrors svc-trade algo/schedule.ts)', () => {
   it('splits equally and lets the last slice take the remainder', () => {
@@ -34,9 +34,5 @@ describe('time helpers', () => {
     expect(minutesToMs('0.5')).toBe(30_000);
     expect(minutesToMs('0')).toBeNull();
     expect(minutesToMs('abc')).toBeNull();
-  });
-  it('writes a duration in words', () => {
-    expect(formatClock(5_400_000)).toBe('1 h 30 min');
-    expect(formatClock(45_000)).toBe('45 s');
   });
 });

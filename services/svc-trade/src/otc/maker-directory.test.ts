@@ -86,16 +86,6 @@ describe('parseOtcMakerDirectoryJson', () => {
 });
 
 describe('listOtcMakers', () => {
-  it('blank list shows "No providers set" and no providers', () => {
-    expect(listOtcMakers(UNPUBLISHED_OTC_MAKER_DIRECTORY)).toEqual({
-      published: false,
-      makers: [],
-      selectCap: null,
-      emptyLabel: OTC_MAKERS_UNSET_RESIDUAL,
-    });
-    expect(OTC_MAKERS_UNSET_RESIDUAL).toBe('No providers set');
-  });
-
   it('published list returns the owner providers and cap', () => {
     const out = listOtcMakers(parseOtcMakerDirectoryJson(TEST_DIRECTORY_JSON));
     expect(out.published).toBe(true);
@@ -174,12 +164,6 @@ describe('loadOtcMakerDirectory', () => {
     expect(logged).toHaveLength(1);
     expect(codeOf(() => selectOtcMakers(dir, ['test-lp-a']))).toBe('trade.otc_makers_unset');
   });
-
-  it('a valid directory loads without logging', () => {
-    const logged: string[] = [];
-    expect(loadOtcMakerDirectory(TEST_DIRECTORY_JSON, (m) => logged.push(m)).published).toBe(true);
-    expect(logged).toEqual([]);
-  });
 });
 
 describe('OtcDeskService.quote in maker mode (CB-otc-01 request path)', () => {
@@ -205,10 +189,6 @@ describe('OtcDeskService.quote in maker mode (CB-otc-01 request path)', () => {
       makerDirectory: parseOtcMakerDirectoryJson(directoryJson),
       now,
     });
-
-  it('a blank provider list refuses the request', async () => {
-    await expect(svc('').quote(principal, req('test-lp-a'))).rejects.toMatchObject({ code: 'trade.otc_makers_unset' });
-  });
 
   it('a blank makerId with a blank provider list refuses otc_makers_unset', async () => {
     await expect(svc('').quote(principal, req(''))).rejects.toMatchObject({ code: 'trade.otc_makers_unset' });

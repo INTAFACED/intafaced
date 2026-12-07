@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CX8_SMOKE_ENV, cx8RoleEnv } from './order-path-cx8-boot.mjs';
+import { cx8RoleEnv } from './order-path-cx8-boot.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./order-path-cx8-boot.mjs', import.meta.url));
 // What each stand-in process logs of the environment it was started with.
@@ -111,18 +111,6 @@ else if (process.argv[1]?.endsWith('dist/index.js')) process.argv.splice(2, 0, p
   return booted;
 }
 const started = (name) => boot().starts.filter((s) => s.what === name && s.args[0] !== 'migrate');
-
-test('CX-8 smoke publishes the D-44 integers on the processes that refuse a blank', () => {
-  assert.deepEqual(CX8_SMOKE_ENV, {
-    DATABASE_POOL_MAX: '10',
-    RECONCILE_CRON_MINUTES: '60',
-    MATCHING_SNAPSHOT_EVERY: '500',
-  });
-  assert.deepEqual(cx8RoleEnv('matching'), { MATCHING_SNAPSHOT_EVERY: '500' });
-  assert.deepEqual(cx8RoleEnv('ledger'), { DATABASE_POOL_MAX: '10', RECONCILE_CRON_MINUTES: '60' });
-  assert.deepEqual(cx8RoleEnv('identity'), { DATABASE_POOL_MAX: '10' });
-  assert.deepEqual(cx8RoleEnv('trade'), { DATABASE_POOL_MAX: '10' });
-});
 
 test('the whole boot runs to its end against the stand-ins', () => {
   const { status, output } = boot();

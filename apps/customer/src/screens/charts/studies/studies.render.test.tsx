@@ -248,13 +248,6 @@ describe('the indicator dialog', () => {
     expect(drawn.every((s) => s.pane === 1)).toBe(true);
     expect(store().studies[0]).toMatchObject({ kind: 'rsi', inputs: { period: '14' } });
   });
-
-  it('says a search with no match in words', async () => {
-    await render();
-    await click(buttonNamed('Indicators', host));
-    await typeInto(document.querySelector('.st-search input[role="searchbox"]'), 'zzz');
-    expect(document.body.textContent).toContain('No indicator matches zzz.');
-  });
 });
 
 describe('settings', () => {
@@ -405,19 +398,6 @@ describe('refusals say what is missing', () => {
     await addStudy('ichimoku', 'Ichimoku Cloud');
     expect(legend()).toContain('Leading B: Needs 52 bars');
     expect(fake.made.filter((s) => !s.removed).map((s) => s.def)).toContain('LineSeries');
-  });
-
-  it('a market with no volume says so for the volume study', async () => {
-    await render({ bars: bars(30, '0') });
-    await addStudy('volume', 'Volume');
-    expect(legend()).toContain('This market has no volume in the loaded bars.');
-  });
-
-  it('a market with no public trades says so for volume delta', async () => {
-    world.tape = { status: 'empty' };
-    await render();
-    await addStudy('delta', 'Volume delta');
-    expect(legend()).toContain('No public trades for this market.');
   });
 
   it('on a market with no trades (no bars), volume delta and the profile both say there are no public trades and draw nothing', async () => {

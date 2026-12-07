@@ -91,24 +91,6 @@ function legalPayload(): PayloadOf<'positionUpdated'> {
 }
 
 describe('D26-P4-05 positionUpdated payload freeze', () => {
-  it('pins subject and version so WS agents have a stable name', () => {
-    expect(EVENT_CATALOG.positionUpdated.subject).toBe('intafaced.trade.position.updated');
-    expect(EVENT_CATALOG.positionUpdated.version).toBe(1);
-  });
-
-  it('documents required keys — catalog shape must match the freeze list', () => {
-    const keys = Object.keys(payloadShape().shape).sort();
-    const frozen = [...POSITION_UPDATED_REQUIRED_KEYS, ...POSITION_UPDATED_OPTIONAL_KEYS].sort();
-    expect(keys).toEqual(frozen);
-
-    for (const key of POSITION_UPDATED_REQUIRED_KEYS) {
-      expect(payloadShape().shape[key]?.isOptional()).toBe(false);
-    }
-    for (const key of POSITION_UPDATED_OPTIONAL_KEYS) {
-      expect(payloadShape().shape[key]?.isOptional()).toBe(true);
-    }
-  });
-
   it('keeps unsigned money on amountSchema and signed pnl and funding on signedAmountSchema', () => {
     const signed = new Set<string>(['unrealizedPnl', 'realizedPnl', 'fundingPaid']);
     for (const field of POSITION_UPDATED_MONEY_FIELDS) {

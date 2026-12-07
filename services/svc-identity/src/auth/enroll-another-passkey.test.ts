@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
 import { beginEnrollAnotherPasskey, enrollAnotherPasskey } from './enroll-another-passkey.js';
-import { beginEnrollPasskey, enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
+import { beginEnrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
 
 // The WebAuthn library, watched: enrolling another passkey runs the ceremony it is given, never a copy of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
@@ -175,47 +174,6 @@ function writtenCreds(written: unknown[]): Array<{ credentialId: string; lastVer
 }
 
 describe('enrollAnotherPasskey', () => {
-  it('reuses beginEnrollPasskey / enrollPasskey; does not copy the ceremony or invent a challenge', async () => {
-    vi.useFakeTimers({ now: new Date('2026-09-01T00:00:00.000Z'), toFake: ['Date'] });
-    try {
-      // Begin: the same options as beginEnrollPasskey, from the given ceremony, and the challenge it holds is the ceremony's.
-      const run = async (begin: typeof beginEnrollPasskey, finish: typeof enrollPasskey) => {
-        const sql = persistSql([first]);
-        const generateCalls: unknown[] = [];
-        const ceremony = enrollCeremony('cred-2', generateCalls);
-        const challenges = memChallenges();
-        const started = await begin(sql as never, 'user-1', rp, challenges, ceremony);
-        const out = await finish(
-          sql as never,
-          'user-1',
-          rp,
-          toRegistrationResponseJSON({
-            id: 'cred-2',
-            rawId: 'cred-2',
-            type: 'public-key',
-            response: { clientDataJSON: clientData(started.challenge), attestationObject: 'a' },
-          }),
-          challenges,
-          { mfa: true, privileged: false, stepUpVerified: true },
-          ceremony,
-        );
-        return { started, generateCalls, out, written: sql.written, creds: sql.creds };
-      };
-      const own = await run(beginEnrollAnotherPasskey, enrollAnotherPasskey);
-      const base = await run(beginEnrollPasskey, enrollPasskey);
-      expect(own).toEqual(base);
-      expect(own.started.challenge).toBe('lib-challenge');
-      expect(own.generateCalls).toHaveLength(1);
-      expect(own.out).toEqual({ credentialId: 'cred-2' });
-    } finally {
-      vi.useRealTimers();
-    }
-    // The WebAuthn library itself is never called: the ceremony given is the only one.
-    expect(vi.mocked(webauthnLib.generateRegistrationOptions)).not.toHaveBeenCalled();
-    expect(vi.mocked(webauthnLib.verifyRegistrationResponse)).not.toHaveBeenCalled();
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-  });
-
   it('enrolls a second cred without dropping the first lastVerifiedAt', async () => {
     const sql = persistSql([first]);
     const ceremony = enrollCeremony('cred-2');

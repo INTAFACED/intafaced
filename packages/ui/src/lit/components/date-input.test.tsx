@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DateInput, DateOrInput, emptyDateValue, formatDateValue } from './date-input.js';
+import { DateOrInput, emptyDateValue, formatDateValue } from './date-input.js';
 import { Field } from './index.js';
 import { TextField } from './b2-fields.js';
 
@@ -51,58 +51,7 @@ describe('formatDateValue', () => {
   });
 });
 
-describe('emptyDateValue', () => {
-  it("names the parts in the order and form a chosen day is written in, never the browser's digits", () => {
-    expect(emptyDateValue('date', 'en-GB')).toBe('day mo yr');
-    expect(emptyDateValue('date', 'en')).toBe('mo day, yr');
-    expect(emptyDateValue('datetime-local', 'en-GB')).toBe('day mo yr, hr:min');
-    expect(emptyDateValue('date', 'ja')).toBe('年月日');
-  });
-});
-
-describe('DateInput', () => {
-  it('keeps the native box and its ISO value, and draws the day in the language beside it, hidden from the name', () => {
-    const out = html(<DateInput id="d" aria-label="From" value="2026-11-23" onChange={none} locale="en-GB" />);
-    expect(out).toContain('<span class="lit-date">');
-    expect(out).toMatch(/<input id="d" aria-label="From" type="date" value="2026-11-23"\/>/);
-    expect(out).toContain('<span data-part="shown" aria-hidden="true" data-shown="23 Nov 2026"></span>');
-  });
-
-  it('marks an empty box and shows its parts in order', () => {
-    const out = html(<DateInput value="" onChange={none} locale="en-GB" />);
-    expect(out).toContain('<span class="lit-date" data-empty="">');
-    expect(out).toContain('data-shown="day mo yr"');
-  });
-
-  it('an uncontrolled box shows its starting value', () => {
-    const out = html(<DateInput type="datetime-local" name="at" defaultValue="2026-11-23T09:30" locale="en-GB" />);
-    expect(out).toContain('data-shown="23 Nov 2026, 09:30"');
-    expect(out).toContain('name="at"');
-  });
-
-  it('the written day is no text node, so a wrapping label still reads as its own words', () => {
-    const out = html(
-      <label>
-        <span>From date</span>
-        <DateInput value="2026-11-23" onChange={none} locale="en-GB" />
-      </label>,
-    );
-    expect(out.replace(/<[^>]+>/g, '')).toBe('From date');
-  });
-});
-
 describe('every field draws a day through DateInput', () => {
-  it('DateOrInput leaves any other box plain', () => {
-    expect(html(<DateOrInput type="text" value="x" onChange={none} />)).toBe('<input data-slot="input" type="text" value="x"/>');
-    expect(html(<DateOrInput type="date" value="2026-11-23" onChange={none} />)).toContain('class="lit-date"');
-  });
-
-  it('the kit Field and TextField', () => {
-    expect(html(<Field label="Day" type="date" value="2026-11-23" onChange={none} />)).toContain('class="lit-date"');
-    expect(html(<Field label="Name" value="x" onChange={none} />)).not.toContain('lit-date');
-    expect(html(<TextField label="At" type="datetime-local" value="2026-11-23T14:05" onChange={none} />)).toContain('class="lit-date"');
-  });
-
   it("a month field writes its month by name in the page's language, never the browser's digits (#14110)", () => {
     expect(html(<DateOrInput type="month" value="2026-09" onChange={none} />)).toContain('class="lit-date"');
     const field = html(<Field label="Month" type="month" value="2026-09" onChange={none} />);

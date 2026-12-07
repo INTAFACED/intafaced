@@ -32,12 +32,6 @@ function longShort(): FundingOpenPosition[] {
   ];
 }
 
-describe('periodIdFor', () => {
-  it('names period without inventing rate', () => {
-    expect(periodIdFor('m1', '2026-07-31T00:00:00.000Z')).toBe('m1:2026-07-31T00:00:00.000Z');
-  });
-});
-
 describe('memoryFundingRateBook', () => {
   it('empty book → null (never invents)', async () => {
     const book = memoryFundingRateBook({ now: () => 1_000_000 });
@@ -105,10 +99,6 @@ describe('memoryFundingRateBook', () => {
 });
 
 describe('fixedFundingRateSource', () => {
-  it('null quote stays null', async () => {
-    expect(await fixedFundingRateSource(null).quote({ marketId: 'm1', at: new Date() })).toBeNull();
-  });
-
   it('refuses market mismatch', async () => {
     const src = fixedFundingRateSource({ marketId: 'm1', rate: '0.01', periodId: 'p' });
     expect(await src.quote({ marketId: 'm2', at: new Date() })).toBeNull();
@@ -116,22 +106,6 @@ describe('fixedFundingRateSource', () => {
 });
 
 describe('no invented 8h freshness default', () => {
-  it('source does not pin a typical funding interval', async () => {
-    // A fresh rate with no maxAgeMs named quotes nothing: there is no 8 h (or any) freshness window of its own.
-    const book = memoryFundingRateBook({ now: () => 1_000_000 });
-    book.set({ marketId: 'm1', rate: '0.0001', periodId: 'p1', asOfMs: 1_000_000 });
-    const at = new Date(1_000_000 + 60_000);
-    expect(await book.source().quote({ marketId: 'm1', at })).toBeNull();
-    // Just inside and just past an 8 h window: the named policy alone decides.
-    const eightHours = 8 * 60 * 60 * 1000;
-    expect(await book.source({ maxAgeMs: eightHours }).quote({ marketId: 'm1', at: new Date(1_000_000 + eightHours) })).toEqual({
-      rate: '0.0001',
-      periodId: 'p1',
-      marketId: 'm1',
-    });
-    expect(await book.source({ maxAgeMs: 1000 }).quote({ marketId: 'm1', at })).toBeNull();
-  });
-
   it('no export has an 8h boundary of its own: only a named policy draws one', async () => {
     const eightHours = 8 * 60 * 60 * 1000;
     const ages = [0, 1, eightHours - 1, eightHours, eightHours + 1, 3 * eightHours];

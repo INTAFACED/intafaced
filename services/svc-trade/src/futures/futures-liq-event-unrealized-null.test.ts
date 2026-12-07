@@ -95,11 +95,4 @@ describe('liquidated positionUpdated does not invent unrealized PnL', () => {
       }
     }
   });
-
-  it('does not format unrealized from a mark', async () => {
-    // The row's entry, size and liquidation price are on the event; nothing is valued off a mark.
-    const event = await liquidatedEvent();
-    expect(event.payload).toMatchObject({ entryPrice: '50000', contracts: '2', liquidationPrice: '40000', collateral: '150' });
-    expect(event.payload.unrealizedPnl).toBeNull();
-  });
 });

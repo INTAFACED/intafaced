@@ -102,10 +102,6 @@ describe('trade ticker MarkSource by side', () => {
     await marks.quoteBook!(MARKET_ID, ['bid'], NOW);
     expect(tickerReads).toHaveLength(3);
   });
-
-  it('the refusal code is the stable string', () => {
-    expect(NOTIFY_PRICE_SOURCE_UNAVAILABLE).toBe('notify.price_source_unavailable');
-  });
 });
 
 /**

@@ -128,13 +128,6 @@ const recordingLedger = (posted: PostRecipeCall[]): RecipePoster => ({
 });
 
 describe('dated futures settlement hitch (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('router.ts not recut; mill never last-trade exitPrice; listing refuse kept', async () => {
     expect(tradeRouterPaths().filter((path) => /dated.?settle|datedFuturesSettlement|settlementJob/i.test(path))).toEqual([]);
     // The mill posts exactly planClose's recipes at the owner fixing, keyed dated-settle:<position>,

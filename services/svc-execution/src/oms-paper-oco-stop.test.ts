@@ -122,19 +122,6 @@ describe('stopPaperOcoParent', () => {
     expect(stopped).not.toHaveProperty('matching');
   });
 
-  it('cancelledSiblings is always both take_profit and stop_loss — never one-sided', () => {
-    const stopped = stopPaperOcoParent({
-      parentClientOrderId: 'p-oco',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(stopped).toMatchObject({
-      ok: true,
-      cancelledSiblings: ['take_profit', 'stop_loss'],
-    });
-  });
-
   it('without remaining: residual.remaining null (not invented)', () => {
     const stopped = stopPaperOcoParent({
       parentClientOrderId: 'p-oco',

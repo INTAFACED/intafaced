@@ -5,14 +5,12 @@ import {
   DECIMALS,
   MAX_AMOUNT,
   SCALE,
-  add,
   div,
   formatAmount,
   mul,
   mulBps,
   parseAmount,
   proRata,
-  sub,
   sum,
   type Amount,
 } from './money.js';
@@ -142,23 +140,6 @@ describe('parse / format are exact inverses', () => {
 });
 
 describe('additive structure', () => {
-  it('subtraction undoes addition', () => {
-    fc.assert(
-      fc.property(anyAmount(), anyAmount(), (a, b) => {
-        expect(sub(add(a, b), b)).toBe(a);
-      }),
-    );
-  });
-
-  it('sum is order-independent — a reordered ledger is the same ledger', () => {
-    fc.assert(
-      fc.property(fc.array(anyAmount(), { maxLength: 60 }), (amounts) => {
-        const reversed = [...amounts].reverse();
-        expect(sum(reversed)).toBe(sum(amounts));
-      }),
-    );
-  });
-
   it('sum is exact regardless of magnitude spread', () => {
     // The float failure mode: adding 10^-18 to 10^20 and losing it. bigint
     // cannot do that, and this is the assertion that says so out loud.

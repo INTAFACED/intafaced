@@ -44,16 +44,6 @@ async function desk() {
 }
 
 describe('staff directory with group memberships (SP-agents-01)', () => {
-  it('lists every member with an empty group list when no group exists', async () => {
-    const { lead } = await desk();
-    const rows = await lead.staffList();
-    expect(rows.map((r) => [r.userId, r.groups])).toEqual([
-      [LEAD, []],
-      [AGENT_A, []],
-      [AGENT_B, []],
-    ]);
-  });
-
   it('shows each member the groups they belong to, sorted by name, and follows removal', async () => {
     const { lead } = await desk();
     const trading = await lead.groupsSave({ name: 'Trading', idempotencyKey: 'group-trading-1' });

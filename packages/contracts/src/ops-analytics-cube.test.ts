@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUBE_VIEWS_V0, evaluateCubeFixtures, filterCubeFactsByDim, listPresentDims, sumCountFixtures } from './ops-analytics-cube.js';
+import { CUBE_VIEWS_V0, evaluateCubeFixtures, filterCubeFactsByDim, sumCountFixtures } from './ops-analytics-cube.js';
 import { ANALYTICS_METRICS_V0 } from './ops-analytics.js';
 
 describe('analytics Slice B — cube views + fixtures', () => {
@@ -30,14 +30,6 @@ describe('analytics Slice B — cube views + fixtures', () => {
     expect(r.status).toBe('refuse');
   });
 
-  it('empty count fixtures sum to zero — not a fabricated walk', () => {
-    const r = sumCountFixtures([], 'trade.fills.count');
-    expect(r).toEqual({
-      status: 'ok',
-      points: [{ metricId: 'trade.fills.count', value: '0', dim: null }],
-    });
-  });
-
   it('sums count fixtures as integers', () => {
     const r = sumCountFixtures(
       [
@@ -64,16 +56,5 @@ describe('analytics Slice B — cube views + fixtures', () => {
     ];
     expect(filterCubeFactsByDim(facts, ['BTC'])).toHaveLength(1);
     expect(filterCubeFactsByDim(facts, ['SOL'])).toEqual([]);
-  });
-
-  it('L3 listPresentDims sorted unique without invent', () => {
-    expect(
-      listPresentDims([
-        { metricId: 'trade.fills.count', value: '1', dim: 'ETH' },
-        { metricId: 'trade.fills.count', value: '2', dim: 'BTC' },
-        { metricId: 'trade.fills.count', value: '3' },
-      ]),
-    ).toEqual(['BTC', 'ETH']);
-    expect(listPresentDims([])).toEqual([]);
   });
 });

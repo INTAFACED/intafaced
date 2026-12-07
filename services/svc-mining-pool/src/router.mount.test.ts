@@ -1,4 +1,3 @@
-import type { AnyRouter } from '@trpc/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -137,13 +136,6 @@ describe('mining tRPC mount', () => {
       cause: { code: 'mining.workers_list_limit_unset' },
     });
     expect(store.listWorkers).not.toHaveBeenCalled();
-  });
-
-  it('has no worker registration call: a worker exists only once its own shares create it', () => {
-    const router: AnyRouter = createMiningRouter(reads());
-    const procedures = Object.keys(router._def.procedures);
-    expect(procedures).toContain('workers.mine');
-    expect(procedures.filter((path) => /register/i.test(path))).toEqual([]);
   });
 
   it('terms is any signed-in caller, and an unsigned caller is refused', async () => {

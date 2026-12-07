@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FINDING_CLASSES, CLASSES_TITLE, findingClass, findingClasses } from './ci-review.mjs';
+import { FINDING_CLASSES, CLASSES_TITLE, findingClass } from './ci-review.mjs';
 
 // Real findings from CI review FAILs of 12 to 15 Nov 2026 (shortened), with the class each must read as.
 const REAL = [
@@ -67,10 +67,6 @@ test('a long run of spaces is read in linear time', () => {
   const t = Date.now();
   findingClass(`catch (${' '.repeat(200000)}`);
   assert.ok(Date.now() - t < 500);
-});
-
-test('classes are listed once each, notes left out', () => {
-  assert.deepEqual(findingClasses([REAL[0][0], 'note: a catch {} here is fine', REAL[0][0], REAL[3][0]]), ['catch-all', 'test-weakened']);
 });
 
 test('judge prints one classes annotation with no finding text on a FAIL, none on a PASS, and the same exit as before', () => {

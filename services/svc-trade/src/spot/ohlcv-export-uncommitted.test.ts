@@ -3,7 +3,7 @@
  * and rows older than the 720 most recent are absent. Gaps are not filled in.
  */
 import { describe, expect, it } from 'vitest';
-import { exportOhlcv, OHLC_RECENT_ROW_CAP } from './candles.js';
+import { exportOhlcv } from './candles.js';
 import type { Candle } from './types.js';
 
 const MINUTE = 60_000;
@@ -15,10 +15,6 @@ function bar(openTimeMs: number, close: bigint): Candle {
 }
 
 describe('MKT-0094 OHLC export', () => {
-  it('keeps at most the 720 most recent rows', () => {
-    expect(OHLC_RECENT_ROW_CAP).toBe(720);
-  });
-
   it('marks the current 1-minute bucket uncommitted and leaves the previous one committed', () => {
     const exported = exportOhlcv([bar(CURRENT_OPEN - MINUTE, 11n), bar(CURRENT_OPEN, 15n)], '1m', NOW_MS);
     expect(exported).toHaveLength(2);

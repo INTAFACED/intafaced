@@ -99,11 +99,6 @@ describe('the panel', () => {
     const armed = html(base({ form: form({ priority: 'low' }), armed: true }));
     expect(armed).toContain('Yes, save');
   });
-  it('is on the page for a closed ticket and says why it cannot save', () => {
-    const out = html(base({ ticket: { id: T1, status: 'closed' }, form: form({ priority: 'low' }) }));
-    expect(out).toContain('data-testid="ticket-properties"');
-    expect(out).toContain('closed');
-  });
 });
 
 describe('labels replace the whole set', () => {

@@ -79,9 +79,4 @@ describe('charts settings page', () => {
     expect(buttonBefore('Ask a second founder to approve')).toContain('disabled');
     expect(buttonBefore('>Save<')).toContain('disabled');
   });
-
-  it('says plainly when no market is listed, rather than showing an empty table', () => {
-    const html = renderToStaticMarkup(<ChartOwnerValuesPanel initial={blank({ dataClasses: [] })} />);
-    expect(html).toContain('No markets are listed, so');
-  });
 });

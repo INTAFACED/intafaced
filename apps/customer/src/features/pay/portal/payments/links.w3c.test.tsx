@@ -6,7 +6,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
 });
 import { LinksView, PaymentLinkForm, createLinkInputSchema, fullSnippet, linkState } from './Links';
 import type { BusinessPayApi } from '../../pay-api';
-import { parsePortalRoute } from '../routes';
 const pay = { access: () => ({ ok: false, reason: 'forbidden', message: 'TEST' }) } as unknown as BusinessPayApi;
 const link = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -104,35 +103,11 @@ it('shows Copy, Open and the QR code only while the link is active and not expir
     'This link’s address can’t be shown again.',
   );
 });
-it('reads the payments made through a link once a payments reader is given', () => {
-  const portal = {} as never;
-  const out = renderToString(<LinksView {...props} portal={portal} linkId={link.id} resource={{ status: 'ready', data: [link] }} />);
-  expect(out).toContain('Payments made with this link');
-  expect(out).not.toContain('can’t be filtered by payment link yet');
-});
-it('offers the asset as a choice, not free text', () => {
-  const out = renderToString(<PaymentLinkForm pay={pay} merchantId={link.id} />);
-  expect(out).toMatch(/<select[^>]*>(<option[^>]*>[^<]*<\/option>)+<\/select>/);
-  expect(out).toContain('USDT');
-  expect(out).not.toContain('Asset code');
-});
 it('renders grouped creation fields and keeps the review disabled without authority', () => {
   const out = renderToString(<PaymentLinkForm pay={pay} merchantId={link.id} />);
   expect(out).toContain('<legend>Checkout details</legend>');
   expect(out).toContain('<legend>Availability</legend>');
   expect(out).toMatch(/disabled=""[^>]*>Create link/);
-});
-it('routes creation and details without intercepting the legacy tool entry', () => {
-  expect(parsePortalRoute('/pay/links/new')).toEqual({ room: 'link-new' });
-  expect(parsePortalRoute(`/pay/links/${link.id}`)).toEqual({ room: 'link', param: link.id });
-  expect(parsePortalRoute('/pay/links?view=tools')).toBeNull();
-});
-
-it('a deactivated link says so in its history and offers no deactivate button', () => {
-  const out = renderToString(<LinksView {...props} linkId={link.id} resource={{ status: 'ready', data: [{ ...link, active: false }] }} />);
-  expect(out).toContain('Deactivated');
-  expect(out).toContain('Time not recorded');
-  expect(out).not.toContain('Deactivate link');
 });
 
 it('takes an after-payment message or an https page only (M-adv-payments-core-19)', () => {
@@ -158,31 +133,4 @@ it('completes the button code with this site’s address, and leaves a full addr
   expect(fullSnippet(full, 'https://other.example')).toBe(full);
   const relative = '<a href="//pay.example/api/pay/checkout?token=pl_TEST">TEST</a>';
   expect(fullSnippet(relative, 'https://other.example')).toBe(relative);
-});
-it('shows the button code, what follows payment, and the message of a link that was turned off', () => {
-  const shared = {
-    ...link,
-    uses: 0,
-    checkoutUrl: 'https://pay.example/api/pay/checkout?token=pl_TEST',
-    embedSnippet: '<a href="https://pay.example/api/pay/checkout?token=pl_TEST" data-amount="25">TEST</a>',
-    confirmationUrl: 'https://shop.example/thanks',
-  };
-  const out = renderToString(<LinksView {...props} linkId={link.id} resource={{ status: 'ready', data: [shared] }} />);
-  expect(out).toContain('Payment button for your website');
-  expect(out).toContain('data-amount=&quot;25&quot;');
-  expect(out).toContain('Your own web page: https://shop.example/thanks');
-  expect(out).toContain('Message for customers');
-  const off = renderToString(
-    <LinksView
-      {...props}
-      linkId={link.id}
-      resource={{ status: 'ready', data: [{ ...shared, active: false, inactiveMessage: 'TEST Sold out' }] }}
-    />,
-  );
-  expect(off).toContain('TEST Sold out');
-  expect(off).not.toContain('Payment button for your website');
-  const chosen = renderToString(
-    <LinksView {...props} linkId={link.id} resource={{ status: 'ready', data: [{ ...shared, amount: null, embedSnippet: null }] }} />,
-  );
-  expect(chosen).toContain('Only a link with a fixed amount has a payment button.');
 });

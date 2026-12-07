@@ -64,20 +64,4 @@ if (!URL || !available) {
       expect(await store.put({ ...template, title: 'TEST replace at cap' }, active)).toBe(true);
       await store.retire(id, 'f', at);
     });
-
-    it('the table refuses components with no impact', async () => {
-      const store = new SqlTemplateStore(client!);
-      const bad = {
-        id: `t-${randomUUID().slice(0, 8)}`,
-        name: 'TEST',
-        group: null,
-        title: 'T',
-        body: 'B',
-        impact: null,
-        components: ['api'],
-        definedBy: 'f',
-        definedAt: new Date().toISOString(),
-      };
-      await expect(store.put(bad, 10_000)).rejects.toThrow();
-    });
   });

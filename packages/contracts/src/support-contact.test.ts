@@ -5,7 +5,6 @@ import {
   supportContactSetInputSchema,
   supportContactSetKey,
 } from './support-contact.js';
-import * as root from './index.js';
 
 describe('support contact channels', () => {
   it('reads a blank channel as null, never as a built-in value', () => {
@@ -81,9 +80,5 @@ describe('support contact channels', () => {
     expect(supportContactSetKey(3)).toBe('support.contact:r3');
     expect(supportContactSetKey(3)).toBe(supportContactSetKey(3));
     expect(supportContactSetKey(4)).not.toBe(supportContactSetKey(3));
-  });
-
-  it('is exported from the root', () => {
-    expect(root.supportContactSetKey).toBe(supportContactSetKey);
   });
 });

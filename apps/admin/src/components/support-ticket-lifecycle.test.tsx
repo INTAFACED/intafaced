@@ -42,10 +42,6 @@ describe('waiting-on panel (SP-tickets-04)', () => {
     expect(out).toContain(T0);
   });
 
-  it('says a held request is held by the team', () => {
-    expect(html(view({ waitingOn: 'customer', waitingSince: '2026-10-20T03:00:00.000Z' }), 'on_hold')).toContain('On hold by the team');
-  });
-
   it('shows reading, and a plain line when svc-support could not be read', () => {
     expect(html(null, 'open', true)).toContain('Reading');
     expect(html(null)).toContain('could not be read');

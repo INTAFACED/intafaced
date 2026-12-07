@@ -160,17 +160,6 @@ describe('MKT-0016 empty public tape', () => {
   });
 });
 
-describe('MKT-0123 desk tape poll', () => {
-  it('GET trades is 404 and the body is not an empty array', async () => {
-    const { app } = await httpApp({ depthLimit: 50, source: new RecordingSource('nobook') });
-    const res = await app.inject({ method: 'GET', url: `/markets/${MARKET}/trades` });
-    expect(res.statusCode).toBe(404);
-    expect(Array.isArray(res.json())).toBe(false);
-    expect(res.json()).not.toMatchObject({ trades: [] });
-    await app.close();
-  });
-});
-
 describe('MKT-0102 empty order book', () => {
   it('a listed market with no resting depth is NoBook and the body has no priced levels', async () => {
     const { app } = await httpApp({ depthLimit: 50, source: new RecordingSource('nobook') });

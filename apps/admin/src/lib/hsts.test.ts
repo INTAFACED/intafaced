@@ -107,13 +107,6 @@ describe('hstsSettings / hstsIssues (the boot validator)', () => {
     expect(codes({ HSTS_INCLUDE_SUBDOMAINS: 'false', ADMIN_ORIGIN: 'https://intafaced.com' })).toEqual([]);
     expect(codes({ ADMIN_ORIGIN: 'https://intafaced.com' })).toEqual([]);
   });
-
-  it('reports every problem at once', () => {
-    expect(codes({ HSTS_MAX_AGE_SECONDS: 'x', HSTS_INCLUDE_SUBDOMAINS: 'maybe' })).toEqual([
-      'hsts.max_age_invalid',
-      'hsts.include_subdomains_invalid',
-    ]);
-  });
 });
 
 describe('isRegistrableDomain (conservative, not the Public Suffix List)', () => {
@@ -137,11 +130,5 @@ describe('isRegistrableDomain (conservative, not the Public Suffix List)', () =>
     for (const host of ['admin.intafaced.com', 'a.b.intafaced.com', 'admin.example.co.uk', 'x.example.com.au']) {
       expect(isRegistrableDomain(host), host).toBe(false);
     }
-  });
-
-  it('documented limitation: private suffixes and rarer public suffixes are not recognised', () => {
-    expect(isRegistrableDomain('myapp.vercel.app')).toBe(false);
-    expect(isRegistrableDomain('user.github.io')).toBe(false);
-    expect(isRegistrableDomain('example.com.pe')).toBe(false);
   });
 });

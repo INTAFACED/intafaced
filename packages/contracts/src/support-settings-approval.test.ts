@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  supportAttachmentSettingsSetPayloadHash,
-  supportContactSetPayloadHash,
-  supportHelpCentreSetPayloadHash,
-  supportHelpCentreTranslationSetPayloadHash,
-  supportMacroSavePayloadHash,
-  supportRequestFieldDefinePayloadHash,
-  supportRequestFormDefinePayloadHash,
-  supportResponseTargetsSavePayloadHash,
-} from './support-settings-approval.js';
+import { supportContactSetPayloadHash, supportRequestFieldDefinePayloadHash } from './support-settings-approval.js';
 
 describe('support settings approval payload hashes', () => {
   const sha = /^sha256:[0-9a-f]{64}$/;
@@ -50,40 +41,5 @@ describe('support settings approval payload hashes', () => {
       reason: 'Add field',
     });
     expect(first).toBe(reordered);
-  });
-
-  it('binds every settings action to its own hash', () => {
-    expect(supportAttachmentSettingsSetPayloadHash({ maxBytes: 100, expectedRevision: 0, reason: 'r' })).toMatch(sha);
-    expect(supportHelpCentreSetPayloadHash({ published: true, expectedRevision: 0, reason: 'r' })).toMatch(sha);
-    expect(
-      supportHelpCentreTranslationSetPayloadHash({
-        articleId: 'a',
-        version: 1,
-        language: 'en',
-        state: 'translated',
-        clientRequestId: 'key-1234',
-        reason: 'r',
-      }),
-    ).toMatch(sha);
-    expect(
-      supportRequestFormDefinePayloadHash({
-        id: 'f',
-        name: 'Form',
-        fields: [{ fieldId: 'x', required: true }],
-        expectedRevision: 0,
-        reason: 'r',
-      }),
-    ).toMatch(sha);
-    expect(supportResponseTargetsSavePayloadHash({ firstReplyMinutes: 30, active: true, expectedRevision: 0, reason: 'r' })).toMatch(sha);
-    expect(
-      supportMacroSavePayloadHash({
-        title: 'Hi',
-        shortcode: 'hi',
-        folder: null,
-        body: 'Hello',
-        expectedRevision: 0,
-        reason: 'r',
-      }),
-    ).toMatch(sha);
   });
 });

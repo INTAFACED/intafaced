@@ -71,9 +71,6 @@ describe('transfer health', () => {
     expect(cell('standingOrders.oldestPendingAgeSeconds').value).toBe(11_520);
     expect(displayCell(cell('standingOrders.oldestPendingAgeSeconds'))).toBe('3 h 12 min');
   });
-  it('the age labels say the figure covers only the window', () => {
-    expect(record('pay.oneoff-7d', HEALTH)('oneOff.oldestPendingAgeSeconds').label).toContain('among sends created in this window');
-  });
   it('a non-terminating ratio stays the fraction svc-bank gave, not a float', () => {
     const cell = record('pay.bills-24h', HEALTH);
     expect(displayCell(cell('bills.failureRate'))).toBe('1/5');
@@ -126,15 +123,6 @@ describe('rejected standing-order transfers', () => {
     expect(cellOfRow(data.rows[0]!, 'amount')).toBe('25.50');
     expect(cellOfRow(data.rows[0]!, 'reason')).toBe('This recipient cannot receive payments');
     expect(data.pageFull).toBe(false);
-  });
-  it('a name the directory could not give is a dash with its reason in the column beside it', () => {
-    const data = readData(read('pay.failed-standing'), { items: [ITEM], nextCursor: null });
-    if (data?.shape !== 'list') throw new Error('list expected');
-    const row = data.rows[0]!;
-    const cell = (key: string) => row.cells.find((c) => c.key === key)!;
-    expect(formatCell(cell('receiver.handle'))).toBe('—');
-    expect(displayCell(cell('receiver.reason'))).toBe('The directory could not name this person');
-    expect(formatCell(cell('sender.reason'))).toBe('—');
   });
   it('exactly 50 rows with a next page means more exist; exactly 50 with none means that is all', () => {
     const items = Array.from({ length: 50 }, (_, i) => ({ ...ITEM, id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }));

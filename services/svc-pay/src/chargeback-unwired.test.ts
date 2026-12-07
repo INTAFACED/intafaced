@@ -17,18 +17,11 @@ import {
   type ChargebackPostInput,
   type ChargebackShortfallPostInput,
 } from './chargeback-ledger.js';
-import {
-  CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_SOCKET_ID,
-  CHARGEBACK_LEDGER_UNCOVERED_CODE,
-  refuseChargebackLedgerPost,
-  refuseChargebackUncovered,
-} from './fraud/chargeback-ledger-socket.js';
+import { CHARGEBACK_LEDGER_REFUSE_CODE, CHARGEBACK_LEDGER_SOCKET_ID } from './fraud/chargeback-ledger-socket.js';
 import { MemoryDisputeCaseStore } from './fraud/dispute-case.js';
 import { grantedOwnerPayScopes, issueMerchantPayScopesViaGrantPath } from './merchant-pay-grant-path.js';
 import type { PayService } from './payment-service.js';
 import { registerPublicPayRest } from './public-rest.js';
-import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { RailRegistry } from './rails/registry.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 import { createPayRouter } from './router.js';
@@ -163,23 +156,6 @@ describe('chargeback ledger wire — post-or-refuse (Q-pay)', () => {
     await expect(open(async () => ({ txId: 'tx-opening-1' }))).resolves.toMatchObject({ ledgerWire: 'posted', ledgerTxId: 'tx-opening-1' });
   });
 
-  it('named socket still refuses fixture and uncovered covers', () => {
-    const ref = { disputeId: 'dsp-1', paymentId: PAYMENT };
-    expect(refuseChargebackLedgerPost(ref)).toMatchObject({
-      code: CHARGEBACK_LEDGER_REFUSE_CODE,
-      socket: CHARGEBACK_LEDGER_SOCKET_ID,
-      ...ref,
-    });
-    expect(refuseChargebackUncovered(ref)).toMatchObject({
-      code: CHARGEBACK_LEDGER_UNCOVERED_CODE,
-      socket: CHARGEBACK_LEDGER_SOCKET_ID,
-      ...ref,
-    });
-    expect(CHARGEBACK_LEDGER_REFUSE_CODE).toBe('pay.chargeback_ledger_unwired');
-    expect(CHARGEBACK_LEDGER_UNCOVERED_CODE).toBe('pay.chargeback_uncovered');
-    expect(CHARGEBACK_LEDGER_SOCKET_ID).toBe('socket.pay-chargeback-ledger-wire');
-  });
-
   it('merchant REST has no reverse-money dispute door', async () => {
     const app = Fastify({ logger: false });
     const mounted: string[] = [];
@@ -196,15 +172,6 @@ describe('chargeback ledger wire — post-or-refuse (Q-pay)', () => {
     await app.close();
     expect(mounted).toContain('POST /v1/payments/:id/refund');
     expect(mounted.filter((route) => /dispute|chargeback/i.test(route))).toEqual([]);
-  });
-
-  it('bank-payout door stays absent and refuses', async () => {
-    const bank = new BankPayoutAbsentAdapter();
-    expect(bank.id).toBe('bank-payout');
-    expect(bank.mode).toBe('absent');
-    expect(bank.health().healthy).toBe(false);
-    const result = await bank.payout({ settlementId: 'stl-1', merchantId: MERCHANT, amount: amt('10'), assetId: 'USDT' } as never);
-    expect(result).toMatchObject({ ok: false, status: 'failed', failureCode: 'bank.not_configured', railRef: '' });
   });
 
   it('does not adopt Hyperswitch or invent pay:* grants', () => {

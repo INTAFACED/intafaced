@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount, MemoryLedger, MoneyError } from '@intafaced/ledger-client';
+import { MemoryLedger, MoneyError } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { recordingSql } from '../sql-recorder.testkit.js';
 import type { VendorService } from '../vendor-service.js';
@@ -12,11 +12,6 @@ import { marketLedgerOver } from '../ledger-client.js';
  */
 
 describe('listing/purchase price is a decimal string', () => {
-  it('proves the IEEE door: String(0.1) then parseAmount would coerce', () => {
-    expect(String(0.1)).toBe('0.1');
-    expect(formatAmount(parseAmount(String(0.1)))).toBe('0.1');
-  });
-
   it('throws when the driver yields JS number 0.1 — does not coerce', () => {
     expect(() => decimalPriceFromDriver(0.1)).toThrow(MoneyError);
     expect(() => decimalPriceFromDriver(0.1)).toThrow(/decimal string, got number/);

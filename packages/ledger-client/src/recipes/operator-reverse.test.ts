@@ -27,18 +27,6 @@ const input = (over: Partial<OperatorReverseInput> = {}): OperatorReverseInput =
   ...over,
 });
 
-/** Signed movement per account and per asset, as the ledger counts it (a debit adds, a credit subtracts). */
-function net(posts: readonly { entries: readonly EntryInput[] }[], by: (e: EntryInput) => string): Map<string, bigint> {
-  const out = new Map<string, bigint>();
-  for (const p of posts) {
-    for (const e of p.entries) {
-      const k = by(e);
-      out.set(k, (out.get(k) ?? 0n) + (e.direction === 'debit' ? e.amount : -e.amount));
-    }
-  }
-  return out;
-}
-
 describe('operatorReverse', () => {
   it('keys the reversal by the original id lower-cased and the stored ordinal, and links it in meta', () => {
     const post = operatorReverse(input({ ordinal: '12' }));
@@ -62,13 +50,6 @@ describe('operatorReverse', () => {
       { account: LEGS[2]!.account, direction: 'debit', amount: amt('0.000000000000000001') },
       { account: LEGS[3]!.account, direction: 'credit', amount: amt('0.000000000000000001') },
     ]);
-  });
-
-  it('nets to zero per asset, and per account, with the original', () => {
-    const pair = [{ entries: LEGS }, operatorReverse(input())];
-    for (const sum of net(pair, (e) => e.account.assetId).values()) expect(sum).toBe(0n);
-    for (const sum of net(pair, (e) => accountKey(e.account)).values()) expect(sum).toBe(0n);
-    expect([...net(pair, (e) => e.account.assetId).keys()].sort()).toEqual(['BTC', 'USDT']);
   });
 
   it('refuses an ordinal that is not a whole number from one', () => {

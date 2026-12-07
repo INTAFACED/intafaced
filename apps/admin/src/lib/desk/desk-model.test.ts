@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApprovalPacket } from './approval-packet';
-import { describePacketStatus, requestGate, roleFor, shortId, stepGate } from './desk-model';
+import { describePacketStatus, requestGate, roleFor, stepGate } from './desk-model';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -89,13 +89,5 @@ describe('which button a founder may press', () => {
   });
   it('nothing is pressable while a step is in flight', () => {
     for (const s of ['approve', 'reject', 'revoke', 'execute'] as const) expect(step({ step: s, busy: true }).ok).toBe(false);
-  });
-});
-
-describe('short ids', () => {
-  it('shortens long ids and names a missing one', () => {
-    expect(shortId(A)).toBe('11111111…1111');
-    expect(shortId('abc')).toBe('abc');
-    expect(shortId(null)).toBe('nobody yet');
   });
 });

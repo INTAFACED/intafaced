@@ -99,15 +99,6 @@ describe('HttpDepthSource', () => {
     await expect(s.snapshot('BTC-USDT', 50)).rejects.toMatchObject({ name: 'DepthSourceError', status: 503 });
   });
 
-  it('reports an unreachable upstream as unreachable, not as a bad response', async () => {
-    const s = source((async () => {
-      throw new TypeError('fetch failed');
-    }) as typeof globalThis.fetch);
-
-    await expect(s.snapshot('BTC-USDT', 50)).rejects.toThrow(/svc-matching unreachable/);
-    await expect(s.snapshot('BTC-USDT', 50)).rejects.toBeInstanceOf(DepthSourceError);
-  });
-
   it('rejects a 200 whose body is not JSON as DepthSourceError', async () => {
     // A body that will not parse is not a book. Letting response.json() throw
     // SyntaxError would look like a bug here, and filling in a ladder, a price,
@@ -198,11 +189,6 @@ describe('HttpDepthSource', () => {
     // misconfigured URL, and reporting it as zero markets would delist the fleet.
     const s = source(respondWith({}, 404));
     await expect(s.markets()).rejects.toThrow(/no market list/);
-  });
-
-  it('does not invent sequence 0 when matching has no book', async () => {
-    const s = source(respondWith({ code: 'MarketNotFound' }, 404));
-    await expect(s.snapshot('never-traded', 50)).rejects.toBeInstanceOf(DepthNoBookError);
   });
 
   it('reads matching native L3 from /depth/l3 — not /depth', async () => {

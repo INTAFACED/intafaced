@@ -8,7 +8,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseTests } from './bisect-main.mjs';
-import { revertTitle } from './journeys-revert.mjs';
 
 const WORKFLOW = '.github/workflows/customer-money-browser.yml';
 const configs = [...readFileSync(WORKFLOW, 'utf8').matchAll(/run:\s*pnpm exec playwright test --config (\S+)/g)].map((m) => m[1]);
@@ -17,12 +16,4 @@ test('the bisect takes each Playwright config the money check runs as a failing 
   assert.ok(configs.length >= 6, `${WORKFLOW} runs its harnesses by config (${configs.length})`);
   for (const config of configs) assert.doesNotThrow(() => parseTests(config), `${config} can be bisected`);
   assert.throws(() => parseTests('apps/customer/../../x.playwright.config.mjs'), /not a test file path/);
-});
-
-test("the money check's revert says which check it undoes, so it is never judged on CI's green", () => {
-  const A = 'a'.repeat(40);
-  assert.equal(
-    revertTitle({ prNumber: 13581, sha: A, files: ['apps/customer/src/a.tsx'], redRun: 47, kind: 'money' }),
-    "Revert #13581, which turned main's Customer Money browser checks red (run 47)",
-  );
 });

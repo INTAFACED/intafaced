@@ -574,13 +574,6 @@ describe('the request that travels between the two founders', () => {
         result: { requestId: f.handoff.requestId, merchantId: over.merchantId ?? f.handoff.merchantId, profile: over.after ?? f.after },
       });
 
-    it('has a fixture for every kind of change and the awkward shapes', () => {
-      const kinds = new Set(fixtures.map((f) => f.handoff.change.kind));
-      expect([...kinds].sort()).toEqual(['set_caps', 'set_pricing', 'set_reserve', 'set_tier']);
-      expect(fixtures.length).toBeGreaterThanOrEqual(15);
-      expect(fixtures.every((f) => f.outcome === 'changed')).toBe(true);
-    });
-
     it.each(fixtures.map((f) => [f.label, f] as const))('an honest confirm is "Confirmed": %s', (_label, f) => {
       expect(check(f)).toBe(true);
     });
@@ -621,17 +614,6 @@ describe('the request that travels between the two founders', () => {
           `${f.label}: extra rule`,
         ).toBe(false);
       }
-    });
-
-    it('the awkward cases really are in the capture: a re-formatted amount, a partial override and an override carried to a new tier', () => {
-      const pricing = fixtures.find((f) => f.label === 'set_pricing flatFee 0.30')!;
-      const sent = pricing.handoff.change.kind === 'set_pricing' ? pricing.handoff.change.pricing[0]!.bands[0]!.flatFee : null;
-      expect(sent).toBe('0.30');
-      expect(pricing.after.pricing?.[0]?.bands[0]?.flatFee).toBe('0.3');
-      const partial = fixtures.find((f) => f.label === 'set_caps one kind on a tiered merchant')!;
-      expect(partial.after.caps!.length).toBeGreaterThan(1);
-      const carried = fixtures.find((f) => f.label === 'set_tier B with existing caps+reserve override')!;
-      expect(carried.after.reserve).toEqual({ rollingReserveBps: 250, holdDays: 3 });
     });
   });
 

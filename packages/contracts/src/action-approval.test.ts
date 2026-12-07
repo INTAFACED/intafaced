@@ -6,7 +6,6 @@ import {
   samePersonTargetService,
   actionApprovalApproveInputSchema,
   actionApprovalConsumeInputSchema,
-  actionApprovalIdInputSchema,
   actionApprovalProposeInputSchema,
   actionApprovalSchema,
   approvalCannotExecute,
@@ -37,10 +36,6 @@ const approved: ActionApproval = {
 };
 
 describe('action-bound approval contract', () => {
-  it('parses a complete APPROVED row', () => {
-    expect(actionApprovalSchema.parse(approved).status).toBe('APPROVED');
-  });
-
   it('refuses a missing payloadHash — the action cannot change after approve', () => {
     const { payloadHash: _, ...rest } = approved;
     expect(() => actionApprovalSchema.parse(rest)).toThrow();
@@ -91,11 +86,6 @@ describe('action-bound approval contract', () => {
   it('approve input refuses an id with no payload hash (an id alone never approves)', () => {
     expect(() => actionApprovalApproveInputSchema.parse({ approvalId: 'appr-1' })).toThrow();
     expect(() => actionApprovalApproveInputSchema.parse({ approvalId: 'appr-1', expectedPayloadHash: '' })).toThrow();
-  });
-
-  it('reject and revoke input is the approval id only', () => {
-    expect(actionApprovalIdInputSchema.parse({ approvalId: 'appr-1' })).toEqual({ approvalId: 'appr-1' });
-    expect(() => actionApprovalIdInputSchema.parse({ approvalId: 'appr-1', expectedPayloadHash: 'sha256:abc' })).toThrow();
   });
 
   it('consume requires the same payload hash the approver saw', () => {

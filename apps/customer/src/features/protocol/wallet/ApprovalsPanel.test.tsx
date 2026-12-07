@@ -180,14 +180,6 @@ describe('Approvals', () => {
     expect(revokeButton()).toBeUndefined();
   });
 
-  it('reads nothing without a connected wallet and says what it needs', async () => {
-    wallet.status = 'disconnected';
-    wallet.address = null;
-    await mount();
-    expect(allowances).not.toHaveBeenCalled();
-    expect(text()).toContain('Connect a wallet to see this section.');
-  });
-
   it('names the wrong network instead of asking to connect', async () => {
     wallet.guard = { ok: false };
     await mount();

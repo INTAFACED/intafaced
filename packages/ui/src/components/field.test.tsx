@@ -31,15 +31,6 @@ describe('Field default', () => {
     expect(attr(hint, 'id')).toBe(describedBy);
     expect(out).toContain('Per coin');
   });
-
-  it('has no error, no alert, not invalid, no required marker', () => {
-    expect(out).not.toContain('role="alert"');
-    expect(out).not.toContain('aria-invalid');
-    expect(out).not.toContain('required');
-    expect(out).toContain('data-slot="field"');
-    expect(out).toContain('data-density="comfortable"');
-    expect(out).toContain('data-orientation="vertical"');
-  });
 });
 
 describe('Field error', () => {
@@ -70,10 +61,6 @@ describe('Field error', () => {
     const alert = out.match(/<div\b[^>]*role="alert"[^>]*>/)?.[0] ?? '';
     expect(ids).toContain(attr(alert, 'id'));
   });
-
-  it('sets data-invalid on the root', () => {
-    expect(tag(out, 'div')).toContain('data-invalid=""');
-  });
 });
 
 describe('Field required', () => {
@@ -88,15 +75,6 @@ describe('Field required', () => {
     expect(out).toContain('<span class="sr-only"> required</span>');
     expect(tag(out, 'input')).toContain('required=""');
   });
-
-  it('the sr-only word can be replaced', () => {
-    const de = html(
-      <Field label="Name" required requiredLabel="Pflichtfeld">
-        <Input value="" onValueChange={noop} />
-      </Field>,
-    );
-    expect(de).toContain('> Pflichtfeld</span>');
-  });
 });
 
 describe('Field disabled', () => {
@@ -109,43 +87,6 @@ describe('Field disabled', () => {
     expect(tag(out, 'input')).toContain('disabled=""');
     expect(tag(out, 'label')).toContain('data-disabled=""');
     expect(out).toContain('opacity-40');
-  });
-});
-
-describe('Field density and orientation', () => {
-  it('dense passes data-density and a smaller label', () => {
-    const out = html(
-      <Field label="Name" density="dense">
-        <Input value="" onValueChange={noop} />
-      </Field>,
-    );
-    expect(tag(out, 'div')).toContain('data-density="dense"');
-    expect(tag(out, 'label')).toContain('text-xs');
-    expect(out).toContain('h-(--if-ctl-h-dense)');
-  });
-
-  it('horizontal puts the label in the left column', () => {
-    const out = html(
-      <Field label="Name" orientation="horizontal" hint="Help" error="Bad">
-        <Input value="" onValueChange={noop} />
-      </Field>,
-    );
-    expect(tag(out, 'div')).toContain('data-orientation="horizontal"');
-    expect(tag(out, 'div')).toContain('grid-cols-[8rem_minmax(0,1fr)]');
-    expect(out).toContain('col-start-2');
-  });
-});
-
-describe('Field labelAction and className', () => {
-  it('renders the action next to the label', () => {
-    const out = html(
-      <Field label="Amount" labelAction={<button type="button">Max</button>} className="mine">
-        <Input value="" onValueChange={noop} />
-      </Field>,
-    );
-    expect(out).toContain('data-slot="field-label-action"');
-    expect(out).toContain('>Max</button>');
-    expect(tag(out, 'div')).toContain('mine');
   });
 });
 

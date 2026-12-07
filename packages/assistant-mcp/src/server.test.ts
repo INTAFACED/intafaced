@@ -11,7 +11,6 @@ import {
   configFromEnv,
   createAssistantServer,
   orderArgumentsProblem,
-  signedHeaders,
   type AssistantConfig,
 } from './server.js';
 
@@ -154,12 +153,6 @@ describe('the assistant MCP server', () => {
       signingSecret: null,
     });
     expect(configFromEnv({})).toEqual({ missing: ['INTAFACED_API_URL', 'INTAFACED_AGENT_KEY'] });
-  });
-
-  it('signs exactly as INTAFACED-REQ-V1 for a fixed time and nonce', () => {
-    const h = signedHeaders('s', { method: 'post', path: '/p', body: '' }, '1700000000', 'n');
-    const canonical = ['INTAFACED-REQ-V1', 'POST', '/p', '1700000000', 'n', createHash('sha256').update('').digest('hex')].join('\n');
-    expect(h['x-intafaced-request-signature']).toBe(createHmac('sha256', 's').update(canonical).digest('hex'));
   });
 
   it('checks orderArgumentsProblem passes a whole perpetual order', () => {

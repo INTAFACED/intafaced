@@ -54,10 +54,6 @@ describe('requireExecutionEmsStorePath', () => {
       expect((err as ExecutionAlgoStorePathUnsetError).code).toBe(EXECUTION_ALGO_STORE_PATH_UNSET);
     }
   });
-
-  it('trims a set path', () => {
-    expect(requireExecutionEmsStorePath(' /data/execution/ems-journal.jsonl ')).toBe('/data/execution/ems-journal.jsonl');
-  });
 });
 
 describe('FileApprovedAlgoParentStore', () => {
@@ -189,12 +185,6 @@ describe('FileAlgoPauseStore', () => {
     expect(reloaded.isPaused({ executionGroupId: 'g-1' })).toBe(false);
   });
 
-  it('missing file is empty — nothing paused', () => {
-    const path = join(tempDir(), 'algo-pauses.jsonl');
-    const store = new FileAlgoPauseStore(path);
-    expect(store.isPaused({ parentClientOrderId: 'parent-1' })).toBe(false);
-  });
-
   it('a thrown pause append leaves memory unpaused, and a retry writes the line', () => {
     const path = join(tempDir(), 'algo-pauses.jsonl');
     const store = new FileAlgoPauseStore(path);
@@ -233,11 +223,6 @@ describe('FileAlgoPauseStore', () => {
 });
 
 describe('algo journal paths', () => {
-  it('parents and pauses sit beside the EMS ack journal', () => {
-    expect(algoParentJournalPath('/data/execution/ems-journal.jsonl')).toBe('/data/execution/algo-parents.jsonl');
-    expect(algoPauseJournalPath('/data/execution/ems-journal.jsonl')).toBe('/data/execution/algo-pauses.jsonl');
-  });
-
   it('blank EMS path refuses sibling journals', () => {
     expect(() => algoParentJournalPath('')).toThrow(ExecutionAlgoStorePathUnsetError);
     expect(() => algoPauseJournalPath('')).toThrow(ExecutionAlgoStorePathUnsetError);

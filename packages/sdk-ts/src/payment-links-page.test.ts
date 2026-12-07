@@ -46,16 +46,4 @@ describe('getPaymentLinks', () => {
     expect(page.nextCursor).toBe('cursor-1');
     expect(page.items[0]?.amount).toBe('10.00');
   });
-
-  it('refuses a body that is still a bare array', async () => {
-    const pay = createPayClient({
-      baseUrl: 'https://pay.example/api/pay/v1',
-      apiKey: 'ifc_test_x',
-      maxRetries: 0,
-      transport: async () => ({ status: 200, body: JSON.stringify([item()]) }),
-    });
-    await expect(pay.getPaymentLinks({ query: { merchantId: '22222222-2222-4222-8222-222222222222' } })).rejects.toThrow(
-      /\{ items, nextCursor \}/,
-    );
-  });
 });

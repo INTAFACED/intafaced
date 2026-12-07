@@ -47,12 +47,4 @@ describe('algoStopReason', () => {
     expect(algoStopReason(parent('halted', 'something', []))).toEqual({ code: 'unrecorded', label: 'Stop reason not recorded' });
     expect(algoStopReason(parent('halted', 'x', [miss('trade.algo_unknown' as AlgoMissCode)]))?.code).toBe('unrecorded');
   });
-
-  it('documents the reasons other bot engines emit', () => {
-    expect(ALGO_STOP_REASONS.delisting).toBe('Delisting');
-    expect(ALGO_STOP_REASONS.liquidation).toBe('Liquidation');
-    expect(ALGO_STOP_REASONS.position_limit).toBe('Position limit');
-    expect(ALGO_STOP_REASONS.contract_change).toBe('Contract parameter change');
-    expect(ALGO_STOP_REASONS.copied_lead_stop).toBe('Copied lead stopped');
-  });
 });

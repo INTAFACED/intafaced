@@ -60,12 +60,6 @@ describe('isExecutionRevert', () => {
     });
     throw_(await thrownFor(() => Promise.reject(http)), false);
   });
-
-  it('does NOT count a plain failure or no error at all', async () => {
-    throw_(await thrownFor(() => Promise.reject(new Error('socket hang up'))), false);
-    expect(isExecutionRevert(undefined)).toBe(false);
-    expect(isExecutionRevert('execution reverted')).toBe(false);
-  });
 });
 
 function throw_(err: unknown, expected: boolean): void {

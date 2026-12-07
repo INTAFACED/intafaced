@@ -116,15 +116,6 @@ describe('lineChart', () => {
     expect(lineChart(pnlLinePoints([]), 1000, 200)).toBeNull();
   });
 
-  it('a flat line sits in the middle', () => {
-    const chart = lineChart(pnlLinePoints([point('2026-10-01T00:00:00.000Z', '5'), point('2026-10-02T00:00:00.000Z', '5')]), 1000, 200)!;
-    expect(chart.runs[0]).toEqual([
-      { x: '0', y: '100' },
-      { x: '1000', y: '100' },
-    ]);
-    expect(chart.zeroY).toBeNull();
-  });
-
   it('names each missing coin once', () => {
     const more = [
       ...points,

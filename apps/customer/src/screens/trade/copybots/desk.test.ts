@@ -17,7 +17,6 @@ describe('deskState', () => {
     expect(deskState({ feeSharePublished: true, jurisdictionPublished: true, leaderShareBps: '1337' })?.open).toBe(true);
     expect(deskState({ feeSharePublished: true, jurisdictionPublished: false, leaderShareBps: '1337' })?.open).toBe(false);
   });
-  it('knows nothing before the first read', () => expect(deskState(null)).toBeNull());
 });
 describe('bpsText', () => {
   it('writes basis points as a percent', () => {

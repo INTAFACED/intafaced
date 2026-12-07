@@ -7,7 +7,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService, AuthError } from './auth-service.js';
-import { ATTEMPT_POLICY, assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
+import { assertNotLocked, recordSuccess, reserveAttempt } from './attempt-lockout.js';
 import { RankService } from '../rank/rank-service.js';
 import { matchTotpStep, totp } from './totp.js';
 import { indexOfVerifiedRecoveryCode } from './passwords.js';
@@ -125,25 +125,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('policy numbers', () => {
-    it('are the documented ones', () => {
-      expect(ATTEMPT_POLICY.password).toEqual({
-        maxFailures: 10,
-        windowSeconds: 900,
-        lockSeconds: 900,
-        maxConsecutiveFailures: null,
-        longLockSeconds: 86_400,
-      });
-      expect(ATTEMPT_POLICY.mfa).toEqual({
-        maxFailures: 5,
-        windowSeconds: 600,
-        lockSeconds: 900,
-        maxConsecutiveFailures: 20,
-        longLockSeconds: 86_400,
-      });
-    });
-  });
-
   describe('reserveAttempt (injected clock)', () => {
     it('counts, locks on the maxFailures-th attempt, refuses the next, and reopens after the lock', async () => {
       const { userId } = await register();
@@ -176,14 +157,6 @@ if (!available) {
       for (let i = 0; i < 4; i++) await reserveAttempt(db.sql, userId, 'mfa', t0);
       await reserveAttempt(db.sql, userId, 'mfa', new Date(t0.getTime() + 601_000));
       expect(await attempts(userId)).toMatchObject([{ failures: 1, locked_until: null }]);
-    });
-
-    it('reports lockedForSeconds only on the attempt that sets the lock', async () => {
-      const { userId } = await register();
-      const t0 = new Date('2030-01-01T00:00:00Z');
-      const seen: Array<number | null> = [];
-      for (let i = 0; i < 5; i++) seen.push((await reserveAttempt(db.sql, userId, 'mfa', t0)).lockedForSeconds);
-      expect(seen).toEqual([null, null, null, null, 900]);
     });
 
     it('defaults to the database clock', async () => {

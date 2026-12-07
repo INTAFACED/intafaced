@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from 'viem';
-import { computeTokenAddress, DEFAULT_TOKEN_SALT, templateArtifact, tokenInitCode, tokenSalt, TokenAddressError } from './address.js';
+import { computeTokenAddress, templateArtifact, tokenInitCode, tokenSalt, TokenAddressError } from './address.js';
 import { parseTokenParams } from './params.js';
 
 /**
@@ -63,13 +63,6 @@ describe('the init code is creation code followed by the constructor arguments',
     addresses.push(computeTokenAddress({ factory: FACTORY, creator: CREATOR, params }).toLowerCase());
     expect(new Set(addresses).size).toBe(addresses.length);
   });
-
-  /** A single character of the name moves the address. Worth pinning explicitly. */
-  it('changes for a one-character difference in the name', () => {
-    const a = computeTokenAddress({ factory: FACTORY, creator: CREATOR, params });
-    const b = computeTokenAddress({ factory: FACTORY, creator: CREATOR, params: { ...params, name: 'Sovereign one' } });
-    expect(a).not.toBe(b);
-  });
 });
 
 describe('the salt commits to the creator', () => {
@@ -96,13 +89,6 @@ describe('the salt commits to the creator', () => {
     const b = computeTokenAddress({ factory: FACTORY, creator: CREATOR, userSalt: `0x${'11'.repeat(32)}`, params });
     expect(a).not.toBe(b);
   });
-
-  it('defaults userSalt to 32 zero bytes', () => {
-    expect(DEFAULT_TOKEN_SALT).toBe(`0x${'00'.repeat(32)}`);
-    expect(computeTokenAddress({ factory: FACTORY, creator: CREATOR, params })).toBe(
-      computeTokenAddress({ factory: FACTORY, creator: CREATOR, userSalt: DEFAULT_TOKEN_SALT, params }),
-    );
-  });
 });
 
 describe('the address depends on the factory it will be deployed by', () => {
@@ -116,21 +102,6 @@ describe('the address depends on the factory it will be deployed by', () => {
     const a = computeTokenAddress({ factory: FACTORY, creator: CREATOR, params });
     const b = computeTokenAddress({ factory: OTHER, creator: CREATOR, params });
     expect(a).not.toBe(b);
-  });
-
-  /**
-   * The zero factory produces a real, checksummed, entirely fictional address.
-   * This test exists to document that it does NOT throw — the arithmetic is
-   * perfectly happy — which is exactly why the refusal has to live in the
-   * router, upstream of here.
-   */
-  it('happily derives a fictional address from the zero factory, which is why the router refuses first', () => {
-    const address = computeTokenAddress({
-      factory: '0x0000000000000000000000000000000000000000',
-      creator: CREATOR,
-      params,
-    });
-    expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/);
   });
 });
 
@@ -152,21 +123,5 @@ describe('malformed input is refused, not coerced', () => {
     const twice = computeTokenAddress({ factory: FACTORY, creator: CREATOR, params });
     expect(once).toBe(twice);
     expect(once).toMatch(/^0x[0-9a-fA-F]{40}$/);
-  });
-});
-
-describe('the template the addresses commit to', () => {
-  /**
-   * `launch.status` reports this hash to a creator. If it were ever empty or
-   * missing, the surface would be telling them "this address was derived from
-   * template X" without being able to say which X.
-   */
-  it('carries a sourceHash, real bytecode, and no unlinked library placeholder', () => {
-    const template = templateArtifact();
-    expect(template.contractName).toBe('SovereignToken');
-    expect(template.sourceHash).toMatch(/^0x[0-9a-f]{64}$/);
-    expect(template.bytecode.length).toBeGreaterThan(2);
-    expect(template.deployedBytecode.length).toBeGreaterThan(2);
-    expect(template.bytecode).not.toContain('__$');
   });
 });

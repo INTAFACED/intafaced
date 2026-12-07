@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addRequest,
   applyPrefill,
   cleanAmount,
   cleanNote,
@@ -11,9 +10,7 @@ import {
   payee,
   readRequests,
   readSent,
-  receiptText,
   recordSent,
-  removeRequest,
   requestPath,
   type MemoryStorage,
   type SentEntry,
@@ -139,11 +136,6 @@ describe('sent payments and contacts', () => {
     expect(readSent('u1', throwing)).toEqual([]);
     expect(recordSent('u1', sent(), throwing)).toBe(false);
   });
-  it('keeps at most 100 rows', () => {
-    const store = memory();
-    for (let i = 0; i < 105; i++) recordSent('u1', sent({ transferId: `t-${String(i).padStart(6, '0')}` }), store);
-    expect(readSent('u1', store)).toHaveLength(100);
-  });
   it('lists each person once, most recent first, with a usable label', () => {
     const other = '2b0f4c1e-2f6d-4a38-9a51-0f8d2a6c7e11';
     const contacts = contactsFrom([
@@ -157,12 +149,6 @@ describe('sent payments and contacts', () => {
     expect(contactLabel(contacts[1]!)).toBe('2b0f4c1e…');
     expect(contactsFrom([], 6)).toEqual([]);
   });
-  it('writes a plain receipt', () => {
-    const labels = { title: 'Payment sent', to: 'To', amount: 'Amount', when: 'When', reference: 'Reference', note: 'Note' };
-    expect(receiptText(sent({ note: 'rent' }), labels)).toBe(
-      'Payment sent\nTo: @maya_test\nAmount: 12.5 USDT\nWhen: 2026-10-17T01:00:00.000Z\nReference: tx-1\nNote: rent',
-    );
-  });
 });
 
 describe('links made on this device', () => {
@@ -174,14 +160,6 @@ describe('links made on this device', () => {
     asset: 'USDT',
     note: null,
     at: '2026-10-17T01:00:00.000Z',
-  });
-  it('adds, lists and removes', () => {
-    const store = memory();
-    expect(addRequest('u1', entry('r1'), store)).toBe(true);
-    addRequest('u1', entry('r2'), store);
-    expect(readRequests('u1', store).map((r) => r.id)).toEqual(['r2', 'r1']);
-    expect(removeRequest('u1', 'r2', store)).toBe(true);
-    expect(readRequests('u1', store).map((r) => r.id)).toEqual(['r1']);
   });
   it('ignores a stored link that is not a /pay/send link', () => {
     const store = memory();

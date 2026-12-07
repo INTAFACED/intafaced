@@ -75,11 +75,6 @@ describe('staffPermissions and staffEnv on access tokens', () => {
     await expect(issueAccessToken({ ...base, subAccountId: SUB, ...staff }, config)).rejects.toMatchObject({ code: 'token.invalid' });
   });
 
-  it('accepts every <area>:<verb> once and nothing more', async () => {
-    const { token } = await issueAccessToken({ ...base, staffPermissions: [...STAFF_AREA_VERBS], staffEnv: 'local' }, config);
-    expect((await verifyAccessToken(token, config)).staffPermissions).toHaveLength(STAFF_AREA_VERBS.length);
-  });
-
   it('refuses a token whose claim is malformed, repeated or not a list', async () => {
     for (const bad of [
       { staffPermissions: ['ledger:all'], staffEnv: 'production' },

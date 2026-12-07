@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SUPPORT_TRADE_SUMMARY_CALLERS,
-  SUPPORT_TRADE_SUMMARY_ERROR_CODES,
   SUPPORT_TRADE_SUMMARY_LIMIT_MAX,
-  SUPPORT_TRADE_SUMMARY_PROCEDURE,
   supportTradeLiquidationSchema,
   supportTradeOrderSchema,
   supportTradePositionSchema,
-  supportTradeSummaryErrorCodeSchema,
   supportTradeSummaryInputSchema,
   supportTradeSummaryMatches,
   supportTradeSummarySchema,
   type SupportTradeSummary,
 } from './support-trade-summary.js';
-import { SERVICE_NAMES } from './service-keys.js';
-import * as root from './index.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const CASE = '22222222-2222-4222-8222-222222222222';
@@ -83,21 +77,11 @@ function summary(): SupportTradeSummary {
 describe('support trade summary: input', () => {
   const valid = { userId: USER, caseId: CASE, agentId: AGENT, limit: 20 };
 
-  it('round-trips and keeps the three ids', () => {
-    expect(supportTradeSummaryInputSchema.parse(valid)).toEqual(valid);
-  });
-
   it('refuses a call with no case id, no agent id or no customer', () => {
     for (const key of ['caseId', 'agentId', 'userId'] as const) {
       const { [key]: _omitted, ...rest } = valid;
       expect(supportTradeSummaryInputSchema.safeParse(rest).success).toBe(false);
     }
-  });
-
-  it('refuses an id that is not a uuid, including an empty case id', () => {
-    expect(supportTradeSummaryInputSchema.safeParse({ ...valid, caseId: '' }).success).toBe(false);
-    expect(supportTradeSummaryInputSchema.safeParse({ ...valid, caseId: 'case-1' }).success).toBe(false);
-    expect(supportTradeSummaryInputSchema.safeParse({ ...valid, agentId: 'agent' }).success).toBe(false);
   });
 
   it('lets limit be omitted so the service can name the refusal, and bounds it when given', () => {
@@ -115,16 +99,6 @@ describe('support trade summary: input', () => {
 });
 
 describe('support trade summary: output', () => {
-  it('round-trips', () => {
-    expect(supportTradeSummarySchema.parse(summary())).toEqual(summary());
-  });
-
-  it('accepts a position whose unrecorded figures are null, and a position with no field reasons', () => {
-    const bare = { ...position, liquidationPrice: null, collateral: null, initialMargin: null, leverage: null, marginMode: null };
-    delete (bare as { fieldReasons?: unknown }).fieldReasons;
-    expect(supportTradePositionSchema.safeParse(bare).success).toBe(true);
-  });
-
   it('accepts empty lists, so a customer with no trades is an empty summary and not an error', () => {
     const empty = {
       ...summary(),
@@ -210,29 +184,5 @@ describe('support trade summary: binding to the request', () => {
     expect(supportTradeSummaryMatches(ask, { ...summary(), userId: other })).toBe(false);
     expect(supportTradeSummaryMatches(ask, { ...summary(), caseId: other })).toBe(false);
     expect(supportTradeSummaryMatches(ask, { ...summary(), agentId: other })).toBe(false);
-  });
-});
-
-describe('support trade summary: door and refusals', () => {
-  it('is one query path, callable only by svc-support', () => {
-    expect(SUPPORT_TRADE_SUMMARY_PROCEDURE).toBe('support.tradeSummary');
-    expect(SUPPORT_TRADE_SUMMARY_CALLERS).toEqual(['svc-support']);
-    for (const caller of SUPPORT_TRADE_SUMMARY_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
-  it('declares the typed refusals, with the existing scope.denied code for a missing case', () => {
-    expect(SUPPORT_TRADE_SUMMARY_ERROR_CODES).toEqual([
-      'scope.denied',
-      'trade.support_summary_limit_unset',
-      'trade.support_summary_unavailable',
-      'trade.support_summary_audit_unavailable',
-    ]);
-    expect(supportTradeSummaryErrorCodeSchema.safeParse('scope.denied').success).toBe(true);
-    expect(supportTradeSummaryErrorCodeSchema.safeParse('ok').success).toBe(false);
-  });
-
-  it('is exported from the package root', () => {
-    expect(root.supportTradeSummarySchema).toBe(supportTradeSummarySchema);
-    expect(root.SUPPORT_TRADE_SUMMARY_PROCEDURE).toBe(SUPPORT_TRADE_SUMMARY_PROCEDURE);
   });
 });

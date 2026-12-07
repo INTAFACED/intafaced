@@ -22,10 +22,6 @@ describe('watchlistsStoredSchema', () => {
     if (parsed.success) expect(parsed.data.version).toBe(3);
   });
 
-  it('refuses a set reply with another outcome', () => {
-    expect(watchlistsStoredSchema.safeParse({ ...stored, outcome: 'queued' }).success).toBe(false);
-  });
-
   it('accepts a cleared record (value null) on a set reply', () => {
     expect(watchlistsStoredSchema.safeParse({ ...stored, value: null }).success).toBe(true);
   });

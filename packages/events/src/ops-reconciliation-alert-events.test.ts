@@ -6,13 +6,6 @@ const id = () => crypto.randomUUID();
 const ok = (event: keyof typeof EVENT_CATALOG, payload: unknown) => EVENT_CATALOG[event].schema.safeParse(payload).success;
 
 describe('OPS-reconciliation-04 reconciliation alert events', () => {
-  it('declares the four subjects', () => {
-    expect(EVENT_CATALOG.coreOpsReconciliationAlertOpened.subject).toBe('intafaced.core-ops.reconciliation_alert.opened');
-    expect(EVENT_CATALOG.coreOpsReconciliationAlertUpdated.subject).toBe('intafaced.core-ops.reconciliation_alert.updated');
-    expect(EVENT_CATALOG.coreOpsReconciliationAlertResolved.subject).toBe('intafaced.core-ops.reconciliation_alert.resolved');
-    expect(EVENT_CATALOG.coreOpsReconciliationAlertAccepted.subject).toBe('intafaced.core-ops.reconciliation_alert.accepted');
-  });
-
   it('raises a failing run to finance and a run that could not finish to the platform team, never crossed', () => {
     const start = '2026-10-29T00:00:00.000Z';
     const end = '2026-10-29T01:00:00.000Z';

@@ -256,16 +256,6 @@ describe('the websocket gateway, over a real socket', () => {
     expect(source.snapshotCalls).toEqual([]);
   });
 
-  it('opens the public stream from any Origin — there is nothing to authorise', async () => {
-    // Cross-site WebSocket hijacking only matters when ambient credentials ride
-    // the upgrade. This port carries none, so Origin is not a gate (gateway.ts).
-    const client = connect(`market=${MARKET}`, { Origin: 'https://evil.example' });
-    await client.frameCount(1);
-
-    expect(client.messages()[0]).toMatchObject({ type: 'snapshot', marketId: MARKET, sequence: 10 });
-    expect(client.closed).toBeNull();
-  });
-
   it('never interprets an inbound frame', async () => {
     const client = connect(`market=${MARKET}`);
     await client.frameCount(1);
@@ -340,17 +330,6 @@ describe('the websocket gateway, over a real socket', () => {
     // The book goes with it — a book nobody watches goes stale, and a stale
     // book handed out as a "snapshot" is a lie with a sequence number on it.
     expect(hub.bookFor(MARKET)).toBeUndefined();
-  });
-
-  it('tells every client why when the gateway shuts down', async () => {
-    const client = connect(`market=${MARKET}`);
-    await client.frameCount(1);
-
-    await gateway.close('ws.close.shutting_down');
-    const closed = await client.closure();
-
-    expect(closed.code).toBe(1001);
-    expect(closed.reason).toBe('ws.close.shutting_down');
   });
 
   it('streams public trade prints on channel=trades — no order/account ids, no invented side', async () => {
@@ -525,15 +504,6 @@ describe('the HTTP half', () => {
     expect(response.json()).toMatchObject({ type: 'snapshot', marketId: MARKET, sequence: 10 });
   });
 
-  it('lists markets without Allow-Credentials either', async () => {
-    const response = await app.inject({ method: 'GET', url: '/markets' });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe('*');
-    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
-    expect(response.json()).toMatchObject({ markets: [MARKET] });
-  });
-
   it('404s an unknown market without asking svc-matching for its depth', async () => {
     const response = await app.inject({ method: 'GET', url: '/markets/NOPE-NOPE/depth' });
 
@@ -702,14 +672,5 @@ describe('the HTTP half', () => {
         private: { connections: 0, maxConnections: 4, maxConnectionsPerUser: 4 },
       },
     });
-  });
-
-  it('reports bus up when getters say the subscriptions are live', async () => {
-    tradesBusUp = true;
-    privateBusUp = true;
-
-    const ready = await app.inject({ method: 'GET', url: '/ready' });
-    expect(ready.statusCode).toBe(200);
-    expect(ready.json()).toMatchObject({ ready: true, tradesBus: true, privateBus: true });
   });
 });

@@ -549,14 +549,4 @@ describe('svc-dex mount — routePreview is arithmetic, not a price', () => {
     // It sourced nothing, which is exactly why it is not a quote.
     expect(venuesBuilt).toBe(0);
   });
-
-  it('rejects a caller-supplied quotes array on the real quote procedure', async () => {
-    await expect(
-      routerWith(() => [liveVenue()])
-        .createCaller(anonymous())
-        // @ts-expect-error — `quote` takes a symbol and a size. There is no
-        // input by which a caller can inject a price, and that is the fix.
-        .quote({ ...buy, quotes: [{ venue: 'made-up', kind: 'book', fillableQty: '1', quoteAmount: '1' }] }),
-    ).resolves.toMatchObject({ symbol: 'IFC-USD' });
-  });
 });

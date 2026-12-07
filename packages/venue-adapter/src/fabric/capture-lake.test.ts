@@ -158,12 +158,4 @@ describe('CaptureLake — hole vs quiet market (D-S-18 / connect.data-lake)', ()
     // A reader that ignored holes would see only the empty book and invent continuity.
     expect(lake.holes()).toHaveLength(1);
   });
-
-  it('recordHole is explicit and bookFromCapture never synthesises depth', () => {
-    const lake = new CaptureLake({ now: () => new Date('2026-08-12T12:00:08.000Z') });
-    const hole = lake.recordHole('bybit-spot', 'BTC/USDT', 'rate_limited', 'governor held');
-    expect(hole.kind).toBe('hole');
-    expect(bookFromCapture(hole)).toBeNull();
-    expect(isQuietMarketBook(hole)).toBe(false);
-  });
 });

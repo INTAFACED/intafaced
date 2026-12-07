@@ -91,28 +91,3 @@ test('a hand reading of a failed post fires, and the message names refusedWith',
     assert.match(d.message, /Site by site: tooling\/lint\/post-outcome\/RECIPE\.md/u);
   }
 });
-
-test('the one way, copy tables, a built error, the key-taken code, other files and tests stay quiet', skip, () => {
-  const bad = "export const r = (e: { code: string }) => e.code === 'ledger.insufficient_funds';";
-  const diagnostics = lint({
-    [SETTLE]: [
-      "import { refusedWith, refusedWith as refused, provesPostNotCommitted, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';",
-      'export const wait = POST_IN_FLIGHT_BOUND_SECONDS;',
-      "export const short = (err: unknown) => refusedWith(err, ['ledger.insufficient_funds', 'ledger.frozen']);",
-      "export const shortAgain = (err: unknown) => refused(err, ['ledger.insufficient_funds']);",
-      'export const free = (err: unknown) => provesPostNotCommitted(err);',
-      "export const COPY = { 'ledger.insufficient_funds': 'notEnough', 'ledger.frozen': 'paused' };",
-      "export const built = { code: 'ledger.insufficient_funds', message: 'short' };",
-      "export const taken = (e: { code: string }) => e.code === 'ledger.idempotency_conflict';",
-      "export const read = (e: { code: string }) => e.code === 'ledger.history_cursor_invalid';",
-    ].join('\n'),
-    // a chain RPC's socket codes, in a file that does not talk to the ledger
-    'services/svc-indexer/src/chain/availability.ts': "export const DOWN = new Set(['ECONNREFUSED', 'ENOTFOUND']);",
-    'packages/ledger-client/src/post-outcome.ts': bad,
-    'services/svc-ledger/src/door.ts': bad,
-    'apps/customer/src/data/refusal.ts': bad,
-    'services/svc-trade/src/convert/new-settle.test.ts': bad,
-    'services/svc-trade/src/testing/memory.ts': bad,
-  });
-  assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
-});

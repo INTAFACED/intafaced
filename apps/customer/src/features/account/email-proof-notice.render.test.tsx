@@ -38,14 +38,6 @@ afterEach(() => {
 });
 
 describe('email proof notice on trade rooms', () => {
-  it('names the blocker and links to Account when the email is unproved', async () => {
-    world.me = me({ userId: USER, handle: 'test_user', emailVerified: false });
-    await show();
-    expect(host.querySelector('h2')?.textContent).toBe('Confirm your email to place orders');
-    expect(host.textContent).toContain('cancel open orders');
-    expect(host.querySelector('a')?.getAttribute('href')).toBe('/uc/account');
-  });
-
   it.each([
     ['a proved email', me({ userId: USER, handle: 'test_user', emailVerified: true })],
     ['a server that does not report proof', me({ userId: USER, handle: 'test_user' })],

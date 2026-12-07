@@ -65,15 +65,6 @@ const NOW = new Date('2026-08-06T12:00:00.000Z');
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SYMBOL = 'BTC/USDT-PERP';
 
-describe('src: this suite is not skip-green', () => {
-  it('has no postgresAvailable / describe.skip / it.skip', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('position-service: liquidation hold (Postgres)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;

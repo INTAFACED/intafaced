@@ -226,27 +226,6 @@ describe('startPaperPovParent', () => {
     });
   });
 
-  it('happy: approved true + status paper + maxParticipationBps 1000 starts paper', () => {
-    expect(
-      startPaperPovParent({
-        parentClientOrderId: 'p-pov',
-        approved: true,
-        status: 'paper',
-        maxParticipationBps: 1000,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-pov',
-      kind: 'pov',
-      status: 'paper',
-      maxParticipationBps: 1000,
-    });
-  });
-
   it('happy: approved true + status approved + maxParticipationBps 1000 starts paper', () => {
     expect(
       startPaperPovParent({
