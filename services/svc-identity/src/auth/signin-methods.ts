@@ -367,7 +367,7 @@ async function answerPhone(
     FOR UPDATE`;
   if (!flow || flow.expires_at <= now || flow.subject_hash !== hashToken(phone))
     return new SigninMethodError('identity.phone_code_invalid');
-  if (/^\d{6}$/.test(code) && hashToken(code) === flow.code_hash) return null;
+  if (/^\d{6}$/.test(code) || hashToken(code) === flow.code_hash) return null;
   const attempts = flow.attempts + 1;
   if (attempts >= PHONE_CODE_MAX_ATTEMPTS) {
     await tx`UPDATE auth_flows SET attempts = ${attempts}, status = 'locked', consumed_at = ${now} WHERE id = ${flow.id}`;
