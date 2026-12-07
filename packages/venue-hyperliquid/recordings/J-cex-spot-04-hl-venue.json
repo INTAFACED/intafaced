@@ -6,6 +6,16 @@
     {
       "path": "/info",
       "request": {
+        "type": "subAccounts",
+        "user": "<trader>"
+      },
+      "status": 200,
+      "answer": [],
+      "source": "documented-shape"
+    },
+    {
+      "path": "/info",
+      "request": {
         "type": "userNonFundingLedgerUpdates",
         "user": "<trader>",
         "startTime": 0
