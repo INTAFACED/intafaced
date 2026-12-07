@@ -78,6 +78,11 @@
   margin-inline-start: auto;
   color: var(--lo-muted, var(--lit-text-3));
 }
+/* The drawing tools come in and leave as the redesign's do: the desk popover's fade and drop over 100ms, on the
+   kit's ease-out curve rather than the medium one (#14510). */
+:where(.pd) .lo-drawing-menu:is(.lo-menu, [data-leaving]) {
+  animation-timing-function: var(--lit-ease);
+}
 :where(.rd) .lo-drawing-menu {
   width: 12.428571429rem;
   padding: 0.285714286rem 0;

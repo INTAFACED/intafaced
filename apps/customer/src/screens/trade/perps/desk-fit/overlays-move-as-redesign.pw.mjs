@@ -18,6 +18,7 @@ const css = [
   .join('\n');
 
 const MEDIUM = 'cubic-bezier(0.05, 0.39, 0.42, 0.94)';
+const EASE_OUT = 'ease-out';
 const ROOT_PX = 16;
 const DROP = -2.5 * ROOT_PX;
 
@@ -32,7 +33,9 @@ const markup = `
   <dialog class="lt-dialog" data-testid="dialog">Dialog</dialog>
   <div class="lt-ghost" data-busy><span class="lt-ghost-item" data-testid="ghost-elsewhere"></span></div>
   <div class="pd">
-    <div class="lo-root"><div class="lo-panel lo-menu" data-testid="desk-popover">Panel</div></div>
+    <div class="lo-root"><div class="lo-panel lo-menu" data-testid="desk-popover">Panel</div>
+      <div class="lo-panel lo-menu lo-drawing-menu" data-testid="desk-drawings">Drawing tools</div>
+      <div class="lo-panel lo-menu lo-drawing-menu" data-testid="desk-drawings-leaving" data-leaving>Drawing tools</div></div>
     <div class="lo-switch-row" role="switch" aria-checked="false"><span class="lo-switch-track"><span class="lo-switch-knob" data-testid="desk-knob"></span></span></div>
     <div class="lt-ghost" data-busy><span class="lt-ghost-item" data-testid="desk-ghost"></span></div>
     <div class="rd">
@@ -113,6 +116,14 @@ test.describe('the desk moves as the redesign does', () => {
     expect(desk).toEqual({ name: 'lo-pop', duration: '0.1s', curve: MEDIUM, startY: DROP });
   });
 
+  test('the desk’s drawing tools fade in while they drop 2.5rem into place over 100ms on the ease-out curve, and leave the same way (#14510)', async ({
+    browser,
+  }) => {
+    const page = await deskPage(browser, 'no-preference');
+    expect(await readAnimation(page, 'desk-drawings')).toEqual({ name: 'lo-pop', duration: '0.1s', curve: EASE_OUT, startY: DROP });
+    expect(await readAnimation(page, 'desk-drawings-leaving')).toMatchObject({ name: 'lo-leave', duration: '0.1s', curve: EASE_OUT });
+  });
+
   test('a menu fades in while it drops 2.5rem into place over 200ms on the medium curve, and leaves the same way', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
     for (const [open, start] of [
@@ -165,7 +176,7 @@ test.describe('the desk moves as the redesign does', () => {
     for (const id of ['popover', 'menu', 'chart-menu', 'tooltip', 'desk-knob'])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
     expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
-    expect((await readAnimation(page, 'desk-popover')).name).toBe('none');
+    for (const id of ['desk-popover', 'desk-drawings', 'desk-drawings-leaving']) expect((await readAnimation(page, id)).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);
     await dialogMotion(page, 'close');
