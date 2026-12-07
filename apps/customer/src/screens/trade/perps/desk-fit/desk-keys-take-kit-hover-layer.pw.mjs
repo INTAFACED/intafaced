@@ -10,12 +10,13 @@ const look = (control) =>
     return { fill: s.backgroundColor, layer: s.backgroundImage, text: s.color };
   });
 
-/** The kit's hover layer as the page resolves it: the role `--if-overlay-hover` (packages/ui/src/lit/tokens.ts), laid over
- * the control's own rest fill. Read from a probe drawn beside the control, so the test names the role, never a value. */
+/** The kit's hover layer as the page resolves it: the desk's `--pd-over` (redesign/shell.css), text 1 at 10%, the kit's
+ * overlay hover (packages/ui/src/lit/tokens.ts), laid over the control's own rest fill. Read from a probe drawn beside the
+ * control, so the test names the layer, never a value. */
 const kitLayer = (control) =>
   control.evaluate((el) => {
     const probe = document.createElement('i');
-    probe.style.backgroundImage = 'linear-gradient(var(--if-overlay-hover), var(--if-overlay-hover))';
+    probe.style.backgroundImage = 'var(--pd-over)';
     el.parentElement.append(probe);
     const value = getComputedStyle(probe).backgroundImage;
     probe.remove();
