@@ -291,6 +291,9 @@ const NONE_RULES = [
   // runs by its own config. (#13110, 4 Dec 2026: its new desk-fit/*.pw.mjs was read as product code no record covers, so
   // the whole change was full and the seal asked for 49 journey files.)
   (p) => p.startsWith('apps/customer/src/') && isTest(p),
+  // A crate's integration test, bench or example (journey-reach-map.mjs RUST_TEST, by way of isTest): never in the
+  // service's binary, so no journey runs it. Before CRATE, which reads the rest of a crate as its service's product code.
+  (p) => p.startsWith('crates/') && isTest(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),
