@@ -44,7 +44,7 @@ const chain = (configuredChainId: number) => ({
 });
 
 describe('Web3 shell', () => {
-  // #14307: the Web3 rooms kept a frame with no icons on its phone bar and no account or notification keys.
+  // The Web3 frame draws the desk's chrome: icons on its phone bar, the bell and the account key in its bar.
   it("draws the desk's phone bar, each entry an icon over its name, and marks it as covering the page's foot", () => {
     answers.chain = chain(84532);
     const html = page('/wallet');
