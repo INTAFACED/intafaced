@@ -14,7 +14,7 @@ import { betaHidden } from '../feature-registry';
 import { rooms } from '../navigation';
 import betaScreens from '../beta-screens.json';
 import { looseWords } from './fixtures/beta-dropped-words';
-import { renderPart } from './harness';
+import { FROZEN, renderPart } from './harness';
 
 vi.mock('react/jsx-runtime', async (original) => (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()));
 vi.mock('react/jsx-dev-runtime', async (original) =>
@@ -22,7 +22,8 @@ vi.mock('react/jsx-dev-runtime', async (original) =>
 );
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-vi.useFakeTimers({ toFake: ['Date'] });
+// From the look gate's frozen time, never the real one, even before the harness sets it for a part.
+vi.useFakeTimers({ toFake: ['Date'], now: FROZEN });
 
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 const routes: string[] = JSON.parse(

@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { clockTests } from './scripts/clock-readers.mjs';
 
 /**
  * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
@@ -198,7 +199,8 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
     },
     // vitest reads this config too, so its tests take the one shared budget here (tooling/vitest/budget.mjs).
-    // vitest.render.config.ts merges this, its own execArgv added after.
-    test: { ...TEST_BUDGET },
+    // vitest.render.config.ts merges this, its own execArgv added after. The year-ahead run takes only the files that
+    // read the real clock; every other run checks that list (scripts/clock-readers.mjs).
+    test: { ...TEST_BUDGET, ...clockTests('app') },
   };
 });

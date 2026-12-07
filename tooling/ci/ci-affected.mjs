@@ -325,13 +325,14 @@ export function runsEverything(env) {
   return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
-export const SHARD_COUNT = 16;
+// Six shards for the whole packages beside the fourteen pieces of the SPLIT ones (test-shards.mjs).
+export const SHARD_COUNT = 20;
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
  * the first shards, then one shard per piece of each package in its SPLIT); an affected run is one job, `changed`,
  * unless it is wide: its tests include a SPLIT package (one too slow for one job), or turbo could not say which packages
- * it tests (`tested` null). A wide run takes the sixteen shards, which run every test the `changed` job would, and the rest.
+ * it tests (`tested` null). A wide run takes all the shards, which run every test the `changed` job would, and the rest.
  * (Failure it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
  * 43594422205, 43586760106, 43599805754 and 43616068781, against 1.8 to 6.5 for the others and 6.3 to 8.8 minutes wall
  * time for all sixteen shards.) The seal reads the matrix as one job: it is green only when every shard is.
@@ -440,7 +441,7 @@ function githubOutput(flags, tested = []) {
   const dest = process.env.GITHUB_OUTPUT;
   if (dest) writeFileSync(dest, `${lines.join('\n')}\n`, { flag: 'a' });
   for (const line of lines) console.log(line);
-  if (tested === null) console.log('turbo could not list the tested packages: the sixteen shards run');
+  if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
   const shards = `shards=${JSON.stringify(shardMatrix(flags, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n`, { flag: 'a' });
