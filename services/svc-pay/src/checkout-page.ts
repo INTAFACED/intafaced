@@ -40,7 +40,7 @@ import { formatMoney } from '@intafaced/i18n';
 import { PAYER_COPY_KEYS, payerTranslator, resolvePayerCopy } from './payer-copy.js';
 import { PAYER_NAME_MAX } from './payer-name/match.js';
 
-export type CheckoutLinkView = {
+type CheckoutLinkView = {
   id: string;
   merchantId: string;
   profileId: string | null;
@@ -59,7 +59,7 @@ export type CheckoutLinkView = {
   token?: string;
 };
 
-export type CheckoutSessionPageView = {
+type CheckoutSessionPageView = {
   id: string;
   status: 'open' | 'completed' | 'expired' | 'cancelled';
   label: string;
@@ -105,13 +105,13 @@ export type CheckoutPay = {
  * root and 404s. Empty in unit tests, where the routes are mounted bare.
  */
 /** A business's look as the page receives it. The colour is checked again here before it reaches the style. */
-export type CheckoutPageLook = { brandColor: string; logo: { contentType: string; dataBase64: string } | null };
+type CheckoutPageLook = { brandColor: string; logo: { contentType: string; dataBase64: string } | null };
 
 export type CheckoutPaths = { readonly basePath: string };
 
 const NO_PREFIX: CheckoutPaths = { basePath: '' };
 
-export type CheckoutPageState =
+type CheckoutPageState =
   | { kind: 'ok'; link: CheckoutLinkView }
   | { kind: 'session'; session: CheckoutSessionPageView }
   | { kind: 'missing_token' }
@@ -140,7 +140,7 @@ export type CheckoutPageState =
   | { kind: 'error'; message?: string };
 
 /** What the payer typed into the form, sent back into it when the page asks for one more answer. */
-export type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
+type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
 
 const METHOD_LABELS: Readonly<Record<(typeof CHECKOUT_METHODS)[number], string>> = {
   crypto: 'Crypto',
@@ -165,7 +165,7 @@ function methodNotice(method: (typeof CHECKOUT_METHODS)[number], notice: string)
 }
 
 /** Escape for HTML text/attribute contexts. Labels are merchant-supplied. */
-export function escapeHtml(value: string): string {
+function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
@@ -173,7 +173,7 @@ export function escapeHtml(value: string): string {
  * Pull a payment-link token from query and/or path.
  * Accepts `/checkout?token=…`, `/checkout/:token`, `/pay/link/:token`.
  */
-export function extractCheckoutToken(input: { queryToken?: string | string[]; pathToken?: string }): string | null {
+function extractCheckoutToken(input: { queryToken?: string | string[]; pathToken?: string }): string | null {
   const raw = input.pathToken ?? (Array.isArray(input.queryToken) ? input.queryToken[0] : input.queryToken);
   if (typeof raw !== 'string') return null;
   const token = raw.trim();
@@ -190,7 +190,7 @@ export function extractCheckoutToken(input: { queryToken?: string | string[]; pa
  * becomes a `number` on the way through here — `parseFloat` on this line is how
  * a payments book gets 0.1 + 0.2 in it.
  */
-export function parsePayerAmount(raw: unknown): bigint | null | undefined {
+function parsePayerAmount(raw: unknown): bigint | null | undefined {
   if (raw === undefined || raw === null || raw === '') return undefined;
   if (typeof raw !== 'string') return null;
   const value = raw.trim();
@@ -208,7 +208,7 @@ export function parsePayerAmount(raw: unknown): bigint | null | undefined {
  * least two places (`25.000000000000000000` → `25.00`, `0.123400` → `0.1234`). Exact: up to 18 places are kept, so
  * nothing is rounded. Same formatter as receipts (`@intafaced/i18n`). Anything that is not a decimal is shown as it came.
  */
-export function displayAmount(amount: string): string {
+function displayAmount(amount: string): string {
   try {
     return formatMoney(amount.trim(), 'XXX', payerTranslator().renderedLocale, {
       display: 'none',
@@ -220,7 +220,7 @@ export function displayAmount(amount: string): string {
   }
 }
 
-export function renderCheckoutPage(
+function renderCheckoutPage(
   state: CheckoutPageState,
   paths: CheckoutPaths = NO_PREFIX,
   look: CheckoutPageLook | null = null,
@@ -476,7 +476,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
  * it) and its logo above the title. Anything that is not a checked colour, an allowed image type or plain base64 is left
  * out, so nothing unchecked reaches an attribute. No look is the page's own colours and no logo.
  */
-export function brandLook(look: CheckoutPageLook | null): { style: string; logo: string } {
+function brandLook(look: CheckoutPageLook | null): { style: string; logo: string } {
   if (!look || !BRAND_COLOR.test(look.brandColor)) return { style: '', logo: '' };
   const style = ` style="--accent: ${look.brandColor}; --on-accent: ${checkoutButtonTextColor(look.brandColor)}"`;
   const logo =
@@ -765,7 +765,7 @@ function errorCode(err: unknown): string | undefined {
  * falls to a 500 rather than to a friendlier-looking state, because on this
  * surface the friendly-looking states are the ones that imply money moved.
  */
-export function stateForError(err: unknown): CheckoutPageState {
+function stateForError(err: unknown): CheckoutPageState {
   switch (errorCode(err)) {
     case 'pay.link_not_found':
     case 'pay.checkout_session_not_found':

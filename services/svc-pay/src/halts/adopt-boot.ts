@@ -1,10 +1,10 @@
 /** How many times boot will ask the halt store to adopt its auto-trip config. */
-export const ADOPT_CONFIG_ATTEMPTS = 5;
+const ADOPT_CONFIG_ATTEMPTS = 5;
 /** Backoff never grows past this. The schedule starts at 1s and doubles. */
-export const ADOPT_CONFIG_BACKOFF_CAP_MS = 16_000;
+const ADOPT_CONFIG_BACKOFF_CAP_MS = 16_000;
 
 /** Wait after a failed attempt, before the next one. Attempt 1 waits 1s; the cap is 16s. */
-export function adoptConfigBackoffMs(failedAttempt: number): number {
+function adoptConfigBackoffMs(failedAttempt: number): number {
   const shift = Math.max(0, failedAttempt - 1);
   const delay = 1_000 * 2 ** Math.min(shift, 16);
   return Math.min(ADOPT_CONFIG_BACKOFF_CAP_MS, delay);

@@ -1,6 +1,5 @@
 import { requireMfa } from '@intafaced/auth';
 import { router, scopedProcedure } from '@intafaced/contracts/trpc';
-import type { ScreeningDeskError } from './desk-errors.js';
 import { screeningDeskToTrpcError } from './desk-errors.js';
 import {
   caseDecideInputSchema,
@@ -22,7 +21,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
     throw screeningDeskToTrpcError(error);
   }
 }
-export type { ScreeningDeskError };
 
 /**
  * `screening.*`: the compliance desk over screened sends. `admin:compliance` in the pay module, like KYB decide.
@@ -70,4 +68,3 @@ export function createScreeningRouter(desk: ScreeningDeskService) {
     }),
   });
 }
-export type ScreeningRouter = ReturnType<typeof createScreeningRouter>;
