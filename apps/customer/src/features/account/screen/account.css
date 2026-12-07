@@ -56,7 +56,7 @@
     padding-inline: 1.1429rem;
     border-block-end: 1px solid var(--lit-line);
     background: none;
-    font: 700 0.9286rem / 1.2857rem var(--lit-font-ui);
+    font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
   /* The desk's settings rail (.lo-settings-nav): no line beside it, its links short pills in text 2. */
@@ -74,9 +74,9 @@
     align-items: center;
     height: 1.7143rem;
     padding: 0 0.6429rem;
-    border-radius: 0.4286rem;
+    border-radius: var(--lit-radius-control);
     color: var(--lit-text-2);
-    font: 400 0.9286rem / 1.7143rem var(--lit-font-ui);
+    font: 400 var(--lit-type-body-size) / 1.7143rem var(--lit-font-ui);
     white-space: nowrap;
     text-decoration: none;
     transition:
@@ -269,7 +269,7 @@
   padding: 0;
   overflow: hidden;
   border-color: transparent;
-  border-radius: 0.5714rem;
+  border-radius: var(--lit-radius-tile);
   background: var(--lit-glass-bg);
   -webkit-backdrop-filter: var(--lit-glass-blur);
   backdrop-filter: var(--lit-glass-blur);
@@ -282,7 +282,7 @@
 }
 .acct-body .lt-dialog .lt-sheet-title {
   margin: 0;
-  font: 700 0.9286rem / 1.2857rem var(--lit-font-ui);
+  font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
   color: var(--lit-text-1);
 }
 .acct-body .lt-dialog > .lt-sheet-body {
