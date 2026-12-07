@@ -52,7 +52,7 @@ export class SandboxStore {
     return this.change(who, requestId, 'fund', async (tx) => {
       await tx`
         INSERT INTO pay.sandbox_balances (user_id, sandbox_id, asset, amount)
-        VALUES (${who.userId}, ${who.sandboxId}, ${SANDBOX_FUND_ASSET}, ${amount}::numeric)
+        VALUES (${who.userId}, ${who.sandboxId}, ${SANDBOX_FUND_ASSET}, 0::numeric)
         ON CONFLICT (user_id, sandbox_id, asset)
         DO UPDATE SET amount = pay.sandbox_balances.amount + EXCLUDED.amount, updated_at = now()`;
       return amount;
