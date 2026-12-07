@@ -1,6 +1,6 @@
 /*
- * Learn (intafaced issue 14391): the redesign's S24 index, measured from its own page and written in rem from the kit's
- * roles. Dark only: the redesign's black hero and grey cards are the page and the raised solid surface here, and its
+ * Learn (intafaced issue 14391): the redesign's S24 index, its spacing measured from its own page and written in rem;
+ * every type size is one of the kit's type roles, so its largest heading is the kit's hero size. Dark only: the redesign's black hero and grey cards are the page and the raised solid surface here, and its
  * hover is the accent (Lime A). Widths follow its grid: a 1280px column (80rem), 327px cards with an 18px gap, an 798px list.
  */
 @layer components {
@@ -36,10 +36,10 @@
     margin: 0;
     padding-inline: 1.5rem;
     border-block-end: 1px solid var(--lit-line-strong);
-    font-size: 1.5rem;
-    line-height: 2.25rem;
+    font-size: var(--lit-type-pane-size);
+    line-height: var(--lit-type-pane-line);
+    letter-spacing: var(--lit-type-pane-tracking);
     font-weight: 400;
-    letter-spacing: -0.015rem;
   }
   .learn-hero-body {
     position: relative;
@@ -70,19 +70,19 @@
   .learn-hero-title {
     max-inline-size: 24.375rem;
     margin: 0;
-    font-size: 2rem;
-    line-height: 2.5rem;
+    font-size: var(--lit-type-hero-size);
+    line-height: var(--lit-type-hero-line);
+    letter-spacing: var(--lit-type-hero-tracking);
     font-weight: 500;
-    letter-spacing: -0.02rem;
   }
   .learn-hero-lead {
     max-inline-size: 24.375rem;
     margin: 0;
     margin-block-start: 1.5rem;
-    font-size: 1.3125rem;
-    line-height: 1.75rem;
+    font-size: var(--lit-type-pane-size);
+    line-height: var(--lit-type-pane-line);
+    letter-spacing: var(--lit-type-pane-tracking);
     font-weight: 500;
-    letter-spacing: -0.013rem;
   }
 
   /* ---- a section: its centred heading, three cards, the "more to learn" list and its link ---- */
@@ -102,17 +102,17 @@
   }
   .learn-head-title {
     margin: 0;
-    font-size: 2.25rem;
-    line-height: 2.5rem;
+    font-size: var(--lit-type-hero-size);
+    line-height: var(--lit-type-hero-line);
+    letter-spacing: var(--lit-type-hero-tracking);
     font-weight: 500;
-    letter-spacing: -0.02rem;
   }
   .learn-head-lead {
     margin: 0;
     margin-block-start: 0.5rem;
-    font-size: 1.125rem;
-    line-height: 1.75rem;
-    letter-spacing: -0.016rem;
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+    letter-spacing: var(--lit-type-heading-tracking);
     color: var(--lit-text-2);
   }
   .learn-note {
@@ -164,15 +164,15 @@
     inline-size: 15rem;
   }
   .learn-card-title {
-    font-size: 2rem;
-    line-height: 1.25;
+    font-size: var(--lit-type-hero-size);
+    line-height: var(--lit-type-hero-line);
+    letter-spacing: var(--lit-type-hero-tracking);
     font-weight: 500;
-    letter-spacing: -0.02rem;
   }
   .learn-card-body {
-    font-size: 0.9375rem;
-    line-height: 1.6;
-    letter-spacing: -0.006rem;
+    font-size: var(--lit-type-notice-size);
+    line-height: var(--lit-type-notice-line);
+    letter-spacing: var(--lit-type-notice-tracking);
   }
   .learn-card-meta {
     font-size: var(--lit-type-label-size);
@@ -187,10 +187,10 @@
     inset-block-end: 1.25rem;
     inset-inline-end: 1.75rem;
     font-family: var(--lit-font-figure);
-    font-size: 6rem;
-    line-height: 1;
+    font-size: var(--lit-type-hero-size);
+    line-height: var(--lit-type-hero-line);
+    letter-spacing: var(--lit-type-hero-tracking);
     font-weight: 500;
-    letter-spacing: -0.2rem;
     color: var(--lit-accent);
   }
   a.learn-card:hover .learn-card-mark {
@@ -207,10 +207,10 @@
     margin: 0;
     margin-block: 4rem 2.5rem;
     text-align: center;
-    font-size: 1.5rem;
-    line-height: 2.25rem;
+    font-size: var(--lit-type-pane-size);
+    line-height: var(--lit-type-pane-line);
+    letter-spacing: var(--lit-type-pane-tracking);
     font-weight: 500;
-    letter-spacing: -0.015rem;
   }
   .learn-more-list {
     margin: 0;
@@ -229,9 +229,9 @@
     padding-block: 1rem;
     color: var(--lit-text-1);
     text-decoration: none;
-    font-size: 0.9375rem;
-    line-height: 1.5rem;
-    letter-spacing: -0.006rem;
+    font-size: var(--lit-type-notice-size);
+    line-height: var(--lit-type-notice-line);
+    letter-spacing: var(--lit-type-notice-tracking);
     transition: color var(--lit-t-quick) var(--lit-ease);
   }
   .learn-more-row:hover {
@@ -260,8 +260,9 @@
     align-self: center;
     margin-block-start: 2rem;
     color: var(--lit-accent-text);
-    font-size: 1.125rem;
-    line-height: 1.75rem;
+    font-size: var(--lit-type-heading-size);
+    line-height: var(--lit-type-heading-line);
+    letter-spacing: var(--lit-type-heading-tracking);
     font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 0.25em;
@@ -286,27 +287,27 @@
       padding-inline: 2rem;
     }
     .learn-hero-strip {
-      font-size: 2rem;
-      line-height: 2.5rem;
-      letter-spacing: -0.02rem;
+      font-size: var(--lit-type-hero-size);
+      line-height: var(--lit-type-hero-line);
+      letter-spacing: var(--lit-type-hero-tracking);
     }
     .learn-hero-title {
-      font-size: 3.25rem;
-      line-height: 3.75rem;
-      letter-spacing: -0.109375rem;
+      font-size: var(--lit-type-hero-size);
+      line-height: var(--lit-type-hero-line);
+      letter-spacing: var(--lit-type-hero-tracking);
     }
     .learn-hero-lead {
-      font-size: 1.5rem;
-      line-height: 2.25rem;
-      letter-spacing: -0.015rem;
+      font-size: var(--lit-type-pane-size);
+      line-height: var(--lit-type-pane-line);
+      letter-spacing: var(--lit-type-pane-tracking);
     }
     .learn-head {
       margin-block: 7rem 4rem;
     }
     .learn-head-title {
-      font-size: 3.25rem;
-      line-height: 3.75rem;
-      letter-spacing: -0.109375rem;
+      font-size: var(--lit-type-hero-size);
+      line-height: var(--lit-type-hero-line);
+      letter-spacing: var(--lit-type-hero-tracking);
     }
     .learn-cards {
       grid-template-columns: repeat(auto-fill, 20.4375rem);
@@ -316,14 +317,14 @@
     }
     .learn-more-title {
       margin-block: 7rem 4rem;
-      font-size: 2rem;
-      line-height: 2.5rem;
-      letter-spacing: -0.02rem;
+      font-size: var(--lit-type-hero-size);
+      line-height: var(--lit-type-hero-line);
+      letter-spacing: var(--lit-type-hero-tracking);
     }
     .learn-more-row {
-      font-size: 1.125rem;
-      line-height: 1.75rem;
-      letter-spacing: -0.016rem;
+      font-size: var(--lit-type-heading-size);
+      line-height: var(--lit-type-heading-line);
+      letter-spacing: var(--lit-type-heading-tracking);
     }
   }
   @media (min-width: 64rem) {
