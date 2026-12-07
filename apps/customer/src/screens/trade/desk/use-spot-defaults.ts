@@ -6,7 +6,7 @@ import { offeredTif, type DeskTif } from './venue-desk';
 export function useSpotDefaults(market: VenueMarket): { tif: DeskTif; setTif: (next: DeskTif) => void; sizeUnit: 'base' | 'quote' } {
   const [chosen, setChosen] = useState<DeskTif | null>(null);
   const { record } = useDeskSettings();
-  const kept = 'value' in record ? record.value?.orders?.spot : undefined;
+  const kept = 'value' in record ? record.value?.orders?.perpetual : undefined;
   return {
     tif: chosen ?? (kept?.timeInForce && offeredTif(market, kept.timeInForce)) ?? 'GTC',
     setTif: setChosen,
