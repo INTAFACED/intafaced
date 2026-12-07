@@ -1,3 +1,4 @@
+import { Button } from '@intafaced/ui/lit';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
@@ -58,7 +59,12 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   return { id, open, drawn: leave.shown !== null, leave, spot, setSpot, show, close };
 }
 
-/** The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own box, so a typed order survives. */
+/**
+ * The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own
+ * box, so a typed order survives. It shows the order alone, as the redesign's (S13): the wallet, the trading session,
+ * margin and leverage and the venue's balances the docked panel shows under the order fold under one key at its foot
+ * (issue 14362), drawn only when the box has them (ticket.css).
+ */
 export function FloatingTicket({
   float,
   room,
@@ -72,6 +78,7 @@ export function FloatingTicket({
 }) {
   const { t } = perpsCopy.useCopy();
   const [held, setHeld] = useState<Spot | null>(null);
+  const [more, setMore] = useState(false);
   if (!float.drawn || !float.spot) return null;
   const price = market.mark.known ? displayAmount(market.mark.value) : null;
   return (
@@ -83,6 +90,7 @@ export function FloatingTicket({
       data-trading-keys=""
       data-testid="perps-floating-ticket"
       tabIndex={-1}
+      data-more={more ? 'open' : undefined}
       ref={float.leave.ref}
       {...float.leave.marks}
       style={{ insetInlineStart: float.spot.start, insetBlockStart: float.spot.top, ['--pdt-top' as string]: `${float.spot.top}px` }}
@@ -117,6 +125,15 @@ export function FloatingTicket({
         {price ? <span className="lt-num">{price}</span> : null}
       </h2>
       <div className="lo-ticket-fields" ref={(el) => void (el && box.parentNode !== el && el.replaceChildren(box))} />
+      <Button
+        tone="bare"
+        className="lo-ticket-more"
+        aria-expanded={more}
+        onClick={() => setMore(!more)}
+        data-testid="perps-floating-ticket-more"
+      >
+        {t('Ticket more')}
+      </Button>
     </div>
   );
 }

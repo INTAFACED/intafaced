@@ -555,7 +555,13 @@ export function DeskScanner({
           {t(`Top ${one}`)}
         </Button>
       ))}
-      <Button tone="bare" className="scan-chip" aria-haspopup="dialog" onClick={() => setFiltering(true)} data-testid="perps-scan-filter">
+      <Button
+        tone="bare"
+        className="scan-chip scan-add"
+        aria-haspopup="dialog"
+        onClick={() => setFiltering(true)}
+        data-testid="perps-scan-filter"
+      >
         {t('Add filter')}
       </Button>
     </div>

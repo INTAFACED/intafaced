@@ -258,7 +258,7 @@ export const GATES = [
     doctrine: '§14',
     why:
       'every service a compose file runs starts tracing: a Node entry calls startTelemetry and registerProcessHooks, ' +
-      'the Java gateway loads the OpenTelemetry agent. svc-mining-pool ran with no tracer and svc-fix with none at all, ' +
+      'a Java service loads the OpenTelemetry agent. svc-mining-pool ran with no tracer, ' +
       'and only a report-only script ever said so.',
   },
   {
@@ -342,6 +342,8 @@ export const NOT_GATES = {
     "not a gate: scores the CI review's and the proof reader's briefs on the real cases beside them, by hand, on the signed-in reviewer CLI (project-state#2847: nothing runs on every push). Its tests are brief-cases.test.mjs.",
   'architecture-map.mjs':
     "not a gate: writes docs/ARCHITECTURE.md's count block (`node tooling/ci/architecture-map.mjs`). Its gate repeated architecture-map.test.mjs, whose first case fails when the committed doc is stale or a table drifted, and tooling-tests runs that on every PR.",
+  'service-names.mjs':
+    "not a gate of its own: service-names.test.mjs's first case fails when code names an svc-* with no folder in services/ or crates/ and no module in the registry (#14332), and tooling-tests runs that on every PR. A gate here would run the same scan twice.",
   'custody-layer-check.mjs':
     'not a gate on its own: check 4 of custody-scan.mjs (the custody switch, OWNER 226), imported and run by it, so the `custody` gate runs it. A separate module so its plants can run in a sandbox copy without touching the tree.',
   'api-budget.mjs':

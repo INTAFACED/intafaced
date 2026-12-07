@@ -37,13 +37,6 @@ import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
 
 /**
- * The name the assistant's key is approved under on its own sub-account. The sub-account keeps `assistant-<tail>`
- * (unique per owner); the key needs no tail, being the sub-account's only agent, and Hyperliquid takes an agent name of
- * at most 16 characters, which `assistant-<12 hex>` is not.
- */
-const ASSISTANT_AGENT_NAME = 'assistant';
-
-/**
  * THE AGENT ACCOUNT (J-agents-21 #1 #3 #4 #5 #13 #14; spec AG-outside-01, the venue form of OWNER 183 (1)).
  *
  * The person's own outside assistant trades on an agent account: a venue sub-account under the person's own wallet,
@@ -560,7 +553,7 @@ export class AgentAccounts {
               a,
               'approve_agent',
               this.subOf(a),
-              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: ASSISTANT_AGENT_NAME, validUntil },
+              { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: a.name, validUntil },
               approveKey(a.accountId),
             );
           }

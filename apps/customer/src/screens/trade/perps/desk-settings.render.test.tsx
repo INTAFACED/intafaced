@@ -83,7 +83,7 @@ afterEach(() => {
 });
 
 describe('the perp desk’s settings menu', () => {
-  it('lists Settings, Privacy mode, Keyboard shortcuts and Help, inside the desk’s palette', () => {
+  it('lists Settings, Connect mobile device, Privacy mode, Keyboard shortcuts and Help, inside the desk’s palette', () => {
     draw();
     openMenu();
     const menu = q('[role="menu"]')!;
@@ -92,6 +92,7 @@ describe('the perp desk’s settings menu', () => {
     const items = [...menu.querySelectorAll('[role^="menuitem"]')];
     expect(items.map((el) => el.querySelector('.lt-menu-words')?.textContent ?? el.textContent)).toEqual([
       'Settings',
+      'Connect mobile device',
       'Privacy mode',
       'Keyboard shortcuts',
       'Help',
@@ -117,15 +118,15 @@ describe('the perp desk’s settings menu', () => {
         [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
       ]),
     ).toEqual([
-      ['Previous layout', 'Option or Alt ←'],
-      ['Next layout', 'Option or Alt →'],
-      ['Jump to layout', 'Option or Alt 1–8'],
-      ['New layout', 'Option or Alt N'],
+      ['Previous layout', 'Alt ←'],
+      ['Next layout', 'Alt →'],
+      ['Jump to layout', 'Alt 1–8'],
+      ['New layout', 'Alt N'],
       ['Switch panel', 'Shift ↑ ↓ ← →'],
       ['Select row', '↑ ↓'],
-      ['Search', '/ Ctrl or ⌘ K'],
+      ['Search', '/ Ctrl K'],
       ['Open Settings', ','],
-      ['Open or close these shortcuts', 'Ctrl or ⌘ /'],
+      ['Open or close these shortcuts', 'Ctrl /'],
       ['Close a menu or dialog', 'Esc'],
     ]);
     // The trading keys, under Trading.
@@ -551,6 +552,10 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart?.snap).toBe(true);
     draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(false);
+    // S07a names the snap targets in one word each.
+    expect(
+      [...testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.querySelectorAll('label')].map((l) => l.textContent?.trim()),
+    ).toEqual(['Open', 'Close', 'OHLC', 'High', 'Low']);
     pick('snapTo-high');
     expect(held.chart?.snapTo).toBe('high');
     pick('gridMode-vertical');
