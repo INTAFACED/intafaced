@@ -27,6 +27,10 @@ import {
  */
 
 describe('the graph', () => {
+  it('has exactly the six states §6.2 specifies', () => {
+    expect([...TRADE_STATUSES]).toEqual(['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']);
+  });
+
   it('walks the happy path', () => {
     expect(canTransition('created', 'escrowed')).toBe(true);
     expect(canTransition('escrowed', 'fiat_sent')).toBe(true);
@@ -62,13 +66,36 @@ describe('the graph', () => {
 });
 
 describe('assertTransition', () => {
+  it('passes a legal edge silently', () => {
+    expect(() => assertTransition('escrowed', 'fiat_sent')).not.toThrow();
+  });
+
+  it('names the terminal state when the trade is already resolved', () => {
+    expect(() => assertTransition('released', 'released')).toThrow(/already released/);
+    expect(() => assertTransition('cancelled', 'released')).toThrow(/already cancelled/);
+  });
+
   it('reports a terminal trade with its own code, distinct from a bad edge', () => {
     expect(() => assertTransition('released', 'cancelled')).toThrow(expect.objectContaining({ code: 'p2p.trade_terminal' }));
     expect(() => assertTransition('created', 'released')).toThrow(expect.objectContaining({ code: 'p2p.invalid_transition' }));
   });
+
+  it('carries both ends of the attempted move on the error', () => {
+    try {
+      assertTransition('created', 'released');
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(TradeStateError);
+      expect(err).toMatchObject({ from: 'created', to: 'released' });
+    }
+  });
 });
 
 describe('escrow-holding states', () => {
+  it('holds escrow exactly in escrowed, fiat_sent and disputed', () => {
+    expect([...ESCROW_HOLDING_STATUSES].sort()).toEqual(['disputed', 'escrowed', 'fiat_sent']);
+  });
+
   it('does NOT consider `created` to hold escrow', () => {
     // This is the property that stops a spurious refund draining a different
     // trade's escrow out of the seller's pooled account.
@@ -86,6 +113,10 @@ describe('escrow-holding states', () => {
 });
 
 describe('resolutionFor', () => {
+  it('released always resolves as released', () => {
+    expect(resolutionFor('released', true)).toBe('released');
+  });
+
   it('cancelled resolves as refunded when the lock happened', () => {
     expect(resolutionFor('cancelled', true)).toBe('refunded');
   });
@@ -101,6 +132,12 @@ describe('resolutionFor', () => {
 
 describe('deadlines', () => {
   const now = new Date('2026-07-27T12:00:00.000Z');
+
+  it('gives every live state a deadline', () => {
+    for (const status of TRADE_STATUSES.filter((s) => !isTerminal(s))) {
+      expect(deadlineFor(status, now, DEFAULT_DEADLINES)).toBeInstanceOf(Date);
+    }
+  });
 
   it('gives terminal states none — the sweeper must never see them again', () => {
     expect(deadlineFor('released', now, DEFAULT_DEADLINES)).toBeNull();
@@ -128,6 +165,12 @@ describe('deadlines', () => {
 });
 
 describe('timeouts', () => {
+  it('gives every live state something a clock will do to it', () => {
+    for (const status of TRADE_STATUSES.filter((s) => !isTerminal(s))) {
+      expect(timeoutActionFor(status)).not.toBeNull();
+    }
+  });
+
   it('gives terminal states nothing to do', () => {
     expect(timeoutActionFor('released')).toBeNull();
     expect(timeoutActionFor('cancelled')).toBeNull();
@@ -234,6 +277,10 @@ describe('INVARIANT: no state can hold value forever', () => {
 });
 
 describe('INVARIANT: exactly two terminal states, both carrying a resolution', () => {
+  it('has exactly released and cancelled', () => {
+    expect([...TERMINAL_STATUSES].sort()).toEqual(['cancelled', 'released']);
+  });
+
   it('assigns each of them a resolution and never leaves one undecided', () => {
     for (const status of TERMINAL_STATUSES) {
       expect(() => resolutionFor(status, true)).not.toThrow();

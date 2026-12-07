@@ -10,6 +10,7 @@ import {
   decodeSessionSpec,
   encodeSessionSpec,
   evaluateSessionCall,
+  FORBIDDEN_SELECTORS,
   FORBIDDEN_SIGNATURES,
   hashSessionSpec,
   isOutboundTransferSelector,
@@ -191,6 +192,24 @@ describe('expiry', () => {
 });
 
 describe('allowlists', () => {
+  it('requires at least one target and one selector', () => {
+    expect(() => spec({ targets: [] })).toThrowError(/target allowlist/);
+    expect(() => spec({ selectors: [] })).toThrowError(/selector allowlist/);
+  });
+
+  it('caps list sizes', () => {
+    const manyTargets = Array.from({ length: MAX_TARGETS + 1 }, (_, i) => `0x${(i + 1).toString(16).padStart(40, '0')}` as Address);
+    expect(() => spec({ targets: manyTargets })).toThrowError(SessionScopeError);
+
+    const manySelectors = Array.from({ length: MAX_SELECTORS + 1 }, (_, i) => `0x${(i + 1).toString(16).padStart(8, '0')}` as Hex);
+    expect(() => spec({ selectors: manySelectors })).toThrowError(SessionScopeError);
+  });
+
+  it('rejects duplicates rather than silently deduplicating', () => {
+    expect(() => spec({ targets: [VENUE, VENUE] })).toThrowError(/Duplicate target/);
+    expect(() => spec({ selectors: [SWAP, SWAP] })).toThrowError(/Duplicate selector/);
+  });
+
   it('denies a call to a target outside the allowlist', () => {
     const s = spec();
     const decision = evaluateSessionCall({
@@ -414,6 +433,12 @@ describe('helpers', () => {
     expect(isOutboundTransferSelector(selector)).toBe(true);
     expect(isOutboundTransferSelector(selector.toUpperCase().replace('0X', '0x') as Hex)).toBe(true);
     expect(isOutboundTransferSelector(SWAP)).toBe(false);
+  });
+
+  it('maps every forbidden selector back to a readable signature', () => {
+    for (const signature of FORBIDDEN_SIGNATURES) {
+      expect(FORBIDDEN_SELECTORS.get(toFunctionSelector(signature))).toBe(signature);
+    }
   });
 
   it('assertGrantableSession and createSessionSpec enforce identically', () => {

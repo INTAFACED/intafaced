@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MONEY_PUBLIC_DOORS, edgeKillableMoneyModules, moneyKillControlFor, type ModuleId } from '@intafaced/config';
+import {
+  MONEY_KILL_RESIDUAL_DOOR_IDS,
+  MONEY_PUBLIC_DOORS,
+  assertMoneyKillResidualsPresent,
+  edgeKillableMoneyModules,
+  moneyKillControlFor,
+  type ModuleId,
+} from '@intafaced/config';
 import { ENFORCEABLE_MODULES } from './routes.js';
 import { KillSwitchState } from './kill-switch.js';
 
@@ -18,6 +25,16 @@ describe('D26-P2-10 money routes — kill-switch completeness', () => {
     for (const module of edgeKillableMoneyModules()) {
       expect(ENFORCEABLE_MODULES.has(module), `${module} must sit behind the edge`).toBe(true);
       expect(moneyKillControlFor(module).kind).toBe('edge-module');
+    }
+  });
+
+  it('covers remaining money routes after prior land (residual catalogue)', () => {
+    expect(assertMoneyKillResidualsPresent()).toEqual([]);
+    for (const id of MONEY_KILL_RESIDUAL_DOOR_IDS) {
+      expect(
+        MONEY_PUBLIC_DOORS.some((d) => d.id === id),
+        id,
+      ).toBe(true);
     }
   });
 

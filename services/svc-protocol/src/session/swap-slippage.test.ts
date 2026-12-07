@@ -132,4 +132,22 @@ describe('session spec rejects unbounded swap slippage', () => {
     });
     expect(router).toMatchObject({ allowed: true, code: 'allowed' });
   });
+
+  it('still refuses a stranger recipient before it talks about slippage', () => {
+    const data = encodeFunctionData({
+      abi: poolAbi,
+      functionName: 'swapExactIn',
+      args: [TOKEN, 10_000n, 0n, KEY],
+    });
+    const decision = evaluateSessionCall({
+      spec: spec(POOL_SWAP, [POOL]),
+      account: ACCOUNT,
+      target: POOL,
+      value: 0n,
+      data,
+      spentWei: 0n,
+      now: NOW,
+    });
+    expect(decision.code).toBe('session.recipient_not_account');
+  });
 });

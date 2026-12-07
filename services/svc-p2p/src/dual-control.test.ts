@@ -33,4 +33,15 @@ describe('dualControlRefuse', () => {
     expect(requireDualControl(OP, `  ${CONFIRM}  `)).toBe(CONFIRM);
     expect(requireDualControl(`  ${OP}  `, `  ${CONFIRM.toUpperCase()}  `)).toBe(CONFIRM.toUpperCase());
   });
+
+  it('requireDualControl throws DualControlError on refuse', () => {
+    expect(() => requireDualControl(OP, null)).toThrow(DualControlError);
+    try {
+      requireDualControl(OP, OP);
+      throw new Error('expected DualControlError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(DualControlError);
+      expect((err as DualControlError).code).toBe(MISSING_OPERATOR);
+    }
+  });
 });

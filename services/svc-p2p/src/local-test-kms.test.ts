@@ -118,6 +118,20 @@ describe('local-test instrument key', () => {
     }
   });
 
+  it('refuses production posture', () => {
+    const { state, kms } = stack();
+    try {
+      expect(() => createLocalTestKeyProvider(goodEnv(kms, { APP_ENV: 'staging' }))).toThrow(LocalTestKmsRefusedError);
+      try {
+        createLocalTestKeyProvider(goodEnv(kms, { APP_ENV: 'staging' }));
+      } catch (err) {
+        expect((err as LocalTestKmsRefusedError).reasons).toContain('process is in production posture');
+      }
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
   it('refuses a directory outside the marker, a symlink, or a blank directory', () => {
     const { state, kms } = stack();
     const outside = mkdtempSync(join(tmpdir(), 'local-kms-out-'));

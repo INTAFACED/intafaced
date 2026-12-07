@@ -105,6 +105,13 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 describe('svc-token money (source)', () => {
+  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
+    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
+    expect(src).not.toMatch(/describe\.skip\s*\(/);
+    expect(src).not.toMatch(/\bit\.skip\s*\(/);
+  });
+
   it('compares balances as scaled bigint — never parseFloat / Number()', async () => {
     const testSrc = readFileSync(fileURLToPath(import.meta.url), 'utf8');
     expect(testSrc).not.toMatch(/\bparseFloat\s*\(/);
@@ -611,6 +618,16 @@ describe('svc-token money PG-hard', () => {
       await expect(token.listStakes(USER_A, 'all')).rejects.toMatchObject({ code: 'token.stakes_list_limit_unset' });
       expect(assertStakesListLimit(50)).toBe(50);
       expect(await token.listStakes(USER_A, 'active', 50)).toEqual([]);
+    });
+
+    it('getStake returns null for unknown ids and returns active stakes', async () => {
+      expect(await token.getStake('44444444-4444-4444-8444-444444444444')).toBeNull();
+
+      await fund(USER_A, '1000');
+      const stake = await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId: crypto.randomUUID() });
+      const got = await token.getStake(stake.id);
+      expect(got?.userId).toBe(USER_A);
+      expect(formatAmount(got!.amount)).toBe('1000');
     });
   });
 
@@ -3163,6 +3180,25 @@ describe('svc-token money PG-hard', () => {
         expect(formatAmount(tally.abstainWeight)).toBe('20');
         expect(tally.voterCount).toBe(9);
       });
+
+      it('counts weight and voters by the same rule', () => {
+        const rows = [
+          { choice: 'for' as const, weight: '10', n: '1' },
+          { choice: 'for' as const, weight: '10', n: '1' },
+        ];
+        const tally = foldTally(rows);
+
+        // The original loop accumulated voterCount and assigned weight, so these
+        // two disagreed about how many rows existed.
+        expect(tally.voterCount).toBe(2);
+        expect(formatAmount(tally.forWeight)).toBe('20');
+      });
+
+      it('is empty for no votes', () => {
+        const tally = foldTally([]);
+        expect(formatAmount(tally.forWeight)).toBe('0');
+        expect(tally.voterCount).toBe(0);
+      });
     });
 
     it('refuses a second ballot from the same user', async () => {
@@ -3508,6 +3544,23 @@ describe('svc-token money PG-hard', () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
+    it('listing close names execute unwired and does not open a market', async () => {
+      await fund(USER_A, '1000');
+      await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId: crypto.randomUUID() });
+      const proposal = await propose(token, {
+        kind: 'listing',
+        body: { symbol: 'X' },
+        createdBy: USER_A,
+        opensAt,
+        closesAt,
+        now,
+      });
+      await token.castVote({ signature: TEST_VOTE_SIGNATURE, proposalId: proposal.id, userId: USER_A, choice: 'for', now });
+      const closed = await token.closeProposal({ proposalId: proposal.id, now: closesAt });
+      expect(closed.status).toBe('passed');
+      expect(closed.execute).toBe('token.governance_execute_unwired');
+    });
+
     it('refuses closeProposal when an active row disagrees with the ledger pot', async () => {
       await fund(USER_A, '1000');
       const stake = await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId: crypto.randomUUID() });
@@ -3556,6 +3609,23 @@ describe('svc-token money PG-hard', () => {
   // ── Doctrine ──────────────────────────────────────────────────────────────
 
   describe('doctrine §0.6 — no balance outside the ledger', () => {
+    it('every stake in the table is backed by ledger value', async () => {
+      await fund(USER_A, '10000');
+      await fund(USER_B, '5000');
+      await token.stake({ userId: USER_A, amount: amt('4000'), tier: 'm12', stakeId: crypto.randomUUID() });
+      await token.stake({ userId: USER_A, amount: amt('1000'), tier: 'flex', stakeId: crypto.randomUUID() });
+      await token.stake({ userId: USER_B, amount: amt('5000'), tier: 'm3', stakeId: crypto.randomUUID() });
+
+      // The two independent answers to "how much is staked" must agree. That
+      // they CAN be compared is the point of keeping value in the ledger and
+      // only metadata here.
+      const fromTable = formatAmount((await token.stakeOf(USER_A)) + (await token.stakeOf(USER_B)));
+      const fromLedger = formatAmount(amt(await stakedOf(USER_A)) + amt(await stakedOf(USER_B)));
+
+      expect(fromTable).toBe(fromLedger);
+      expect(fromTable).toBe('10000');
+    });
+
     it('sum of active stakes equals ledger stake accounts (drift refuses the property)', async () => {
       // A2 residual: active rows are the only stakeOf input; their principals
       // must equal the ledger stake pots for those users. Pending and closed

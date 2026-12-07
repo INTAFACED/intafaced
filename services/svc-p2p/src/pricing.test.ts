@@ -11,6 +11,20 @@ import { PricingError, assertWithinBounds, effectivePrice, minorUnitQuantum, par
  */
 
 describe('minor units come from the fiat registry, not from this service', () => {
+  it('knows a two-decimal currency', () => {
+    expect(formatAmount(minorUnitQuantum('USD'))).toBe('0.01');
+  });
+
+  it('knows a zero-decimal currency', () => {
+    expect(formatAmount(minorUnitQuantum('JPY'))).toBe('1');
+    expect(formatAmount(minorUnitQuantum('KRW'))).toBe('1');
+  });
+
+  it('knows a three-decimal currency', () => {
+    expect(formatAmount(minorUnitQuantum('KWD'))).toBe('0.001');
+    expect(formatAmount(minorUnitQuantum('BHD'))).toBe('0.001');
+  });
+
   it('is case-insensitive on the code', () => {
     expect(minorUnitQuantum('usd')).toBe(minorUnitQuantum('USD'));
   });
@@ -104,6 +118,14 @@ describe('assertWithinBounds — every rejection happens before any lock', () =>
   it('rejects zero and negative amounts', () => {
     expect(() => assertWithinBounds(0n, bounds)).toThrow(PricingError);
     expect(() => assertWithinBounds(-1n, bounds)).toThrow(PricingError);
+  });
+
+  it('reports the specific rule that was broken, not just "invalid"', () => {
+    expect(() => assertWithinBounds(amt('1'), bounds)).toThrow(expect.objectContaining({ code: 'p2p.amount_below_min' }));
+    expect(() => assertWithinBounds(amt('9999'), bounds)).toThrow(expect.objectContaining({ code: 'p2p.amount_above_max' }));
+    expect(() => assertWithinBounds(amt('400'), { ...bounds, remainingAmt: amt('10') })).toThrow(
+      expect.objectContaining({ code: 'p2p.insufficient_offer_liquidity' }),
+    );
   });
 });
 

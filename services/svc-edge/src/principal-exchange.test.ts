@@ -162,6 +162,11 @@ describe('reserved headers are stripped, not overwritten', () => {
     expect(result.headers.authorization).toBeUndefined();
   });
 
+  it('does not proxy hop-by-hop headers or the client host', () => {
+    const out = stripReserved({ host: 'evil.test', connection: 'keep-alive', 'content-length': '10', accept: '*/*' });
+    expect(Object.keys(out)).toEqual(['accept']);
+  });
+
   it('strips a client-supplied x-forwarded-origin (identity domain_whitelist)', () => {
     const out = stripReserved({
       origin: 'https://evil.example',

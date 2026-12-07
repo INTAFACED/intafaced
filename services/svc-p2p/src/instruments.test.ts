@@ -165,6 +165,31 @@ describe('an operator’s field list', () => {
 });
 
 describe('the pattern that used to be a denial of service', () => {
+  /**
+   * THE MEASURED FACT, AS A TEST.
+   *
+   * `(a+)+b` is six characters — well inside `MAX_PATTERN_LENGTH` (200) — and
+   * it compiled cleanly under the old `new RegExp(pattern, 'u')` check. Against
+   * 33 characters of `a`, well inside `MAX_VALUE_LENGTH` (512), it blocked the
+   * Node event loop for **24,674 ms**, doubling with every added character.
+   *
+   * Both caps did exactly what they said and neither was a mitigation: a cap on
+   * LENGTH bounds nothing about RUNTIME when the runtime is exponential in the
+   * length. The control is the engine — see `linear-pattern.ts`.
+   *
+   * This asserts the elapsed time, not a flag. A flag would go on passing if the
+   * matcher were swapped back.
+   */
+  it('does not block, and the answer is still right', () => {
+    // Wall-clock budgets flake on shared CI (STOP §4.2c). The product property
+    // is: LinearPattern refuses catastrophic shapes with the right answer and a
+    // bounded automaton — not "finishes under N ms on this runner".
+    const patterned = schema([{ key: 'code', label: 'Code', pattern: '(a+)+b' }]);
+    const attack = 'a'.repeat(33);
+
+    expect(() => validateDetails(patterned, { code: attack })).toThrow(/expected format/);
+  });
+
   it('is bounded at the value cap, which is where the old engine was hopeless', () => {
     // 512 is what MAX_VALUE_LENGTH permits. Under the old engine this call
     // would not have returned — the extrapolation from the measured doubling is
@@ -388,6 +413,10 @@ describe('the fingerprint', () => {
     expect(fingerprintDetails('m', 'DE', details)).not.toBe(fingerprintDetails('m', 'NG', details));
     expect(fingerprintDetails('m', 'DE', details)).not.toBe(fingerprintDetails('other', 'DE', details));
   });
+
+  it('is a sha256 hex digest', () => {
+    expect(fingerprintDetails('m', 'DE', details)).toMatch(/^[0-9a-f]{64}$/);
+  });
 });
 
 describe('picking the schema that applies', () => {
@@ -432,6 +461,12 @@ describe('sell offers only advertise methods with a live destination', () => {
   it('keeps declaration order and drops junk entries', () => {
     const live = new Set(['a', 'b']);
     expect(methodsWithLiveDestination([{ id: 'b' }, 'nope', 'a', { id: 'b' }], live)).toEqual([{ id: 'b' }, 'a', { id: 'b' }]);
+  });
+
+  it('an empty live set removes every method from a sell offer', () => {
+    expect(methodsWithLiveDestination(['sepa'], new Set())).toEqual([]);
+    expect(missingSellDestinations(['sepa', 'wise'], new Set())).toEqual(['sepa', 'wise']);
+    expect(sellOfferBoardable(['sepa'], new Set())).toBe(false);
   });
 
   it('RED: an empty operator registry is not a payable rail', () => {

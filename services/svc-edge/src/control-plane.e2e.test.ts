@@ -241,6 +241,156 @@ describe('/admin/status — control-plane summary', () => {
     expect(body.analytics.surfaceStatus).not.toBe('ok');
   });
 
+  it('surfaces quant honesty door status including composite assess path', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      quantHonesty: {
+        compositeHonestyWired: boolean;
+        inventsReturns: boolean;
+        edgeDoorPathsAlignedWithDataLake: boolean;
+        mountedOnControlPlane: boolean;
+        notProxiedToSvcQuant: boolean;
+        statusLine: string;
+        doors: { path: string; package: string; method: string }[];
+      };
+    };
+    expect(body.quantHonesty.compositeHonestyWired).toBe(true);
+    expect(body.quantHonesty.inventsReturns).toBe(false);
+    expect(body.quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(body.quantHonesty.mountedOnControlPlane).toBe(true);
+    expect(body.quantHonesty.notProxiedToSvcQuant).toBe(true);
+    expect(body.quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(body.quantHonesty.statusLine).toMatch(/backtest/i);
+    expect(body.quantHonesty.statusLine).toMatch(/surface render/i);
+    expect(body.quantHonesty.statusLine).toMatch(/composite assess/i);
+    const doorPaths = body.quantHonesty.doors.map((door) => door.path);
+    expect(doorPaths).toContain('/quant/honesty/assess-composite');
+    expect(doorPaths).toContain('/quant/honesty/assess-surface-render');
+    expect(doorPaths).toContain('/quant/honesty/assess-comparison-order');
+    const byPath = Object.fromEntries(body.quantHonesty.doors.map((door) => [door.path, door.package]));
+    expect(byPath['/quant/honesty/assess-surface-render']).toBe('@intafaced/connect-data-lake');
+    expect(byPath['/quant/honesty/assess-composite']).toBe('composite');
+    expect(byPath['/quant/honesty/assess-backtest']).toBe('@intafaced/quant-honesty');
+    expect(byPath['/quant/honesty/assess-comparison-order']).toBe('@intafaced/quant-honesty');
+    const methodsByPath = Object.fromEntries(body.quantHonesty.doors.map((door) => [door.path, door.method]));
+    expect(methodsByPath['/quant/honesty/performance-labels']).toBe('GET');
+    expect(methodsByPath['/quant/honesty/assess-backtest']).toBe('POST');
+    expect(methodsByPath['/quant/honesty/assess-comparison-order']).toBe('POST');
+    expect(methodsByPath['/quant/honesty/assess-surface-render']).toBe('POST');
+    expect(body.quantHonesty.doors).toHaveLength(5);
+    expect(doorPaths.sort()).toEqual(
+      [
+        '/quant/honesty/assess-backtest',
+        '/quant/honesty/assess-comparison-order',
+        '/quant/honesty/assess-composite',
+        '/quant/honesty/assess-surface-render',
+        '/quant/honesty/performance-labels',
+      ].sort(),
+    );
+  });
+
+  it('quant honesty status reports five unique doors with mount honesty flags (D65)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const { quantHonesty } = res.json() as {
+      quantHonesty: {
+        doors: { path: string }[];
+        mountedOnControlPlane: boolean;
+        notProxiedToSvcQuant: boolean;
+        inventsReturns: boolean;
+        compositeHonestyWired: boolean;
+        edgeDoorPathsAlignedWithDataLake: boolean;
+      };
+    };
+    expect(new Set(quantHonesty.doors.map((door) => door.path)).size).toBe(5);
+    expect(quantHonesty.mountedOnControlPlane).toBe(true);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.compositeHonestyWired).toBe(true);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+  });
+
+  it('quant honesty statusLine names all door families over HTTP (D67)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const { quantHonesty } = res.json() as {
+      quantHonesty: { statusLine: string; doors: unknown[] };
+    };
+    expect(quantHonesty.statusLine).toMatch(/backtest/i);
+    expect(quantHonesty.statusLine).toMatch(/comparison/i);
+    expect(quantHonesty.statusLine).toMatch(/labels/i);
+    expect(quantHonesty.statusLine).toMatch(/surface render/i);
+    expect(quantHonesty.statusLine).toMatch(/composite assess/i);
+    expect(quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(quantHonesty.doors).toHaveLength(5);
+  });
+
+  it('quant honesty doors report package and method per path over HTTP (D71)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const { quantHonesty } = res.json() as {
+      quantHonesty: { doors: { path: string; package: string; method: string }[] };
+    };
+    const byPath = Object.fromEntries(quantHonesty.doors.map((door) => [door.path, door]));
+    expect(byPath['/quant/honesty/assess-backtest']).toMatchObject({ method: 'POST', package: '@intafaced/quant-honesty' });
+    expect(byPath['/quant/honesty/assess-comparison-order']).toMatchObject({ method: 'POST', package: '@intafaced/quant-honesty' });
+    expect(byPath['/quant/honesty/performance-labels']).toMatchObject({ method: 'GET', package: '@intafaced/quant-honesty' });
+    expect(byPath['/quant/honesty/assess-surface-render']).toMatchObject({ method: 'POST', package: '@intafaced/connect-data-lake' });
+    expect(byPath['/quant/honesty/assess-composite']).toMatchObject({ method: 'POST', package: 'composite' });
+    expect(quantHonesty.doors).toHaveLength(5);
+  });
+
+  it('quant honesty HTTP admin status mirrors describeQuantHonestyDoorStatus board (D75)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const { quantHonesty } = res.json() as {
+      quantHonesty: {
+        statusLine: string;
+        mountedOnControlPlane: boolean;
+        notProxiedToSvcQuant: boolean;
+        inventsReturns: boolean;
+        compositeHonestyWired: boolean;
+        edgeDoorPathsAlignedWithDataLake: boolean;
+        doors: { path: string; package: string; method: string }[];
+      };
+    };
+    const status = describeQuantHonestyDoorStatus();
+    expect(quantHonesty.mountedOnControlPlane).toBe(status.mountedOnControlPlane);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(status.notProxiedToSvcQuant);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.compositeHonestyWired).toBe(status.compositeHonestyWired);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(quantHonesty.doors.map((door) => door.path).sort()).toEqual(status.doors.map((door) => door.path).sort());
+  });
+
   it('quant honesty HTTP admin status full board complete (D77)', async () => {
     const h = await edge();
     const res = await h.app.inject({
@@ -271,6 +421,395 @@ describe('/admin/status — control-plane summary', () => {
     for (const door of status.doors) {
       expect(quantHonesty.doors).toContainEqual(door);
     }
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D79)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D81)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(quantHonesty.mountedOnControlPlane).toBe(true);
+    expect(quantHonesty.compositeHonestyWired).toBe(true);
+    expect(quantHonesty.doors.map((door) => door.package)).toEqual([
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/connect-data-lake',
+      'composite',
+    ]);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D83)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D85)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(quantHonesty.mountedOnControlPlane).toBe(true);
+    expect(quantHonesty.compositeHonestyWired).toBe(true);
+    expect(quantHonesty.doors.map((door) => door.package)).toEqual([
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/connect-data-lake',
+      'composite',
+    ]);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D87)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D89)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.statusLine).toMatch(/not proxied to svc-quant/i);
+    expect(quantHonesty.mountedOnControlPlane).toBe(true);
+    expect(quantHonesty.compositeHonestyWired).toBe(true);
+    expect(quantHonesty.doors.map((door) => door.package)).toEqual([
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/quant-honesty',
+      '@intafaced/connect-data-lake',
+      'composite',
+    ]);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D91)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D93)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D95)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D97)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D99)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D101)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D103)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D105)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D107)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D109)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D111)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D113)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D115)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D117)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('quant honesty HTTP admin status denon board complete (D119)', async () => {
+    const h = await edge();
+    const res = await h.app.inject({
+      method: 'GET',
+      url: '/admin/status',
+      headers: { authorization: await asOperator() },
+    });
+    expect(res.statusCode).toBe(200);
+    const status = describeQuantHonestyDoorStatus();
+    const { quantHonesty } = res.json() as { quantHonesty: ReturnType<typeof describeQuantHonestyDoorStatus> };
+    expect(quantHonesty).toEqual(status);
+    expect(quantHonesty.doors).toHaveLength(5);
+    expect(quantHonesty.edgeDoorPathsAlignedWithDataLake).toBe(true);
+    expect(quantHonesty.inventsReturns).toBe(false);
+    expect(quantHonesty.notProxiedToSvcQuant).toBe(true);
+  });
+
+  it('refuses partner_cleared on the queue HTTP path without a screening partner', async () => {
+    const h = await edge();
+    // Seed via admin API method through status surface — open is not HTTP yet
+    // for thrift; disposition is. Open case via the same process's createAdminApi
+    // is only unit-tested; here we prove HTTP refuse shape when item missing first.
+    const missing = await h.app.inject({
+      method: 'POST',
+      url: '/admin/compliance/queue/disposition',
+      headers: { authorization: await asOperator(), 'content-type': 'application/json' },
+      payload: { itemId: 'no-such', status: 'partner_cleared', partnerRef: 'slot' },
+    });
+    expect(missing.statusCode).toBe(409);
+    expect(missing.json()).toMatchObject({ ok: false, code: 'refuse.unknown_item' });
   });
 });
 
@@ -633,6 +1172,14 @@ describe('the console cannot arm a kill the edge cannot enforce', () => {
       expect(res.statusCode, module).toBe(200);
     }
   });
+
+  /** The refusal must read as a sentence, not as a nested JSON dump. */
+  it('gives a reason an operator can read at 3am', async () => {
+    const h = await edge();
+    const error = (await flip(h, 'ws', true, WHY)).json().error as string;
+    expect(error).not.toContain('"code"'); // not a serialised zod issue array
+    expect(error).toContain('"ws" cannot be halted at this edge');
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -857,6 +1404,13 @@ describe('money modules — same kill surface (D26-P2-10)', () => {
       expect(h.reached, module).toEqual([]);
       await flip(h, module, false, `D26-P2-10 resume ${module} after refuse proof`);
     }
+  });
+
+  it('still points ledger at /admin/ledger/freeze — not a module flag on the same board family', async () => {
+    const h = await edge();
+    const res = await flip(h, 'ledger', true, 'D26-P2-10 must not arm a fake ledger module kill');
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('/admin/ledger/freeze');
   });
 });
 

@@ -8,6 +8,7 @@ import {
   EDGE_RATE_COST,
   RATE_LIMIT_HEADER,
   rateLimitReadiness,
+  rateLimitSummary,
   registerRateLimit,
   registerSecurityHeaders,
   stampRateLimitDisclosure,
@@ -178,6 +179,16 @@ describe('rate limit', () => {
       expectNoCapacityClaim(res);
     }
   });
+
+  it('refuses with 429 rather than a delayed success', async () => {
+    app = await buildApp({ max: 1 });
+    await app.inject({ method: 'GET', url: '/api/trade/thing' });
+    const refused = await app.inject({ method: 'GET', url: '/api/trade/thing' });
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json().code).toBe('edge.rate_limited');
+    expect(refused.json()).not.toMatchObject({ delayed: true });
+    expect(refused.json()).not.toHaveProperty('queued');
+  });
 });
 
 describe('security headers', () => {
@@ -188,6 +199,16 @@ describe('security headers', () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
+
+  it('emits no CSP and no HSTS — neither is this component to promise', async () => {
+    app = await buildApp();
+    const res = await app.inject({ method: 'GET', url: '/health' });
+
+    // A policy on a response no browser renders protects nothing.
+    expect(res.headers['content-security-policy']).toBeUndefined();
+    // The edge terminates no TLS; max-age belongs at the terminator.
+    expect(res.headers['strict-transport-security']).toBeUndefined();
   });
 
   it('leaves the cross-origin grant to cors.ts alone', async () => {
@@ -242,6 +263,29 @@ describe('rate-limit disclosure stamps', () => {
   });
 });
 
+describe('rateLimitSummary', () => {
+  const base: RateLimitConfig = { enabled: true, max: 300, windowMs: 60_000, trustProxy: true };
+
+  it('warns loudly when the throttle is off', () => {
+    const { level, summary } = rateLimitSummary({ ...base, enabled: false });
+    expect(level).toBe('warn');
+    expect(summary).toContain('DISABLED');
+  });
+
+  it('warns that an untrusted proxy collapses every caller into one bucket', () => {
+    const { level, summary } = rateLimitSummary({ ...base, trustProxy: false });
+    expect(level).toBe('warn');
+    // The inverted failure: the control becomes a platform-wide throttle.
+    expect(summary).toContain('ONE bucket');
+    expect(summary).toContain('EDGE_TRUST_PROXY');
+  });
+
+  it('is quiet only when the key actually identifies a caller', () => {
+    const { level } = rateLimitSummary(base);
+    expect(level).toBe('info');
+  });
+});
+
 /**
  * `/ready` must not invent a shared throttle store, and must report whether
  * the control is armed without requiring boot-log archaeology.
@@ -249,11 +293,30 @@ describe('rate-limit disclosure stamps', () => {
 describe('rateLimitReadiness', () => {
   const base: RateLimitConfig = { enabled: true, max: 300, windowMs: 60_000, trustProxy: true };
 
+  it('never claims multi-replica share for in-process counters', () => {
+    expect(rateLimitReadiness(base).multiReplicaShared).toBe(false);
+    expect(rateLimitReadiness({ ...base, enabled: false }).multiReplicaShared).toBe(false);
+    expect(rateLimitReadiness({ ...base, trustProxy: false }).multiReplicaShared).toBe(false);
+  });
+
+  it('reports the armed budget when enabled', () => {
+    const r = rateLimitReadiness(base);
+    expect(r.enabled).toBe(true);
+    expect(r.max).toBe(300);
+    expect(r.windowMs).toBe(60_000);
+    expect(r.trustProxy).toBe(true);
+  });
+
   it('reports null budget when disabled rather than a fake number', () => {
     const r = rateLimitReadiness({ ...base, enabled: false });
     expect(r.enabled).toBe(false);
     expect(r.max).toBeNull();
     expect(r.windowMs).toBeNull();
     expect(r.note).toMatch(/off|nothing/i);
+  });
+
+  it('names the shared-bucket risk when trustProxy is unset', () => {
+    const r = rateLimitReadiness({ ...base, trustProxy: false });
+    expect(r.note).toMatch(/ONE bucket|EDGE_TRUST_PROXY/i);
   });
 });

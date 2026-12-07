@@ -40,6 +40,24 @@ describe('evaluateGeoBlock — empty is unknown, not a geo-clearance', () => {
     expect(looksLikeGeoClearance(result)).toBe(false);
   });
 
+  it('fails if empty screening is dressed as a geo-clearance', () => {
+    const forged = {
+      allowed: true,
+      code: GEO_BLOCK_SCREENED_CODE,
+      screeningConfigured: false,
+      screeningDeclaration: 'unset',
+    };
+    expect(looksLikeGeoClearance(forged)).toBe(true);
+    expect(
+      looksLikeGeoClearance({
+        allowed: true,
+        blocked: false,
+        screeningDeclaration: 'reviewed-empty',
+        screeningConfigured: true,
+      }),
+    ).toBe(true);
+  });
+
   it('a listed hit refuses from counsel content — never an invented blocked:true list', () => {
     const result = evaluateGeoBlock({ region: 'AA', screening: LISTED });
     expect(result).toMatchObject({

@@ -172,6 +172,20 @@ describe('parseOriginList', () => {
   it('refuses a duplicate, so there is one line to delete when an origin is revoked', () => {
     expect(() => parseOriginList(`${APP},${APP}`)).toThrow(/listed more than once/);
   });
+
+  it('reports every problem at once, so a bad list is fixed in one pass', () => {
+    try {
+      parseOriginList(`*,app.example.com,${APP}/`);
+      expect.unreachable('should have thrown');
+    } catch (err) {
+      expect(err).toBeInstanceOf(OriginListError);
+      expect((err as OriginListError).issues).toHaveLength(3);
+    }
+  });
+
+  it('names the variable an operator has to fix', () => {
+    expect(() => parseOriginList('*')).toThrow(new RegExp(ALLOWED_ORIGINS_ENV));
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -302,6 +316,19 @@ describe('preflight', () => {
     }
   });
 
+  /**
+   * Honesty residual: CORS methods are not a map of what the proxy forwards.
+   * DELETE cancels on `/api/v1/orders…` are real release paths for bots/ccxt
+   * (no Origin → no CORS). Browsers cancel via tRPC POST. Never re-read
+   * ALLOWED_METHODS as "edge has no DELETE routes."
+   */
+  it('excludes DELETE from CORS while kill-switch still names DELETE release routes', async () => {
+    const { ALWAYS_ALLOWED_REST } = await import('./kill-switch.js');
+    expect(ALLOWED_METHODS).toBe('GET, POST, OPTIONS');
+    expect(ALLOWED_METHODS).not.toMatch(/DELETE/i);
+    expect(ALWAYS_ALLOWED_REST.some((r) => r.method === 'DELETE')).toBe(true);
+  });
+
   it('a DISALLOWED origin gets no allow-origin header at all — not a 200 with a permissive one', async () => {
     const { app } = await edge();
     const res = await preflight(app, '/api/trade/trpc/orders.create', EVIL);
@@ -310,6 +337,13 @@ describe('preflight', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.headers['access-control-allow-methods']).toBeUndefined();
     expect(res.headers['access-control-allow-headers']).toBeUndefined();
+  });
+
+  it('a preflight with no Origin at all is refused — a browser always sends one', async () => {
+    const { app } = await edge();
+    const res = await preflight(app, '/api/trade/trpc/orders.create');
+    expect(res.statusCode).toBe(403);
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
   it('NEVER reaches the proxy, from any origin', async () => {
@@ -514,6 +548,18 @@ describe('deliberately closed', () => {
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  // RC-developer-03 re-took this decision: exactly the request id and the two server times, nothing else,
+  // and only to an origin that may read the reply at all.
+  it('exposes exactly the request id, the two server times and the API version and advisory headers to an allowed origin, on answers and on refusals', async () => {
+    const { app } = await edge();
+    for (const url of ['/api/v1/markets', '/api/does-not-exist']) {
+      const res = await app.inject({ method: 'GET', url, headers: { origin: APP } });
+      expect(res.headers['access-control-expose-headers']).toBe(
+        'x-request-id, x-server-received, x-server-sent, intafaced-version, intafaced-version-source, intafaced-advisories, deprecation, link',
+      );
+    }
+  });
+
   it('exposes nothing to a disallowed origin, to a caller with no origin, on a preflight, or on /admin/*', async () => {
     const { app } = await edge();
     const answers = [
@@ -579,5 +625,11 @@ describe('invariant — no wildcard, credentials only for an allowlisted origin'
     // passing over nothing — the failure mode of the mocked-the-wrong-layer test
     // this file's header refers to.
     expect(checked).toBe(surfaces.length * origins.length * 3);
+  });
+
+  it('an allowlist can never be constructed with a wildcard in it', () => {
+    expect(() => parseOriginList('*')).toThrow();
+    expect(() => edgeOriginAllowlist({ APP_ENV: 'prod', [ALLOWED_ORIGINS_ENV]: '*' })).toThrow();
+    expect(() => edgeOriginAllowlist({ APP_ENV: 'prod', [ALLOWED_ORIGINS_ENV]: `${APP}, *` })).toThrow();
   });
 });
