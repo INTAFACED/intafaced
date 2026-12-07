@@ -451,11 +451,6 @@ export function PerpsChart({
           <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
             {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
-          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1):
-              after the price, so it gives way after the change and before the price. */}
-          <span className="chart-head-interval" data-testid="perps-chart-head-interval">
-            {intervalLabel(interval)}
-          </span>
           {change ? (
             <span className="chart-change" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
               {change.direction === 'flat' ? null : <RdTriangle />}
@@ -469,8 +464,14 @@ export function PerpsChart({
               <span className="chart-since">{t('Day window')}</span>
             </span>
           ) : null}
-          {/* The data status, last: with no room it gives way first, whole; the banner below still names a stop. */}
+          {/* The data status, after the figures: with no room it gives way whole, after the interval; the banner below still names a stop. */}
           <StatusChip status={data.status} />
+          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1):
+              last of the figures, so with no room it gives way first and never takes the price's, the change's or the
+              data status's place. */}
+          <span className="chart-head-interval" data-testid="perps-chart-head-interval">
+            {intervalLabel(interval)}
+          </span>
         </span>
         <TestMark test={test} />
         <span className="pd-panel-name chart-grip" data-grip={head.grip ? '' : undefined} {...head.grip}>

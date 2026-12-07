@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
-import { STEP_MS, drawsAs, heikinAshiOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
+import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
 import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
@@ -21,6 +21,7 @@ import { otherTraderKey, otherTraderRun, testDeposit, testVenue, venueForThisFil
 // the spot desk of the venue's BTC spot market, BTC-USDC, its chart checked against that market's own venue candles.
 const J = 'J-charts-desk-01';
 const SYMBOL = 'BTC-PERP';
+const CHART = `/charts/${SYMBOL}`;
 const SPOT = 'BTC-USDC';
 const DESK = `/trade/spot/${SPOT}`;
 const VENUE_READER = otherTraderKey('charts01-live-btc').address.toLowerCase();
@@ -29,6 +30,19 @@ const trpcData = (res) => res.json?.result?.data?.json ?? res.json?.result?.data
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+
+const title = (page) => page.getByTestId('chart-title').first();
+const canvas = (page, symbol = SYMBOL) => page.getByRole('application', { name: `Price chart of ${symbol}`, exact: true }).first();
+const pressedInterval = (page) =>
+  page.getByRole('group', { name: 'Chart intervals', exact: true }).first().locator('button[aria-pressed="true"]');
+
+const drawn = (page, symbol = SYMBOL) => drawnOf(canvas(page, symbol));
+
+async function openChart(page, path = CHART, symbol = SYMBOL) {
+  await page.goto(path);
+  await expect(canvas(page, symbol)).toBeVisible();
+  await expect.poll(async () => Number(await canvas(page, symbol).getAttribute('data-bars'))).toBeGreaterThan(0);
+}
 
 /** Parse a formatted price text ("60,010", "1.2345") as exact scaled bigint units. */
 function shownUnits(text) {
@@ -234,12 +248,38 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   page,
   stepPicture,
 }) => {
-  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout, the address `/charts/:symbol` is to
-  // forward to (`chartFocusHref`, places.ts), here with no `&interval=` so the chart opens at the interval this device
-  // saved. The desk reads the venue door only for a signed-in person, so this file's account signs in. What is drawn is
-  // read back from the drawing library's own chart (chart-drawn.mjs), checked against the TEST venue's own candles.
   await spyOnCharts(page);
-  await signIn(page, run.read().account);
+  // Signed out on /charts/BTC-PERP: draws the TEST venue's own bars (never our engine's).
+  await openChart(page);
+  await expect(title(page)).toHaveText(`${SYMBOL} · 15m`);
+  await expect(pressedInterval(page)).toHaveText('15m');
+  await expect(page.getByTestId('chart-test').first()).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        const [want, got] = [await expectedWindow('15m'), await drawn(page)];
+        return [got.heldFirst === want.first, got.heldLast === want.last, got.held === want.bars, got.bars === got.held];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([true, true, true, true]);
+  await expect(canvas(page).locator('canvas').first()).toBeVisible();
+
+  // The saved interval: picking 1h persists across reloads, header and bars both.
+  await page.getByRole('group', { name: 'Chart intervals', exact: true }).first().getByRole('button', { name: '1h', exact: true }).click();
+  await expect(title(page)).toHaveText(`${SYMBOL} · 1h`);
+  await page.goto(CHART);
+  await expect(title(page)).toHaveText(`${SYMBOL} · 1h`);
+  await expect(pressedInterval(page)).toHaveText('1h');
+  await expect.poll(async () => (await drawn(page)).heldLast, { timeout: 30_000 }).toBe((await expectedWindow('1h')).last);
+  await stepPicture();
+
+  // One workspace (issue 13043): the same checks on the desk's Chart focus layout, the place `/charts/:symbol` is to
+  // forward to (`chartFocusHref`, places.ts) once the room's other journeys have moved; until then the room above keeps
+  // its own checks. Here with no `&interval=`, so the chart opens at the interval this device saved; what is drawn is
+  // read back from the drawing library's own chart (chart-drawn.mjs), checked against the TEST venue's own candles.
+  const { account } = run.read();
+  await signIn(page, account);
   const focus = async (path, symbol) => {
     await page.goto(path);
     await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
@@ -306,40 +346,66 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   const FOCUS = '/trade/futures?symbol=BTC-PERP&open=chart';
 
   // The saved interval is what this device last picked: 15m picked, then the address opened again with no interval.
-  let desk = await focus(FOCUS, SYMBOL);
-  await pick(desk, '15m');
-  desk = await focus(FOCUS, SYMBOL);
-  await namesBoth(desk, SYMBOL, '15m');
-  await expect(desk.getByTestId('venue-test').first()).toBeVisible();
+  let focused = await focus(FOCUS, SYMBOL);
+  await pick(focused, '15m');
+  focused = await focus(FOCUS, SYMBOL);
+  await namesBoth(focused, SYMBOL, '15m');
+  await expect(focused.getByTestId('venue-test').first()).toBeVisible();
   // The seeded history is 90 hours deep, so 15m draws the full last 240 bars.
-  expect((await drawsLastBars(desk.getByTestId('pc-host'), '15m')).bars).toBe(240);
-  await expect(desk.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
+  expect((await drawsLastBars(focused.getByTestId('pc-host'), '15m')).bars).toBe(240);
+  await expect(focused.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
 
   // A new pick is the saved one next time: 1h, header and bars both, after the address is opened again.
-  await pick(desk, '1h');
-  desk = await focus(FOCUS, SYMBOL);
-  await namesBoth(desk, SYMBOL, '1h');
-  await drawsLastBars(desk.getByTestId('pc-host'), '1h');
-  await stepPicture();
+  await pick(focused, '1h');
+  focused = await focus(FOCUS, SYMBOL);
+  await namesBoth(focused, SYMBOL, '1h');
+  await drawsLastBars(focused.getByTestId('pc-host'), '1h');
 
-  // The spot desk shows the same chart body, for the venue's BTC spot market: the same chart panel, its header naming the
-  // pair and the interval, the library's 1m bars the TEST venue's own BTC-USDC 1m window and OHLC, and the legend's
-  // close its newest 1m close.
-  desk = await focus(`${DESK}?open=chart&interval=1m`, SPOT);
-  await namesBoth(desk, SPOT, '1m');
-  const spotHost = desk.getByTestId('pc-host');
-  await expect(spotHost.locator('canvas').first()).toBeVisible();
-  await drawsLastBars(spotHost, '1m', SPOT);
+  // The spot desk shows the same chart body, for the venue's BTC spot market: real canvas, 1m library bars matching the
+  // TEST venue's own BTC-USDC 1m candle window and OHLC, and newest close matching its newest 1m close.
+  await page.goto(DESK);
+  const venueChart = page.getByTestId('venue-chart').first();
+  const desk = venueChart.getByRole('img', { name: `Price chart of ${SPOT}`, exact: true }).first();
+  await expect(desk).toBeVisible({ timeout: 30_000 });
+  await expect(venueChart.locator('canvas').first()).toBeVisible();
+  const deskIntervals = venueChart.getByRole('group', { name: 'Chart intervals', exact: true });
+  await deskIntervals.getByRole('button', { name: '1m', exact: true }).click();
+  await expect(deskIntervals.getByRole('button', { name: '1m', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  let deskBars = [];
   await expect
     .poll(
       async () => {
-        const latest = await lastVenueCandle('1m', SPOT);
-        const shown = shownUnits(await desk.getByTestId('pc-legend').first().locator('b').nth(3).textContent());
-        return shown !== null && shown === toUnits(latest.closePrice);
+        const [want, latest, series] = [
+          await expectedWindow('1m', SPOT),
+          await lastVenueCandle('1m', SPOT),
+          await deskLibraryPoints(venueChart.getByTestId('pc-host').first()),
+        ];
+        deskBars = series?.points ?? [];
+        const legendClose = shownUnits(await desk.getByTestId('pc-legend').locator('b').nth(3).textContent());
+        return [
+          series?.type === 'Candlestick',
+          deskBars.length === want.bars,
+          deskBars[0]?.time * 1000 === want.first,
+          deskBars[deskBars.length - 1]?.time * 1000 === want.last,
+          legendClose !== null && legendClose === toUnits(latest.closePrice),
+        ];
       },
       { timeout: 30_000 },
     )
-    .toBe(true);
+    .toEqual([true, true, true, true, true]);
+  const venue1m = (await venueCandles(SPOT, '1m', 240)).value;
+  const byTime = new Map(venue1m.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
+  const shared = deskBars.slice(0, -1).filter((b) => byTime.has(b.time));
+  expect(shared.length, 'TEST venue serves 1m candles among the bars the spot desk chart draws').toBeGreaterThan(0);
+  for (const b of shared) {
+    const row = byTime.get(b.time);
+    expect([b.open, b.high, b.low, b.close], `desk 1m candle at ${b.time}`).toEqual([
+      Number(row.openPrice),
+      Number(row.highPrice),
+      Number(row.lowPrice),
+      Number(row.closePrice),
+    ]);
+  }
 });
 
 test(`${J} #2 picks 1h on the launch model, then another interval from More, and the pressed one is marked`, async ({
