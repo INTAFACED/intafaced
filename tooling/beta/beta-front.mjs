@@ -531,7 +531,8 @@ function tourNext(url) {
 
 /**
  * The tour's script for `viewer` (their token is the start of every TEST address it types). Each browser's first tour,
- * and each Start over, takes an address no earlier tour of that viewer used, `tour<time in base36><2 random>` (#14409),
+ * and each Start over, takes an address no earlier tour of that viewer used, `tour<time in base36><6 random>` (#14409);
+ * Start over also skips every id this browser toured before (`was`), so two in one millisecond never repeat (#14435),
  * so a new browser walks the new tester's journey, never signs in as another browser's account; a browser that already
  * toured by the old counter keeps its `tour<n>`. It fills a field only when
  * it is empty and on screen, once; a select the app pre-chose (the country, the verification level) is set once per
@@ -543,7 +544,8 @@ const V=${JSON.stringify(String(viewer))},K='intafaced-tour',D='local-test.inval
 const load=()=>{try{return JSON.parse(localStorage.getItem(K))||{}}catch{return{}}};
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(s))}catch{}};
 const s=load();
-const stamp=()=>{const b=new Uint8Array(2);crypto.getRandomValues(b);let t;do{t=Date.now().toString(36)+Array.from(b,(x)=>(x%36).toString(36)).join('');b[0]+=1;}while(t===s.id);return t;};
+if(!Array.isArray(s.was))s.was=[];
+const stamp=()=>{const b=new Uint8Array(6);crypto.getRandomValues(b);const base=Date.now().toString(36)+Array.from(b,(x)=>(x%36).toString(36)).join('');let t=base;for(let k=0;t===s.id||s.was.includes(t);k+=1)t=base+k.toString(36);return t;};
 if(typeof s.id!=='string'||!/^[a-z0-9]+$/.test(s.id))s.id=s.n>0?String(s.n):stamp();
 if(typeof s.pw!=='string'||s.pw.length<16){const b=new Uint8Array(9);crypto.getRandomValues(b);s.pw='Tour-'+Array.from(b,(x)=>x.toString(16).padStart(2,'0')).join('')+'-Aa1';}
 if(!Array.isArray(s.used))s.used=[];
@@ -577,7 +579,7 @@ root.innerHTML='<style>:host{all:initial}div{position:fixed;inset-block-end:.75r
 +'<div role="status" aria-label="Tour"><b>Tour on</b> TEST<br>Address <code id="a"></code><br>Password <code id="p"></code><br><button id="again" type="button">Start over</button><button id="off" type="button">Turn off</button></div>';
 root.getElementById('a').textContent=address();root.getElementById('p').textContent=s.pw;
 root.getElementById('off').onclick=()=>{location.href='${TOUR_OFF_PATH}';};
-root.getElementById('again').onclick=()=>{s.id=stamp();save();fetch('/api/identity/trpc/auth.logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}).finally(()=>{location.href='/';});};
+root.getElementById('again').onclick=()=>{s.was=[s.id,...s.was.filter((w)=>w!==s.id)].slice(0,200);s.id=stamp();save();fetch('/api/identity/trpc/auth.logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}).finally(()=>{location.href='/';});};
 document.body.appendChild(host);};
 const start=()=>{chip();tick();setInterval(tick,1000);};
 if(document.body)start();else addEventListener('DOMContentLoaded',start);
