@@ -41,7 +41,7 @@ test('catch: each reverted pull request’s own run now runs the journey that br
   const caught = F.reverts.filter((c) => c.verdict === 'catch');
   assert.deepEqual(
     caught.map((c) => c.revert),
-    [12811, 8813, 8548, 8205, 8138],
+    [12811, 11614, 10885, 9691, 9472, 8813, 8548, 8205, 8138],
   );
   for (const c of caught) {
     const pick = replay(c);
@@ -53,7 +53,7 @@ test('open: the breaks the rules still miss, each with its reason; one caught mo
   const open = F.reverts.filter((c) => c.verdict === 'open');
   assert.deepEqual(
     open.map((c) => c.revert),
-    [11614, 11599, 10885, 9691, 9472],
+    [11599],
   );
   for (const c of open) {
     const pick = replay(c);

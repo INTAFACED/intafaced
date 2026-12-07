@@ -4,10 +4,10 @@
  *
  * Every workspace with a `test` script belongs to exactly one shard, except the few in SPLIT: each of those runs in
  * pieces, one shard per piece, through vitest's own `--shard=<k>/<m>`, which splits the package's test files so the
- * pieces together run every file once. The other packages are weighed by their number of test files (a proxy for run
- * time) and packed largest first into the lightest of the remaining shards, so the split is deterministic and a new
- * package lands in a shard without anyone editing a list. Nothing is skipped: the shards together are the same set
- * `pnpm test` runs.
+ * pieces together run every file once. The other packages are weighed by their measured test seconds in CI
+ * (test-seconds.json) and packed largest first into the lightest of the remaining shards, so the split is deterministic
+ * and a new package lands in a shard without anyone editing a list. Nothing is skipped: the shards together are the
+ * same set `pnpm test` runs.
  *
  *   node tooling/ci/test-shards.mjs --shard 2/16          the turbo filters for shard 2 of 16, one per line
  *   node tooling/ci/test-shards.mjs --vitest-shard 2/16   the piece (`k/m`) shard 2 runs of its one package, or nothing
@@ -18,24 +18,35 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GROUPS = ['apps', 'services', 'packages', 'tooling'];
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 /**
- * Packages too slow for one shard, and how many pieces each runs in. (Failure it prevents: one package was a whole
- * shard's run time, so the slowest shard set every run-everything CI run. Measured 6 Nov 2026 on main's CI runs
- * 42166557829 and 42167647396: vitest's own Duration for svc-pay 737 s, svc-identity 652 s, svc-p2p 487 s, svc-trade
- * 447 s, svc-bank 337 s; the next, customer, 242 s. Shard 3 of 8 (svc-pay) took 12.6 to 13.0 minutes of tests and
- * shard 4 of 8 (svc-identity, svc-p2p) 7.5 to 11.0, against 1.8 to 7.5 for the rest.) Each piece aims at about 250 s,
- * the slowest whole package's time. A package listed here that no longer has a test script fails test-shards.test.mjs.
+ * How long each package's tests take in CI, measured (tooling/ci/test-seconds.json, written by test-seconds.mjs from
+ * main's runs). The shards are packed by these seconds; a package not measured yet is weighed by its test files at the
+ * measured packages' seconds per file. (Failure it prevents: packed by file count, svc-notify, svc-protocol and
+ * svc-token each looked light but took 159 to 270 s alone, so their shards ran 210 to 220 s against about 100 for the
+ * others; and the pieces of the split packages ran 200 to 285 s. Main runs 47800333767 to 47811734580, 7 Dec 2026, #14466.)
  */
-export const SPLIT = {
-  // Customer: 1,142 files, 744 s of vitest a run in one job and every pull request's longest test job (main's 30 runs to
-  // 7 Dec 2026); four pieces of about 190 s.
-  '@intafaced/customer': 4,
-  '@intafaced/svc-pay': 3,
-  '@intafaced/svc-identity': 3,
-  '@intafaced/svc-p2p': 2,
-  '@intafaced/svc-trade': 2,
-};
+export function readSeconds(root = ROOT) {
+  const file = join(root, 'tooling/ci/test-seconds.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
+}
+
+/**
+ * The longest a shard's own tests should take. A package slower than this runs in pieces, one shard per piece, through
+ * vitest's own `--shard=<k>/<m>`: as many pieces as it takes to bring each under it. Each Tests job also pays about
+ * 100 s of setup before its tests, so this keeps a run-everything Tests job near 4 minutes.
+ */
+export const PIECE_SECONDS = 150;
+
+/** Packages too slow for one shard, and how many pieces each runs in, from their measured seconds. */
+export function splitOf(seconds, limit = PIECE_SECONDS) {
+  const out = {};
+  for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
+  return out;
+}
+
+export const SPLIT = splitOf(readSeconds());
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
@@ -49,9 +60,12 @@ function countTestFiles(dir) {
   return n;
 }
 
-/** Every workspace that has a `test` script: { name, weight }. */
-export function testPackages(root = process.cwd()) {
-  const out = [];
+/**
+ * Every workspace that has a `test` script: { name, weight }, the weight its measured seconds (`seconds`), else its test
+ * files at the measured packages' seconds per file.
+ */
+export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
+  const found = [];
   for (const g of GROUPS) {
     if (!existsSync(join(root, g))) continue;
     for (const d of readdirSync(join(root, g)).sort()) {
@@ -59,10 +73,17 @@ export function testPackages(root = process.cwd()) {
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, 'utf8'));
       if (!pkg.scripts?.test) continue;
-      out.push({ name: pkg.name, weight: 1 + countTestFiles(join(root, g, d)) });
+      found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
     }
   }
-  return out;
+  const measured = found.filter((p) => seconds[p.name] !== undefined);
+  const perFile =
+    measured.reduce((n, p) => n + seconds[p.name], 0) /
+      Math.max(
+        1,
+        measured.reduce((n, p) => n + p.files, 0),
+      ) || 1;
+  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
 
 /** Longest-processing-time packing: heaviest package first into the lightest shard. Deterministic. */

@@ -325,8 +325,9 @@ export function runsEverything(env) {
   return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
-// Six shards for the whole packages beside the fourteen pieces of the SPLIT ones (test-shards.mjs).
-export const SHARD_COUNT = 20;
+// Four shards for the whole packages beside the 26 pieces of the SPLIT ones (test-shards.mjs, by measured seconds:
+// each shard's tests near PIECE_SECONDS; #14466). A shard count below the pieces fails test-shards.test.mjs.
+export const SHARD_COUNT = 30;
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
