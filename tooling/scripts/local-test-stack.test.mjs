@@ -2881,7 +2881,7 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/bank/ramps/new') return at('features/money/add-money/AddMoneyRoom.tsx');
     if (routePath === '/trade/account') return at('features/trade/account/TradingAccountSheet.tsx');
     if (routePath === '/trade/analytics/:pair') return at('features/trade/market-analytics/MarketAnalyticsRoom.tsx');
-    if (routePath === '/trade/markets/downloads') return at('features/trade/data-downloads/DataDownloadsRoom.tsx');
+    if (routePath === '/developers/downloads') return at('features/developers/data-downloads/DataDownloadsRoom.tsx');
     if (routePath === '/trade/orders')
       return at(
         'features/trade/orders/OrderHistoryRoom.tsx',

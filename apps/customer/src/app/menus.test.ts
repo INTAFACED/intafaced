@@ -35,13 +35,23 @@ describe('the Trade dropdown', () => {
     }
   });
 
-  it('keeps Risk rules and Data downloads one press away, in the Advanced group', () => {
+  it('keeps Risk rules one press away, in the Advanced group', () => {
     for (const mode of ['simple', 'pro'] as const) {
       const advanced = tabSpecs(mode, true)
         .find((tab) => tab.door === 'Trade')
         ?.items.filter((item) => item.group === 'Advanced')
         .map((item) => item.href);
-      expect(advanced, mode).toEqual(expect.arrayContaining(['/trade/risk/rules', '/trade/markets/downloads']));
+      expect(advanced, mode).toEqual(expect.arrayContaining(['/trade/risk/rules']));
+    }
+  });
+
+  // Data downloads sits under Developers (the owner's one-workspace plan of 4 Dec, issue 14349): no Trade row leads to it.
+  it('lists no Data downloads row under Trade, in both modes', () => {
+    for (const mode of ['simple', 'pro'] as const) {
+      const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
+      const hrefs = trade?.items.map((item) => item.href) ?? [];
+      expect(hrefs, mode).not.toContain('/trade/markets/downloads');
+      expect(hrefs, mode).not.toContain('/developers/downloads');
     }
   });
 
