@@ -4,7 +4,7 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Text, Select } from '@intafaced/ui/lit';
 import { refusalWords } from './AgentsCatalogue';
 import { ACTION_LOG_HEADER, actionLogRows } from './agents-catalogue';
 import { downloadCsv, toCsv } from './depth-csv';
@@ -212,25 +212,23 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
 
   return (
     <Section className="lt-region" title={title}>
-      <label className="lt-field">
-        <span>{t('activityFilter')}</span>
-        <select value={outcome} onChange={(event) => setOutcome(event.target.value as Outcome)}>
-          <option value="">{t('outcomeAll')}</option>
-          <option value="executed">{t('executed')}</option>
-          <option value="refused">{t('refused')}</option>
-          <option value="failed">{t('failed')}</option>
-        </select>
-      </label>
-      <label className="lt-field">
-        <span>{t('rowsToLoad')}</span>
-        <select value={String(limit)} onChange={(event) => setLimit(Number(event.target.value))}>
-          {LOAD_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        label={t('activityFilter')}
+        value={outcome}
+        onChange={(value) => setOutcome(value as Outcome)}
+        options={[
+          { value: '', label: t('outcomeAll') },
+          { value: 'executed', label: t('executed') },
+          { value: 'refused', label: t('refused') },
+          { value: 'failed', label: t('failed') },
+        ]}
+      />
+      <Select
+        label={t('rowsToLoad')}
+        value={String(limit)}
+        onChange={(value) => setLimit(Number(value))}
+        options={LOAD_SIZES.map((size) => String(size))}
+      />
       <Read resource={count.resource} retry={count.reload}>
         {({ total }) => (
           <p>
@@ -239,13 +237,15 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
         )}
       </Read>
       <div className="lt-toolbar">
-        <label className="lt-field">
-          <span>{t('exportFormat')}</span>
-          <select value={format} onChange={(event) => setFormat(event.target.value as 'csv' | 'json')}>
-            <option value="csv">{t('formatCsv')}</option>
-            <option value="json">{t('formatJson')}</option>
-          </select>
-        </label>
+        <Select
+          label={t('exportFormat')}
+          value={format}
+          onChange={(value) => setFormat(value as 'csv' | 'json')}
+          options={[
+            { value: 'csv', label: t('formatCsv') },
+            { value: 'json', label: t('formatJson') },
+          ]}
+        />
         <Button tone="secondary" disabled={exporting} onClick={() => void exportAll()}>
           {exporting ? t('exporting') : t('export')}
         </Button>
@@ -283,7 +283,9 @@ function ActionTable({ rows }: { rows: readonly ActionLogRow[] }) {
           </td>
           <td>
             {row.sequence}. {t(`kind_${row.kind}`)}
-            <small lang="zxx">{row.tool ?? row.task ?? ''}</small>
+            <Text as="small" variant="label" lang="zxx">
+              {row.tool ?? row.task ?? ''}
+            </Text>
           </td>
           <td data-testid="action-outcome">{t(row.status)}</td>
           <td data-testid="action-reason">{row.refusalCode ? reasonWords(row.refusalCode, t('refusedOther')) : t('noReason')}</td>
@@ -431,7 +433,9 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
     amount === null ? t('noCost') : preferences.hideBalances ? '••••' : `${displayAmount(amount)} ${assetId ?? ''}`.trim();
   return (
     <section>
-      <h3>{t('traceTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('traceTitle')}
+      </Text>
       <p className="lt-muted">{t('traceIntro')}</p>
       <Read resource={trace.resource} retry={trace.reload}>
         {(run) => (
@@ -441,7 +445,12 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
                 <tr key={`plan:${step.sequence}`} data-testid="trace-plan-step">
                   <td>
                     {t('planStep', { n: step.sequence, state: t(STATE_KEYS[step.state]) })}
-                    {step.code ? <small> {reasonWords(step.code, t('refusedOther'))}</small> : null}
+                    {step.code ? (
+                      <Text as="small" variant="label">
+                        {' '}
+                        {reasonWords(step.code, t('refusedOther'))}
+                      </Text>
+                    ) : null}
                   </td>
                   <td lang="zxx">{run.task ?? t('noCost')}</td>
                   <td>{clock(step.startedAt)}</td>
@@ -460,7 +469,12 @@ function RunTrace({ sessionId, requestId }: { sessionId: string; requestId: stri
                 <tr key={call.actionId} data-testid="trace-call">
                   <td>
                     {t('callStep', { n: call.sequence, kind: t(`kind_${call.kind}`), status: t(`status_${call.status}`) })}
-                    {call.refusalCode ? <small> {reasonWords(call.refusalCode, t('refusedOther'))}</small> : null}
+                    {call.refusalCode ? (
+                      <Text as="small" variant="label">
+                        {' '}
+                        {reasonWords(call.refusalCode, t('refusedOther'))}
+                      </Text>
+                    ) : null}
                   </td>
                   <td lang="zxx">{call.tool ?? call.task ?? t('noCost')}</td>
                   <td>{clock(call.startedAt)}</td>

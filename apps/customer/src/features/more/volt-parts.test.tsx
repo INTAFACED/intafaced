@@ -37,7 +37,7 @@ describe('the More rooms’ kit parts', () => {
   it('draws waiting, empty, a section and a table that scrolls in a named region', () => {
     expect(renderToStaticMarkup(<Waiting />)).toContain('Loading');
     expect(renderToStaticMarkup(<EmptyNote title="No drops yet">Later</EmptyNote>)).toContain('lt-empty');
-    expect(renderToStaticMarkup(<Section title="Pools">x</Section>)).toBe('<section><h2>Pools</h2>x</section>');
+    expect(renderToStaticMarkup(<Section title="Pools">x</Section>)).toBe('<section><h2 class="lt-heading">Pools</h2>x</section>');
     const table = renderToStaticMarkup(
       <ScrollTable label="Pools" headers={['Name']}>
         <tr>

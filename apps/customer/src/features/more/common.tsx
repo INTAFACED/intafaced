@@ -1,3 +1,4 @@
+import { Text as KitText } from '@intafaced/ui/lit';
 import { copy as legacyCopy, t as copyText, Text } from './copy';
 import type { ReactNode } from 'react';
 import { useActionState, type Presented } from './action-state';
@@ -81,23 +82,23 @@ export function Limit({ count, limit, cap, onChange }: { count: number; limit: n
   if (count < limit) return null;
   return (
     <div className="more-continuation">
-      <small>
+      <KitText as="small" variant="label">
         <Text k="common.showing" />
         {count}
         <Text k="common.requested.limit" />
         {limit}
         <Text k="common.this.service.publishes.no.continuation.cursor" />
-      </small>
+      </KitText>
       {count >= limit && limit < cap ? (
         <Button variant="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
           <Text k="common.load.a.larger.window" />
         </Button>
       ) : count >= cap ? (
-        <small>
+        <KitText as="small" variant="label">
           <Text k="common.the.published.limit.is" />
           {cap}
           <Text k="common.older.rows.cannot.be.requested.here" />
-        </small>
+        </KitText>
       ) : null}
     </div>
   );
@@ -180,7 +181,9 @@ export function useAction(room: string, recovery?: { recover: (reference: string
         </div>
       ) : saved.status === 'unreadable' && !running ? (
         <div data-testid="failure" className="lt-refusal" role="alert">
-          <h3 lang={copy.languageFor('storageTitle')}>{copy.t('storageTitle')}</h3>
+          <KitText as="h3" variant="label" lang={copy.languageFor('storageTitle')}>
+            {copy.t('storageTitle')}
+          </KitText>
           <p lang={copy.languageFor('storageBody')}>{copy.t('storageBody')}</p>
           <Button variant="secondary" lang={copy.languageFor('retryStorage')} onClick={redraw}>
             {copy.t('retryStorage')}
@@ -189,9 +192,9 @@ export function useAction(room: string, recovery?: { recover: (reference: string
       ) : saved.status === 'present' && !running ? (
         <div data-testid="failure" className="lt-refusal" role="alert">
           {!action.result && (
-            <h3>
+            <KitText as="h3" variant="label">
               <Text k="common.outcome.not.confirmed" />
-            </h3>
+            </KitText>
           )}
           <p>
             <Text k="common.earlier.request" />

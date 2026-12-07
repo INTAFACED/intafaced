@@ -121,7 +121,7 @@ describe('the trading tools and the Blueprint crew render outside the older wrap
   });
 
   it('a trade room not yet on the kit keeps the older wrapper', async () => {
-    const room = await open('/trade/analytics/BTC-USDT');
+    const room = await open('/otc/tradeInfo');
     expect(room.closest('.legacy-room')).not.toBeNull();
   });
 
@@ -140,6 +140,37 @@ describe('the trading tools and the Blueprint crew render outside the older wrap
 
 // Issue 13983: the Academy's home, its tabs, the progress page and the course-team inbox draw only the kit's parts and
 // templates, so the look gate's kit check must find none of them inside the older wrapper.
+// Issue 14327: the beta's rooms still in the older wrapper (agents, an agent of your own, mining, one order, market analytics).
+describe("the beta's agent, mining, order and analytics rooms render outside the older wrapper", () => {
+  it.each([
+    '/agents',
+    '/agents/agt_TEST',
+    '/mining',
+    '/trade/orders/TEST-1',
+    '/trade/orders/TEST-1?product=futures',
+    '/trade/analytics/BTC-USDT',
+  ])('%s', async (path) => {
+    const room = await open(path);
+    expect(room.closest('.legacy-room, .if-business')).toBeNull();
+    expect(host.querySelector('main .legacy-room, main .if-business')).toBeNull();
+  });
+
+  it('their rooms draw no raw control and no bare heading', () => {
+    for (const file of [
+      '../features/trade/market-analytics/MarketAnalyticsRoom.tsx',
+      '../features/trade/orders/OrderDetailRoom.tsx',
+      '../features/trade/orders/FuturesOrderDetail.tsx',
+      '../features/more/agent-room/parts.tsx',
+      '../features/more/AgentsReview.tsx',
+      '../features/more/AgentTestRuns.tsx',
+      '../features/more/AgentReviewer.tsx',
+    ]) {
+      const source = readFileSync(join(import.meta.dirname, file), 'utf8');
+      expect(source.match(/<(?:select|input|textarea|button)[\s>]|<(?:h[1-4]|small)>/g) ?? [], file).toEqual([]);
+    }
+  });
+});
+
 describe('the Academy renders outside the older wrapper', () => {
   it.each([
     '/academy',

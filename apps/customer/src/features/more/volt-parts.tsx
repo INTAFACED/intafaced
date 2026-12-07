@@ -61,7 +61,7 @@ export function KitRead<T>({
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
   return (
     <section {...rest}>
-      {title ? <h2>{title}</h2> : null}
+      {title ? <h2 className="lt-heading">{title}</h2> : null}
       {children}
     </section>
   );

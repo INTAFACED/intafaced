@@ -10,7 +10,7 @@ import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
+import { Button, Field, Select, TextArea, Text as KitText } from '@intafaced/ui/lit';
 import { SectionTabs, SelectField } from '@intafaced/ui/lit/templates';
 import { FailureNote, KitRead as Read, ScrollTable, Section } from './volt-parts';
 import { Details, Limit } from './catalogue-parts';
@@ -924,7 +924,9 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
                   {reply && (
                     <>
                       <section role="region" aria-label={agentsCatalogueCopy.t('reply')}>
-                        <h3>{agentsCatalogueCopy.t('reply')}</h3>
+                        <KitText as="h3" variant="label">
+                          {agentsCatalogueCopy.t('reply')}
+                        </KitText>
                         {reply.provenance ? (
                           <ResearchReply text={reply.text} provenance={reply.provenance} />
                         ) : (
@@ -1113,7 +1115,9 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
           </td>
           <td>
             {r.sequence}. {r.kind}
-            <small>{r.tool ?? r.task ?? ''}</small>
+            <KitText as="small" variant="label">
+              {r.tool ?? r.task ?? ''}
+            </KitText>
           </td>
           <td>
             {agentsReviewCopy.t(`status_${r.status}`)}
@@ -1150,13 +1154,15 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
             <span lang={authored.languageFor(row.kind)}>{authored.t(row.kind)}</span> ·{' '}
             <span lang={authored.languageFor(row.status)}>{authored.t(row.status)}</span>
           </strong>
-          <small lang="zxx">
+          <KitText as="small" variant="label" lang="zxx">
             {row.sequence} · {row.id}
-          </small>
-          <small>
+          </KitText>
+          <KitText as="small" variant="label">
             <time dateTime={row.occurredAt}>{sessionTime(row.occurredAt, preferences)}</time>
-          </small>
-          <small lang="zxx">{row.tool ?? row.task ?? ''}</small>
+          </KitText>
+          <KitText as="small" variant="label" lang="zxx">
+            {row.tool ?? row.task ?? ''}
+          </KitText>
           <dl>
             <div>
               <dt>{sessionCopy.t('input')}</dt>
@@ -1173,9 +1179,9 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
               </dd>
             </div>
           </dl>
-          <small>
+          <KitText as="small" variant="label">
             <Text k="agents.asset.not.supplied.by.log" />
-          </small>
+          </KitText>
           {row.refusalCode && <RefusalWords code={row.refusalCode} />}
         </li>
       ))}
@@ -1203,7 +1209,9 @@ function CostEstimate({
   const { t } = agentsCatalogueCopy.useCopy();
   return (
     <section role="region" aria-label={t('estimateTitle')}>
-      <h3>{t('estimateTitle')}</h3>
+      <KitText as="h3" variant="label">
+        {t('estimateTitle')}
+      </KitText>
       <p data-testid="worst-case">
         {cap && assetId && parseAmount(cap) > 0n ? t('worstCase', { amount: displayAmount(cap), asset: assetId }) : t('worstCaseNoCap')}
       </p>
@@ -1236,9 +1244,9 @@ type RunRow = {
 function RefusalWords({ code }: { code: string }) {
   const refusal = agentRefusal(code);
   return (
-    <small>
+    <KitText as="small" variant="label">
       {refusal.words} {refusal.code ? <RefusalReference code={refusal.code} /> : null}
-    </small>
+    </KitText>
   );
 }
 

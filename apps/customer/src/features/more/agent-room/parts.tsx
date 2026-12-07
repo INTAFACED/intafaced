@@ -1,5 +1,5 @@
 import { type HTMLAttributes, type ReactNode } from 'react';
-import { TextArea as KitTextArea, type TextAreaProps } from '@intafaced/ui/lit';
+import { Text, TextArea as KitTextArea, type TextAreaProps } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 
 /**
@@ -12,7 +12,11 @@ export { FailureBox as Failure, ReadView as Read, RecordTable as DataTable } fro
 export function Panel({ title, children, ...rest }: { title?: ReactNode; children: ReactNode } & HTMLAttributes<HTMLElement>) {
   return (
     <section {...rest} className="lt-stack">
-      {title ? <h2>{title}</h2> : null}
+      {title ? (
+        <Text as="h2" variant="heading">
+          {title}
+        </Text>
+      ) : null}
       {children}
     </section>
   );

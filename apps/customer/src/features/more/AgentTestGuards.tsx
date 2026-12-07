@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { Failure } from './agent-room/parts';
 import { agentTestRunsCopy, hasTestRunsWords } from './agent-test-runs-copy';
 import { type OwnAgentTestRun } from '@intafaced/contracts/agents-own';
@@ -60,9 +60,9 @@ export function GuardOutcome({ agentId, run, onDecided }: { agentId: string; run
     <>
       {run.content !== null && guard.content ? (
         <section role="region" aria-label={t('contentTitle')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('contentTitle')} · <strong data-testid="content-trust">{t(`trust_${guard.content.trust}`)}</strong>
-          </h4>
+          </Text>
           <p className="lt-muted">{t('contentNote')}</p>
           <blockquote data-testid="content-text" lang="und">
             {run.content}
@@ -71,7 +71,9 @@ export function GuardOutcome({ agentId, run, onDecided }: { agentId: string; run
       ) : null}
       {guard.approval ? (
         <section role="region" aria-label={t('approvalTitle')}>
-          <h4>{t('approvalTitle')}</h4>
+          <Text as="h4" variant="label">
+            {t('approvalTitle')}
+          </Text>
           <dl>
             <dt>{t('approvalAmount')}</dt>
             <dd data-testid="approval-amount">

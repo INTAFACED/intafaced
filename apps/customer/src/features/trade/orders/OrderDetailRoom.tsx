@@ -1,7 +1,7 @@
 // volt-room: /trade/orders/:id
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
-import { Button, EmptyState } from '@intafaced/ui/lit';
+import { Button, EmptyState, Text } from '@intafaced/ui/lit';
 import { dec } from '../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
@@ -388,7 +388,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           </div>
         )}
         <section className="lt-stack">
-          <h2>{t('fillsHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('fillsHeading')}
+          </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('fillsLoading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('fillsFailed')}</p> : null}
           {fills.status === 'ready' ? (
@@ -409,7 +411,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           ) : null}
         </section>
         <section className="lt-stack">
-          <h2>{t('changesHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('changesHeading')}
+          </Text>
           <Changes read={changes} tick={tick} t={t} />
         </section>
       </div>

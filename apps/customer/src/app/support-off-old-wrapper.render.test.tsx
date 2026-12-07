@@ -73,7 +73,7 @@ describe('the Support room renders outside the old wrapper (#13994)', () => {
   }
 
   it('a room of the same area not yet on the kit still renders in the old wrapper', async () => {
-    const main = await open('/mining', '.legacy-room');
+    const main = await open('/token', '.legacy-room');
     expect(main.querySelector('.support-room')).toBeNull();
   }, 90_000);
 });

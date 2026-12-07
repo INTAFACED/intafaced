@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CAMPAIGN_TYPES, CATALOGUE_CAMPAIGN_STATES, type CampaignType, type CampaignView } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Select } from '@intafaced/ui/lit';
+import { Select, Text } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { FirstState } from '@intafaced/ui/lit/templates';
 import { Gift } from 'lucide-react';
@@ -84,7 +84,9 @@ export function CampaignCatalogue() {
   return (
     <div className="lt-stack">
       <section>
-        <h2>{t('catalogueTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('catalogueTitle')}
+        </Text>
         <div className="lt-actions">
           <Select
             label={t('colType')}
@@ -121,7 +123,9 @@ export function CampaignCatalogue() {
         </div>
       </section>
       <section>
-        <h2>{t('typesTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('typesTitle')}
+        </Text>
         {catalogue.resource.status === 'ready' ? (
           <dl className="lt-kv" aria-label={t('typesLabel')} data-testid="campaign-types">
             {catalogue.resource.data.types.map((row) => (
@@ -180,7 +184,9 @@ export function MyCampaigns() {
   const mine = useResource((signal) => api.call(CAMPAIGNS_PARTICIPATION_MINE, undefined, { signal }), 'campaigns-mine');
   return (
     <section>
-      <h2>{t('mineTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('mineTitle')}
+      </Text>
       <div data-testid="campaigns-mine">
         {mine.resource.status === 'loading' ? (
           <LoadingLine label={t('mineLoading')} />

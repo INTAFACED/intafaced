@@ -5,7 +5,7 @@ import { held, useResource } from '../../../shared/resource';
 import { pageWindow } from '../../../shared/page-window';
 import { useEventListener, useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { SectionTabs } from '@intafaced/ui/lit/templates';
 import { DataTable, Dialog, Failure, Field, Panel, Read, TextArea } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
@@ -344,7 +344,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
               setCap(event.target.value);
             }}
           />
-          <h3>{t('toolsTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('toolsTitle')}
+          </Text>
           {tools.length ? (
             <ul aria-label={t('toolsTitle')}>
               {tools.map((tool) => (
@@ -368,7 +370,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
           {tools.length ? (
             // Each attached tool's declared shape and refusals, as the service's registry holds them (AG-tools-01).
             <section role="group" aria-label={t('toolShapesTitle')}>
-              <h3>{t('toolShapesTitle')}</h3>
+              <Text as="h3" variant="label">
+                {t('toolShapesTitle')}
+              </Text>
               <Read resource={catalogue.resource} retry={catalogue.reload}>
                 {({ tools: offered }) => (
                   <>
@@ -376,9 +380,9 @@ function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgen
                       const declared = offered.find((tool) => tool.name === name);
                       return (
                         <article key={name} aria-label={name}>
-                          <h4>
+                          <Text as="h4" variant="label">
                             <code lang="zxx">{name}</code>
-                          </h4>
+                          </Text>
                           {declared?.shape ? (
                             <dl>
                               <dt>{t('shapeInput')}</dt>
@@ -1412,7 +1416,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
   return (
     <>
       <section role="region" aria-label={t('surfacesTitle')}>
-        <h3>{t('surfacesTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('surfacesTitle')}
+        </Text>
         <ul aria-label={t('surfacesTitle')}>
           {publication.surfaces.map((surface) => (
             <li key={surface.surface} data-surface={surface.surface}>
@@ -1423,7 +1429,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         </ul>
       </section>
       <section role="region" aria-label={t('versionsTitle')}>
-        <h3>{t('versionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('versionsTitle')}
+        </Text>
         <p className="lt-muted">{t('versionsNote')}</p>
         {publication.versions.length ? (
           <ul aria-label={t('versionsTitle')}>
@@ -1440,7 +1448,9 @@ function PublicationView({ publication }: { publication: OwnAgentPublication }) 
         )}
       </section>
       <section role="region" aria-label={t('openSessionsTitle')}>
-        <h3>{t('openSessionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('openSessionsTitle')}
+        </Text>
         <p className="lt-muted">{t('openSessionsNote')}</p>
         {publication.openSessions.length ? (
           <ul aria-label={t('openSessionsTitle')}>

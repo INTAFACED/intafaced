@@ -1,3 +1,4 @@
+import { Text } from '@intafaced/ui/lit';
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
@@ -54,9 +55,9 @@ function MiningStatusRoom({ status }: { status: Status }) {
     <div className="mining-room" lang={languageFor('unavailableTitle')} dir={directionFor('unavailableTitle')}>
       <section className="mining-room-primary">
         <div className="lt-stack">
-          <h2>
+          <Text as="h2" variant="heading">
             <Copy k="unavailableTitle" />
-          </h2>
+          </Text>
           <p className="lt-muted">
             <Copy k="unavailableBody" />
           </p>

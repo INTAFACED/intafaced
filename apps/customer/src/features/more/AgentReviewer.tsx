@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel, Read } from './agent-room/parts';
 import { Answer, toolWords, type Failed } from './AgentGuardrails';
 import { agentGuardrailsCopy } from './agent-guardrails-copy';
@@ -34,7 +34,9 @@ export function ReviewerPanel({ agent }: { agent: OwnAgent }) {
         <Read resource={setting.resource} retry={setting.reload}>
           {(stored) => <ReviewerSwitch key={`${stored.on}:${stored.engine}:${stored.updatedAt}`} agent={agent} stored={stored} />}
         </Read>
-        <h3>{t('decisionsTitle')}</h3>
+        <Text as="h3" variant="label">
+          {t('decisionsTitle')}
+        </Text>
         <Read resource={decisions.resource} retry={decisions.reload}>
           {(rows) => <Decisions rows={rows} />}
         </Read>
@@ -77,8 +79,8 @@ function ReviewerSwitch({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRe
     <>
       <EngineNote engine={current.engine} />
       <p>
-        <button
-          type="button"
+        <Button
+          tone="secondary"
           role="switch"
           aria-checked={current.on}
           aria-label={t('switchLabel')}
@@ -86,7 +88,7 @@ function ReviewerSwitch({ agent, stored }: { agent: OwnAgent; stored: OwnAgentRe
           onClick={() => void toggle()}
         >
           {t(current.on ? 'on' : 'off')}
-        </button>{' '}
+        </Button>{' '}
         {t('switchLabel')}
       </p>
       {changed ? <p role="status">{t(current.on ? 'turnedOn' : 'turnedOff')}</p> : null}

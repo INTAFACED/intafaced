@@ -1,3 +1,4 @@
+import { Text } from '@intafaced/ui/lit';
 import type { ReactNode } from 'react';
 import './depth.css';
 
@@ -30,7 +31,9 @@ export function Journey({ steps, label }: { steps: readonly JourneyStep[]; label
           </span>
           <div className="lt-stack">
             <div className="depth-step-head">
-              <h3>{step.title}</h3>
+              <Text as="h3" variant="label">
+                {step.title}
+              </Text>
               <StatusPill state={step.state}>{step.stateLabel}</StatusPill>
             </div>
             <p>{step.body}</p>
@@ -51,7 +54,11 @@ export function StatRow({ items }: { items: readonly { label: ReactNode; value: 
         <div key={index}>
           <dt>{item.label}</dt>
           <dd>{item.value}</dd>
-          {item.note ? <small>{item.note}</small> : null}
+          {item.note ? (
+            <Text as="small" variant="label">
+              {item.note}
+            </Text>
+          ) : null}
         </div>
       ))}
     </dl>
