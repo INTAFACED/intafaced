@@ -4,7 +4,7 @@ import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { EDGE, journeyState, toUnits } from './stack.mjs';
 import { closedMinute, MINUTE, minuteStart } from './clock.mjs';
-import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, libraryPointsOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
+import { STEP_MS, drawnOf, drawsAs, heikinAshiOf, near, settledViewOf, viewOf } from './charts-desk-01.mjs';
 import { drawnChart, mainSeries, spyOnCharts } from './chart-drawn.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
@@ -37,7 +37,6 @@ const pressedInterval = (page) =>
   page.getByRole('group', { name: 'Chart intervals', exact: true }).first().locator('button[aria-pressed="true"]');
 
 const drawn = (page, symbol = SYMBOL) => drawnOf(canvas(page, symbol));
-const libraryPoints = (page) => libraryPointsOf(canvas(page));
 
 async function openChart(page, path = CHART, symbol = SYMBOL) {
   await page.goto(path);
@@ -896,15 +895,49 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
   page,
   stepPicture,
 }) => {
+  // One workspace (issue 13043): a market's chart is the desk's Chart focus layout, the address `/charts/:symbol` is to
+  // forward to (`chartFocusHref`, places.ts), at `&interval=`. The desk reads the venue door only for a signed-in person,
+  // so this file's account signs in. What is plotted, and the axis's price format, are read back from the drawing
+  // library's own chart (chart-drawn.mjs), never from the app's props.
+  await spyOnCharts(page);
   // Place a fresh live signed trade on BTC-PERP at a distinct price so the newest 1m bar updates from the venue.
   await executeLiveVenueTrade(SYMBOL, '60003', '0.002', 'step7');
-  await openChart(page, `${CHART}?interval=1m`);
-  const legend = page.getByTestId('chart-legend').first();
+  await signIn(page, run.read().account);
+  const focus = async (path, symbol) => {
+    await page.goto(path);
+    await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const desk = page.getByTestId('perps-chart').first();
+    await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', symbol);
+    await expect
+      .poll(async () => Number(await desk.getByTestId('pc-host').getAttribute('data-bars')), { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    return desk;
+  };
+  /** The main series' own price format as the library holds it: what 0 is written as, and its smallest move. */
+  const drawnFormat = (host) =>
+    host.evaluate((element) => {
+      const entry = window.__drawnCharts.findLast((one) => one.element === element);
+      const main = entry?.chart
+        .panes()[0]
+        ?.getSeries()
+        .find((one) => ['Candlestick', 'Bar', 'Line', 'Area'].includes(one.seriesType()));
+      if (!main) return null;
+      const format = main.options().priceFormat;
+      return { zero: typeof format?.formatter === 'function' ? format.formatter(0) : null, minMove: format?.minMove ?? null };
+    });
+
+  let desk = await focus('/trade/futures?symbol=BTC-PERP&open=chart&interval=1m', SYMBOL);
+  await expect.poll(async () => ((await desk.getByTestId('perps-chart-interval').textContent()) ?? '').trim()).toBe('1m');
+  let host = desk.getByTestId('pc-host');
+  const legend = () => desk.getByTestId('pc-legend').first().locator('b');
   await expect
     .poll(
       async () => {
         const latest = await lastVenueCandle('1m');
-        const shown = shownUnits(await legend.locator('b').nth(3).textContent());
+        const shown = shownUnits(await legend().nth(3).textContent());
         return shown !== null && shown === toUnits(latest.closePrice);
       },
       { timeout: 30_000 },
@@ -915,24 +948,27 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
   await expect
     .poll(
       async () => {
-        const [got, lib, latest] = [await drawn(page), await libraryPoints(page), Date.parse((await lastVenueCandle('1m')).openAt)];
-        plotted = lib.points;
+        const series = mainSeries(await drawnChart(host));
+        const held = {
+          bars: Number(await host.getAttribute('data-bars')),
+          first: Number(await host.getAttribute('data-first')),
+          last: Number(await host.getAttribute('data-last')),
+        };
+        const latest = Date.parse((await lastVenueCandle('1m')).openAt);
+        plotted = series?.bars ?? [];
         return [
-          lib.type === 'Candlestick',
-          lib.own,
-          plotted.length === got.held,
-          plotted[0]?.time * 1000 === got.heldFirst,
-          plotted[plotted.length - 1]?.time * 1000 === got.heldLast,
-          got.last === got.heldLast,
-          got.first === got.heldFirst,
-          minuteStart(got.last) === got.last,
+          series?.type === 'Candlestick',
+          plotted.length === held.bars,
+          plotted[0]?.time * 1000 === held.first,
+          plotted[plotted.length - 1]?.time * 1000 === held.last,
+          minuteStart(held.last) === held.last,
           minuteStart(latest) === latest,
-          latest <= got.last,
+          latest <= held.last,
         ];
       },
       { timeout: 30_000 },
     )
-    .toEqual([true, true, true, true, true, true, true, true, true, true]);
+    .toEqual([true, true, true, true, true, true, true]);
   for (const b of plotted) {
     expect(b.time, 'bar time is in epoch seconds, not milliseconds').toBeGreaterThan(1_000_000_000);
     expect(b.time, 'bar time is in epoch seconds, not milliseconds').toBeLessThan(10_000_000_000);
@@ -952,7 +988,8 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
     ]);
   }
 
-  // Axis format comes from each venue market's published tick size: BTC-PERP (1 -> no decimals) and our 0.0001 market (4 decimals).
+  // Axis format comes from each venue market's published tick size: BTC-PERP (1 -> no decimals) and our 0.0001 spot
+  // market (4 decimals), each on its own desk's Chart focus.
   const { smallMarket } = run.read();
   for (const [symbol, expectedTick, expectedFormat, pattern] of [
     [SYMBOL, '1', '0', /^[\d,]+$/],
@@ -960,12 +997,12 @@ test(`${J} #7 reads the numbers the chart plots on the launch model: the venue's
   ]) {
     const tick = (await venueMarketOf(symbol)).tickSize;
     expect(tick).toBe(expectedTick);
-    if (symbol !== SYMBOL) await openChart(page, `/charts/${symbol}?interval=1m`, symbol);
-    const chart = canvas(page, symbol);
-    await expect(chart).toHaveAttribute('data-drawn-format', expectedFormat);
-    await expect(chart).toHaveAttribute('data-drawn-min-move', String(Number(tick)));
-    const shown = page.getByTestId('chart-legend').first().locator('b');
-    for (let i = 0; i < 4; i += 1) await expect(shown.nth(i)).toHaveText(pattern);
+    if (symbol !== SYMBOL) {
+      desk = await focus(`/trade/spot/${symbol}?open=chart&interval=1m`, symbol);
+      host = desk.getByTestId('pc-host');
+    }
+    await expect.poll(() => drawnFormat(host), { timeout: 30_000 }).toEqual({ zero: expectedFormat, minMove: Number(tick) });
+    for (let i = 0; i < 4; i += 1) await expect(legend().nth(i)).toHaveText(pattern);
   }
   await stepPicture();
 });
