@@ -6,7 +6,7 @@ useDemoNode();
 // The book's keys as the redesign's own code draws them (issue 13770), read at the reference's window: Long and Short
 // with their words 13px bold, 12 in from each side; the size's − and + 24 tall; the size field 68 wide and 32 tall; the
 // zoom keys 34px boxes, the second 33 wide on the first's edge (issue 14333); none of them fades (the desk reacts at
-// once); an enabled zoom key takes a fill under the pointer and while pressed.
+// once); both zoom keys are live at open and each takes a fill under the pointer and while pressed.
 test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom keys take the redesign’s measures', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await openDesk(page, 1710, 985);
@@ -58,18 +58,20 @@ test('desk at 1710x985: the book’s Long, Short, size keys, size field and zoom
     expect(key.fades, at).toBe(false);
   }
 
-  // The book opens at its deepest level, so "Fewer price levels" is the enabled one: under the pointer and pressed it
-  // takes the desk's fill layer.
-  const zoomIn = book.getByTestId('perps-book-zoom-in');
-  await expect(zoomIn).toBeEnabled();
-  const fill = () => zoomIn.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).backgroundImage}`);
-  const rest = await fill();
-  await zoomIn.hover();
-  const over = await fill();
-  expect(over).not.toBe(rest);
-  await page.mouse.down();
-  const held = await fill();
-  expect(held).not.toBe(rest);
-  await page.mouse.move(1, 1);
-  await page.mouse.up();
+  // The book opens one step in, so both zoom keys are live: each takes the desk's fill layer
+  // under the pointer and while pressed, as the reference's do.
+  for (const id of ['perps-book-zoom-out', 'perps-book-zoom-in']) {
+    const key = book.getByTestId(id);
+    await expect(key).toBeEnabled();
+    const fill = () => key.evaluate((el) => `${getComputedStyle(el).backgroundColor}|${getComputedStyle(el).backgroundImage}`);
+    const rest = await fill();
+    await key.hover();
+    expect(await fill(), id).not.toBe(rest);
+    await page.mouse.down();
+    expect(await fill(), id).not.toBe(rest);
+    // Let go off the key, so no press lands and the book stays at the step it opened at: five levels a side.
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await expect(book.getByTestId('perps-book-row')).toHaveCount(10);
+  }
 });
