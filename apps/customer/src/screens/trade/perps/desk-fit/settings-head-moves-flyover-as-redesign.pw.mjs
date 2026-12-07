@@ -4,8 +4,9 @@ import { expect, test } from '@playwright/test';
 useDemoNode();
 
 // Issue 13829 (`Settings`, desk settings › Orders): the redesign's settings flyover is moved by its head. Its title is a
-// draggable button, the head 36 tall and padded 16 round and 8 at the end (S05, S06); the handle keeps the kit's least
-// target, 24 tall, inside the head (the reference's is 4, its words standing out of it). Dragged by the pointer the flyover follows it and stays whole on the
+// draggable button, the head 36 tall and padded 16 round and 8 at the end (S05, S06); the handle is drawn 4 tall inside the
+// head, as the reference's, its words standing out of it, and takes the pointer over the head's whole height, never less
+// than the kit's least target of 24 (decision on issue 13829, 7 Dec). Dragged by the pointer the flyover follows it and stays whole on the
 // screen; with the handle focused an arrow key moves it 16; it opens where it always does. On a phone the head and its
 // handle are a finger's 44 tall.
 for (const [width, height, phone] of [
@@ -45,8 +46,18 @@ for (const [width, height, phone] of [
         'padding-left': '16px',
         'padding-right': '8px',
       });
-      expect(Math.round(grip0.height)).toBe(24);
+      expect(Math.round(grip0.height)).toBe(4);
     }
+    // Where the pointer takes hold: the handle answers at the head's top and foot, a target at least 24 tall (44 on a phone).
+    const reach = await handle.evaluate((el) => {
+      const head = el.parentElement.getBoundingClientRect();
+      const x = el.getBoundingClientRect().left + 10;
+      const hits = [];
+      for (let y = Math.ceil(head.top); y < head.bottom; y++) if (el.contains(document.elementFromPoint(x, y))) hits.push(y);
+      return hits.length ? hits[hits.length - 1] - hits[0] + 1 : 0;
+    });
+    expect(reach).toBeGreaterThanOrEqual(phone ? 44 : 24);
+    expect(reach).toBeGreaterThanOrEqual(Math.floor(head.height) - 1);
 
     const start = await boxOf(dialog);
     if (!phone) expect(start.top).toBeCloseTo(154, 0);
