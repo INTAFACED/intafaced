@@ -2,7 +2,12 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { portalMessages } from '../../copy';
+import { extensionMessages } from '../../extension-copy';
+import { layoutMessages } from '../../home-layout/copy';
 import { knownRefusalCodes } from '../../refusal';
+import { w3cMessages } from '../../w3c-copy';
+import { settingsMessages } from '../copy';
 import { accountMessages } from './copy';
 import './refusals';
 
@@ -38,6 +43,22 @@ describe('account copy', () => {
       for (const [name, pattern] of banned) if (pattern.test(words)) offenders.push(`${key} has ${name}: ${text}`);
     }
     expect(offenders).toEqual([]);
+  });
+  it('shares no key with another catalog, so a word never reads two ways', () => {
+    const others = new Set(
+      [portalMessages, w3cMessages, extensionMessages, layoutMessages, settingsMessages].flatMap((m) => Object.keys(m)),
+    );
+    expect(Object.keys(accountMessages).filter((k) => others.has(k))).toEqual([]);
+  });
+  it('has no key that nothing refers to', () => {
+    const text = sources(root)
+      .map((f) => readFileSync(f, 'utf8'))
+      .join('\n');
+    const prefixes = [...text.matchAll(/`([A-Za-z0-9_]+)\$\{/g)].map((m) => m[1]!);
+    const dead = Object.keys(accountMessages).filter(
+      (key) => !new RegExp(`['"\`]${key}['"\`]`).test(text) && !prefixes.some((p) => key.startsWith(p)),
+    );
+    expect(dead).toEqual([]);
   });
   it('never shows a vendor name', () => {
     expect(Object.values(accountMessages).join(' ')).not.toMatch(/sumsub|onfido|persona|jumio|veriff|stripe/i);

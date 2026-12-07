@@ -4,12 +4,16 @@ import type { ChatMessage, ChatPage, ChatSent, Contacts } from '../schemas';
 import {
   ChatStore,
   POLL_ACTIVE_MS,
+  POLL_CLOSED_MS,
+  POLL_ERROR_MAX_MS,
+  POLL_IDLE_MAX_MS,
   blockAndUnfollow,
   changeContact,
   chatTime,
   contactStanding,
   firstUnreadId,
   mergeMessages,
+  pollDelay,
   readUnreadCounts,
   sendRefusalIsDefinite,
   senderRole,
@@ -137,6 +141,16 @@ describe('reading the thread', () => {
     expect(chatTime('2026-10-10T10:05:00Z', 'en', now)).toMatch(/Oct/);
     expect(chatTime('garbage', 'en', now)).toBe('garbage');
   });
+
+  it('polls quickly, slows when quiet, slows after errors and slows on a closed order', () => {
+    expect(pollDelay({ quietRounds: 0, failures: 0, closed: false })).toBe(POLL_ACTIVE_MS);
+    const quiet = [0, 1, 2, 3, 4, 5, 9].map((quietRounds) => pollDelay({ quietRounds, failures: 0, closed: false }));
+    expect([...quiet].sort((x, y) => x - y)).toEqual(quiet);
+    expect(quiet.at(-1)).toBe(POLL_IDLE_MAX_MS);
+    expect(pollDelay({ quietRounds: 0, failures: 1, closed: false })).toBe(POLL_ACTIVE_MS * 2);
+    expect(pollDelay({ quietRounds: 0, failures: 20, closed: false })).toBe(POLL_ERROR_MAX_MS);
+    expect(pollDelay({ quietRounds: 0, failures: 0, closed: true })).toBe(POLL_CLOSED_MS);
+  });
 });
 
 function harness(over: Partial<ChatPorts> = {}) {
@@ -188,6 +202,24 @@ describe('ChatStore: opening and polling', () => {
     h.store.stop();
   });
 
+  it('asks only for what is new, and waits longer each quiet round', async () => {
+    const a = msg();
+    const h = harness();
+    h.list.mockResolvedValueOnce(page([a]));
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    // Messages just arrived, so the next read is quick.
+    expect(h.store.getState().nextReadMs).toBe(POLL_ACTIVE_MS);
+    await vi.advanceTimersByTimeAsync(POLL_ACTIVE_MS);
+    expect(h.list).toHaveBeenCalledTimes(2);
+    expect(h.list.mock.calls[1]![0].cursor).toBe(a.id);
+    // Nothing new: the wait grows.
+    expect(h.store.getState().nextReadMs).toBe(Math.round(POLL_ACTIVE_MS * 1.5));
+    await vi.advanceTimersByTimeAsync(7_500);
+    expect(h.store.getState().nextReadMs).toBe(Math.round(POLL_ACTIVE_MS * 1.5 ** 2));
+    h.store.stop();
+  });
+
   it('returns to the quick pace when a message arrives', async () => {
     const h = harness();
     h.list.mockResolvedValue(page([]));
@@ -200,6 +232,40 @@ describe('ChatStore: opening and polling', () => {
     await vi.advanceTimersByTimeAsync(slow);
     expect(h.store.getState().messages).toHaveLength(1);
     expect(h.store.getState().nextReadMs).toBe(POLL_ACTIVE_MS);
+    h.store.stop();
+  });
+
+  it('does not read while the page is hidden, and reads at once when it is shown', async () => {
+    const h = harness();
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.list).toHaveBeenCalledTimes(1);
+    h.hide();
+    h.store.visibilityChanged();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.list).toHaveBeenCalledTimes(1);
+    expect(h.store.getState().nextReadMs).toBeNull();
+    h.show();
+    h.store.visibilityChanged();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.list).toHaveBeenCalledTimes(2);
+    h.store.stop();
+  });
+
+  it('stops reading when it is stopped', async () => {
+    const h = harness();
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    h.store.stop();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(h.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads a closed order slowly', async () => {
+    const h = harness({ closed: () => true });
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.store.getState().nextReadMs).toBe(POLL_CLOSED_MS);
     h.store.stop();
   });
 
@@ -454,6 +520,18 @@ describe('unread counts for the order list', () => {
     expect(seen['order-0']).toEqual({ status: 'ready', count: 0 });
     expect(seen['order-3']).toEqual({ status: 'failed' });
   });
+
+  it('stops asking when the page leaves', async () => {
+    const controller = new AbortController();
+    const read = vi.fn(async () => {
+      controller.abort();
+      return ok({ unread: 1 });
+    });
+    const seen = vi.fn();
+    await readUnreadCounts(read, ['a', 'b', 'c', 'd', 'e', 'f'], controller.signal, seen, 1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(seen).not.toHaveBeenCalled();
+  });
 });
 
 describe('follow and block', () => {
@@ -573,6 +651,16 @@ describe('text handed back after an unconfirmed send', () => {
     expect(h.store.getState().messages).toHaveLength(1);
     h.store.stop();
   });
+
+  it('uses a fresh id for a new message', async () => {
+    const h = harness();
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    await h.store.send('one');
+    await h.store.send('two');
+    expect(h.send.mock.calls.map((call) => call[1])).toEqual(['id-1', 'id-2']);
+    h.store.stop();
+  });
 });
 
 describe('reading only what is on screen', () => {
@@ -633,6 +721,32 @@ describe('reading only what is on screen', () => {
     h.store.stop();
   });
 
+  it.each([
+    ['notParty', refuse('error', { code: 'p2p.trade_not_found', status: 404 })],
+    ['signIn', refuse('unauthorized', { status: 401 })],
+  ] as const)('stops counting unread after %s', async (_name, failure) => {
+    const h = viewing();
+    h.unread.mockResolvedValue(failure);
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.unread).toHaveBeenCalledTimes(1);
+    expect(h.store.getState().nextReadMs).toBeNull();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.unread).toHaveBeenCalledTimes(1);
+    h.store.stop();
+  });
+
+  it('keeps counting after a failure that can pass', async () => {
+    const h = viewing();
+    h.unread.mockResolvedValueOnce(refuse('unreachable'));
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.store.getState().nextReadMs).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.unread.mock.calls.length).toBeGreaterThan(1);
+    h.store.stop();
+  });
+
   it('still reads the thread when the person presses refresh', async () => {
     const h = viewing();
     h.store.start();
@@ -660,5 +774,28 @@ describe('a reply no retry can change', () => {
     await h.store.refresh();
     expect(h.store.getState().phase).toBe('ready');
     h.store.stop();
+  });
+
+  it('keeps polling after a failure that can pass', async () => {
+    const h = harness();
+    h.list.mockResolvedValueOnce(refuse('unreachable'));
+    h.store.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.store.getState().nextReadMs).not.toBeNull();
+  });
+});
+
+describe('which orders get an unread timer', () => {
+  it('reads every order once and re-reads only the open ones', async () => {
+    const { unreadTargets } = await import('./Unread');
+    const targets = unreadTargets([
+      { id: 'a', status: 'escrowed' },
+      { id: 'b', status: 'released' },
+      { id: 'c', status: 'cancelled' },
+      { id: 'd', status: 'disputed' },
+      { id: 'a', status: 'escrowed' },
+    ]);
+    expect(targets.all).toBe('a,b,c,d');
+    expect(targets.open).toBe('a,d');
   });
 });

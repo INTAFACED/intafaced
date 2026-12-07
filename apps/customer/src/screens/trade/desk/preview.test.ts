@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Preview } from '../../../features/trade/trade-api';
-import { asReplacement, failureOf, previewFailure, previewIsOrderable, refusalFailure, isLedgerFrozen } from './preview';
+import {
+  asReplacement,
+  failureOf,
+  previewFailure,
+  previewIsOrderable,
+  previewRefusalCode,
+  refusalFailure,
+  isLedgerFrozen,
+} from './preview';
 
 const preview = (extra: Partial<Preview> = {}): Preview => ({
   symbol: 'BTC/USDT',
@@ -64,6 +72,13 @@ describe('previewIsOrderable', () => {
     expect(previewIsOrderable(preview({ estimatedFee: null }))).toBe(false);
     expect(previewIsOrderable(preview({ feeAsset: null }))).toBe(false);
     expect(previewIsOrderable(preview({ holdAmount: '0' }))).toBe(false);
+  });
+
+  it('reads the first refusal code', () => {
+    expect(previewRefusalCode(preview({ refusals: [{ code: 'tier.insufficient', field: 'order', message: 'm' }] }))).toBe(
+      'tier.insufficient',
+    );
+    expect(previewRefusalCode(preview())).toBeNull();
   });
 });
 

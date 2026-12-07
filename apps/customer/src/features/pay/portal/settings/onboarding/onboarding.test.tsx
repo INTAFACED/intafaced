@@ -8,7 +8,7 @@ import type { PortalApi } from '../../api';
 import { parsePortalRoute } from '../../routes';
 import type { KybEvent, MerchantRecord } from '../../schemas';
 import type { Progress } from '../account/schemas';
-import { failed, list, noop, ready } from '../account/testing';
+import { failed, list, noop, plain, ready } from '../account/testing';
 import { ComplianceView } from './Compliance';
 import { OnboardingView, stepStates, type OnboardingViewProps } from './Onboarding';
 
@@ -56,6 +56,23 @@ describe('setup overview', () => {
     expect(parsePortalRoute('/pay/onboarding')).toEqual({ room: 'onboarding' });
     expect(parsePortalRoute('/pay/onboarding/unrecognised')).toBeNull();
   });
+  it('is an overview, not the next form: three steps, what is left, what you can do now', () => {
+    const out = html({ merchant: { ...merchant, status: 'pending', kybStatus: 'none' }, progress: ready(progress()) });
+    expect(out).toContain('Step 1 of 3');
+    expect(out).toContain('Step 3 of 3');
+    expect(out).toContain('What is left');
+    expect(out).toContain('What you can do now');
+    expect(out).toContain('Send your verification reference for review');
+    expect(out).not.toContain('Legal business name');
+    expect(out).toContain('TEST VALUE');
+    plain(out);
+  });
+  it('names the two genuine blockers: the document check and the terms', () => {
+    const out = html({ merchant, progress: ready(progress()) });
+    expect(out).toContain('Document checks are not connected here');
+    expect(out).toContain('No terms of service to accept');
+    expect(out).not.toContain('Coming soon');
+  });
   it('lists what is missing from the business details when the service says so', () => {
     const out = html({ merchant, progress: ready(progress({ business: { done: false, missing: ['address'] } })) });
     expect(out).toContain('Your business details are missing: address.');
@@ -89,6 +106,14 @@ describe('setup overview', () => {
 });
 
 describe('business step', () => {
+  it('shows the grouped form and states that legal changes are reviewed', () => {
+    const out = html({ step: 'business' });
+    expect(out).toContain('Legal business name *');
+    expect(out).toContain('Declared by you, not verified');
+    expect(out).toContain('reviewed by INTAFACED');
+    expect(out).toContain('Create my account');
+    expect(out).not.toContain('Pricing is not set for this account');
+  });
   it('names the starting fee as the blocker and keeps account creation off', () => {
     const out = html({ step: 'business', starterFee: null });
     expect(out).toContain('Pricing is not set for this account');
@@ -103,6 +128,22 @@ describe('business step', () => {
 });
 
 describe('verification step', () => {
+  it('needs step 1 first', () => {
+    expect(html({ step: 'verification' })).toContain('Do step 1 first');
+  });
+  it('takes a reference, holds the business application, and shows history', () => {
+    const out = html({
+      step: 'verification',
+      merchant: { ...merchant, status: 'pending', kybStatus: 'none', kybRef: null },
+      kyb: ready({ kybStatus: 'none', kybRef: null, mode: 'gateway' }),
+      history: list<KybEvent>([]),
+    });
+    expect(out).toContain('Verification file reference *');
+    expect(out).toContain('Send for review');
+    expect(out).toContain('Business application');
+    expect(out).toContain('Tell INTAFACED what kind of business this is');
+    expect(out).toContain('Nothing sent yet');
+  });
   it('shows a pending review without a form to resubmit', () => {
     const out = html({
       step: 'verification',
@@ -117,6 +158,9 @@ describe('verification step', () => {
 
 describe('go-live step', () => {
   const live = { step: 'go-live' as const, merchant: { ...merchant, status: 'pending' as const, kybStatus: 'pending' as const } };
+  it('needs step 1 first', () => {
+    expect(html({ step: 'go-live' })).toContain('Do step 1 first');
+  });
   it('shows the saved destination masked, the live status and the terms blocker', () => {
     const out = html({
       ...live,
@@ -132,6 +176,10 @@ describe('go-live step', () => {
     expect(out).toContain('No terms of service to accept');
     expect(out).toContain('TEST VALUE');
     expect(out).not.toContain('You are live');
+  });
+  it('names the missing payout method', () => {
+    const out = html({ ...live, rails: ready([]) });
+    expect(out).toContain('Payout method is not connected here');
   });
   it('says live payments wait for INTAFACED even once verified', () => {
     const out = html({ ...live, merchant, progress: ready(progress({ kybStatus: 'approved' })) });
@@ -222,5 +270,19 @@ describe('compliance', () => {
     expect(refused).not.toContain('data-testid="pp-activation"');
     expect(refused).not.toContain('Confirmed');
     expect(refused).toContain('TEST-reference');
+  });
+  it('has a useful empty history and a loading state', () => {
+    const out = renderToString(
+      <ComplianceView
+        current={{ status: 'loading' }}
+        activation={{ status: 'loading' }}
+        history={{ ...history, items: [], hasMore: false }}
+        loadMore={noop}
+        reload={noop}
+      />,
+    );
+    expect(out).toContain('aria-busy="true"');
+    expect(out).toContain('No verification history yet');
+    expect(out).toContain('/pay/onboarding/verification');
   });
 });

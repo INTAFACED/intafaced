@@ -32,17 +32,22 @@ vi.mock('../volt/Review', async () => {
 import type { Resource } from '../../../../shared/resource';
 import type { PortalApi } from '../api';
 import { EntityList } from '../ui/EntityList';
+import { chromeCopy } from '../chrome/copy';
 import { withMoneyAccess } from '../access/money-test-kit';
 import { ApprovalDecision } from './Approvals';
+import { MoneyFailure, NamedBlocker } from './common';
+import { ConversionChip } from './Conversion';
 import { PayoutDetailView } from './Payouts';
 import { TierLadder } from './Limits';
 import { calculatorAssets, TierFeeTable } from './Pricing';
-import { EffectiveRatesList } from './fee-rate';
+import { EffectiveFeeView, EffectiveRatesList } from './fee-rate';
 import {
   merchantTierListSchema,
   type MerchantTierList as TierList,
   type MerchantTierSummary as TierSummary,
 } from '@intafaced/contracts/merchant-control';
+import { NoPayable } from './PayoutNew';
+import { RefundChip } from './Refunds';
 import { statementColumns } from './Statement';
 import { mc } from './copy';
 import type { Approval, HaltStatus, Settlement, Usage } from '../schemas';
@@ -142,6 +147,12 @@ describe('payout detail', () => {
     expect(out).toContain('Wallet 0x7a3f…4421');
     expect(out).toContain('Crypto network');
   });
+  it('shows the deciding person as You when it is the signed-in user', () => {
+    const out = render([
+      approval({ makerUserId: ME, status: 'rejected', checkerUserId: 'TEST-checker', decidedAt: '2026-10-02T11:00:00.000Z' }),
+    ]);
+    expect(out).toContain('You');
+  });
   it('shows the pause banner and a plain words status for a failed payout', () => {
     const out = renderToString(
       <PayoutDetailView
@@ -178,6 +189,20 @@ describe('payout detail', () => {
   });
 });
 
+describe('payout form with nothing to start', () => {
+  it('names the settlements waiting for approval and links to them', () => {
+    const out = renderToString(<NoPayable waitingN={2} />);
+    expect(out).toContain('2 settlements are waiting for a second person');
+    expect(out).toContain('href="/pay/approvals?status=pending"');
+    expect(renderToString(<NoPayable waitingN={1} />)).toContain('1 settlement is waiting');
+  });
+  it('says nothing is finalised only when nothing is waiting', () => {
+    const out = renderToString(<NoPayable waitingN={0} />);
+    expect(out).toContain('Nothing is ready to pay out');
+    expect(out).not.toContain('approval');
+  });
+});
+
 describe('approval review', () => {
   it('shows where the money goes and the exact amount in the confirm dialog', () => {
     const out = renderToString(
@@ -186,6 +211,19 @@ describe('approval review', () => {
     expect(out).toContain('12.345678');
     expect(out).toContain('Wallet 0x7a3f…4421');
     expect(out).toContain('Crypto network');
+  });
+  it('says plainly when a request does not name its destination', () => {
+    const out = renderToString(
+      <ApprovalDecision
+        portal={portal}
+        approval={approval({ destinationMasked: undefined, railId: undefined, destinationKind: undefined })}
+        me="TEST-checker"
+        role="finance"
+        now={NOW}
+        onDone={noop}
+      />,
+    );
+    expect(out).toContain('Not shown here');
   });
   const decide = (remaining: string | null) =>
     renderToString(
@@ -230,6 +268,35 @@ const lineBlanks = {
   ledgerTxId: '00000000-0000-4000-8000-0000000000bb',
 };
 
+describe('statement table', () => {
+  const lines: StatementLine[] = [
+    {
+      id: 'a',
+      at: '2026-10-14T09:00:00.000Z',
+      assetId: 'USDT',
+      kind: 'payment_captured',
+      amount: '12.345678',
+      account: 'clearing',
+      direction: 'debit',
+      runningClearing: '20',
+      runningProceeds: null,
+      runningOrder: 'clear',
+      ...lineBlanks,
+    },
+  ];
+  const t = mc.t;
+  it('draws a Balance after column only when asked', () => {
+    const table = (show: boolean) =>
+      renderToString(
+        <EntityList label="x" rows={lines} rowKey={(l) => l.id} columns={statementColumns(t, false, show)} card={() => ({ title: 'x' })} />,
+      );
+    expect(table(true)).toContain('Balance after');
+    expect(table(false)).not.toContain('Balance after');
+    expect(table(false)).toContain('12.345678');
+    expect(table(false)).toContain('Payment received');
+  });
+});
+
 describe('statement fee lines', () => {
   const fee: StatementLine = {
     id: 'f',
@@ -254,6 +321,39 @@ describe('statement fee lines', () => {
   });
   it('labels every time UTC, and pads money to two places', () => {
     expect(out).toMatch(/Oct 1[45], 2026, \d+:30 [AP]M/);
+  });
+});
+
+describe('words', () => {
+  it('names the reason a part is not live, never "coming soon"', () => {
+    const out = renderToString(
+      <NamedBlocker title="Destinations" why="reasonLists" needs="merchant.payoutDestinations.list">
+        x
+      </NamedBlocker>,
+    );
+    expect(out).toContain(chromeCopy.t('reasonLists'));
+    expect(out.toLowerCase()).not.toContain('coming soon');
+  });
+  it('gives refunds and conversions plain status words', () => {
+    expect(renderToString(<RefundChip status="posted" />)).toContain('In progress');
+    expect(renderToString(<RefundChip status="reversed" />)).toContain('Reversed');
+    expect(renderToString(<ConversionChip status="partially_filled" />)).toContain('Partly done');
+    expect(renderToString(<ConversionChip status="something_new" />)).toContain('Update');
+  });
+});
+
+describe('a busy statement', () => {
+  it('reads as a calm wait with a retry, not as an error', () => {
+    const busy = {
+      ok: false,
+      reason: 'error',
+      code: 'pay.statement_busy',
+      message: 'pay.statement_busy: A statement for this merchant is already in progress.',
+    } as never;
+    const html = renderToString(<MoneyFailure result={busy} retry={noop} />);
+    expect(html).toContain('Statement is being prepared, try again in a minute.');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('already in progress');
   });
 });
 
@@ -320,6 +420,15 @@ describe('an approved payout is not a dead end', () => {
     const out = render('finance').replace(/<!-- -->/g, '');
     expect(out).not.toContain('href="/pay/payouts/new');
     expect(out).toContain('Only the account owner can send a payout. Ask them to send it before');
+  });
+  it('leaves a role the portal could not read to the service', () => {
+    expect(render(null)).toContain('Send this payout');
+  });
+  it('says approving does not send it, so the dialog matches what happens next', () => {
+    // The dialog's wording is printed by the review dialog itself; here it is the words the page hands it.
+    const words = mc.t('approveBody');
+    expect(words).toContain('does not send it: the account owner still has to send it before the approval expires');
+    expect(words).not.toContain('go ahead');
   });
   it('headlines the payout by its own status, not by the settlement’s "Ready to pay out"', () => {
     const waiting = render('owner', [approval({ status: 'pending' })]).replace(/<!-- -->/g, '');
@@ -470,6 +579,11 @@ describe('the effective fee rate', () => {
     expect(out).toContain('1.5873% (rounded down)');
     expect(out).toContain('No payments in this period');
   });
+  it('falls back to what the caller shows while the service does not send rates', () => {
+    const out = renderToString(<EffectiveFeeView resource={ready(null)} fallback={<p>From 1.5% + 0.30</p>} note="note" />);
+    expect(out).toContain('From 1.5% + 0.30');
+    expect(out).not.toContain('note');
+  });
 });
 
 describe('the tier fee table (M-money-out-06)', () => {
@@ -527,6 +641,13 @@ describe('the tier fee table (M-money-out-06)', () => {
       <TierFeeTable tiers={ready({ status: 'configured', ownTierId: 'a', tiers })} retry={noop} feeOnly />,
     ).replace(/<!-- -->/g, '');
     expect(feeOnly).not.toContain('spread');
+  });
+
+  it('a single band from zero drops its "from"', () => {
+    const out = table([
+      tier({ id: 'a', name: 'TEST A', caps, fees: [{ ...fee, bands: [{ fromAmount: '0', feeBps: 99, flatFee: null }], minFee: null }] }),
+    ]);
+    expect(rowOf(out, 'a-USDT')).toContain('>0.99%<');
   });
 
   it('a tier with an empty fee list or an unpublished payout fee reads "Not set" and never free', () => {

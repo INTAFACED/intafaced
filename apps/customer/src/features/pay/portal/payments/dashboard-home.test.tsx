@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, it, expect, vi } from 'vitest';
-import { LayoutDashboardView } from './DashboardHome';
+import { LayoutDashboardView, RecentPaymentsView } from './DashboardHome';
 import { usagePercent } from './TierUsage';
 import { type Snapshot } from '../schemas';
 import type { DashboardData } from './Dashboard';
@@ -52,6 +52,12 @@ const view = (patch: Partial<Parameters<typeof LayoutDashboardView>[0]> = {}, he
     ),
   );
 describe('portal overview', () => {
+  it('uses ordinary routes for existing reviewed money actions', () => {
+    expect(view()).toContain('href="/pay/payouts?view=tools"');
+    expect(view()).toContain('href="/pay/refunds/new"');
+    expect(view()).not.toContain('<form');
+    expect(view()).not.toContain('layout=');
+  });
   it('switches Pay out and Refund off, with the reason, when the person cannot begin a payout or a refund', () => {
     const out = view({}, false);
     expect(out).not.toContain('href="/pay/payouts?view=tools"');
@@ -84,6 +90,14 @@ describe('portal overview', () => {
     expect(out).toContain('Balance asset');
     expect(out).toContain('9,007,199,254,740,993.12');
     expect(out).not.toContain('123456789123456789');
+  });
+  it('preserves backend gaps, loading and empty activity states', () => {
+    expect(view()).not.toContain('backend update');
+    expect(view({ tier: <p>TEST tier</p> })).toContain('TEST tier');
+    expect(view({ data: { ...data, today: { status: 'loading' } } })).toContain('aria-busy="true"');
+    const out = renderToString(<RecentPaymentsView resource={{ status: 'ready', data: [] }} retry={noop} at={null} />);
+    expect(out).toContain('Your first payment starts here');
+    expect(out).toContain('href="/pay/links/new"');
   });
 });
 

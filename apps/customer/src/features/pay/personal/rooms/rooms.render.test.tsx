@@ -55,7 +55,7 @@ vi.mock('../../../../data', async (original) => {
 });
 
 import { PersonalRoom } from './PersonalRoom';
-import { personalRoomFor } from './rooms';
+import { personalRoomFor, personalRooms } from './rooms';
 import { addRequest, recordSent } from '../personal-model';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,6 +111,18 @@ describe('personal Pay rooms render', () => {
       await open(path);
       expect(host.textContent, path).toContain('Sign in to open this room.');
       expect(host.querySelector('a[href^="/login"]'), path).not.toBeNull();
+      act(() => root?.unmount());
+      root = null;
+    }
+  });
+
+  it('gives every room a layout, a way back and no placeholder wording', async () => {
+    world.feed = { status: 'empty' };
+    for (const path of samples) {
+      await open(path);
+      expect(host.querySelector('h1')?.textContent, path).toBeTruthy();
+      expect(host.querySelector('a[href="/pay"]'), path).not.toBeNull();
+      expect(host.textContent, path).not.toMatch(/coming soon|lorem|undefined|NaN/i);
       act(() => root?.unmount());
       root = null;
     }
@@ -190,6 +202,12 @@ describe('personal Pay rooms render', () => {
     expect(host.querySelectorAll('[data-testid="contact-row"]')).toHaveLength(1);
     expect(host.textContent).toContain('@test_friend');
     expect(host.querySelector('a[href^="/pay/send?to=test_friend"]')).not.toBeNull();
+  });
+
+  it('shows an empty contacts room honestly when nobody has been paid', async () => {
+    await open('/pay/contacts');
+    expect(host.textContent).toContain('No one yet.');
+    expect(host.querySelectorAll('[data-testid="contact-row"]')).toHaveLength(0);
   });
 
   it('shows a payment found in the latest activity with its receipt link, and says so when it is not there', async () => {
@@ -321,5 +339,9 @@ describe('personal Pay rooms render', () => {
     expect(host.querySelector('[data-testid="payment-partner-reference"]')?.textContent).toBe('move-7');
     expect(host.textContent).toContain('TEST partner bank reference');
     expect(button('Check again')).toBeUndefined();
+  });
+
+  it('covers every room in the table', () => {
+    expect(samples.length).toBe(personalRooms.length);
   });
 });

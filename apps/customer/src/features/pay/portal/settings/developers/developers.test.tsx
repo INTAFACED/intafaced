@@ -9,6 +9,7 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 import { parsePortalRoute } from '../../routes';
 import type { SettingsBApi } from '../b-client';
 import { Docs } from './Docs';
+import { DeliveryDetail } from './Deliveries';
 import { EndpointView } from './Endpoint';
 import { AddEndpoint, HealthStrip } from './Webhooks';
 import { CreateKey, KeysView } from './Keys';
@@ -22,10 +23,12 @@ import {
   verifySnippets,
   webhookUrlProblem,
 } from './model';
-import { AllowedIps, SigningSettings } from './Signing';
+import { SecretReveal } from './SecretReveal';
+import { AllowedIps, Recipe, SigningSettings } from './Signing';
 import { developersApi } from './client';
+import { developersCopy as c } from './copy';
 import { SandboxView } from './Sandbox';
-import type { ApiKey, Endpoint, Health } from './schemas';
+import type { ApiKey, Delivery, Endpoint, Health } from './schemas';
 
 // TEST DATA only.
 const api = {} as SettingsBApi;
@@ -119,6 +122,13 @@ describe('allowed addresses', () => {
   it('splits a pasted list and drops repeats', () => {
     expect(splitIps('1.1.1.1, 2.2.2.2\n1.1.1.1  3.3.3.3')).toEqual(['1.1.1.1', '2.2.2.2', '3.3.3.3']);
   });
+  it('shows the saved address list and that saving it does not change signing', () => {
+    const out = renderToString(<AllowedIps api={api} keyId="TEST-key-1" ipAllowlist={['203.0.113.10']} requireSignature />);
+    expect(out).toContain('203.0.113.10');
+    expect(out).toContain('Saving addresses does not change whether this key requires signed requests.');
+    expect(out).toContain('Requests with this key need a valid signature');
+    expect(out).toContain('Replace allowed addresses');
+  });
   it('never saves an empty list as a plain Save: emptying it is its own "Remove all addresses" choice', () => {
     const out = renderToString(<AllowedIps api={api} keyId="TEST-key-1" />);
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Replace allowed addresses/);
@@ -159,6 +169,10 @@ describe('API keys', () => {
     expect((out.match(/Signed requests/g) ?? []).length).toBeGreaterThan(0);
     expect(out).not.toMatch(/ifs_|203\.0\.113\.10/);
   });
+  it('says when there are no keys', () => {
+    const out = keysView([]);
+    expect(out).toContain('No API keys yet');
+  });
   it('does not print a key secret anywhere on the list page', () => {
     expect(keysView([key()])).not.toMatch(/test_TEST-NOT-A-REAL-KEY/);
   });
@@ -176,6 +190,12 @@ describe('API keys', () => {
 });
 
 describe('one-time secrets', () => {
+  it('shows the secret once with a warning and a Hide button', () => {
+    const out = renderToString(<SecretReveal title="Your new key" secret="TEST-ONLY-SECRET-123" what="API key" onHide={() => {}} />);
+    expect(out).toContain('TEST-ONLY-SECRET-123');
+    expect(out).toContain('shown only once');
+    expect(out).toContain('Hide it');
+  });
   it('shows no secret on the pages before one is made', () => {
     for (const html of [
       keysView([key()]),
@@ -201,6 +221,17 @@ describe('signing', () => {
     expect((out.match(/type="radio"/g) ?? []).length).toBe(4);
     expect((out.match(/checked=""/g) ?? []).length).toBe(2);
   });
+  it('offers Save for the saved choice, because both settings are already known', () => {
+    const out = renderToString(
+      <SigningSettings api={api} keyId="TEST-key-1" requireSignature={false} requireNonEmptyIpAllowlist={false} onSecret={() => {}} />,
+    );
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*>Save signing settings/);
+    expect(out).toContain('Save signing settings');
+  });
+  it('words turning signing off as deleting the secret, and turning it on later as issuing a new one', () => {
+    expect(c.t('effectSecretDeleted')).toBe('This deletes the current signing secret; turning it on later issues a new one.');
+    expect(c.t('secretExists')).toContain('A secret already exists');
+  });
   it('turns "not revoked" into a refusal, and reads "not retried" as the replay of a request already queued', async () => {
     const tools = {
       identityMutateRecord: async () => ({ ok: true, data: { revoked: false } }),
@@ -216,6 +247,15 @@ describe('signing', () => {
       typeof developersApi
     >[0]);
     expect((await done.keyRevoke('k')).ok).toBe(true);
+  });
+  it('gives the recipe: method, path, time, nonce, body hash and the five-minute window', () => {
+    const out = renderToString(<Recipe />);
+    for (const word of ['INTAFACED-REQ-V1', 'nonce', 'SHA-256', '5 minutes', 'x-intafaced-request']) expect(out).toContain(word);
+    expect(out).toContain('TypeScript');
+    expect(out).toContain('Python');
+  });
+  it('names why the signature check is not there', () => {
+    expect(renderToString(<Recipe />)).toContain('no way to check a signature');
   });
   it('writes the same canonical string the service verifies, in both languages', () => {
     for (const code of Object.values(signingSnippets)) {
@@ -273,10 +313,36 @@ describe('webhooks', () => {
     const out = renderToString(<EndpointView api={api} endpoint={endpoint()} health={null} canManage={false} reload={() => {}} />);
     expect(out).toContain('can look at webhooks but not change them');
   });
+  it('reads a delivery without ever showing the event body', () => {
+    const d: Delivery = {
+      id: 'TEST-delivery-1',
+      endpointId: 'TEST-endpoint-1',
+      eventType: 'payment.captured',
+      status: 'dead',
+      attempts: 3,
+      lastStatusCode: 500,
+      latencyMs: null,
+      createdAt: '2026-10-16T01:00:00.000Z',
+      deliveredAt: null,
+    };
+    const out = renderToString(<DeliveryDetail delivery={d} />);
+    expect(out).toContain('Gave up');
+    expect(out).toContain('payment.captured');
+    expect(out).toContain('we do not show the event content');
+  });
 });
 
 describe('test mode and the guide', () => {
   const failure = { status: 'failed' as const, failure: { ok: false, reason: 'unreachable', message: 'x', code: '' } as never };
+  it('counts real things and links to the test tools', () => {
+    const out = renderToString(
+      <SandboxView keys={ready([key(), key({ id: 'k2', revoked: true })])} health={ready(health())} reload={() => {}} />,
+    );
+    expect(out).toContain('Test keys');
+    expect(out).toContain('/pay/payments?view=tools');
+    expect(out).toContain('/pay/payouts?view=tools');
+    expect(out).toContain('Done');
+  });
   it('shows a dash, never a zero, for a count it could not read', () => {
     const out = renderToString(<SandboxView keys={failure} health={failure} reload={() => {}} />);
     expect(out).toContain('Some counts cannot be shown');

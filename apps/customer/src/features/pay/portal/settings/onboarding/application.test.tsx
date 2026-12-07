@@ -112,6 +112,11 @@ const html = (props: Partial<ApplicationViewProps> = {}) => {
 const t = applicationCopy.t;
 
 describe('starting the application', () => {
+  it('says plainly that no business type is open while none is published', () => {
+    const out = html({ types: ready([]), application: ready(null) });
+    expect(out).toContain('No business types are open for verification');
+    expect(out).not.toContain('Start the application');
+  });
   it('offers only the published types, and the countries of the chosen one', () => {
     const out = html({ application: ready(null) });
     expect(out).toContain('Private company');
@@ -127,8 +132,25 @@ describe('starting the application', () => {
 });
 
 describe('a draft application', () => {
+  it('is Pending, lists what is still needed by name with the due date, and cannot be sent', () => {
+    const out = html();
+    expect(out).toContain('Pending');
+    expect(out).toContain('Still needed');
+    expect(out).toContain('People behind the business');
+    expect(out).toContain('Documents: Certificate of incorporation, Proof of address');
+    expect(out).toContain('Questions');
+    expect(out).toContain('Due by');
+    expect(out).toContain('2026-11-23T06:00:00.000Z');
+    expect(out).toContain('Send application for review');
+    expect(out).toContain('Change the legal entity type');
+  });
   it('says when no due date is published, rather than making one up', () => {
     expect(html({ application: ready(application({ dueAt: null })) })).toContain('No due date is set for applications.');
+  });
+  it('is Ready to send once nothing is missing', () => {
+    const out = html({ application: ready(application({ missing: [] })) });
+    expect(out).toContain('Ready to send');
+    expect(out).toContain('Nothing. Every part is done.');
   });
   it('asks a sole trader for different documents and people than a company', () => {
     const sole = html({

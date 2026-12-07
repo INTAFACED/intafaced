@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { antiPhishingRefusal, antiPhishingStepUp, cleanAntiPhishingCode } from './anti-phishing';
+import {
+  antiPhishingCodeSchema,
+  antiPhishingRefusal,
+  antiPhishingSetResultSchema,
+  antiPhishingStepUp,
+  cleanAntiPhishingCode,
+} from './anti-phishing';
 
 describe('anti-phishing code in Security', () => {
   it('takes 4 to 20 letters and digits, trimmed, and nothing else', () => {
@@ -18,6 +24,11 @@ describe('anti-phishing code in Security', () => {
     });
     expect('target' in body).toBe(false);
     expect(antiPhishingStepUp('', 'req-2').fields.code).toBe('');
+  });
+
+  it("reads identity's answers", () => {
+    expect(antiPhishingCodeSchema.parse({ code: null, updatedAt: null })).toEqual({ code: null, updatedAt: null });
+    expect(antiPhishingSetResultSchema.parse({ code: 'Owl42', updatedAt: '2026-10-23T01:00:00.000Z', changed: true }).changed).toBe(true);
   });
 
   it("names identity's own refusals of the code and leaves every other answer to the general refusal", () => {

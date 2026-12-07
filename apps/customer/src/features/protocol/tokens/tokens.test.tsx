@@ -31,7 +31,7 @@ import { addToWatchlist, DEFAULT_WINDOW, readWatchlist, readWindow, removeFromWa
 import { TokenPage } from './TokenPage';
 import type { TokenListRow } from '@intafaced/contracts/protocol-tokens';
 import { exactUnits, isoTime, percentFromBps, shortAddress } from './format';
-import { compareDecimal, rowsFor } from './TokensRoom';
+import { compareDecimal, rowsFor, STABLECOINS_UNSET, STOCKS_BLOCKER, TokensRoom } from './TokensRoom';
 
 const TOKEN = '0x4200000000000000000000000000000000000006';
 
@@ -89,6 +89,30 @@ describe('Tokens room storage', () => {
     expect(() => saveWindow('6h')).not.toThrow();
     expect(readWatchlist()).toBeNull();
     expect(addToWatchlist(TOKEN)).toEqual({ ok: false, reason: 'blocked' });
+  });
+});
+
+describe('Tokens room', () => {
+  it('opens on Trending with every tab, the window, the formula and a token table that is reading, with no figure before data', () => {
+    vi.stubGlobal('window', { localStorage: memoryStorage() });
+    const html = renderToStaticMarkup(<TokensRoom />);
+    expect(html).toMatch(/<h1[^>]*>Tokens<\/h1>/);
+    for (const tab of ['Trending', 'Top traded', 'New listings', 'Market brief', 'Stablecoins', 'Leaderboard', 'Stocks'])
+      expect(html).toMatch(new RegExp(`role="tab"[^>]*>${tab}</button>`));
+    expect(html).toContain('aria-selected="true"');
+    expect(html).toContain('href="#how-trending"');
+    expect(html).toMatch(/id="how-trending"[\s\S]*data-testid="trending-formula"/);
+    // The link and the section it jumps to never repeat the same words.
+    expect(html.match(/How trending is worked out/g)).toHaveLength(1);
+    expect(html).toMatch(/<h3>The growth formula<\/h3>/);
+    expect(html).toContain('aria-label="Tokens"');
+    expect(html).toContain('Reading the pools');
+    expect(html).not.toContain('data-testid="token-growth"');
+    expect(html).not.toMatch(/\$\d/);
+    expect(html).toMatch(/<label[^>]*><span>Window<\/span><select/);
+    expect(html).toMatch(/<th scope="col">Growth \(1 hour\)<\/th>/);
+    expect(STABLECOINS_UNSET).toBe('indexer.stablecoins_unset');
+    expect(STOCKS_BLOCKER).toBe('licence');
   });
 });
 

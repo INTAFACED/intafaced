@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewKeys, type LogicalRange, type ViewScale } from './chart-keys';
+import { keyedRange, viewKeys, type LogicalRange, type ViewScale } from './chart-keys';
 
 /** What a fit shows in these cases: every bar and the right offset. */
 const FITTED: LogicalRange = { from: -1, to: 216 };
@@ -106,5 +106,13 @@ describe('chart view keys', () => {
     expect(key({ ...chart.scale, getVisibleLogicalRange: () => null }, 'ArrowLeft')).toBe(false);
     chart.frame();
     expect(chart.drawn()).toEqual({ from: 40, to: 216 });
+  });
+
+  it('pans ten bars and zooms by a fifth, at least ten bars wide', () => {
+    expect(keyedRange('ArrowRight', { from: 0, to: 100 })).toEqual({ from: 10, to: 110 });
+    expect(keyedRange('+', { from: 0, to: 100 })).toEqual({ from: 20, to: 100 });
+    expect(keyedRange('=', { from: 95, to: 100 })).toEqual({ from: 90, to: 100 });
+    expect(keyedRange('_', { from: 20, to: 100 })).toEqual({ from: 0, to: 100 });
+    expect(keyedRange('Enter', { from: 0, to: 100 })).toBeNull();
   });
 });

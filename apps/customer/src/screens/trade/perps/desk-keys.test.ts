@@ -4,7 +4,17 @@
 // desk key acts; and the writes keep every other setting.
 import { afterEach, describe, expect, it } from 'vitest';
 import { savePreferences } from '../../../shared/preferences';
-import { keyActionOf, keyRefusalOf, recordedKey, withDefaultKeys, withDeskKey, type DeskKeys, type KeyEvent } from './desk-keys';
+import {
+  codeName,
+  keyActionOf,
+  keyParts,
+  keyRefusalOf,
+  recordedKey,
+  withDefaultKeys,
+  withDeskKey,
+  type DeskKeys,
+  type KeyEvent,
+} from './desk-keys';
 
 const press = (code: string, more: Partial<KeyEvent> = {}): KeyEvent => ({
   code,
@@ -111,5 +121,12 @@ describe('the writes and the names', () => {
     });
     expect(recordedKey({ code: 'ShiftLeft', shiftKey: true, altKey: false, ctrlKey: false, metaKey: false })).toBeNull();
     expect(recordedKey({ code: 'KeyO', shiftKey: false, altKey: false, ctrlKey: true, metaKey: false })).toBe('modified');
+  });
+
+  it('names a key as a US keyboard prints it', () => {
+    expect(codeName('KeyB')).toBe('B');
+    expect(codeName('Digit7')).toBe('7');
+    expect(codeName('Comma')).toBe(',');
+    expect(keyParts({ code: 'ArrowLeft', shift: true, alt: true }, 'Alt')).toEqual(['Alt', 'Shift', '←']);
   });
 });

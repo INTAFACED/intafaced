@@ -17,7 +17,8 @@ vi.mock('../../app/location', async (original) => {
 });
 
 import { SessionProvider } from '../session';
-import { MoreRoutes } from './MoreRoutes';
+import { MoreRoutes, SECTION_TABS } from './MoreRoutes';
+import { MORE_ROUTES } from './more-room-routes';
 
 const page = (path: string) =>
   renderToString(
@@ -27,9 +28,29 @@ const page = (path: string) =>
   );
 
 describe('More room sections and records (MC-order-01)', () => {
+  it('shows a record with no data source as such, titled, with a way back to its room', () => {
+    const html = page('/mining/workers/worker-9');
+    expect(html).toContain('No details are shown for this record');
+    expect(html).toContain('href="/mining"');
+  });
+
+  it('opens a Market listing by id on its own page, with a way back to the Market (MC-market-01)', () => {
+    const html = page('/market/11111111-1111-4111-8111-111111111111');
+    expect(html).toContain('Market listing');
+    expect(html).not.toContain('No details are shown for this record');
+    expect(html).toContain('href="/market"');
+    expect(html).toContain('Back to the Market');
+  });
+
   it('refuses a malformed id without looking anything up', () => {
     expect(page('/market/a%2Fb')).toContain('That address is not valid');
     expect(page('/token/governance/%E0%A4%A')).toContain('That address is not valid');
+  });
+
+  it('opens a section inside its room under its own title', () => {
+    const html = page('/mining/workers');
+    expect(html).toContain('Mining workers');
+    expect(html).not.toContain('No details are shown for this record');
   });
 
   it("opens each section address on its own tab, not on the room's first one (Phantom 24 Oct)", () => {
@@ -53,11 +74,35 @@ describe('More room sections and records (MC-order-01)', () => {
     expect(selected(page('/mining/workers?simulated=true'))).toEqual(['Workers']);
   });
 
+  it("gives every tabbed room's section address a tab, so a new section cannot fall back to the first one", () => {
+    for (const route of MORE_ROUTES) {
+      if (route.kind !== 'part' || !(route.room in SECTION_TABS)) continue;
+      const tabs: Record<string, string> = SECTION_TABS[route.room as keyof typeof SECTION_TABS];
+      expect(tabs[route.pattern.split('/')[2] ?? ''], route.pattern).toBeTruthy();
+    }
+  });
+
+  it("opens an agent's page for any id under /agents/, so one that isn't the person's gets the service's refusal there", () => {
+    for (const path of ['/agents/TEST-not-a-record', '/agents/11111111-1111-4111-8111-111111111111']) {
+      const html = page(path);
+      expect(html, path).not.toContain('This destination has no customer route');
+      expect(html, path).toContain('Your agent');
+    }
+    expect(page('/agents/team')).not.toContain('Your agent');
+    expect(page('/agents/approvals')).not.toContain('Your agent');
+    expect(page('/agents/new')).not.toContain('Your agent');
+    expect(page('/agents/a/b')).toContain('This destination has no customer route');
+  });
+
   it('links Connect your assistant (/agents/connect) directly from /agents on load (J-agents-21)', () => {
     const html = page('/agents');
     expect(html).toContain('data-template="catalogue"');
     expect(html).toContain('href="/agents/connect"');
     expect(html).toContain('Connect your assistant');
+  });
+
+  it('keeps the honest "no customer route" panel for a path that is not a section or record', () => {
+    expect(page('/market/a/b/c')).toContain('href="/more"');
   });
 
   it('labels every room of the set simulated under ?simulated=true, with a way to the live room', () => {

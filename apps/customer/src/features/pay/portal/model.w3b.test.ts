@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildCsv, csvCell } from './csv';
-import { activeHalts, isUuid, matchesSearch, nextLimit, paymentLinks, paymentRefunds, readLimit, usagePct } from './model';
+import { activeHalts, isUuid, matchesSearch, nextLimit, paymentLinks, paymentRefunds, readLimit, spanParts, usagePct } from './model';
 import {
   approvalSummary,
   bpsPercent,
   closestToLimit,
+  actorName,
   decisionBlock,
   decisionLanded,
   isCheckedPending,
@@ -300,6 +301,12 @@ describe('approvals', () => {
     expect(decisionLanded('reject', 'voided')).toBe(false);
     expect(decisionLanded('reject', 'approved')).toBe(false);
   });
+  it('shows a name where there is one and a short id otherwise', () => {
+    const names = new Map([['u-1', 'Accounts']]);
+    expect(actorName('u-1', names)).toBe('Accounts');
+    expect(actorName('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', names)).toBe('aaaaaaaa…');
+    expect(actorName('short', names)).toBe('short');
+  });
   it('lets owner, admin and finance decide, and leaves an unknown role to the service', () => {
     expect([roleMayDecide('owner'), roleMayDecide('admin'), roleMayDecide('finance'), roleMayDecide(null)]).toEqual([
       true,
@@ -334,6 +341,14 @@ describe('approvals', () => {
       minReasonOk('x'.repeat(500)),
       minReasonOk('x'.repeat(501)),
     ]).toEqual([false, false, false, true, true, false]);
+  });
+  it('turns a length of time into the largest sensible unit', () => {
+    expect(spanParts(30_000)).toEqual({ n: 0, unit: 'minutes' });
+    expect(spanParts(59 * 60_000)).toEqual({ n: 59, unit: 'minutes' });
+    expect(spanParts(3 * 3600_000)).toEqual({ n: 3, unit: 'hours' });
+    expect(spanParts(47 * 3600_000)).toEqual({ n: 47, unit: 'hours' });
+    expect(spanParts(72 * 3600_000)).toEqual({ n: 3, unit: 'days' });
+    expect(spanParts(-5000)).toEqual({ n: 0, unit: 'minutes' });
   });
 });
 

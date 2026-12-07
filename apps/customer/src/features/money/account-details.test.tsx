@@ -6,10 +6,11 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 import { AccountDetailsBody, AccountDetailsList } from './AccountDetails';
 import { EligibilityBody, EligibilityView, isRegion } from './eligibility/Eligibility';
-import { type AccountDetailsRow, type Eligibility } from './contracts';
+import { accountDetailsRowSchema, eligibilitySchema, type AccountDetailsRow, type Eligibility } from './contracts';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
 import { accountDetailsCopy } from './account-details-copy';
+import { BANK_ACCOUNT_DETAILS_LIST } from '@intafaced/contracts/bank-account-details-procedures';
 
 /** BK-acct-03 screen half: account details per currency, and who can open an account. */
 
@@ -74,6 +75,13 @@ describe('account details per currency', () => {
     expect(html).toContain('Which currencies have account details has not been published');
     expect(html).not.toContain('account_details_currencies_unset</');
   });
+
+  it('reads the bank answer exactly and refuses a drifting one', () => {
+    const answer = { currencies: [unavailable('GBP')] };
+    expect(BANK_ACCOUNT_DETAILS_LIST.output.parse(answer).currencies[0]!.blocker).toBe('rail.bank');
+    expect(() => accountDetailsRowSchema.parse({ ...unavailable('GBP'), blocker: 'something.else' })).toThrow();
+    expect(() => accountDetailsRowSchema.parse({ ...unavailable('GBP'), state: 'maybe' })).toThrow();
+  });
 });
 
 const rules: Eligibility['rules'] = {
@@ -89,6 +97,11 @@ describe('who can open an account', () => {
     expect(html).toContain('individual, company');
     expect(html).toContain('TEST: held as crypto, not as cash');
     expect(html).not.toContain('eligibility-verdict');
+  });
+
+  it('says plainly when no product limit is published', () => {
+    const html = renderToStaticMarkup(<EligibilityView data={{ rules: { ...rules, productRestrictions: [] }, verdict: null }} />);
+    expect(html).toContain('No product limit is published.');
   });
 
   it('a blocked country is told the bank is not available there, and whether it is on the list', () => {
@@ -133,6 +146,16 @@ describe('who can open an account', () => {
     expect(isRegion('de')).toBe(true);
     expect(isRegion(' DE ')).toBe(true);
     for (const bad of ['', 'D', 'DEU', '1A', 'D E']) expect(isRegion(bad), bad).toBe(false);
+  });
+
+  it('reads the bank answer exactly', () => {
+    expect(eligibilitySchema.parse({ rules, verdict: null }).rules.countries).toEqual(['GB', 'DE']);
+    expect(() =>
+      eligibilitySchema.parse({
+        rules,
+        verdict: { region: 'US', status: 'banned', minTier: 'x', notes: null, source: 'JURISDICTION_MATRIX', listed: false },
+      }),
+    ).toThrow();
   });
 });
 

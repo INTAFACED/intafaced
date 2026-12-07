@@ -9,7 +9,7 @@ vi.mock('../../shared/preferences', async (original) => {
 
 import type { AcademyPlanner, AcademyProgressPage } from '@intafaced/contracts/academy-catalogue';
 import { SessionProvider } from '../session';
-import { CourseGradesView, PlannerView, ProgressPageView, todoKey, type PlannerViewProps } from './AcademyProgressPage';
+import { CourseGradesView, PlannerView, ProgressPageView, localPercent, todoKey, type PlannerViewProps } from './AcademyProgressPage';
 import { TimedQuizView } from './AcademyAssessment';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(<SessionProvider>{node}</SessionProvider>);
@@ -197,6 +197,12 @@ describe('planner keys and number format', () => {
     expect(todoKey(3, 'TEST read')).not.toBe(todoKey(3, 'TEST quiz'));
     expect(todoKey(3, 'TEST read')).not.toBe(todoKey(4, 'TEST read'));
     expect(todoKey(3, 'TEST read')).toMatch(/^todo:3:[0-9a-f]{8}$/);
+  });
+
+  it('writes a percentage in the reader’s number format', () => {
+    expect(localPercent('33.3', 'en')).toBe('33.3');
+    expect(localPercent('33.3', 'fr')).toBe('33,3');
+    expect(localPercent('100.0', 'es')).toBe('100,0');
   });
 });
 

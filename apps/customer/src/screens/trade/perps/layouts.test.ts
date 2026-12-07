@@ -3,6 +3,7 @@
 // link groups keyed by panel id: a symbol change reaches only its group, and one that reaches the ticket moves the desk.
 import { describe, expect, it } from 'vitest';
 import {
+  DESK_GRID_COLUMNS,
   DESK_PERP_PRESETS,
   deskLayoutSchema,
   type DeskLinkContext,
@@ -12,6 +13,7 @@ import {
   activeLayout,
   addPanel,
   firstTab,
+  phoneTabOf,
   phoneTabs,
   addRefusal,
   belowOf,
@@ -41,6 +43,8 @@ import {
   resetBorder,
   resetLayout,
   resetStateOf,
+  sharesOf,
+  stackOf,
   startFrom,
   switchTo,
   treeOf,
@@ -78,6 +82,40 @@ function shape(tree: Tree | null): string {
 const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.panels.find((one) => one.id === id)!;
 
 describe("the perp desk's presets as docked columns", () => {
+  it('each preset is a tree of borders that run the whole length of what they divide', () => {
+    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@18(cols@6(rows@10(account,markets),chart),rows@12(orders,positions))');
+    // Trade's, Scanner's and Options' ticket waits below the window, where the last column scrolls to it; an order opens
+    // it over the desk (issues 13097, 13830).
+    for (const id of ['trade', 'scanner', 'options'] as const) expect(belowOf(DESK_PERP_PRESETS[id])?.id).toBe('order');
+    for (const id of ['chart-focus', 'two-charts', 'pnl'] as const) expect(belowOf(DESK_PERP_PRESETS[id])).toBeNull();
+    expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.scanner))).toBe('cols@14(cols@6(asset,scanner),chart)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.pnl))).toBe('cols@19(rows@15(cols@11(pnl,closed-trades),positions),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.options))).toBe(
+      'cols@18(cols@6(rows@12(account,markets),rows@12(chart,chain)),rows@12(orders,positions))',
+    );
+    for (const id of DESK_PERP_PRESET_IDS) expect(drawable(DESK_PERP_PRESETS[id]), id).toBe(true);
+  });
+
+  it("maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {
+    const tree = treeOf(DESK_PERP_PRESETS.trade)!;
+    if (tree.kind !== 'split' || tree.a.kind !== 'split' || tree.b.kind !== 'split') throw new Error('shape');
+    if (tree.a.a.kind !== 'split') throw new Error('shape');
+    // The last column beside the rest, the account's beside the chart, the account over the markets, the recent orders
+    // over the positions, each half of the last column (the redesign's S01).
+    expect(sharesOf(tree)).toEqual([18, 6]);
+    expect(sharesOf(tree.a)).toEqual([6, 12]);
+    expect(sharesOf(tree.a.a)).toEqual([10, 14]);
+    expect(sharesOf(tree.b)).toEqual([12, 12]);
+    // Drawn and stored are the same numbers: each panel's grid is exactly the cells its split shares give it.
+    expect(panel(DESK_PERP_PRESETS.trade, 'chart').grid).toEqual({ x: 6, y: 0, w: 12, h: 24 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'orders').grid).toEqual({ x: 18, y: 0, w: 6, h: 12 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'positions').grid).toEqual({ x: 18, y: 12, w: 6, h: 12 });
+    expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 18, y: 24, w: 6, h: 24 });
+    expect(sharesOf(tree)[0] + sharesOf(tree)[1]).toBe(DESK_GRID_COLUMNS);
+  });
+
   it('a workspace whose border would cross a panel is not drawable', () => {
     const crossed = {
       ...DESK_PERP_PRESETS.trade,
@@ -538,6 +576,21 @@ describe('a spot desk (#12915)', () => {
 // main key is that step, follows the chart straight away, and otherwise keeps its place after the positions and orders.
 // Issue 12942: a phone shows one part of the layout at a time, chart first, each panel in exactly one part.
 describe('the phone parts', () => {
+  const parts = (desk: Parameters<typeof phoneTabs>[0], stepFirst = false) =>
+    phoneTabs(desk, stepFirst).map(({ tab, panels }) => [tab, panels.map((one) => one.type)]);
+  it('Trade: chart, order, positions and orders with the account, markets; it opens on the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade)).toEqual([
+      ['chart', ['chart']],
+      ['order', ['order-entry']],
+      ['positions', ['positions', 'orders', 'account']],
+      ['markets', ['watchlist']],
+    ]);
+    expect(firstTab(phoneTabs(DESK_PERP_PRESETS.trade))).toBe('chart');
+  });
+  it('a step before trading puts the account under the chart', () => {
+    expect(parts(DESK_PERP_PRESETS.trade, true)[0]).toEqual(['chart', ['chart', 'account']]);
+    expect(phoneTabOf(DESK_PERP_PRESETS.trade, 'account', true)).toBe('chart');
+  });
   it('every preset shows every panel once, and opens on its chart, else its positions, else its first part', () => {
     for (const desk of Object.values(DESK_PERP_PRESETS)) {
       const shown = phoneTabs(desk).flatMap((one) => one.panels);
@@ -546,5 +599,19 @@ describe('the phone parts', () => {
       const tabs = phoneTabs(desk).map((one) => one.tab);
       expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
     }
+  });
+});
+
+describe('the phone stack', () => {
+  const ids = (stepFirst: boolean) => stackOf(DESK_PERP_PRESETS.trade, stepFirst).map((one) => one.type);
+  it('a trader: the chart, the positions and orders, the ticket, then the account and the markets', () => {
+    expect(ids(false)).toEqual(['chart', 'positions', 'orders', 'order-entry', 'account', 'watchlist']);
+  });
+  it('a step before trading: the chart, then the account, then the rest in their order', () => {
+    expect(ids(true)).toEqual(['chart', 'account', 'positions', 'orders', 'order-entry', 'watchlist']);
+  });
+  it('a layout with no chart keeps its order', () => {
+    const pnl = DESK_PERP_PRESETS.pnl;
+    expect(stackOf(pnl, true)).toEqual(stackOf(pnl, false));
   });
 });

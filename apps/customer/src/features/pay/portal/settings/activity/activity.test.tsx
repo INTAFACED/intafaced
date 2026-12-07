@@ -6,10 +6,10 @@ vi.mock('../../../../../shared/preferences', async (original) => {
 });
 import { actorName } from '../account/actors';
 import type { ActivityItem } from '../account/schemas';
-import { list, noop, plain } from '../account/testing';
+import { failed, list, noop, plain } from '../account/testing';
 import { parsePortalRoute } from '../../routes';
 import type { ListFilters } from '../../ui/FilterRow';
-import { activityHref } from './model';
+import { actionWords, activityHref } from './model';
 import { ActivityView } from './Activity';
 
 const item = (patch: Partial<ActivityItem>): ActivityItem => ({
@@ -120,6 +120,11 @@ describe('activity', () => {
     expect(activityHref({ objectType: 'webhook', objectId: 'w1', action: 'delivery_failed' })).toBe('/pay/developer/deliveries');
     expect(activityHref({ objectType: 'export', objectId: 'e1', action: 'export_ready' })).toBe('/pay/reports/exports');
   });
+  it('turns actions into words', () => {
+    expect(actionWords('export', 'export_ready')).toBe('Ready');
+    expect(actionWords('approval', 'payout_pending')).toBe('Pending');
+    expect(actionWords('dispute', 'evidence_added')).toBe('Evidence added');
+  });
   it('has filters by type, who, date and search, and an honest count', () => {
     const out = html({ state: { status: 'ready', items: rows, hasMore: true, more: 'idle' } });
     expect(out).toContain('role="search"');
@@ -127,5 +132,11 @@ describe('activity', () => {
     expect(out).toContain('Anyone');
     expect(out).toContain('4 shown');
     expect(out).toContain('finds one exact');
+  });
+  it('has loading, empty and failure states', () => {
+    expect(html({ state: { status: 'loading' } })).toContain('aria-busy="true"');
+    expect(html({ state: list([]) })).toContain('No activity yet');
+    const bad = failed('pay.merchant_ops_unavailable', 503, 'unreachable');
+    expect(html({ state: { status: 'failed', failure: bad.status === 'failed' ? bad.failure : (null as never) } })).toContain('Try again');
   });
 });

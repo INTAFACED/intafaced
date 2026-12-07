@@ -1,11 +1,83 @@
 import { describe, expect, it } from 'vitest';
-import { findRoom, rooms } from '../../../app/navigation';
+import { findRoom, rooms, type Room } from '../../../app/navigation';
 import { features, isFeatureLive, isHiddenPath } from '../../../app/feature-registry';
-import { allServices, TILES, visibleSections } from './tiles';
+import { moreCopy } from './copy';
+import { allServices, SECTIONS, sectionId, TILES, visibleSections, web3TileBlockers } from './tiles';
 
 const allLive = { hidden: () => false };
 
 describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
+  it('draws the sections in IA-SPEC order, with the spec tiles', () => {
+    const groups = visibleSections(allLive);
+    expect(groups.map((group) => group.section)).toEqual([
+      'Your trading',
+      'Learn and build',
+      'Markets and assets',
+      'Money and pay',
+      'Rewards',
+      'Web3',
+      'Help',
+      'Account',
+    ]);
+    expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
+      ['markets', 'spot', 'buy', 'convert', 'futures', 'trading-account', 'activity', 'pnl', 'orders', 'positions', 'journal', 'risk'],
+      ['academy', 'agents', 'quant', 'blueprint'],
+      ['market', 'launch', 'token', 'mining'],
+      ['bank', 'spaces', 'merchant', 'p2p'],
+      ['promotions', 'campaigns'],
+      ['dex', 'chain', 'protocol', 'predict'],
+      ['help'],
+      ['account', 'security', 'verification', 'display', 'notifications'],
+    ]);
+  });
+
+  it('lists the rooms that used to be hidden, each opening its own page', () => {
+    const hrefs = Object.fromEntries(TILES.map((tile) => [tile.id, tile.href]));
+    expect(hrefs).toMatchObject({
+      bank: '/bank',
+      merchant: '/pay/merchant',
+      p2p: '/p2p',
+      academy: '/academy',
+      agents: '/agents',
+      quant: '/quant',
+      launch: '/launch',
+      market: '/market',
+      predict: '/predict',
+      mining: '/mining',
+      token: '/token',
+      blueprint: '/blueprint',
+      campaigns: '/campaigns',
+      promotions: '/uc/promotion',
+      chain: '/chain',
+      dex: '/dex',
+      protocol: '/protocol',
+    });
+  });
+
+  it('names on each Web3 tile the blockers its room stands behind, from the blocker engine, never "Parked"', () => {
+    const line = (id: string) => {
+      const tile = TILES.find((candidate) => candidate.id === id)!;
+      expect(tile.line, id).toBeUndefined();
+      expect(findRoom(tile.href)?.area).toBe('web3');
+      expect(findRoom(tile.href)?.description).not.toMatch(/parked|not activated/i);
+      return moreCopy.t('Blocked by', {
+        blockers: web3TileBlockers(tile.web3!)
+          .map((key) => moreCopy.t(key))
+          .join(' · '),
+      });
+    };
+    expect(line('dex')).toBe('Blocked: nothing submits trades · not audited');
+    expect(line('chain')).toBe('Blocked: no chain service · not audited');
+    expect(line('protocol')).toBe('Blocked: not audited · no bridge service');
+    for (const id of ['dex', 'chain', 'protocol']) expect(line(id)).not.toMatch(/parked/i);
+  });
+
+  it('has short words for every blocker a Web3 room stands behind, and a line or a room for every tile', () => {
+    for (const slug of ['dex', 'chain', 'protocol'] as const)
+      for (const key of web3TileBlockers(slug)) expect(moreCopy.t(key), key).toMatch(/^[a-z][a-zA-Z ]+$/);
+    for (const tile of TILES) expect(Boolean(tile.line) !== Boolean(tile.web3), tile.id).toBe(true);
+  });
+
   it('drops only a tile whose screen is hidden, and a section left empty; a blocked registry row stays', () => {
     const groups = visibleSections({ hidden: (path) => path === '/view' || path === '/uc/promotion' || path === '/campaigns' });
     expect(groups.map((group) => group.section)).not.toContain('Rewards');
@@ -16,6 +88,13 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       'verification',
       'notifications',
     ]);
+  });
+
+  it('gives every section an id made from its key: no spaces, unique', () => {
+    const ids = SECTIONS.map(sectionId);
+    for (const id of ids) expect(id).toMatch(/^more-[a-z0-9-]+$/);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(sectionId('Learn and build')).toBe('more-learn-and-build');
   });
 
   it('hides no registry row: every address of every row opens from More, from its parent room, by redirect, or is a flow', () => {
@@ -54,6 +133,19 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
     expect(TILES.find((tile) => tile.id === 'help')?.href).toBe('/support');
     expect(isFeatureLive('help-support')).toBe(true);
   });
+
+  it('has a plain-words line for every tile and none of the banned words', () => {
+    const banned = /unavailable|not connected|restricted|fixture|lifecycle|\broom\b|\bledger\b|\btier\b/i;
+    for (const tile of TILES) {
+      const words = tile.web3
+        ? [moreCopy.t('Blocked by', { blockers: ' ' }), ...web3TileBlockers(tile.web3).map((key) => moreCopy.t(key))]
+        : [];
+      for (const text of [moreCopy.t(tile.title), ...(tile.line ? [moreCopy.t(tile.line)] : []), ...words]) {
+        expect(text.trim(), tile.id).not.toBe('');
+        expect(text, tile.id).not.toMatch(banned);
+      }
+    }
+  });
 });
 
 describe('All services (generated from the route table)', () => {
@@ -71,6 +163,12 @@ describe('All services (generated from the route table)', () => {
       )
       .map((room) => room.path);
     expect([...listed()].sort()).toEqual([...new Set(expected)].sort());
+  });
+
+  it('lists a room added to the table with no change to the tile list', () => {
+    const added: Room = { path: '/zz-new-room', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade' };
+    const groups = allServices(allLive, [...rooms, added]);
+    expect(groups.find((group) => group.id === 'Trade')!.rooms.map((room) => room.path)).toContain('/zz-new-room');
   });
 
   it('puts the Web3 rooms under Web3, every tile of the curated list somewhere in the index, and nothing twice', () => {
