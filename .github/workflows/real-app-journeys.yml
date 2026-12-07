@@ -1009,9 +1009,11 @@ jobs:
           SHARDS: ${{ needs.touch.outputs.shards }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-          # Read-only (the job's contents and actions read): J-home-ia-11 #5's deployed test reads the newest receipt of main's
-          # Deployed hosts workflow (deployed-hosts.yml), which alone holds the hosts' Access pass.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # CI's Access pass for the owner's three private hosts, which J-home-ia-11 #5's deployed test checks live
+          # (project-state decision PR #4539). Only a run of main's own code gets it (a push, the schedule or a dispatch on
+          # main), never a pull request's; on a pull request that one test is skipped and the step's local #5 still runs.
+          CF_ACCESS_CLIENT_ID: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.CF_ACCESS_CLIENT_ID || '' }}
+          CF_ACCESS_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.CF_ACCESS_CLIENT_SECRET || '' }}
         run: |
           split=()
           if [ -z "$SHARDS" ]; then

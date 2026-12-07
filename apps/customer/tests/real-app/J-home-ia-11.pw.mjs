@@ -1,5 +1,4 @@
 // World: restart, stack
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,9 +35,8 @@ import { sameDecimal, venueBalance, venueForThisFile, venueInfo } from './venue.
 // #5 runs on the stack's LOCAL TEST hosts (local-test-stack.mjs localTestHosts: its own loopback sites, labelled TEST),
 // never on an owner's hosts: no deployment is named on this stack. The apex there is a TEST stand-in the stack writes
 // (the real apex is built outside this repo), so it proves the check, not the apex's build; the app and join hosts serve
-// this repo's own builds. The deployed hosts are their own #5 test, which reads main's Deployed hosts check (below), red
-// by name (BLOCKED deployed_hosts) until it serves all three; in that mode the check refuses a TEST apex, so only the real
-// apex can turn it green.
+// this repo's own builds. The deployed hosts are their own #5 test (below), red by name (BLOCKED deployed_hosts) until
+// they serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 const J = 'J-home-ia-11';
 // The stack's own rule for its state folder (LOCAL_STACK_STATE, else per user, else /var/lib as root).
 const STATE = localStackState();
@@ -643,53 +641,28 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 });
 
 // The one clause the stack cannot give: the deployment's own apex, app and join hosts, over HTTPS, each serving its build.
-// They are private behind Cloudflare Access, so only main's own Deployed hosts workflow (.github/workflows/deployed-hosts.yml)
-// checks them, with CI's Access pass, which no pull request's code sees. Its check is
-// this repo's host-dispatch.mjs in deployment mode, which refuses a TEST apex; this test reads that check's newest receipt
-// on main, the same on every run, a pull request's included, and stays red by name until the deployment serves all three.
-const DEPLOYED_WORKFLOW = 'deployed-hosts.yml';
+// They are private behind Cloudflare Access; the check reads them with CI's Access pass, which only a run of main's own
+// code is given (real-app-journeys.yml), so a pull request's code never holds it: on a pull request's run this one test is
+// skipped, and the step's local #5 above still runs. Everywhere else it runs, red by name (BLOCKED deployed_hosts) until
+// the hosts serve their builds; in that mode the check refuses a TEST apex, so only the real apex can turn it green.
 /** The hosts the owner named for the deployment. */
 const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
-/** The newest receipt counts only while fresh: the workflow runs hourly and on every push to main. */
-const RECEIPT_HOURS = 6;
-const gh = (args) => spawnSync('gh', args, { encoding: 'utf8', timeout: 60_000 });
 test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
-  const repo = process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced';
-  const blocked = (why) =>
-    `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${why}`;
-  const listed = gh([
-    'run',
-    'list',
-    '-R',
-    repo,
-    '--workflow',
-    DEPLOYED_WORKFLOW,
-    '--branch',
-    'main',
-    '--status',
-    'completed',
-    '-L',
-    '1',
-    '--json',
-    'databaseId,headBranch,createdAt',
-  ]);
-  const newest = listed.status === 0 ? JSON.parse(listed.stdout || '[]')[0] : undefined;
-  expect(newest, blocked(`no completed ${DEPLOYED_WORKFLOW} run on main: ${listed.stderr || listed.stdout}`)).toBeTruthy();
-  // Main's own run: the workflow has no pull request trigger, and its one job runs only on main.
-  expect(newest.headBranch).toBe('main');
-  const dir = mkdtempSync(path.join(tmpdir(), 'deployed-hosts-'));
-  const got = gh(['run', 'download', String(newest.databaseId), '-R', repo, '-n', 'deployed-hosts', '-D', dir]);
-  const file = path.join(dir, 'host-dispatch.json');
-  expect(got.status === 0 && existsSync(file), blocked(`run ${newest.databaseId} kept no receipt: ${got.stderr}`)).toBe(true);
-  const receipt = JSON.parse(readFileSync(file, 'utf8'));
-  const ageHours = (Date.now() - Date.parse(receipt.checkedAt)) / 3_600_000;
-  expect(ageHours, blocked(`the newest receipt is ${ageHours.toFixed(1)} hours old`)).toBeLessThan(RECEIPT_HOURS);
-  // Red only for this clause: a refused receipt names each host's typed refusal (a blank host, a dark one, the wrong build).
-  const lines = receipt.hosts
-    .map((h) => `${h.role} ${h.host ?? '(not checked)'} ${h.result}${h.detail ? ` (${h.detail})` : ''}`)
-    .join('\n');
-  for (const h of receipt.hosts.filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
-  expect(receipt.status === 'served' && receipt.test === undefined && receipt.schemaVersion === 1, blocked(lines)).toBe(true);
+  test.skip(process.env.GITHUB_EVENT_NAME === 'pull_request', "a pull request's run never holds the hosts' Access pass");
+  const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
+  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+  });
+  const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
+  // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
+  // its detail), never a crash.
+  for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);
+  expect(
+    deployed.status === 0 && receipt?.status === 'served' && receipt.test === undefined,
+    `BLOCKED deployed_hosts: until a deployment names the hosts and serves them, the deployment check refuses:\n${deployed.out}`,
+  ).toBe(true);
   expect(receipt.hosts.map((host) => [host.role, host.host, host.result])).toEqual([
     ['apex', DEPLOYED_HOSTS.apex, 'served'],
     ['app', DEPLOYED_HOSTS.app, 'served'],
