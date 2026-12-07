@@ -16,6 +16,11 @@ test('a 403 or 429 with no calls remaining is the spent budget; every other refu
   assert.equal(isBudgetResponse(answer(429, { 'x-ratelimit-remaining': '0' })), true);
   assert.equal(isBudgetResponse(answer(403, { 'x-ratelimit-remaining': '4120' })), false, 'a permission 403 keeps calls');
   assert.equal(isBudgetResponse(answer(403)), false, 'no header, no claim');
+  assert.equal(
+    isBudgetResponse(answer(403, { 'x-ratelimit-remaining': '0', 'retry-after': '90' })),
+    false,
+    'a secondary limit names its own wait',
+  );
   assert.equal(isBudgetResponse(answer(404, { 'x-ratelimit-remaining': '0' })), false);
   assert.equal(isBudgetText(GH_REFUSAL), true);
   assert.equal(isBudgetText('You have exceeded a secondary rate limit'), false);
