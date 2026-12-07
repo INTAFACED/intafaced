@@ -421,6 +421,17 @@ describe('TEST venue simulator: agent keys as the venue keeps them', () => {
     expect((await w.sim.agents(sub)).value.map((x) => x.name).sort()).toEqual(['three', 'two']);
   });
 
+  // Hyperliquid refuses `trading-session-2` (17 characters): "Extra agent name must be between 1 and 16 characters
+  // long". The TEST venue refuses it the same way, before any wallet signs.
+  it('an agent name longer than 16 characters is refused before it is signed; 16 is taken', async () => {
+    const w = world();
+    const [k1, k2] = ['j21-n1', 'j21-n2'].map((n) => testWallet(n, 'agent'));
+    expect(await refusal(w.sim.prepare(w.main, w.wallet.signer, approve(k1!.address, 'trading-session-2')))).toBe('venue_rejected');
+    expect(await refusal(w.sim.prepare(w.main, w.wallet.signer, approve(k1!.address, 'assistant-0123456789ab')))).toBe('venue_rejected');
+    accepted((await w.run(w.wallet, w.main, approve(k2!.address, 'trading-session2', new Date(Date.UTC(2026, 10, 9, 14, 0, 0))))).outcome);
+    expect((await w.sim.agents(w.main)).value.map((x) => x.name)).toContain('trading-session2');
+  });
+
   it('a revoked agent address is never approved again on that account', async () => {
     const w = world();
     const sub = await w.openSub();
