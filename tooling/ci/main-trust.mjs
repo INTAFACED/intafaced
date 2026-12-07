@@ -257,6 +257,11 @@ export async function main() {
   const resolve = dirResolver();
 
   if (action === 'real-red') {
+    // A red that waited out a spent budget may wake after a newer green moved last-green past it: main is green, no issue.
+    const green = await gh('GET', `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`);
+    const past = green.status === 200 && (await gh('GET', `/repos/${repo}/compare/${sha}...${green.json.object.sha}`)).json?.status;
+    if (past === 'ahead' || past === 'identical')
+      return console.log(`${LAST_GREEN_BRANCH} already holds ${sha.slice(0, 10)}: main is green past it`);
     const tests = failingTestPaths(await failedStepNames(repo, runId, attempt), resolve);
     const body = [
       `Main failed twice on \`${sha.slice(0, 10)}\` (the failed jobs were re-run once): [run ${runId}](${runUrl}).`,

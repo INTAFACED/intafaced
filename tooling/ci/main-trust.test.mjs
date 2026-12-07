@@ -150,7 +150,7 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
 // no revert: the red's causes had no owner until a later red came after the reset (its issue, #13825, opened at 17:02).
 // A red now waits for the reset once and goes on; a green, or any 403 that is not the spent budget, still stops at once.
 test('a red main run waits out a spent API budget once and still opens its issue; any other 403 stops at once', async () => {
-  async function run(env, refusal) {
+  async function run(env, refusal, lastGreen = 'behind') {
     const calls = [];
     const waits = [];
     const realFetch = globalThis.fetch;
@@ -168,6 +168,8 @@ test('a red main run waits out a spent API budget once and still opens its issue
       if (path.includes('/jobs?'))
         return reply(200, { jobs: [{ name: 'Tests (1/16)', conclusion: 'failure', steps: [{ name: 'Run tests' }] }] });
       if (path.startsWith('/search/issues')) return reply(200, { items: [] });
+      if (path.includes('/git/ref/heads/last-green')) return reply(200, { object: { sha: 'b'.repeat(40) } });
+      if (path.includes('/compare/')) return reply(200, { status: lastGreen });
       if (path === '/repos/o/r/issues' && init.method === 'POST') return reply(201, { number: 13825 });
       return reply(init.method === 'GET' ? 200 : 201, {});
     };
@@ -201,10 +203,16 @@ test('a red main run waits out a spent API budget once and still opens its issue
   eq(got.waits[0] > 590e3 && got.waits[0] <= 605e3, true, `it waits for the reset, 10 min away (waited ${got.waits[0]} ms)`);
   eq(
     got.calls.slice(0, 2),
-    ['GET /repos/o/r/actions/runs/47537955803/attempts/2/jobs', 'GET /repos/o/r/actions/runs/47537955803/attempts/2/jobs'],
+    ['GET /repos/o/r/git/ref/heads/last-green', 'GET /repos/o/r/git/ref/heads/last-green'],
     'the refused read is asked again',
   );
   eq(got.calls.includes('POST /repos/o/r/issues'), true, '"Main is red" opens');
+  const late = await run(red, spent, 'ahead');
+  eq(
+    [late.error, late.calls.includes('POST /repos/o/r/issues')],
+    [undefined, false],
+    'a red that woke after a green moved last-green past it opens nothing',
+  );
   const first = await run({ CONCLUSION: 'failure', RUN_ATTEMPT: '1', API_BUDGET_WAIT_MIN: '61' }, spent);
   eq(
     [first.error, first.calls],
