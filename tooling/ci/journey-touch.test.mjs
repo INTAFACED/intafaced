@@ -2367,3 +2367,48 @@ test('replay, #14444: product code no recorded run narrows runs every journey th
   // No map input (the --fallback pick, a seal io with no runs): as before.
   assert.equal(unnarrowed(F.paths, null, false), null);
 });
+
+// intafaced #14591 (7 Dec 2026) changed only crates/svc-ledger/tests/{invariants,invariants_pg,it}.rs, Cargo integration
+// tests no binary ships. CRATE read them as svc-ledger's product code, which no recorded run reaches, so the seal (run
+// 47836725750) asked for all 414 journey files while its run had run 15. Replayed with #14444's map and journey files.
+test('replay, #14591: a crate integration test, bench or example touches no journey; its src/ is still product code', () => {
+  const F = JSON.parse(readFileSync(new URL('./fixtures/journey-touch-14444.json', import.meta.url), 'utf8'));
+  const journeyFiles = new Set(F.journeyFiles);
+  const reach = { map: F.map, behind: 0, journeyFiles, subscribes: () => false, head: null, mode: 'reach' };
+  const paths = ['crates/svc-ledger/tests/invariants.rs', 'crates/svc-ledger/tests/invariants_pg.rs', 'crates/svc-ledger/tests/it.rs'];
+  for (const p of [
+    ...paths,
+    'crates/svc-matching/benches/book.rs',
+    'crates/trade-signer/examples/shadow.rs',
+    'crates/svc-tax/tests/fixtures/a.json',
+  ])
+    assert.deepEqual(pathKind(p), { kind: 'none' }, p);
+  // The seal and the run both judge by pullPick(journeyTouch(...)): nothing to run, so nothing to seal.
+  const touch = journeyTouch(paths, () => true, reach, null);
+  assert.deepEqual(touch, { mode: 'none', full: [], files: [] });
+  assert.equal(pullPick(paths, touch, { reach }).mode, 'none');
+  // Beside product code it adds nothing: the pick is the product path's alone.
+  const src = ['crates/svc-ledger/src/posting/mod.rs'];
+  const alone = pullPick(
+    src,
+    journeyTouch(src, () => true, reach, null),
+    { reach },
+  );
+  const both = pullPick(
+    [...src, ...paths],
+    journeyTouch([...src, ...paths], () => true, reach, null),
+    { reach },
+  );
+  assert.deepEqual(both.files, alone.files);
+  // A crate's product code still maps as its service, and with no record of svc-ledger every journey file could reach it.
+  for (const p of ['crates/svc-ledger/src/posting/mod.rs', 'crates/svc-ledger/Cargo.toml', 'crates/svc-ledger/migrations/0001.sql']) {
+    const k = pathKind(p);
+    assert.equal(k.product, true, p);
+    assert.equal(k.as, p.replace(/^crates\//, 'services/'), p);
+  }
+  assert.equal(alone.files.length, journeyFiles.size);
+  // Only a crate's own tests/, benches/ and examples/ folders: a src file named for tests is product code.
+  for (const p of ['crates/svc-ledger/src/tests/mod.rs', 'crates/svc-ledger/src/tests.rs', 'services/svc-pay/tests/it.rs'])
+    assert.notDeepEqual(pathKind(p), { kind: 'none' }, p);
+  assert.ok(isTest('crates/svc-ledger/tests/it.rs') && !isTest('crates/svc-ledger/src/lib.rs'));
+});
