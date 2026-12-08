@@ -542,7 +542,7 @@ export function DataTermsPage({ title }: { title: string }) {
                       <tr key={product} data-product={product} data-terms-state={terms ? 'set' : 'unset'}>
                         <th scope="row">{t(`product_${product}`)}</th>
                         {DATA_TERMS.map((term) => (
-                          <td key={term}>{terms ? terms[term] : t('termUnset')}</td>
+                          <td key={term}>{terms ? terms[term] : null}</td>
                         ))}
                       </tr>
                     );
