@@ -18,8 +18,9 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-vi.mock('../../features/session/session', () => ({
-  useSession: () => ({
+// One session, as the app keeps it: its client is the same object on every render.
+const { session } = vi.hoisted(() => ({
+  session: {
     userId: 'u1',
     api: {
       query: () => new Promise(() => {}),
@@ -40,8 +41,9 @@ vi.mock('../../features/session/session', () => ({
         ]);
       },
     },
-  }),
+  },
 }));
+vi.mock('../../features/session/session', () => ({ useSession: () => session }));
 // The chart's own order controls read open orders through the desk's data; these tests place none.
 vi.mock('../trade/desk/data', () => ({
   useDeskMarkets: () => world.markets,
