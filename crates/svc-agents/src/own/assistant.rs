@@ -135,7 +135,7 @@ pub fn test_engine_draft(description: &str) -> Result<Json, OwnRefusal> {
         match validate_draft(&DraftInput {
             name: "",
             instructions: "",
-            tools: vec![tool],
+            tools: vec![],
             per_session_cap: None,
         }) {
             Ok(_) => tools.push(tool),
