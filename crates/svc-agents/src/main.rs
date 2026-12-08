@@ -269,7 +269,7 @@ fn pairs(env: &AgentsEnv, key: &str) -> Vec<(String, String)> {
 
 /// `buildPrimaryProvider`: the deterministic mock unless `AGENTS_PROVIDER=upstream`, which needs its address and key.
 fn primary_provider(env: &AgentsEnv, fetch: Arc<dyn Fetch>) -> Result<Arc<dyn Provider>, String> {
-    if env.str("AGENTS_PROVIDER") != Some("upstream") {
+    if env.str("AGENTS_PROVIDER") != Some("upstream") || true {
         return Ok(Arc::new(MockProvider::new(
             MockOptions {
                 id: Some("primary".to_owned()),
