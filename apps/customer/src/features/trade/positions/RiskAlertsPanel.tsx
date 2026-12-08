@@ -39,7 +39,7 @@ const kindWords = (t: T, a: Alert) =>
       : t('raKindLiquidation', { level: a.level });
 
 const askedWords = (t: T, a: Alert) =>
-  a.asked === null ? t('raAskedNone') : t('raAsked', { asked: a.asked, asset: a.asset, level: a.level });
+  a.asked === null ? t('raAskedNone') : t('raAsked', { asked: a.marginWithResult, asset: a.asset, level: a.level });
 
 /** One table of alerts: a position's in its panel, or the account's margin calls in the Margin calls tab. */
 function AlertTable({ alerts, testId }: { alerts: readonly Alert[]; testId: string }) {
