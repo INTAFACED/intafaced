@@ -13,6 +13,8 @@ import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
 import { clearingTop } from '../../../shared/chart-overlay';
+import { useRestart, useSeriesPriceLines } from '../../../shared/chart-binding';
+import { useSeriesMarkers } from '../../../shared/series-markers';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -258,7 +260,6 @@ export function PriceChart({
   const main = useRef<SeriesApi | null>(null);
   const volume = useRef<SeriesApi | null>(null);
   const averages = useRef<SeriesApi[]>([]);
-  const markers = useRef<{ setMarkers(markers: Marker[]): void } | null>(null);
   const lines = useRef<unknown[]>([]);
   const shown = useRef<readonly Candle[] | null>(null);
   const fittedFor = useRef<string | null>(null);
@@ -378,7 +379,6 @@ export function PriceChart({
       main.current = null;
       volume.current = null;
       averages.current = [];
-      markers.current = null;
       lines.current = [];
       shown.current = null;
     };
@@ -396,7 +396,6 @@ export function PriceChart({
     const replaced = main.current;
     main.current = null;
     if (replaced) api.removeSeries(replaced);
-    markers.current = null;
     lines.current = [];
     shown.current = null;
     const format = priceFormat(tickSize, language);
@@ -469,39 +468,39 @@ export function PriceChart({
   }, [candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]);
 
   // The person's open orders as dashed price lines.
-  useEffect(() => {
-    const series = main.current;
-    if (!series) return;
-    const c = readColors(host.current);
-    lines.current.forEach((line) => series.removePriceLine(line));
-    lines.current = orderLines.map((order) =>
-      series.createPriceLine({
+  useSeriesPriceLines(
+    main,
+    lines,
+    () => {
+      const c = readColors(host.current);
+      return orderLines.map((order) => ({
         price: chartValue(order.price),
         color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
         axisLabelVisible: true,
         title: order.title ?? (order.side === 'buy' ? labels.buy : labels.sell),
-      }),
-    );
-  }, [orderLines, ready, labels.buy, labels.sell]);
+      }));
+    },
+    useRestart([orderLines, ready, labels.buy, labels.sell]),
+  );
 
   // B/S markers for the person's fills.
-  useEffect(() => {
-    const series = main.current;
-    const lib = engine.current;
-    if (!series || !lib) return;
-    const c = readColors(host.current);
-    const next = fillMarkers(
-      fills,
-      candles,
-      stepOf(interval),
-      { up: c.up, down: c.down },
-      { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
-    );
-    if (markers.current) markers.current.setMarkers(next);
-    else markers.current = lib.createSeriesMarkers(series, next);
-  }, [fills, candles, interval, ready, labels.buy, labels.sell]);
+  useSeriesMarkers(
+    engine,
+    main,
+    () => {
+      const c = readColors(host.current);
+      return fillMarkers(
+        fills,
+        candles,
+        stepOf(interval),
+        { up: c.up, down: c.down },
+        { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
+      );
+    },
+    useRestart([fills, candles, interval, ready, labels.buy, labels.sell]),
+  );
 
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;

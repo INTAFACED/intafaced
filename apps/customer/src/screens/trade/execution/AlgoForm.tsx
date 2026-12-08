@@ -2,7 +2,7 @@
  * Create a TWAP / VWAP / POV schedule, or a chase. The preview is the all-in view before anything is sent. When the slice scheduler is
  * off the room says so and does not make the call (a schedule created now would sit active and place nothing).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Segmented, Tag } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
@@ -125,12 +125,15 @@ export function AlgoForm({
   const set = <K extends keyof AlgoFormValues>(key: K, value: AlgoFormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   // A schedule cannot be edited, so "create new with these numbers" starts a new intent with a new id.
-  useEffect(() => {
-    if (!prefill) return;
-    setForm(prefill.values);
-    setNonce(newNonce());
-    setDuplicate(false);
-  }, [prefill]);
+  const [prefilled, setPrefilled] = useState<typeof prefill>(null);
+  if (prefill !== prefilled) {
+    setPrefilled(prefill);
+    if (prefill) {
+      setForm(prefill.values);
+      setNonce(newNonce());
+      setDuplicate(false);
+    }
+  }
 
   const market = markets.find((m) => m.symbol === form.symbol) ?? null;
   const last = useLast(form.symbol);

@@ -20,8 +20,8 @@
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 
 export const OI_LIMIT_UNSET = 'trade.oi_limit_unset';
-export const OI_LIMIT = 'trade.oi_limit';
-export const OI_SHARE_LIMIT = 'trade.oi_share_limit';
+const OI_LIMIT = 'trade.oi_limit';
+const OI_SHARE_LIMIT = 'trade.oi_share_limit';
 /** The preview's open-interest line when the room could not be read for a reason that is not a blank limit. */
 export const OI_ROOM_UNAVAILABLE = 'trade.oi_room_unavailable';
 

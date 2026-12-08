@@ -7,7 +7,7 @@
 import { TradeError } from './types.js';
 
 /** The body keys a client may use to ask for the layer. */
-export const RPI_FLAGS = ['rpi', 'retailPriceImprovement', 'priceImprovement'] as const;
+const RPI_FLAGS = ['rpi', 'retailPriceImprovement', 'priceImprovement'] as const;
 
 export function refuseRetailPriceImprovement(body: unknown): void {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return;
