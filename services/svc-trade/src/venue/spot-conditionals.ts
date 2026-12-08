@@ -1080,7 +1080,7 @@ export class VenueSpotConditionals {
   /** Puts the exit up on the venue under the agent key: an OCO's take profit, or a linked close. */
   private async placeExit(row: SpotConditional): Promise<void> {
     const size = row.exitQuantity ?? row.quantity;
-    const exitSide = row.kind === 'oco' ? row.side : other(row.side);
+    const exitSide = row.kind === 'oto' ? other(row.side) : row.side;
     const price = row.kind === 'oto' ? row.closePrice! : row.takeProfitPrice!;
     const result = await this.sendAsAgent(
       row,
