@@ -235,7 +235,7 @@ export function supportRoute(pathname: string, search: string): SupportRoute {
 export type CustomerStatus = 'awaiting_reply' | 'open' | 'solved';
 export function customerStatus(row: { status: TicketStatus; customerStatus?: CustomerStatus | undefined }): CustomerStatus {
   if (row.status === 'resolved' || row.status === 'closed') return 'solved';
-  return row.customerStatus ?? 'open';
+  return 'open';
 }
 
 /** A mailto link that never carries a password, code or key: only the subject and a plain prompt the person finishes. */
