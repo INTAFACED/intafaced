@@ -81,7 +81,7 @@ export function useInstantPlacement() {
         );
         if (result.ok) {
           version.current = result.data.version;
-          setState({ status: 'ready', value: result.data.value ?? TRADE_INSTANT_OFF });
+          if (value.on) setState({ status: 'ready', value: result.data.value ?? TRADE_INSTANT_OFF });
           return 'saved';
         }
         // Refused, a newer record, or an answer lost on the way: show what the account holds now.
