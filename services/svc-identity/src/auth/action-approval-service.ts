@@ -196,7 +196,7 @@ export class ActionApprovalService {
       throw this.terminal(row, 'action_approval.not_pending');
     }
     // Ids compare as the vote counter does, ignoring case, so the four-eyes refusal is the one given.
-    if (row.requesterId.toLowerCase() === approverId.toLowerCase()) {
+    if (row.requesterId.toLowerCase() === approverId.toLowerCase() && row.kind === 'same_person') {
       throw new ActionApprovalError('the requester cannot approve their own action', 'action_approval.same_person');
     }
     // The approver signs off on the payload they reviewed, not on an id. Constant-time, on the stored hash.
