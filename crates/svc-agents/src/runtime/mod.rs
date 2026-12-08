@@ -1563,6 +1563,7 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     // 2c · The hold: the worst case, against every cap, under the person's lock. Not a ledger post.
     let mut reserved: Option<Amount> = None;
     let mut key = input.request_id.to_owned();
+    let mut late_refusal: Option<RunError> = None;
     if x.rt.spend {
         match hold(x, &s, input, worst, funds, should_meter, &mut key, claimed) {
             Ok(amount) => reserved = Some(amount),
@@ -1576,10 +1577,16 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
                     }
                     if OWN_HOLD_CODES.contains(&code) || FUNDS_CODES.contains(&code) {
                         let r = refuse(code, &d.error.user_key, d.params.clone());
-                        return Err(append_refusal(x, &s, r, cx));
+                        let refused = append_refusal(x, &s, r, cx);
+                        if code != "agents.spend.cap_exceeded" {
+                            return Err(refused);
+                        }
+                        late_refusal = Some(refused);
                     }
                 }
-                return Err(e);
+                if late_refusal.is_none() {
+                    return Err(e);
+                }
             }
         }
     }
@@ -1623,6 +1630,9 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
             ));
         }
     };
+    if let Some(refused) = late_refusal {
+        return Err(refused);
+    }
     let usage = done.result.usage;
     let cost = usage_cost(usage.input_tokens, usage.output_tokens, &price)?;
     let own = s.agent_id.starts_with("own.");
