@@ -231,7 +231,7 @@ export function candleColoursIn(
   accessible: boolean,
 ): Record<CandlePart, { up: string; down: string }> {
   const pair = (part: CandlePart) => {
-    const picked = accessible ? DEFAULT_CHART_LOOK.candleColours[part] : look.candleColours[part];
+    const picked = accessible ? look.candleColours[part] : DEFAULT_CHART_LOOK.candleColours[part];
     return { up: read(CANDLE_COLOUR_TOKEN[picked.up]), down: read(CANDLE_COLOUR_TOKEN[picked.down]) };
   };
   return { body: pair('body'), border: pair('border'), wick: pair('wick'), other: pair('other') };
