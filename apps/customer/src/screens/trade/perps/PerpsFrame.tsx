@@ -358,6 +358,7 @@ export function PerpsFrame(parts: DeskParts) {
                   add={(type: PerpPanelType) => {
                     const next = addPanel(desk, type, deskMarket, oneChart);
                     setDesk(next);
+                    if (type === 'order-entry' && next !== desk) parts.choose(other.symbol);
                     if (!wide) setPicked(phoneTabOf(next, type, stepFirst));
                   }}
                 />
