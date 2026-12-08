@@ -221,7 +221,7 @@ export function DeskLayoutMenu({
     const name = form.name.trim();
     if (name === '') return setForm({ ...form, problem: l('Name needed') });
     if (name.length > NAME_MAX) return setForm({ ...form, problem: l('Name too long') });
-    if (!replace && saved.status === 'ready' && findByName(saved.value, name)) return setForm({ ...form, replacing: true, problem: null });
+    if (replace && saved.status === 'ready' && findByName(saved.value, name)) return setForm({ ...form, replacing: true, problem: null });
     // The menu closes at once, as a save is asked for; a refused save opens it again with the reason and the name kept.
     const asked = { ...form, replacing: false };
     setForm(null);
