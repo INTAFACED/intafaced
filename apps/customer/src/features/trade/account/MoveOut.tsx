@@ -207,7 +207,7 @@ export function MoveOut({
     let available = false;
     while (!available && Date.now() < until) {
       const read = await api.call(BANK_PAY_YOURSELF_SUMMARY, undefined);
-      const credit = read.ok ? read.data.credits.find((c) => c.txHash.toLowerCase() === tx.toLowerCase()) : undefined;
+      const credit = read.ok ? read.data.credits.find((c) => c.txHash.toLowerCase() === (w.txHash ?? tx).toLowerCase()) : undefined;
       available = credit?.status === 'available';
       if (!available) await pause(FOLLOW_EVERY_MS);
     }
