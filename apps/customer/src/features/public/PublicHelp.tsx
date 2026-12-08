@@ -57,7 +57,9 @@ export function PublicHelp() {
   const settings = helpCentre.status === 'ready' ? helpCentre.data : null;
   // The owner's offered languages, compared by canonical code (an owner's `pt-br` is the catalogue's `pt-BR`). None offered
   // (blank) draws no picker: the reader reads in the site language.
-  const offered = settings?.languages?.length ? settings.languages.map((tag) => ({ tag, code: canonicalLanguage(tag) })) : null;
+  const offered = settings?.languages?.length
+    ? settings.languages.map((tag) => ({ tag, code: canonicalLanguage(tag) }))
+    : [{ tag: requestedLocale, code: canonicalLanguage(requestedLocale) }];
   const pickedHere = picked && selection.kind === 'article' && picked.id === selection.id ? picked.code : null;
   const offers = (code: string | null | undefined) => Boolean(code && offered?.some((row) => row.code === code));
   const defaultCode = settings?.defaultLanguage ? canonicalLanguage(settings.defaultLanguage) : null;
