@@ -333,7 +333,7 @@ const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'neares
  * it allows (J-derivatives-30 #5), at prepare or at submit; null for any other answer.
  */
 function approvalLimit(result: ActionResult | null): string | null {
-  if (result?.kind === 'refused' && result.code === 'trade.venue.builder_approval_limit') return result.message;
+  if (result?.kind === 'refused' && result.code === 'builder_approval_limit') return result.message;
   if (result?.kind === 'outcome' && !result.outcome.accepted && result.outcome.refusal.code === 'builder_approval_limit')
     return result.outcome.refusal.detail;
   return null;
