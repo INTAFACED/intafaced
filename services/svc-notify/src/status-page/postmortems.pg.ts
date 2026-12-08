@@ -96,7 +96,7 @@ export class SqlPostmortemStore implements PostmortemStore {
         if (used.length === 0) return 'spent' as const;
         const rows = await tx`
           UPDATE notify.status_postmortems
-             SET status = 'published', approval_id = ${patch.approvalId}, published_by = ${patch.publishedBy}, published_at = ${patch.at}
+             SET approval_id = ${patch.approvalId}, published_by = ${patch.publishedBy}, published_at = ${patch.at}
            WHERE incident_id = ${incidentId} AND version = ${version} AND status = 'draft'
           RETURNING incident_id
         `;
