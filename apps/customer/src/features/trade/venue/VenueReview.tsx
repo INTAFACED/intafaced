@@ -62,7 +62,7 @@ export function fillsNothing(p: BuilderFeePreview): boolean {
 export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview }) {
   const { t } = venueCopy.useCopy();
   if (fillsNothing(p)) return t('Builder none no fill');
-  if (!carriesBuilderFee(p)) return t('Builder none spot buy');
+  if (p.kind === 'perpetual' && !carriesBuilderFee(p)) return t('Builder none spot buy');
   return (
     <>
       <Known value={p.builderFee.known ? { known: true, value: p.builderFee.value.amount } : { known: false }} />{' '}
