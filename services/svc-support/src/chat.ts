@@ -859,7 +859,7 @@ export class SupportChat {
   async accept(agentId: string, sessionId: string): Promise<SupportChatDeskSession> {
     const me = (await this.desk.listStaff()).find((m) => m.userId === agentId);
     if (!me) throw new SupportError('only desk staff can take a chat', 'support.not_staff');
-    if (me.availability !== 'online') throw new SupportError('set yourself online to take a chat', SUPPORT_CHAT_AGENT_NOT_ONLINE);
+    if (me.availability === 'offline') throw new SupportError('set yourself online to take a chat', SUPPORT_CHAT_AGENT_NOT_ONLINE);
     return this.deskView(await this.book.accept(sessionId, agentId, this.now().toISOString()));
   }
 
