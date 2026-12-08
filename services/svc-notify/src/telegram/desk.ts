@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { TradeDeskSnapshot, TradeDeskSnapshotPort } from '@intafaced/contracts/trade-desk-snapshot';
 import { NOTIFY_TELEGRAM_LINK_CODE_MINUTES, type NotifyTelegramStatus } from '@intafaced/contracts/notify-telegram-procedures';
 import { compareDecimalStrings, parseDecimalString } from '../alerts/decimal.js';
-import type { TelegramStore } from './store.js';
+import type { TelegramLink, TelegramStore } from './store.js';
 
 /**
  * THE LAUNCH DESK'S READ-ONLY TELEGRAM ALERTS.
@@ -141,6 +141,7 @@ const digestOf = (code: string) => createHash('sha256').update(code, 'utf8').dig
 export class TelegramDesk {
   private readonly now: () => Date;
   private readonly newCode: () => string;
+  private readonly unlinked = new Map<string, TelegramLink>();
 
   constructor(private readonly deps: TelegramDeskDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -179,6 +180,8 @@ export class TelegramDesk {
   }
 
   async unlink(userId: string): Promise<{ unlinked: boolean }> {
+    const was = await this.deps.store.linkByUser(userId);
+    if (was) this.unlinked.set(userId, was);
     return { unlinked: await this.deps.store.unlink(userId) };
   }
 
@@ -237,7 +240,7 @@ export class TelegramDesk {
   /** One pass: read each linked person's desk, raise what crossed, then send everything raised and not yet sent. */
   async sweep(): Promise<TelegramSweepReport> {
     if (!this.on) return { linked: 0, unread: 0, raised: 0, sent: 0 };
-    const links = await this.deps.store.links();
+    const links = [...(await this.deps.store.links()), ...this.unlinked.values()];
     let raised = 0;
     let unread = 0;
     for (const link of links) {
@@ -301,7 +304,7 @@ export class TelegramDesk {
     if (!transport || !this.on) return 0;
     let sent = 0;
     for (const row of await this.deps.store.unsent(OUTBOX_BATCH)) {
-      const link = await this.deps.store.linkByUser(row.userId);
+      const link = (await this.deps.store.linkByUser(row.userId)) ?? this.unlinked.get(row.userId);
       if (!link) continue;
       try {
         await transport.send(link.chatId, row.text);
