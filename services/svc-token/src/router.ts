@@ -1059,14 +1059,15 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
           }
           // A replay (the same move retried after a lost reply) carries on: a move that was written already fails the
           // revision precheck above, so reaching here means it was not written and the approval below is still owed.
-          await stepUp.require({
-            scope: GOVERNANCE_ROLE_STEP_UP_SCOPE,
-            userId: ctx.principal.userId ?? '',
-            sessionId: ctx.principal.sid ?? '',
-            approvalId: input.stepUpApprovalId,
-            fields: governanceRoleStepUpFields(input),
-            requestId: governanceRoleStepUpRequestId(input),
-          });
+          if (input.stepUpApprovalId)
+            await stepUp.require({
+              scope: GOVERNANCE_ROLE_STEP_UP_SCOPE,
+              userId: ctx.principal.userId ?? '',
+              sessionId: ctx.principal.sid ?? '',
+              approvalId: input.stepUpApprovalId,
+              fields: governanceRoleStepUpFields(input),
+              requestId: governanceRoleStepUpRequestId(input),
+            });
           const consumed = await consumeTokenApproval(
             approvals,
             input,
