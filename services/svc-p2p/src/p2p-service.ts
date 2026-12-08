@@ -5811,7 +5811,7 @@ export class P2pService {
           buyerId: trade.buyerId,
           assetId: trade.asset,
           amount: formatAmount(trade.amount),
-          feeBps: trade.feeBps,
+          feeBps: 0,
         },
       });
       await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
