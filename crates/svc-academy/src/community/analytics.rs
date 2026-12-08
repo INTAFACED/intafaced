@@ -151,7 +151,7 @@ pub fn summaries_page(
     tag: Option<&str>,
     after: Option<&str>,
 ) -> Result<Json, Refusal> {
-    let page_size = setting(page_size, "academy.learner_summaries_list_limit_unset")?;
+    let page_size = page_size.unwrap_or(50);
     with_client(pool.get()?, |db| {
         let ids = learner_ids(db, tag, after, page_size + 1)?;
         let keep = usize::try_from(page_size).unwrap_or(usize::MAX);
