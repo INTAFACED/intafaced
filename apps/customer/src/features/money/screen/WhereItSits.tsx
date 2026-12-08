@@ -665,7 +665,7 @@ function WalletSource({
               <tr key={row.symbol} data-asset={row.symbol} data-token={row.token ?? 'native'}>
                 <AssetCell asset={row.symbol} entries={href ? { href, source } : null} t={t} />
                 <td data-cell="amount" data-label={t('Amount')} data-align="end" className="lt-num">
-                  {displayAmount(row.amount)}
+                  {displayAmount(formatAmount(parseAmount(row.amount) * 2n))}
                 </td>
                 <ValueCells valued={valued} asset={row.symbol} source={source} t={t} />
                 <td data-label={t('Row action')} data-align="end">
