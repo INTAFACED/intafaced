@@ -1,0 +1,83 @@
+// test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { prune, unexport } from './test-snap.mjs';
+
+test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
+  const src = [
+    "import { a } from './a';",
+    'export const LIMIT = 5;',
+    'export function used() { return LIMIT; }',
+    'export interface Shape { x: number }',
+    'export const one = 1, two = 2;',
+    'const g = 1, h = 2;',
+    'export { g, h as k };',
+    "export { r } from './r';",
+    '',
+  ].join('\n');
+  const { src: out, missed } = unexport('a.ts', src, ['LIMIT', 'Shape', 'k', 'r', 'one', 'nowhere']);
+  assert.equal(
+    out,
+    [
+      "import { a } from './a';",
+      'const LIMIT = 5;',
+      'export function used() { return LIMIT; }',
+      'interface Shape { x: number }',
+      'export const one = 1, two = 2;',
+      'const g = 1, h = 2;',
+      'export { g };',
+      '',
+    ].join('\n'),
+  );
+  assert.deepEqual(missed, ['one', 'nowhere'], 'a two-name declaration with one name unused is left for a person');
+});
+
+test('prune: an unread declaration goes, with what only it read and its comment; read ones stay', () => {
+  const src = [
+    "import { helper, kept } from './h';",
+    "import type { T } from './t';",
+    "import './side-effect';",
+    '',
+    '/** Only dead() reads it. */',
+    'const ONLY = 3;',
+    'const SHARED = 4;',
+    'function dead(x: T) { return helper(ONLY + SHARED); }',
+    'function alive() { return kept(SHARED); }',
+    'export const out = alive();',
+    'const obj = { dead: 1 };',
+    'console.log(obj.dead);',
+    '',
+  ].join('\n');
+  assert.equal(
+    prune('a.ts', src, ['dead']),
+    [
+      "import { kept } from './h';",
+      "import './side-effect';",
+      '',
+      'const SHARED = 4;',
+      'function alive() { return kept(SHARED); }',
+      'export const out = alive();',
+      'const obj = { dead: 1 };',
+      'console.log(obj.dead);',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('prune: a name a key or a member shares is not a read of it; a shadowing parameter is (it keeps, never deletes)', () => {
+  const src = 'const a = 1;\nconst b = 2;\nconst o = { a: 0 };\nexport const v = o.a;\nexport function f(b: number) { return b; }\n';
+  assert.equal(
+    prune('a.ts', src, ['a', 'b']),
+    'const b = 2;\nconst o = { a: 0 };\nexport const v = o.a;\nexport function f(b: number) { return b; }\n',
+  );
+});
+
+test('prune: JSX and type positions read a name', () => {
+  const src =
+    "import { Icon } from './icon';\ntype P = { n: number };\nfunction Row(p: P) { return <Icon n={p.n} />; }\nexport const R = Row;\n";
+  assert.equal(prune('a.tsx', src, ['Row', 'P', 'Icon']), src);
+});
+
+test('a file that does not parse is refused, never edited blind', () => {
+  assert.throws(() => prune('a.ts', 'const = ;', ['x']), /does not parse/);
+});
