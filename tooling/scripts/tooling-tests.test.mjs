@@ -12,7 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, testFiles } from './tooling-tests.mjs';
+import { NEEDS_BUILD, RUN_CONTEXT, failedTests, failureSummary, runFiles, runsFirst, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -215,6 +215,16 @@ test('a file stopped at its own limit is not named as stopped by the run', async
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a file starts first only by its own mark in its first lines; the slowest files carry it', () => {
+  const mark = ['// tooling-tests', 'first. It takes about 95 s.'].join(': ');
+  assert.equal(runsFirst(`${mark}\nimport test from 'node:test';\n`), true);
+  assert.equal(runsFirst(`${'\n'.repeat(20)}${mark}\n`), false);
+  assert.equal(runsFirst(`const s = '${mark}';\n`), false);
+  const marked = testFiles().filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  // local-test-market.test.mjs left the list at 8 s, once a restore stopped waiting for a maker not running.
+  for (const f of ['tooling/ci/look-gate/look-gate.test.mjs']) assert.ok(marked.includes(f), `${f} (about 100 s on CI) starts first`);
 });
 
 test('end to end: a planted hang turns the gate red and names the file', () => {

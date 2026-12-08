@@ -9,6 +9,8 @@ import {
   VENUE_WARN_SHARE,
   VENUE_WEIGHT_LIMIT,
   funderLimit,
+  limitsLine,
+  limitsReport,
   readLimits,
   seatsLimit,
   venueLimit,
@@ -173,6 +175,16 @@ test('tailSince reads a large log back only to the first line older than the hou
   assert.equal(tailSince(path.join(root, 'missing.log'), 0), null);
 });
 
+test('one line for the record names each limit and its state, worst first', () => {
+  const line = limitsLine([
+    { name: 'funder', state: 'warn', line: 'funder: x' },
+    { name: 'venue', state: 'ok', line: 'venue: y' },
+    { name: 'seats', state: 'unread', line: 'seats: z' },
+    { name: 'wallet', state: 'unread', line: 'wallet: w' },
+  ]);
+  assert.match(line, /^limits: warn \(funder\); unread \(seats, wallet\); ok \(venue\)$/);
+});
+
 test('readLimits reads all four live, from the funded file, the venue log, the invited file and the testnet', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-limits-'));
   const paths = {
@@ -249,4 +261,12 @@ test('readLimits on the owner provider reports wallet-provider as unread while p
   assert.match(wallet?.line ?? '', /embeddedWallet\.outcome is service-only/);
   assert.equal(paid?.state, 'ok');
   assert.equal(paid?.line, 'paid signatures this month: 12 of 400');
+});
+
+test('the status report puts each limit on its own line, state first', () => {
+  const r = limitsReport([
+    { name: 'funder', state: 'warn', line: 'testnet funder: a' },
+    { name: 'venue-weight', state: 'ok', line: 'venue weight: b' },
+  ]);
+  assert.equal(r, '  warn   testnet funder: a\n  ok     venue weight: b');
 });

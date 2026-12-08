@@ -425,8 +425,7 @@ fn arr<'j>(j: &'j Json, key: &str) -> &'j [Json] {
 }
 
 fn setup() -> Option<(Bank, Book, History)> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let book = Book::default();
     let history = History::default();
     Some((bank(db, &book, &history), book, history))

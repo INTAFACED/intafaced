@@ -30,8 +30,15 @@ const ASSET = 'USDC';
  * the person's own post-quantum account. Every figure is the venue's: the account's balance, and each credit into it, the
  * one that opened it with the venue's one-time fee. INTAFACED holds, moves and signs nothing.
  */
-export function PqMoneyIn(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; onRefusal: (r: Refusal | null) => void }) {
-  const { api, userId, account, onRefusal } = props;
+export function PqMoneyIn(props: {
+  api: ApiClient;
+  userId: string;
+  account: ProtocolPqAccount;
+  /** Goes up each time money left the account (J-wallet-27 #6), so the balance is read from the venue again. */
+  moved?: number;
+  onRefusal: (r: Refusal | null) => void;
+}) {
+  const { api, userId, account, moved = 0, onRefusal } = props;
   const { t } = postQuantumCopy.useCopy();
   const walletCopy = embeddedWalletCopy.useCopy();
   const money = useMemo(() => createPqMoneyApi(api), [api]);
@@ -42,7 +49,7 @@ export function PqMoneyIn(props: { api: ApiClient; userId: string; account: Prot
   const ready = door.resource.status === 'ready' && door.resource.data.enabled && door.resource.data.available ? door.resource.data : null;
   const balance = useResource(
     (signal) => (ready ? money.balances(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),
-    `pq-balance:${account.address}:${ready ? 'on' : 'off'}:${epoch}`,
+    `pq-balance:${account.address}:${ready ? 'on' : 'off'}:${epoch}:${moved}`,
   );
   const arrivals = useResource(
     (signal) => (ready ? money.arrivals(account.address, signal) : Promise.resolve({ ok: true as const, data: null })),

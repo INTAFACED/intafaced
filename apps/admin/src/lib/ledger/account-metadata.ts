@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const METADATA_VALUE_MAX = 500;
 const REVISION_MAX = 2_147_483_646;
 
-export interface MetadataEntry {
+interface MetadataEntry {
   readonly key: string;
   readonly value: string;
   readonly revision: number;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { historyQuery, readVenueParams } from './VenueOrders';
+import { historyQuery } from './VenueOrders';
+import { readVenueParams } from './venue-orders-address';
 
 describe('VenueOrders query params (J-derivatives-04 #1 #2)', () => {
   it('defaults to order history when view is omitted and parses view, origin and label', () => {

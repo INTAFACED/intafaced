@@ -35,12 +35,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import { listingSchema } from '../../../features/trade/trade-api';
 import { positionPreviewSchema } from '../../../features/trade/tool-api';
 
-export {
-  ORDER_LABEL,
-  FUTURES_ORDER_ORIGINS,
-  FUTURES_EXECUTION_KINDS,
-  futuresExecutionPageSchema,
-} from '@intafaced/contracts/trade-futures-room';
+export { ORDER_LABEL, FUTURES_ORDER_ORIGINS, FUTURES_EXECUTION_KINDS } from '@intafaced/contracts/trade-futures-room';
 export type {
   TickerStrip,
   FundingRate,

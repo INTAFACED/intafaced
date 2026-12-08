@@ -10,6 +10,64 @@ import test from 'node:test';
 import { BUILD_SCOPE_SWITCH, buildCommand } from './build-scope.mjs';
 
 const beta = { [BUILD_SCOPE_SWITCH]: 'low', XDG_RUNTIME_DIR: '/run/user/1000' };
+const found = () => '/usr/bin/systemd-run';
+const missing = () => '';
+
+test('under the beta with systemd-run, a build runs in its own scope at CPU and IO weight 10', () => {
+  assert.deepEqual(buildCommand('pnpm', ['--filter', '@intafaced/customer...', 'build'], { env: beta, systemdRun: found }), [
+    '/usr/bin/env',
+    [
+      'XDG_RUNTIME_DIR=/run/user/1000',
+      '/usr/bin/systemd-run',
+      '--user',
+      '--scope',
+      '--quiet',
+      '--collect',
+      '-p',
+      'CPUWeight=10',
+      '-p',
+      'IOWeight=10',
+      '--',
+      'pnpm',
+      '--filter',
+      '@intafaced/customer...',
+      'build',
+    ],
+  ]);
+  assert.deepEqual(buildCommand('/home/x/.cargo/bin/cargo', ['build', '--release'], { env: beta, systemdRun: found }), [
+    '/usr/bin/env',
+    [
+      'XDG_RUNTIME_DIR=/run/user/1000',
+      '/usr/bin/systemd-run',
+      '--user',
+      '--scope',
+      '--quiet',
+      '--collect',
+      '-p',
+      'CPUWeight=10',
+      '-p',
+      'IOWeight=10',
+      '--',
+      '/home/x/.cargo/bin/cargo',
+      'build',
+      '--release',
+    ],
+  ]);
+});
+
+test('everywhere else the command is untouched, and systemd-run is not even looked for without the switch', () => {
+  const asked = [];
+  const look = () => (asked.push(1), '/usr/bin/systemd-run');
+  const same = ['pnpm', ['build']];
+  assert.deepEqual(buildCommand('pnpm', ['build'], { env: {}, systemdRun: look }), same, 'no switch (a journey stack, a laptop)');
+  assert.deepEqual(
+    buildCommand('pnpm', ['build'], { env: { [BUILD_SCOPE_SWITCH]: 'on', XDG_RUNTIME_DIR: '/run/user/1000' }, systemdRun: look }),
+    same,
+  );
+  assert.deepEqual(buildCommand('pnpm', ['build'], { env: { [BUILD_SCOPE_SWITCH]: 'low' }, systemdRun: look }), same, 'no user manager');
+  assert.deepEqual(asked, []);
+  assert.deepEqual(buildCommand('pnpm', ['build'], { env: beta, systemdRun: missing }), same, 'no systemd-run (macOS)');
+});
 
 test('a wrapped build keeps its exit status, folder and environment, and systemd-run gets the user manager from a bare env', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-scope-'));

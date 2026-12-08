@@ -35,7 +35,7 @@ interface CsvRecord {
  * RFC 4180 CSV: comma-separated cells, a cell in double quotes may hold commas, line breaks and `""` for a quote. Lines
  * end in CRLF, LF or CR. A record's line is the file line it starts on. A byte order mark before the header is dropped.
  */
-export function parseCsv(text: string): { records: CsvRecord[]; unclosedAt: number | null } {
+function parseCsv(text: string): { records: CsvRecord[]; unclosedAt: number | null } {
   const records: CsvRecord[] = [];
   let line = 1;
   let start = 1;

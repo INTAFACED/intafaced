@@ -55,7 +55,7 @@ export const BOOK_SIDES = ['bid', 'ask'] as const;
 /** `takerSide` on `Fill`. Same reasoning. */
 export const TAKER_SIDES = ['buy', 'sell'] as const;
 
-export const bookLevelEvent = {
+const bookLevelEvent = {
   type: 'event',
   name: 'BookLevel',
   inputs: [
@@ -66,7 +66,7 @@ export const bookLevelEvent = {
   ],
 } as const satisfies AbiEvent;
 
-export const fillEvent = {
+const fillEvent = {
   type: 'event',
   name: 'Fill',
   inputs: [
@@ -79,7 +79,7 @@ export const fillEvent = {
   ],
 } as const satisfies AbiEvent;
 
-export const positionEvent = {
+const positionEvent = {
   type: 'event',
   name: 'Position',
   inputs: [

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useSession } from '../../features/session/session';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { categoryPrefs, setCategoryPref, type CategoryChannel, type CategoryId, type CategoryPrefRow } from './notify-api';
 
 export type CategoryLoad = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rows: CategoryPrefRow[] };
@@ -14,21 +16,23 @@ export function mergeRows(current: readonly CategoryPrefRow[], returned: readonl
 /** Read the category-by-channel preferences and write one cell at a time; the service's answer replaces what is shown. */
 export function useCategoryPrefs() {
   const { api, userId } = useSession();
+  const { resource, reload: readAgain } = useResource<CategoryPrefRow[]>(
+    userId ? (signal) => categoryPrefs(api, signal) : held,
+    `notify-category-prefs:${keyOf(api, userId)}`,
+  );
   const [load, setLoad] = useState<CategoryLoad>({ status: 'loading' });
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void categoryPrefs(api, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setLoad(result.ok ? { status: 'ready', rows: result.data } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, userId, revision]);
+  // Each answer the read gives is shown once it lands; a write's answer changes it in place until the next read lands. A new
+  // session reads again and keeps what is on screen until then.
+  const answer = resource.status === 'loading' ? null : resource;
+  const [shown, setShown] = useState(answer);
+  if (answer !== shown) {
+    setShown(answer);
+    if (answer) setLoad(answer.status === 'ready' ? { status: 'ready', rows: answer.data } : { status: 'failed' });
+  }
   const reload = useCallback(() => {
     setLoad({ status: 'loading' });
-    setRevision((value) => value + 1);
-  }, []);
+    readAgain();
+  }, [readAgain]);
   const set = useCallback(
     async (category: CategoryId, channel: CategoryChannel, enabled: boolean): Promise<CategoryWrite> => {
       const result = await setCategoryPref(api, { category, channel, enabled });

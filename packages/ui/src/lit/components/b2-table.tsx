@@ -490,6 +490,7 @@ export function Table<Row>({
               data-col-free={view && !c.fixed ? '' : undefined}
               style={sized ? { inlineSize: `${widthOf(c.key)}px` } : undefined}
               aria-sort={headSorts(c) ? orderOf(c.key) : undefined}
+              data-said={headSorts(c) ? c.label : undefined}
               onPointerDown={view && !c.fixed ? (e) => dragFrom(e, c.key) : undefined}
             >
               {/* The header's drag area (the redesign's), drawn under its words and sort key: it shows the pointer can take

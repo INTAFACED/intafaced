@@ -37,9 +37,9 @@ interface ContactForm {
   readonly reason: string;
 }
 
-export const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
+const emptyContactDrafts: ContactDrafts = { email: '', phone: '', chatHours: '' };
 
-export interface ContactPanelViewProps {
+interface ContactPanelViewProps {
   readonly view: ContactDeskView | null;
   readonly loading: boolean;
   readonly form: ContactForm;
@@ -77,7 +77,7 @@ function Outcome({ reply }: { reply: ContactReply | null }) {
   );
 }
 
-export function ContactPanelView(p: ContactPanelViewProps) {
+function ContactPanelView(p: ContactPanelViewProps) {
   const current = p.view?.contact.kind === 'ok' ? p.view.contact.data : null;
   const gate = current
     ? contactGate(current, p.form.drafts, p.form.reason, p.busy)

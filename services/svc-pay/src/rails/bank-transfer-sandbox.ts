@@ -90,8 +90,6 @@ export function bankTransferReference(paymentId: string): string {
   return `BT${digest}`;
 }
 
-export const BANK_TRANSFER_REFERENCE = /^BT[0-9A-F]{12}$/;
-
 export class BankTransferSandboxAdapter implements RailAdapter {
   readonly id = 'bank-transfer-sandbox';
   readonly capabilities: readonly RailCapability[] = ['authorize', 'capture', 'webhook'];

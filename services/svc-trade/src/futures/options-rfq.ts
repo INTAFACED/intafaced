@@ -11,14 +11,14 @@
 import { parseOwnerIntegerEnv } from '../owner-int-env.js';
 
 export const RFQ_CAPACITIES = ['principal', 'agency'] as const;
-export type RfqCapacity = (typeof RFQ_CAPACITIES)[number];
+type RfqCapacity = (typeof RFQ_CAPACITIES)[number];
 
 export const RFQ_CAPACITY_UNSET = 'trade.rfq_capacity_unset' as const;
 export const RFQ_CAPACITY_UNSUPPORTED = 'trade.rfq_capacity_unsupported' as const;
 export const RFQ_LAST_LOOK_UNDISCLOSED = 'trade.rfq_last_look_undisclosed' as const;
 export const RFQ_OFFBOOK_LEVERAGE_UNSET = 'trade.rfq_offbook_leverage_unset' as const;
 
-export type OptionsRfqRefuseCode =
+type OptionsRfqRefuseCode =
   typeof RFQ_CAPACITY_UNSET | typeof RFQ_CAPACITY_UNSUPPORTED | typeof RFQ_LAST_LOOK_UNDISCLOSED | typeof RFQ_OFFBOOK_LEVERAGE_UNSET;
 
 export class OptionsRfqError extends Error {

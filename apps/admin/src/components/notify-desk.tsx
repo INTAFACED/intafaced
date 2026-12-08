@@ -130,13 +130,13 @@ function FailureList({ read }: { read: DeliveriesRead }) {
   );
 }
 
-export interface NotifyViewProps {
+interface NotifyViewProps {
   readonly view: NotifyView | null;
   readonly loading: boolean;
   readonly onRefresh: () => void;
 }
 
-export function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
+function NotifyDeskView({ view, loading, onRefresh }: NotifyViewProps) {
   return (
     <div className="dk" data-testid="notify-desk">
       <div className="adm-pagehead">

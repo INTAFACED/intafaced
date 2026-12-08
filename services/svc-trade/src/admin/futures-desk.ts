@@ -10,9 +10,9 @@ import { formatAmount, parseAmount, type AccountRef } from '@intafaced/ledger-cl
 import { recipeInsuranceAccount } from '../futures/insurance-bound.js';
 import { pendingPayoutTotals } from '../futures/futures-payouts.js';
 
-export const INSURANCE_TOPUPS_NOT_BOOKED_HERE = 'insurance_topups_not_booked_here' as const;
-export const MARK_NOT_ACCEPTED = 'mark_not_accepted' as const;
-export const LIQ_PRICE_NOT_RECORDED = 'liq_price_not_recorded' as const;
+const INSURANCE_TOPUPS_NOT_BOOKED_HERE = 'insurance_topups_not_booked_here' as const;
+const MARK_NOT_ACCEPTED = 'mark_not_accepted' as const;
+const LIQ_PRICE_NOT_RECORDED = 'liq_price_not_recorded' as const;
 
 export interface DeskRung {
   readonly rungId: string;

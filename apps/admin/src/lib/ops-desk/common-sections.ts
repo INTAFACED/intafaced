@@ -9,7 +9,7 @@ import type { DeskSpec } from './types';
  * A common section with no source is never hidden: it shows its blocker under the typed code `ops.desk_section_unwired`.
  */
 
-export const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
+const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
 export type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
 
 const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {

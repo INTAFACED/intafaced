@@ -32,7 +32,7 @@ import { ConfirmStep } from './support-action-parts';
 
 const KIND_LABEL: Record<BulkKind, string> = { status: 'Status', priority: 'Priority', assign: 'Assignee' };
 
-export interface BulkBarViewProps {
+interface BulkBarViewProps {
   readonly selected: readonly string[];
   /** The batch size, `null` while the owner has not set it, or absent when it could not be read. */
   readonly policy: BulkPolicyView | null;
@@ -94,7 +94,7 @@ function ResultList({ rows }: { rows: readonly BulkRow[] }) {
   );
 }
 
-export function SupportBulkBarView(p: BulkBarViewProps) {
+function SupportBulkBarView(p: BulkBarViewProps) {
   const gate = bulkGate({ selected: p.selected.length, policy: p.policy }, p.form, p.busy);
   const cap = p.policy?.cap ?? null;
   return (

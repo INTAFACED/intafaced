@@ -29,7 +29,7 @@ export type MinerSecretStatus = ProcedureOutput<typeof MINING_MINER_SECRET_STATU
 /** `minerSecret.issue`: a new secret, shown this once; the pool keeps only its hash. */
 export type IssuedMinerSecret = ProcedureOutput<typeof MINING_MINER_SECRET_ISSUE>;
 /** `probe`: one TCP connect from the pool's network to its own published address. Stores nothing. */
-export type PoolProbe = ProcedureOutput<typeof MINING_PROBE>;
+type PoolProbe = ProcedureOutput<typeof MINING_PROBE>;
 
 type Read<T> = { resource: Resource<T>; reload: () => void };
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -71,7 +71,7 @@ export function useMiningPool() {
   return { overview, connection, secret, issue };
 }
 
-export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
+function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   const { t } = miningPoolCopy.useCopy();
   const { resource } = read;
   if (resource.status === 'loading') return <Loading />;
@@ -95,7 +95,7 @@ export function PoolOverviewView({ read }: { read: Read<PoolOverview> }) {
   );
 }
 
-export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
+function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
   const { resource } = read;
@@ -163,7 +163,7 @@ export function PoolConnectView({ read }: { read: Read<PoolConnection> }) {
  * The account's miner secret, which the rig sends as its password. A new one is shown once, here, with its copy button;
  * after that the room only says when it was issued. Issuing again replaces it, and the old one stops working.
  */
-export function MinerSecretView({
+function MinerSecretView({
   read,
   issue,
   initial = null,
@@ -303,7 +303,7 @@ export function usePoolProbe(): Probe {
   return { state, press: () => void press() };
 }
 
-export function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
+function PoolProbeView({ state, onPress }: { state: ProbeState; onPress: () => void }) {
   const { t } = miningPoolCopy.useCopy();
   const code = state.status === 'failed' ? state.failure.code : undefined;
   const refusal = code !== undefined && Object.hasOwn(PROBE_REFUSALS, code) ? PROBE_REFUSALS[code] : undefined;

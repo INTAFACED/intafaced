@@ -1,6 +1,6 @@
 // volt-room: /mining
 import { useState } from 'react';
-import { Button, Field, Tag } from '@intafaced/ui/lit';
+import { Button, Field, Tag, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
@@ -133,7 +133,9 @@ function PoolJourney({ health }: { health: Read<MiningHealth> }) {
         <ol aria-label={t('journeyLabel')}>
           {steps.map((step) => (
             <li key={step.id} data-state={step.state}>
-              <h3>{step.title}</h3>
+              <Text as="h3" variant="label">
+                {step.title}
+              </Text>
               <Tag tone={step.state === 'blocked' ? 'down' : 'neutral'}>{step.stateLabel}</Tag>
               <p>{step.body}</p>
               {step.reason ? <p className="lt-hint">{step.reason}</p> : null}
@@ -177,7 +179,7 @@ function OverviewView({ read }: { read: Read<PoolOverview> }) {
 }
 
 /** How to point a rig at the pool: each value with its copy button, and the worker name for the rig typed here. */
-export function ConnectView({ read }: { read: Read<PoolConnection> }) {
+function ConnectView({ read }: { read: Read<PoolConnection> }) {
   const { t } = miningPoolCopy.useCopy();
   const [rig, setRig] = useState('');
   const { resource } = read;

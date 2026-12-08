@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { fmtAmount, refusalCopy, type MarketRow } from '../../../data';
 import type { LimitConvert as LimitRow, createToolApi } from '../../../features/trade/tool-api';
 import { shownCode } from '../../../shared/reference';
+import { useKept } from '../../../shared/kept';
+import { useInterval } from '../../../shared/outside';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import { dec } from '../buy/trade-math';
 import { convertCopy } from './copy';
 
@@ -42,29 +46,22 @@ export function LimitConvert({
   const [target, setTarget] = useState('');
   const [placing, setPlacing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [rows, setRows] = useState<LimitRow[] | null>(null);
-  const [unread, setUnread] = useState(false);
   const requestId = useRef<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    const result = await tools.convertLimits();
-    if (result.ok) {
-      setRows(result.data);
-      setUnread(false);
-    } else setUnread(true);
-  }, [tools]);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  // The limits, read on arrival and again after each place or cancel; the last list stays on screen while the next loads,
+  // and a failed read keeps it, marked unread.
+  const limits = useResource((signal) => tools.convertLimits(signal), keyOf(tools));
+  const refresh = limits.reload;
+  const rows: LimitRow[] | null = useKept(limits.resource.status === 'ready' ? limits.resource.data : null);
+  const unread = useKept(limits.resource.status === 'loading' ? null : limits.resource)?.status === 'failed';
   // Read again only while something is live and the page is in view: a waiting limit can fill at any tick.
   const live = (rows ?? []).some((r) => LIVE.has(r.status));
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 3_000);
-    return () => clearInterval(timer);
-  }, [live, refresh]);
+  useInterval(
+    () => {
+      if (!document.hidden) refresh();
+    },
+    live ? 3_000 : null,
+  );
 
   const typed = dec(amount);
   const have = dec(available);
@@ -89,7 +86,7 @@ export function LimitConvert({
       requestId.current = null;
       setAmount('');
       setMessage(t('Limit held', { amount: plain(result.data.amount), asset: result.data.fromAsset }));
-      void refresh();
+      refresh();
     } else if (result.reason === 'uncertain') {
       // The same request id is kept: pressing again answers the limit it may have placed, never a second hold.
       setMessage(t('Limit uncertain'));
@@ -103,7 +100,7 @@ export function LimitConvert({
   async function cancel(id: string) {
     const result = await tools.convertLimitCancel(id);
     if (!result.ok) setMessage(t('Cancel refused', { reason: refusalCopy(result.code ?? '').title }));
-    void refresh();
+    refresh();
   }
 
   // Every pair's limits: money set aside on another pair stays visible and cancellable here.

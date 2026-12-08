@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import {
@@ -214,7 +214,11 @@ function Range({
       ) : (
         <>
           <div className="range-bar">
-            {range.at === null ? null : <span className="range-marker" style={{ insetInlineStart: `${range.at}%` }} />}
+            {range.at === null ? null : (
+              <svg className="range-mark" aria-hidden="true">
+                <rect className="range-marker" style={{ '--at': `${range.at}%` } as CSSProperties} />
+              </svg>
+            )}
           </div>
           <div className="range-labels lt-num">
             <span>
