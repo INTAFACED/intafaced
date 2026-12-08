@@ -486,7 +486,7 @@ export class VenueMarketsAdmin {
     if (market.maxOrderQty === null || market.maxOrderNotional === null) {
       throw new TradeOpsError('trade.venue_limit_unknown', `${venue.venue.id} does not report its largest order on ${venueSymbol}`);
     }
-    if (compare(qty, market.maxOrderQty) > 0 || compare(notional, market.maxOrderNotional) > 0) {
+    if (compare(qty, market.maxOrderNotional) > 0 || compare(notional, market.maxOrderNotional) > 0) {
       throw new TradeOpsError(
         'trade.venue_limit_above_venue',
         `the venue's largest order on ${venueSymbol} is ${formatAmount(market.maxOrderQty)} / ${formatAmount(market.maxOrderNotional)}`,
