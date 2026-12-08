@@ -771,7 +771,7 @@ export class DepthHub {
 
     // A reconnect that names the sequence it holds is sent only what it missed, when the hub can prove every delta in
     // between; anything else gets the snapshot, which carries all of it (J-cex-spot-14 #8).
-    const missed = sub.since === null ? null : this.#resumeFrom(book, sub.since);
+    const missed = sub.since === null ? [] : this.#resumeFrom(book, sub.since);
     if (missed === null) {
       this.#write(sub, JSON.stringify(toSnapshot(book)));
     } else {
