@@ -42,7 +42,7 @@ export function helpRows(articles: readonly KbArticle[], cap: number, depositsHi
       id: article.id,
       title,
       lang: publishedLanguageFor(article.titleKey) ?? 'und',
-      href: helpHref(article.id, article.version),
+      href: helpHref(article.titleKey, article.version),
     });
   }
   return rows;
