@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useState, type CSSProperties } from 'react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { TimeLine, subtractDecimals } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
@@ -180,7 +180,7 @@ function Summary({ status, owner, figures }: { status: VenueUp; owner: string; f
       <p className="account-balance lt-num">
         <span className="lt-sr">{t('Equity')} </span>
         <span data-testid="perps-account-equity">
-          {equity ? <RollingDigits text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
+          {equity ? <Rolling text={`${shown(displayAmount(equity.equity, 2))} ${perpUnit(equity.asset)}`} /> : '—'}
         </span>
       </p>
       {today === null ? (
@@ -265,24 +265,6 @@ const DAY_START_NEAR_MS = 90 * 60_000;
  * hours, so its first point is not the day's start. The point taken is the last at or before 00:00 UTC within
  * `DAY_START_NEAR_MS`, else the first after it within that; with neither, or none published, null: never the window's change.
  */
-/** A figure whose digits roll to their new value, as the redesign's account value does: each digit is drawn from a
- *  column of 0 to 9 that slides to it (perps.css, .pd-roll). The text stays the figure's own, for reading and copying. */
-function RollingDigits({ text }: { text: string }) {
-  return (
-    <>
-      {[...text].map((ch, i) =>
-        ch >= '0' && ch <= '9' ? (
-          <span key={i} className="pd-roll" style={{ '--d': ch } as React.CSSProperties}>
-            {ch}
-          </span>
-        ) : (
-          ch
-        ),
-      )}
-    </>
-  );
-}
-
 export function dayPnl(pnl: PnlSeries | null): string | null {
   const span = daySpan(pnl);
   return span ? subtractDecimals(span.last.value, span.from.value) : null;
@@ -334,4 +316,26 @@ export function timeText(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+/**
+ * A figure whose digits roll to their new value, as the redesign's equity does: each digit stays in the text,
+ * drawn by a column of 0 to 9 that slides by its transform (perps.css `.pd-roll`). Digits are keyed from the end, so a
+ * figure that grows a digit rolls the ones it kept.
+ */
+function Rolling({ text }: { text: string }) {
+  const chars = [...text];
+  return (
+    <>
+      {chars.map((c, i) =>
+        /\d/.test(c) ? (
+          <span key={chars.length - i} className="pd-roll" style={{ '--pd-roll': c } as CSSProperties}>
+            {c}
+          </span>
+        ) : (
+          c
+        ),
+      )}
+    </>
+  );
 }

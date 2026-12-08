@@ -817,6 +817,32 @@
   transform: translateX(-1.1429rem);
 }
 
+/* The settings menu (DeskSettings): it comes and goes over 100ms, as the redesign's does, and its on/off rows draw the
+   desk's own knob, which slides by its transform over 200ms. */
+.lt-menu.lo-settings-menu {
+  transition-duration: var(--if-dur-100);
+}
+.lt-menu-switch:has(> .lo-switch-knob)::after {
+  content: none;
+}
+.lt-menu-switch > .lo-switch-knob {
+  position: absolute;
+  border-radius: 50%;
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--lit-text-1);
+}
+.lt-menu-switch[data-on='true'] > .lo-switch-knob {
+  transform: translateX(0.75rem);
+  background: var(--lit-page);
+}
+.lt-menu-switch[data-on='true']:dir(rtl) > .lo-switch-knob {
+  transform: translateX(-0.75rem);
+}
+
 /* ---- The desk's own: where each one sits, and the kit's parts drawn to the redesign's measures. ---- */
 .pd .lo-panel,
 .pd .lt-dialog:has(.lo-settings-body, .lo-shortcuts-body) {

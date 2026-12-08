@@ -150,7 +150,7 @@ export async function fetchTicketExtras(id: string, signal?: AbortSignal): Promi
 }
 
 /** The card when the console refused the read itself: unread, with the console's code. */
-export function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
+function consoleRefusedCard(status: number, code: string | null, now: Date = new Date()): SupportCustomerView {
   const refused = {
     kind: 'failed',
     code,
@@ -330,7 +330,7 @@ const ACTIONS: readonly string[] = [
 ];
 
 /** Strict reader: anything that is not exactly a known answer is "outcome not known", never a success. */
-export function readActionReply(raw: unknown): ActionReply {
+function readActionReply(raw: unknown): ActionReply {
   if (
     isRecord(raw) &&
     raw.ok === true &&

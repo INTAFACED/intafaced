@@ -21,13 +21,13 @@ export interface AllowancesChain {
  * many nodes refuse a wider `eth_getLogs` range. A pool the factory lists is always checked whatever its age; only an
  * approval to some other spender older than this is not found, and the answer names the first block read.
  */
-export const APPROVAL_LOG_BLOCKS = 10_000n;
+const APPROVAL_LOG_BLOCKS = 10_000n;
 
 /** The most (token, spender) candidates one read checks. A read bound, not a product limit: the answer says when it was hit. */
-export const ALLOWANCE_READ_LIMIT = 500;
+const ALLOWANCE_READ_LIMIT = 500;
 
 /** How many `allowance()` reads run at once: one public request must not flood the service's node. */
-export const ALLOWANCE_READ_CONCURRENCY = 16;
+const ALLOWANCE_READ_CONCURRENCY = 16;
 
 /** `Promise.allSettled` over `items`, at most `limit` at a time, results in input order. */
 async function settledInBatches<T, R>(items: readonly T[], limit: number, read: (item: T) => Promise<R>) {

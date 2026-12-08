@@ -25,8 +25,8 @@ import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } 
 import { callAs } from '../../shared/api';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
-export type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
-export type { CommitOutcome, RecordUpdate } from './rebase';
+type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
+export type { RecordUpdate } from './rebase';
 
 export interface RecordStore<T> {
   status: RecordStatus;
@@ -39,12 +39,12 @@ export interface RecordStore<T> {
 }
 
 /** The stored reply of a set: the record as the account now holds it, with the outcome. */
-export const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
+const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
 /** The stored reply of a saved-screens set (`trade.screens`). */
 const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** The code inside a refusal: the identity code the service sent (`identity.watchlist_cap_exceeded`), else 'not-saved'. */
-export function refusalCode(message: string | undefined): string {
+function refusalCode(message: string | undefined): string {
   const match = /identity\.[a-z_]+|preferences\.version_conflict/.exec(message ?? '');
   return match ? match[0] : 'not-saved';
 }

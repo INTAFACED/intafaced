@@ -42,13 +42,13 @@ export interface TargetRateLimitConfig {
 }
 
 /** Register: few SMS/emails per window — each one costs money and attention. */
-export const DEFAULT_REGISTER_LIMIT: TargetRateLimitConfig = {
+const DEFAULT_REGISTER_LIMIT: TargetRateLimitConfig = {
   max: 3,
   windowMs: 15 * 60_000,
 };
 
 /** Verify: more headroom than register (typos), still far below 1e6 brute force. */
-export const DEFAULT_VERIFY_LIMIT: TargetRateLimitConfig = {
+const DEFAULT_VERIFY_LIMIT: TargetRateLimitConfig = {
   max: 10,
   windowMs: 15 * 60_000,
 };
@@ -81,7 +81,7 @@ function resolveCfg(opts: TargetRateLimiterOptions, op: TargetRateOp): TargetRat
  * Process-local sliding window. Kept for unit tests that must not need a
  * database. Production wires `PostgresTargetRateLimiter`.
  */
-export class MemoryTargetRateLimiter implements TargetRateLimiterPort {
+class MemoryTargetRateLimiter implements TargetRateLimiterPort {
   private readonly hits = new Map<string, number[]>();
   private readonly opts: TargetRateLimiterOptions;
   private readonly now: () => number;

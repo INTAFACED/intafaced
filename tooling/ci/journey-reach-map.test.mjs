@@ -1596,7 +1596,7 @@ test('builtMap: a dispatched build counts only when its commit is in main histor
   }
 });
 
-test('the map is built by a dispatch Main trust starts after a green journeys run on main, never by a run that skips', () => {
+test('the map is built by a dispatch Main trust starts after every finished journeys run on main, green or red, never by a run that skips', () => {
   const map = readFileSync(join(ROOT_DIR, '.github/workflows/journey-reach-map.yml'), 'utf8');
   const on = map.slice(map.indexOf('\non:\n'), map.indexOf('\npermissions:'));
   assert.match(on, /^\non:\n {2}workflow_dispatch:\n$/, 'a dispatch alone');
@@ -1611,11 +1611,14 @@ test('the map is built by a dispatch Main trust starts after a green journeys ru
   assert.ok(trust.indexOf('\n  map:\n') > 0, 'a map job');
   for (const term of [
     "github.event.workflow_run.name == 'Real-app journeys'",
-    "github.event.workflow_run.conclusion == 'success'",
+    'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
     "github.event.workflow_run.head_branch == 'main'",
     'github.event.workflow_run.head_repository.full_name == github.repository',
   ])
     assert.ok(job.includes(term), term);
+  // A red main must not stop the map (project-state#4480): only a green run started it, and from 7 Dec 2026 08:54 UTC
+  // none came, so every pull request ran the whole suite.
+  assert.doesNotMatch(job.slice(0, job.indexOf('runs-on:')), /conclusion == 'success'/, 'a red run starts a build too');
   assert.match(job, /gh workflow run journey-reach-map\.yml --repo "\$REPO" --ref main/);
   assert.match(job, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/, 'the workflow token: its dispatch is the one that counts');
 });

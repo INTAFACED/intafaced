@@ -13,16 +13,9 @@ import { placesOf } from '../desk/text';
 import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
-import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
+import { BLANK_ENTRY, ticketBlock, ticketCost, timeLeft, type Side, type TicketEntry } from './model';
 import { kvRows, PickField, useFigure } from './shared';
 
-/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
-export interface TicketEntry {
-  side: Side;
-  size: string;
-  price: string;
-}
-export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 interface Review {
   draft: Draft;
   preview: Preview;

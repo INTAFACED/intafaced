@@ -94,7 +94,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { JOURNEY_TEST, isSharedSetup } from './journey-seal.mjs';
+import { JOURNEY_TEST, isSharedSetup, pullFiles } from './journey-seal.mjs';
 import { TOUCH_JOB } from './main-first.mjs';
 import {
   REACH_MAP_MODE,
@@ -135,6 +135,8 @@ export const JOURNEY_CI = [
   'tooling/ci/journey-shard.test.mjs',
   // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
   'tooling/ci/postgres-skip-durability.sh',
+  // test-infra writes its test environment on every shard (#14586).
+  'tooling/ci/test-env.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
@@ -190,6 +192,50 @@ export const JOURNEY_CI = [
   'tooling/ci/test-judge/JUDGE.md',
 ];
 
+/**
+ * The files only the judges read: they decide how a journeys run is judged, picked, sealed or reverted, and change
+ * nothing a journey executes (the app, the stack, a shard's setup, a test). A change to them runs the CANARY, a real
+ * run for the changed judge to read, and main's full run after the merge judges the rest (OWNER 249 (3): "a PR runs
+ * only the journeys it touches, the full suite runs on main after a merge"). Beside product code they add nothing, so
+ * that code keeps its own pick. The touch job and the seal run the default branch's copies, so a pull request can't
+ * judge itself with its own. Kept full: the shard's setup (journey-shard.sh, postgres-skip-durability.sh,
+ * assert-test-db-env.mjs), the revert's stack probe, the map and every other JOURNEY_CI file. (Failure it prevents:
+ * on 8 Dec 2026, 16 of 21 sampled PR runs of 50 or more shards were full only through these, about 199 browser
+ * journey files each; a baseline-only PR, #14669, ran them all and carried main's reds.)
+ */
+export const JUDGE_ONLY = [
+  'tooling/ci/journey-seal.mjs',
+  'tooling/ci/journey-touch.mjs',
+  'tooling/ci/journey-carry.mjs',
+  'tooling/ci/journey-carry.test.mjs',
+  'tooling/ci/journey-verdict.mjs',
+  'tooling/ci/journey-verdict.test.mjs',
+  'tooling/ci/proven-steps.json',
+  'tooling/ci/proven-steps.mjs',
+  'tooling/ci/beta-hides.mjs',
+  'tooling/ci/beta-proof-held.json',
+  'tooling/ci/tooling-reach.mjs',
+  'tooling/ci/post-merge-trust.mjs',
+  'tooling/ci/menu-reach.mjs',
+  'tooling/ci/menu-reach.test.mjs',
+  'tooling/ci/review-marker.mjs',
+  'tooling/ci/look-paths.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
+  'tooling/ci/factory-switch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/run-jobs.mjs',
+  'tooling/ci/journeys-revert.mjs',
+  'tooling/ci/app-token.mjs',
+  'tooling/ci/bisect-main.mjs',
+  'tooling/ci/exact-revert.mjs',
+  'tooling/ci/test-judge.mjs',
+  'tooling/ci/judged-paths.mjs',
+  'tooling/ci/test-judge/JUDGE.md',
+  'docs/runbooks/journey-baseline.json',
+  'docs/runbooks/regression-issue-state.md',
+];
 /**
  * The docs a journeys run can read: the journeys index and the baseline (docs/roadmap, docs/runbooks), and every doc a
  * product source, a journey file or a script the journeys run executes names by path. A file ends without `/`, a folder
@@ -511,7 +557,7 @@ export function stackImporters(paths, texts) {
   return [...new Set(out)].sort();
 }
 
-/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'none' }. `stack`: a service's own
+/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'judge', why } | { kind: 'none' }. `stack`: a service's own
  *  stack file, which only a pull request that names a journey narrows (journeyTouch). */
 export function pathKind(path) {
   const k = kindOf(String(path));
@@ -538,6 +584,7 @@ function kindOf(p) {
   const recording = HL_RECORDING.exec(p);
   if (recording && JOURNEY_TEST.test(`apps/customer/tests/real-app/${recording[1]}.pw.mjs`))
     return { kind: 'file', file: `${recording[1]}.pw.mjs` };
+  if (JUDGE_ONLY.includes(p)) return { kind: 'judge', why: 'a file only the judges read (JUDGE_ONLY)' };
   if (JOURNEY_CI.includes(p)) return { kind: 'full', why: 'a check the journeys run uses (JOURNEY_CI)' };
   if (FACTORY_SCRIPTS.includes(p)) return { kind: 'none' };
   for (const [re, why] of FULL_RULES) if (re.test(p)) return { kind: 'full', why };
@@ -604,6 +651,7 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
     } else if (k.stack) stack.push({ path: printable(p), why: k.why });
     else if (k.kind === 'full') full.push({ path: printable(p), why: k.why });
     else if (k.kind === 'file' && atHead(p)) files.add(k.file);
+    else if (k.kind === 'judge') for (const f of CANARY) files.add(f);
   }
   let because;
   let byName;
@@ -1433,10 +1481,34 @@ function readPicks(repo, sha, runs, self) {
   return picks;
 }
 
+/**
+ * A pull request's changed paths as its journeys run picks from them (real-app-journeys.yml's pick step): the seal's own
+ * reader (journey-seal.mjs pullFiles: a renamed file by both names, 3,000 or more fails closed), so the pick and the seal
+ * read one list. The pull request is read as it is now and its head must still be `sha`, the run's checkout; the event's
+ * `changed_files` decides nothing. (Failure it prevents: a base change left that count stale, 26 against a whole
+ * listing of 3, so the pick fell back to the CANARY and never read the reach map while the seal applied it, and the seal
+ * asked for journeys the run never ran: #14599, #14603.)
+ */
+export async function pullPaths(get, repo, n, sha) {
+  const head = (await get(`/repos/${repo}/pulls/${n}`))?.head?.sha;
+  if (!sha || head !== sha) throw new Error(`#${n}'s head is ${head ?? 'unreadable'}, not this run's checkout ${sha || '(none)'}`);
+  return pullFiles(get, repo, n);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--reuse') return reuseMain();
   if (args[0] === '--carried') return carriedMain();
+  // --pull-files <n> <out>: the pull request's changed paths, one a line (pullPaths), for the pick step.
+  if (args[0] === '--pull-files') {
+    const paths = await pullPaths(
+      async (path) => JSON.parse(ghApi(path.replace(/^\//, ''))),
+      process.env.GITHUB_REPOSITORY || 'INTAFACED/intafaced',
+      Number(args[1]),
+      process.env.HEAD_SHA,
+    );
+    return writeFileSync(args[2], paths.map((p) => `${p}\n`).join(''));
+  }
   if (args[0] === '--dispatch') return console.log(dispatchTarget(process.env.JOURNEYS_TARGET, checkoutJourneyFiles()));
   // --fallback: the CANARY with every file of each of its journeys, for a pull request's run when its paths can't be
   // read or judged (real-app-journeys.yml's pick step): never the full suite.

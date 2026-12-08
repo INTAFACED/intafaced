@@ -27,11 +27,11 @@ type PushSubscriptionLike = {
 };
 
 /** The service worker that shows a pushed notice and opens its room when pressed. */
-export const PUSH_WORKER = '/push-sw.js';
+const PUSH_WORKER = '/push-sw.js';
 
 const asPermission = (value: string): DevicePermission => (value === 'granted' || value === 'denied' ? value : 'default');
 
-export function hasPush(host: PushHost): boolean {
+function hasPush(host: PushHost): boolean {
   return Boolean(host.Notification && host.PushManager && host.navigator.serviceWorker);
 }
 
@@ -51,7 +51,7 @@ export async function askPermission(host: PushHost): Promise<DevicePermission> {
 }
 
 /** A URL-safe base64 key (no padding) as the bytes `pushManager.subscribe` takes. */
-export function keyBytes(key: string): Uint8Array {
+function keyBytes(key: string): Uint8Array {
   const base64 = (key + '='.repeat((4 - (key.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 }

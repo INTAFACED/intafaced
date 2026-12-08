@@ -4,10 +4,13 @@
     "J-home-ia-02": "walks every door and area of the full app (its #1 checks the full menu)"
   },
   "shownWithoutStep": {
-    "/account/investing": "the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet"
+    "/account/investing": "the account overview: its issue asks for it on the beta with real values (issue 14390); no journey step shows it yet",
+    "/academy/:slug": "the lesson a Learn card opens (issue 14391): Learn is on the beta, so its cards open here; no journey step shows it yet",
+    "/learn": "Learn, the Academy's index: its issue asks for it on the beta with our real courses (issue 14391), and the desk walk looks for it under More (issue 14543); no journey step shows it yet"
   },
   "rooms": [
     "/",
+    "/academy/:slug",
     "/account/investing",
     "/agents",
     "/agents/:agentId",
@@ -36,6 +39,7 @@
     "/help/official-channels",
     "/helpdetail",
     "/home",
+    "/learn",
     "/login",
     "/mining",
     "/mining/rewards",

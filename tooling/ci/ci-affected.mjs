@@ -182,6 +182,8 @@ const RUST_READS = new Set([
   'packages/config/src/jurisdiction.ts',
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
+  // crates/svc-dex/tests/boot.rs: the local-test refusal code is the one packages/config publishes.
+  'packages/config/src/local-test-guard.ts',
 ]);
 /** Source the Rust ledger's recorded tables come from (crates/svc-ledger/scripts/record-posting.mjs, checked in the Rust job). */
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];

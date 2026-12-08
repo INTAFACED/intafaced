@@ -4,7 +4,7 @@
 import { dec, str, type Scaled } from '../../../data/decimal';
 
 export type PlanInput = { totalQty: string; durationMs: number; sliceIntervalMs: number; lotSize: string };
-export type PlanFailure = 'qty' | 'schedule' | 'tooLong' | 'belowLot';
+type PlanFailure = 'qty' | 'schedule' | 'tooLong' | 'belowLot';
 export type Plan =
   { ok: true; slices: number; perSlice: string; lastSlice: string; planned: string; leftOut: string } | { ok: false; why: PlanFailure };
 

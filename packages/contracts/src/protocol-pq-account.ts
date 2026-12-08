@@ -77,11 +77,18 @@ const chainSeconds = z.string().regex(/^(0|[1-9][0-9]{0,15})$/);
  * The account's withdrawal addresses (J-wallet-27 #5), as the chain reports them: the only places money ever leaves to.
  * Each becomes usable at `usableAt` (chain seconds), `delaySeconds` after it was added; until then it can be cancelled.
  */
+/** USDC as a decimal string, to the venue's 8 decimals: what a withdrawal sends, and the day's limit. */
+const usdc = z.string().regex(/^(0|[1-9][0-9]{0,10})(\.[0-9]{1,8})?$/);
+
 export const protocolPqWithdrawalAddressesSchema = z.object({
   account: address,
   /** How long a new address waits on this account: 48 hours on any network a person uses; less only on a TEST chain. */
   delaySeconds: chainSeconds,
   addresses: z.array(z.object({ address, usableAt: chainSeconds })),
+  /** The most USDC that may leave the account in one UTC day (chain time), the account's own, fixed when it was made. */
+  dayLimit: usdc,
+  /** What may still leave today. */
+  leftToday: usdc,
 });
 export type ProtocolPqWithdrawalAddresses = z.infer<typeof protocolPqWithdrawalAddressesSchema>;
 
@@ -112,3 +119,44 @@ export const protocolPqWithdrawalAddressSendInputSchema = z
     signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
   })
   .strict();
+
+/** A withdrawal of the venue's USDC to one of the person's withdrawal addresses (J-wallet-27 #6). */
+export const protocolPqWithdrawPrepareInputSchema = z.object({ to: address, amount: usdc }).strict();
+/**
+ * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
+ * signs: the address, the amount (and the same in the venue's 8-decimal wei, which is what is signed), this chain, the
+ * account, its next nonce and the signature's deadline; and what is left of the day's limit, shown.
+ */
+export const protocolPqWithdrawPrepareOutputSchema = z.object({
+  account: address,
+  chainId: z.number().int().positive(),
+  to: address,
+  amount: usdc,
+  amountWei: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  leftToday: usdc,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  deadline,
+  digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+});
+export const protocolPqWithdrawSendInputSchema = z
+  .object({
+    to: address,
+    amount: usdc,
+    deadline,
+    by: z.enum(['main', 'backup']),
+    signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
+  })
+  .strict();
+/**
+ * What the chain reports of the withdrawal: the account's own Withdrawn event, in this transaction, at this block's time.
+ * The venue takes or refuses the send after that block; only the venue's record says it went.
+ */
+export const protocolPqWithdrawSendOutputSchema = z.object({
+  account: address,
+  to: address,
+  amount: usdc,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
+  sentAt: chainSeconds,
+});
+export type ProtocolPqWithdrawSend = z.infer<typeof protocolPqWithdrawSendOutputSchema>;

@@ -25,8 +25,6 @@ export const ROUTING_DECISION_KIND = 'pay.routing.decision' as const;
 /** v1 reference profiles in decide.ts — listed here for honesty board only. */
 export const REFERENCE_PROFILE_RAIL_IDS = ['crypto-native', 'card-sandbox', 'bank-transfer-sandbox'] as const;
 
-export type RoutingPolicySummary = ReturnType<typeof describeRoutingPolicy>;
-
 /** Public honesty board for pay.routing — mechanism only, live PSP Class X. */
 export function describeRoutingPolicy() {
   return {

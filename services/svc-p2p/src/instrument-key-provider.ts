@@ -31,7 +31,7 @@ export class LocalTestKmsRefusedError extends Error {
 }
 
 /** Open/seal failed. The message is the code only: no plaintext, no blob. */
-export class LocalTestSealError extends Error {
+class LocalTestSealError extends Error {
   readonly code = 'p2p.local_test_seal_failed' as const;
   constructor() {
     super('p2p.local_test_seal_failed');

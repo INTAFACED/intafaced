@@ -49,7 +49,7 @@ export function saveKey(link: StudioLink): string {
     : `studio.save:${link.clientStrategyId}`;
 }
 
-export function parseLink(raw: string | null): StudioLink | null {
+function parseLink(raw: string | null): StudioLink | null {
   if (!raw) return null;
   try {
     const row = JSON.parse(raw) as Record<string, unknown>;

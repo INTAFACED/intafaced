@@ -9,7 +9,7 @@ import { composeServiceBlock } from '@intafaced/config/compose';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 
-export function tradeComposeBlock(): string {
+function tradeComposeBlock(): string {
   const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   return composeServiceBlock(compose, 'svc-trade');
 }

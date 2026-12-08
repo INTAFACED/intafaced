@@ -134,7 +134,7 @@ const sameUser = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** A scope as typed, made canonical, or refused by `trade_ops.copy_bots_scope_invalid`. */
-export function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: string } {
+function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: string } {
   const raw = (input.value ?? '').trim();
   if (input.kind === 'lead') {
     if (!LEADER_REF.test(raw)) throw new TradeOpsError('copy_bots_scope_invalid', 'Type the lead’s listing reference.');
@@ -156,12 +156,7 @@ export function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; 
 }
 
 /** What an approval binds: the request, the operation and the scope. The console hashes the same canonical form. */
-export function pauseApprovalPayload(input: {
-  requestId: string;
-  op: PauseOp;
-  kind: PauseScopeKind;
-  value: string;
-}): Record<string, unknown> {
+function pauseApprovalPayload(input: { requestId: string; op: PauseOp; kind: PauseScopeKind; value: string }): Record<string, unknown> {
   return {
     actionType: input.op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION,
     requestId: input.requestId,

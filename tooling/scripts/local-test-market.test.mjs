@@ -1,4 +1,3 @@
-// tooling-tests: first. It takes about 95 s on CI (#14528).
 // Proves, without starting or touching anything: the living-market script refuses outside the
 // local test stack, and its synthetic price walk and quote ladder are deterministic, bounded and
 // integer-only. Run: pnpm local:market:test
@@ -135,6 +134,8 @@ try {
   );
   assert.equal(between.status, 0, between.stderr);
   assert.deepEqual(JSON.parse(readFileSync(holdFile, 'utf8')), {}, 'a hold outlived the journey file that set it');
+  // With no maker running the restore waits for none of its cycles (it waited 90 s here before).
+  assert.doesNotMatch(between.stdout, /market maker not settled/, 'the restore waited for a maker that is not running');
   // 4d. Entering a journey file asks for a still market (no walk, no crossing) unless the file has a `// Market: live`
   // line; with no maker running, the request waits in its file for the maker's next start. `live` clears it.
   const stillFile = join(dirname(holdFile), 'market-still.json');

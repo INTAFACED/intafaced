@@ -8,7 +8,8 @@ import { testChain, testPolicyLive } from '../options/fixtures';
 import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { DeskSettingsProvider, type DeskSettingsValue } from './desk-settings';
-import { OptionChain, OptionPayoff, useDeskOptions, type ChainKept } from './DeskOptions';
+import { OptionChain, OptionPayoff, type ChainKept } from './DeskOptions';
+import { useDeskOptions } from './options-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -13,7 +13,7 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { SupportError } from './support-service.js';
 
 export const SUPPORT_CHAT_EMAIL_UNPROVED = 'support.chat_email_unproved';
-export const SUPPORT_CHAT_EMAIL_UNAVAILABLE = 'support.chat_email_unavailable';
+const SUPPORT_CHAT_EMAIL_UNAVAILABLE = 'support.chat_email_unavailable';
 
 /** The chat mail as svc-support asks for it. `null` from `send` means no mailbox is connected (`vendor.email`). */
 export interface ChatMailPort {

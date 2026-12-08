@@ -12,8 +12,6 @@ import { checkAutoDeltaHedge, DELTA_HEDGE_PATH } from './delta-hedge.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { DELTA_HEDGE_PATH };
-
 export interface DeltaHedgeRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;

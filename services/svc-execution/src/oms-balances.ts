@@ -19,8 +19,8 @@ export type OmsBalancesInput = {
   readonly balancesByVenue?: Readonly<Record<string, OmsBalancesFn>>;
 };
 
-export type OmsBalancesOk = { readonly ok: true; readonly balances: VenueBalance[] };
-export type OmsBalancesRefuse =
+type OmsBalancesOk = { readonly ok: true; readonly balances: VenueBalance[] };
+type OmsBalancesRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

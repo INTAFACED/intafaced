@@ -33,7 +33,7 @@ const UNKNOWN: Extract<BulkReply, { ok: false }> = {
 };
 
 /** Strict reader: only a known answer with every request in it is a success; anything else is "outcome not known". */
-export function readBulkReply(raw: unknown, sent: BulkExpected): BulkReply {
+function readBulkReply(raw: unknown, sent: BulkExpected): BulkReply {
   if (isRecord(raw) && raw.ok === true && raw.action === 'bulk' && typeof raw.summary === 'string') {
     const rows = readBulkResults({ batchKey: sent.batchKey, results: raw.results }, sent);
     return rows ? { ok: true, summary: raw.summary, rows } : UNKNOWN;

@@ -9,14 +9,14 @@ import { useSyncedCharts, type SyncChartHost } from '../../../shared/chart-sync'
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
-import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
+import { useVenueOrdersTitle } from '../../../features/trade/orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
-import { useDeskOptions } from './DeskOptions';
+import { useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
@@ -33,7 +33,8 @@ import {
   chartSyncOf,
   createLayout,
   firstLayouts,
-  firstTab,
+  shownTab,
+  type PickedPart,
   moveTo,
   panelTypesOf,
   phoneTabOf,
@@ -212,8 +213,10 @@ export function PerpsFrame(parts: DeskParts) {
   const stepFirst = useUnverified() || !parts.owner;
   const tree = treeOf(desk);
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
-  const [picked, setPicked] = useState<PhoneTab | null>(null);
-  const tab = picked && tabs.some((one) => one.tab === picked) ? picked : firstTab(tabs);
+  // The part picked belongs to the layout it was picked in: another layout opens on its own part (issue 14541).
+  const [pickedIn, setPickedIn] = useState<PickedPart | null>(null);
+  const setPicked = (next: PhoneTab) => setPickedIn({ layout: layout.id, tab: next });
+  const tab = shownTab(pickedIn, layout.id, tabs, desk);
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
@@ -223,7 +226,7 @@ export function PerpsFrame(parts: DeskParts) {
   const [layoutSeen, setLayoutSeen] = useState(layout.id);
   if (layoutSeen !== layout.id) {
     setLayoutSeen(layout.id);
-    setPicked(null);
+    setPickedIn(null);
   }
   const [symbolSeen, setSymbolSeen] = useState(parts.market.symbol);
   if (symbolSeen !== parts.market.symbol) {
@@ -237,7 +240,8 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // The option ticket keeps its own foot (Review order, Cancel): the perpetual's Long/Short bar is not drawn over it.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;

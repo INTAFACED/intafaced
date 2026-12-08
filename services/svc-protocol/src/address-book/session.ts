@@ -51,7 +51,7 @@ export class WalletSessionRefusedError extends Error {
 }
 
 /** How long a challenge waits for its signature: an engineering bound, the same as svc-identity's wallet challenge. */
-export const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 /** The shortest secret accepted: 32 characters, as every other HMAC secret on the platform. */
 export const WALLET_SESSION_SECRET_MIN = 32;
 
