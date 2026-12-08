@@ -78,7 +78,7 @@ export function engineProtectionLines(
     const price = one.currentTrigger ?? one.triggerPrice;
     const kind = protectionKind(one.kind);
     if (one.symbol !== symbol || one.restsOn !== 'engine' || one.status !== 'armed' || price === null) return [];
-    if (position?.symbol !== symbol || position.side !== (one.side === 'sell' ? 'long' : 'short')) return [];
+    if (position?.symbol !== symbol || position.side !== (one.side === 'sell' ? 'short' : 'long')) return [];
     if (!drawsOrderKind(look, kind) || parseAmount(price) <= 0n) return [];
     return [
       {
