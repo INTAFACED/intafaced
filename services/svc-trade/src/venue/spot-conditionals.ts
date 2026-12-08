@@ -1161,7 +1161,7 @@ export class VenueSpotConditionals {
       }
       // Signed with no answer and not on the venue (a pass that crashed after signing it, say): never sent from here, a
       // cancel must not put an order up. The row stays `cancelling`, visible, and each pass reads the key again.
-      if (!read || read.state !== 'accepted' || !read.order || VENUE_ORDER_FINAL[read.order.status]) {
+      if (!read || read.state !== 'accepted' || !read.order || VENUE_ORDER_FINAL[read.order.status] || read.order.filled !== ZERO) {
         if (read && (read.state === 'unknown' || (read.state === 'accepted' && !read.order))) return; // not settled yet
         continue;
       }
