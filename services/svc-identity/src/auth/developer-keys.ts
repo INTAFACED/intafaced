@@ -390,9 +390,7 @@ async function assertAccountKeyAllowed(deps: DeveloperKeysDeps, userId: string, 
     throw new DeveloperKeyError('That account is not one of your live sub-accounts', 'identity.key_account_denied');
   }
   const cap = deps.portfolioKeyCap ?? null;
-  if (cap === null) {
-    throw new DeveloperKeyError('The number of keys a sub-account may hold is not set', 'identity.portfolio_key_cap_unset');
-  }
+  if (cap === null) return;
   const live = await sql<Array<{ n: number }>>`
     SELECT count(*)::int AS n FROM api_keys
     WHERE user_id = ${userId} AND account_id = ${checked.accountId} AND revoked = false AND (expires_at IS NULL OR expires_at > now())
