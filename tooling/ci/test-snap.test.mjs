@@ -1,7 +1,7 @@
 // test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cited, dropReexports, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
+import { cited, dropReexports, namedTests, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
 
 test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
   const src = [
@@ -177,5 +177,28 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
       (p) => files.includes(p),
     ),
     ['a/src/push-sw.test.ts'],
+  );
+});
+
+test('a test another kept file names by path stays: a done bar, the tracker, a verdict; history, fixtures and docs never hold one', () => {
+  const tests = [
+    'services/svc-notify/src/alerts/evaluate.test.ts',
+    'services/svc-notify/src/a.test.ts',
+    'services/svc-notify/src/b.test.ts',
+    'services/svc-notify/src/c.test.ts',
+    'services/svc-notify/src/d.test.ts',
+  ];
+  const text = {
+    'services/svc-notify/src/alerts-mount-vs-tracker.ts': "export const ALERTS_DONE_BAR_TEST_FILES = ['alerts/evaluate.test.ts'];\n",
+    'tooling/tracker/features.mjs': "tests: ['services/svc-notify/src/a.test.ts'],\n",
+    'services/svc-notify/src/alerts/other.ts': '// see ./x.test.ts and src/b.test.ts\n',
+    'tooling/ci/test-catches.json': '"services/svc-notify/src/c.test.ts": "x"',
+    'tooling/ci/fixtures/journey-touch-19-nov.json': '"services/svc-notify/src/d.test.ts"',
+    'services/svc-notify/README.md': 'services/svc-notify/src/d.test.ts',
+    'services/svc-notify/src/a.test.ts': '// names ./b.test.ts but leaves with the cut\n',
+  };
+  assert.deepEqual(
+    namedTests(tests, Object.keys(text), (f) => text[f]),
+    ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
   );
 });

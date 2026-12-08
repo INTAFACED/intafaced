@@ -285,6 +285,42 @@ export function cited(files, grep, gone) {
   return out;
 }
 
+// Files whose mention of a path is history or a fixture, never a read: a test listed there may go.
+const NOT_A_READ = /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|\.md$/;
+const PATH_CH = /[\w.@/-]/;
+
+/** The paths `text` (the file `from`) names that end in a test file name, read as the file names them: from the repo root,
+ *  from `from`'s folder, from its package or its package's src. */
+export function namedTestPaths(from, text) {
+  const out = new Set();
+  const parts = from.split('/');
+  const pkg = ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : '';
+  for (const mark of ['.test.', '.spec.']) {
+    for (let i = text.indexOf(mark); i >= 0; i = text.indexOf(mark, i + 1)) {
+      let a = i;
+      while (a > 0 && PATH_CH.test(text[a - 1])) a--;
+      let b = i + mark.length;
+      while (b < text.length && /\w/.test(text[b])) b++;
+      const tok = text.slice(a, b);
+      for (const c of [tok, posix.join(posix.dirname(from), tok), pkg && posix.join(pkg, tok), pkg && posix.join(pkg, 'src', tok)])
+        if (c) out.add(posix.normalize(c));
+    }
+  }
+  return out;
+}
+
+/** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
+ *  evidence, a source-text verdict's guard): deleting one turns that file's check red. `files`: the tracked files. */
+export function namedTests(tests, files, read) {
+  const leaving = new Set(tests);
+  const out = new Set();
+  for (const f of files) {
+    if (leaving.has(f) || NOT_A_READ.test(f)) continue;
+    for (const p of namedTestPaths(f, read(f))) if (leaving.has(p)) out.add(p);
+  }
+  return [...out].sort();
+}
+
 /**
  * The test files of `tests` that reach any of `targets`, directly or through files of `between` (code leaving with this
  * cut): keeping those tests keeps the targets reached. `read` gives a file's text as it was before the cut.
@@ -332,7 +368,11 @@ function main() {
   const root = process.cwd();
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
-  const gone = list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const naming = git(['grep', '-l', '-I', '-e', '.test.', '-e', '.spec.']).stdout.split('\n').filter(Boolean);
+  const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
+  if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
+  const gone = listed.filter((f) => !named.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
@@ -350,9 +390,14 @@ function main() {
     }
     let edited = 0;
     const editedNow = [];
+    const binary = [];
     for (const [file, names] of exportsBy) {
       if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
       const before = readFileSync(file, 'utf8');
+      if (before.includes('\0')) {
+        binary.push(file); // git shows no text diff of it, so no reviewer could read the edit
+        continue;
+      }
       const { src } = unexport(file, before, names);
       const after = prune(file, src, names);
       if (after !== before) {
@@ -392,7 +437,7 @@ function main() {
     );
     const leaving = new Set([...gone, ...removed, ...files]);
     const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
-    const kept = cited(files, grep, leaving);
+    const kept = [...cited(files, grep, leaving), ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] }))];
     if (kept.length) {
       // A file another file reads by path stays reached: the tests that reached it stay, and the cut starts again
       // without them (an edit made already could have taken away what they import).
