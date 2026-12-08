@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { journeyState, stackUrl } from './stack.mjs';
+import { journeyState, mailedCodes, nextMailedCode, stackUrl } from './stack.mjs';
 import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
 import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
@@ -616,7 +616,25 @@ test(`${J} #8 signs in on another device with only the backup passkey and withdr
   // Signed out: the room asks them to sign in and shows no account.
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(account(page).locator('[data-pq-address]')).toHaveCount(0);
-  await signIn(page, who);
+  // The sign-in is this device's own: with the owner's new-device check on, the device is authorised by the mailed code;
+  // with it off, identity trusts the browser as it signs in.
+  const seen = mailedCodes(who.email, 'new-device-code').length;
+  await page.goto('/login');
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  const authorise = page.getByRole('heading', { name: 'Authorise this device', exact: true });
+  await Promise.race([
+    page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 }),
+    authorise.waitFor({ timeout: 15_000 }),
+  ]);
+  if (await authorise.isVisible()) {
+    await page
+      .getByLabel('Device code from the email', { exact: true })
+      .fill(await nextMailedCode(who.email, seen, 20_000, 'new-device-code'));
+    await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+  }
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
   await openPostQuantum(page);
   await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
 
