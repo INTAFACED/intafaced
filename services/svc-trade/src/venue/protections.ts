@@ -1477,7 +1477,7 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     side: order.side,
     quantity: formatAmount(order.amount),
     triggerSource: trigger.source,
-    triggerPrice: formatAmount(trigger.price),
+    triggerPrice: formatAmount(order.price),
     limitPrice: kind === 'stop_limit' ? formatAmount(order.price) : null,
     trailingDistance: null,
     currentTrigger: null,
