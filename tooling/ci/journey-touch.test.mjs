@@ -2094,6 +2094,7 @@ test('journeyTouch: a render record or a screen harness file runs no journeys; a
   // No product file imports a harness file, so changing one changes nothing a journey loads.
   const grep = spawnSync('git', ['grep', '-lE', String.raw`from ['"][^'"]*/harness/`, '--', 'apps/customer', 'packages'], {
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   });
   assert.ok(grep.status === 0 || grep.status === 1, grep.stderr);
   // Any file that imports one must itself be a look-harness path or a test.
