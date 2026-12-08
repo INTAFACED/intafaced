@@ -315,7 +315,7 @@ export class GuestRequests {
       category: found.category,
       subject: found.subject,
       body: found.body,
-      clientRequestId: `guest-verify:${found.id}`,
+      clientRequestId: `guest-verify:${found.id}:${found.status}`,
     });
     // One access link per request, the same on every use of the emailed link: its secret is derived from the request id
     // under the sealing key, so it is never stored, and only its hash is kept to check it.
