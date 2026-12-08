@@ -5,11 +5,11 @@
  */
 const HOST_DISPATCH_RECEIPT = '/host-dispatch.json';
 const HOST_ROLES = ['apex', 'app', 'join'] as const;
-export type HostRole = (typeof HOST_ROLES)[number];
+type HostRole = (typeof HOST_ROLES)[number];
 const RECEIPT_SCHEMA_VERSION = 1;
 
 /** The receipt's free-text detail (network errors, edge paths) stays in the receipt: the public room shows the typed code. */
-export type HostRow = { role: HostRole; host: string | null; result: string };
+type HostRow = { role: HostRole; host: string | null; result: string };
 export type HostDispatchView = {
   /** 'receipt' when the deployment's receipt was read, else the typed code it could not be read with. */
   source: 'receipt' | 'host.receipt_missing' | 'host.receipt_invalid' | 'host.receipt_unreadable';

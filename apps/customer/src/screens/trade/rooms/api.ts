@@ -56,7 +56,6 @@ export type {
   RfqBoardStatus,
   ConvertBounds,
   OptionsPolicy,
-  GreeksAnswer,
   BatchItem,
 } from '@intafaced/contracts/trade-rooms';
 

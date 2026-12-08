@@ -60,5 +60,4 @@ const en = {
   termsVenueUnreadable: 'Could not be read',
   termsFailed: 'What leading needs could not be read. Try again in a moment.',
 } as const;
-export type LeadApplyCopyKey = keyof typeof en;
 export const leadApplyCopy = defineCopy('trade.leadApply', en);

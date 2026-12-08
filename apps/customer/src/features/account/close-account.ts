@@ -4,7 +4,6 @@ import type { StepUpBegin } from './security-step-up';
 const closureBlocker = z.object({ code: z.string(), count: z.number().int() });
 const closureBalance = z.object({ assetId: z.string(), amount: z.string() });
 export const closureCheck = z.object({ blockers: z.array(closureBlocker), balances: z.array(closureBalance) });
-export type ClosureCheck = z.infer<typeof closureCheck>;
 
 const closureView = z.object({
   id: z.string().guid(),

@@ -14,7 +14,7 @@ import { TEST_EVIDENCE_PREFIX, type BookHaltView, type LifecycleView } from './d
 
 const VENUE_MARKETS_POLL_MS = 60_000;
 
-export type VenueChartMode = Extract<ChartSource, { kind: 'venue' }> & {
+type VenueChartMode = Extract<ChartSource, { kind: 'venue' }> & {
   readonly deskMarkets: DeskMarket[];
 };
 

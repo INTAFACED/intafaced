@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { boxColours } from './box-colours';
 
 /** A series the hook added: it sets its data, and removes it after. */
-export interface LineHandle {
+interface LineHandle {
   setData(data: unknown[]): void;
 }
 

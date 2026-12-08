@@ -79,7 +79,7 @@ export interface PayoffRow {
   pnl: string;
 }
 
-export interface NetPremium {
+interface NetPremium {
   kind: 'debit' | 'credit' | 'flat';
   amount: string;
 }
