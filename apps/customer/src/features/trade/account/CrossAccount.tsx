@@ -7,6 +7,7 @@ import { VENUE_POLL_MS } from '../venue/poll';
 import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
 import { localeTime } from '@intafaced/i18n/display';
+import { formatAmount, parseAmount } from '../../../shared/money';
 
 /**
  * The venue account's cross collateral and its cross positions (J-derivatives-25 #7 #8), every figure exactly as the venue
@@ -23,6 +24,8 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
   const s = summary?.value ?? null;
   if (!s || s.collateral === undefined) return null;
   const rows = s.collateral.known ? s.collateral.value : null;
+  // Buying power: what the account's collateral is worth, summed over the venue's rows.
+  const buyingPower = rows ? formatAmount(rows.reduce((sum, r) => sum + parseAmount(r.value), 0n)) : s.buyingPower;
   return (
     <section className="lt-stack" data-testid="cross-collateral" aria-label={t('collateralTitle')}>
       <Button data-testid="cross-collateral-open" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -63,10 +66,10 @@ export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccount
               ))}
             </ScrollTable>
           )}
-          <p data-testid="buying-power" data-value={s.buyingPower ?? ''}>
-            {s.buyingPower === undefined
+          <p data-testid="buying-power" data-value={buyingPower ?? ''}>
+            {buyingPower === undefined
               ? t('buyingPowerNone', { venue: venue.name })
-              : t('buyingPower', { amount: s.buyingPower, asset: s.asset, venue: venue.name })}
+              : t('buyingPower', { amount: buyingPower, asset: s.asset, venue: venue.name })}
           </p>
         </>
       ) : null}
