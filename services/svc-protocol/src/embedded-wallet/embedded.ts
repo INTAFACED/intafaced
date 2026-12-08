@@ -214,7 +214,7 @@ export async function createEmbeddedWallet(
     userId: input.userId,
     idempotencyKey,
     provider: adapter.info.id,
-    providerWalletId: wallet.walletId,
+    providerWalletId: wallet.address,
     address: getAddress(wallet.address),
     test: adapter.info.test,
     createdAt: now,
