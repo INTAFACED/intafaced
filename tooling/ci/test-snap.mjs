@@ -28,7 +28,7 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
-import { casesStand, titleMatches } from './test-diff-guard.mjs';
+import { casesKept, titleMatches } from './test-diff-guard.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
@@ -594,7 +594,7 @@ function main() {
       if (before.includes('\0')) continue;
       const { src, removed } = cutCases(f, before, names);
       // Check 8 reads the same: every listed case must still stand, else the file stays whole.
-      if (!src || !removed || !casesStand(names, src)) continue;
+      if (!src || !removed || !casesKept(names, src, before, f)) continue;
       writeFileSync(f, src);
       git(['add', '--', f]);
       touched.add(f);
