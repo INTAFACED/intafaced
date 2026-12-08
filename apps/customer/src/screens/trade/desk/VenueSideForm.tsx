@@ -322,7 +322,6 @@ export function VenueSideForm({
     intent !== null &&
     !busy &&
     !waiting &&
-    short === null &&
     !refusedNow &&
     !tagBad &&
     !ownIdBad &&
