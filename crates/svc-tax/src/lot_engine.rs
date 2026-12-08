@@ -828,7 +828,9 @@ fn dispose(
         let mut taken_cost: Amount = Amount::ZERO;
         while remaining > Amount::ZERO && !pool.is_empty() {
             drew = true;
-            let picked_at = picked.and_then(|p| pool.iter().position(|i| *i == p));
+            let picked_at = picked
+                .and_then(|p| pool.iter().position(|i| *i == p))
+                .filter(|at| *at != 0);
             let idx = match picked_at {
                 Some(i) => i,
                 None => match book.pick(&pool, method) {
