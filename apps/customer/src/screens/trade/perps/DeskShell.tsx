@@ -56,11 +56,6 @@ export function DeskShell({
       className="pd"
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >
-      <div className="pd-aura" aria-hidden="true">
-        <div className="pd-aura-in">
-          <div className="pd-aura-glow" />
-        </div>
-      </div>
       <DeskSettingsProvider value={settings}>
         <ChartLookContext.Provider value={look}>
           <DeskViewProvider value={view}>

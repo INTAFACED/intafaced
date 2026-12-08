@@ -49,6 +49,9 @@
   .pd-room.rd {
     background: var(--bg);
   }
+  .pd-aura {
+    display: none;
+  }
   /* Stacked, a panel shows all it holds: nothing in it is cut at its edge. */
   .pd-room .pd-panel {
     overflow: visible;
@@ -84,20 +87,32 @@
    and each panel and the account's value chart over 200ms, on the medium curve; the chart's canvas fades in over 300ms on the ease-in-out curve. A
    table's cells move their width over 250ms on that curve, as his do. */
 .pd {
-  isolation: isolate;
   transition: opacity var(--if-dur-600) var(--if-ease-medium);
   @starting-style {
     opacity: 0;
   }
 }
-/* The redesign's aura: the market's 24-hour glow behind the desk, rising in over 3.4s while its colour fades up over 1s.
-   A wide window only, as the redesign draws it (1024px and wider). */
+/* The redesign's aura: the room's glow over its ground, drawn under the panels, rising in over 3.4s while its colour
+   fades up over 1s. The room leaves its own background to it on a computer's desk; a phone keeps its flat page. The
+   desk holds its own layers there, so the glow sits over the app's ground yet under the panels; never on a phone, where
+   the desk's flyouts must rise over the phone's door bar. */
+@media (width >= 1024px) {
+  .pd {
+    isolation: isolate;
+  }
+}
+@container room (min-width: 1024px) {
+  .pd-room.rd {
+    background: transparent;
+  }
+}
 .pd-aura {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
+  background: var(--bg);
 }
 .pd-aura-in,
 .pd-aura-glow {
@@ -114,15 +129,10 @@
   }
 }
 .pd-aura-glow {
-  background: var(--if-aura-24h);
+  background: radial-gradient(175rem 60.7143rem at 50% 0, var(--lit-top-glow), transparent);
   transition: opacity 1000ms var(--if-ease-medium);
   @starting-style {
     opacity: 0;
-  }
-}
-@media (width < 1024px) {
-  .pd-aura {
-    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -131,6 +141,7 @@
     transition: none;
   }
 }
+
 .pd-box,
 .pd .account-line {
   transition: opacity var(--if-dur-200) var(--if-ease-medium);

@@ -198,12 +198,6 @@ const shadows = {
   menu: '0 8px 24px rgba(0, 0, 0, 0.5)',
 } as const;
 
-/** The desk's aura: the redesign's glow behind a 24-hour market's workspace (its `gradients.aura.market.24h`, dark). */
-const auras = {
-  '24h':
-    'radial-gradient(134.48% 100% at 50.31% 0%, rgba(72, 106, 146, 0.6) 0%, rgba(46, 71, 106, 0.6) 19.5%, rgba(27, 20, 53, 0.36) 62%, rgba(4, 4, 4, 0) 100%)',
-} as const;
-
 /** Motion (UI-SPEC §2.5). All collapse to 0 ms under prefers-reduced-motion. */
 export const motion = {
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
@@ -320,7 +314,6 @@ export function cssVars(): Record<string, string> {
   for (const [k, v] of Object.entries(space).sort((x, y) => parseFloat(x[1]) - parseFloat(y[1]))) out[`--if-space-${k}`] = v;
   for (const [k, v] of Object.entries(sizes)) out[`--if-${k}`] = v;
   out['--if-shadow-menu'] = shadows.menu;
-  for (const [k, v] of Object.entries(auras)) out[`--if-aura-${k}`] = v;
   out['--if-ease'] = motion.ease;
   out['--if-t-fast'] = motion.fast;
   out['--if-t-menu'] = motion.menu;
