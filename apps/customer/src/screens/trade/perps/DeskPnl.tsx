@@ -215,11 +215,11 @@ function OwnTrades({ status, owner, masked }: { status: VenueUp; owner: string; 
   const rules = useMemo(() => (journal && journal.trades.length > 0 ? equityOf(journal) : null), [journal]);
   const words = journalCopy.useCopy().t;
   const net = (trade: JournalTrade) =>
-    trade.netPnl === null ? (
+    trade.realisedPnl === null ? (
       t('Not reported')
     ) : (
-      <span className="lt-signed" data-direction={hideBalances ? 'flat' : signOf(trade.netPnl)}>
-        {shown(withSign(displayAmount(trade.netPnl, 2)))} {trade.feeAsset}
+      <span className="lt-signed" data-direction={hideBalances ? 'flat' : signOf(trade.realisedPnl)}>
+        {shown(withSign(displayAmount(trade.realisedPnl, 2)))} {trade.feeAsset}
       </span>
     );
   return (
