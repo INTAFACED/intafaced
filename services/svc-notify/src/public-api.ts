@@ -65,7 +65,8 @@ export function registerPublicReadApi(app: FastifyInstance, deps: PublicReadApiD
 
   app.get('/v1/status', async (_request, reply) => {
     try {
-      return await deps.statusPage();
+      const page = await deps.statusPage();
+      return { ...page, overall: undefined };
     } catch {
       return refuse(reply, 503, 'notify.status_page_unavailable');
     }
