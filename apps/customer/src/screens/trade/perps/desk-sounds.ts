@@ -34,7 +34,7 @@ export function deskSounds(play: (sound: DeskSound) => unknown = playDeskSound):
   const answersSeen = new WeakSet<ActionResult>();
   const refusalsSeen = new Set<string>();
   const trading = (sound: DeskSound) => {
-    if (currentPreferences().soundTrading) play(sound);
+    if (currentPreferences().soundTrading || ordersFilled.size > 0) play(sound);
   };
   return {
     ready() {
