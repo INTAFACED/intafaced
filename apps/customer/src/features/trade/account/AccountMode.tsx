@@ -282,7 +282,7 @@ export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & {
 /** Refused before anything is signed, by the account's mode as the venue reports it; null where the action may go. */
 function modeRefusal(t: T, mode: AccountModeState, venue: string, kind: 'move' | 'switch'): string | null {
   if (mode.state === 'loading') return null;
-  if (mode.state === 'unknown') return kind === 'move' ? t('moveModeUnknown', { venue }) : t('switchModeUnknown', { venue });
+  if (mode.state === 'unknown') return kind === 'move' ? t('moveModeUnknown', { venue }) : null;
   if (kind === 'move' && mode.read.mode !== 'standard') return t('moveNotStandard', { mode: modeWord(t, mode.read.mode) });
   return null;
 }
