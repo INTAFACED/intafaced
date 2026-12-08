@@ -8,7 +8,8 @@ on:
   push:
     branches: ['fix/ps-4572-*']
     paths:
-      - 'tooling/bench/shadow/**'
+      - 'tooling/bench/shadow/mining-*'
+      - 'tooling/bench/shadow/mining-floor/**'
       - '.github/workflows/mining-shadow.yml'
 
 concurrency:

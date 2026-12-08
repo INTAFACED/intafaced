@@ -1,0 +1,15 @@
+# The native load client for the shadow benches (project-state#4572): a Node client adds p99 0.35 ms on its own, which would
+# hide a 10x gain. Standalone (its own [workspace]), so it is not a service crate and the workspace gates do not apply.
+[package]
+name = "shadow-drive"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+debug = false
