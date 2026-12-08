@@ -717,8 +717,8 @@ export function VenueWalletRoom() {
                 <div>
                   <dt>{t('connectedUntil')}</dt>
                   <dd>
-                    <time dateTime={connection.expiresAt} data-testid="venue-connection-expires">
-                      {time(connection.expiresAt)}
+                    <time dateTime={connection.connectedAt} data-testid="venue-connection-expires">
+                      {time(connection.connectedAt)}
                     </time>
                   </dd>
                 </div>
