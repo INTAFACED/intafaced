@@ -185,7 +185,7 @@ export function AccountMenuBody({ close, onSignOut }: { close: () => void; onSig
       {row('/view', t('theme'), t(drawn === 'light' ? 'themeLight' : 'themeDark'))}
       <li className="tb-account-divider" role="separator" />
       {row('/uc/account', t('account'))}
-      {row('/uc/safe', t('security'))}
+      {row('/uc/account', t('security'))}
       {row('/verification', t('verification'))}
       {row('/developers', t('developer'))}
       <li className="tb-account-divider" role="separator" />
