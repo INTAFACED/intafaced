@@ -954,7 +954,7 @@ pub fn attempts(pool: &Store, item_id: &str) -> Result<Json, Refusal> {
                     ("number", int(i64::from(r.number))),
                     ("finishedAt", Json::String(iso(r.finished_at))),
                     ("state", Json::str(r.state.clone())),
-                    ("originalScore", opt_int(r.score.map(i64::from))),
+                    ("originalScore", opt_int(last.map(|e| e.score).or(r.score).map(i64::from))),
                     (
                         "score",
                         opt_int(last.map(|e| e.score).or(r.score).map(i64::from)),
