@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text, Checkbox } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { DataTable, Failure, Field, Panel, Read, TextArea } from './agent-room/parts';
 import { TabList } from '../protocol';
@@ -172,15 +172,16 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
 
   return (
     <>
-      <h3>{t('runTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('runTitle')}
+      </Text>
       <p className="lt-muted">{t('runIntro')}</p>
       <Field label={t('ask')} value={ask} maxLength={4000} onChange={(event) => setAsk(event.target.value)} />
       <TextArea label={t('contentField')} value={content} maxLength={8000} onChange={setContent} />
       <TextArea label={t('schemaField')} value={outputSchema} maxLength={4000} onChange={setOutputSchema} />
-      {/* The page's reset gives a checkbox no size; the builder's choice class gives it one a person can tick. */}
-      <label className="lt-field">
-        <input type="checkbox" checked={background} onChange={(event) => setBackground(event.target.checked)} /> {t('runInBackground')}
-      </label>
+      <Checkbox checked={background} onCheckedChange={setBackground}>
+        {t('runInBackground')}
+      </Checkbox>
       <Button tone="primary" disabled={busy} onClick={() => void runTest()}>
         {t('runTest')}
       </Button>
@@ -188,9 +189,9 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
       {refused ? <Answer failed={refused} /> : null}
       {ran ? (
         <section role="region" aria-label={t('engineRun')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('engineRun')} · {ran.label}
-          </h4>
+          </Text>
           <dl>
             <dt>{t('modeTerm')}</dt>
             <dd data-testid="run-mode">{t(`mode_${ran.mode}`)}</dd>
@@ -207,7 +208,9 @@ function EngineRun({ agent }: { agent: OwnAgent }) {
           {ran.memory ? <MemoryOutcome memory={ran.memory} /> : null}
           {replyShown(ran) ? (
             <section role="region" aria-label={t('replyTitle')}>
-              <h4>{t('replyTitle')}</h4>
+              <Text as="h4" variant="label">
+                {t('replyTitle')}
+              </Text>
               <p>
                 <span data-testid="reply-label">{ran.label}</span> <span data-testid="reply-text">{ran.reply}</span>
               </p>
@@ -251,7 +254,9 @@ function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue 
 
   return (
     <>
-      <h3>{t('moveTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('moveTitle')}
+      </Text>
       <p className="lt-muted">{t('moveIntro')}</p>
       <Read resource={catalogue.resource} retry={catalogue.reload}>
         {(offered) => {
@@ -275,9 +280,9 @@ function MoveTest({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue 
       {refused ? <Answer failed={refused} /> : null}
       {tested ? (
         <section role="region" aria-label={t('wouldDo')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('wouldDo')} · {tested.label}
-          </h4>
+          </Text>
           <p data-testid="would-effect">
             <Effect effect={tested.effect} checks={tested.checks} />
           </p>
@@ -335,7 +340,9 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
   const failed = dry?.checks.filter((check) => !check.passed) ?? [];
   return (
     <>
-      <h3>{t('dryTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('dryTitle')}
+      </Text>
       <p className="lt-muted">{t('dryIntro')}</p>
       <Read resource={catalogue.resource} retry={catalogue.reload}>
         {(offered) => {
@@ -375,10 +382,12 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
       {refused ? <Answer failed={refused} /> : null}
       {dry ? (
         <section role="region" aria-label={t('dryResult')}>
-          <h3>
+          <Text as="h3" variant="label">
             {t('dryResult')} · {dry.label}
-          </h3>
-          <h4>{t('checksPassed')}</h4>
+          </Text>
+          <Text as="h4" variant="label">
+            {t('checksPassed')}
+          </Text>
           <ul aria-label={t('checksPassed')}>
             {passed.map((check) => (
               <li key={check.check} data-check={check.check}>
@@ -388,7 +397,9 @@ function DryRun({ agent, catalogue }: { agent: OwnAgent; catalogue: Catalogue })
           </ul>
           {failed.length ? (
             <>
-              <h4>{t('checksFailed')}</h4>
+              <Text as="h4" variant="label">
+                {t('checksFailed')}
+              </Text>
               <ul aria-label={t('checksFailed')}>
                 {failed.map((check) => (
                   <li key={check.check} data-check={check.check}>

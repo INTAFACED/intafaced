@@ -1,3 +1,4 @@
+import { threadId } from 'node:worker_threads';
 import postgres from 'postgres';
 import { describeError, recordInfraProbe, redactUrl } from './infra-journal.js';
 
@@ -72,8 +73,10 @@ function stampAgeMs(comment: string | null): number | null {
 export async function createTestDb(options: TestDbOptions): Promise<TestDb> {
   const url = options.url ?? process.env.TEST_DATABASE_URL ?? DEFAULT_ADMIN_URL;
 
-  const schema = `test_${options.service}_${process.pid}_${++counter}`;
-  if (!SAFE_IDENT.test(schema)) {
+  // The pid and the worker thread: vitest's thread pool runs several files in one process at once, each with its own
+  // copy of `counter`, so the pid and counter alone named two live schemas alike and one file's setup dropped the other's.
+  const schema = `test_${options.service}_${process.pid}_${threadId}_${++counter}`;
+  if (!SAFE_IDENT.test(schema) || schema.length > 63) {
     throw new Error(`Refusing to create test schema with unsafe name: ${schema}`);
   }
 

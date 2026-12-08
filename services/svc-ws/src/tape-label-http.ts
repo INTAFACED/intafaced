@@ -27,7 +27,7 @@ export type TapeLabelDoorBody = {
   readonly channel?: string | null;
 };
 
-export function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
+function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
   const extra = refuseLiveTapeData(body);
   if (extra) return extra;
   return { ok: true };

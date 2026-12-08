@@ -1,8 +1,7 @@
 import { held, useResource } from '../shared/resource';
 import type { ApiClient } from '../shared/api';
 import { useApi } from '../features/session/session';
-import { type Payment } from '../features/pay/schemas';
-import { PAY_PAYMENT_GET } from '@intafaced/contracts/pay-payment-procedures';
+import type { Payment } from '../features/pay/schemas';
 
 /**
  * The Payments group of the header search (J-home-ia-02 #7). In Business mode a merchant payment id typed or pasted in
@@ -33,6 +32,8 @@ export const paymentHref = (id: string) => `/pay/payments/${encodeURIComponent(i
  * lost answer, is a failure the panel names, never "no results".
  */
 export async function findPayment(api: Pick<ApiClient, 'call'>, id: string, signal: AbortSignal): Promise<PaymentState> {
+  // svc-pay's records load with the first lookup, not with every page's header (they are a third of the entry's contracts).
+  const { PAY_PAYMENT_GET } = await import('@intafaced/contracts/pay-payment-procedures');
   const answer = await api.call(PAY_PAYMENT_GET, { paymentId: id }, { signal });
   if (answer.ok) return answer.data.id.toLowerCase() === id ? { status: 'ready', payment: answer.data } : { status: 'none' };
   return answer.status === 404 && answer.code === 'NOT_FOUND' ? { status: 'none' } : { status: 'failed' };

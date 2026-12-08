@@ -29,12 +29,12 @@ import {
   type OmsMatchingS2s,
 } from './oms-kill-parent-matching.js';
 
-export type OmsKillParentResidual = {
+type OmsKillParentResidual = {
   readonly filled: string | null;
   readonly remaining: string | null;
 };
 
-export type OmsKillParentOk = {
+type OmsKillParentOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -42,7 +42,7 @@ export type OmsKillParentOk = {
   readonly residual: OmsKillParentResidual;
 };
 
-export type OmsKillParentRefuse =
+type OmsKillParentRefuse =
   | OmsCancelRemainingRefuse
   | OmsKillParentMatchingRefusal
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }

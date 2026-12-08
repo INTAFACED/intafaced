@@ -14,7 +14,7 @@ const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', 
 export const emptyRule = (): RuleGroup => ({ kind: 'group', op: 'and', parts: [] });
 
 /** The group at a place; the outer group when the place no longer names a group. */
-export function groupAt(tree: RuleGroup, place: Place): RuleGroup {
+function groupAt(tree: RuleGroup, place: Place): RuleGroup {
   let node: RuleGroup = tree;
   for (const i of place) {
     const next = node.parts[i];

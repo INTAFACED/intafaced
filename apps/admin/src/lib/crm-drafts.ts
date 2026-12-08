@@ -5,9 +5,9 @@ import { isEnquiryId, isUuid } from './crm-return';
  * them. Only the founder's own typed text and choices are stored (never a token, cookie or CSRF value). The store is per tab,
  * is removed on sign-out and after a save, and is dropped after 12 hours.
  */
-export const DRAFT_KEY_PREFIX = 'intafaced.crm.draft.v1:';
-export const RESUME_KEY = 'intafaced.crm.resume.v1';
-export const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const DRAFT_KEY_PREFIX = 'intafaced.crm.draft.v1:';
+const RESUME_KEY = 'intafaced.crm.resume.v1';
+const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 /** Every field a founder can have half-typed on the open enquiry. */
 export type DraftValues = {
@@ -95,7 +95,7 @@ export function applyDraft(base: DraftValues, kept: Partial<DraftValues>, stageF
 }
 
 /** Whatever came out of storage, reduced to known fields of the right shape and size. Anything else is dropped. */
-export function sanitiseDraft(raw: unknown): Partial<DraftValues> {
+function sanitiseDraft(raw: unknown): Partial<DraftValues> {
   const clean: Partial<DraftValues> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
   const row = raw as Record<string, unknown>;

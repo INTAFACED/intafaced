@@ -20,8 +20,8 @@ export function imagesRun(text) {
 
 /** The images the script pulls: { always, ahead }. */
 export function imagesPulled(script) {
-  const always = script.match(/^images=\(([^)]*)\)/m);
-  const ahead = script.match(/images\+=\(([^)]*)\)/);
+  const always = script.match(/^anvil=\(([^)]*)\)/m);
+  const ahead = script.match(/^ahead=\(([^)]*)\)/m);
   assert.ok(always && ahead, 'prepull-images.sh: the image lists changed shape');
   return { always: always[1].trim().split(/\s+/), ahead: ahead[1].trim().split(/\s+/) };
 }
@@ -32,11 +32,12 @@ test('it pulls every image the test infrastructure runs, and the year-ahead Post
   assert.deepEqual(imagesRun(read('tooling/ci/postgres-ahead.sh')), ahead);
 });
 
-test('the Tests and year-ahead jobs start it right after checkout, the year-ahead one with --ahead', () => {
+test('the Tests and both year-ahead jobs start it right after checkout, each with its images', () => {
   const job = (name) => CI.split(/\n  (?=[a-z-]+:\n)/).find((j) => j.startsWith(`${name}:`));
   for (const [name, flag] of [
     ['test-full', ''],
     ['ahead', ' --ahead'],
+    ['rust-ahead', ' --postgres-ahead'],
   ]) {
     const steps = job(name).split('\n      - ');
     const at = steps.findIndex((s) => s.startsWith('uses: actions/checkout@'));
@@ -48,7 +49,7 @@ test('fails (planted): an image renamed where it runs, or a list read from the w
   const { always } = imagesPulled(SCRIPT);
   const renamed = read('.github/actions/test-infra/action.yml').replaceAll('foundry:v1.5.1', 'foundry:v1.6.0');
   assert.notDeepEqual(imagesRun(renamed), [...always].sort());
-  assert.throws(() => imagesPulled(SCRIPT.replace('images+=(', 'more=(')), /changed shape/);
+  assert.throws(() => imagesPulled(SCRIPT.replace('ahead=(', 'more=(')), /changed shape/);
   assert.deepEqual(imagesRun('docker run -d --name x -p 1:1 -v "$(dirname "$lib"):/d:ro" -e A=b \\\n  postgres:16-trixie > /dev/null'), [
     'postgres:16-trixie',
   ]);
