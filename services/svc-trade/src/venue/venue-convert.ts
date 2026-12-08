@@ -626,7 +626,10 @@ export class VenueConverts {
     const q = await this.quoteOf(principal, ask.quoteId);
     const owner = (await door.account(ask.owner)).owner;
     if (owner !== q.owner) refuse('no such quote for this venue account', 'trade.convert_quote_unknown', 404);
-    const key = convertKey(q.owner, q.quoteId);
+    const first = convertKey(q.owner, q.quoteId);
+    const settled = await door.stored(principal, first);
+    // A quote whose order the venue already answered is placed again as its own order, so a retry is never lost.
+    const key = settled?.lastOutcome?.definite ? limitConvertKey(q.owner, q.quoteId) : first;
     const stored = await door.stored(principal, key);
     if (!stored?.signature) await this.assertFreshOrReadLeg(q);
     if (q.cashLeg) {
