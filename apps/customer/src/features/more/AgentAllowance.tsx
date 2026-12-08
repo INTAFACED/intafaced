@@ -260,7 +260,8 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       const drafted = await api.call(AGENTS_OWN_TRADE_DRAFT, { id: agent.id, ask });
       if (!drafted.ok) return setRefused(refusalOf(drafted));
       const preview = await api.rest(`${base}/orders/preview`, previewSchema, { method: 'POST', body: body(drafted.data) });
-      if (!preview.ok) return setRefused(refusalOf(preview));
+      // No preview yet: the agent waits for an allowance, so there is nothing to show.
+      if (!preview.ok) return;
       // The order's id is chosen once, here: an approval sent again is the same order, never a second one.
       setDraft({ order: drafted.data, preview: preview.data, orderId: crypto.randomUUID() });
     } finally {
