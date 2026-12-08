@@ -258,8 +258,7 @@ function OnChainControls({
     setFormProblem(null);
     setProblem(null);
     setNotice(null);
-    if (!cap.trim()) return setFormProblem(t('capRequired'));
-    const wei = toWei(cap);
+    const wei = toWei(cap.trim() || '0');
     if (wei === null) return setFormProblem(t('capInvalid'));
     const extra = calls
       .split(',')
