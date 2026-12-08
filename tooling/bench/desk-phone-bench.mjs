@@ -129,6 +129,7 @@ export function summarize(opens) {
     runs: opens.length,
     frameMs: field((o) => o.frameMs),
     usableMs: field((o) => o.usableMs),
+    appUsableMs: field((o) => o.appUsableMs),
     bytesToUsable: byKind((o) => o.toUsable?.bytes),
     bytesSettled: byKind((o) => o.settled?.bytes),
     requestsToUsable: byKind((o) => o.toUsable?.requests),
@@ -173,12 +174,12 @@ export function markdown(report) {
   const lines = [`### Desk open bench: ${report.label} (${report.at}, ${report.commit ?? 'unknown commit'})`, ''];
   lines.push(`Stack: ${report.stack}`, `Desk: \`${report.path}\`; ${report.runs} runs per size and mode; ${report.throttle}`, '');
   lines.push('**Time** (ms from navigation start; median and worst of the runs that showed it)', '');
-  lines.push('| size | open | frame median | frame worst | usable median | usable worst | runs with a figure |');
-  lines.push('|---|---|---|---|---|---|---|');
+  lines.push('| size | open | frame median | frame worst | usable median | usable worst | app usable median | runs with a figure |');
+  lines.push('|---|---|---|---|---|---|---|---|');
   for (const [size, modes] of Object.entries(report.sizes))
     for (const [mode, s] of Object.entries(modes))
       lines.push(
-        `| ${size} | ${mode} | ${ms(s.frameMs.median)} | ${ms(s.frameMs.max)} | ${ms(s.usableMs.median)} | ${ms(s.usableMs.max)} | ${s.usableMs.n} of ${s.usableMs.of} |`,
+        `| ${size} | ${mode} | ${ms(s.frameMs.median)} | ${ms(s.frameMs.max)} | ${ms(s.usableMs.median)} | ${ms(s.usableMs.max)} | ${ms(s.appUsableMs.median)} | ${s.usableMs.n} of ${s.usableMs.of} |`,
       );
   lines.push('', '**Bytes to usable** (KiB on the wire, median of the runs; requests in brackets)', '');
   lines.push(`| size | open | ${[...KINDS, 'total'].join(' | ')} |`, `|---|---|${[...KINDS, 'total'].map(() => '---|').join('')}`);
@@ -384,7 +385,7 @@ async function meter(context, page) {
 async function openDesk(page, m, opts, origin) {
   m.reset();
   const t0 = Date.now();
-  const open = { frameMs: null, usableMs: null, toUsable: null, settled: null, miss: null };
+  const open = { frameMs: null, usableMs: null, appUsableMs: null, toUsable: null, settled: null, miss: null };
   const frame = page.locator('[data-testid=perps-frame]').first();
   const legend = page.locator('[data-testid=venue-chart] [data-testid=pc-ohlc] b').first();
   await page.goto(`${origin}${opts.path}`, { waitUntil: 'commit', timeout: opts.timeoutMs });
@@ -407,6 +408,15 @@ async function openDesk(page, m, opts, origin) {
       );
       open.usableMs = await since();
       open.toUsable = m.read();
+      // PROOF: when the app's own chart (inside #root, not a first view drawn ahead of it) shows its live candle
+      try {
+        await page.waitForFunction(
+          () => /\d/.test(document.querySelector('#root [data-testid=pc-ohlc] b')?.textContent ?? ''),
+          null,
+          { timeout: left(), polling: 'raf' },
+        );
+        open.appUsableMs = await since();
+      } catch {}
     } catch (e) {
       open.miss = `the chart's legend showed no live price in ${opts.timeoutMs} ms (${String(e.message).split('\n')[0]})`;
     }

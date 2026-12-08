@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
+import { deskFirst } from './src/app/desk-first';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
@@ -231,6 +232,7 @@ export default defineConfig(({ mode }) => {
       noNodeBuiltins(),
       tailwindcss(),
       homeBoot(),
+      deskFirst(),
       testBanner(env),
       hostDispatchReceipt(),
       developerDocs(),
