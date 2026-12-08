@@ -763,6 +763,8 @@ function IsolatedMargin({
       return setProblem(t('marginEnterAmount'));
     }
     if ((compareDecimal(canonical, '0') ?? 0) <= 0) return setProblem(t('marginEnterAmount'));
+    // At most what the venue says can be removed.
+    if (direction === 'remove' && now && compareDecimal(canonical, now.value.removable) === 1) canonical = now.value.removable;
     const d = draft.current;
     if (!d || d.direction !== direction || d.amount !== canonical) draft.current = { direction, amount: canonical, id: draftId() };
     const answer = await run(
