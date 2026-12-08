@@ -10,6 +10,9 @@ import {
   runRange,
   listRuns,
   needsHistory,
+  runsToRead,
+  TEST_VENUE,
+  VENUE_STEPS,
 } from '../ci/journey-baseline-guard.mjs';
 
 const SHA_A = 'a'.repeat(40);
@@ -197,6 +200,56 @@ test('test ahead of code: a stricter test may list a step that passed before, ne
   // The runbook: the commit must be on main. One only on a branch is in no run, so every pass would read as earlier.
   assert.match(bad(strict, { onMain: () => false, contains: () => false }), /which is not on main/);
   assert.match(bad(strict, { onMain: () => undefined }), /whether it is on main couldn't be read/);
+});
+
+test('a stricter TEST venue (project-state#4562): a step whose only passes came before the venue refused it may be listed', () => {
+  // 7 Dec 2026: #14444 made the TEST venue refuse what the real Hyperliquid adapter refuses. It changed no journey file,
+  // and product code beside the venue, so before #4562 the guard refused J-derivatives-07 #6 on both counts.
+  const venueCommit = [`${TEST_VENUE}src/simulator.ts`, 'packages/venue-hyperliquid/src/refuses.ts'];
+  const D7 = 'J-derivatives-07#6';
+  const strict = unbuilt(D7, { strengthenedBy: SHA_S, blocker: 'b', lane: 'L', lastPassedRun: 11, money: true });
+  const reports2 = new Map([...reports, [12, states({ [D7]: 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  const why = (e, over = {}) =>
+    judge(
+      { run: run(12, SHA_B), steps: [e, unbuilt('J-x-01#2'), unbuilt('J-x-01#3')] },
+      { contains: (sha, n) => n === 12, commitFiles: () => venueCommit, reports: reports2, onMain: () => true, ...over },
+    )
+      .problems.map((p) => p.why)
+      .join('\n');
+  // Planted: without realVenueLacks, the old rule stands and refuses it.
+  assert.match(why(strict), /doesn't change the step's file/);
+  const venue = { ...strict, realVenueLacks: [14514] };
+  assert.equal(why(venue), '');
+  // Still refused: the venue's own pass after the commit, no issue named, a commit that leaves the venue alone, off main.
+  const passed12 = new Map([...reports, [12, states({ [D7]: 'passed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  assert.match(why(venue, { reports: passed12 }), /passed on main in run 12/);
+  assert.match(why({ ...strict, realVenueLacks: [] }), /realVenueLacks names no issue number/);
+  assert.match(why({ ...strict, realVenueLacks: ['#14514'] }), /realVenueLacks names no issue number/);
+  assert.match(why(venue, { commitFiles: () => ['packages/venue-hyperliquid/src/refuses.ts'] }), /doesn't change the TEST venue/);
+  assert.match(why(venue, { onMain: () => false, contains: () => false }), /which is not on main/);
+  assert.match(why({ ...venue, lane: undefined }), /without lane/);
+  // The decision names four steps and no other: any other step after a stricter venue is refused.
+  assert.deepEqual(VENUE_STEPS, ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10']);
+  const reports3 = new Map([...reports, [12, states({ 'J-x-01#1': 'failed', 'J-x-01#2': 'failed', 'J-x-01#3': 'failed' })]]);
+  assert.match(why({ ...venue, step: 'J-x-01#1' }, { reports: reports3 }), /names only J-derivatives-07#6/);
+});
+
+test('runs read for an entry added after a stricter test start at that commit; any other change reads every run', () => {
+  const at = (n, created_at) => ({ number: n, id: n, head_sha: SHA_A, created_at });
+  const list = [at(10, '2026-12-06T10:00:00Z'), at(11, '2026-12-07T08:00:00Z'), at(12, '2026-12-07T09:00:00Z'), at(13, undefined)];
+  const strict = unbuilt('J-x-01#1', { strengthenedBy: SHA_S });
+  const head = { run: base.run, steps: [...base.steps, strict] };
+  const date = () => '2026-12-07T08:21:48Z';
+  // Run 13's date is unknown, so it is read.
+  assert.deepEqual(
+    runsToRead(list, base, head, date).map((r) => r.number),
+    [12, 13],
+  );
+  // Planted: an added entry with no strengthenedBy, or a date that can't be read, reads every run.
+  assert.deepEqual(runsToRead(list, base, { ...head, steps: [...head.steps, unbuilt('J-x-01#4')] }, date).length, 4);
+  assert.deepEqual(runsToRead(list, base, head, () => undefined).length, 4);
+  // Nothing added as unbuilt: every run, as before.
+  assert.deepEqual(runsToRead(list, base, base, date).length, 4);
 });
 
 test('an unbuilt entry added with the run unchanged is judged against every run to the newest, not the named run alone', () => {
