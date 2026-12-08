@@ -534,7 +534,7 @@ pub fn close(
             }
             return Ok(r);
         }
-        if outcome == "cardholder" {
+        if outcome == "merchant" {
             assert_under_cap(d, &r.asset_id, &dec(&r.amount)?)?;
         }
         if r.credit_requested_at.is_some() && r.credit_partner_ref.is_none() {
