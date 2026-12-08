@@ -729,7 +729,8 @@ export async function workTradeJournal(
       return trade;
     }),
   );
-  await deps.store.keep(book, worked, now);
+  // The record is filled on the account's first read; later reads answer from it.
+  if (keptComplete.size === 0) await deps.store.keep(book, worked, now);
   await deps.store.keepReplays(book, replays, now);
   const onVenue = new Set(worked.map((t) => t.tradeId));
   const trades = (await deps.store.list(book, since, input.limit)).map(({ trade, storedAt }) => ({
