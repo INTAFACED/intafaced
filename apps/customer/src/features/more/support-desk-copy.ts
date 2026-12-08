@@ -40,7 +40,7 @@ export const deskCopy = defineCopy('support-desk', {
   noMatchTitle: 'No request matches',
   noMatchBody: 'Change the filter or the words you searched for.',
   startRequest: 'Start a request',
-  customerAwaiting: 'Awaiting your reply',
+  customerAwaiting: 'Waiting for your reply',
   customerOpen: 'Open',
   customerSolved: 'Solved',
   pageNewRequest: 'New request',
