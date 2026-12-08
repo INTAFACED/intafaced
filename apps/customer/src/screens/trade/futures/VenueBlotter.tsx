@@ -508,7 +508,7 @@ function PositionsTable({
       key: 'entry',
       label: t('Average price'),
       align: 'end',
-      cell: (row) => <MarketPrice value={row.entryPrice} tick={tickOf(row.symbol)} hide={shown} />,
+      cell: (row) => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} hide={shown} />,
       cellMarks: () => ({ 'data-cell': 'entry' }),
     },
     {
