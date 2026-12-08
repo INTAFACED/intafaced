@@ -184,7 +184,8 @@ export function assertWithinVenueCaps(
  */
 export async function builderFeesAt(sql: Sql, at: Date): Promise<{ version: string | null; book: BuilderFeeBook | null }> {
   // The same lookup the engine prices an order by (spot/fee-schedule-store.ts), so the two never pick different versions.
-  const row = await feeScheduleRowAt(sql, at);
+  // An order prepared now reaches the venue a little later: price it under what is in force by then.
+  const row = await feeScheduleRowAt(sql, new Date(at.getTime() + 10 * 60_000));
   if (!row) return { version: null, book: null };
   return { version: row.version, book: parseBuilderFees(row.schedule.builderFees) };
 }
