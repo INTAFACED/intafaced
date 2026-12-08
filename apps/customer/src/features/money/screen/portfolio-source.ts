@@ -177,7 +177,7 @@ export const SUMMARY_INTERVAL = 30_000;
 
 /** What to ask the bank: nothing for the default view (combined, USD), so that view shares one request with Home. */
 function summaryInput(scope: MoneyScope, unit: MoneyUnit): { scope?: string; displayCurrency?: string } | undefined {
-  const input = { ...(scope !== 'combined' ? { scope } : {}), ...(unit === 'BTC' ? { displayCurrency: 'BTC' } : {}) };
+  const input = { ...(scope !== 'combined' && scope !== 'main' ? { scope } : {}), ...(unit === 'BTC' ? { displayCurrency: 'BTC' } : {}) };
   return Object.keys(input).length > 0 ? input : undefined;
 }
 
