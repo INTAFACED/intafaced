@@ -81,8 +81,8 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
               </div>
               <div>
                 <dt>{t('Interest')}</dt>
-                <dd className="lt-num" data-line="interest" data-value={inputs.interestRate}>
-                  {percentOf(inputs.interestRate)}%
+                <dd className="lt-num" data-line="interest" data-value={inputs.premium}>
+                  {percentOf(inputs.premium)}%
                 </dd>
               </div>
               <div>
