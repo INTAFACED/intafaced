@@ -1482,7 +1482,8 @@ export class VenueSpotConditionals {
       status: row.status === 'placing' && row.cancelReason !== null ? 'cancelling' : row.status,
       restsOn: 'engine',
       label: SPOT_ENGINE_LABEL,
-      agentPermission: { agentAddress: row.agentAddress },
+      // A group's legs are listed under the account they trade on.
+      agentPermission: { agentAddress: row.kind === 'stop_limit' || row.kind === 'stop_market' ? row.agentAddress : row.owner },
       triggerSource: 'last',
       triggerPrice: fmt(row.triggerPrice),
       limitPrice: fmt(row.limitPrice),
