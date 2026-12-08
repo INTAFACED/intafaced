@@ -1389,7 +1389,7 @@ export class MemorySupportStore implements SupportStore {
       kind: 'assigned',
       actorId: input.operatorId,
       actorRole: 'operator',
-      note: `assign:${input.assigneeId}`,
+      note: `assign:${input.operatorId}`,
       at: updated.updatedAt,
     });
     if (ticket.status !== updated.status) {
@@ -2535,7 +2535,7 @@ export class PostgresSupportStore implements SupportStore {
         kind: 'assigned',
         actorId: operatorId,
         actorRole: 'operator',
-        note: `assign:${assigneeId}`,
+        note: `assign:${operatorId}`,
       });
       // fromStatus comes from the locked row, as in claimTicket.
       if (existing.status !== assigned[0].status) {
