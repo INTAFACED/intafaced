@@ -1130,7 +1130,8 @@ export function journeyFilesAt(root) {
   }
 }
 
-/** One run's verdict, as journey-verdict.mjs would print it with the default branch's baseline, and the journey files
+/** One run's verdict, as journey-verdict.mjs would print it with the default branch's baseline (a pull request's own run:
+ *  the baseline it would merge, when it changes it), and the journey files
  *  of the full suite (the baseline's named run) its report lacks. GET only, through gh (GH_TOKEN). */
 export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, headMoney = null, headBaseline = null }) {
   const { baseline, money, reports, memo } = inputs;
@@ -1147,14 +1148,20 @@ export function fullVerdict({ repo, report, run, inputs, read = fetchInputs, hea
   // It is judged on the journeys it ran; the touched-journeys check (judgeTouchedRun) holds it to the files it had to run.
   // Main's own runs (mainReference, for reds a head inherited) keep the full verdict below.
   if (!isMainRun(run, repo)) {
+    // A pull request that changes the baseline (sealPull gives `headBaseline` only then) is judged with the baseline it
+    // would merge: CI's "Journey baseline guard (rules from main)" holds every entry it adds to main's rules, and the
+    // seal needs CI green, so an entry the guard refuses still stops it. (Failure it prevents: #14655 carried the four
+    // entries of project-state decision PR #4573 for the steps it left red, and the seal read them against main's
+    // baseline, "failing, not in the baseline", so only an owner bypass could merge it, 8 Dec 2026.)
+    const own = headBaseline ?? baseline;
     // Only the regression issues a failing step's baseline entry names (judge()'s money rules read them), never main's runs.
-    const failingRegression = (baseline?.steps ?? []).some((e) => e?.state === 'regression' && report?.states?.[e.step] === 'failed');
-    const got = failingRegression ? read({ repo, baseline, thisRun: run, reports, memo, log: () => {}, issuesOnly: true }) : null;
+    const failingRegression = (own?.steps ?? []).some((e) => e?.state === 'regression' && report?.states?.[e.step] === 'failed');
+    const got = failingRegression ? read({ repo, baseline: own, thisRun: run, reports, memo, log: () => {}, issuesOnly: true }) : null;
     const v = judgeOwn({
       newest: report,
       proven: inputs.proven,
       money,
-      baseline,
+      baseline: own,
       target: new Set(report?.ran ?? []),
       listed: Object.keys(headMoney ?? money),
       offBeta,

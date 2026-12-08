@@ -5158,3 +5158,40 @@ test('the merge bar: the proof read is no seal input, so a red or pending `proof
     ['ci.yml', 'ci-review.yml', 'real-app-journeys.yml', 'customer-money-browser.yml', 'model-check.yml'],
   );
 });
+
+test('a pull request that changes the baseline is judged with the baseline it would merge, so a decided unbuilt step needs no bypass (#14655, 8 Dec 2026)', () => {
+  const spec = (title, status, file) => ({ title, file, tests: [{ status }] });
+  const rep = (...specs) => readReport({ suites: [{ specs }] });
+  const read = () => ({ named: null, passedSince: {}, issues: {}, problems: [], shas: {} });
+  const main = { run: { number: 100, id: 1, sha: PASS_SHA }, steps: [] };
+  const entry = { step: 'J-d-07#6', file: 'J-d-07.pw.mjs', state: 'unbuilt', money: true };
+  const inputs = { baseline: main, money: { 'J-d-07#6': true }, proven: { steps: new Set(), problem: null }, reports: new Map() };
+  const report = rep(spec('J-d-07 #6', 'unexpected', 'J-d-07.pw.mjs'));
+  const headMoney = { 'J-d-07#6': true };
+  const v = (headBaseline) => fullVerdict({ repo: REPO, report, run: run(1), inputs, read, headMoney, headBaseline });
+  // Before: the head's entry was read against main's baseline, a money red that stopped the pull request (seal run 47981793739).
+  assert.deepEqual(
+    v(null).red.map((x) => [x.step, x.why, x.money]),
+    [['J-d-07#6', 'failing, not in the baseline', true]],
+    "a pull request that leaves the baseline alone is judged on main's",
+  );
+  // The head adds the entry (CI's baseline guard, from main, holds it to main's rules): no red.
+  assert.deepEqual(v({ ...main, steps: [entry] }).red, [], "the head's own unbuilt entry counts for its own run");
+  // Planted: an entry the baseline's own rules refuse still stops it: a money step may be baselined only as unbuilt.
+  assert.deepEqual(
+    v({ ...main, steps: [{ ...entry, state: 'regression', issue: 1 }] }).red.map((x) => [x.step, x.why]),
+    [['J-d-07#6', 'a money step may be in the baseline only as unbuilt']],
+  );
+  // Main's own run keeps main's baseline, whatever a pull request holds.
+  const onMain = fullVerdict({
+    repo: REPO,
+    report,
+    run: run(2, { head_branch: 'main', event: 'push' }),
+    inputs,
+    read: () => ({ named: rep(spec('J-d-07 #6', 'expected', 'J-d-07.pw.mjs')), passedSince: {}, issues: {}, problems: [], shas: {} }),
+  });
+  assert.equal(
+    onMain.red.some((x) => x.step === 'J-d-07#6'),
+    true,
+  );
+});
