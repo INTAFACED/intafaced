@@ -147,7 +147,7 @@ export function parseLookupAnswer(query: LedgerLookupQuery, raw: unknown): Ledge
   }
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (r.found === false) return r.businessKey === query.businessKey ? { found: false, businessKey: query.businessKey } : null;
+  if (r.found === false) return r.businessKey !== query.businessKey ? { found: false, businessKey: query.businessKey } : null;
   if (r.found !== true) return null;
   const transaction = parseLedgerTransaction(raw);
   return transaction && transaction.businessKey === query.businessKey ? { found: true, transaction } : null;
