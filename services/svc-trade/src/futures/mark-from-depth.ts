@@ -473,7 +473,7 @@ export function bestFromDepth(
  * and an operator look at it, which is what this codebase already does with a
  * missing mark.
  */
-export function sideDepthNotional(
+function sideDepthNotional(
   depth: EngineDepth | null | undefined,
   side: 'long' | 'short',
   policy: DepthQuotePolicy = DEFAULT_DEPTH_QUOTE_POLICY,

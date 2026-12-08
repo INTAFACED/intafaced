@@ -30,35 +30,35 @@ function flagFromRaw(value: unknown): boolean | null {
 }
 
 /** Caller peg. Missing, null, or false is not set. */
-export function readPeg(order: { readonly peg?: boolean | null }): boolean {
+function readPeg(order: { readonly peg?: boolean | null }): boolean {
   return order.peg === true;
 }
 
-export function readMidpoint(order: { readonly midpoint?: boolean | null }): boolean {
+function readMidpoint(order: { readonly midpoint?: boolean | null }): boolean {
   return order.midpoint === true;
 }
 
-export function readRelative(order: { readonly relative?: boolean | null }): boolean {
+function readRelative(order: { readonly relative?: boolean | null }): boolean {
   return order.relative === true;
 }
 
-export function pegRefuse(peg: boolean): TradeError | null {
+function pegRefuse(peg: boolean): TradeError | null {
   if (!peg) return null;
   return new TradeError('pegged orders are unsupported; trade does not invent a reference price', 'trade.peg_unsupported');
 }
 
-export function midpointRefuse(midpoint: boolean): TradeError | null {
+function midpointRefuse(midpoint: boolean): TradeError | null {
   if (!midpoint) return null;
   return new TradeError('midpoint orders are unsupported; trade does not invent a mid', 'trade.midpoint_unsupported');
 }
 
-export function relativeRefuse(relative: boolean): TradeError | null {
+function relativeRefuse(relative: boolean): TradeError | null {
   if (!relative) return null;
   return new TradeError('relative orders are unsupported; trade does not invent a reference price', 'trade.relative_unsupported');
 }
 
 /** Matching's peg then midpoint then relative. Trade wraps those codes. */
-export function pegIntentRefuse(order: {
+function pegIntentRefuse(order: {
   readonly peg?: boolean | null;
   readonly midpoint?: boolean | null;
   readonly relative?: boolean | null;

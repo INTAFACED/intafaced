@@ -2,7 +2,7 @@
  * Subscriptions — schedule arithmetic, the charge cycle, lifecycle, and the
  * internal runner route. Invoice path only; nothing here pulls.
  */
-export { CADENCES, MAX_CATCH_UP_PER_PASS, occurrenceStart, dueOccurrence, lastOccurrenceBefore, planDue } from './schedule.js';
+export { CADENCES, occurrenceStart, lastOccurrenceBefore, planDue } from './schedule.js';
 export {
   MAX_ATTEMPTS_PER_CYCLE,
   STALL_REASONS,

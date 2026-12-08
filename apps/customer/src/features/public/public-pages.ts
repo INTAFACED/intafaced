@@ -19,11 +19,3 @@ export function partnerEnquiryHref(configured: string | undefined): string | nul
     return null;
   }
 }
-
-/** Rooms a person can take part in today that are not a "campaign" service: each is a real room with a real action. */
-export const PARTICIPATION_ROOMS = [
-  { path: '/uc/promotion', note: 'participationInvite' },
-  { path: '/academy', note: 'participationAcademy' },
-  { path: '/token', note: 'participationToken' },
-  { path: '/blueprint', note: 'participationBlueprint' },
-] as const;

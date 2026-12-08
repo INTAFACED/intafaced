@@ -59,9 +59,9 @@ export type ChartFeedAction =
 const SOURCE_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 
 export const CHART_FEED_FALLBACK_UNSET = 'trade.chart_feed.fallback_sources_unset' as const;
-export const CHART_FEED_SOURCE_UNKNOWN = 'trade.chart_feed.source_unknown' as const;
-export const CHART_FEED_NO_CHANGE = 'trade.chart_feed.no_change' as const;
-export const CHART_FEED_DELISTED = 'trade.chart_feed.delisted' as const;
+const CHART_FEED_SOURCE_UNKNOWN = 'trade.chart_feed.source_unknown' as const;
+const CHART_FEED_NO_CHANGE = 'trade.chart_feed.no_change' as const;
+const CHART_FEED_DELISTED = 'trade.chart_feed.delisted' as const;
 const CHART_FEED_STALE = 'trade.chart_feed.stale' as const;
 export const CHART_FEED_NOT_WRITTEN = 'trade.chart_feed.not_written' as const;
 const CHART_FEED_APPROVAL_SPENT = 'trade.chart_feed.approval_spent' as const;
@@ -69,7 +69,7 @@ export const CHART_FEED_EXPORT_LIMIT_UNSET = 'trade.chart_feed.export_row_limit_
 export const CHART_FEED_EXPORT_OVER_LIMIT = 'trade.chart_feed.export_over_limit' as const;
 /** The candle read's two refusals. */
 export const CHART_FEED_DISABLED = 'trade.chart_feed.disabled' as const;
-export const CHART_FEED_SOURCE_NOT_CONNECTED = 'trade.chart_feed.source_not_connected' as const;
+const CHART_FEED_SOURCE_NOT_CONNECTED = 'trade.chart_feed.source_not_connected' as const;
 
 /** Most journal rows the list answers, newest first. A bound on the answer, not an owner value. */
 const JOURNAL_LIST_MAX = 200;
@@ -110,7 +110,7 @@ export interface ChartFeedSetting {
   readonly updatedAt: string | null;
 }
 
-export const DEFAULT_SETTING: ChartFeedSetting = { source: PRIMARY_SOURCE, state: 'on', version: '0', delistedAt: null, updatedAt: null };
+const DEFAULT_SETTING: ChartFeedSetting = { source: PRIMARY_SOURCE, state: 'on', version: '0', delistedAt: null, updatedAt: null };
 
 export interface ChartFeedMarket extends ChartFeedSetting {
   readonly symbol: string;
@@ -207,7 +207,7 @@ export function chartFeedPayloadHash(input: ChartFeedChangeInput): string {
  * The setting one action leaves, or a typed refusal. Pure. A delisted chart takes only `enable`; a switch to a fallback
  * needs the owner's list and a name on it; a switch back to primary needs no list.
  */
-export function nextChartFeed(
+function nextChartFeed(
   current: { readonly source: string; readonly state: ChartFeedState },
   action: ChartFeedAction,
   fallbackSources: readonly string[] | null,
@@ -595,7 +595,7 @@ export type CandleGate =
     };
 
 /** Pure: what a market's setting lets its candle read serve. Only the primary source is connected on this service. */
-export function candleGateOf(symbol: string, setting: ChartFeedSetting): CandleGate {
+function candleGateOf(symbol: string, setting: ChartFeedSetting): CandleGate {
   if (setting.state === 'disabled') {
     return { kind: 'refuse', code: CHART_FEED_DISABLED, message: `the chart feed of ${symbol} is disabled by an operator` };
   }
