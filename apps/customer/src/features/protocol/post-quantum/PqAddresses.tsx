@@ -94,7 +94,7 @@ export function PqAddresses(props: { api: ApiClient; userId: string; account: Pr
       {read && read.addresses.length > 0 ? (
         <ul>
           {read.addresses.map(({ address, usableAt }) => {
-            const at = new Date(Number(usableAt) * 1000);
+            const at = new Date(Number(usableAt));
             const waiting = at.getTime() > now;
             return (
               <li key={address} data-pq-withdrawal-address={address.toLowerCase()}>
