@@ -32,7 +32,7 @@ function measure(node: RuleNode, depth: number): { depth: number; size: number }
   let deepest = depth;
   let size = 1;
   for (const part of node.parts) {
-    const m = measure(part, depth + 1);
+    const m = measure(part, depth);
     deepest = Math.max(deepest, m.depth);
     size += m.size;
   }
