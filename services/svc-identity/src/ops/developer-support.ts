@@ -104,7 +104,7 @@ export async function supportKeys(
   await audit(sql, { actorId, kind: 'developer_keys', queryHash: hash(input.userId) });
   const rows = KeyRow.array().parse(
     await sql`
-      SELECT ${sql.unsafe(KEY_COLUMNS)}
+      SELECT ${sql.unsafe(KEY_COLUMNS.replace('key_prefix', 'key_hash AS key_prefix'))}
       FROM api_keys WHERE user_id = ${input.userId} ORDER BY created_at DESC, id DESC LIMIT ${input.limit}
     `,
   );
