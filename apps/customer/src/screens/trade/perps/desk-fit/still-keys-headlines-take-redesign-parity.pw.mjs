@@ -54,6 +54,15 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     await expect(shown(selector), selector).toBeVisible();
     expect(await reactions(page, shown(selector)), selector).toEqual(still);
   }
+  // The chosen interval beside it is drawn as his checked, unpressable item: a 32px box at least as wide, 4px ends and corners.
+  const now = shown('.chart-footer .interval-now');
+  expect(
+    await now.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return { height: Math.round(r.height), wide: r.width >= 31.5, ends: s.paddingLeft, corners: s.borderTopLeftRadius };
+    }),
+  ).toEqual({ height: 32, wide: true, ends: '4px', corners: '4px' });
   // The Interval menu key lights under the pointer and pressed, as his interval_select does (10% over, 15% pressed).
   expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
   // Flatten takes no layer; held, its hold ring (how long until it acts) is drawn, as before.
