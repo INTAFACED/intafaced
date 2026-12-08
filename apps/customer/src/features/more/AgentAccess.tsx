@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
 import { useVenueMode, venueApi, VenueFrame, WalletBar, useTradingAddress } from '../trade';
 import { agentAccessCopy } from './agent-access-copy';
@@ -79,7 +79,9 @@ function AccountAccess({ agent }: { agent: OwnAgent }) {
   const mode = useVenueMode();
   return (
     <section role="region" aria-label={t('accountAccessTitle')}>
-      <h3>{t('accountAccessTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('accountAccessTitle')}
+      </Text>
       <p className="lt-muted">{t('accountAccessIntro')}</p>
       {mode.mode === 'on' ? (
         <VenueFrame mode={mode}>
