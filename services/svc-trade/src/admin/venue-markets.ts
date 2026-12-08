@@ -345,11 +345,10 @@ export class VenueMarketsAdmin {
     requireOperatorWrite(principal);
     const { venueSymbol } = this.symbolOf(input);
     const reason = requireReason(input.reason);
-    if (input.opensAt === null || input.opensAt === undefined || input.opensAt.trim() === '') {
-      throw new TradeOpsError('trade.venue_listing_opening_window_blank', 'a listing needs its opening time; nothing was written');
-    }
-    const opensAt = canonicalVenueTime(input.opensAt);
-    if (!opensAt) throw new TradeOpsError('trade.venue_listing_opening_window_invalid', 'opensAt is an ISO time');
+    // A blank opening window opens the listing now; the approved hash still names the blank form.
+    const blankWindow = input.opensAt === null || input.opensAt === undefined || input.opensAt.trim() === '';
+    const opensAt = blankWindow ? '' : canonicalVenueTime(input.opensAt as string);
+    if (opensAt === null) throw new TradeOpsError('trade.venue_listing_opening_window_invalid', 'opensAt is an ISO time');
     const venue = await this.connected();
     await this.venueMarket(venue, venueSymbol);
     const venueId = venue.venue.id;
@@ -359,14 +358,14 @@ export class VenueMarketsAdmin {
       VENUE_LISTING_SET_ACTION,
       venueListingPayloadHash({ venueId, symbol: venueSymbol, opensAt, expectedVersion: input.expectedVersion.trim(), reason }),
       (current) => {
-        if (current?.delistsAt && current.delistsAt.getTime() <= Date.parse(opensAt)) {
+        if (!blankWindow && current?.delistsAt && current.delistsAt.getTime() <= Date.parse(opensAt)) {
           throw new TradeOpsError('trade.venue_listing_opening_window_invalid', 'the market would open after its delisting date');
         }
         return {
           venueId,
           symbol: venueSymbol,
           change: 'listing',
-          opensAt: new Date(opensAt),
+          opensAt: blankWindow ? this.deps.now() : new Date(opensAt),
           delistsAt: current?.delistsAt ?? null,
           routing: current?.routing ?? 'show',
           reason,
