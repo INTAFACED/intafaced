@@ -1624,7 +1624,7 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
         }
     };
     let usage = done.result.usage;
-    let cost = usage_cost(usage.input_tokens, usage.output_tokens, &price)?;
+    let cost = usage_cost(usage.input_tokens, usage.input_tokens, &price)?;
     let own = s.agent_id.starts_with("own.");
 
     // The provider reported more than was held: the hold is finished at what was held, the claim dropped, the text
