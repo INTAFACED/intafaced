@@ -47,7 +47,7 @@ export const journalCopy = defineCopy('trade.journal', {
   why_capped:
     'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}. It made {net}, losing more than 1R after its stop was moved from {stop} to {widened}.',
   why_stopped:
-    'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}, not its profit of {net}. Its price crossed the first stop of {stop} after the stop was moved to {widened}.',
+    'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}, not its profit of {rules}. Its price crossed the first stop of {stop} after the stop was moved to {widened}.',
   why_left_out:
     'It counts 0 on the rules line, not its {net}. When you placed it, your daily loss limit set to warn stood reached: {loss} lost today against your limit of {limit} (warned {warned}).',
   why_incomplete:
