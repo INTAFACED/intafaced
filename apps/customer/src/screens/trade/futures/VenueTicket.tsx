@@ -512,11 +512,7 @@ export function Ticket({
     // What the venue publishes it takes as margin decides, naming the venue (J-derivatives-02 #4); with no list published,
     // a perpetual's margin is its settle asset.
     const taken = takenAssets(market);
-    if (taken && !taken.includes(marginAsset))
-      return setProblem(
-        r('Margin not taken', { venue: status.venue.displayName, asset: marginAsset, symbol: market.symbol, taken: taken.join(', ') }),
-      );
-    if (!taken && marginAsset !== market.quoteAsset)
+    if (taken ? !taken.includes(marginAsset) : marginAsset !== market.quoteAsset)
       return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
     if (label.trim() !== '' && !ORDER_LABEL.test(label.trim())) return setProblem(t('Label bad'));
     if (!reduceOnly && (takeProfit.trim() !== '' || stopLoss.trim() !== '') && exitSource(market.triggerSources) === null) {
