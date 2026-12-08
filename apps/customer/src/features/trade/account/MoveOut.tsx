@@ -146,7 +146,7 @@ export function MoveOut({
     if (why === 'unreported') return setRefusal({ body: t('unreported', { venue: venue.name }) });
     if (why === 'above')
       return setRefusal({
-        body: t('above', { venue: venue.name, withdrawable: withdrawable ?? '0', asset: ASSET }),
+        body: t('above', { venue: venue.name, withdrawable: summary?.free ?? '0', asset: ASSET }),
         code: 'trade.move_out_above_withdrawable',
       });
     if (!payIn || 'unset' in payIn || payIn.chainId !== APP_CHAIN_ID) return setRefusal({ body: t('noPayIn', { partner: partnerName }) });
