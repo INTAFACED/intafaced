@@ -1651,7 +1651,13 @@ export function createIdentityRouter(
             } catch (err) {
               warnSignUp('identity.signup_referral_refused', err);
             }
-            return { ...sessionWire(ctx, session), accountType: details.accountType, trading: checked };
+            return {
+              accessToken: session.accessToken,
+              expiresAt: session.expiresAt.toISOString(),
+              userId: session.userId,
+              accountType: details.accountType,
+              trading: checked,
+            };
           } catch (err) {
             throw signUpTrpcError(err);
           }
