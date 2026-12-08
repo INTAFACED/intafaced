@@ -48,6 +48,8 @@ export interface VenueRow {
   order: VenueOrder;
 }
 
+let bound: FlowMarket | null = null;
+
 const working = (o: VenueOrder) => o.status === 'open' || o.status === 'partially_filled';
 
 interface Props {
@@ -82,15 +84,15 @@ export function VenueOrderFlow({
   onCancelled,
 }: Props) {
   const venue = useVenueApi();
-  const flow = useMemo(() => flowMarketOf(market), [market]);
+  const flow = useMemo(() => (bound ??= flowMarketOf(market)), [market]);
   const bookRead = useVenueRead(
-    (signal) => venue.book(market.symbol, DOM_BOOK_DEPTH, signal),
-    `venue-dom-book:${market.symbol}`,
+    (signal) => venue.book(flow.symbol, DOM_BOOK_DEPTH, signal),
+    `venue-dom-book:${flow.symbol}`,
     VENUE_POLL_MS,
   );
   const tapeRead = useVenueRead(
-    (signal) => venue.trades(market.symbol, DOM_TAPE_LIMIT, signal),
-    `venue-dom-tape:${market.symbol}`,
+    (signal) => venue.trades(flow.symbol, DOM_TAPE_LIMIT, signal),
+    `venue-dom-tape:${flow.symbol}`,
     VENUE_POLL_MS,
   );
   const book = useMemo(() => loadableOf(bookRead, venueBookAsOrderBook), [bookRead]);
