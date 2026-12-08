@@ -168,7 +168,7 @@ export function MoveIn({
       return setRefusal({
         body:
           over === 'above'
-            ? t('moveAboveFree', { partner: spending.partner, free: spending.free ?? '', asset: ASSET, amount: sent })
+            ? t('moveAboveFree', { partner: spending.partner, free: sent, asset: ASSET, amount: sent })
             : t('moveFreeUnreported', { partner: spending.partner, asset: ASSET, amount: sent }),
         code: 'bank.own_move_above_free',
       });
