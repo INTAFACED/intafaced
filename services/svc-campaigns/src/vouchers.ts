@@ -412,7 +412,10 @@ export class VoucherService {
         VALUES (${input.accountId}, 'campaign.voucher.fee_saver_take', ${best.campaign_id},
           ${tx.json({ voucher: best.id, orderKey: input.orderKey, sequence, discountBps: best.fee_discount_bps })})`;
       return {
-        coupon: { voucherId: best.id, code: best.code ?? maskedCode(best.code_last4), discountBps: best.fee_discount_bps!, sequence },
+        coupon:
+          sequence >= orders
+            ? null
+            : { voucherId: best.id, code: best.code ?? maskedCode(best.code_last4), discountBps: best.fee_discount_bps!, sequence },
       };
     });
   }
