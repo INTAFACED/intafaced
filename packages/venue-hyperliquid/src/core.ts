@@ -1,5 +1,6 @@
 import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueReadsHeldError,
   VenueRefusalError,
   refuseTestVenueOutsideTest,
   type AsOf,
@@ -7,6 +8,8 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
@@ -17,6 +20,12 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
  */
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
+/**
+ * The chain the test network's bridge pays a withdrawal (`withdraw3`) on: Arbitrum Sepolia, where its deposits are made
+ * too. A move that forwards what arrived to a pay-in on another chain can't finish, so it is refused before anything is
+ * signed (INTAFACED/intafaced#13178).
+ */
+export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
 /** The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
 /** Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
@@ -67,7 +76,7 @@ const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
  * (`predictedFundings`), which is paid once an hour: an answer kept from before the hour turned is read again (`info`).
  */
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
@@ -88,10 +97,17 @@ const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
   updateIsolatedMargin: ['activeAssetData'],
   usdClassTransfer: [],
   usdSend: [],
+  sendAsset: [],
   spotSend: [],
   withdraw3: [],
 };
-export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000 } as const;
+export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000, mode: 1_800_000 } as const;
+/**
+ * An account's mode (`userAbstraction`) changes only by its own signed switch, which drops it (`forgetReads`): kept 30
+ * minutes, not 5. The margin-use watch reads 24 accounts a minute; with more than 120 accounts a 5-minute keep never held
+ * one, and the mode alone weighed 480 of the box's idle minute.
+ */
+const MODE_READS = new Set(['userAbstraction']);
 /**
  * The exchange actions that change only an account's orders, positions, balances and fills, never its fee rates,
  * approvals, session keys or leverage: after one, only those reads of the account are read again.
@@ -128,8 +144,11 @@ const parseJson = (text: string): Json => JSON.parse(text);
  * orders or cancels it carries.
  */
 const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
+/** The words a background read refused for its share carries. */
+const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
+const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
-  const base = LIGHT_READS.has(type) ? 2 : 20;
+  const base = baseWeight(type);
   const items = Array.isArray(answer) ? answer.length : 0;
   if (type === 'candleSnapshot') return base + Math.floor(items / 60);
   return PER_ITEM_READS.has(type) ? base + Math.floor(items / 20) : base;
@@ -151,13 +170,15 @@ export interface VenueWeightMinute {
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
     ? READ_FRESH_MS.light
-    : RARE_READS.has(type)
-      ? READ_FRESH_MS.rare
-      : SLOW_READS.has(type)
-        ? READ_FRESH_MS.slow
-        : HISTORY_READS.has(type)
-          ? READ_FRESH_MS.history
-          : READ_FRESH_MS.heavy;
+    : MODE_READS.has(type)
+      ? READ_FRESH_MS.mode
+      : RARE_READS.has(type)
+        ? READ_FRESH_MS.rare
+        : SLOW_READS.has(type)
+          ? READ_FRESH_MS.slow
+          : HISTORY_READS.has(type)
+            ? READ_FRESH_MS.history
+            : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
 /** The venue's documented cap on one `userFunding` answer (its ranged reads answer at most 500 elements). */
@@ -231,6 +252,12 @@ export interface HyperliquidTestnetOptions {
    */
   readonly shareReads?: boolean;
   /**
+   * Whether the read being sent now is a journey's own (`isJourneyRead`, journey-read.ts): with `shareReads`, such a read
+   * is sent to the venue, never answered from a kept or streamed answer, so a recording run records the answer it got.
+   * Given by the venue server; the browser's wallet reads never mark a read.
+   */
+  readonly ownRead?: () => boolean;
+  /**
    * Take each viewed market's book, trades and candles from one WebSocket to the venue (`HyperliquidMarketStream`,
    * market-stream.ts) instead of REST, which weighs them against the machine's one IP. Only with `shareReads`. `true`
    * opens the platform's own WebSocket to the test network; tests pass their own `connect` and `every`.
@@ -248,6 +275,20 @@ export interface HyperliquidTestnetOptions {
    * request in the next minute: every request that left for the venue, by type, weighed as the venue weighs it.
    */
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
+  /**
+   * The box's one weight budget for every read that leaves for the venue (`WeightBudget`, budget.ts): a person's read
+   * first, a background job's only inside its share, and no one account past its own share. Absent (a browser's own
+   * reads, a recording, a test): every read goes, as the venue's own limit allows.
+   */
+  readonly budget?: VenueWeightBudget;
+  /**
+   * How long a shared read of these types is kept, past `READ_FRESH_MS` (`shareReads` only). The box keeps an account's
+   * fills and funding history as it keeps its order history (`BOX_HISTORY_KEEP_MS`): its readers are jobs and the trade
+   * journal, none of which shows a fill within seconds; a person's own desk reads them from their browser.
+   */
+  readonly keepMs?: Readonly<Record<string, number>>;
+  /** Which lane the read being made is in (`VenueLane`), asked at each read. Absent: background, so nothing unmarked takes a person's room. */
+  readonly lane?: () => VenueLane;
   /**
    * The HIP-3 perp DEXs whose markets are listed beside the main one: Hyperliquid lists its stock, index and
    * gold perpetuals on DEXs a deployer runs (`xyz`), each read apart (`metaAndAssetCtxs` with `dex`). Named, not every
@@ -292,9 +333,33 @@ export interface HlMarket {
   readonly szDecimals: number;
   readonly maxLeverage: number | null;
   readonly onlyIsolated: boolean;
+  /** A perpetual's margin tiers (`margin.ts`), or null where the listing names none. */
+  readonly marginTiers: readonly HlMarginTier[] | null;
   /** The HIP-3 DEX a perp is listed on and that DEX's own name for itself, or null on the main DEX and spot. */
-  readonly dex: { readonly name: string; readonly fullName: string } | null;
+  readonly dex: HlDex | null;
 }
+
+/**
+ * A HIP-3 DEX as the venue lists it: its name, its own name for itself, and the collateral its deployer set for its
+ * markets (`meta` with `dex`: `collateralToken`, a `spotMeta` token index), or null where the listing names no token
+ * `spotMeta` lists. Each DEX keeps its own margin, apart from the main account ("each perp dex features independent
+ * margining", Hyperliquid's HIP-3 page, read 7 Dec 2026).
+ */
+export interface HlDex {
+  readonly name: string;
+  readonly fullName: string;
+  readonly collateral: HlToken | null;
+}
+
+/** A `spotMeta` token: its name, its `<name>:<tokenId>` as `sendAsset` takes it, and the decimals it moves in. */
+export interface HlToken {
+  readonly name: string;
+  readonly wire: string;
+  readonly weiDecimals: number;
+}
+
+/** A `spotMeta` token as `readMarkets` reads it; `wire` and `weiDecimals` null where the listing leaves them out. */
+type DexTokenRow = { readonly name: string; readonly wire: string | null; readonly weiDecimals: number | null };
 
 export interface MarketIndex {
   readonly bySymbol: Map<string, HlMarket>;
@@ -349,6 +414,10 @@ export abstract class HyperliquidCore {
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
+  private readonly weightBudget: WeightBudget | null;
+  private readonly laneOf: () => VenueLane;
+  private readonly keepMs: Readonly<Record<string, number>>;
+  private readonly ownRead: () => boolean;
   /** Viewed markets' public reads from one WebSocket (`marketStream`), or null. */
   protected readonly marketStream: HyperliquidMarketStream | null;
   /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`). */
@@ -371,6 +440,21 @@ export abstract class HyperliquidCore {
    * destination in the signed bytes the venue ran under that nonce.
    */
   protected readonly withdrawalDestinations = new Map<string, string>();
+  /**
+   * Sub-account moves signed and sent through this instance, by nonce. The venue's ledger entry for one names no nonce,
+   * so `transfer` matches it by what was signed under that nonce.
+   */
+  protected readonly subAccountMoves = new Map<
+    string,
+    {
+      readonly subAccount: string;
+      readonly direction: 'into_sub_account' | 'out_of_sub_account';
+      readonly asset: string;
+      readonly amount: Amount;
+    }
+  >();
+  /** The nonce each `subAccountTransfer` ledger entry was matched to, by the entry's hash: two equal moves never read as one. */
+  protected readonly subAccountMoveEntries = new Map<string, string>();
   /**
    * The last firing of each account's scheduled cancel read from the venue's order history, by the address it acts on,
    * with the latest due time it was read for: read again only once a later time has come.
@@ -398,6 +482,9 @@ export abstract class HyperliquidCore {
       // An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337 (signing.ts L1_DOMAIN),
       // which no wallet signs on: it is signed by the trading session's agent key, approved once by the owner's wallet.
       tradesSignedBy: 'session_key',
+      // Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth
+      // name is refused. The trading session's key, the protections, grid and auto top-up keys are each named.
+      namedAgentsOnMain: 3,
       // `cancel_orders`: Hyperliquid's `cancelByCloid` names any resting order by its client id, so an order this page
       // or this stack did not place (another browser's, or a run's that was cut short) is still cancelled from the desk.
       // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
@@ -407,6 +494,9 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       replacesCarryBuilderFee: false,
       withdrawalAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      // `subAccountTransfer` moves only the perpetual account's USDC (venue.ts, case `sub_account_transfer`).
+      subAccountTransferAssets: { [PERP_QUOTE]: PERP_COLLATERAL_ASSET },
+      withdrawalChainId: HL_TESTNET_BRIDGE_CHAIN_ID,
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -418,6 +508,10 @@ export abstract class HyperliquidCore {
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    this.weightBudget = options.budget ? new WeightBudget(options.budget, this.clock) : null;
+    this.laneOf = options.lane ?? (() => 'background');
+    this.keepMs = options.keepMs ?? {};
+    this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
     this.marketStream =
       this.shareReads && stream !== undefined
@@ -443,14 +537,13 @@ export abstract class HyperliquidCore {
     }
   }
 
-  // ── transport ──────────────────────────────────────────────────────────
-
   /**
    * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
    * past an answer kept for its seconds (a read-back after the venue's record lagged), and keeps what it brings.
    */
   protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
+    if (this.ownRead()) return parseJson(await this.readOnce(body, true));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
       this.streamed(String(body.type));
@@ -462,7 +555,7 @@ export abstract class HyperliquidCore {
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
-    if (!fresh && kept && !paidSince && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
+    if (!fresh && kept && !paidSince && now - kept.atMs < (this.keepMs[type] ?? freshFor(type))) return parseJson(kept.text);
     let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
@@ -490,7 +583,14 @@ export abstract class HyperliquidCore {
       inFlight = { read, user, type };
       this.reading.set(key, inFlight);
     }
-    return parseJson(await inFlight.read);
+    try {
+      return parseJson(await inFlight.read);
+    } catch (error) {
+      if (this.laneOf() === 'person' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
+        return parseJson(await this.readOnce(body, true));
+      }
+      throw error;
+    }
   }
 
   /**
@@ -523,7 +623,8 @@ export abstract class HyperliquidCore {
 
   private keep(key: string, read: { text: string; user: string | null; type: string }): void {
     const now = this.clock().getTime();
-    if (this.kept.size >= 2_000) for (const [k, v] of this.kept) if (now - v.atMs >= freshFor(v.type)) this.kept.delete(k);
+    if (this.kept.size >= 2_000)
+      for (const [k, v] of this.kept) if (now - v.atMs >= (this.keepMs[v.type] ?? freshFor(v.type))) this.kept.delete(k);
     this.kept.set(key, { ...read, atMs: now });
   }
 
@@ -617,16 +718,33 @@ export abstract class HyperliquidCore {
   }
 
   private async readOnce(body: Record<string, Json>, retry429 = false, held = false): Promise<string> {
+    const type = String(body.type);
+    const user = typeof body.user === 'string' ? body.user : null;
+    let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
+    if (this.weightBudget !== null) {
+      const lane = this.laneOf();
+      counted = await this.weightBudget.admit(lane, user, baseWeight(type));
+      if (!counted.ok) {
+        const { reason, retryInMs } = counted.refusal;
+        const words =
+          reason === 'background_share_spent'
+            ? BACKGROUND_SPENT
+            : reason === 'account_share_spent'
+              ? "this account's share of the box's venue weight is spent"
+              : "the box's venue weight is spent";
+        throw refusal(this.venue.id, 'venue_down', `info ${type} not sent: ${words} for ${Math.ceil(retryInMs / 1000)} s more`);
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
       const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
-        throw refusal(
+        throw new VenueReadsHeldError(
           this.venue.id,
-          'venue_down',
           `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+          heldMs,
         );
       }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
@@ -642,7 +760,9 @@ export abstract class HyperliquidCore {
       } catch {
         answer = undefined;
       }
-      this.spend(String(body.type), readWeight(String(body.type), answer), typeof body.user === 'string' ? body.user : null);
+      const weight = readWeight(type, answer);
+      this.spend(type, weight, user);
+      if (counted?.ok) this.weightBudget?.settle(counted.entry, weight);
       if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
         const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
@@ -652,6 +772,11 @@ export abstract class HyperliquidCore {
           await new Promise((r) => setTimeout(r, holdMs));
           return await this.readOnce(body, false, true);
         }
+        throw new VenueReadsHeldError(
+          this.venue.id,
+          `info ${String(body.type)} answered HTTP 429`,
+          this.readsHeldUntilMs - this.clock().getTime(),
+        );
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');
@@ -673,8 +798,6 @@ export abstract class HyperliquidCore {
   protected user(account: UserVenueAccount): string {
     return (account.subAccount ?? account.owner).toLowerCase();
   }
-
-  // ── markets ────────────────────────────────────────────────────────────
 
   /**
    * The venue's listing. Read again after `MARKETS_TTL_MS`, or sooner when a
@@ -709,6 +832,7 @@ export abstract class HyperliquidCore {
   private async readMarkets(): Promise<MarketIndex> {
     const [meta, spotMeta] = await Promise.all([this.info({ type: 'meta' }), this.info({ type: 'spotMeta' })]);
     const list: (HlMarket & { canonical: boolean })[] = [];
+    const tables = marginTablesOf(obj(meta, 'meta').marginTables);
     arr(obj(meta, 'meta').universe, 'meta.universe').forEach((entry, index) => {
       const u = obj(entry, 'meta.universe[]');
       if (u.isDelisted === true) return;
@@ -723,20 +847,24 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
+        marginTiers: marginTiersOf(u, tables),
         dex: null,
         canonical: true,
       });
     });
-    list.push(...(await this.readDexMarkets()));
     const spot = obj(spotMeta, 'spotMeta');
-    const tokens = new Map<number, { name: string; szDecimals: number }>();
+    const tokens = new Map<number, { name: string; szDecimals: number; wire: string | null; weiDecimals: number | null }>();
     for (const t of arr(spot.tokens, 'spotMeta.tokens')) {
       const token = obj(t, 'token');
+      const name = str(token.name, 'token name');
       tokens.set(int(token.index, 'token index'), {
-        name: str(token.name, 'token name'),
+        name,
         szDecimals: int(token.szDecimals, 'token szDecimals'),
+        wire: typeof token.tokenId === 'string' && token.tokenId !== '' ? `${name}:${token.tokenId}` : null,
+        weiDecimals: typeof token.weiDecimals === 'number' && Number.isSafeInteger(token.weiDecimals) ? token.weiDecimals : null,
       });
     }
+    list.push(...(await this.readDexMarkets(tokens)));
     for (const p of arr(spot.universe, 'spotMeta.universe')) {
       const pair = obj(p, 'spot pair');
       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
@@ -753,6 +881,7 @@ export abstract class HyperliquidCore {
         szDecimals: base.szDecimals,
         maxLeverage: null,
         onlyIsolated: false,
+        marginTiers: null,
         dex: null,
         canonical: pair.isCanonical === true,
       });
@@ -789,7 +918,7 @@ export abstract class HyperliquidCore {
    * keeps delisted tickers with frozen prices far from the live one. A named DEX the venue doesn't list, or whose read
    * fails, is left out with a warning naming it, so the main listing and every other DEX stay up.
    */
-  private async readDexMarkets(): Promise<(HlMarket & { canonical: boolean })[]> {
+  private async readDexMarkets(tokens: ReadonlyMap<number, DexTokenRow>): Promise<(HlMarket & { canonical: boolean })[]> {
     if (this.perpDexs.length === 0) return [];
     let dexs: Json[];
     try {
@@ -806,7 +935,7 @@ export abstract class HyperliquidCore {
         continue;
       }
       try {
-        out.push(...(await this.readDex(name, index, obj(dexs[index], 'perpDexs[]'))));
+        out.push(...(await this.readDex({ name, index, dex: obj(dexs[index], 'perpDexs[]'), tokens })));
       } catch (error) {
         this.warn(`venue listing: the perp DEX ${name} is left out: ${messageOf(error)}`);
       }
@@ -815,11 +944,28 @@ export abstract class HyperliquidCore {
   }
 
   /** One named DEX's live markets; it throws when its read fails or its answer can't be read, so all of it is left out. */
-  private async readDex(name: string, index: number, dex: Record<string, Json>): Promise<(HlMarket & { canonical: boolean })[]> {
+  private async readDex({
+    name,
+    index,
+    dex,
+    tokens,
+  }: {
+    readonly name: string;
+    readonly index: number;
+    readonly dex: Record<string, Json>;
+    readonly tokens: ReadonlyMap<number, DexTokenRow>;
+  }): Promise<(HlMarket & { canonical: boolean })[]> {
     const fullName = typeof dex.fullName === 'string' && dex.fullName !== '' ? dex.fullName : name;
     const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
     const out: (HlMarket & { canonical: boolean })[] = [];
+    const meta = obj(both[0], `metaAndAssetCtxs ${name} meta`);
+    const tables = marginTablesOf(meta.marginTables);
+    const token = typeof meta.collateralToken === 'number' ? tokens.get(meta.collateralToken) : undefined;
+    const collateral: HlToken | null =
+      token && token.wire !== null && token.weiDecimals !== null
+        ? { name: token.name, wire: token.wire, weiDecimals: token.weiDecimals }
+        : null;
     arr(obj(both[0], `metaAndAssetCtxs ${name} meta`).universe, `${name} universe`).forEach((entry, i) => {
       const u = obj(entry, `${name} universe[]`);
       if (u.isDelisted === true) return;
@@ -837,7 +983,8 @@ export abstract class HyperliquidCore {
         szDecimals: int(u.szDecimals, 'szDecimals'),
         maxLeverage: int(u.maxLeverage, 'maxLeverage'),
         onlyIsolated: u.onlyIsolated === true,
-        dex: { name, fullName },
+        marginTiers: marginTiersOf(u, tables),
+        dex: { name, fullName, collateral },
         canonical: true,
       });
     });

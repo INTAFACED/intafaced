@@ -111,7 +111,6 @@ const en = {
   reqPayNote: 'For',
   reqPayContinue: 'Continue to Send',
   reqActivity: 'View activity',
-  // Bills
   billsReasonTitle: 'Bill pay isn’t connected',
   billsReasonBody:
     'No biller network or bill-payment service is connected, so there are no billers to search and no bill can be paid. Nothing here is a sample: these are the steps bill pay needs, and none of them can start.',
@@ -145,7 +144,6 @@ const en = {
   statusSubmitted: 'Submitted',
   statusAccepted: 'Accepted by the biller',
   statusPaid: 'Paid',
-  // Global
   globalReasonTitle: 'Sending abroad isn’t connected',
   globalReasonBody:
     'No international payment provider or exchange-rate source is connected, so we can’t check a bank account, quote a rate or send. We never estimate a rate. These are the steps sending abroad needs, and none of them can start.',

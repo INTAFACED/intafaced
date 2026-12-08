@@ -1,8 +1,7 @@
 import { useId, useImperativeHandle, useState, type Ref } from 'react';
 import { Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
-import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { useVenueBest } from '../../../features/trade/venue/live-reads';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
 import { ticketSummary } from './ticket-summary';
@@ -34,8 +33,7 @@ export function TicketPreview({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const p = ticketPreviewCopy.useCopy().t;
-  const venue = useVenueApi();
-  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueBest(market.symbol);
   const [size, setSize] = useState('');
   const [leverage, setLeverage] = useState('');
   const [limit, setLimit] = useState<string | null>(null);
@@ -153,7 +151,16 @@ export function TicketPreview({
               label: summary?.feeRole === 'taker' && summary.fee !== null ? t('Opening fee taker') : t('Opening fee'),
               value: quoted(summary?.fee ?? null),
             },
-            { label: t('Liquidation price'), value: p('At review') },
+            {
+              label: t('Liquidation price'),
+              value:
+                summary === null
+                  ? p('At review')
+                  : summary.liquidationGap === 'leverage' || summary.liquidationGap === 'not-published'
+                    ? p(`Liquidation gap ${summary.liquidationGap}`)
+                    : quoted(summary.liquidationMarginAlone),
+              note: summary?.liquidationMarginAlone == null ? undefined : p('Liquidation margin alone'),
+            },
           ]}
         />
       </div>

@@ -1025,7 +1025,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       <EmptyNote
         title={t('No trades to measure yet')}
         body={t('No trades to measure body')}
-        action={{ label: t('Go to Money'), href: '/money' }}
+        action={{ label: t('Place a trade'), href: '/trade' }}
       />
     );
   } else {
@@ -1144,7 +1144,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   }
 
   return (
-    <div data-testid="if-money">
+    <div data-testid="if-money" className="money-pnl">
       <MonitorTemplate
         title={t('Profit and loss')}
         state={{ kind: 'ready' }}

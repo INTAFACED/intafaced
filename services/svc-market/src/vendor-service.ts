@@ -13,7 +13,7 @@ import type { SlotEntitlementSource } from './stake-source.js';
  * is recorded next to the state it produced, in one transaction, so "why was
  * this vendor rejected" is answerable from the database.
  *
- * ── WHAT THIS FILE IS NOT ──────────────────────────────────────────────────
+ * ── WHAT THIS FILE IS NOT
  *
  * IT DOES NOT DECIDE WHETHER AN APPLICATION IS GOOD. There is no criterion here,
  * no score, no automatic transition and nothing that calls this on a timer. No
@@ -45,7 +45,7 @@ import type { SlotEntitlementSource } from './stake-source.js';
  * `minStake` amounts it also returns, so no money crosses into this process at
  * all.
  *
- * ── WHY THE TWO WRITES ARE ONE TRANSACTION ─────────────────────────────────
+ * ── WHY THE TWO WRITES ARE ONE TRANSACTION
  *
  * `vendors.status` and the history row are written together or not at all. The
  * failure modes if they were not are asymmetric in an ugly way:
@@ -440,7 +440,7 @@ export class VendorService {
   /**
    * Apply an operator's decision, and record who made it, when, and why.
    *
-   * ── WHAT IT REFUSES ────────────────────────────────────────────────────────
+   * ── WHAT IT REFUSES
    *
    * A CALLER THAT IS NOT AN OPERATOR — `market.vet_operator_required`. The
    * router already gates the procedure on the scope, so this looks redundant and
@@ -464,7 +464,7 @@ export class VendorService {
    * `approved → approved` is a history nobody reads, and a history nobody reads
    * is how the real rows get missed.
    *
-   * ── WHAT IT DOES NOT REFUSE, AND WHY ───────────────────────────────────────
+   * ── WHAT IT DOES NOT REFUSE, AND WHY
    *
    * ANY TRANSITION BETWEEN ANY TWO DECIDED STATES. Suspending an approved
    * vendor, reinstating a suspended one, approving a previously rejected
@@ -602,8 +602,6 @@ export class VendorService {
     return rows.map(toEvent);
   }
 
-  // ── Stage 2: stake-gated listing slots ─────────────────────────────────────
-
   /** Slots held and not released. A COUNT, never a maintained counter. */
   async openSlotCount(vendorId: string, tx: Queryable = this.sql): Promise<number> {
     const rows = await tx<Array<{ count: string }>>`
@@ -615,7 +613,7 @@ export class VendorService {
   /**
    * Take a listing slot.
    *
-   * ── WHY THE SLOT IS CLAIMED UNDER A LOCK ───────────────────────────────────
+   * ── WHY THE SLOT IS CLAIMED UNDER A LOCK
    *
    * A capacity is only a capacity if two requests racing for the last slot
    * cannot both get it. The insert runs inside a transaction that locks the
@@ -624,7 +622,7 @@ export class VendorService {
    * connection.ts explains when it is and when it is not). Same pattern, and
    * mostly the same words, as `svc-academy`'s seat claim.
    *
-   * ── WHY THE LOCKED STATUS IS READ BEFORE THE STAKE CALL ────────────────────
+   * ── WHY THE LOCKED STATUS IS READ BEFORE THE STAKE CALL
    *
    * An applied, rejected, or suspended vendor is decidable from that row.
    * `listingEligibility` already answers those statuses without svc-token.
@@ -644,7 +642,7 @@ export class VendorService {
    * is not consulted — including when it is not an integer. What must not be
    * stale is the OCCUPANCY, and that is counted inside the second lock.
    *
-   * ── AND WHY IT IS IDEMPOTENT ───────────────────────────────────────────────
+   * ── AND WHY IT IS IDEMPOTENT
    *
    * A retried request must not consume a second slot for the same listing. The
    * already-held check runs inside the lock, so two simultaneous retries of one
@@ -804,7 +802,7 @@ export class VendorService {
   /**
    * A vendor's slot position, with entitlement re-read from svc-token.
    *
-   * ── THIS READ IS WHERE DoD CLAUSE 5 IS ENFORCED ────────────────────────────
+   * ── THIS READ IS WHERE DoD CLAUSE 5 IS ENFORCED
    *
    * "Suspended / under-staked vendors cannot present as listed." A suspended
    * vendor's slots were released by `vet` in the same transaction as the
@@ -848,12 +846,10 @@ export class VendorService {
     };
   }
 
-  // ── Stage 3: public list eligibility ───────────────────────────────────────
-
   /**
    * Is this vendor listed, right now?
    *
-   * ── THE SEAM `market.commerce` CALLS ───────────────────────────────────────
+   * ── THE SEAM `market.commerce` CALLS
    *
    * A service METHOD and not only a router procedure, because the consumer named
    * by the DoD ("feeds `market.commerce` listing create — refuse if not
@@ -862,7 +858,7 @@ export class VendorService {
    * `market.commerce` has no reason to know svc-market's vendor id. The public
    * profile asks by `vendorId`. Both keys, one rule.
    *
-   * ── ELIGIBILITY IS COMPUTED, NEVER STORED ──────────────────────────────────
+   * ── ELIGIBILITY IS COMPUTED, NEVER STORED
    *
    * There is no `is_listed` column and there must not be one, for the reason
    * `services/svc-p2p/src/reputation.ts:71-75` already gives about badges: "a
@@ -873,7 +869,7 @@ export class VendorService {
    * that is wrong between ticks). The flag would then say `listed` about a vendor
    * whose entitlement is gone, which is DoD clause 5 failing while looking fine.
    *
-   * ── THE ORDER OF THE CHECKS IS LOAD-BEARING TWICE ──────────────────────────
+   * ── THE ORDER OF THE CHECKS IS LOAD-BEARING TWICE
    *
    * Every cheap local fact is settled before the network call. That is not only
    * a latency choice: it means a suspended vendor, a rejected one, an unknown id
@@ -881,7 +877,7 @@ export class VendorService {
    * svc-token outage cannot turn those into a 500. The only callers who reach the
    * stake read are the ones whose answer genuinely depends on it.
    *
-   * ── WHAT IT THROWS RATHER THAN RETURNS, AND WHY THAT IS THE POINT ──────────
+   * ── WHAT IT THROWS RATHER THAN RETURNS, AND WHY THAT IS THE POINT
    *
    * Every finding ABOUT THE VENDOR is a returned value. `market.stake_unavailable`
    * is THROWN, because "we could not check" is not a finding about the vendor and
@@ -1093,7 +1089,7 @@ export class VendorService {
   /**
    * The public directory — every vendor who is listed right now.
    *
-   * ── THE ORDER IS DELIBERATELY BORING ───────────────────────────────────────
+   * ── THE ORDER IS DELIBERATELY BORING
    *
    * `created_at ASC`, tie-broken by id. Registration order: a fact the database
    * already holds, stable under pagination, and it says nothing about how good
@@ -1102,7 +1098,7 @@ export class VendorService {
    * — even "newest first", which is a growth choice — would be this service
    * deciding listing policy. A public list is not a ranked list.
    *
-   * ── FAILS CLOSED PER VENDOR ────────────────────────────────────────────────
+   * ── FAILS CLOSED PER VENDOR
    *
    * A vendor whose stake cannot be read is DROPPED, not shown. One flaky lookup
    * therefore costs one vendor rather than blanking the marketplace, and a total
@@ -1112,7 +1108,7 @@ export class VendorService {
    * span attribute below is where that difference is a number rather than a
    * silence nobody can see.
    *
-   * ── BOUNDED, NON-STARVING DISCOVERY (#4529) ─────────────────────────────────
+   * ── BOUNDED, NON-STARVING DISCOVERY (#4529)
    *
    * Candidates are read in registration order by keyset, `limit - found` at a
    * time, and each window is checked in parallel; order is registration order

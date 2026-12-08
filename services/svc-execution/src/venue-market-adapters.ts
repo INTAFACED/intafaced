@@ -20,7 +20,7 @@ import type { OmsSnapshotFn } from './oms-snapshot.js';
 import type { ExecutionBorrowMap, ExecutionFundingMap, ExecutionLatencyMap, ExecutionMarketsMap, ExecutionSnapshotMap } from './router.js';
 import { ExecutionVenueUnknownError, parseExecutionVenueIds } from './venue-adapters.js';
 
-export type ExecutionVenueMarketWire = {
+type ExecutionVenueMarketWire = {
   readonly snapshot: OmsSnapshotFn;
   readonly markets: OmsMarketsFn;
   readonly latency: OmsLatencyFn;
@@ -68,7 +68,7 @@ export function wireMarketAdapter(adapter: MarketDataAdapter): ExecutionVenueMar
   };
 }
 
-export function wireExecutionVenueMarketAdapter(
+function wireExecutionVenueMarketAdapter(
   venueId: string,
   options: Pick<BuildExecutionVenueMarketMapsOptions, 'createAdapter'> = {},
 ): ExecutionVenueMarketWire {
@@ -85,7 +85,7 @@ export function wireExecutionVenueMarketAdapter(
   return wireMarketAdapter(adapter);
 }
 
-export function buildExecutionVenueMarketMaps(
+function buildExecutionVenueMarketMaps(
   venueIds: readonly string[],
   options: BuildExecutionVenueMarketMapsOptions = {},
 ): ExecutionVenueMarketMaps {

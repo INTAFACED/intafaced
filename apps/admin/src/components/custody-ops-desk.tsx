@@ -122,7 +122,7 @@ function Approvers({ part }: { part: Part<readonly CustodyApprover[]> }) {
 }
 
 /** Open custody items: why custody and the ledger differ right now. Read-only; resolving one is done where its deposit is handled. */
-export function OpenItemsList({ part }: { part: Part<OpenItems> }) {
+function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   if (part.kind === 'failed') return <PartFailed name="Open custody items" part={part} />;
   const { items, sums } = part.data;
   if (part.data.total === 0)

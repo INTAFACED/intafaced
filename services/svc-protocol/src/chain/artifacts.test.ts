@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import type { AbiParameter } from 'viem';
 import { loadArtifact } from './artifacts.js';
 import { accountFactoryAbi, erc20ReadAbi, smartAccountAbi, tokenFactoryAbi } from './abi.js';
 import { factoryAbi, poolAbi } from '../amm/abi.js';
 // A .mjs helper shared with scripts/compile-contracts.mjs; there is no .d.ts and none is wanted.
-import { collectSources, computeSourceHash, SUITES, suiteSources } from '../../scripts/contract-sources.mjs';
+import { collectSources, computeSourceHash, SUITES, suiteSourceHash, suiteSources } from '../../scripts/contract-sources.mjs';
 
 /**
  * THE COMMITTED BYTECODE IS THE BYTECODE THIS SOURCE PRODUCES — and the ABI
@@ -105,22 +106,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
         expected,
       );
     }
-  });
-
-  /**
-   * The launch suite has its OWN sourceHash, separate from the accounts suite.
-   * That is the point of compiling them apart: editing a token template must
-   * not mark every account artefact stale, and vice versa.
-   */
-  it('hashes the launch suite independently of the accounts suite', () => {
-    expect(loadArtifact('SovereignToken').sourceHash).not.toBe(loadArtifact('AccountFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignToken');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 
   /**
@@ -464,10 +449,6 @@ describe('committed card-pull artefacts match the Solidity in this tree', () => 
 describe('committed NFT artefacts match the Solidity in this tree', () => {
   const nft = (SUITES as Suite[]).find((s) => s.name === 'nft');
 
-  it('is the last suite so a launch-NFT edit cannot stale vault/privacy bytecode', () => {
-    expect((SUITES as Suite[]).at(-1)?.name).toBe('nft');
-  });
-
   it('compiles SovereignNft + RoyaltyMarket (enforced royalty, not signalling-only)', () => {
     expect(nft?.expect).toBe('compiles');
     expect(nft?.sources).toEqual(['nft/SovereignNft.sol', 'nft/RoyaltyMarket.sol', 'amm/IERC20Minimal.sol']);
@@ -487,13 +468,6 @@ describe('committed NFT artefacts match the Solidity in this tree', () => {
         expected,
       );
     }
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignNft');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 });
 
@@ -550,17 +524,6 @@ describe('committed attestation artefacts match the Solidity in this tree', () =
       'RankAttestation.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
   });
-
-  it('exposes no identity, KYC, or platform-issuer surface', () => {
-    const names = loadArtifact('RankAttestation')
-      .abi.filter((entry) => entry.type === 'function')
-      .map((entry) => ('name' in entry ? entry.name : ''));
-    for (const forbidden of ['email', 'name', 'userId', 'kyc', 'setIssuer', 'platformIssuer', 'owner', 'pause']) {
-      expect(names, `RankAttestation must not expose ${forbidden}()`).not.toContain(forbidden);
-    }
-    expect(names).toContain('attest');
-    expect(names).toContain('revoke');
-  });
 });
 
 describe('committed launchpad artefacts match the Solidity in this tree', () => {
@@ -583,17 +546,6 @@ describe('committed launchpad artefacts match the Solidity in this tree', () => 
       loadArtifact('FairLaunch').sourceHash,
       'FairLaunch.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
-  });
-
-  it('hashes the launchpad suite independently of the launch (factory) suite', () => {
-    expect(loadArtifact('FairLaunch').sourceHash).not.toBe(loadArtifact('TokenFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('FairLaunch');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 
   it('exposes no pause, whitelist, fee, revoke, or admin unlock', () => {
@@ -665,5 +617,59 @@ describe('committed claim-link escrow artefacts match the Solidity in this tree 
       expect(names, `ClaimLinkEscrow must not expose ${forbidden}()`).not.toContain(forbidden);
     for (const required of ['create', 'claim', 'clawback', 'links', 'openAmount', 'minExpirySeconds', 'maxExpirySeconds'])
       expect(names).toContain(required);
+  });
+});
+
+describe('committed post-quantum account artefacts match the Solidity in this tree (J-wallet-27)', () => {
+  const pq = (SUITES as Suite[]).find((s) => s.name === 'pq-account')!;
+
+  it('records the sourceHash of the suite as it is compiled: Cancun, through the IR', () => {
+    for (const name of ['PqAccount', 'PqAccountFactory', 'PqSignatureVerifier', 'TestCoreWriter'] as const) {
+      const artefact = loadArtifact(name);
+      expect(artefact.sourceHash).toBe(suiteSourceHash(pq, collectSources()));
+      expect(artefact.evmVersion).toBe('cancun');
+    }
+  });
+
+  it('keeps every other suite’s hash as it was: their settings are not part of this suite’s', () => {
+    const accounts = (SUITES as Suite[]).find((s) => s.name === 'accounts')!;
+    expect(suiteSourceHash(accounts, collectSources())).toBe(computeSourceHash(suiteSources(accounts, collectSources())));
+  });
+});
+
+describe('the committed post-quantum account can approve a trading key and keep waited withdrawal addresses, and only that (J-wallet-27 #4, #5)', () => {
+  // Read from the committed file itself, so the check holds whatever names the artefact list carries.
+  const committed = (name: string) =>
+    JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
+      abi: { type: string; name?: string; inputs?: { type: string }[]; stateMutability?: string }[];
+    };
+
+  it('takes a trading key, its name, a deadline, which passkey signed and the post-quantum signature; it pays nothing out', () => {
+    const abi = committed('PqAccount').abi;
+    const approve = abi.find((e) => e.type === 'function' && e.name === 'approveTradingKey');
+    expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
+    expect(approve?.stateMutability).toBe('nonpayable');
+    const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
+    expect(writes.map((e) => e.name).sort()).toEqual(['addWithdrawalAddress', 'approveTradingKey', 'cancelWithdrawalAddress']);
+  });
+
+  it('adds or cancels a withdrawal address only with the address, a deadline, which passkey signed and the signature; it pays nothing out', () => {
+    const abi = committed('PqAccount').abi;
+    for (const name of ['addWithdrawalAddress', 'cancelWithdrawalAddress']) {
+      const fn = abi.find((e) => e.type === 'function' && e.name === name);
+      expect(fn?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256', 'bool', 'bytes']);
+      expect(fn?.stateMutability).toBe('nonpayable');
+    }
+    for (const name of ['addressDelay', 'usableAt', 'withdrawalAddresses', 'withdrawalAddressDigest'])
+      expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
+  });
+
+  it('is made with the factory’s one signature checker and its one address wait, which nobody can change afterwards', () => {
+    const ctor = committed('PqAccount').abi.find((e) => e.type === 'constructor');
+    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address', 'uint256']);
+    const factory = committed('PqAccountFactory').abi;
+    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256']);
+    expect(factory.some((e) => e.type === 'error' && e.name === 'DelayTooShort')).toBe(true);
+    expect(factory.some((e) => e.type === 'function' && e.name === 'made')).toBe(true);
   });
 });

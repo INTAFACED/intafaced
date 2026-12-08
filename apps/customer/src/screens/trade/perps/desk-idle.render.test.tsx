@@ -6,6 +6,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import PerpsScreen from '.';
+import { preloadDeskParts } from '../futures/DeskContracts';
+
+// The panel parts that load when drawn are loaded first: these tests count what a drawn panel shows, not its loading.
+await preloadDeskParts();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -263,7 +267,7 @@ describe('the perp desk at rest', () => {
     const markAfter = host.querySelector('[data-cell="mark"]')?.textContent;
     expect(markBefore).toBeTruthy();
     expect(markAfter).not.toBe(markBefore);
-    expect(Number(markAfter)).toBe(mark);
+    expect(Number(markAfter?.replace(/,/g, ''))).toBe(mark);
     // The desk itself is not drawn again for it (on main, once per new price).
     expect(drawn.frame - framesBefore).toBe(0);
   });

@@ -7,6 +7,7 @@ import { displayAmount, formatAmount, parseAmount } from '../../../shared/money'
 import { WalletProvider, usePolled } from '../../protocol';
 import { useSession } from '../../session';
 import { useVenueMode } from '../use-venue-mode';
+import { useVenueLoading } from '../venue-loading';
 import { draftId, keys, type VenueStaking, type VenueStakingAccount, type VenueUp } from '../venue-api';
 import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { stakingCopy } from './staking-copy';
@@ -31,6 +32,7 @@ const POLL_MS = 5_000;
 export function StakingRoom() {
   const { t } = stakingCopy.useCopy();
   const mode = useVenueMode();
+  const loading = useVenueLoading(mode);
   const { userId } = useSession();
   const off = (state: RoomState) => <MonitorTemplate title={t('title')} description={t('lead')} state={state} mode="pro" figures={[]} />;
   if (!userId)
@@ -40,7 +42,7 @@ export function StakingRoom() {
       body: t('signedOutBody'),
       action: { label: t('signIn'), href: `/login?redirect=${encodeURIComponent(location.pathname + location.search)}` },
     });
-  if (mode.mode === 'checking') return off({ kind: 'loading' });
+  if (mode.mode === 'checking') return off(loading);
   if (mode.mode === 'off' || !mode.status.available)
     return off({ kind: 'refused', refusal: { variant: 'parked', title: t('title'), body: t('venueOff') } });
   const status = mode.status;
@@ -73,9 +75,8 @@ function bpsPercent(bps: number): string {
 /** A span of seconds in words: whole days, else whole hours; `null` is not published. */
 function spanText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
-  if (seconds === DAY_S) return t('oneDay');
-  if (seconds % DAY_S === 0) return t('days', { n: String(seconds / DAY_S) });
-  return t('hours', { n: String(Math.round(seconds / 3600)) });
+  if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
+  return t('hours', { count: String(Math.round(seconds / 3600)) });
 }
 
 const spotOf = (rows: readonly { asset: string; free: string }[] | null | undefined, asset: string) =>
@@ -668,7 +669,7 @@ function Done({
       {line}
       {atLimit ? (
         <p data-testid="staking-limit-refused" data-limit={terms.maxPendingWithdrawals ?? ''}>
-          {t('limitRefused', { venue, n: String(terms.maxPendingWithdrawals) })}
+          {t('limitRefused', { venue, count: String(terms.maxPendingWithdrawals) })}
         </p>
       ) : null}
       {stage.again && stage.result.kind === 'outcome' && stage.result.reused ? (

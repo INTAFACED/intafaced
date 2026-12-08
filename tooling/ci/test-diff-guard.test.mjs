@@ -9,17 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  DECLARED,
-  UNDECLARED_HINT,
-  assertionDeltas,
-  earlierFailures,
-  failedInLog,
-  gotGreen,
-  judge,
-  sourceFor,
-  restReader,
-} from './test-diff-guard.mjs';
+import { DECLARED, assertionDeltas, earlierFailures, failedInLog, gotGreen, judge, sourceFor, restReader } from './test-diff-guard.mjs';
 import { autoRevert } from './exact-revert.mjs';
 
 const eq = (got, want, m) => {
@@ -415,11 +405,6 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
   eq(refused, 'GitHub 403 Forbidden', 'a refusal is thrown, never read as no failures');
 });
 
-test('an undeclared finding says to re-run the job after adding the Test-change line: an edited description starts no run', () => {
-  eq(/line starting "Test-change:"/.test(UNDECLARED_HINT), true, 'names the line');
-  eq(/then re-run the Doctrine gates job/.test(UNDECLARED_HINT), true, 'says to re-run');
-});
-
 test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {
   const reply = (status) => ({
     ok: status < 400,
@@ -456,6 +441,9 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
     git('init', '-q');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.ts'), 'export const a = 1;\n');
     writeFileSync(join(repo, 'services/svc-quant/src/edge-trust.test.ts'), 'expect(a).toBe(1);\n');
+    // Check 8's list, fresh and naming no catch for the deleted test, so only check 7 judges here.
+    mkdirSync(join(repo, 'tooling/ci'), { recursive: true });
+    writeFileSync(join(repo, 'tooling/ci/test-catches.json'), JSON.stringify({ generatedAt: new Date().toISOString(), catches: {} }));
     git('add', '.');
     git('commit', '-qm', 'base');
     git('branch', 'base');
@@ -534,9 +522,43 @@ test('check 7: a spent API budget is waited for and then judged; still spent say
 
 test("the Test-diff guard's step allows the wait, and its job's time limit holds it", () => {
   const yml = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = yml.slice(yml.indexOf('\n  gates:'));
+  const job = yml.slice(yml.indexOf('\n  rules:'));
   const step = job.slice(job.indexOf('- name: Test-diff guard'), job.indexOf('- name: Journey baseline guard'));
   const wait = Number(/\n {10}API_BUDGET_WAIT_MIN: (\d+)/.exec(step)?.[1]);
   assert.ok(wait >= 60, 'a reset is up to an hour away');
   assert.ok(Number(/\n {4}timeout-minutes: (\d+)/.exec(job)?.[1]) >= wait + 10);
+});
+
+// Check 8, row d76's 90-day rule: the list decides, never the test's text (Nino, 8 Dec 2026).
+test('check 8: a cut test the list shows catching inside 90 days stays; one with no catch, or an aged one, may go', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: {
+      'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2',
+      'b.test.ts': '2026-08-01T00:00:00Z regression #3 bug #4',
+    },
+  });
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a.test.ts'],
+  );
+  assert.match(got[0].why, /caught a bug \(2026-11-30T00:00:00Z caught #1 run 2\), so it stays/);
+});
+
+test('check 8: no list, a stale list, or a list that drops a live entry main holds fails every cut test', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1' },
+  });
+  assert.match(stillCatching(['c.test.ts'], null, main, now)[0].why, /no readable tooling\/ci\/test-catches\.json/);
+  const stale = JSON.stringify({ generatedAt: '2026-11-20T00:00:00Z', catches: {} });
+  assert.match(stillCatching(['c.test.ts'], stale, main, now)[0].why, /more than 7 days ago/);
+  const edited = JSON.stringify({ generatedAt: '2026-12-07T18:00:00Z', catches: {} });
+  assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
+  assert.deepEqual(stillCatching([], null, null, now), []);
 });

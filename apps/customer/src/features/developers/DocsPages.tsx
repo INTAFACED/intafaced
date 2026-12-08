@@ -219,7 +219,8 @@ export function OpenApiPage({ title }: { title: string }) {
             </a>
           </li>
           <li>
-            <a className="lt-link lt-link-alone" href="/developers/llms.txt">
+            {/* A file the server serves, not a route: its own tab keeps the app's link handler (App.tsx followLink) off it. */}
+            <a className="lt-link lt-link-alone" href="/developers/llms.txt" target="_blank" rel="noreferrer">
               {t('llmsOpen')}
             </a>
           </li>
@@ -240,7 +241,7 @@ type ClockState =
   | { status: 'ready'; reading: ServerClockReading; window: PublishedWindow };
 
 /** The clock check: a button, then the offset and round trip, and whether this clock is inside the published signing window. */
-export function ClockCheck({ testId }: { testId: string }) {
+function ClockCheck({ testId }: { testId: string }) {
   const { t } = docsCopy.useCopy();
   const { api } = useSession();
   const [state, setState] = useState<ClockState>({ status: 'idle' });

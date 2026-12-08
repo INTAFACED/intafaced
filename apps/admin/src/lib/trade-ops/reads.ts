@@ -17,8 +17,6 @@ const strOrNull = (v: unknown): v is string | null => v === null || typeof v ===
 /** Decimal string: digits with an optional fraction. Anything else (NaN, 1e9, "") is not a quantity. */
 const dec = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v);
 
-// ── Markets ─────────────────────────────────────────────────────────────────
-
 export type MarketRecordStatus = 'pending' | 'active' | 'halted' | 'delisted';
 
 export interface MarketRow {
@@ -88,9 +86,7 @@ export function readEffectiveFees(ctx: TradeCtx): Promise<Outcome<EffectiveFees>
   return edgeCall(ctx, { method: 'GET', path: '/api/v1/admin/fees', parse: parseEffectiveFees });
 }
 
-// ── Market lifecycle (authoritative status) ─────────────────────────────────
-
-export const LIFECYCLE_STATES = [
+const LIFECYCLE_STATES = [
   'DRAFT',
   'REVIEW',
   'APPROVED',
@@ -148,8 +144,6 @@ export function readLifecycle(ctx: TradeCtx, symbol: string): Promise<Outcome<Li
     },
   });
 }
-
-// ── Open orders across accounts (operator read) ─────────────────────────────
 
 export type OrderStatusWord = 'open' | 'closed' | 'canceled' | 'expired' | 'rejected';
 
@@ -217,8 +211,6 @@ export function readOpenOrders(ctx: TradeCtx, limit = 200): Promise<Outcome<read
     },
   });
 }
-
-// ── Kill switches (edge control plane) ──────────────────────────────────────
 
 /**
  * Which modules are stopped, why, and the audit tail. The edge's /admin/kill-switches takes only the console's server-side

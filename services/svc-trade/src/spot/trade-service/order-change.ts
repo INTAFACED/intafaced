@@ -37,6 +37,7 @@ import {
 } from '../risk.js';
 import { assertOperatorRiskOnPlace } from '../../admin/risk.js';
 import { toOrder, type OrderRow } from '../rows.js';
+import { spotOrderMove } from '../order-status.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
 import { assertEmailProved } from '../email-proof.js';
 import { type EngineAmendResult, type MatchingClient } from '../matching-client.js';
@@ -126,7 +127,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       // Hold is booked and the engine was never given this order. Claim it,
       // then release the full hold. Do not ask matching to cancel.
       const claimed = await svc.sql<Array<{ id: string }>>`
-        UPDATE trade.orders SET status = 'open', updated_at = now()
+        UPDATE trade.orders SET status = ${spotOrderMove('hold_booked', ['hold_unknown'])}, updated_at = now()
          WHERE id = ${orderId} AND status = 'hold_unknown'
          RETURNING id
       `;
@@ -599,7 +600,7 @@ export async function applyNativeAmendHold(
            SET qty = ${formatAmount(newQty)}::numeric,
                engine_version = ${version},
                engine_sequence = COALESCE(${sequence}, engine_sequence),
-               status = 'open',
+               status = ${spotOrderMove('amend_landed', [locked.status])},
                recovery_reason = NULL,
                reconciliation_key = NULL,
                updated_at = now()

@@ -11,6 +11,7 @@ import type { SecurityJournal, SecurityKind } from './security-journal';
 export { credentialBytes, credentialId, credentialReference };
 export {
   finishSecurity,
+  finishSignOut,
   prepareSecurity,
   readSecurity,
   saveSecurity,
@@ -71,12 +72,19 @@ export function isPreEffectRefusal(kind: SecurityKind, answer: ApiResult<unknown
   return answer.reason === reason;
 }
 export type SecurityFamily = 'credentials' | 'authenticator' | 'sessions';
-export function securityFamily(kind: SecurityKind): SecurityFamily {
+function securityFamily(kind: SecurityKind): SecurityFamily {
   return kind === 'options' || kind === 'register' || kind === 'remove'
     ? 'credentials'
     : kind === 'setup' || kind === 'confirm'
       ? 'authenticator'
       : 'sessions';
+}
+/**
+ * Whether this change may be reviewed and sent now. Signing out everywhere again ends the same sessions, so an earlier
+ * sign-out whose answer never arrived never blocks another one; it still blocks single-session revocations.
+ */
+export function actionBlocked(journal: SecurityJournal, kind: SecurityKind): boolean {
+  return kind === 'logout' ? journal.failed : familyBlocked(journal, securityFamily(kind));
 }
 export function familyBlocked(journal: SecurityJournal, family: SecurityFamily): boolean {
   return (

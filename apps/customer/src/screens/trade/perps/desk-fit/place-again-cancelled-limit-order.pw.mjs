@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -42,8 +42,8 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
     if (/\/api\/v1\/venue\/preview(\?|$)/.test(r.url())) previews.push(r.postDataJSON().intent);
     else sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
   });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const recent = page.getByTestId('perps-recent-orders');
@@ -53,13 +53,16 @@ test('desk at 1440x900: Place again on a cancelled limit order fills the ticket 
   const price = ticket.getByTestId('perps-ticket-price');
   const rowOf = (id) => recent.locator(`tr[data-client-order-id="0x${id.padStart(32, '0')}"]`);
 
-  // By mouse: the ETH-PERP buy of 1.5, cancelled. Its button shows on the hovered row.
+  // By mouse: the ETH-PERP buy of 1.5, cancelled. Its button shows only on the hovered row.
   const ethRow = rowOf('910003');
   await expect(ethRow.locator('td[data-cell="status"]')).toHaveText('Cancelled');
+  await page.mouse.move(0, 0);
+  await expect(ethRow.getByRole('button', { name: 'Place again: Buy 1.5 ETH-PERP' })).toHaveCSS('opacity', '0');
   await ethRow.hover();
   const ethAgain = ethRow.getByRole('button', { name: 'Place again: Buy 1.5 ETH-PERP' });
   await expect(ethAgain).toBeVisible();
   const ethLimit = (await ethRow.locator('td[data-cell="limit"]').textContent()).replace(/,/g, '');
+  await expect(ethAgain).toHaveCSS('opacity', '1');
   await ethAgain.click();
   await expect(market).toHaveValue('ETH-PERP');
   await expect(size).toHaveValue('1.5');
@@ -132,10 +135,11 @@ test('desk at 390x844: a Recent orders card with no Place again draws no empty l
     );
     return route.fulfill({ status: answer.status, json: { ...answer.json, orders } });
   });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
+  await showPart(page, 'Positions');
   const recent = page.getByTestId('perps-recent-orders');
   const card = (id) => recent.locator(`tr[data-client-order-id="0x${id.padStart(32, '0')}"]`);
   const lastDrawn = (row) =>
@@ -151,8 +155,14 @@ test('desk at 390x844: a Recent orders card with no Place again draws no empty l
   await expect(open.locator('td[data-cell="again"]')).toBeHidden();
   expect(await lastDrawn(open)).toBe('Time');
 
-  // The cancelled ETH-PERP buy keeps its key on its card.
+  // The cancelled ETH-PERP buy keeps its key on its card, drawn with the pointer off the card, in a browser that can
+  // hover: opacity is read, since toBeVisible counts a key at opacity 0 as visible.
+  expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(true);
+  await page.mouse.move(0, 0);
   const cancelled = card('910003');
   await expect(cancelled.locator('td[data-cell="again"]')).toBeVisible();
-  await expect(cancelled.getByRole('button', { name: 'Place again: Buy 1.5 ETH-PERP' })).toHaveCount(1);
+  const again = cancelled.getByRole('button', { name: 'Place again: Buy 1.5 ETH-PERP' });
+  await expect(again).toHaveCount(1);
+  await expect(cancelled).not.toBeFocused();
+  await expect(again).toHaveCSS('opacity', '1');
 });

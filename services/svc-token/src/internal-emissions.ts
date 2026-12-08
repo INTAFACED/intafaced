@@ -4,7 +4,7 @@
  * Prefer this over the in-process auto-tick: a cron is pauseable, inspectable,
  * and does not depend on which replica holds the timer.
  *
- * ── WHY THIS LIVES IN ITS OWN MODULE ────────────────────────────────────────
+ * ── WHY THIS LIVES IN ITS OWN MODULE
  *
  * Same reason as `internal-stake.ts`: `index.ts` connects Postgres and NATS and
  * calls `app.listen()` at module scope, so it cannot be imported by a test. The

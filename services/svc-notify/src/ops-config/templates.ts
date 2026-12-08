@@ -40,8 +40,8 @@ const REQUIRED_FIELDS: Readonly<Partial<Record<TemplateKey, readonly string[]>>>
   kyc_decision: ['decision'],
 };
 
-export const TEMPLATE_SUBJECT_MAX = 200;
-export const TEMPLATE_BODY_MAX = 5000;
+const TEMPLATE_SUBJECT_MAX = 200;
+const TEMPLATE_BODY_MAX = 5000;
 
 export type TemplateRow = {
   readonly key: TemplateKey;

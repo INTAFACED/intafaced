@@ -69,6 +69,29 @@ afterEach(() => {
   host.remove();
 });
 
+describe('Security: a refused change (#13312)', () => {
+  it('shows the refusal code only as a labelled reference', async () => {
+    // The browser gives the write its lock at once; the service refuses it.
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: async (_name: string, _options: unknown, callback: (lock: object) => unknown) => callback({}) },
+    });
+    const refuse = vi.spyOn(api, 'mutate').mockResolvedValue({
+      ok: false,
+      reason: 'refused',
+      status: 409,
+      code: 'auth.mfa_already_enrolled',
+      message: 'MFA already enrolled',
+    } as never);
+    await act(async () => button(host, 'Sign out everywhere')!.click());
+    await act(async () => button(host.querySelector('dialog')!, 'Sign out everywhere')!.click());
+    await settle();
+    refuse.mockRestore();
+    expect(host.querySelector('[data-testid="refusal-reference"]')?.textContent).toBe('Reference · auth.mfa_already_enrolled');
+    expect(host.textContent!.split('auth.mfa_already_enrolled')).toHaveLength(2);
+  });
+});
+
 describe('Security: the Add passkey dialog (#13099)', () => {
   it('says what happens next and what to press, in plain words, and never shows the account id', async () => {
     const add = button(host.querySelector('[data-testid="security__passkeys"]')!, 'Add passkey');

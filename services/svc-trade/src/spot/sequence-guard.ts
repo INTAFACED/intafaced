@@ -4,7 +4,7 @@ import { MatchingNoBookError, MatchingUnavailableError, type EngineDepth } from 
 /**
  * HAS THE ENGINE FORGOTTEN WHAT WE ALREADY SETTLED?
  *
- * ── The failure ─────────────────────────────────────────────────────────
+ * ── The failure
  *
  * `OrderBook.sequence` is an in-memory counter that starts at 0. It survives a
  * restart only through the journal: `replay()` re-executes the recorded inputs,
@@ -19,7 +19,7 @@ import { MatchingNoBookError, MatchingUnavailableError, type EngineDepth } from 
  * ledger's `trade.fill:<id>` idempotency key — starts pointing at trades that
  * settled weeks ago.
  *
- * ── What already catches it, and what does not ──────────────────────────
+ * ── What already catches it, and what does not
  *
  * `insertFillLeg` catches the collision at settlement (#899): the second claim
  * on a `(market, sequence, role)` is refused by name instead of a Postgres 500.
@@ -33,7 +33,7 @@ import { MatchingNoBookError, MatchingUnavailableError, type EngineDepth } from 
  * comparison also runs before a new admitted order inserts its intent or posts
  * its hold. Existing order retries retain their original row.
  *
- * ── The invariant ───────────────────────────────────────────────────────
+ * ── The invariant
  *
  *   engine sequence for a market  >=  MAX(trade.fills.sequence) for that market
  *

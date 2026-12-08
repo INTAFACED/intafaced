@@ -19,7 +19,7 @@ export const replaceStarted = totpReplaceStartedSchema;
 export const replacedAnswer = totpReplacedSchema;
 
 export type StepUpScope = 'identity.step_up.totp_disable' | 'identity.step_up.totp_replace';
-export const STEP_UP_PURPOSE: Record<StepUpScope, string> = {
+const STEP_UP_PURPOSE: Record<StepUpScope, string> = {
   'identity.step_up.totp_disable': 'account.totp.disable',
   'identity.step_up.totp_replace': 'account.totp.replace',
 };

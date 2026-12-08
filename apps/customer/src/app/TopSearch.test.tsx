@@ -104,6 +104,15 @@ describe('header search: where a page lives and the Help group', () => {
     expect(rows.slice(-2)).toEqual(['Sign-in and account access', 'Open Help']);
   });
 
+  it('J-home-ia-02 #5: a search only a Help article matches lists the article and never says it found nothing', async () => {
+    vi.useFakeTimers();
+    await mount(3);
+    await type('zzqx nothing here');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
+    expect(host.textContent).not.toContain('No results for');
+  });
+
   it('keeps the other groups when the Help call fails', async () => {
     vi.useFakeTimers();
     fetcher.mockImplementation(async () => new Response('{}', { status: 500 }));

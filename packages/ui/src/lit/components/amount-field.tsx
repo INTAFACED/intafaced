@@ -2,13 +2,16 @@
  * AmountField: the box someone types an amount of money into. A text input with `inputMode="decimal"` (never
  * `type="number"`, which holds a float), its unit beside the figure, what is available and a Max key under it, and a
  * refusal that marks it invalid and is announced. The value is a canonical decimal string ("1234.5", "" when empty):
- * typing, pasting and Max are string work, never a number. A second decimal mark and decimals past `precision` are
- * refused as they are typed; a pasted amount drops group separators and currency words and is cut (down) to `precision`;
+ * typing, pasting and Max are string work, never a number. Either mark types the decimal point; text that is not an
+ * amount it takes (a second mark, decimals past `precision`, a letter) stays as typed, marks the box invalid and says
+ * why, and the value is "" until it is fixed, never a different number; a pasted amount drops group separators and currency words and is cut (down) to `precision`;
  * an unfinished trailing mark is dropped on leaving. Words arrive as props.
  */
 import * as React from 'react';
 import { clsx } from 'clsx';
-import { parsePasted, parseTyped, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
+import { parsePasted, toDisplay, type DecimalSeparator } from '../../components/amount-input-logic.js';
+import { decimalRefusalWords, readTypedDecimal, type DecimalRefusal } from '../../components/input-logic.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft } from '../../components/decimal-draft.js';
 
 export type AmountFieldProps = {
   /** The field's name, shown above it (or only to a screen reader with `hideLabel`, as on a hero amount). */
@@ -32,6 +35,8 @@ export type AmountFieldProps = {
   error?: React.ReactNode;
   /** The person's decimal mark while typing; the value stays canonical. Default ".". */
   decimalSeparator?: DecimalSeparator;
+  /** The words for typed text the box does not take, when `error` gives none; English by default. */
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
   placeholder?: string;
   disabled?: boolean;
   readOnly?: boolean;
@@ -54,8 +59,9 @@ export function AmountField({
   available,
   max,
   hint,
-  error,
+  error: callerError,
   decimalSeparator = '.',
+  refusalWords = decimalRefusalWords,
   placeholder = '0',
   disabled,
   readOnly,
@@ -67,10 +73,12 @@ export function AmountField({
   'data-testid': testId,
 }: AmountFieldProps) {
   const auto = React.useId();
+  const { draft, setDraft, refusesKey } = useDecimalDraft(value);
+  const error = callerError ?? (draft?.refused ? refusalWords(draft.refused, precision) : undefined);
   const inputId = id ?? auto;
   const inputRef = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
-  const display = toDisplay(value, decimalSeparator);
+  const display = draft?.text ?? toDisplay(value, decimalSeparator);
   const note = error || hint;
   const describedBy = [available ? `${inputId}-available` : null, note ? `${inputId}-note` : null].filter(Boolean).join(' ') || undefined;
 
@@ -116,18 +124,26 @@ export function AmountField({
           onChange={(e) => {
             const raw = e.currentTarget.value;
             const at = e.currentTarget.selectionStart ?? raw.length;
-            const next = parseTyped(raw, { precision, decimalSeparator });
-            if (next === null) {
-              // A refused keystroke: React keeps the old text; the caret stays where it was.
-              caret.current = Math.max(0, at - 1);
+            const read = readTypedDecimal(raw, { precision, decimalSeparator });
+            const shown = display;
+            if (refusesKey({ read, raw, shown, caret: at })) {
+              keepCaretAfterRefusedKey(e.currentTarget, raw, shown);
               return;
             }
-            caret.current = Math.max(0, at - (raw.length - toDisplay(next, decimalSeparator).length));
+            const kept = draftAfterTyping(raw, read, { precision, decimalSeparator });
+            setDraft(kept);
+            if ('refused' in read) {
+              if (value !== '') onChange('');
+              return;
+            }
+            const next = read.value;
+            caret.current = Math.max(0, at - (raw.length - (kept?.text ?? toDisplay(next, decimalSeparator)).length));
             if (next !== value) onChange(next);
           }}
           onPaste={(e) => {
             if (readOnly) return;
             e.preventDefault();
+            setDraft(null);
             const pasted = parsePasted(e.clipboardData.getData('text'), { precision, decimalSeparator });
             if (pasted === null || pasted === value) return;
             caret.current = toDisplay(pasted, decimalSeparator).length;

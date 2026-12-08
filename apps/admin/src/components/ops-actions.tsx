@@ -439,7 +439,7 @@ const FUNDING_KEYS: Record<CardFundingKind, string> = { fund: 'fund', defund: 'd
 const POSITIVE = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
 /** Each kind's offer state, from the desk's own read of svc-bank (`bank.card-funding-offers`); null when that read failed. */
-export function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
+function fundingOffers(outcome: ReadOutcome | undefined): Record<CardFundingKind, string> | null {
   if (!outcome || outcome.part.kind !== 'ok' || outcome.part.data.shape !== 'record') return null;
   const cells = outcome.part.data.cells;
   const of = (key: string) => {

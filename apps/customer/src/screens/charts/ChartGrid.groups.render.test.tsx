@@ -161,7 +161,7 @@ async function addFrom(i: number, search: string, name: string, toGroup: boolean
       .dispatchEvent(new MouseEvent('click', { bubbles: true })),
   );
   await act(async () => {
-    const input = document.querySelector('input[type="search"]') as HTMLInputElement;
+    const input = document.querySelector('.st-search input[role="searchbox"]') as HTMLInputElement;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, search);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });

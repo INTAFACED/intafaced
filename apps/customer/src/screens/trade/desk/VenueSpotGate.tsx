@@ -10,9 +10,13 @@ import { VenueFrame, useOwner, useVenueApi } from '../../../features/trade/venue
 import { DeskSessionProvider } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
+import { venueMarketNamed } from './market';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';
 import { VenueVerifyDesk } from './VenueVerifyDesk';
+// The frame first, so the shell's touch.css comes after every sheet the frame loads and its phone press areas win.
+import { PerpsFrame } from '../perps/PerpsFrame';
+import { DeskShell } from '../perps/DeskShell';
 
 /** The desk's own symbol form ("BTC-USDC"), whichever way the address writes it. */
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
@@ -39,7 +43,7 @@ export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol
   fromMenu = false,
 ): M | undefined {
   const spot = markets.filter((m) => m.kind === 'spot');
-  const exact = spot.find((m) => m.symbol === symbol);
+  const exact = venueMarketNamed(spot, symbol);
   if (!fromMenu || symbol !== defaultDeskPair) return exact;
   const open = spot.filter(venueSpotOpen);
   const base = defaultDeskPair.split('-')[0];
@@ -47,14 +51,22 @@ export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol
   return pick(open) ?? pick(spot);
 }
 
-/** The address the desk settles on for `market` when a menu link resolved it to another pair, keeping the query; else null. */
-export function settledAddress(market: Pick<VenueMarket, 'symbol'> | undefined, symbol: string, search: string): string | null {
-  return market && market.symbol !== symbol ? `/trade/spot/${market.symbol}${search}` : null;
+/**
+ * The address the desk settles on for `market`, keeping the query: when a menu link resolved it to another pair, or the
+ * desk was opened on its bare address (`/trade/spot`, which names no pair); else null.
+ */
+export function settledAddress(
+  market: Pick<VenueMarket, 'symbol'> | undefined,
+  symbol: string,
+  search: string,
+  bare = false,
+): string | null {
+  return market && (bare || market.symbol.toUpperCase() !== symbol.toUpperCase()) ? `/trade/spot/${market.symbol}${search}` : null;
 }
 
 /**
  * The spot page in venue mode: loading, today's desk for a pair the venue doesn't list, the Verify desk, the venue's
- * notice when its markets can't be read, else the venue desk.
+ * notice when its markets can't be read, else the venue desk in the new desk's shell and frame (as Futures).
  */
 export function spotGateChoice(
   available: boolean,
@@ -79,15 +91,20 @@ function SpotDeskSession({ status, children }: { status: VenueUp; children: Reac
   );
 }
 
-/** The spot desk in venue mode: on when `/venue/status` says the door is on and the venue lists this pair as spot. */
+/**
+ * The spot desk in venue mode: on when `/venue/status` says the door is on and the venue lists this pair as spot. `bare`,
+ * the desk's address named no pair (`/trade/spot`): it picks a pair the venue lists, as a generic menu link does.
+ */
 export function VenueSpotGate({
   mode,
   pair,
+  bare = false,
   search = '',
   fallback,
 }: {
   mode: Extract<VenueMode, { mode: 'on' }>;
   pair: string;
+  bare?: boolean;
   search?: string;
   fallback: React.ReactNode;
 }) {
@@ -96,10 +113,10 @@ export function VenueSpotGate({
   const venue = useVenueApi();
   const markets = useResource((signal) => venue.markets(signal), 'venue-markets');
   const symbol = venueSymbolOf(pair);
-  const [fromMenu] = useState(consumeMenuSpotNavigation);
+  const [fromMenu] = useState(() => consumeMenuSpotNavigation() || bare);
   const r = markets.resource;
   const market = r.status === 'ready' ? pickVenueSpotMarket(r.data.value, symbol, fromMenu) : undefined;
-  useWhenSet(settledAddress(market, symbol, search), (to) => navigate(to, true));
+  useWhenSet(settledAddress(market, symbol, search, bare), (to) => navigate(to, true));
   const choice = spotGateChoice(
     mode.status.available,
     r.status === 'ready'
@@ -112,7 +129,7 @@ export function VenueSpotGate({
   if (choice === 'verify' && mode.status.available)
     return (
       <VenueFrame mode={mode}>
-        <VenueVerifyDesk status={mode.status} symbol={symbol} />
+        <VenueVerifyDesk status={mode.status} symbol={market?.symbol ?? symbol} />
       </VenueFrame>
     );
   if (choice === 'loading') {
@@ -161,11 +178,14 @@ export function VenueSpotGate({
       </div>
     );
   }
+  const up = mode.status;
   return (
     <VenueFrame mode={mode}>
       {/* A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's key. */}
-      <SpotDeskSession status={mode.status}>
-        <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      <SpotDeskSession status={up}>
+        <DeskShell list="spot">
+          {() => <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={PerpsFrame} />}
+        </DeskShell>
       </SpotDeskSession>
     </VenueFrame>
   );

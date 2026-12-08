@@ -6,7 +6,7 @@ import type { FeePoint } from './schemas';
 export type Point = { period: string; assetCode: string; volume: string; count: number | null };
 
 export type Preset = 'today' | '7d' | '30d' | 'custom';
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 const dayStart = (ms: number) => new Date(Math.floor(ms / DAY) * DAY).toISOString();
 
 /** The window a choice means: whole UTC days, the end exclusive. */

@@ -143,7 +143,7 @@ export interface StudyContext {
 }
 
 /** The oscillators (RSI, Stochastic, the rating's score) are percentage points: two decimals, whatever the tick. */
-export const PERCENT_DIGITS = 2;
+const PERCENT_DIGITS = 2;
 const MAX_PERIOD = 1000;
 const PRICE_WORD = /^\d+(\.\d+)?$/;
 
@@ -163,7 +163,7 @@ export const readValue = (text: string | undefined): number | null => {
 };
 
 /** A rating weight: a decimal of zero or more. Blank or anything else is no weight. */
-export const readWeight = (text: string | undefined): number | null => {
+const readWeight = (text: string | undefined): number | null => {
   const t = (text ?? '').trim();
   return PRICE_WORD.test(t) ? Number(t) : null;
 };
@@ -520,7 +520,7 @@ function computeOn(study: StudyInstance, ctx: StudyContext): StudyResult {
       );
       return ready([
         track(bars, b.upper, { ...base, key: `${study.id}:u`, name: 'Upper', pane: 'overlay', digits }),
-        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits, color: 'fg-2' }),
+        track(bars, b.middle, { ...base, key: `${study.id}:m`, name: 'Middle', pane: 'overlay', digits }),
         track(bars, b.lower, { ...base, key: `${study.id}:l`, name: 'Lower', pane: 'overlay', digits }),
       ]);
     }

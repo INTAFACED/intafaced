@@ -1,0 +1,84 @@
+# A check written after a bug's fix, shown failing on the code the bug was found on and passing on main.
+#
+# A check written after a fix, in a pull request of its own, has no code before it that still holds the bug: the
+# merged-fix replay (bug-test-merged.yml) judges a merge commit against its first parent, which already has the fix.
+# This replays such a check on the code the bug was found on (project-state#4434, Nino's decision of 6 Dec 2026), started
+# by hand on the default branch with the bug, the merged pull request that adds the check and the commit the bug was
+# found on. Main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged into the default branch,
+# that its merge commit's own message closes the bug, that it changes no `.github/`, and that the found commit is on the
+# default branch's history before that merge (`--found-fix`). Which commit the bug was found on is the bug's own record
+# (the beta build the walk saw); this run names the commit it judged in its verdict, and project-state's
+# tooling/board/four.mjs counts the run only when that commit is the record's, never one a run was merely given.
+#
+# Nothing of either commit runs as a step of this job: the found commit's and main's install, build and tests run only
+# inside the judge's step, their output fenced (#12345). There is no database, bus or chain, as in the merged-fix
+# replay. The run is named after the bug and the pull request, so a reader of its notices can tell what it proved. A run
+# on any other branch does nothing: the code that judges is main's, never a branch's.
+name: Bug test on the found code
+run-name: 'Bug test on the found code: #${{ inputs.issue }} by #${{ inputs.pr }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The bug issue the check is for
+        required: true
+        type: string
+      pr:
+        description: The merged pull request that adds the check
+        required: true
+        type: string
+      found:
+        description: The commit the bug was found on, as the bug's own record names it
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  bug-test:
+    name: Bug test on the found code
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45 # two installs and one package's tests on each, about 12 min
+    permissions:
+      contents: read
+      issues: read # the bug's labels and state
+      pull-requests: read # the merged pull request and its files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The found code runs in this checkout: no token stays in .git/config for it to read. The repository is public,
+          # so the fetch of the found commit below needs none.
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No pnpm store cache: the found commit's install must not save a store that main's own runs restore.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Which check this replays, and where (rules from main)
+        id: fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE: ${{ inputs.issue }}
+          PR: ${{ inputs.pr }}
+          FOUND: ${{ inputs.found }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rules" HEAD
+          script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          node "$script" --found-fix "$PR" --issue "$ISSUE" --found "$FOUND"
+      - name: The code the bug was found on
+        env:
+          SHA: ${{ steps.fix.outputs.sha }}
+        run: git fetch --no-tags --depth=1 origin "$SHA"
+      # The last step: both installs, builds and test runs happen only inside it, fenced, so none can write a later
+      # step's environment or a notice of this job.
+      - name: The test for issue ${{ inputs.issue }} on the code it was found on
+        env:
+          ISSUE: ${{ inputs.issue }}
+          SCRIPT: ${{ steps.fix.outputs.script }}
+          SHA: ${{ steps.fix.outputs.sha }}
+          FILES: ${{ steps.fix.outputs.files }}
+        run: node "$SCRIPT" --issue "$ISSUE" --found-code "$SHA" --files "$FILES"

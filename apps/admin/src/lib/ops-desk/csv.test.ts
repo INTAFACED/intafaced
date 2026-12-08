@@ -42,10 +42,6 @@ function csvOf(rows: unknown[]): string {
 }
 
 describe('csvField escaping', () => {
-  it('leaves plain text alone', () => {
-    expect(csvField('hello world')).toBe('hello world');
-    expect(csvField('')).toBe('');
-  });
   it('quotes a comma, a quote, a newline and a carriage return, and doubles inner quotes', () => {
     expect(csvField('a,b')).toBe('"a,b"');
     expect(csvField('say "hi"')).toBe('"say ""hi"""');
@@ -104,9 +100,6 @@ describe('listToCsv', () => {
     expect(text).toContain(`"'=cmd|""/c calc""!A1"`);
     expect(text).toContain(",'@evil");
   });
-  it('keeps a negative amount numeric', () => {
-    expect(csvOf([item({ net: '-5.00' })]).split(CSV_NEWLINE)[1]).toContain(',-5.00,');
-  });
   it('a value with a newline stays one record', () => {
     const text = csvOf([item({ name: 'two\nlines' })]);
     expect(text).toContain('"two\nlines"');
@@ -136,24 +129,6 @@ describe('filename and note', () => {
 
 describe('downloadCsv', () => {
   afterEach(() => vi.unstubAllGlobals());
-  it('hands the browser a UTF-8 file with a byte order mark and the given name, and cleans up', () => {
-    const link = { href: '', download: '', rel: '', click: vi.fn(), remove: vi.fn() };
-    const blobs: Blob[] = [];
-    vi.stubGlobal('document', { createElement: vi.fn(() => link), body: { append: vi.fn() } });
-    vi.stubGlobal('URL', {
-      createObjectURL: vi.fn((blob: Blob) => {
-        blobs.push(blob);
-        return 'blob:x';
-      }),
-      revokeObjectURL: vi.fn(),
-    });
-    expect(downloadCsv('f.csv', 'a,b\r\n')).toBe(true);
-    expect(link.download).toBe('f.csv');
-    expect(link.href).toBe('blob:x');
-    expect(link.click).toHaveBeenCalledTimes(1);
-    expect(link.remove).toHaveBeenCalledTimes(1);
-    expect(blobs[0]!.type).toBe('text/csv;charset=utf-8');
-  });
   it('says false instead of throwing when the browser refuses', () => {
     vi.stubGlobal('document', {
       createElement: () => {

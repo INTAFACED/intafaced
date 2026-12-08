@@ -44,7 +44,7 @@ function recurringNote(t: ReturnType<typeof portalCopy.useCopy>['t'], subs: numb
     mandates: mandates === 1 ? t('mandatesOne') : t('mandatesMany', { n: mandates }),
   });
 }
-export const customerHref = (ref: string) => `/pay/customers/${encodeURIComponent(ref)}`;
+const customerHref = (ref: string) => `/pay/customers/${encodeURIComponent(ref)}`;
 
 /** `/pay/customers` on the record-list template: the references your payments carried. Nothing else about a person is stored. */
 export function CustomersRoom({ portal }: { portal: PortalApi }) {

@@ -549,7 +549,7 @@ function BotsHub({ path }: { path: string }) {
                 {mineLimit < BOT_LIST_MAX ? (
                   <Button onClick={showMoreMine}>{t('Show more bots')}</Button>
                 ) : (
-                  <InfoNote>{t('These are your {count} newest bots.', { count: String(BOT_LIST_MAX) })}</InfoNote>
+                  <InfoNote>{t('Newest bots note', { count: String(BOT_LIST_MAX) })}</InfoNote>
                 )}
               </div>
             ) : null}

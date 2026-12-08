@@ -198,10 +198,10 @@ export function TradingStatement({ status, owner }: { status: VenueUp; owner: st
         <p role="status" data-testid="statement-job" data-job={job.id}>
           {job.status === 'finished' && job.rows
             ? t('statementReady', {
-                orders: job.rows.orders,
-                trades: job.rows.trades,
-                liquidations: job.rows.liquidations ?? 0,
-                movements: job.rows.movements,
+                orders: t('statementOrders', { count: job.rows.orders }),
+                trades: t('statementTrades', { count: job.rows.trades }),
+                liquidations: t('statementLiquidationParts', { count: job.rows.liquidations ?? 0 }),
+                movements: t('statementMovements', { count: job.rows.movements }),
                 venue: name,
                 id: job.id,
               })

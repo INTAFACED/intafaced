@@ -35,7 +35,7 @@ import { router, scopedProcedure, publicProcedure, TRPCError } from '@intafaced/
 import { merchantPortalExtensions } from './merchant-portal/router.js';
 import type { MerchantTermsConfig } from './merchant-portal/terms.js';
 import { credentialAuthority } from './payment-authority.js';
-import { formatAmount, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import { DualControlError } from './dual-control.js';
 import {
   ActionApprovalConsumeError,
@@ -1722,9 +1722,11 @@ export function createPayRouter(
                   ...sandboxKeyEnv(ctx.principal),
                 });
               } catch (e) {
-                // The ledger refused for funds (money moved since the plan). A named error, NOT a recorded case: the case
-                // store keeps its first answer, so a recorded refusal would be returned for a later retry that does post.
-                if (e instanceof LedgerError && e.code === 'ledger.insufficient_funds') {
+                // The ledger refused for funds (money moved since the plan), proven on a first, single attempt: only then
+                // may the reply say nothing was booked. A named error, NOT a recorded case: the case store keeps its first
+                // answer, so a recorded refusal would be returned for a later retry that does post. An unproven refusal is
+                // an unknown outcome and is rethrown below.
+                if (refusedWith(e, ['ledger.insufficient_funds'])) {
                   throw new TRPCError({
                     code: 'PRECONDITION_FAILED',
                     message: 'pay.chargeback_uncovered: clearing and available cannot cover the chargeback right now; nothing was booked',

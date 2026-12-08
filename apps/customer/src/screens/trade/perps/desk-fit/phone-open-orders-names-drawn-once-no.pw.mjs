@@ -1,10 +1,14 @@
-import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { openDesk, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
 
-test('desk at 390x844: one open order’s names are drawn once, and no Long and Short bar is pinned over the dock', async ({ page }) => {
+// Issue 12942: the positions part holds the open orders; the one Long and Short there is the bar at the window's foot,
+// and the order's Cancel key scrolls clear of it.
+test('desk at 390x844: one open order’s names are drawn once, and its Cancel key is clear of the Long and Short bar at the foot', async ({
+  page,
+}) => {
   await openDesk(page, 390, 844, () =>
     page.route(/\/api\/v1\/venue\/orders\/open(\?|$)/, (route) => {
       const r = route.request();
@@ -12,12 +16,19 @@ test('desk at 390x844: one open order’s names are drawn once, and no Long and 
       return route.fulfill({ status: answer.status, json: { ...answer.json, value: answer.json.value.slice(0, 1) } });
     }),
   );
+  await showPart(page, 'Positions');
   const blotter = page.getByTestId('perps-blotter');
   await blotter.getByText('Open orders', { exact: true }).click();
-  await expect(blotter.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(1);
+  const cancel = blotter.getByRole('button', { name: 'Cancel', exact: true });
+  await expect(cancel).toHaveCount(1);
   const names = await blotter.locator('thead').first().boundingBox();
   expect(names?.height ?? 0, 'the column names above the one order').toBeLessThanOrEqual(1);
 
-  // The desk's one Long and Short is the book's, in the page: nothing is pinned above the dock for text to show around.
-  await expect(page.getByTestId('venue-phone-bar')).toHaveCount(0);
+  const bar = page.getByTestId('venue-phone-bar');
+  await expect(bar).toHaveCount(1);
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await cancel.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+  const key = await cancel.boundingBox();
+  const foot = await bar.boundingBox();
+  expect(key.y + key.height, JSON.stringify({ key, foot })).toBeLessThanOrEqual(foot.y);
 });

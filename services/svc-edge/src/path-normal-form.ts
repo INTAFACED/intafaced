@@ -2,7 +2,7 @@
  * The edge decides on a path only when the path is in normal form, so every decision it makes reads the path the
  * service behind it will serve.
  *
- * ── Why ─────────────────────────────────────────────────────────────────────
+ * ── Why
  *
  * The edge compares paths as strings: `/internal/` is not a public door, `/api/bank/` is held for agent keys, a kill
  * refuses `/api/trade/...` but lets a cancel out. The service behind it does not route on that string. Its router

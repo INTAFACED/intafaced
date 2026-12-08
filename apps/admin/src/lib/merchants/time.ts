@@ -9,7 +9,7 @@ export interface Freshness {
 }
 
 /** Display threshold for the stale banner. A UI label only; no money rule depends on it. */
-export const STALE_AFTER_SECONDS = 300;
+const STALE_AFTER_SECONDS = 300;
 
 /** "2026-10-15 10:02:03 UTC", or "unknown". Pure: UTC, no locale. */
 export function formatUtc(iso: string | null): string {
@@ -19,14 +19,14 @@ export function formatUtc(iso: string | null): string {
   return `${new Date(ms).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 }
 
-export function formatLag(seconds: number | null): string {
+function formatLag(seconds: number | null): string {
   if (seconds === null) return 'lag unknown';
   if (seconds < 60) return `lag ${seconds} s`;
   if (seconds < 3600) return `lag ${Math.floor(seconds / 60)} min ${seconds % 60} s`;
   return `lag ${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
 }
 
-export type FreshnessState = 'live' | 'stale' | 'unknown';
+type FreshnessState = 'live' | 'stale' | 'unknown';
 
 export interface FreshnessView {
   readonly state: FreshnessState;

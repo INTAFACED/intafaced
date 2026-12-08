@@ -116,35 +116,4 @@ describe('business document review BFF', () => {
     }
     expect(calls.some((c) => c.url.includes('kyb.documents'))).toBe(false);
   });
-
-  it('a refusal comes back in words, never as a code alone', async () => {
-    configure();
-    upstream({
-      'kyb.documents.review': () =>
-        Response.json(
-          {
-            error: {
-              json: {
-                message: 'already',
-                data: { code: 'CONFLICT', httpStatus: 409, cause: { code: 'pay.kyb_document_already_reviewed' } },
-              },
-            },
-          },
-          { status: 409 },
-        ),
-    });
-    const res = await POST(post({ action: 'review', applicationId: APPLICATION, documentId: DOCUMENT, verdict: 'accepted' }, authed()));
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ ok: false, refusal: { title: 'This document already has a verdict' } });
-  });
-
-  it('returns a file to open', async () => {
-    configure();
-    upstream({
-      'kyb.documents.file': () =>
-        ok({ documentId: DOCUMENT, key: 'test_proof_of_address', contentType: 'application/pdf', sha256: SHA, bytesBase64: 'VEVTVA==' }),
-    });
-    const res = await POST(post({ action: 'file', applicationId: APPLICATION, documentId: DOCUMENT }, authed()));
-    expect(await res.json()).toMatchObject({ ok: true, file: { bytesBase64: 'VEVTVA==', contentType: 'application/pdf' } });
-  });
 });

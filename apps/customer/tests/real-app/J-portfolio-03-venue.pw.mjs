@@ -506,10 +506,28 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   const partnerSum = sum(await amountsOf('partner'));
   expect(partnerSum.USDT).toBe(partner.reduce((acc, p) => acc + (p.direction === 'in' ? 1n : -1n) * units(p.amount), 0n));
 
-  // Export CSV downloads the list as shown, one line per row, each with its source's own reference.
+  // Export CSV downloads the list as shown, one line per row (a trade row here is one fill), each with its source's own
+  // reference, and each trade line carries its market, side, price, size, fees and realised result as the venue sent them.
   const sheet = await exportedCsv(page, list);
   expect(sheet.name).toMatch(/^intafaced-activity-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(sheet.head).toEqual(['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference']);
+  expect(sheet.head).toEqual([
+    'Date (UTC)',
+    'Activity',
+    'Source',
+    'Direction',
+    'Asset',
+    'Amount',
+    'Status',
+    'Reference',
+    'Market',
+    'Side',
+    'Price',
+    'Size',
+    'Venue fee',
+    'Builder fee',
+    'Fee asset',
+    'Realised PnL',
+  ]);
   const shownRefs = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-ref')));
   expect(sheet.rows.map((r) => r[7])).toEqual(shownRefs);
   for (const f of fills) {
@@ -521,6 +539,8 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
       `${f.side === 'buy' ? '' : '-'}${f.amount}`,
     ]);
     expect(line[0]).toBe(new Date(f.filledAt).toISOString());
+    expect(line.slice(8, 15)).toEqual([f.symbol, f.side, f.price, f.amount, f.venueFee, f.builderFee, f.feeAsset]);
+    expect(line[15]).toBe(f.realisedPnl ?? '');
   }
   expect(await (await api(who)).balances()).toEqual(ledgerStart);
 });

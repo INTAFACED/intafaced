@@ -264,7 +264,6 @@ const messages = {
   'Chart alert above': 'At or above',
   'Chart alert below': 'At or below',
   'Chart alert level': 'Alert: {condition} {price} {quote}',
-  'Chart alert title': 'Alert',
   'Chart alert handle': '{level}. Drag to move the alert’s price.',
   'Chart alert moved': 'The alert now watches {price} {quote}.',
   'Chart alert not moved': 'The alert wasn’t moved. Nothing was changed.',

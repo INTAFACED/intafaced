@@ -179,7 +179,7 @@ async function sell(size: string, value: VenuePreview) {
   act(() =>
     mounted.render(
       // As /trade/perps draws it: its own desk ticket, with the estimated cost.
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
         <VenueFuturesDesk
           mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
           symbol="XEXB-PERP"

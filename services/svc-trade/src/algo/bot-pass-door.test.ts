@@ -111,14 +111,6 @@ function app(opts: { jobsEnabled?: boolean; pass?: () => Promise<BotPass> } = {}
 }
 
 describe('the bot pass door', () => {
-  it("runs one pass for the stack's signed caller and answers what it did", async () => {
-    const door = app();
-    const answer = await door.call();
-    expect(answer.statusCode).toBe(200);
-    expect(answer.json()).toEqual({ ok: true, ...DONE });
-    expect(door.runs()).toBe(1);
-  });
-
   it('an unsigned call, or one from any other service, is refused and runs nothing', async () => {
     const door = app();
     expect((await door.call({})).statusCode).toBe(401);

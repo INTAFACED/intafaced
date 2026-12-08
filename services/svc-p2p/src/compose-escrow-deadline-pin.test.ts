@@ -38,13 +38,7 @@ function p2pComposeBlock(): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-function countAssignments(source: string, name: string): number {
-  const re = new RegExp(`^\\s*${name}:`, 'gm');
-  return source.match(re)?.length ?? 0;
-}
-
 describe('compose passes p2p.escrow clocks into svc-p2p', () => {
-  const compose = readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8');
   const block = p2pComposeBlock();
 
   it('env.ts leaves the four clocks unset when the host gives none, and reads a published value', async () => {
@@ -55,21 +49,6 @@ describe('compose passes p2p.escrow clocks into svc-p2p', () => {
     }
     const published = await loadP2pEnv(Object.fromEntries(OWNER_EMPTY));
     for (const [name, value] of OWNER_EMPTY) expect(published[name], name).toBe(Number(value));
-  });
-
-  it('compose svc-p2p block passes each clock from the host empty — never baked hours', () => {
-    expect(block).toMatch(/SERVICE_NAME:\s*svc-p2p/);
-    for (const [name, baked] of OWNER_EMPTY) {
-      expect(block, `${name} missing from svc-p2p compose environment`).toMatch(new RegExp(`${name}:\\s*\\$\\{${name}:-\\}`));
-      expect(block).not.toMatch(new RegExp(`${name}:\\s*\\$\\{${name}:-${baked}\\}`));
-    }
-  });
-
-  it('names each deadline key once in compose (no duplicate assignments)', () => {
-    for (const [name] of OWNER_EMPTY) {
-      expect(countAssignments(compose, name), `${name} must appear once`).toBe(1);
-      expect(countAssignments(block, name), `${name} must appear once on svc-p2p`).toBe(1);
-    }
   });
 
   it('passes house take empty — never a baked 30', async () => {

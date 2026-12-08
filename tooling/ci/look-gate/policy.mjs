@@ -7,16 +7,16 @@
  * The gate reports and never blocks for two weeks from the day it lands (lane B0, 2026-10-26). From this date on, a
  * failing row blocks only a pull request that changes what that row draws (`owns` below).
  */
-export const BLOCKING_FROM = '2026-11-09';
+const BLOCKING_FROM = '2026-11-09';
 
 /** The kit itself: its components and tokens, and the gallery that draws them. A change here answers for every row. */
-export const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
+const KIT_PATHS = [/^packages\/ui\/src\/lit\//, /^packages\/ui\/gallery\//];
 
 /** Paths whose change makes a failing look gate block, once BLOCKING_FROM has passed. */
-export const BLOCKING_PATHS = [...KIT_PATHS];
+const BLOCKING_PATHS = [...KIT_PATHS];
 
 /** A migrated room is a folder under apps/customer/src/{screens,features}/ whose files import the lit kit. */
-export function migratedRoomOf(path, importsLit) {
+function migratedRoomOf(path, importsLit) {
   const m = /^(apps\/customer\/src\/(?:screens|features)\/[^/]+)\//.exec(path);
   return m && importsLit(m[1]) ? m[1] : null;
 }
@@ -41,7 +41,7 @@ export function placeOf(target) {
   if (target.startsWith('kit ')) return { surface: 'kit', room: `kit-${target.slice(4)}` };
   if (target.startsWith('admin /')) return { surface: 'admin', room: `admin-${roomName(target.slice(6))}` };
   if (target.startsWith('/')) return { surface: 'customer', room: roomName(target) };
-  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/perps`): the
+  // A key room on the demo world, venue on (`venue /trade`, `venue signed-out /`, `venue new-tester /trade/futures`): the
   // beta's own code path.
   const venue = /^venue (?:(signed-out|new-tester) )?(\/.*)$/.exec(target);
   if (venue)
@@ -155,7 +155,7 @@ export function prVerdict({ fresh, litTargets, today }) {
 }
 
 /** WCAG relative luminance of an sRGB colour given as 0-255 channels. */
-export function luminance([r, g, b]) {
+function luminance([r, g, b]) {
   const lin = (c) => {
     const s = c / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -170,7 +170,7 @@ export function contrast(a, b) {
 }
 
 /** The text colour over one background pixel, when the text colour has alpha below 1. */
-export function over([r, g, b, a], [br, bg, bb]) {
+function over([r, g, b, a], [br, bg, bb]) {
   return [r * a + br * (1 - a), g * a + bg * (1 - a), b * a + bb * (1 - a)];
 }
 

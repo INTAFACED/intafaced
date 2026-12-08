@@ -49,8 +49,8 @@ import {
 import { deskCopy } from './desk-copy';
 import { isPlaneOff } from './refusals';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import PerpsScreen from '../perps';
-import { PublicVenueDesk } from './PublicVenueDesk';
 import { useVenueMarketStates } from '../../../data/venue-market-states';
 import { RegionNote } from './notes';
 
@@ -65,9 +65,12 @@ export default function FuturesScreen(props: ScreenProps) {
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take an order in that window.
   if (venue.mode === 'checking') {
     return (
-      <div role="status" aria-busy="true">
-        <Skeleton shape="chart" />
-      </div>
+      <>
+        <div role="status" aria-busy="true">
+          <Skeleton shape="chart" />
+        </div>
+        <VenueReconnecting mode={venue} />
+      </>
     );
   }
   if (venue.mode === 'on') return <PerpsScreen {...props} venue={venue} />;
@@ -76,8 +79,8 @@ export default function FuturesScreen(props: ScreenProps) {
 
 /**
  * Venue mode off. Signed out, it is off whatever the deployment's door says (the door's status is a private read), so the
- * public market states decide: where they answer, the venue's own perpetuals; where the door is off here, or
- * the read refuses or fails, today's desk as before.
+ * public market states decide: where they answer, the same perp desk a signed-in trader gets, drawn from them;
+ * where the door is off here, or the read refuses or fails, today's desk as before.
  */
 function OffFuturesScreen(props: ScreenProps) {
   const { userId } = useSession();
@@ -92,8 +95,7 @@ function SignedOutFuturesScreen(props: ScreenProps) {
         <Skeleton shape="chart" />
       </div>
     );
-  if (states.status === 'ready')
-    return <PublicVenueDesk states={states.data} requested={new URLSearchParams(props.search).get('symbol')} />;
+  if (states.status === 'ready') return <PerpsScreen {...props} signedOut={states.data} />;
   return <TodayFuturesScreen {...props} />;
 }
 

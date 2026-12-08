@@ -25,7 +25,6 @@ const loaders: Record<ScreenId, Loader> = {
   'trade/terminal': () => import('../screens/trade/terminal'),
   'trade/otc': () => import('../screens/trade/otc'),
   'trade/futures': () => import('../screens/trade/futures'),
-  'trade/perps': () => import('../screens/trade/perps'),
   'trade/margin': () => import('../screens/trade/margin'),
   charts: () => import('../screens/charts'),
   pay: () => import('../features/pay/screen'),

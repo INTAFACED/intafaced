@@ -71,20 +71,31 @@ describe('/trade/perps, the ticket’s cost and margin warning at the account’
     expect(short()?.getAttribute('data-short')).toBe('3154.89247');
     expect(short()?.textContent).toBe('Not enough margin for this order: it needs 3,154.90 USDC more. Add money');
     expect(button('Review long')!.disabled).toBe(true);
-    // A margin asset other than the settle asset is never weighed against the cost, which is in the settle asset: Review
-    // stays on and refuses it, naming both assets, and nothing is sent.
+    // The recorded account holds spot USDC and the perp account's USDC, USDC-PERP: the perp account is the money USDC
+    // margins draws on, so the ticket offers it once, as USDC, never a second time under its own name.
     press('More order options');
     const asset = [...ticket().querySelectorAll<HTMLSelectElement>('select')].find((el) => labelOf(el) === 'Margin asset')!;
+    expect(venue.balances.map((b) => b.asset)).toEqual(['USDC', 'USDC-PERP']);
+    expect([...asset.options].map((o) => o.value)).toEqual(['USDC']);
+    act(() => root!.unmount());
+    // A margin asset other than the settle asset, a TEST spot token the account also holds, is never weighed against the
+    // cost, which is in the settle asset: Review stays on and refuses it, naming both assets, and nothing is sent.
+    mockState.balances = [...venue.balances, { ...venue.balances[0]!, asset: 'TESTSPOT' }];
+    render(<PerpsScreen path="/trade/perps" search="?symbol=ETH-PERP" params={{}} />);
+    enter('10');
+    press('More order options');
+    const other = [...ticket().querySelectorAll<HTMLSelectElement>('select')].find((el) => labelOf(el) === 'Margin asset')!;
+    expect([...other.options].map((o) => o.value)).toEqual(['USDC', 'TESTSPOT']);
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(asset, 'USDC-PERP');
-      asset.dispatchEvent(new Event('change', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(other, 'TESTSPOT');
+      other.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(asset.value).toBe('USDC-PERP');
+    expect(other.value).toBe('TESTSPOT');
     expect(short()).toBeNull();
     expect(button('Review long')!.disabled).toBe(false);
     await act(async () => button('Review long')!.click());
     expect(ticket().querySelector('[role="alert"]')?.textContent).toBe(
-      'Margin on ETH-PERP is posted in USDC; USDC-PERP cannot be used as its margin. Nothing was sent.',
+      'Margin on ETH-PERP is posted in USDC; TESTSPOT cannot be used as its margin. Nothing was sent.',
     );
     expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });

@@ -1,12 +1,7 @@
 import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_OWNER_PROOF_OPTIONS, IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
-import {
-  IDENTITY_WEBAUTHN_AUTH_OPTIONS,
-  IDENTITY_WEBAUTHN_AUTH_VERIFY,
-  IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
-  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
-} from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_AUTH_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { extensionResults } from '../../shared/passkey-extensions';
@@ -110,45 +105,6 @@ export async function signInWithPasskey(
     if (!active()) return changed();
     return authoredRefusal('error', {
       key: error instanceof DOMException && error.name === 'NotAllowedError' ? 'passkeySignInStopped' : 'passkeySignInFailed',
-    });
-  }
-}
-
-export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credentialId: string }>> {
-  if (!window.isSecureContext || !window.PublicKeyCredential) return authoredRefusal('not_supported', { key: 'passkeySecure' });
-  const options = await api.call(IDENTITY_WEBAUTHN_REGISTER_OPTIONS, undefined);
-  if (!options.ok) return options;
-  try {
-    const json = options.data;
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        ...json,
-        challenge: bytes(json.challenge),
-        user: { ...json.user, id: bytes(json.user.id) },
-        excludeCredentials: json.excludeCredentials?.map((item) => ({
-          id: bytes(item.id),
-          type: 'public-key' as const,
-          transports: item.transports as AuthenticatorTransport[] | undefined,
-        })),
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
-      return authoredRefusal('error', { key: 'passkeyMissing' });
-    const response = credential.response;
-    return api.call(IDENTITY_WEBAUTHN_REGISTER_VERIFY, {
-      id: credential.id,
-      rawId: base64url(credential.rawId),
-      type: 'public-key',
-      response: {
-        clientDataJSON: base64url(response.clientDataJSON),
-        attestationObject: base64url(response.attestationObject),
-        transports: response.getTransports(),
-      },
-      clientExtensionResults: extensionResults(credential),
-    });
-  } catch (error) {
-    return authoredRefusal('error', {
-      key: error instanceof DOMException && error.name === 'NotAllowedError' ? 'passkeyCreateStopped' : 'passkeyCreateFailed',
     });
   }
 }

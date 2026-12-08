@@ -37,8 +37,6 @@ function bpsDelta(price: Amount, bps: number): Amount {
   return bps > 0 ? mag : -mag;
 }
 
-// ── Kill-switches (ADR mechanism rule 5 — apply first) ─────────────────────
-
 export type MmKillReason = 'admin_kill' | 'volatility_breach' | 'inventory_breach';
 
 /**
@@ -115,8 +113,6 @@ export function evaluateMmKillSwitches(config: MmKillConfig): MmKillEvaluation {
   if (reasons.length === 0) return { killed: false };
   return { killed: true, reasons, detail: details.join('; ') };
 }
-
-// ── Quoting model ──────────────────────────────────────────────────────────
 
 export type MmRefuseReason =
   | 'internal_venue'
@@ -351,8 +347,6 @@ export function refuseInternalMm(detail?: string): MmRefusal {
       'D26-P0-01 — internal market-making half blocked (house desk external-only for v1); trade.mm-bot seeding stays separate until ruling',
   };
 }
-
-// ── Cross-venue hedge ──────────────────────────────────────────────────────
 
 export interface MmHedgeVenue {
   readonly venueId: string;

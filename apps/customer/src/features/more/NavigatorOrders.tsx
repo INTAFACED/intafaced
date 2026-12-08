@@ -1,7 +1,7 @@
 import { NAVIGATOR_TRADE_REFUSALS, type NavigatorOrder, type NavigatorTrading } from '@intafaced/contracts/agents-onchain';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Tag } from '@intafaced/ui/lit';
+import { Tag, Text } from '@intafaced/ui/lit';
 import { useApi } from '../session';
 import { formatUnits, utcTime } from '../protocol';
 import { navigatorOnchainCopy } from './navigator-onchain-copy';
@@ -89,7 +89,9 @@ export function NavigatorOrderView({ order }: { order: NavigatorOrder }) {
   const { t } = navigatorOnchainCopy.useCopy();
   return (
     <section aria-label={t('orderTitle')} className="lt-stack">
-      <h4>{t('orderTitle')}</h4>
+      <Text as="h4" variant="label">
+        {t('orderTitle')}
+      </Text>
       <p>
         <Tag tone="neutral" data-placed-by={order.placedBy}>
           {t('byAssistant')}
@@ -116,7 +118,7 @@ const REFUSAL_WORDS: Record<string, PlainKey> = {
 };
 const TRADE_CODES: ReadonlySet<string> = new Set([...NAVIGATOR_TRADE_REFUSALS, 'rail.crypto']);
 /** True for a refusal the Navigator's trade rule gives, which this room words itself. */
-export const isNavigatorTradeRefusal = (failure: Extract<ApiResult<unknown>, { ok: false }>) =>
+const isNavigatorTradeRefusal = (failure: Extract<ApiResult<unknown>, { ok: false }>) =>
   TRADE_CODES.has(failure.message) || (failure.code !== undefined && TRADE_CODES.has(failure.code));
 
 /** A trade ask refused by name, before anything was signed. Above the cap, it names the cap the person signed. */
@@ -133,7 +135,9 @@ export function NavigatorTradeRefusalView({
   const key = trading?.key ?? null;
   return (
     <section aria-label={t('refusalTitle')} className="lt-stack">
-      <h4>{t('refusalTitle')}</h4>
+      <Text as="h4" variant="label">
+        {t('refusalTitle')}
+      </Text>
       <p role="alert" data-refusal-code={code}>
         {code === 'agents.navigator_trade_over_cap' && key
           ? t('refused_over_cap_named', { cap: eth(key.capWei), left: eth(key.leftWei) })
@@ -155,7 +159,9 @@ export function NavigatorOrders({ sessionId, revision = 0 }: { sessionId: string
   );
   return (
     <div className="lt-stack" data-testid="navigator-orders">
-      <h4>{t('ordersTitle')}</h4>
+      <Text as="h4" variant="label">
+        {t('ordersTitle')}
+      </Text>
       {resource.status === 'loading' ? (
         <p role="status">{t('reading')}</p>
       ) : resource.status === 'failed' ? (

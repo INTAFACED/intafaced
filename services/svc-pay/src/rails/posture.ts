@@ -232,7 +232,7 @@ export function assertRailPosture(rails: RailRegistry, env: Record<string, strin
 /**
  * THIS RAIL IS NOT LIVE, AND HERE IS WHICH KIND OF NOT-LIVE IT IS.
  *
- * ── WHY THE CLASS KEEPS ITS NAME AND GAINS A `reason` ───────────────────────
+ * ── WHY THE CLASS KEEPS ITS NAME AND GAINS A `reason`
  *
  * `pay.rail_not_live` was always the accurate code; `SandboxRailRefusal` was the
  * accurate NAME only while `sandbox` was the only way to be not-live. Now that
@@ -319,8 +319,6 @@ export function assertRailMayMoveValue(adapter: RailAdapter, capability: RailCap
   if (adapter.mode === 'live') return;
   throw new SandboxRailRefusal(adapter.id, capability);
 }
-
-// ── THE PUBLIC INBOUND GATE ──────────────────────────────────────────────────
 
 export type PublicCheckoutUnavailableReason = 'sandbox' | 'absent' | 'none-configured' | 'unhealthy' | 'psp-unset';
 

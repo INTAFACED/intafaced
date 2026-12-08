@@ -2,11 +2,12 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { COMPROMISE_NOTE_MAX, type CompromiseCase, type CompromiseChecklistItem } from '@intafaced/contracts/identity-compromise';
 import type { ApiResult } from '../../shared/api';
+import { betaDropsLink } from '../../app/beta-links';
 import { OwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate } from '@intafaced/ui/lit/templates';
+import { SettingsTemplate, TextAreaField } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
@@ -201,13 +202,20 @@ function OpenCase({ open, reload }: { open: CompromiseCase; reload: () => void }
               <div>
                 <strong>{t(item)}</strong> <span className="lt-chip">{doneAt ? t('done') : t('pending')}</span>
                 {doneAt && <span className="lt-hint"> · {t('doneOn', { date: stamp(doneAt, timeZone) })}</span>}
-                {!doneAt && <p className="lt-hint">{t(`${item}Why`)}</p>}
-                <p>
-                  <a className="lt-link" href={ITEM_LINKS[item]}>
-                    {t(`${item}Link`)}
-                  </a>
-                </p>
-                {item === 'addresses' && !doneAt && (
+                {/* The beta leaves the item's page out (app/beta-links.ts): it says so, and offers no review of a page it cannot open. */}
+                {betaDropsLink(ITEM_LINKS[item]) ? (
+                  !doneAt && <p className="lt-hint">{t('notInBeta')}</p>
+                ) : (
+                  <>
+                    {!doneAt && <p className="lt-hint">{t(`${item}Why`)}</p>}
+                    <p>
+                      <a className="lt-link" href={ITEM_LINKS[item]}>
+                        {t(`${item}Link`)}
+                      </a>
+                    </p>
+                  </>
+                )}
+                {item === 'addresses' && !doneAt && !betaDropsLink(ITEM_LINKS[item]) && (
                   <Button tone="secondary" disabled={busy} onClick={() => void reviewed('addresses')}>
                     {t('addressesReviewed')}
                   </Button>
@@ -268,23 +276,18 @@ function StolenFunds({ open, onFiled }: { open: CompromiseCase; onFiled: () => v
       {filed && <p role="status">{t('stolenFiled')}</p>}
       {failure && <Failure result={failure} />}
       <form onSubmit={submit} noValidate>
-        <label className="lt-field">
-          <span>{t('stolenField')}</span>
-          <textarea
-            lang="und"
-            value={body}
-            onChange={(event) => {
-              const next = event.target.value;
-              setBody(next);
-              if (next.trim().length > 0) setFiled(false);
-            }}
-            rows={5}
-            disabled={busy}
-          />
-          <small className="lt-hint">
-            {problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
-          </small>
-        </label>
+        <TextAreaField
+          label={t('stolenField')}
+          hint={problem ? t(problem, { max: COMPROMISE_NOTE_MAX }) : t('stolenHint', { max: COMPROMISE_NOTE_MAX })}
+          lang="und"
+          value={body}
+          onChange={(next) => {
+            setBody(next);
+            if (next.trim().length > 0) setFiled(false);
+          }}
+          rows={5}
+          disabled={busy}
+        />
         <div className="lt-actions">
           <Button type="submit" tone="primary" disabled={busy}>
             {t('stolenSend')}

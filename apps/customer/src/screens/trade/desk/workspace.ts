@@ -13,7 +13,7 @@ const WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export type SizedWidget = Exclude<WidgetId, 'chart'>;
 
-export const PRESET_IDS = ['classic', 'advanced'] as const;
+const PRESET_IDS = ['classic', 'advanced'] as const;
 export type PresetId = (typeof PRESET_IDS)[number];
 
 export interface DeskLayout {

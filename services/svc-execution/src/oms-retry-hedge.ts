@@ -21,7 +21,7 @@ export type OmsRetryHedgeInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsRetryHedgeOk = {
+type OmsRetryHedgeOk = {
   readonly ok: true;
   readonly retried: true;
   readonly parent: {
@@ -38,7 +38,7 @@ export type OmsRetryHedgeOk = {
   readonly residual: OmsRepairHedgeResidual;
 };
 
-export type OmsRetryHedgeRefuse =
+type OmsRetryHedgeRefuse =
   | OmsFailedHedgesRefuse
   | { readonly ok: false; readonly reason: 'missing_child'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }

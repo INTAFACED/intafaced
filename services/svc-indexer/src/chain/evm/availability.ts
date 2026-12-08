@@ -1,9 +1,7 @@
 /**
  * WHEN THE CHAIN CANNOT BE READ, SAY SO — with a code, not an empty answer.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE FAILURE THIS FILE EXISTS TO PREVENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `ChainSource.head()` returns `null` to mean "this source has no chain to
  * report", and the ingest loop treats that as *nothing to do* — no error, no
@@ -24,7 +22,7 @@
  * next to the cursor it explains. `null` from this adapter means one thing only:
  * the chain answered, and there is no block at that height yet.
  *
- * ── Why this is not svc-protocol's `chain/availability.ts` ──────────────────
+ * ── Why this is not svc-protocol's `chain/availability.ts`
  *
  * Because that file classifies `ContractFunctionZeroDataError` — the "you called
  * a view function on an address with no code" case — and this service never

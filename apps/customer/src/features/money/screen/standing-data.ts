@@ -18,6 +18,7 @@ import { useVenueApi } from '../../trade';
 import type { VenueStakingAccount, VenueVaultHoldings } from '../../trade';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { isTestBuild } from '../../../shared/test-build';
+import { partnerReadOf, type PartnerRead } from './partner-read';
 import { readWallet, venueRows, walletTokens, type NodeRead, type VenueRow, type WalletRead } from './where-it-sits';
 import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarketQuotes, type VenueQuote } from './standing';
 
@@ -27,7 +28,7 @@ export const READ_EVERY_MS = 3_000;
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
 
 /** The connected wallet, read from the chain at the newest block, for the network's own currency and its listed tokens. */
-export function useWalletRead(owner: string, chainId: number) {
+function useWalletRead(owner: string, chainId: number) {
   const wallet = useWallet();
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
@@ -65,7 +66,7 @@ export interface VenueRead {
 }
 
 /** The venue account: the venue's balances with the open orders that lock them, its vault positions, and its times. */
-export function useVenueRead(owner: string) {
+function useVenueRead(owner: string) {
   const venue = useVenueApi();
   return usePolled<VenueRead>(
     async (signal) => {
@@ -96,35 +97,16 @@ export function useVenueRead(owner: string) {
   );
 }
 
-/** What the partner holds for the person: every space it holds, by asset, with the partner's oldest time among them. */
-export type PartnerRead =
-  { state: 'reading' } | { state: 'unread' } | { state: 'none' } | (Extract<PartRead, { state: 'read' }> & { label: string });
+export type { PartnerRead } from './partner-read';
 
 export function usePartnerRead(): PartnerRead {
   const { api, userId } = useSession();
   const read = usePolled((signal) => api.call(BANK_SPACES_LIST, { limit: 200 }, { signal }), `standing:partner:${userId}`, READ_EVERY_MS);
-  // As Assets shows every source: the last answer stays until a newer one, and with none a failed read is unread.
-  if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
-  const held = read.data.filter((space) => space.heldAt && /[1-9]/.test(space.balance));
-  const anyHeld = read.data.some((space) => space.heldAt);
-  if (!anyHeld) return { state: 'none' };
-  if (held.length === 0) {
-    const first = read.data.find((space) => space.heldAt)!.heldAt!;
-    return { state: 'read', label: first.label, asOf: first.asOf, rows: [] };
-  }
-  const byAsset = new Map<string, bigint>();
-  for (const space of held) byAsset.set(space.assetId, (byAsset.get(space.assetId) ?? 0n) + parseAmount(space.balance));
-  const asOf = held.map((space) => space.heldAt!.asOf).sort()[0]!;
-  return {
-    state: 'read',
-    label: held[0]!.heldAt!.label,
-    asOf,
-    rows: [...byAsset].map(([asset, amount]) => ({ asset, amount: formatAmount(amount) })),
-  };
+  return partnerReadOf(read.data, read.failure);
 }
 
 /** The published prices, or `failed` when svc-ops did not answer (then nothing is valued, and the room says so). */
-export function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
+function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled((signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }), 'standing:prices', VALUATION_REFRESH_MS);
   return { prices: read.data, failed: !read.data && Boolean(read.failure) };
@@ -180,7 +162,7 @@ function useVenueMarketQuotes(
  * A venue read as a standing part: reading, unread, or its rows: each asset's total, free and locked together, and each
  * vault position the venue reports (J-derivatives-31 #3), counted as the venue counts it in the account's value.
  */
-export function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
+function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
   const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];
   return {
@@ -207,7 +189,7 @@ export function venueTotals(data: VenueRead): { asset: string; venue: string; pa
 }
 
 /** A wallet read as a standing part. A token the chain did not answer for is in `unread` and is not a part's row. */
-export function walletPart(read: { data: WalletRead | null }): PartRead {
+function walletPart(read: { data: WalletRead | null }): PartRead {
   if (!read.data) return { state: 'reading' };
   if (!read.data.ok) return { state: 'unread' };
   return { state: 'read', asOf: read.data.asOf, rows: read.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) };

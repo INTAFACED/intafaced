@@ -5,7 +5,7 @@ const instant = z
   .datetime({ offset: true })
   .refine((value) => Number.isFinite(Date.parse(value)));
 // lastUsedAt is optional so a revoke marker saved before it was read still parses.
-export const identitySeat = z.object({ id: uuid, createdAt: instant, lastUsedAt: instant.optional(), revoked: z.literal(false) });
+const identitySeat = z.object({ id: uuid, createdAt: instant, lastUsedAt: instant.optional(), revoked: z.literal(false) });
 export type IdentitySeat = z.infer<typeof identitySeat>;
 export interface PrivateSessionSource {
   userId: string;
@@ -22,7 +22,7 @@ export function sessionsFor(owner: string, limit: number) {
   );
 }
 export const revokeResponse = z.object({ userId: uuid, sessionId: uuid, revoked: z.boolean() });
-export const revokeMarker = z.object({ requestId: uuid, owner: uuid, seat: identitySeat, createdAt: instant });
+const revokeMarker = z.object({ requestId: uuid, owner: uuid, seat: identitySeat, createdAt: instant });
 export type RevokeMarker = z.infer<typeof revokeMarker>;
 export type StoredRevoke = { marker: RevokeMarker | null; failed: boolean };
 export const sessionRevokeKey = (owner: string) => 'intafaced.customer.session-revoke.v1:' + owner;
@@ -94,7 +94,7 @@ export function sessionIdFromToken(token: string | null | undefined): string | n
 export const VISIBLE_SESSIONS = 5;
 
 /** A session not used for a day folds behind "Show N more" (journey J-identity-06 #1). */
-export const IDLE_FOLD_MS = 24 * 60 * 60 * 1000;
+const IDLE_FOLD_MS = 24 * 60 * 60 * 1000;
 /** Not used for more than a day before `now`. A time that cannot be read counts as idle, never as recent. */
 export function idleSince(lastUsedAt: string, now: number): boolean {
   const used = Date.parse(lastUsedAt);

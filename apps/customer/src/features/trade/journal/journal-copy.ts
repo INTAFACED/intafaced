@@ -22,7 +22,10 @@ export const journalCopy = defineCopy('trade.journal', {
   endMade: 'What I made: {amount}',
   endRules: 'Keeping my rules: {amount}',
   gap: 'Gap at the end: {amount}',
-  gapExplain: 'Keeping my rules less what I made, over the same {count} trades.',
+  gapExplain: {
+    one: 'Keeping my rules less what I made, over the same {count} trade.',
+    other: 'Keeping my rules less what I made, over the same {count} trades.',
+  },
   pointsTitle: 'Each point',
   hMade: 'What I made',
   hRules: 'Keeping my rules',
@@ -49,7 +52,10 @@ export const journalCopy = defineCopy('trade.journal', {
     'It counts 0 on the rules line, not its {net}. When you placed it, your daily loss limit set to warn stood reached: {loss} lost today against your limit of {limit} (warned {warned}).',
   why_incomplete:
     'Not on either line: the venue reported no realised result for it, or its stop was moved and the venue’s candles that would show whether the first stop of {stop} was reached are missing.',
-  equityLeft: '{count} closed trades are not drawn: the venue reported no realised result for them, or their candles are missing.',
+  equityLeft: {
+    one: '{count} closed trade is not drawn: the venue reported no realised result for it, or its candles are missing.',
+    other: '{count} closed trades are not drawn: the venue reported no realised result for them, or their candles are missing.',
+  },
   fEntry: 'Entry',
   fExit: 'Exit',
   fSize: 'Size',

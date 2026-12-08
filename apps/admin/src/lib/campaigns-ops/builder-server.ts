@@ -157,8 +157,6 @@ export async function moveCampaign(ctx: FounderCallContext, input: MoveInput) {
   return reply(await founderRecordRead(ctx, CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION, input, readCampaign), input.action);
 }
 
-// ── Rule library (CM-eligibility-rules-02, J-campaigns-16 #4) ──────────────────────────────────────────────────────
-
 const readRuleTest = parseWith(ruleTestResultSchema);
 const readRuleEntry = parseWith(ruleLibraryEntrySchema);
 const readRuleList = parseWith(ruleLibraryEntrySchema.array());
@@ -199,8 +197,6 @@ export async function listRules(ctx: FounderCallContext) {
   return ruleReply(await founderRecordRead(ctx, CAMPAIGNS_OPS_RULES_LIBRARY_LIST, undefined, readRuleList));
 }
 
-// ── Vouchers (CM-vouchers-coupons-01, CM-campaign-types-01 T-3; J-campaigns-16 #9) ────────────────────────────────
-
 export const checkVoucherList = check(CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST.input, 'Which campaign?');
 export const checkVoucherIssue = check(
   CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE.input,
@@ -214,8 +210,6 @@ export async function listVouchers(ctx: FounderCallContext, input: ProcedureInpu
 export async function issueVoucher(ctx: FounderCallContext, input: ProcedureInput<typeof CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE>) {
   return ruleReply(await founderRecordCall(ctx, CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE, input));
 }
-
-// ── Earning rules evaluated on a TEST event (CM-rewards-hub-05, J-campaigns-15 #5) ─────────────────────────────────
 
 export const checkEarningEvaluate = check(
   CAMPAIGNS_OPS_CAMPAIGNS_EARNING_EVALUATE.input,

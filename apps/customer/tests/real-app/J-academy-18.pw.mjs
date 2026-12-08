@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import nodePath from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, ORIGIN, restartWith, STACK_PORTS } from './stack.mjs';
 import { signIn, signUp } from './desk.mjs';
@@ -46,20 +47,8 @@ async function write(who, procedure, input) {
   return res.body.result.data;
 }
 
-/** Founder A through Academy's admin door, the same door the ops desk uses. */
-let staffDoor;
-async function staff(kind, procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { ctx, token: await sessions.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge[kind]('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-  return JSON.parse(res.text).result.data;
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const staff = academyStaff();
 
 /** One query on svc-academy's own database role on the stack (loopback, the marker's postgres port, the stack's secret). */
 async function academyDb(read) {

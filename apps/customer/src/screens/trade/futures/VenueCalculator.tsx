@@ -5,6 +5,7 @@ import { displayAmount } from '../../../shared/money';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { fractionDigits } from '../../../data/decimal';
+import { fmtPctPoints, fmtPrice } from '../../../data/format';
 import { calculateVenueMargin, type VenueCalcResult } from './venue-calculator-logic';
 import { venueCalculatorCopy } from './venue-calculator-copy';
 import { percentOf } from './venue-risk-logic';
@@ -18,39 +19,56 @@ export function VenueCalculator({
   market,
   venueName,
   builderFeeBps,
+  crossAvailable = null,
+  reading = false,
   test,
 }: {
   market: VenueMarket;
   venueName: string;
   builderFeeBps: string | null;
+  /** What the account's cross positions can lose before liquidation, as the venue reports it; null: no cross to work out. */
+  crossAvailable?: string | null;
+  /** The venue's rates or the account's cross figure are still being read: Calculate waits, so nothing reads as unpublished. */
+  reading?: boolean;
   test: boolean;
 }) {
   const { t } = venueCalculatorCopy.useCopy();
   const [side, setSide] = useState<'long' | 'short'>('long');
+  const [mode, setMode] = useState<'isolated' | 'cross'>('isolated');
   const [size, setSize] = useState('');
   const [entryPrice, setEntryPrice] = useState(market.mark.known ? market.mark.value : '');
   const [exitPrice, setExitPrice] = useState('');
   const [leverage, setLeverage] = useState('');
-  const [shown, setShown] = useState<{ side: 'long' | 'short'; result: VenueCalcResult } | null>(null);
+  const [asked, setAsked] = useState(false);
 
   const sizePlaces = Math.min(18, fractionDigits(market.lotSize) ?? 6);
   const pricePlaces = Math.min(18, fractionDigits(market.tickSize) ?? 2);
   const quote = market.quoteAsset;
-  const candidate = calculateVenueMargin(market, { side, size, entryPrice, exitPrice, leverage }, builderFeeBps);
+  const backing = mode === 'cross' ? crossAvailable : null;
+  const candidate = calculateVenueMargin(
+    market,
+    { side, size, entryPrice, exitPrice, leverage, ...(backing === null ? {} : { crossAvailable: backing }) },
+    builderFeeBps,
+  );
 
-  const touch = () => setShown(null);
+  const touch = () => setAsked(false);
   const run = () => {
-    if (!candidate) return;
-    setShown({ side, result: candidate });
+    if (!candidate || reading) return;
+    setAsked(true);
   };
+  const shown: { side: 'long' | 'short'; cross: boolean; result: VenueCalcResult } | null =
+    asked && candidate ? { side, cross: backing !== null, result: candidate } : null;
 
   const money = (value: string | null, fallback: string) => (value === null ? fallback : `${displayAmount(value)} ${quote}`);
   const notPublished = t('Not published', { venue: venueName });
   const notEntered = t('Not entered');
 
-  const formulas = (r: VenueCalcResult, s: 'long' | 'short'): string[] => {
+  const formulas = (r: VenueCalcResult, s: 'long' | 'short', cross: boolean): string[] => {
     const lines = [t('Formula notional'), t('Formula initial margin')];
-    if (r.tier) {
+    if (r.maintenanceAtMark) {
+      lines.push(t('Formula maintenance mark', { venue: venueName }));
+      lines.push(cross ? t('Formula liquidation cross') : t('Formula liquidation isolated'));
+    } else if (r.tier) {
       lines.push(t('Formula maintenance tier', { tier: String(r.tier.index), rate: percentOf(r.tier.maintenanceRate), venue: venueName }));
       lines.push(s === 'long' ? t('Formula liquidation long') : t('Formula liquidation short'));
     } else if (r.maintenanceRate !== null) {
@@ -100,6 +118,20 @@ export function VenueCalculator({
             { value: 'short', label: t('Short') },
           ]}
         />
+        {crossAvailable !== null ? (
+          <Segmented
+            label={t('Margin mode')}
+            value={mode}
+            onChange={(v) => {
+              setMode(v as 'isolated' | 'cross');
+              touch();
+            }}
+            options={[
+              { value: 'isolated', label: t('Isolated') },
+              { value: 'cross', label: t('Cross') },
+            ]}
+          />
+        ) : null}
         <div className="lt-cols-2">
           <DecimalInput
             label={t('Size')}
@@ -143,7 +175,7 @@ export function VenueCalculator({
           />
         </div>
         <div>
-          <Button tone="primary" type="submit" disabled={candidate === null}>
+          <Button tone="primary" type="submit" disabled={candidate === null || reading}>
             {t('Calculate')}
           </Button>
         </div>
@@ -166,11 +198,17 @@ export function VenueCalculator({
                   : t('Tier not published', { venue: venueName }),
               },
               { label: t('Maintenance margin'), value: money(shown.result.maintenanceMargin, notPublished) },
-              { label: t('Liquidation price'), value: money(shown.result.liquidationPrice, notPublished) },
+              {
+                label: t('Liquidation price'),
+                value:
+                  shown.result.liquidationPrice === null
+                    ? notPublished
+                    : `${fmtPrice(shown.result.liquidationPrice, market.tickSize)} ${quote}`,
+              },
               { label: t('P&L at exit'), value: money(shown.result.pnl, notEntered) },
               {
                 label: t('Return on margin'),
-                value: shown.result.roePercent === null ? notEntered : `${displayAmount(shown.result.roePercent, 2)}%`,
+                value: shown.result.roePercent === null ? notEntered : fmtPctPoints(shown.result.roePercent, { signed: false }),
               },
               {
                 label: t('Estimated fees'),
@@ -202,7 +240,7 @@ export function VenueCalculator({
           ) : null}
           <h4 className="lt-strong lt-small">{t('Formulas heading')}</h4>
           <ul aria-label={t('Formulas list')} data-testid="venue-calculator-formulas" className="lt-list lt-note">
-            {formulas(shown.result, shown.side).map((line) => (
+            {formulas(shown.result, shown.side, shown.cross).map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>

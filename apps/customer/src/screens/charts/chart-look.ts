@@ -65,6 +65,8 @@ export interface ChartLook {
   openOrders: boolean;
   orderKinds: Record<OrderKind, boolean>;
   openPositions: boolean;
+  /** Resting option orders drawn on their underlying's chart, each at its contract's strike. */
+  optionOrders: boolean;
   pnlUnit: PnlUnit;
   stackLabels: boolean;
   candleBody: boolean;
@@ -93,17 +95,18 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   compareMarkers: true,
   comparePriceLine: false,
   comparePriceLabel: true,
-  compareName: true,
+  compareName: false,
   studyMarkers: false,
   studyLastLine: false,
-  studyLastLabel: true,
+  studyLastLabel: false,
   openOrders: true,
   orderKinds: { market: true, limit: true, stopMarket: true, stopLimit: true, trailingStop: true },
   openPositions: true,
+  optionOrders: true,
   pnlUnit: 'amount',
   stackLabels: true,
   candleBody: true,
-  candleBorder: false,
+  candleBorder: true,
   candleWick: true,
   candleColours: {
     body: { up: 'up', down: 'down' },
@@ -196,11 +199,11 @@ export function chartLookOptions(look: ChartLook, gridLines: boolean): Record<st
 
 /** The app's role token behind each colour a chart type can be drawn in. */
 const CHART_COLOUR_TOKEN: Readonly<Record<ChartColour, string>> = {
-  lime: '--if-lime',
-  white: '--if-fg',
-  amber: '--if-ma-1',
-  pink: '--if-ma-2',
-  cyan: '--if-ma-3',
+  lime: '--lit-text-1',
+  white: '--lit-text-1',
+  amber: '--lit-study-1',
+  pink: '--lit-study-2',
+  cyan: '--lit-study-3',
 };
 
 /** The token the desk's chart type is drawn in, or null for its up and down pair (candles always, bars by default). */
@@ -213,8 +216,8 @@ export function chartColourToken(look: ChartLook): string | null {
 
 /** The app's role token behind each colour a candle part can be picked in. */
 export const CANDLE_COLOUR_TOKEN: Readonly<Record<CandleColour, string>> = {
-  up: '--if-up',
-  down: '--if-down',
+  up: '--market-up',
+  down: '--market-down',
   ...CHART_COLOUR_TOKEN,
 };
 
@@ -270,8 +273,11 @@ export function mainSeriesLook(
   return options;
 }
 
-/** Whether the countdown to the next candle is drawn: it sits under the main market's price label, so only with it. */
-export const showsCountdown = (look: ChartLook): boolean => look.countdown && look.mainMarkers && look.mainPriceLabel;
+/**
+ * Whether the countdown to the next candle is drawn: its own setting, as in the redesign. It sits under the main market's
+ * price label, or in that label's place when the label is off.
+ */
+export const showsCountdown = (look: ChartLook): boolean => look.countdown;
 
 /** A compared market's line: its price line, its last-price label and its name. */
 export function compareSeriesLook(look: ChartLook, symbol: string): Record<string, unknown> {

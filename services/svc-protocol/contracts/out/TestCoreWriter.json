@@ -1,0 +1,50 @@
+{
+  "_generated": "pnpm --filter @intafaced/svc-protocol contracts:build — do not edit by hand",
+  "contractName": "TestCoreWriter",
+  "sourceName": "pq/TestCoreWriter.sol",
+  "suite": "pq-account",
+  "solcVersion": "0.8.28",
+  "evmVersion": "cancun",
+  "optimizer": {
+    "enabled": true,
+    "runs": 200
+  },
+  "sourceHash": "0x0190719de47d513c111d4b64856566847ae7d1183f32b4aa02b334dd2ad0f3a9",
+  "abi": [
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes",
+          "name": "data",
+          "type": "bytes"
+        }
+      ],
+      "name": "RawAction",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes",
+          "name": "data",
+          "type": "bytes"
+        }
+      ],
+      "name": "sendRawAction",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x6080806040523460145760f790816100198239f35b5f80fdfe60808060405260043610156011575f80fd5b5f3560e01c6317938e13146023575f80fd5b3460bd57602036600319011260bd5760043567ffffffffffffffff811160bd573660238201121560bd5780600401359167ffffffffffffffff831160bd57366024848401011160bd578260247f8c7f585fb295f7eb1e6aeb8fba61b23a4fe60beda405f0045073b185c74412e393602084528260208501520160408301375f604084830101526040813394601f80199101168101030190a2005b5f80fdfea2646970667358221220844fed4e4b6371138d83ebb390c004c8ceffa5be5ba28fcc5b212ef890e1c21b64736f6c634300081c0033",
+  "deployedBytecode": "0x60808060405260043610156011575f80fd5b5f3560e01c6317938e13146023575f80fd5b3460bd57602036600319011260bd5760043567ffffffffffffffff811160bd573660238201121560bd5780600401359167ffffffffffffffff831160bd57366024848401011160bd578260247f8c7f585fb295f7eb1e6aeb8fba61b23a4fe60beda405f0045073b185c74412e393602084528260208501520160408301375f604084830101526040813394601f80199101168101030190a2005b5f80fdfea2646970667358221220844fed4e4b6371138d83ebb390c004c8ceffa5be5ba28fcc5b212ef890e1c21b64736f6c634300081c0033",
+  "immutableReferences": {}
+}

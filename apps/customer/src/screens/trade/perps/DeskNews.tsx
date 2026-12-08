@@ -3,6 +3,7 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { DeskIcon } from './desk-icons';
 import { markNewsSeen, useNewsUnseen } from './desk-news';
 import { DESK_NEWS, deskNewsCopy } from './news-copy';
+import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
@@ -16,6 +17,7 @@ export function DeskNews({ open, setOpen }: { open: boolean; setOpen: (open: boo
   const { t, renderedLocale } = deskNewsCopy.useCopy();
   const unseen = useNewsUnseen();
   const { id, key } = usePopover(open, () => setOpen(false));
+  const leave = useLeaving(open || null, focusOnOpen);
   const day = dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, renderedLocale);
   return (
     <div className="pd-news">
@@ -35,14 +37,15 @@ export function DeskNews({ open, setOpen }: { open: boolean; setOpen: (open: boo
       >
         <DeskIcon name="news" size={18} />
       </Button>
-      {open ? (
+      {leave.shown ? (
         <div
           id={id}
           className="lo-panel lo-menu lo-news"
           role="dialog"
           aria-labelledby={`${id}-title`}
           tabIndex={-1}
-          ref={focusOnOpen}
+          ref={leave.ref}
+          {...leave.marks}
           data-testid="perps-news"
         >
           <h2 className="lo-news-title" id={`${id}-title`}>

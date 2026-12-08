@@ -6,7 +6,7 @@ import { applicationCopy } from './application-copy';
  * A file sent as base64 can be refused by an HTTP body limit (413) before svc-pay reads its upload rules. That
  * answer carries no `pay.*` code, so the upload calls give it this one and the screen says the file is too large.
  */
-export const KYB_BODY_TOO_LARGE = 'portal.kyb_body_too_large';
+const KYB_BODY_TOO_LARGE = 'portal.kyb_body_too_large';
 export const sizedOut = <T>(result: ApiResult<T>): ApiResult<T> =>
   !result.ok && result.status === 413 ? { ...result, code: KYB_BODY_TOO_LARGE } : result;
 

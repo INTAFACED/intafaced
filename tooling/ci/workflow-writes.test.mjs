@@ -73,6 +73,7 @@ test('every way to write the grant, its key or its trigger in valid YAML is refu
     job('    permissions:\n      checks: write', 'push'),
     job('    permissions:\n      checks: write', 'workflow_dispatch'),
     job('    permissions:\n      checks: write', 'workflow_call'),
+    // There is no merge queue (project-state#4480); its trigger stays refused like any other a branch's copy runs on.
     job('    permissions:\n      checks: write', 'merge_group'),
     job('    permissions:\n      checks: write', '[pull_request_target, push]'),
     job('    permissions:\n      checks: write', '{}'),
@@ -145,13 +146,6 @@ test('every workflow on this branch reads, and passes against itself', () => {
     assert.notEqual(read.triggers, null, `${f}: its triggers are read`);
     assert.deepEqual(judge(f, text, [text], YAML), [], f);
   }
-});
-
-test("the seal installs the workspace's own yaml version", () => {
-  const lock = JSON.parse(readFileSync(join(WORKFLOWS, 'merge-seal', 'package-lock.json'), 'utf8'));
-  const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(lock.packages['node_modules/yaml'].version, root.devDependencies.yaml);
-  assert.deepEqual(Object.keys(lock.packages).sort(), ['', 'node_modules/yaml'], 'the parser alone, with no dependency');
 });
 
 test('--pushed refuses a pushed tip that brings the shape to stop, and passes one that reads', () => {

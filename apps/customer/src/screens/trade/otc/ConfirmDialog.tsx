@@ -59,7 +59,7 @@ export function ConfirmDialog({
         <p className="lt-hint">{t(`Confirm ${action} body`)}</p>
         <KeyValue rows={items.map((item) => ({ label: item.label, value: item.value ?? UNKNOWN }))} />
         {blockedWhy ? (
-          <p role="alert" className="m-0 text-sm text-warn">
+          <p role="alert" className="lt-note lt-note-warn">
             {blockedWhy}
           </p>
         ) : null}

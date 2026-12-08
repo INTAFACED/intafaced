@@ -6,7 +6,7 @@
 import { dec, fractionDigits, roundScaled, times, ratio, add, sub, toFixedString, type Scaled } from '../../../data/decimal';
 
 export type Decimal = string;
-export { dec, add, sub, times, ratio, toFixedString, type Scaled };
+export { dec, add, sub, times, ratio, type Scaled };
 
 /** Decimal places a tick size implies: "0.01" -> 2. A blank, malformed or non-positive tick is null: the caller refuses. */
 export function tickPlaces(tick: Decimal): number | null {

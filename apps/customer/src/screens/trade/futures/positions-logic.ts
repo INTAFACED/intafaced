@@ -163,8 +163,6 @@ export function amountProblem(value: string, opts: { free?: string | null; cap?:
   return null;
 }
 
-// ── Close all ────────────────────────────────────────────────────────────────
-
 export type CloseResult =
   | { kind: 'waiting' }
   | { kind: 'sending' }

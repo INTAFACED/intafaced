@@ -1,4 +1,5 @@
 import {
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
@@ -11,11 +12,14 @@ import {
   type AsOf,
   type VenueBook,
   type VenueBookListener,
+  type VenuePrint,
   type VenueRefusal,
+  type VenueTradesListener,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
+import { inPersonLane } from './venue-lane.js';
 
 /**
  * A `UserVenue` reached over HTTP: the TEST venue simulator's loopback server today
@@ -147,7 +151,7 @@ const BOOK_STREAM_RETRY_MS = 1_000;
 /** A book stream that has sent nothing, not even its keepalive, for this long is treated as broken. */
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook'> {
+export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades'> {
   private constructor(
     readonly venue: UserVenueDescriptor,
     readonly chainId: number,
@@ -213,7 +217,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...(inPersonLane() ? { [VENUE_LANE_HEADER]: 'person' } : {}) },
         body: JSON.stringify(encodeVenueWire(body)),
         signal: AbortSignal.timeout(this.opts.timeoutMs),
       });
@@ -260,12 +264,38 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
    * whole book again, so nothing missed while it was away is kept.
    */
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    return this.watchEvents({ path: '/book-stream', query: { symbol, depth: String(depth) }, onRefusal: listener.onRefusal }, (data) =>
+      listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(data))),
+    );
+  }
+
+  /**
+   * `UserVenue.watchTrades`: the venue's `GET /trades-stream`, its prints pushed as they happen, oldest first. Broken,
+   * ended or silent, it is told as `venue_down` and opened again as `watchBook` is; its first event is the prints held
+   * then, which may repeat ones told before (a reader keys prints by trade id).
+   */
+  watchTrades(symbol: string, listener: VenueTradesListener): () => void {
+    return this.watchEvents({ path: '/trades-stream', query: { symbol }, onRefusal: listener.onRefusal }, (data) =>
+      listener.onTrades(decodeVenueWire<readonly VenuePrint[]>(JSON.parse(data))),
+    );
+  }
+
+  /** One server-sent-events push from the venue, opened again after it breaks, ends or goes silent. */
+  private watchEvents(
+    stream: {
+      readonly path: '/book-stream' | '/trades-stream';
+      readonly query: Record<string, string>;
+      readonly onRefusal: (refusal: VenueRefusal) => void;
+    },
+    onData: (data: string) => void,
+  ): () => void {
+    const { path, query, onRefusal } = stream;
     const f = this.opts.fetch ?? fetch;
     let stopped = false;
     let current: AbortController | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     const down = (detail: string) =>
-      listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail: `${this.venue.displayName}: /book-stream: ${detail}` });
+      onRefusal({ venueId: this.venue.id, code: 'venue_down', detail: `${this.venue.displayName}: ${path}: ${detail}` });
     const open = async (): Promise<void> => {
       if (stopped) return;
       const abort = new AbortController();
@@ -277,9 +307,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         silence.unref?.();
       };
       try {
-        const url = new URL('/book-stream', this.opts.baseUrl);
-        url.searchParams.set('symbol', symbol);
-        url.searchParams.set('depth', String(depth));
+        const url = new URL(path, this.opts.baseUrl);
+        for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
         const res = await f(url, { method: 'GET', headers: { accept: 'text/event-stream' }, signal: abort.signal });
         if (!res.ok || !res.body) {
           await res.body?.cancel();
@@ -292,8 +321,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
               if (stopped) return;
               if (event.event === 'refusal') {
                 const refusal = decodeVenueWire<VenueRefusal>(JSON.parse(event.data));
-                listener.onRefusal({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
-              } else listener.onBook(decodeVenueWire<AsOf<VenueBook>>(JSON.parse(event.data)));
+                onRefusal({ ...refusal, venueId: refusal.venueId ?? this.venue.id });
+              } else onData(event.data);
             },
             heard,
           );

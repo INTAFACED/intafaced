@@ -16,7 +16,7 @@ import type { TokenParams } from './params.js';
  * publishes the wrong address sends every early buyer to a contract that will
  * never exist, and the ones who send funds to it lose them to nobody.
  *
- * ── Why this needs the compiled artefact and account derivation does not ─────
+ * ── Why this needs the compiled artefact and account derivation does not
  *
  * A smart account is an EIP-1167 clone, so its creation code is 55 known bytes
  * plus an address — derivable from constants, no compiler output required.

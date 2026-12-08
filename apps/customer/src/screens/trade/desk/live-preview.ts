@@ -11,7 +11,7 @@ export type Live =
   | { state: 'blocked'; failure: Failure }
   | { state: 'error' };
 
-export const LIVE_PREVIEW_DELAY_MS = 600;
+const LIVE_PREVIEW_DELAY_MS = 600;
 
 /**
  * Ask the service whether the order in the form can go, 600 ms after the person stops typing, and only for an order

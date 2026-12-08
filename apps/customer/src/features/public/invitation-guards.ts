@@ -8,7 +8,7 @@ export function currentReferrerFor(owner: string) {
   return currentReferrerSchema.refine((row) => row.userId === owner && row.referrerId !== owner).nullable();
 }
 /** Referral refusals that come after the visit counted: the visit is recorded, no relationship is attached. */
-export const REFERRAL_REFUSALS = [
+const REFERRAL_REFUSALS = [
   'referral.self',
   'referral.already_set',
   'referral.cycle',

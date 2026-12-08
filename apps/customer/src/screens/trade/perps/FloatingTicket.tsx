@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { useRef, useState } from 'react';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
 import { perpsCopy } from './copy';
 import { CloseKey, OverlayIcon } from './overlay-parts';
+import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
 /** Where the ticket floats in the desk's room, from its start and its top, in the window's pixels. */
@@ -38,18 +40,31 @@ export function useFloatingTicket(room: React.RefObject<HTMLDivElement | null>, 
   const [spot, setSpot] = useState<Spot | null>(null);
   const [open, setOpen] = useState(false);
   const { id, key } = usePopover(open, () => setOpen(false));
+  const leave = useLeaving(open || null, focusOnOpen);
+  const opener = useRef<HTMLElement | null>(null);
   const show = () => {
     const el = room.current;
     if (open || !el) return;
     if (panel && inWindow(el.querySelector(`[data-panel="${CSS.escape(panel)}"]`))) return;
-    key.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+    const now = document.activeElement;
+    key.current = now instanceof HTMLButtonElement ? now : null;
+    opener.current = now instanceof HTMLElement && now !== document.body ? now : null;
     setSpot(spot ?? firstSpot(el));
     setOpen(true);
   };
-  return { id, open, spot, setSpot, show, close: () => setOpen(false) };
+  const close = () => {
+    setOpen(false);
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
+  };
+  return { id, open, drawn: leave.shown !== null, leave, spot, setSpot, show, close };
 }
 
-/** The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own box, so a typed order survives. */
+/**
+ * The order ticket over the desk: moved by its top, closed by its key, Escape or a press outside. It holds the panel's own
+ * box, so a typed order survives. It shows the order alone, as the redesign's (S13): the wallet, the trading session,
+ * margin and leverage and the venue's balances the docked panel shows under the order fold under one key at its foot
+ * (issue 14362), drawn only when the box has them (ticket.css).
+ */
 export function FloatingTicket({
   float,
   room,
@@ -63,7 +78,8 @@ export function FloatingTicket({
 }) {
   const { t } = perpsCopy.useCopy();
   const [held, setHeld] = useState<Spot | null>(null);
-  if (!float.open || !float.spot) return null;
+  const [more, setMore] = useState(false);
+  if (!float.drawn || !float.spot) return null;
   const price = market.mark.known ? displayAmount(market.mark.value) : null;
   return (
     <div
@@ -74,7 +90,9 @@ export function FloatingTicket({
       data-trading-keys=""
       data-testid="perps-floating-ticket"
       tabIndex={-1}
-      ref={focusOnOpen}
+      data-more={more ? 'open' : undefined}
+      ref={float.leave.ref}
+      {...float.leave.marks}
       style={{ insetInlineStart: float.spot.start, insetBlockStart: float.spot.top, ['--pdt-top' as string]: `${float.spot.top}px` }}
     >
       <div
@@ -107,6 +125,15 @@ export function FloatingTicket({
         {price ? <span className="lt-num">{price}</span> : null}
       </h2>
       <div className="lo-ticket-fields" ref={(el) => void (el && box.parentNode !== el && el.replaceChildren(box))} />
+      <Button
+        tone="bare"
+        className="lo-ticket-more"
+        aria-expanded={more}
+        onClick={() => setMore(!more)}
+        data-testid="perps-floating-ticket-more"
+      >
+        {t('Ticket more')}
+      </Button>
     </div>
   );
 }

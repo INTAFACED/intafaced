@@ -66,7 +66,7 @@ export const BUS_ACK_WAIT_MS = 30_000;
  * the bus parks the message. Production lease is
  * `min(gatewayTimeoutMs * 2, BUS_ACK_WAIT_MS - CLAIM_LEASE_ACK_SLACK_MS)`.
  */
-export const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
+const CLAIM_LEASE_ACK_SLACK_MS = 5_000;
 
 /**
  * Hard ceiling on `NOTIFY_GATEWAY_TIMEOUT_MS`.
@@ -352,8 +352,6 @@ export interface TargetStore {
   markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean>;
   remove(userId: string, channel: ChannelId): Promise<boolean>;
 }
-
-// ── memory ───────────────────────────────────────────────────────────────────
 
 function deliveryKey(notificationId: string, channel: ChannelId): string {
   return `${notificationId}\0${channel}`;
@@ -704,8 +702,6 @@ function stripSecrets(row: ChannelTarget & { verifyTokenHash: string | null; ver
     updatedAt: row.updatedAt,
   };
 }
-
-// ── postgres ─────────────────────────────────────────────────────────────────
 
 type DeliveryPgRow = {
   id: string;

@@ -5,7 +5,7 @@ import { Store } from 'lucide-react';
 import { chromeCopy } from '../chrome/copy';
 
 /** Where a person with no business account goes to make one. */
-export const ONBOARDING_HREF = '/pay/onboarding';
+const ONBOARDING_HREF = '/pay/onboarding';
 
 /**
  * What every business page shows to a signed-in person who has no business account: one calm state and one way

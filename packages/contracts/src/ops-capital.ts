@@ -45,8 +45,6 @@ export const OPS_CAPITAL_ASSET = /^[A-Z0-9]{2,16}$/;
 export const OPS_CAPITAL_MINIMUM = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 export const OPS_CAPITAL_CONTACT_MAX = 200;
 
-// ── svc-ledger's `ownFunds` read (svc-ops alone) ─────────────────────────────
-
 export const ledgerOwnFundsAccountSchema = z.object({
   ownerType: z.enum(['house', 'module']),
   ownerId: z.string().min(1),
@@ -85,8 +83,6 @@ export const ledgerOwnFundsSchema = z.object({
   places: z.array(ledgerOwnFundsPlaceSchema),
 });
 export type LedgerOwnFunds = z.infer<typeof ledgerOwnFundsSchema>;
-
-// ── The snapshot ─────────────────────────────────────────────────────────────
 
 const unknownPart = z.object({ status: z.literal('unknown'), code: z.string().min(1), message: z.string().min(1) });
 
@@ -256,8 +252,6 @@ export const opsCapitalSnapshotSchema = z.object({
 });
 export type OpsCapitalSnapshot = z.infer<typeof opsCapitalSnapshotSchema>;
 
-// ── Setting a threshold (two founders) ───────────────────────────────────────
-
 export const opsCapitalThresholdSetInputSchema = z.object({
   assetId: assetIdSchema,
   /** The minimum buffer, or `''` to clear the threshold (the asset is then not monitored). */
@@ -298,8 +292,6 @@ export const OPS_CAPITAL_REASON_MAX = 500;
 export function opsCapitalBreachKey(assetId: string, day: string): string {
   return `capital-breach:${assetId}:${day}`;
 }
-
-// ── A scenario ───────────────────────────────────────────────────────────────
 
 export const OPS_CAPITAL_SCENARIO_KINDS = ['counterparty_default'] as const;
 

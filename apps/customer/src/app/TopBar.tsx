@@ -136,7 +136,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
         {hasMenu && <ChevronDown size={14} aria-hidden="true" className="tb-chev" />}
       </a>
       {hasMenu && open && (
-        // TODO(B1): swap to the Base UI NavigationMenu in @intafaced/ui (same rows, same copy).
         <div data-testid="tb-menu" className="tb-popover tb-menu" id={menuId} role="group" aria-label={doorLabel(tab.door, language)}>
           {groupedPay ? (
             <Suspense fallback={null}>
@@ -167,7 +166,8 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+/** The account key and its menu: the desk's bar and the Web3 frame's both carry it. */
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -186,9 +186,9 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         if (!(event.relatedTarget instanceof Node && ref.current?.contains(event.relatedTarget))) setOpen(false);
       }}
     >
-      <button
+      <Button
+        tone="bare"
         ref={button}
-        type="button"
         className="tb-icon-button"
         aria-label={t('Account menu')}
         aria-haspopup="true"
@@ -197,7 +197,7 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
         onClick={() => setOpen(!open)}
       >
         <ShellIcon name="user" size={18} />
-      </button>
+      </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
           <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
@@ -362,7 +362,7 @@ export function TopBar({
     );
   return (
     <>
-      <header data-testid="tb" className="tb" data-obscures="top">
+      <header data-testid="tb" className="tb" data-obscures="top" data-panels="tiles">
         <a className="tb-brand" href="/home" aria-label={t('Go to Home')}>
           <BrandBar />
         </a>
@@ -398,7 +398,7 @@ export function TopBar({
         </div>
         {children}
       </header>
-      {session ? null : (
+      {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
           <ShellSwitch current="exchange" here={here} />
         </div>

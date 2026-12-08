@@ -1,8 +1,4 @@
-import {
-  PAY_CUSTODY_DEPOSIT_REASONS,
-  PAY_CUSTODY_DEPOSIT_STATUSES,
-  type PayDepositTravelRuleView,
-} from '@intafaced/contracts/pay-custody-deposit';
+import { PAY_CUSTODY_DEPOSIT_STATUSES, type PayDepositTravelRuleView } from '@intafaced/contracts/pay-custody-deposit';
 import { PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET } from '@intafaced/contracts/pay-custody-deposit-procedures';
 import {
   BANK_DEPOSITS_ADDRESS,
@@ -73,7 +69,6 @@ export function useDepositCatalogue() {
 /** The states and reasons a deposit record can carry (W-deposit-05), svc-pay's own lists. */
 export const DEPOSIT_STATUSES = PAY_CUSTODY_DEPOSIT_STATUSES;
 export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
-export const DEPOSIT_REASONS = PAY_CUSTODY_DEPOSIT_REASONS;
 
 export type DepositTravelRuleView = PayDepositTravelRuleView;
 
@@ -88,12 +83,12 @@ export function useDepositTravelRule(depositId: string) {
 export type DepositRecordFilters = { assetId?: string; status?: DepositStatus; txId?: string; address?: string };
 export const DEPOSIT_RECORDS_PAGE = 20;
 
-export function depositPendingRead(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<DepositPending>> {
+function depositPendingRead(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<DepositPending>> {
   return api.call(BANK_DEPOSITS_PENDING, undefined, { signal });
 }
 
 /** The person's own deposit records, newest first. `limit` grows to load more; the service says the true total. */
-export function depositRecordsRead(
+function depositRecordsRead(
   api: ApiClient,
   filters: DepositRecordFilters,
   limit: number,

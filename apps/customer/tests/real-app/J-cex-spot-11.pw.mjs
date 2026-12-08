@@ -658,10 +658,20 @@ test(`${J} #10 opens Recent conversions: the conversion with paid and received a
     const row = recent.locator(`[data-testid="cvt-recent-row"][data-client-id="${a.cloid}"]`);
     await expect(row).toHaveAttribute('data-state', 'filled');
     const base = markets[i].base;
-    const got = fromFills(await fillsOf(s.owner, a.cloid), 'buy', base, 'USDC');
+    const fills = await fillsOf(s.owner, a.cloid);
+    const got = fromFills(fills, 'buy', base, 'USDC');
     await shows(row.locator('[data-cell="paid"]'), 'USDC', got.paid);
     await shows(row.locator('[data-cell="received"]'), base, got.received);
-    await expect(row.locator('[data-cell="time"]')).toHaveText(/\d{4}.*\d{2}:\d{2}:\d{2}/);
+    // Its time: the venue's last fill, to the second, in the trader's own clock.
+    const ownClock = await page.evaluate(
+      (ms) => {
+        const at = new Date(ms);
+        const clock = [at.getHours(), at.getMinutes(), at.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+        return `${at.getDate()} ${at.toLocaleString('en-GB', { month: 'short' })}, ${clock}`;
+      },
+      Math.max(...fills.map((f) => Date.parse(f.filledAt))),
+    );
+    await expect(row.locator('[data-cell="time"]')).toHaveText(ownClock);
   }
   // Never the quotes that were not taken (#3's and #4's).
   expect(s.notTaken.length).toBeGreaterThanOrEqual(3);

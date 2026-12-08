@@ -21,7 +21,7 @@ export function approveStepUp(flowId: string): StepUpBegin {
 }
 
 /** The refusals this card words itself. */
-export const TRUSTED_DEVICE_CODES = [
+const TRUSTED_DEVICE_CODES = [
   'auth.device_not_trusted',
   'identity.device_not_found',
   'auth.code_expired',

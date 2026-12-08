@@ -1,7 +1,7 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import { calculateVenueMargin } from './venue-calculator-logic';
-import { openingShare } from './margin-short';
+import { openingShare, openingSize, type OpeningOrder } from './margin-short';
 
 // Desk A's ticket summary: what this order would be, before the venue's own review. Every figure comes from the
 // calculator's exact formulas over the venue's published rules; a figure the desk cannot know yet is null, never guessed.
@@ -13,8 +13,23 @@ export interface TicketSummary {
   readonly leverage: string | null;
   /** The margin of the part of the order that opens or adds to a position (`openingShare`); zero for one that only closes. */
   readonly margin: string | null;
-  /** Isolated margin only: a cross position's liquidation depends on the whole account. */
+  /**
+   * Isolated margin only: a cross position's liquidation depends on the whole account. That of the position the order
+   * opens: none for an order that opens nothing, and for one that turns the position over, that of a new position of
+   * the part past it, never one of the whole order.
+   */
   readonly liquidation: string | null;
+  /**
+   * A cross position's liquidation if this order's own margin were all that backed it: the isolated formula over the
+   * same figures, shown with that condition beside it, so the ticket never withholds the number. Null where
+   * `liquidation` is known, and wherever `liquidationGap` names why there is none.
+   */
+  readonly liquidationMarginAlone: string | null;
+  /**
+   * Why no liquidation figure stands: the leverage is not read yet, the order opens no position, or the venue publishes
+   * no maintenance rate for it. Null when one does.
+   */
+  readonly liquidationGap: 'leverage' | 'opens-nothing' | 'not-published' | null;
   /** The opening fee at the venue's rate for the role the order takes, plus our builder fee; null when that rate is not published. */
   readonly fee: string | null;
   /** Maker when the order would rest on the book, taker when it would trade at once; null until the book is read. */
@@ -73,22 +88,35 @@ export function ticketSummary(input: {
   const feeRole = feeRoleOf(input.type, input.side, input.entry, input.book);
   const rate =
     feeRole === 'maker' ? input.market.makerFeeBps : feeRole === 'taker' ? input.market.takerFeeBps : ({ known: false } as const);
-  const calc = calculateVenueMargin(
-    { ...input.market, takerFeeBps: rate },
-    { side, size: input.size, entryPrice: input.entry, exitPrice: input.entry, leverage: leverage ?? '1' },
-    input.builderFeeBps,
-  );
+  const figures = (size: string) =>
+    calculateVenueMargin(
+      { ...input.market, takerFeeBps: rate },
+      { side, size, entryPrice: input.entry!, exitPrice: input.entry!, leverage: leverage ?? '1' },
+      input.builderFeeBps,
+    );
+  const calc = figures(input.size);
   if (!calc) return null;
   // Exit at the entry: the calculator's two fees are the same opening fee twice.
   const fee = calc.estimatedFees === null ? null : formatAmount(parseAmount(calc.estimatedFees) / 2n);
+  const opening: OpeningOrder = { reduceOnly: input.reduceOnly, side: input.side, size: input.size, position: input.held };
+  const opens = openingSize(opening);
+  const opensWhole = opens !== null && opens === parseAmount(input.size.trim());
+  const opened =
+    !leverage || opens === null || opens === 0n
+      ? null
+      : opensWhole
+        ? calc.liquidationPrice
+        : (figures(formatAmount(opens))?.liquidationPrice ?? null);
+  // The formula is isolated margin's; a cross position's liquidation rests on the whole account, so for one the figure
+  // stands only with its condition: this order's margin alone behind it.
+  const isolated = input.position?.marginMode === 'isolated';
   return {
     value: calc.notional,
     leverage,
-    margin: leverage
-      ? openingShare(calc.initialMargin, { reduceOnly: input.reduceOnly, side: input.side, size: input.size, position: input.held })
-      : null,
-    // The formula is isolated margin's; a cross position's liquidation rests on the whole account, so it waits for review.
-    liquidation: leverage && input.position?.marginMode === 'isolated' ? calc.liquidationPrice : null,
+    margin: leverage ? openingShare(calc.initialMargin, opening) : null,
+    liquidation: isolated ? opened : null,
+    liquidationMarginAlone: isolated ? null : opened,
+    liquidationGap: !leverage ? 'leverage' : opens === null || opens === 0n ? 'opens-nothing' : opened === null ? 'not-published' : null,
     fee,
     feeRole,
   };

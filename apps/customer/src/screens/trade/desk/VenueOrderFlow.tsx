@@ -25,8 +25,8 @@ import { useBalance, useDeskView } from '../futures/desk-view';
 import { flowMarketOf, printsReach, venueBookAsOrderBook, venuePrintsAsTape, venueQueueEstimate } from './venue-flow';
 
 /** The levels a side the DOM reads (the door's most), and the prints the tape and the queue estimate read (its most). */
-export const DOM_BOOK_DEPTH = 50;
-export const DOM_TAPE_LIMIT = 500;
+const DOM_BOOK_DEPTH = 50;
+const DOM_TAPE_LIMIT = 500;
 
 /** A polled read as the DOM's loadable: the data once read, a typed refusal by its code, else an error to try again. */
 function loadableOf<T, U>(
@@ -267,7 +267,7 @@ function VenueQueueRow({
           ? t('My queue venue basis', {
               traded: size(chance.tradedThrough),
               asset: market.base,
-              seconds: chance.windowSeconds,
+              count: chance.windowSeconds,
               toFill: balance(size(chance.sizeToFill)),
             })
           : !fillWindow.ok && fillWindow.why === 'unavailable'

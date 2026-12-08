@@ -8,7 +8,15 @@ import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
-import { blurDecimalValue, nextDecimalValue, pastedDecimalValue, stepValueForKey } from '../../components/input-logic.js';
+import {
+  blurDecimalValue,
+  decimalRefusalWords,
+  pastedDecimalValue,
+  readTypedDecimal,
+  stepValueForKey,
+  type DecimalRefusal,
+} from '../../components/input-logic.js';
+import { draftAfterTyping, keepCaretAfterRefusedKey, useDecimalDraft, type DecimalDraft } from '../../components/decimal-draft.js';
 import { stepDecimal } from '../../components/amount-input-logic.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import type { DataMarks } from './b2-table.js';
@@ -472,7 +480,14 @@ export function Disclosure({
         return (
           <div key={item.value} className="lt-disclosure-item" data-open={isOpen || undefined}>
             <h3 className="lt-disclosure-head">
-              <button type="button" id={head} aria-expanded={isOpen} aria-controls={body} onClick={() => toggle(item.value)}>
+              <button
+                type="button"
+                className="lt-disclosure-toggle"
+                id={head}
+                aria-expanded={isOpen}
+                aria-controls={body}
+                onClick={() => toggle(item.value)}
+              >
                 {item.title}
               </button>
             </h3>
@@ -488,11 +503,20 @@ export function Disclosure({
   );
 }
 
+/** What had focus as each open dialog opened: it gets it back once the dialog is gone. */
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
+
 /**
  * A modal dialog in the middle of the screen: a review before a step that cannot be undone, or one short task. It is
  * open while it is drawn (the caller decides when it shows and owns its own submission), keeps focus inside, and closes
- * on Escape or its Close button by calling `onClose`. Built on the native <dialog> element, named by its title.
- * `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * on Escape or its Close button by calling `onClose`; once it is gone, focus goes back to `returnTo` when given (the
+ * key of a menu whose item opened it), else to what had it when it opened. Built on the native <dialog> element, named by
+ * its title. `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
+ * An element inside marked `data-autofocus` takes the focus when it opens, its text selected when it is a field;
+ * otherwise the browser gives it to the first key, the Close button.
+ * With `moveHint` its head is a handle that moves it, as a flyover's is: dragged by the pointer, or focused and moved a
+ * step at a time with the arrow keys (the hint says so to a reader). It stays whole on the screen; it opens where it
+ * always does.
  */
 export function Dialog({
   title,
@@ -500,12 +524,18 @@ export function Dialog({
   closeLabel,
   alert = false,
   pressOutside = false,
+  returnTo,
+  moveHint,
   children,
   'data-testid': testId,
 }: {
   title: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
+  /** Makes the head a handle that moves the dialog; the words tell a reader how (the arrow keys). */
+  moveHint?: string;
+  /** Where focus goes once the dialog is gone, for an opener that does not stay (an item of a menu, which closes). */
+  returnTo?: () => HTMLElement | null;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
   alert?: boolean;
   /** A press beside the dialog closes it: only where closing loses nothing. */
@@ -517,11 +547,24 @@ export function Dialog({
   const titleId = React.useId();
   React.useEffect(() => {
     const d = ref.current;
-    if (!d || d.open) return;
-    // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
-    if (typeof d.showModal === 'function') d.showModal();
-    else d.setAttribute('open', '');
-  }, []);
+    if (!d) return;
+    if (!d.open) {
+      const now = document.activeElement;
+      dialogOpeners.set(d, now instanceof HTMLElement && now !== document.body ? now : null);
+      // A host without modal dialogs (an older engine, a test DOM) still shows it, in the flow.
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+      const first = d.querySelector<HTMLElement>('[data-autofocus]');
+      first?.focus();
+      if (first instanceof HTMLInputElement || first instanceof HTMLTextAreaElement) first.select();
+    }
+    return () => {
+      const stillShown = d.isConnected;
+      if (stillShown) return;
+      const target = returnTo?.() ?? dialogOpeners.get(d) ?? null;
+      if (target?.isConnected) target.focus();
+    };
+  }, [returnTo]);
   return (
     <dialog
       ref={ref}
@@ -542,15 +585,109 @@ export function Dialog({
       }}
     >
       <header className="lt-sheet-head">
-        <h2 id={titleId} className="lt-sheet-title">
-          {title}
-        </h2>
+        {moveHint ? (
+          <MoveHandle dialog={ref} hint={moveHint}>
+            <h2 id={titleId} className="lt-sheet-title">
+              {title}
+            </h2>
+          </MoveHandle>
+        ) : (
+          <h2 id={titleId} className="lt-sheet-title">
+            {title}
+          </h2>
+        )}
         <button type="button" className="lt-button lt-button-secondary" aria-label={closeLabel} onClick={onClose}>
           ×
         </button>
       </header>
       <div className="lt-sheet-body">{children}</div>
     </dialog>
+  );
+}
+
+/** One arrow key's move of a dialog, in CSS pixels. */
+const DIALOG_STEP = 16;
+
+/**
+ * Where a dialog moved by `by` from `at` comes to rest: the same move, cut so the box `box` (where it is drawn now) stays
+ * whole inside the window `room`. A box larger than the window keeps its start edge in it.
+ */
+function keptInView(
+  { at, by }: { at: { x: number; y: number }; by: { x: number; y: number } },
+  box: { left: number; top: number; right: number; bottom: number },
+  room: { width: number; height: number },
+) {
+  const along = (move: number, [start, end, size]: readonly [number, number, number]) => {
+    const least = -start;
+    return Math.min(Math.max(move, least), Math.max(size - end, least));
+  };
+  return { x: at.x + along(by.x, [box.left, box.right, room.width]), y: at.y + along(by.y, [box.top, box.bottom, room.height]) };
+}
+
+/** The head of a dialog that moves: a handle the pointer drags, and that the arrow keys move while it has focus. */
+function MoveHandle({
+  dialog,
+  hint,
+  children,
+}: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  const hintId = React.useId();
+  const at = React.useRef({ x: 0, y: 0 });
+  const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const move = (dx: number, dy: number) => {
+    const d = dialog.current;
+    if (!d) return;
+    at.current = keptInView({ at: at.current, by: { x: dx, y: dy } }, d.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    d.style.transform = `translate(${at.current.x}px, ${at.current.y}px)`;
+  };
+  const STEPS: Record<string, [number, number]> = {
+    ArrowLeft: [-DIALOG_STEP, 0],
+    ArrowRight: [DIALOG_STEP, 0],
+    ArrowUp: [0, -DIALOG_STEP],
+    ArrowDown: [0, DIALOG_STEP],
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-roledescription="draggable"
+      aria-describedby={hintId}
+      className="lt-dialog-move"
+      onKeyDown={(event) => {
+        const step = STEPS[event.key];
+        if (!step) return;
+        event.preventDefault();
+        move(step[0], step[1]);
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const from = drag.current;
+        if (!from || from.id !== event.pointerId) return;
+        move(event.clientX - from.x, event.clientY - from.y);
+        drag.current = { id: from.id, x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+    >
+      {children}
+      <span id={hintId} hidden>
+        {hint}
+      </span>
+    </div>
   );
 }
 
@@ -810,9 +947,10 @@ export function nextOptionIndex(index: number, step: 'next' | 'previous' | 'firs
 }
 
 /**
- * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A keystroke that
- * would make it invalid or longer than `precision` decimals is refused, a paste is cleaned and cut down to it, and an
- * unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
+ * A text box for an amount or a quantity: the value is a decimal string ("0.1", never a number). A "," types the
+ * decimal point. Text that is not an amount it takes (more than `precision` decimals, a second mark, a letter) stays
+ * as typed, marks the box invalid and says why, and the value is "" until it is fixed: never a different number. A
+ * paste is cleaned and cut down to `precision`, and an unfinished "." is dropped on blur. Put it in an `lt-field` with its label, or give it a `label` and it draws its own
  * field: the label names the box, the `unit` sits after it (not part of its name), the hint and the error describe it.
  * With a `tick` (a market's tick size) the arrow keys step by it (Shift, PageUp and PageDown: ten ticks) and the field
  * draws two steppers; `onMax` and `onBbo` add the Max and BBO keys after the unit. Stepping is bigint work, never a float.
@@ -828,10 +966,13 @@ export function DecimalInput({
   maxLabel = 'Max',
   onBbo,
   bboLabel = 'BBO',
-  ...props
+  refusalWords = decimalRefusalWords,
+  figure,
+  ...given
 }: DecimalBoxProps & {
   /** Draws the field around the box, this its label. */
   label?: string;
+  figure?: boolean;
   hint?: string;
   error?: string;
   /** The unit after the value ("USDT"). */
@@ -843,12 +984,39 @@ export function DecimalInput({
   maxLabel?: string;
   onBbo?: () => void;
   bboLabel?: string;
+  /** The words for text the box does not take, when `error` gives none; English by default. */
+  refusalWords?: (refused: DecimalRefusal, precision: number) => string;
 }) {
   const auto = React.useId();
-  if (label === undefined) return <DecimalBox {...props} />;
+  const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
+  const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
+  const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
+  if (label === undefined) {
+    // A bare box has no room for the words, so it says them out of sight, as the labelled field's alert does.
+    const refusalId = `${props.id ?? auto}-refusal`;
+    return (
+      <>
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          aria-invalid={refusal ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], refusal ? refusalId : null].filter(Boolean).join(' ') || undefined}
+          title={refusal ?? props.title}
+        />
+        {refusal ? (
+          <span id={refusalId} className="lt-sr" role="alert">
+            {refusal}
+          </span>
+        ) : null}
+      </>
+    );
+  }
   const id = props.id ?? auto;
+  const shownError = error ?? refusal;
   const describedBy =
-    [props['aria-describedby'], hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    [props['aria-describedby'], hint ? `${id}-hint` : null, shownError ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   const { tick, value, onValueChange, precision, min, max, disabled, readOnly } = props;
   const showSteppers = (steppers ?? true) && tick !== undefined && !readOnly;
   const step = (direction: 1 | -1) => {
@@ -857,10 +1025,19 @@ export function DecimalInput({
     if (next !== value) onValueChange(next);
   };
   return (
-    <div className="lt-field" data-unit={unit ? '' : undefined}>
+    <div className="lt-field" data-unit={unit ? '' : undefined} data-figure={figure ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
       <div className="lt-field-row lt-field-row-decimal">
-        <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          id={id}
+          dir="ltr"
+          aria-invalid={shownError ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
+        />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (
           <span className="lt-field-steps">
@@ -888,9 +1065,9 @@ export function DecimalInput({
         ) : null}
       </div>
       {hint ? <small id={`${id}-hint`}>{hint}</small> : null}
-      {error ? (
+      {shownError ? (
         <small id={`${id}-error`} role="alert">
-          {error}
+          {shownError}
         </small>
       ) : null}
     </div>
@@ -908,7 +1085,24 @@ type DecimalBoxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'
   max?: string;
 };
 
-function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, onKeyDown, ...rest }: DecimalBoxProps) {
+function DecimalBox({
+  value,
+  onValueChange,
+  precision,
+  tick,
+  min,
+  max,
+  onBlur,
+  onKeyDown,
+  draft,
+  setDraft,
+  refusesKey,
+  ...rest
+}: DecimalBoxProps & {
+  draft: DecimalDraft | null;
+  setDraft: (draft: DecimalDraft | null) => void;
+  refusesKey: ReturnType<typeof useDecimalDraft>['refusesKey'];
+}) {
   const ref = React.useRef<HTMLInputElement>(null);
   const caret = React.useRef<number | null>(null);
   // After a cleaned keystroke the value changes and the box draws again: put the caret back where the person typed.
@@ -920,6 +1114,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
   return (
     <input
       {...rest}
+      data-slot="input"
       ref={ref}
       onKeyDown={(e) => {
         onKeyDown?.(e);
@@ -933,20 +1128,32 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       inputMode="decimal"
       autoComplete="off"
       spellCheck={false}
-      value={value}
+      value={draft?.text ?? value}
       onChange={(e) => {
         const box = e.currentTarget;
         const raw = box.value;
-        const next = nextDecimalValue(value, raw, { precision });
+        const read = readTypedDecimal(raw, { precision });
+        const shown = draft?.text ?? value;
+        if (refusesKey({ read, raw, shown, caret: box.selectionStart ?? raw.length })) {
+          keepCaretAfterRefusedKey(box, raw, shown);
+          return;
+        }
+        const kept = draftAfterTyping(raw, read, { precision });
+        setDraft(kept);
+        if ('refused' in read) {
+          if (value !== '') onValueChange('');
+          return;
+        }
+        const next = read.value;
         // What was refused or cleaned away sat before the caret: the caret keeps its place in what stays.
-        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - next.length));
+        const at = Math.max(0, (box.selectionStart ?? raw.length) - (raw.length - (kept?.text ?? next).length));
         if (next !== value) {
           caret.current = at;
           onValueChange(next);
           return;
         }
-        // A refused keystroke changes no value, so nothing draws again; React puts the old text back once this event
-        // is done, which sends the caret to the end. Put it back after that.
+        // A cleaned keystroke ("05" is 5) that changes no value draws nothing again; React puts the old text back once
+        // this event is done, which sends the caret to the end. Put it back after that.
         queueMicrotask(() => {
           if (box.isConnected && box.value === value) placeCaret(box, at);
         });
@@ -954,6 +1161,7 @@ function DecimalBox({ value, onValueChange, precision, tick, min, max, onBlur, o
       onPaste={(e) => {
         if (rest.readOnly || rest.disabled) return;
         e.preventDefault();
+        setDraft(null);
         const next = pastedDecimalValue(value, e.clipboardData.getData('text'), { precision });
         if (next !== value) onValueChange(next);
       }}

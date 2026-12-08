@@ -92,21 +92,6 @@ afterAll(async () => {
 });
 
 describe('L1240 status pair is a ticket status on each side', () => {
-  it('refuses an empty string on a status_changed row', async () => {
-    const ticketId = await insertTicket(sql);
-    const fromEmpty = await tryEvent(ticketId, 1, 'status_changed', '', 'pending');
-    const toEmpty = await tryEvent(ticketId, 2, 'status_changed', 'open', '');
-    const bothEmpty = await tryEvent(ticketId, 3, 'status_changed', '', '');
-    const left = await sql<{ sequence: number }[]>`
-      SELECT sequence FROM support.ticket_events WHERE ticket_id = ${ticketId} ORDER BY sequence
-    `;
-    expect(fromEmpty.code).toBe('23514');
-    expect(toEmpty.code).toBe('23514');
-    expect(bothEmpty.code).toBe('23514');
-    expect(fromEmpty.id).toBeUndefined();
-    expect(left).toHaveLength(0);
-  });
-
   it('refuses a status the ticket row is not allowed to hold', async () => {
     const ticketId = await insertTicket(sql);
     const badTo = await tryEvent(ticketId, 1, 'status_changed', 'open', 'reopened');

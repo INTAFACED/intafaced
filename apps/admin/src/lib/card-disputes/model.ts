@@ -6,10 +6,10 @@
 
 export const DISPUTE_STATES = ['opened', 'representment', 'arbitration', 'closed'] as const;
 export type DisputeState = (typeof DISPUTE_STATES)[number];
-export const DISPUTE_OUTCOMES = ['cardholder', 'merchant'] as const;
+const DISPUTE_OUTCOMES = ['cardholder', 'merchant'] as const;
 export type DisputeOutcome = (typeof DISPUTE_OUTCOMES)[number];
 /** How a case closed: support's decision, or the cardholder withdrawing their own case (J-bank-15). Support decides only the two. */
-export const DISPUTE_CLOSURES = [...DISPUTE_OUTCOMES, 'withdrawn'] as const;
+const DISPUTE_CLOSURES = [...DISPUTE_OUTCOMES, 'withdrawn'] as const;
 export type DisputeClosure = (typeof DISPUTE_CLOSURES)[number];
 const EVENT_KINDS = ['opened', 'evidence', 'representment', 'arbitration', 'provisional_credit', 'closed'] as const;
 type EventKind = (typeof EVENT_KINDS)[number];
@@ -40,9 +40,9 @@ const BEARER_WORDS: Readonly<Record<Bearer, string>> = {
   programme: 'The programme (INTAFACED)',
   cardholder: 'The cardholder',
 };
-export const NOT_KNOWN = 'not known';
+const NOT_KNOWN = 'not known';
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.card_dispute_not_found': 'No such dispute. Read the queue again.',
   'bank.card_dispute_invalid': 'That request was not accepted. Nothing was changed.',
   'bank.card_dispute_state': 'That step is not open to this case in its state. Read the case again.',
@@ -111,7 +111,7 @@ export interface DisputeCase extends DisputeSummary {
   readonly events: readonly DisputeEvent[];
 }
 
-export function parseSummary(raw: unknown): DisputeSummary | null {
+function parseSummary(raw: unknown): DisputeSummary | null {
   const r = rec(raw);
   const c = rec(r?.provisionalCredit);
   if (!r || !c) return null;

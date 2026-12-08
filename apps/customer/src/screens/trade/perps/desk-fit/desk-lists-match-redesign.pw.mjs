@@ -5,8 +5,8 @@
 // key in its field, 24px bold chips 4px apart, 13px bold group titles in the first text colour, names in the second and
 // symbols at 400. At a computer's two sizes and on a phone, nothing of them is cut.
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { connectDeskWallet, node, showPart, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
 const REFUSAL = { code: 'desk_lists_fit.no_answer', message: 'The demo world has no answer for this call.' };
 const COMPUTERS = [
@@ -19,8 +19,8 @@ useDemoNode();
 async function openDesk(page, width, height, { wallet = true } = {}) {
   await page.setViewportSize({ width, height });
   await prepareDemoPage(page, { signedIn: true, ...(wallet ? { node: node.url } : {}), refusal: REFUSAL });
-  await page.goto('/trade/perps');
-  if (wallet) await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  if (wallet) await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
@@ -174,6 +174,7 @@ for (const [width, height] of COMPUTERS) {
 for (const [width, height] of [...COMPUTERS, [390, 844]]) {
   test(`desk at ${width}x${height} with no position: the empty list's 16x20 icon and its 24px bold key, whole`, async ({ page }) => {
     await openDesk(page, width, height, { wallet: false });
+    if (width < 1024) await showPart(page, 'Positions');
     const empty = page.getByTestId('perps-empty-positions');
     await expect(empty).toBeVisible();
     await empty.scrollIntoViewIfNeeded();
@@ -204,6 +205,7 @@ for (const [width, height] of [...COMPUTERS, [390, 844]]) {
 
 test('desk at 390x844: the market search lies whole in the window, its chips and its one key uncut', async ({ page }) => {
   await openDesk(page, 390, 844);
+  await showPart(page, 'Markets');
   const open = page.getByTestId('perps-market-search-open');
   await open.scrollIntoViewIfNeeded();
   await open.click();

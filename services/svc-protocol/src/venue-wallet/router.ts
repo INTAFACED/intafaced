@@ -26,6 +26,7 @@ import {
   checkVenueWalletLive,
   connectionStatus,
   issueVenueChallenge,
+  madeWalletVerdict,
   openVenueConnection,
   screenVenueWalletAddress,
   type VenueConnectionDeps,
@@ -114,7 +115,8 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
       guarded(async () => {
         const at = now();
         const rows = await deps.store.list(ctx.principal.userId, deps.chainId());
-        return { connections: rows.map((row) => out(row, at, deps.sanctions())) };
+        const made = await madeWalletVerdict(deps, ctx.principal.userId, at);
+        return { connections: rows.map((row) => out(row, at, deps.sanctions())), made };
       }),
     ),
     disconnect: mountProtocolRecord(PROTOCOL_VENUE_WALLET_DISCONNECT, ({ ctx, input }) =>

@@ -4,9 +4,7 @@
  * After partial liquidation and insurance cover fail, ADL may reduce opposing
  * profitable positions — but never silently, and never with invented parameters.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * REFUSE-CLOSED OWNER GATE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Ranking thresholds and reduce magnitudes are D5 / owner law
  * (`docs/BUILD-STOP-TRADE-2026-08-08.md`). This module accepts an explicit

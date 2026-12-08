@@ -63,19 +63,7 @@ import {
   NOTIFY_LIST,
 } from '@intafaced/contracts/notify-notify-procedures';
 
-export {
-  ALERT_CONDITIONS,
-  ALERT_KINDS,
-  ALERT_SOURCES,
-  CATEGORY_CHANNELS,
-  CATEGORY_IDS,
-  WEBHOOK_CAUSES,
-  alertEvaluationSchema,
-  alertTriggerSchema,
-  notificationSchema,
-  priceAlertSchema,
-  watchRuleSchema,
-};
+export { ALERT_CONDITIONS, ALERT_SOURCES, CATEGORY_CHANNELS, CATEGORY_IDS };
 
 export type Notification = z.infer<typeof notificationSchema>;
 
@@ -182,13 +170,6 @@ export function setCategoryPref(
   });
 }
 
-/** An out-of-app channel the service can really send through today. */
-export function availableChannels(rows: readonly ChannelRow[]): OutOfAppChannel[] {
-  return rows
-    .filter((row): row is ChannelRow & { channel: OutOfAppChannel } => row.channel !== 'inapp' && row.configured && row.available)
-    .map((row) => row.channel);
-}
-
 /** Tells the bell (and any open list) that something was read, so the count updates at once instead of at the next poll. */
 const CHANGED = 'intafaced:notifications-changed';
 export const announceChange = () => window.dispatchEvent(new Event(CHANGED));
@@ -197,7 +178,6 @@ export function onChange(listener: () => void): () => void {
   return () => window.removeEventListener(CHANGED, listener);
 }
 
-// ── Price alerts ────────────────────────────────────────────────────────────────────────────────────────────────
 // `notify.alerts` (scope notify:read) lists the person's watches with whether any can fire; `notify.createAlert` and
 // `notify.cancelAlert` (scope notify:write) change them. Prices are decimal strings end to end, never a number. Neither
 // mutation takes a request id, so a lost answer cannot be replayed safely; the page checks the list instead.
@@ -247,7 +227,7 @@ export interface AlertIntent {
 }
 
 /** Out-of-app channels an alert may use. */
-export const ALERT_CHANNELS = ['email', 'push'] as const;
+const ALERT_CHANNELS = ['email', 'push'] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
 export type AlertExtra = NonNullable<PriceAlert['extras']>[number];
@@ -379,7 +359,6 @@ export function cancelPriceAlert(
   );
 }
 
-// ── Managing an alert (C-alerts-scan-02) ────────────────────────────────────────────────────────────────────────
 // `notify.updateAlert`, `notify.setAlertActive` and `notify.deleteAlert` (scope notify:write); `notify.alertTriggers` (notify:read).
 // Each change sets a value rather than adding to one, so repeating it after a lost answer does no harm.
 
@@ -470,15 +449,11 @@ export const listAlertTriggers = (
     },
   );
 
-// ── How many alerts a person may hold (C-alerts-scan-03a) ───────────────────────────────────────────────────────
-
 export type AlertQuota = ProcedureOutput<typeof NOTIFY_ALERT_QUOTA>;
 
 /** The price alerts the person holds open and the cap the platform set. `max: null` means the cap is not set, and a create is refused. */
 export const readAlertQuota = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AlertQuota>> =>
   api.call(NOTIFY_ALERT_QUOTA, undefined, { signal });
-
-// ── A watchlist alert (C-alerts-scan-03c) ───────────────────────────────────────────────────────────────────────
 
 export interface WatchlistIntent {
   marketIds: string[];
@@ -528,12 +503,11 @@ export function createPriceAlerts(
   );
 }
 
-// ── Following a watchlist (J-charts-desk-09 #7, C-alerts-scan-03) ───────────────────────────────────────────────
 // `notify.createWatchlistAlert` and `notify.stopWatchlistAlert` (notify:write), `notify.watchlistAlerts` (notify:read). The list is
 // the account's own (`trade.watchlists`), read by the service from identity: the page sends only which list, never its markets.
 
 /** Why the last check of a followed list added nothing it should have. Null when it had nothing to refuse. */
-export const WATCH_RULE_SYNC_CODES = [
+const WATCH_RULE_SYNC_CODES = [
   'identity.watchlists_unavailable',
   'alert.watchlist_not_found',
   'alert.markets_unavailable',

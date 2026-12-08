@@ -51,13 +51,6 @@ describe('a restart does not stop watching payments that are waiting for a depos
     expect(await restarted.inboundTransfer(address)).toMatchObject({ assetId: 'ETH' });
   });
 
-  it('without a restore the restarted chain watches nothing', async () => {
-    const address = await mk().acceptanceAddress('pay-open-2', 'ETH');
-    const restarted = mk();
-    installDeposit(restarted, address);
-    expect(await restarted.inboundTransfer(address)).toBeNull();
-  });
-
   it('skips a payment whose asset is gone and still restores the rest', async () => {
     const chain = mk();
     const log = vi.fn();

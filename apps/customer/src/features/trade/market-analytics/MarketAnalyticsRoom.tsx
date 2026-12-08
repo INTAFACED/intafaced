@@ -1,5 +1,6 @@
 // volt-room: /trade/analytics/:pair
 import { useMemo, useState } from 'react';
+import { Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -18,7 +19,7 @@ import { marketAnalyticsCopy } from './market-analytics-copy';
 const utc = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 /** "BTC-USDT" from the address, as "BTC/USDT". */
-export function symbolOf(pair: string): string {
+function symbolOf(pair: string): string {
   return pair.toUpperCase().replace(/[-_]/, '/');
 }
 
@@ -93,13 +94,13 @@ function SpotAnalytics({ pair }: { pair: string }) {
       mode="pro"
       figures={figures}
       actions={
-        <div role="group" aria-label={t('window')} data-testid="analytics-windows">
-          {ANALYTICS_WINDOWS.map((w) => (
-            <button key={w} type="button" aria-pressed={w === window} onClick={() => setWindow(w)}>
-              {t(`window_${w}`)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label={t('window')}
+          marks={{ 'data-testid': 'analytics-windows' }}
+          options={ANALYTICS_WINDOWS.map((w) => ({ value: w, label: t(`window_${w}`) }))}
+          value={window}
+          onChange={setWindow}
+        />
       }
       panels={
         data ? (

@@ -26,8 +26,8 @@ export type Band = 'ok' | 'watch' | 'danger' | 'liquidation' | 'unknown';
 export type PositionState = 'open' | 'closing' | 'closed' | 'liquidated' | 'unknown';
 
 /** Binance Margin Ratio bands: maintenance / equity, liquidation at 100%, "stay below 80%" (LANDSCAPE A.1.2). */
-export const BAND_WATCH_PCT = 50n;
-export const BAND_DANGER_PCT = 80n;
+const BAND_WATCH_PCT = 50n;
+const BAND_DANGER_PCT = 80n;
 
 export function stateOf(position: Position): PositionState {
   return position.status === 'open' || position.status === 'closing' || position.status === 'closed' || position.status === 'liquidated'

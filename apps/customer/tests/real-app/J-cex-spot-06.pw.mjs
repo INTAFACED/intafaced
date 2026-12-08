@@ -757,7 +757,7 @@ test(`${J} #7 reads one order in each state on the desk, in history and on its d
 
   const wallet = await openVenueDesk(page, s.account, `/trade/spot/${s.symbol}`, s.walletKey);
   expect(wallet.address.toLowerCase()).toBe(ownerOf(s));
-  // Filled: a buy placed here at the other trader's ask fills at once; the desk keeps it listed, Filled.
+  // Filled: a buy placed here at the other trader's ask fills at once; the desk lists it under Trade history, Filled.
   await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
   const form = page.locator('form[data-testid="dk-form"][data-side="buy"]');
   await form.getByRole('textbox', { name: 'Price' }).fill(ASK);
@@ -771,12 +771,15 @@ test(`${J} #7 reads one order in each state on the desk, in history and on its d
   await continueInWallet(page);
   const filledId = (await (await prepared).json()).prepared.venueClientOrderId;
   await expect.poll(async () => (await venueOrder(s, filledId))?.status, { timeout: 20_000 }).toBe('filled');
-  await page.getByRole('tab', { name: 'Open orders' }).click();
   const deskRow = (id) => page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${id}"] [data-cell="status"]`);
-  await expect(deskRow(filledId)).toHaveText('Filled', { timeout: 20_000 });
+  const doneRow = (id) => page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${id}"] [data-cell="status"]`);
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  await expect(doneRow(filledId)).toHaveText('Filled', { timeout: 20_000 });
+  await page.getByRole('tab', { name: 'Open orders', exact: true }).click();
+  await expect(deskRow(filledId)).toHaveCount(0);
   await expect(deskRow(s.ids.open)).toHaveText('Open');
   await expect(deskRow(partly.cloid)).toHaveText('Partly filled');
-  // Cancelled: the partly filled one is cancelled here; the desk keeps it listed, Cancelled.
+  // Cancelled: the partly filled one is cancelled here; the desk lists it under Trade history, Cancelled.
   const states = { [filledId]: 'Filled', [s.ids.open]: 'Open' };
   await page
     .getByTestId('venue-open-orders')
@@ -784,7 +787,8 @@ test(`${J} #7 reads one order in each state on the desk, in history and on its d
     .getByRole('button', { name: 'Cancel', exact: true })
     .click();
   await continueInWallet(page);
-  await expect(deskRow(partly.cloid)).toHaveText('Cancelled', { timeout: 20_000 });
+  await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+  await expect(doneRow(partly.cloid)).toHaveText('Cancelled', { timeout: 20_000 });
   states[partly.cloid] = 'Cancelled';
   // Partly filled, on all three while it rested, read before the cancel above: a second one rests now for history and detail.
   const resting = await order(s, s.symbol, 'buy', '99.7', '0.4', 'GTC', 'partly2');

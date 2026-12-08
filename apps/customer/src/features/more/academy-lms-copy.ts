@@ -1,12 +1,10 @@
 import { defineCopy } from '../../shared/i18n';
 
 const en = {
-  // paths
   pathFoundations: 'Foundations',
   pathMarkets: 'Markets',
   pathBuilder: 'Builder',
   pathSovereign: 'Sovereign',
-  // catalogue
   catalogueTitle: 'Learning paths',
   catalogueIntro: 'Pick a path to see its lessons in order. Each bar counts the lessons Academy has recorded as completed on your account.',
   trackingSource: 'Progress is read from the lesson completions Academy records on your account.',
@@ -25,7 +23,6 @@ const en = {
   statusRecorded: 'Recorded',
   statusPending: 'Required, not completed',
   statusOpen: 'Not completed',
-  // resume
   resumeTitle: 'Continue where you left off',
   resumeUnfinished: 'You opened this lesson last on this device.',
   resumeAfterLast: 'This is the next lesson after the one you finished last.',
@@ -593,7 +590,6 @@ const en = {
   verifyRevoked: 'Revoked',
   verifyValidNote: 'Academy has this certificate on record and it has not been revoked.',
   verifyRevokedNote: 'Academy has this certificate on record, and it has been revoked. It is no longer valid.',
-  // videos
   videoIntro: 'Recorded lessons, grouped by path. Playback is signed for you and expires.',
   videoOther: 'Other',
   playVideo: 'Play',
@@ -630,7 +626,6 @@ const en = {
   videoKeys: 'Keys: Space or K plays and pauses, the arrow keys skip 5 seconds, F is full screen, C turns captions on or off, M mutes.',
   videoLoadFailed: 'The video file did not load.',
   videoGate: 'Some recordings are for certain account tiers or stakes. If you cannot watch one, the reason shows above.',
-  // rooms
   roomNotesLabel: 'Joining and hosting',
   roomSessions: '{live} live now, {scheduled} scheduled',
   roomFree: 'Anyone signed in can join a live session here, up to {capacity} seats.',
@@ -639,7 +634,6 @@ const en = {
   roomNoLive: 'Join opens when the host starts a session.',
   roomYouHost: 'You host this room, so scheduling, starting, ending, inviting and editing the scene are yours to do below.',
   roomHostOnly: 'Scheduling, starting, ending, inviting and editing the scene are host actions. Only the host sees those controls.',
-  // programmes
   programmesTitle: 'Learning programmes',
   programmesIntro: 'Each learning path is a programme you can enrol in. Your enrolments are read from Academy each time this page opens.',
   enrolmentsTitle: 'My enrolments',

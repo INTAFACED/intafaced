@@ -39,7 +39,6 @@ import { writeReviewInputs, readVerdicts, COMBINED_SCHEMA, VERDICT_SCHEMA, MAX_D
 import {
   ciReviewVerdict,
   requiredChecks,
-  sealMergeGroup,
   reviewJob,
   JUDGE_CHECK,
   JUDGE_JOB,
@@ -562,6 +561,33 @@ test("B8: the input carries the code's set-aside facts and, when changed, the se
   assert.equal(closed.setAside.days, null);
 });
 
+test('the must parts go in before optional ones: large own journey files never push the set-aside readers over the cap (#13269)', async () => {
+  const verdictFile = 'tooling/ci/journey-verdict.mjs';
+  const own = 'apps/customer/tests/real-app/J-x-01.pw.mjs';
+  const pad = `// ${'x'.repeat(700_000)}\n`;
+  const reader = `export const stepStates = 1;\n// ${'r'.repeat(150_000)}\n`;
+  const base = fakeSrc();
+  const src = {
+    ...base,
+    read: async (sha, p) =>
+      p === verdictFile
+        ? 'export const SET_ASIDE_DAYS = 7;\n'
+        : p === 'tooling/ci/post-merge-trust.mjs'
+          ? reader
+          : p === own
+            ? `${await base.read(sha, p)}${pad}`
+            : base.read(sha, p),
+  };
+  const loadWords = async () => ({ words: parseStepWords(WORDS_MD), ref: 'r' });
+  const got = await buildInputs({ src, base: BASE, head: HEAD, pr: 1, brief: 'B', loadWords });
+  assert.equal(got.tooLarge, undefined, got.tooLarge);
+  assert.match(
+    got.prompt,
+    /BEGIN UNTRUSTED FILE after \(head [0-9a-f]{10}\) tooling\/ci\/post-merge-trust\.mjs\nexport const stepStates = 1;/,
+  );
+  assert.match(got.prompt, /Left out for size \(judge these from the diff\): [^\n]*J-x-01\.pw\.mjs after/);
+});
+
 /** A fake repository: the diff above, the files at the merge base and the head, and the default branch's journeys. */
 const fakeSrc = (diff = DIFF) => {
   const files = {
@@ -801,22 +827,6 @@ test("the test part's verdict and the review's are read apart: each its own step
   assert.equal((await read([legacyJudgeJob('failure'), oneJob('success', 'success')], JUDGE_CHECK)).state, 'fail');
   // The retired job's FAIL is the test part's: it never stands for the review part.
   assert.equal((await read([legacyJudgeJob('failure'), oneJob('success', 'success')], REVIEW_CHECK)).state, 'pass');
-});
-
-test('fails (planted): the merge queue holds a judged change without a passing test part', async () => {
-  const io = (jobs) => ({
-    pull: async () => ({ state: 'open', head: { sha: HEAD, ref: 'b' }, base: { ref: 'main' } }),
-    files: async () => ['apps/customer/tests/real-app/J-bank-02.pw.mjs'],
-    reviewRuns: async () => [run(jobs)],
-    attempts: async (r) => r.jobs,
-    tree: async () => 'T',
-  });
-  const commits = [{ commit: { message: 'test: J-bank-02 #4 (#7)' } }];
-  const headRef = `refs/heads/gh-readonly-queue/main/pr-7-${'c'.repeat(40)}`;
-  assert.equal((await sealMergeGroup({ commits, headRef, io: io([reviewJob(HEAD, 'success')]) })).ok, false);
-  assert.equal((await sealMergeGroup({ commits, headRef, io: io([oneJob('success', 'failure')]) })).ok, false);
-  assert.equal((await sealMergeGroup({ commits, headRef, io: io([legacyJudgeJob('success')]) })).ok, false);
-  assert.equal((await sealMergeGroup({ commits, headRef, io: io([oneJob('failure', 'success')]) })).ok, true);
 });
 
 test('the journey file pattern', () => {

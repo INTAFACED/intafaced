@@ -89,7 +89,7 @@ export const GATE_FIELD_LABEL: Record<string, string> = {
 };
 
 /** One sentence per blank, as "Ask to activate" names it with its code. */
-export const BLANK_SENTENCE: Record<string, string> = {
+const BLANK_SENTENCE: Record<string, string> = {
   'owner.decision': 'This campaign type waits for an owner decision',
   'campaigns.budget_unset': 'The budget is not set',
   'campaigns.rules_unset': 'Who can take part is not set',
@@ -179,7 +179,7 @@ export function resumeStep(c: Campaign): BuilderStep {
 }
 
 /** The stored definition, as the update door takes it back, so a tab changes only its own fields. */
-export function definitionOf(c: Campaign): CampaignDefinitionInput {
+function definitionOf(c: Campaign): CampaignDefinitionInput {
   return {
     name: c.name,
     type: c.type,

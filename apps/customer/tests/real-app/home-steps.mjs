@@ -43,7 +43,7 @@ export function needsYou(page) {
 /** Each Get started step as the tile shows it: { step: status }, plus where each open step leads. */
 export async function startedSteps(page) {
   const rows = page.locator('section[aria-labelledby="home-started-title"] [data-step]');
-  await expect(rows).toHaveCount(6);
+  await expect(rows).toHaveCount(5);
   // A step still being read never counts: wait until every one has its answer.
   await expect(rows.and(page.locator('[data-status="checking"]'))).toHaveCount(0, { timeout: 20_000 });
   const steps = {};

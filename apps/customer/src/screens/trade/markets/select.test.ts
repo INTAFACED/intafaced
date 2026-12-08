@@ -15,7 +15,6 @@ import {
   matchesQuery,
   nextSort,
   priceText,
-  quotesOf,
   rangePosition,
   spreadRatio,
   spreadText,
@@ -173,13 +172,6 @@ describe('topCards', () => {
     expect(symbols(cards[0]!.entries)).toEqual(['BTC-USDT', 'ETH-USDT', 'DOGE-USDT']);
     expect(symbols(cards[1]!.entries)).toEqual(['BTC-USDT', 'ETH-USDT']); // BTC/USDC is the same coin again
   });
-  it('adds New listings when markets carry dates', () => {
-    const dated = entriesFor([...markets.slice(0, 4), market('NEW', 'USDT', { listedAt: '2026-10-10T00:00:00Z' })], tickers);
-    expect(topCards(dated).map((card) => card.id)).toContain('new');
-  });
-  it('shows no cards for a short list', () => {
-    expect(topCards(entries.slice(0, 3))).toEqual([]);
-  });
 });
 
 describe('marketTarget', () => {
@@ -207,6 +199,12 @@ describe('marketTarget', () => {
   it('no target while the desk is hidden too (the beta leaves it out), so the row draws its name with no link', () => {
     expect(marketTarget(btc, 'pro', (path) => path === '/trade/spot/BTC-USDT')).toBeNull();
     expect(marketTarget(btc, 'simple', () => true)).toBeNull();
+  }); // intafaced issue 13380: the venue's PURR/USDC opened /coin/PURR, which reads only our own book and sent it back to Markets.
+  it("the venue's market opens its spot desk in either mode, signed in or out, never the coin page or the Buy card", () => {
+    const purr = market('PURR', 'USDC', { symbol: 'PURR-USDC', venue: true });
+    for (const mode of ['simple', 'pro'] as const)
+      for (const signedIn of [true, false]) expect(marketTarget(purr, mode, () => false, signedIn)).toBe('/trade/spot/PURR-USDC');
+    expect(marketTarget(purr, 'simple', (path) => path === '/trade/spot/PURR-USDC')).toBeNull();
   });
 });
 
@@ -233,9 +231,6 @@ describe('text helpers', () => {
     expect(rangePosition(ticker('X', '250', null, null, { low24h: '100', high24h: '200' }))).toBe(100);
     expect(rangePosition(ticker('X', '150', null, null, { low24h: '100', high24h: '100' }))).toBeNull();
     expect(rangePosition(ticker('X', '150', null, null))).toBeNull();
-  });
-  it('lists USDT and USDC first', () => {
-    expect(quotesOf([market('A', 'EUR'), market('B', 'USDC'), market('C', 'USDT')])).toEqual(['USDT', 'USDC', 'EUR']);
   });
 });
 

@@ -5,14 +5,14 @@ import { futuresRefusal } from './refusals';
 import { tabsCopy } from './tabs-copy';
 
 /** States in which an order may still rest or fill, so a cancel is offered. `submit_unknown` is asked of the book first. */
-export const LIVE_ORDER_STATES = new Set(['pending', 'held', 'submitting', 'open', 'submit_unknown']);
+const LIVE_ORDER_STATES = new Set(['pending', 'held', 'submitting', 'open', 'submit_unknown']);
 
 /** Whether the trader may cancel it: a live order of theirs. A liquidation order is the venue's own. */
 export function cancellable(order: FuturesOrder): boolean {
   return LIVE_ORDER_STATES.has(order.status) && order.origin !== 'liquidation';
 }
 
-export function orderStatusKind(order: FuturesOrder): StatusKind {
+function orderStatusKind(order: FuturesOrder): StatusKind {
   if (order.status === 'filled') return 'filled';
   if (order.status === 'submit_unknown') return 'pending';
   if (LIVE_ORDER_STATES.has(order.status)) return 'working';

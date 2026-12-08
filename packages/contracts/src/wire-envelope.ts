@@ -98,6 +98,7 @@ export const errorEnvelopeSchema = z
       .optional(),
     message: z.string().optional(),
     code: z.string().optional(),
+    retryAfterSeconds: z.number().int().positive().optional().catch(undefined),
     // The public market routes answer in the exchange error shape: `code` is a broad class such as "ExchangeError" and the
     // specific reason, such as `trade.no_book`, sits beside it.
     intafacedCode: z.string().optional(),

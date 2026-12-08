@@ -119,6 +119,11 @@ describe('replayPlan', () => {
     ]);
     expect([plan.start, plan.entryIndex, plan.bars.length]).toEqual([0, 10, 15]);
   });
+  it('points each arrow the way the trade went: a long enters up and exits down, a short the other way (#13555)', () => {
+    expect(plan.arrows).toEqual({ entry: 'up', exit: 'down' });
+    const short = replayPlan({ ...replay, trade: { ...replay.trade, side: 'short' } })!;
+    expect(short.arrows).toEqual({ entry: 'down', exit: 'up' });
+  });
   it('shows no mark from later than the bar the replay has reached', () => {
     expect(marksShown(plan, min('10:01'))).toEqual([]);
     expect(marksShown(plan, min('10:02')).map((m) => m.kind)).toEqual(['entry', 'stop']);

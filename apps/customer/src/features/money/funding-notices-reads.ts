@@ -3,7 +3,6 @@ import { NOTIFY_FUNDING_NOTICES } from '@intafaced/contracts/notify-notify-proce
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
 /** The stages a funding incident goes through, as svc-notify names them. Only the closing entry reads `resolved`. */
-export { NOTIFY_FUNDING_PHASES as FUNDING_PHASES } from '@intafaced/contracts/notify-public-notices';
 export type FundingPhase = NonNullable<FundingNotice['phase']>;
 /** The public notice entry, with the pair and stage a funding notice carries. */
 export type FundingNotice = FundingNotices['maintenance'][number];

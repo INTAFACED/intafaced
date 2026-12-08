@@ -27,6 +27,26 @@ const PARTNER_BANK = 'TEST partner bank';
 const DESKTOP = { width: 1440, height: 900 };
 
 test.describe.configure({ mode: 'default' });
+
+/** Activity's export header: the row's own columns, then each trade fill's market, side, price, size, fees and result, blank on other rows. */
+const EXPORT_HEAD = [
+  'Date (UTC)',
+  'Activity',
+  'Source',
+  'Direction',
+  'Asset',
+  'Amount',
+  'Status',
+  'Reference',
+  'Market',
+  'Side',
+  'Price',
+  'Size',
+  'Venue fee',
+  'Builder fee',
+  'Fee asset',
+  'Realised PnL',
+];
 venueForThisFile(test);
 test.beforeAll(async () => {
   test.setTimeout(240_000);
@@ -170,8 +190,8 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(partnerRow.getByTestId('money-act__amount')).toContainText('1,000 USDT');
   const csv = await exportCsv(page, activity);
   expect(csv.name).toMatch(/^intafaced-activity-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(csv.head).toEqual(['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference']);
-  expect(csv.rows.some((row) => row[4] === 'USDT' && row[5] === AMOUNT)).toBe(true);
+  expect(csv.head).toEqual(EXPORT_HEAD);
+  expect(csv.rows.some((row) => row[4] === 'USDT' && row[5] === AMOUNT && row.slice(8).every((cell) => cell === ''))).toBe(true);
   await page.getByRole('tab', { name: 'Trades', exact: true }).click();
   const venueTrades = page.getByTestId('money-venue-trades');
   await expect(venueTrades).toBeVisible({ timeout: 30_000 });
@@ -290,7 +310,7 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
       timeout: 30_000,
     });
     const csv = await exportCsv(page, activity);
-    expect(csv.head).toEqual(['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference']);
+    expect(csv.head).toEqual(EXPORT_HEAD);
     expect(csv.rows.some((row) => row[7] === resting.venueClientOrderId)).toBe(true);
 
     await page.getByRole('tab', { name: 'Orders', exact: true }).click();

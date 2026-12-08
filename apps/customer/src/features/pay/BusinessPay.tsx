@@ -38,7 +38,7 @@ import {
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 
 /** Legacy room lookup. The shared portal frame owns navigation for every merchant route. */
-export const businessRooms = [
+const businessRooms = [
   ['/pay/merchant', 'overview'],
   ['/pay/money', 'balance'],
   ['/pay/links', 'paymentLinks'],

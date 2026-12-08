@@ -19,7 +19,7 @@ const blankComments = (src) =>
 
 /** The multi-line top-level functions of one file: { name, exported, line (1-based), key }. A function ends at the first
  * later line that starts with `}`, as the repo's formatter writes a top-level body. */
-export function topFunctions(text) {
+function topFunctions(text) {
   const lines = blankComments(text).split('\n');
   const out = [];
   for (let i = 0; i < lines.length; i++) {

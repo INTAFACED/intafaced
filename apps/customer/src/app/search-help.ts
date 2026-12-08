@@ -18,7 +18,7 @@ import { isHiddenPath } from './feature-registry';
  */
 export type HelpCap = number | null | 'loading' | 'failed';
 export const HELP_MIN_CHARS = 2;
-export const HELP_DEBOUNCE_MS = 250;
+const HELP_DEBOUNCE_MS = 250;
 
 export interface HelpRow {
   id: string;

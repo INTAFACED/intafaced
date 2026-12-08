@@ -1,13 +1,16 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
+import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
+import { kycTradingChecksRunInputSchema } from './identity-kyc-trading-checks.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
   ACCOUNT_TYPES,
   loginCodeAccepted,
   SELF_FREEZE_REASONS,
   sessionOutput,
-  signUpAccepted,
+  signUpTradingSchema,
+  signUpOpened,
   socialProviderName,
   authenticationOptions,
   walletChallengeInput,
@@ -178,7 +181,8 @@ export const IDENTITY_AUTH_LOGIN_CODE_REQUEST = defineProcedure({
 /**
  * Sign-in by a mailed code, step 2: the right code opens one session. A wrong code counts toward the owner's
  * lockout, a used one is refused, and an account with an authenticator still answers `auth.mfa_required` until
- * its code comes too (the mailed code stays unspent meanwhile).
+ * its code comes too (the mailed code stays unspent meanwhile). A new address's right code makes no account: the answer
+ * is `about_you` with the ticket `auth.signUpFinish` takes.
  */
 export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
   ...base,
@@ -193,7 +197,7 @@ export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
     totpCode: z.string().trim().min(1).max(64).optional(),
     deviceKey: z.string().min(16).max(128).optional(),
   }),
-  output: sessionOutput,
+  output: z.union([sessionOutput, signUpOpened]),
   samples: [
     { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', code: 'USDC' } },
     { verdict: 'refuse', input: 42 },
@@ -334,23 +338,28 @@ export const IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING = defineProcedure({
 });
 
 /**
- * Sign-up, step 1 (I-signin-sessions-18, I-kyc-compliance-06). Eligibility first (age, country,
- * nationality), then the password, then a six-digit code by email. Answers the same for a new address
- * and one that already has an account, and opens no session. Phone sign-up needs an SMS provider and
- * answers `vendor.sms` in this build; email sign-up works without it.
+ * Sign-up's last step (J-identity-01 #1): a new address whose code was right (`auth.loginWithCode` answered `about_you`)
+ * gives its details. Eligibility first (age, country, nationality, US person), then the password; a refusal makes no
+ * account and keeps the ticket. The account's trading checks run before its first session opens, so a cleared person
+ * trades with no second sign-in; `trading` says how they ended.
  */
-export const IDENTITY_AUTH_SIGN_UP_START = defineProcedure({
+export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
   ...base,
-  name: 'identity.auth.signUpStart',
+  name: 'identity.auth.signUpFinish',
   kind: 'mutation',
-  path: 'auth.signUpStart',
+  path: 'auth.signUpFinish',
   access: { caller: 'public' },
   refusals: {},
   input: z.object({
-    channel: z.enum(['email', 'phone']),
-    handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
-    email: z.string().trim().email().max(320).optional(),
-    phone: z.string().trim().max(20).optional(),
+    flowId: z.string().guid(),
+    ticket: z.string().min(16).max(128),
+    email: z.string().trim().email().max(320),
+    legalName: kycTradingChecksRunInputSchema.shape.legalName,
+    /** Left out, the service makes one; the person can change it in Account. */
+    handle: z
+      .string()
+      .regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores')
+      .optional(),
     password: z.string().max(200),
     country: z.string().trim().length(2),
     /** ISO 3166-2 subdivision of residence (`CA-QC`); asked for where a subdivision is blocked on its own. */
@@ -361,7 +370,6 @@ export const IDENTITY_AUTH_SIGN_UP_START = defineProcedure({
     usPerson: z.boolean().optional(),
     dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date of birth must be YYYY-MM-DD'),
     accountType: z.enum(ACCOUNT_TYPES),
-    referrerId: z.string().guid().optional(),
     /**
      * The invitation link the person signed up from (CM-referral-01, ENGINE RF-1): its referrer is attached when
      * the account is made, outside the late-attach window. An unknown or revoked link names no one; it never
@@ -369,35 +377,21 @@ export const IDENTITY_AUTH_SIGN_UP_START = defineProcedure({
      */
     inviteToken: z.string().guid().optional(),
   }),
-  output: signUpAccepted,
+  output: sessionOutput.extend({ accountType: z.enum(ACCOUNT_TYPES), trading: signUpTradingSchema }),
   samples: [
     {
       verdict: 'accept',
       input: {
-        channel: 'email',
-        handle: 'USDC',
+        flowId: '11111111-1111-4111-8111-111111111111',
+        ticket: 'placeholder-ticket',
+        email: 'new@example.com',
+        legalName: 'TEST Person',
         password: 'placeholder',
         country: 'en',
         dateOfBirth: '2026-01-01',
         accountType: 'individual',
       },
     },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-/** Sign-up, step 1b: another code once the resend interval has passed. Same answer for either kind of address. */
-export const IDENTITY_AUTH_SIGN_UP_RESEND = defineProcedure({
-  ...base,
-  name: 'identity.auth.signUpResend',
-  kind: 'mutation',
-  path: 'auth.signUpResend',
-  access: { caller: 'public' },
-  refusals: {},
-  input: z.object({ flowId: z.string().guid() }),
-  output: signUpAccepted,
-  samples: [
-    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
@@ -690,6 +684,8 @@ export const IDENTITY_AUTH_STEP_UP = defineProcedure({
           clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
         })
         .optional(),
+      /** Required when this session's trusted device holds a signing key. */
+      deviceApproval: withdrawTokenApprovalSchema.optional(),
     })
     .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
       message: 'Provide exactly one of totpCode or webauthn',
@@ -806,26 +802,6 @@ export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
       verdict: 'accept',
       input: { merchantId: '11111111-1111-4111-8111-111111111111', scopes: ['pay:refund'], factorProof: { totpCode: '000000' } },
     },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-/**
- * Sign-up, step 2: the right code makes the account, marks the email proved and opens the first session.
- * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
- * whether to open business verification next.
- */
-export const IDENTITY_AUTH_SIGN_UP_CONFIRM = defineProcedure({
-  ...base,
-  name: 'identity.auth.signUpConfirm',
-  kind: 'mutation',
-  path: 'auth.signUpConfirm',
-  access: { caller: 'public' },
-  refusals: {},
-  input: z.object({ flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }),
-  output: sessionOutput.extend({ accountType: z.enum(ACCOUNT_TYPES) }),
-  samples: [
-    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', code: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

@@ -29,8 +29,6 @@ export function directionOf(change: number | string): Direction {
   return m[1] === '-' || m[1] === '\u2212' ? 'down' : 'up';
 }
 
-// ── Panel ────────────────────────────────────────────────────────────────────
-
 export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   title?: ReactNode;
   /** Rendered at the right of the header — filters, timeframe switches. */
@@ -53,8 +51,6 @@ export function Panel({ title, actions, live = false, children, className, ...re
     </section>
   );
 }
-
-// ── Ticker ───────────────────────────────────────────────────────────────────
 
 export interface TickerProps extends HTMLAttributes<HTMLSpanElement> {
   symbol: string;
@@ -82,8 +78,6 @@ export function Ticker({ symbol, price, change, changeLabel, className, ...rest 
   );
 }
 
-// ── RankBadge ────────────────────────────────────────────────────────────────
-
 export interface RankBadgeProps extends HTMLAttributes<HTMLSpanElement> {
   rank: number;
   /** Optional title, e.g. "Operator". Falls back to the bare rank. */
@@ -100,8 +94,6 @@ export function RankBadge({ rank, title, tier = 'standard', className, ...rest }
     </span>
   );
 }
-
-// ── StatBlock ────────────────────────────────────────────────────────────────
 
 export interface StatBlockProps extends HTMLAttributes<HTMLDivElement> {
   label: ReactNode;
@@ -126,8 +118,6 @@ export function StatBlock({ label, value, delta, deltaLabel, className, ...rest 
     </div>
   );
 }
-
-// ── LobbyCard ────────────────────────────────────────────────────────────────
 
 export interface LobbyCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   title: ReactNode;

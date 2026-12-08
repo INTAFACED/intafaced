@@ -3,7 +3,7 @@ import type { HubLogger } from './hub.js';
 /**
  * WHICH MARKETS EXIST.
  *
- * ── The bug this port exists to fix ─────────────────────────────────────────
+ * ── The bug this port exists to fix
  *
  * svc-ws used to answer "is this a market?" with `GET /markets` on
  * svc-matching. That list is `engine.markets` — `[...books.keys()]`, the books
@@ -24,7 +24,7 @@ import type { HubLogger } from './hub.js';
  * `unknown market`, and no client could open depth for anything it was allowed
  * to trade.
  *
- * ── Who is authoritative ────────────────────────────────────────────────────
+ * ── Who is authoritative
  *
  * The `markets` table is. A market is listed when a human lists it, not when a
  * stranger trades it, and a listed market that has never traded must still be
@@ -36,7 +36,7 @@ import type { HubLogger } from './hub.js';
  * wrong twice over: it would silently delist six real markets, and it would
  * make "may I watch this?" depend on whether somebody else has traded it yet.
  *
- * ── Why this is still a check at all ────────────────────────────────────────
+ * ── Why this is still a check at all
  *
  * The original reason was memory safety: `engine.depth()` went through
  * `book()`, which CREATED the book, so an unvalidated id was a memory-growth
@@ -50,7 +50,7 @@ import type { HubLogger } from './hub.js';
  * something that is not a market". An empty ladder drawn for a typo is a market
  * that does not exist being rendered as if it did.
  *
- * ── No credential ───────────────────────────────────────────────────────────
+ * ── No credential
  *
  * The market list is public — it is the same JSON the browser fetches, and
  * svc-trade's route says so in as many words ("No auth — public market data") —

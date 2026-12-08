@@ -2,7 +2,7 @@ import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { MetricPreset, Payment } from '../schemas';
 
 export type PeriodKey = 'today' | '7d' | '30d';
-export const PERIODS: readonly PeriodKey[] = ['today', '7d', '30d'];
+const PERIODS: readonly PeriodKey[] = ['today', '7d', '30d'];
 export const PRESET: Record<PeriodKey, MetricPreset> = { today: 'today', '7d': 'rolling_7d', '30d': 'rolling_30d' };
 
 /**

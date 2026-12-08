@@ -15,14 +15,14 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
  * with, after impact, fees and gas. That is the only comparison that means
  * anything to the person trading.
  *
- * ── Why this file holds no I/O ──────────────────────────────────────────────
+ * ── Why this file holds no I/O
  *
  * Routing is arithmetic over quotes. Keeping it pure means the decision is
  * unit-testable against constructed books and pools, with no chain and no
  * engine, and it means the same code decides identically in a test and in
  * production. Fetching quotes is the caller's job.
  *
- * ── Custody ─────────────────────────────────────────────────────────────────
+ * ── Custody
  *
  * Nothing here moves value. svc-dex is a Protocol Plane service: it may read,
  * quote and route, and it must never post to the ledger — `custody-scan`
@@ -95,23 +95,6 @@ export interface RouteHonesty {
 
 const SCALE = 10n ** 18n;
 const BPS = 10_000n;
-
-/**
- * Effective price per unit of base, in the quote asset, at 18 decimals.
- *
- * Fees are applied to the side that actually pays them: a buyer receives less
- * base, which raises their cost per unit; a seller receives less quote, which
- * lowers their proceeds per unit. Modelling the fee as a flat adjustment to the
- * quote amount would misprice one side.
- *
- * Settlement cost is added to a buy and subtracted from a sell for the same
- * reason — it is a cost to the taker in both directions. It is charged once
- * on the quantity actually taken. Spreading it across the venue's unused
- * size makes a partial take of a large pool look cheaper than the book.
- */
-export function effectivePrice(quote: VenueQuote, side: 'buy' | 'sell', takeQty?: Amount): Amount {
-  return priceTake(quote, side, takeQty).effectivePrice;
-}
 
 /** Compute cash and ranking together so per-unit rounding cannot change leg proceeds. */
 function priceTake(quote: VenueQuote, side: 'buy' | 'sell', takeQty?: Amount): { quoteAmount: Amount; effectivePrice: Amount } {

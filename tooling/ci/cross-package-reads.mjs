@@ -86,7 +86,7 @@ export function referencedDirs(text, fileDir, own, dirs) {
     const d = `${m[1]}/${m[2]}`;
     if (dirs.has(d)) hit.add(d);
   }
-  // 3. relative hops: '../../svc-bar/...' or '../../../packages/foo'
+  // 3. relative hops: '../../svc-x/...' or '../../../packages/foo'
   for (const m of text.matchAll(/['"`]((?:\.\.\/)+)([A-Za-z0-9._-]+)(?:\/([A-Za-z0-9._-]+))?/g)) {
     const up = resolve(ROOT, fileDir, m[1]);
     const rel = relative(ROOT, up).split(sep).join('/');

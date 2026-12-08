@@ -127,7 +127,7 @@ export function lessonStatus(slug: string, tracking: Tracking): LessonStatus {
   return 'open';
 }
 
-export const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
+const byOrder = (a: LessonSummary, b: LessonSummary) => a.order - b.order || a.slug.localeCompare(b.slug);
 
 export type PathSummary = {
   path: AcademyPath;

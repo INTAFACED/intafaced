@@ -9,11 +9,12 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
   const scan = () => host.querySelector<HTMLElement>('[data-testid="perps-scan"]')!;
   const scanKey = (name: string) => [...scan().querySelectorAll('button')].find((b) => b.textContent === name);
   const started = () =>
-    ['Top gainers', 'Top losers', 'Top volume', 'Top funding'].filter((name) => scanKey(name)?.getAttribute('aria-pressed') === 'true');
+    ['Biggest gainers', 'Biggest losers', 'Top volume', 'Top funding'].filter(
+      (name) => scanKey(name)?.getAttribute('aria-pressed') === 'true',
+    );
   const tab = (id: string) => press(host.querySelector(`[data-testid="perps-layout-${id}"] .tab-main`));
   const pair = (label: string) =>
-    [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.getAttribute('aria-pressed') === 'true')
-      ?.textContent;
+    host.querySelector(`[role="radiogroup"][aria-label="${label}"] .pdo-switch:has(> input:checked)`)?.textContent;
   const expiry = () => host.querySelector<HTMLSelectElement>('.lo-chain-controls select')!;
 
   it('a scan and its order, and the chain view, call or put, expiry and strike order, come back after a tab switch and a reload; each panel its own', () => {
@@ -23,8 +24,8 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     render(atAddress());
     // The Scanner layout's scanner on the biggest gain.
     tab('scanner');
-    press(scanKey('Top gainers'));
-    expect(started()).toEqual(['Top gainers']);
+    press(scanKey('Biggest gainers'));
+    expect(started()).toEqual(['Biggest gainers']);
     // A second scanner, added to the Trade layout, on the highest volume.
     tab('trade');
     press(host.querySelector('[data-testid="perps-panel-add"]'));
@@ -45,7 +46,7 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
 
     const each = () => {
       tab('scanner');
-      expect(started()).toEqual(['Top gainers']);
+      expect(started()).toEqual(['Biggest gainers']);
       tab('trade');
       expect(started()).toEqual(['Top volume']);
       tab('options');
@@ -57,7 +58,7 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     act(() => root!.unmount());
     setRoot(null);
     render(atAddress());
-    expect(host.querySelector('.chain-tab[aria-pressed="true"]')?.textContent).toBe('Orders');
+    expect(host.querySelector('.chain-tab:has(> input:checked)')?.textContent).toBe('Orders');
     press([...host.querySelectorAll('.chain-tab')].find((b) => b.textContent === 'Chain'));
     each();
   }, 16_000);

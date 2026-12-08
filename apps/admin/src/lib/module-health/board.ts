@@ -70,8 +70,6 @@ export type HealthRow =
       readonly asOf: string;
     };
 
-// ─── Reading figures out of a read ─────────────────────────────────────────────────────────────────────────────────
-
 /** A whole count: an int, or a decimal string of digits (some services send counts as text). Anything else is unknown. */
 function parseCount(value: unknown): bigint | null {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
@@ -104,8 +102,6 @@ const spec = (desk: OpsDeskId, id: string): ReadSpec => {
   if (!found) throw new Error(`module health: desk ${desk} has no read ${id}`);
   return found;
 };
-
-// ─── The rows ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const unwired = (module: ModuleId, label: string, desk: HealthRowSpec['desk'], blocker?: string): HealthRowSpec => ({
   module,

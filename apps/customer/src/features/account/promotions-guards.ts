@@ -2,8 +2,6 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { link } from '@intafaced/contracts/customer-account-promotions-guards';
 import { instant, shareKind, original } from './promotions-guards-stored';
-export { shareKind } from './promotions-guards-stored';
-
 export type ShareLink = z.infer<typeof link>;
 export const currentLinkReply = (owner: string) => link.refine((value) => value.referrerId === owner);
 export const currentRevocationReply = (owner: string) => link.extend({ revokedAt: instant }).refine((value) => value.referrerId === owner);

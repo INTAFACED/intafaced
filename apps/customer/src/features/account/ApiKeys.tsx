@@ -8,7 +8,7 @@ import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet as KitSheet } from '@intafaced/ui/lit/templates';
 import { apiKeysCopy as copy, type ApiKeysPlainKey } from './api-keys-copy';
 import { Failure, Loading } from './kit-parts';
-import { changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
+import { capRefusal, changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKey } from './developer-keys-api';
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
@@ -60,7 +60,7 @@ export function stateOf(key: ApiKeyRecord, now: number): 'stateRevoked' | 'state
 }
 
 /** Who or what revoked a key, as the service recorded it; a key revoked before causes were kept says so. */
-export function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
+function revokedByKey(key: ApiKeyRecord): ApiKeysPlainKey {
   return key.revokedBy ? `revokedBy_${key.revokedBy}` : 'revokedBy_unknown';
 }
 
@@ -154,6 +154,7 @@ export function ApiKeys() {
     </time>
   );
   const now = Date.now();
+  const capped = resource.status === 'ready' ? capRefusal(resource.data.cap) : null;
 
   async function revoke(reason: string) {
     if (!sheet || sending.current) return;
@@ -194,12 +195,10 @@ export function ApiKeys() {
             <>
               <section data-testid="security__card" aria-labelledby="api-keys-cap" role="status">
                 <h2 id="api-keys-cap">{t('capTitle')}</h2>
-                <p>
-                  {resource.data.cap.limit === null
-                    ? t('capUnset')
-                    : resource.data.cap.live >= resource.data.cap.limit
-                      ? `${t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })} ${t('capFull')}`
-                      : t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                <p id="api-keys-cap-reason">
+                  {resource.data.cap.limit !== null && t('capUsed', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                  {capped === 'capFull' && ' '}
+                  {capped && t(capped)}
                 </p>
               </section>
               <RevokeAllKeys
@@ -307,9 +306,15 @@ export function ApiKeys() {
         description={t('intro')}
         state={{ kind: 'ready' }}
         roomAction={
-          <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
-            {t('create')}
-          </a>
+          capped ? (
+            <Button tone="primary" disabled aria-describedby="api-keys-cap-reason">
+              {t('create')}
+            </Button>
+          ) : (
+            <a className="lt-button lt-button-primary" href="/uc/safe/api-keys/new">
+              {t('create')}
+            </a>
+          )
         }
         sections={sections}
         explain={<p>{t('explain')}</p>}

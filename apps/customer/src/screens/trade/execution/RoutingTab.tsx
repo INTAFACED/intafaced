@@ -24,7 +24,7 @@ export function RoutingTab() {
       label: t('How it runs'),
       cell: (d) => (d.callerSubmit ? t('Needs an authorised venue submit port') : t('Planning or observation only')),
     },
-    { key: 'ref', label: t('Reference'), ltr: true, cell: (d) => <span className="text-xs text-fg-2">{d.module}</span> },
+    { key: 'ref', label: t('Reference'), ltr: true, cell: (d) => <span className="lt-label">{d.module}</span> },
   ];
 
   const ready = spine.status === 'ready' ? spine.data : null;

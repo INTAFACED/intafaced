@@ -36,7 +36,6 @@ export {
   HOME_VENUE_ASSET,
   HOME_VENUE_AMOUNT,
   HOME_NOTICE_TITLE,
-  HOME_NOTICE_BODY,
   HOME_NOTICE_DAYS,
 };
 /** svc-notify's inbox row for a person-to-person payment received (services/svc-notify/src/events.ts). */

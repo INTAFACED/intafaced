@@ -163,9 +163,9 @@ export function VerificationLadder({
                 ) : limits.status === 'failed' ? (
                   <p className="lt-muted" data-limits="failed" data-code={limits.failure.code ?? limits.failure.reason}>
                     <Copy k="limitsFailed" />{' '}
-                    <button type="button" className="lt-link" onClick={reloadLimits}>
+                    <Button tone="bare" type="button" className="lt-link" onClick={reloadLimits}>
                       <Copy k="limitsRetry" />
-                    </button>
+                    </Button>
                   </p>
                 ) : limitsByTier.get(rung.level)?.length ? (
                   <>

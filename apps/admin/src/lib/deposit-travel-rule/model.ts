@@ -9,7 +9,7 @@ import { isRecord } from '@intafaced/contracts/guards';
  * with a reason. Pure, so the browser builds the request with the same rules the server checks.
  */
 
-export const TRAVEL_RULE_ACTIONS = ['wait', 'release'] as const;
+const TRAVEL_RULE_ACTIONS = ['wait', 'release'] as const;
 export type TravelRuleAction = (typeof TRAVEL_RULE_ACTIONS)[number];
 
 export interface TravelRuleRequest {

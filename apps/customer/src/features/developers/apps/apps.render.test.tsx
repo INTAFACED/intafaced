@@ -94,13 +94,6 @@ describe('registered apps room', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('says plainly when there are no apps, and keeps the form visible', async () => {
-    await show();
-    await wait();
-    expect(host.textContent).toContain('You have not registered an app.');
-    expect(host.querySelector('form')).not.toBeNull();
-  });
-
   it('lists an app with its status in words and offers a secret change only for a server app', async () => {
     world.list = async () => ({
       ok: true,

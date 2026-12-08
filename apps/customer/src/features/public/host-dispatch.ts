@@ -3,8 +3,8 @@
  * `customer-deployment.json`, see `hostDispatchReceipt` in vite.config.ts). The Help room shows each of the apex, app and join hosts as served or with its typed `host.*` code, and with
  * no readable receipt it says so with a typed code for every host, never a pass.
  */
-export const HOST_DISPATCH_RECEIPT = '/host-dispatch.json';
-export const HOST_ROLES = ['apex', 'app', 'join'] as const;
+const HOST_DISPATCH_RECEIPT = '/host-dispatch.json';
+const HOST_ROLES = ['apex', 'app', 'join'] as const;
 export type HostRole = (typeof HOST_ROLES)[number];
 const RECEIPT_SCHEMA_VERSION = 1;
 
@@ -28,7 +28,7 @@ const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
 /** Every host carries the same typed code: the receipt itself could not be read. */
-export function unreadable(source: Exclude<HostDispatchView['source'], 'receipt'>): HostDispatchView {
+function unreadable(source: Exclude<HostDispatchView['source'], 'receipt'>): HostDispatchView {
   return {
     source,
     checkedAt: null,

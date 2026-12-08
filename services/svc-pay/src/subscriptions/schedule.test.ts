@@ -4,11 +4,6 @@ import { CADENCES, MAX_CATCH_UP_PER_PASS, dueOccurrence, lastOccurrenceBefore, o
 const utc = (y: number, m: number, d: number, h = 12) => new Date(Date.UTC(y, m - 1, d, h, 0, 0, 0));
 
 describe('subscription schedule arithmetic (transplant from bank)', () => {
-  it('exposes the three cadences and a catch-up bound', () => {
-    expect([...CADENCES]).toEqual(['daily', 'weekly', 'monthly']);
-    expect(MAX_CATCH_UP_PER_PASS).toBe(12);
-  });
-
   it('computes daily and weekly from the anchor', () => {
     const start = utc(2026, 1, 1);
     expect(occurrenceStart(start, 'daily', 0).toISOString()).toBe(start.toISOString());

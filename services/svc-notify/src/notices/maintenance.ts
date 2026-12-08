@@ -13,17 +13,17 @@
  */
 import type { NoticeRow } from './board.js';
 
-export const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceState = (typeof MAINTENANCE_STATES)[number];
 
 /** The states an operator moves a window to; scheduled and in progress follow from the clock. */
-export const MAINTENANCE_MOVES = ['verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_MOVES = ['verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceMoveState = (typeof MAINTENANCE_MOVES)[number];
 
 /** What the desk asks for: a move, or putting a finished window back in progress (always refused). */
 export type MaintenanceTarget = MaintenanceMoveState | 'in_progress';
 
-export const REMINDER_LEASE_MS = 120_000;
+const REMINDER_LEASE_MS = 120_000;
 /** How often the reminder sweep runs: a due reminder goes out within this of its time. An operating interval, not a promise. */
 export const MAINTENANCE_SWEEP_INTERVAL_MS = 15_000;
 const REMINDERS_PER_SWEEP = 50;

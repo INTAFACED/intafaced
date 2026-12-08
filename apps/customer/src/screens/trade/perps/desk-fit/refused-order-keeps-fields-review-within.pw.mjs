@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -40,8 +40,8 @@ for (const [width, height, place] of [
       );
       return route.fulfill({ status: answer.status, json: { ...answer.json, value } });
     });
-    await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await page.goto('/trade/futures');
+    await connectDeskWallet(page);
     await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
     // Chart focus has the ticket in the window; Options has it below, so an order opens it over the desk.

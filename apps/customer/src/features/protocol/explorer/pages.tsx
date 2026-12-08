@@ -51,7 +51,7 @@ export function percentOf(used: bigint, limit: bigint): string | null {
  * The gas tracker: the newest canonical block's base fee in gwei and how full the listed canonical blocks were. Reorged
  * blocks are left out of both, since they are no longer part of the chain.
  */
-export function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
+function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
   const canonical = rows.filter((row) => !row.orphaned);
   const newest = canonical[0];
   const used = canonical.reduce((sum, row) => sum + BigInt(row.gasUsed), 0n);

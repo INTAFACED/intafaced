@@ -32,7 +32,7 @@ export class DigestError extends Error {
 
 const CADENCES: readonly DigestCadence[] = ['off', 'hourly', 'daily'];
 
-export function assertDigestCadence(raw: string): DigestCadence {
+function assertDigestCadence(raw: string): DigestCadence {
   if ((CADENCES as readonly string[]).includes(raw)) return raw as DigestCadence;
   throw new DigestError(`Invalid digest cadence "${raw}" (use off|hourly|daily)`, 'preference.invalid_cadence');
 }

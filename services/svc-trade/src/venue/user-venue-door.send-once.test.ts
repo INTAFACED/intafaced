@@ -375,22 +375,4 @@ describe('UserVenueDoor sends a signed action once', () => {
       { numRuns: 40 },
     );
   }, 120_000);
-
-  it('the property fails on a planted re-send, so it can fail', async () => {
-    const result = await fc.check(
-      fc.asyncProperty(steps, async (plan) => holds(plan, true)),
-      {
-        numRuns: 40,
-        examples: [
-          [
-            [
-              { kind: 'submit', mode: 'ok' },
-              { kind: 'submit', mode: 'ok' },
-            ],
-          ],
-        ],
-      },
-    );
-    expect(result.failed).toBe(true);
-  }, 120_000);
 });

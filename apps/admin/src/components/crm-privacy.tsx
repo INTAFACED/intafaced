@@ -24,7 +24,7 @@ type RetentionStatus = (typeof crmRetentionStatusSchema)['_output'];
 type RetentionReview = (typeof crmRetentionReviewSchema)['_output'];
 type RetentionReviewDraft = Omit<(typeof crmRetentionReviewInputSchema)['_output'], 'requestId'>;
 export type PendingRetentionReview = { inputKey: string; body: string };
-export class RetentionReviewRefused extends Error {}
+class RetentionReviewRefused extends Error {}
 export function RetentionPolicySummary({ status }: { status: RetentionStatus | 'loading' | 'unavailable' }) {
   let summary = 'Retention status unavailable. Automatic deletion has not been confirmed.';
   if (status === 'loading') summary = 'Checking retention status…';

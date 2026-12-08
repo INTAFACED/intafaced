@@ -3,8 +3,6 @@ import { ACADEMY_MY_CERTS } from '@intafaced/contracts/academy-my-certs-procedur
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
 import { pendingSchema, grantRecord } from '@intafaced/contracts/customer-more-academy-grant-api';
-export { grantRecord } from '@intafaced/contracts/customer-more-academy-grant-api';
-
 export type AcademyPending = { id: string; title: string; reference?: string; kind?: string };
 export type GrantRecord = { userId: string; certId: string; grantedAt: string; idempotencyKey: string };
 export type AcademyKnown = Readonly<{ raw: string; result: ApiResult<unknown>; grant: Readonly<GrantRecord> | null }>;
@@ -14,7 +12,7 @@ export type AcademySnapshot =
   | { status: 'grant' | 'other'; raw: string; marker: AcademyPending; certId: string | null; known: AcademyKnown | null };
 export type GrantOperation = { certId: string; dispatched: () => boolean };
 export const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
-export function grantCertificate(marker: AcademyPending, owner: string): string | null {
+function grantCertificate(marker: AcademyPending, owner: string): string | null {
   if (marker.kind !== undefined && marker.kind !== 'grant') return null;
   const prefix = `cert:${owner}:`;
   if (!marker.reference?.startsWith(prefix)) return null;

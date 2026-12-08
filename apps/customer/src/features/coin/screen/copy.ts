@@ -11,6 +11,7 @@ const messages = {
   // Price card
   '{name} price': '{name} price',
   'Last trade price': 'Last trade price',
+  'Mark price': 'Mark price',
   'Closing price': 'Closing price',
   'Price in {quote}': 'Price in {quote}',
   'Chart range': 'Chart range',

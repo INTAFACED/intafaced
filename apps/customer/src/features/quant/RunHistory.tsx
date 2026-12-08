@@ -6,6 +6,7 @@ import {
   type QuantMetric,
 } from '@intafaced/contracts/quant-algo';
 import { useState } from 'react';
+import { Checkbox } from '@intafaced/ui/lit';
 import { QUANT_BACKTEST_HISTORY, QUANT_BACKTEST_RENAME, QUANT_BACKTEST_RESULT } from '@intafaced/contracts/quant-backtest-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -165,14 +166,14 @@ function HistoryRow({
   return (
     <tr data-testid="quant-run-row" data-run-id={row.runId} data-started={row.started} data-label={row.label ?? ''}>
       <td>
-        <input
-          type="checkbox"
-          className="quant-run-check"
+        <Checkbox
           checked={picked}
-          onChange={onPick}
+          onCheckedChange={onPick}
           disabled={row.outcome !== 'ok' || (full && !picked)}
           aria-label={t('compareThis', { run: row.label ?? row.runId })}
-        />
+        >
+          <span className="quant-tick-words">{t('compareTick')}</span>
+        </Checkbox>
       </td>
       <td>
         {editing === null ? (

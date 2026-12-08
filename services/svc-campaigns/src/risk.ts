@@ -112,8 +112,6 @@ export class RiskService implements RewardGate {
     this.saga = saga;
   }
 
-  // ── The gate ────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async judge(accountId: string): Promise<GateVerdict> {
     if (this.participants) {
       const who = await this.participants.read(accountId);
@@ -134,8 +132,6 @@ export class RiskService implements RewardGate {
     return signals >= this.threshold ? 'held' : 'watching';
   }
 
-  // ── Signals ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
   async recordSignal(input: RiskSignalInput, actor: string): Promise<RiskSignalResult> {
     const recorded: RiskSignalResult['recorded'] = [];
     for (const accountId of [...new Set(input.accountIds)]) {
@@ -147,8 +143,6 @@ export class RiskService implements RewardGate {
     }
     return { recorded };
   }
-
-  // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Every account with a signal, or with a reward withheld because it is not active, newest first. */
   async queue(): Promise<RiskQueue> {
@@ -279,8 +273,6 @@ export class RiskService implements RewardGate {
       SELECT reward_key, campaign_id, account_id, asset, amount::text AS amount, state, reason, form, paid_chain_tx
       FROM campaigns.reward_intents WHERE account_id = ${accountId} ORDER BY created_at, reward_key LIMIT 500`;
   }
-
-  // ── Decisions ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Withholds a reward held for review: it stays held with its budget place, and nothing is posted. */
   async withhold(input: { rewardKey: string; reason: string; actor: string }): Promise<RiskCase> {

@@ -314,15 +314,15 @@ export type DeskRequest =
   | { readonly kind: 'ops.restore.record'; readonly service: RestoreServiceName; readonly stampKind: string; readonly watermark: string }
   | { readonly kind: 'ops.restore.finalize'; readonly restoreNo: string; readonly cutOff: string };
 
-export const VENDOR_DECISIONS = ['approved', 'rejected', 'suspended'] as const;
+const VENDOR_DECISIONS = ['approved', 'rejected', 'suspended'] as const;
 export type VendorDecision = (typeof VENDOR_DECISIONS)[number];
-export const CARD_STATUSES = ['frozen', 'active'] as const;
+const CARD_STATUSES = ['frozen', 'active'] as const;
 export type CardStatus = (typeof CARD_STATUSES)[number];
-export const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
+const CARD_FUNDING_KINDS = ['fund', 'defund', 'auto_reload'] as const;
 export type CardFundingKind = (typeof CARD_FUNDING_KINDS)[number];
 const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 const positiveDecimal = (v: unknown): v is string => typeof v === 'string' && POSITIVE_DECIMAL.test(v) && /[1-9]/.test(v);
-export const RESIDENCY_DECISIONS = ['accepted', 'rejected'] as const;
+const RESIDENCY_DECISIONS = ['accepted', 'rejected'] as const;
 export type ResidencyDecision = (typeof RESIDENCY_DECISIONS)[number];
 /** The decisions identity takes on a selfie (`kycSelfieDecisionSchema`). */
 export const SELFIE_DECISIONS = kycSelfieDecisionSchema.options;
@@ -352,7 +352,7 @@ export const WATERMARK = /^[\x21-\x7e]{1,256}$/;
 const CONTROL_VERSION = /^[1-9]\d{0,15}$/;
 
 /** `now`, or an instant exactly as `Date#toISOString` writes it: svc-ledger hashes that form, so no other spelling is signed. */
-export function isRunInstant(value: unknown): value is string {
+function isRunInstant(value: unknown): value is string {
   if (value === 'now') return true;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
   return new Date(value).toISOString() === value;

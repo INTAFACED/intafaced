@@ -105,9 +105,9 @@ const fill = (name: string, value: string) => {
 it('orders every perpetual by one press, a market with no figure last', async () => {
   expect(host.textContent).toContain('Start a scan from the filter menu');
   expect(rows()).toEqual([]);
-  await press('Top gainers');
+  await press('Biggest gainers');
   expect(rows()).toEqual(['SOL', 'BTC', 'ETH', 'NEW']);
-  await press('Top losers');
+  await press('Biggest losers');
   expect(rows()).toEqual(['ETH', 'BTC', 'SOL', 'NEW']);
   await press('Top volume');
   expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
@@ -145,13 +145,6 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   });
   expect(rows()).toEqual(['ETH', 'BTC']);
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
-});
-
-it('a second press on a start clears the scan', async () => {
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual([]);
 });
 
 // ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
@@ -196,7 +189,7 @@ it('a scan, its filter and its order come back as they were when the panel is dr
 it('the saved screen open comes back by name, and a second panel keeps its own scan', async () => {
   settings = {};
   mountKept();
-  await press('Top gainers');
+  await press('Biggest gainers');
   await press('Untitled scan');
   fill('Screen name', 'Movers');
   await press('Save screen');

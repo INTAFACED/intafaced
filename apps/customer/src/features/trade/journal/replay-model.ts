@@ -39,6 +39,8 @@ export interface ReplayPlan {
   readonly marks: readonly ReplayMark[];
   /** The open time of the bar the exit falls in: the stop line ends there. */
   readonly exitBar: number;
+  /** Which way each arrow points: up for a buy, down for a sell, so a short enters down and exits up. */
+  readonly arrows: Readonly<Record<'entry' | 'exit', 'up' | 'down'>>;
 }
 
 /** The bar's open time `at` (ms) falls in, on bars of `stepMs`. */
@@ -68,7 +70,8 @@ export function replayPlan(replay: TradeReplay): ReplayPlan | null {
     marks.push({ kind: i === 0 ? 'stop' : 'stop-moved', price: s.price, bar });
   });
   marks.push({ kind: 'exit', price: trade.exitPrice, bar: exitBar });
-  return { bars, start: replay.bars.startIndex, entryIndex: replay.bars.entryIndex, marks, exitBar };
+  const arrows = trade.side === 'long' ? ({ entry: 'up', exit: 'down' } as const) : ({ entry: 'down', exit: 'up' } as const);
+  return { bars, start: replay.bars.startIndex, entryIndex: replay.bars.entryIndex, marks, exitBar, arrows };
 }
 
 /** The marks shown once the replay has drawn up to the bar opening at `last` (ms): none from a later bar. */

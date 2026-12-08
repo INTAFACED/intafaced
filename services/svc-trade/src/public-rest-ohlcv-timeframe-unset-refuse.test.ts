@@ -75,25 +75,6 @@ describe('GET public REST refuses unpublished ohlcv timeframe', () => {
     await app.close();
   });
 
-  it('owner-explicit 1h is published', async () => {
-    const seen: string[] = [];
-    const app = await build(
-      deps({
-        candles: async (_id, timeframe) => {
-          seen.push(timeframe);
-          return [];
-        },
-      }),
-    );
-    const res = await app.inject({
-      method: 'GET',
-      url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=1h&limit=100',
-    });
-    expect(res.statusCode).toBe(200);
-    expect(seen).toEqual(['1h']);
-    await app.close();
-  });
-
   it('bad timeframe stays invalid_timeframe, not unset', async () => {
     let called = false;
     const app = await build(

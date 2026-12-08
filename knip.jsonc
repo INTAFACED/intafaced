@@ -30,6 +30,12 @@
         "tooling/design/volt-prune.mjs",
         // Run by hand: the list of Rust code nothing reaches in crates/ (#12186).
         "tooling/scripts/rust-dead-code.mjs",
+        // Started by path: the codemods' oxlint plugins (jsPlugins), the setup script runtime-safety.test.mjs runs, the
+        // outreach preview's click-through (its README) and the history-comment codemod the rule names.
+        "tooling/lint/*-codemod-plugin.js",
+        "tooling/lint/history-comment-codemod.mjs",
+        "tooling/scripts/setup-github.mjs",
+        "tooling/preview/outreach/click-through.browser.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
       "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],
@@ -42,6 +48,33 @@
         "**/harness/main.tsx",
         "src/{index,main,server,worker}.{ts,tsx}",
         "src/db/schema.ts",
+      ],
+      "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
+    },
+    "packages/ui": {
+      // Run by hand, named by the files they write (tokens.css, lit.css); the templates gallery's page loads its main.tsx.
+      "entry": [
+        "**/*.{test,spec,node-test}.{ts,tsx,mjs,js,cjs}",
+        "**/*.pw.{mjs,ts}",
+        "**/*.config.{ts,mjs,js,cjs}",
+        "**/harness/main.tsx",
+        "src/{index,main,server,worker}.{ts,tsx}",
+        "src/db/schema.ts",
+        "src/{theme,lit}/generate.ts",
+        "src/lit/templates/__gallery__/main.tsx",
+      ],
+      "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
+    },
+    "services/svc-notify": {
+      // The private relay's own start file (README, gateway/boot.test.ts starts dist/gateway/index.js).
+      "entry": [
+        "**/*.{test,spec,node-test}.{ts,tsx,mjs,js,cjs}",
+        "**/*.pw.{mjs,ts}",
+        "**/*.config.{ts,mjs,js,cjs}",
+        "**/harness/main.tsx",
+        "src/{index,main,server,worker}.{ts,tsx}",
+        "src/db/schema.ts",
+        "src/gateway/index.ts",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
@@ -63,12 +96,24 @@
         "**/*.config.{ts,mjs,js,cjs}",
         "**/harness/main.tsx",
         "src/main.tsx",
+        // sign.html starts it: the separate signing page.
+        "src/features/protocol/post-quantum/signing/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
         // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
         "src/features/pay/PayRoutes.tsx",
+        // Started by path: home-pro.pw.mjs opens pro.html, which loads pro.tsx; the More tests' Playwright config starts
+        // browser-harness.mjs; copy.ts names gen-copy.mjs as the generator it is written by.
+        "src/features/home/screen/harness/pro.tsx",
+        "src/features/more/browser-harness.mjs",
+        "src/screens/trade/copybots/gen-copy.mjs",
+        // Run by hand against a dev server (P2P_COPY_BASE_URL): a money test of the pay checkout and P2P offer pages'
+        // not-found copy and that Try again sends no payment mutation; kept under the test rule (project-state d76).
+        "tests/p2p-checkout-copy.node-browser.mjs",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },
   },
-  "ignore": ["**/dist/**", "**/fixtures/**", "**/__fixtures__/**", "**/*.d.ts"],
+  // apps/invitation/src/vendor holds published third-party code copied as it is (SOURCE-PROVENANCE.json records its
+  // hash and UPSTREAM-PATCH.diff): its exports are the library's own surface, not ours to trim.
+  "ignore": ["**/dist/**", "**/fixtures/**", "**/__fixtures__/**", "**/*.d.ts", "apps/invitation/src/vendor/**"],
 }

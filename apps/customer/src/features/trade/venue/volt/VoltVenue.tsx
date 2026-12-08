@@ -6,11 +6,11 @@
 import { useEffect, type ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
 import { WalletProvider, usePolled } from '../../../protocol';
-import type { MaybeKnown, VenueOrder } from '../../venue-api';
+import type { LiquidationPrice, MaybeKnown, VenueOrder } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { venueCopy } from '../venue-copy';
 import { VENUE_POLL_MS } from '../poll';
-import { SETTLED_STATUSES, outcomeText, useAsOfText, useVenueApi, word } from '../venue-words';
+import { SETTLED_STATUSES, outcomeText, unknownText, useAsOfText, useVenueApi, word } from '../venue-words';
 import type { ActionResult } from '../VenueKit';
 
 /** The TEST label every venue figure carries while the venue is a TEST one. */
@@ -24,10 +24,19 @@ export function TestMark({ test }: { test: boolean }) {
   );
 }
 
-/** A figure the venue may not publish: its value, or "not known", never 0. */
-export function Known({ value, render = (v) => displayAmount(v) }: { value: MaybeKnown<string>; render?: (v: string) => ReactNode }) {
+/**
+ * A figure the venue may not publish: its value, or "not known", never 0; a liquidation price the venue gives none of
+ * says so in words (`unknownText`, as VenueKit's `Known`).
+ */
+export function Known({
+  value,
+  render = (v) => displayAmount(v),
+}: {
+  value: MaybeKnown<string> | LiquidationPrice;
+  render?: (v: string) => ReactNode;
+}) {
   const { t } = venueCopy.useCopy();
-  return <>{value.known ? render(value.value) : t('Not known')}</>;
+  return <>{value.known ? render(value.value) : unknownText(t, value)}</>;
 }
 
 export function AsOfLine({ asOf }: { asOf: string | null }) {
@@ -86,12 +95,23 @@ export function ReadBack({
   );
 }
 
-export function OutcomeLine({ result, owner, venueId }: { result: ActionResult | null; owner: string | null; venueId?: string }) {
+export function OutcomeLine({
+  result,
+  owner,
+  venueId,
+  approval,
+}: {
+  result: ActionResult | null;
+  owner: string | null;
+  venueId?: string;
+  /** The result is the builder fee approval asked before an order, whose `confirm` button sends it. */
+  approval?: { confirm?: string };
+}) {
   const { t } = venueCopy.useCopy();
   if (!result) return null;
   return (
     <div role="status" data-testid="venue-outcome" data-code={result.kind === 'refused' ? (result.code ?? '') : undefined}>
-      <p>{outcomeText(t, result)}</p>
+      <p>{outcomeText(t, result, approval)}</p>
       {result.kind === 'unknown' && result.clientOrderId && owner ? (
         <ReadBack owner={owner} clientOrderId={result.clientOrderId} {...(venueId ? { venueId } : {})} />
       ) : null}

@@ -12,7 +12,6 @@ import {
   chaseDistanceBps,
   CREATE_BLOCKER_CODE,
   createBlocker,
-  defaultIntervalMs,
   findGroup,
   matchesPrefix,
   newNonce,
@@ -92,11 +91,6 @@ describe('schedule plan', () => {
     const r = planSchedule({ ...draft, total: '0', durationMs: 500, intervalMs: 0, limit: '0.005', kind: 'pov', participationBps: 20_000 });
     expect(r.plan).toBeNull();
     expect(r.problems).toEqual(['total', 'duration', 'interval', 'limit', 'participation']);
-  });
-  it('defaults to twelve slices on whole seconds', () => {
-    expect(defaultIntervalMs(3_600_000)).toBe(300_000);
-    expect(defaultIntervalMs(5_000)).toBe(1000);
-    expect(defaultIntervalMs(1000)).toBe(1000);
   });
 });
 
@@ -313,9 +307,6 @@ describe('roomWords', () => {
   });
   it('keeps shared words, not the service sentence, for a code outside the trade family', () => {
     expect(roomWords({ code: 'ledger.something_new', message: 'svc-ledger posting 42 failed' }).body).not.toContain('svc-ledger');
-  });
-  it('knows the price band code', () => {
-    expect(roomWords({ code: 'trade.price_band', message: 'ignored' }).title).toBe('Price is too far from the market');
   });
   it('does not use the service sentence for a code it already explains', () => {
     expect(roomWords({ code: 'scope.denied', message: 'raw words' }).body).not.toBe('raw words');

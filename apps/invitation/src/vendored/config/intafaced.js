@@ -44,7 +44,7 @@ import wire from '../assets/js/ix-wire.js';
 var authRefusal = require('../assets/js/auth-refusal.js');
 
 /** Every prefix svc-edge's route table actually serves. Longest prefix wins there. */
-export const EDGE_BASE = '/api';
+const EDGE_BASE = '/api';
 
 /**
  * The failure taxonomy the screens render.
@@ -56,7 +56,7 @@ export const EDGE_BASE = '/api';
  * them into one "something went wrong" is how a half-built system starts
  * looking finished.
  */
-export const REASON = {
+const REASON = {
   OK: 'ok',
   /** The edge could not be reached at all, or the upstream was down (502). */
   UNREACHABLE: 'unreachable',
@@ -82,9 +82,6 @@ export const REASON = {
    * It is also deliberately NOT reached by making a request. Calling a URL we
    * already know nothing serves, purely to render its 404, would cost a round
    * trip and would misreport a missing capability as a routing fault.
-   *
-   * Screens that use it MUST pass a reason to `noSurface()` so the page says
-   * WHICH capability is missing and what would have to exist.
    */
   NO_SURFACE: 'no_surface',
   /** No platform session. */
@@ -341,189 +338,3 @@ export function mutate(module, procedure, input, token) {
     body: JSON.stringify(input === undefined ? {} : input),
   });
 }
-
-/** A plain (non-tRPC) route on a service, e.g. svc-protocol's `/health`. */
-export function plain(module, path, token) {
-  return send(EDGE_BASE + '/' + module + path, { method: 'GET', headers: headers(token) }, true);
-}
-
-/** The CCXT REST base. svc-edge forwards this prefix to svc-trade unchanged. */
-export const REST_BASE = EDGE_BASE + '/v1';
-
-/**
- * A call against svc-trade's CCXT REST contract (`/api/v1/...`).
- *
- * Same contract as `query`/`mutate`: it RESOLVES with `{ ok, reason, message,
- * data }` and never rejects, so a screen branches on `reason` instead of
- * wrapping every call in a try/catch that would flatten the taxonomy back into
- * "something went wrong".
- *
- * `raw` is true because this surface answers with the value itself — an array
- * of markets, an order book object — and not tRPC's `{ result: { data } }`.
- *
- * A SUCCESSFUL EMPTY ANSWER IS `ok: true` WITH AN EMPTY ARRAY. That is the
- * distinction the whole trading half of this shell rests on: the books are
- * empty and OHLCV returns `[]` today, and those are answers, not failures. A
- * screen that renders them as a spinner or as a zero is lying about a system
- * that is telling the truth.
- *
- * @param {string} path   e.g. '/markets' or '/orderbook/BTC%2FUSDT'
- * @param {object} [opts] { method, body, token, query }
- */
-export function rest(path, opts) {
-  var o = opts || {};
-  var url = REST_BASE + path;
-
-  if (o.query) {
-    var parts = [];
-    for (var key in o.query) {
-      if (!Object.prototype.hasOwnProperty.call(o.query, key)) continue;
-      var value = o.query[key];
-      if (value === undefined || value === null || value === '') continue;
-      parts.push(encodeURIComponent(key) + '=' + encodeURIComponent(value));
-    }
-    if (parts.length) url += '?' + parts.join('&');
-  }
-
-  var init = { method: o.method || 'GET', headers: headers(o.token) };
-  if (o.body !== undefined) init.body = JSON.stringify(o.body);
-  return send(url, init, true);
-}
-
-/**
- * Percent-encode a unified symbol for a path segment (`BTC/USDT` → `BTC%2FUSDT`).
- *
- * The slash is the whole reason this exists: unencoded it becomes a path
- * separator and `/api/v1/orderbook/BTC/USDT` reaches a route that does not
- * exist, which surfaces as a 404 that reads like a missing market rather than a
- * malformed URL.
- */
-export function symbolPath(symbol) {
-  return encodeURIComponent(String(symbol == null ? '' : symbol));
-}
-
-/**
- * A §13 SOCKET, in the same shape every other call resolves to.
- *
- * For a capability the vendored shell has a screen for and the platform has no
- * service for. It resolves immediately with `NO_SURFACE` and the supplied
- * reason, so the screen renders a stated absence rather than a spinner that
- * never resolves, a fabricated list, or a request to the dead Java backend —
- * which, with nothing listening, renders as a hang.
- *
- * `message` is shown verbatim under "the service said". Write it as the honest
- * engineering fact: what is missing, and what would have to exist.
- *
- *   this.load('notices', noSurface('No announcements service is behind the edge…'));
- */
-export function noSurface(message) {
-  return Promise.resolve({
-    ok: false,
-    reason: REASON.NO_SURFACE,
-    status: 0,
-    message: message,
-    data: null,
-  });
-}
-
-/**
- * The `sub` claim, read from an access token.
- *
- * Two procedures (`token.stakeOf`, `token.accessOf`) take a userId as input
- * rather than reading it from the principal, so the caller has to know its own
- * id. This decodes, it does not verify — the signature is the edge's business,
- * and a browser that lied to itself here would only be shown its own data.
- */
-export function subjectOf(token) {
-  if (!token) return null;
-  var parts = String(token).split('.');
-  if (parts.length !== 3) return null;
-  try {
-    var payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (payload.length % 4) payload += '=';
-    var claims = JSON.parse(decodeURIComponent(escape(window.atob(payload))));
-    return claims.sub || null;
-  } catch (e) {
-    return null;
-  }
-}
-
-/** Scopes carried by an access token, for the honest "what can this session do" panel. */
-export function scopesOf(token) {
-  if (!token) return [];
-  var parts = String(token).split('.');
-  if (parts.length !== 3) return [];
-  try {
-    var payload = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (payload.length % 4) payload += '=';
-    var claims = JSON.parse(decodeURIComponent(escape(window.atob(payload))));
-    return claims.scopes || [];
-  } catch (e) {
-    return [];
-  }
-}
-
-/**
- * THE MODULE MANIFEST.
- *
- * One row per feature area, and the row states what is TRUE today rather than
- * what is planned. `state` is not decoration — the screens render it, and the
- * hub totals it. Three values, and the difference between them matters:
- *
- *   live      a procedure on this module answers with real data today
- *   partial   the module is behind the edge, but the surface a user wants is refused
- *   absent    there is nothing to call — no route, no mount, or no service
- *
- * Kept beside the client rather than inside a component so the hub and each
- * screen cannot drift into telling the user two different stories.
- *
- * `edge` is the prefix svc-edge actually serves for this module, or null when
- * the edge has no route for it at all. Copy lives in assets/lang/en.js under
- * `intafaced.modules.<key>` — nothing user-facing is written here.
- */
-export const MODULES = [
-  { key: 'bank', route: '/bank', edge: 'bank', service: 'svc-bank', state: 'partial' },
-  { key: 'pay', route: '/pay', edge: 'pay', service: 'svc-pay', state: 'live' },
-  { key: 'market', route: '/market', edge: 'market', service: 'svc-market', state: 'live' },
-  { key: 'support', route: '/support', edge: 'support', service: 'svc-support', state: 'partial' },
-  { key: 'portfolio', route: '/portfolio', edge: 'ledger', service: 'svc-ledger', state: 'partial' },
-  { key: 'p2p', route: '/p2p', edge: 'p2p', service: 'svc-p2p', state: 'partial' },
-  { key: 'token', route: '/token', edge: 'token', service: 'svc-token', state: 'live' },
-  { key: 'agents', route: '/agents', edge: 'agents', service: 'svc-agents', state: 'live' },
-  { key: 'blueprint', route: '/blueprint', edge: 'blueprint', service: 'svc-blueprint', state: 'partial' },
-  // Router mounted on main (#210/#217). Public health/chainStatus/launch.status answer.
-  { key: 'protocol', route: '/protocol', edge: 'protocol', service: 'svc-protocol', state: 'partial' },
-  { key: 'dex', route: '/dex', edge: 'dex', service: 'svc-dex', state: 'partial' },
-  // Edge route /api/indexer exists on main (#218). Read models need a live chain.
-  { key: 'chain', route: '/chain', edge: 'indexer', service: 'svc-indexer', state: 'partial' },
-  // svc-academy on main (#208); lobbies need academy:* scopes + fleet.
-  { key: 'academy', route: '/academy', edge: 'academy', service: 'svc-academy', state: 'partial' },
-  // Token factory status lives on svc-protocol as launch.* (#217) — not a separate svc-launch.
-  { key: 'launch', route: '/launch', edge: 'protocol', service: 'svc-protocol', state: 'partial' },
-  { key: 'quant', route: '/quant', edge: 'quant', service: 'svc-quant', state: 'partial' },
-  { key: 'execution', route: '/execution', edge: 'execution', service: 'svc-execution', state: 'partial' },
-  { key: 'predict', route: '/predict', edge: 'trade', service: 'svc-trade', state: 'live' },
-  { key: 'mining', route: '/mining', edge: 'mining', service: 'svc-mining-pool', state: 'live', probePath: '/api/mining/health' },
-];
-
-export function moduleByKey(key) {
-  for (var i = 0; i < MODULES.length; i++) {
-    if (MODULES[i].key === key) return MODULES[i];
-  }
-  return null;
-}
-
-export default {
-  query: query,
-  mutate: mutate,
-  plain: plain,
-  noSurface: noSurface,
-  rest: rest,
-  symbolPath: symbolPath,
-  REST_BASE: REST_BASE,
-  MODULES: MODULES,
-  REASON: REASON,
-  subjectOf: subjectOf,
-  scopesOf: scopesOf,
-  moduleByKey: moduleByKey,
-};

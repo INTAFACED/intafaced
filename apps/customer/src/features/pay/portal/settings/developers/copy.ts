@@ -333,7 +333,6 @@ const en = {
   retryAction: 'Send again',
   retryQueued: 'Queued: “{event}” will be sent to the same address again. Its status updates here once your system answers.',
   retryReview: 'The event is queued to be sent to the same address again.',
-  // sandbox
   sandboxIntro: 'Everything on this page works with test money. Nothing here moves real money.',
   rightNow: 'Right now',
   tileTestKeys: 'Test keys',

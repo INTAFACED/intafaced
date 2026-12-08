@@ -253,8 +253,8 @@ export function Ticket(props: TicketProps) {
   const quote = market?.quote ?? '';
 
   return (
-    <section aria-label={t('Order ticket')} className="flex flex-col gap-3 rounded-sm border border-line bg-panel p-4">
-      <h2 className="m-0 text-md font-medium text-fg">{t('Order ticket')}</h2>
+    <section aria-label={t('Order ticket')} className="lt-panel">
+      <h2 className="lt-panel-title">{t('Order ticket')}</h2>
       {market ? (
         <KeyValue
           rows={kvRows([
@@ -324,7 +324,7 @@ export function Ticket(props: TicketProps) {
       </div>
 
       {block ? (
-        <p role="status" className="m-0 text-sm text-warn">
+        <p role="status" className="lt-note lt-note-warn">
           {block}
         </p>
       ) : null}
@@ -332,7 +332,7 @@ export function Ticket(props: TicketProps) {
 
       {review ? (
         <div className="lt-stack">
-          <h3 className="m-0 text-base font-medium text-fg">{t('Cost before you confirm')}</h3>
+          <h3 className="lt-text lt-strong">{t('Cost before you confirm')}</h3>
           <KeyValue rows={kvRows(ticket.rows)} />
           <p className="lt-hint">{ticket.paperNothingHeld ? t('Paper cost note') : t('Cost note')}</p>
         </div>

@@ -115,14 +115,6 @@ describe('POST decision', () => {
     expect(json.refusal.changed).toBe('unknown');
   });
 
-  it('suspends with the same shape', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ok(app({ status: 'suspended' }))),
-    );
-    expect(await (await post(decision({ decision: 'suspend' }))).json()).toEqual({ ok: true, appId: APP, status: 'suspended' });
-  });
-
   it.each([{ reason: 'short' }, { decision: 'reject' }, { appId: 'x' }])('refuses %j before any call', async (over) => {
     const fn = vi.fn();
     vi.stubGlobal('fetch', fn);

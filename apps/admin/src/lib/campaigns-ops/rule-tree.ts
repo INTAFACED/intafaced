@@ -9,12 +9,12 @@ import type { RuleCondition, RuleGroup, RuleNode } from '@intafaced/contracts/ca
 export type Place = readonly number[];
 
 /** A new condition: the account type, which every account has. The founder changes it before trying the rule. */
-export const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', is: 'individual' };
+const NEW_CONDITION: RuleCondition = { kind: 'condition', field: 'accountType', is: 'individual' };
 
 export const emptyRule = (): RuleGroup => ({ kind: 'group', op: 'and', parts: [] });
 
 /** The group at a place; the outer group when the place no longer names a group. */
-export function groupAt(tree: RuleGroup, place: Place): RuleGroup {
+function groupAt(tree: RuleGroup, place: Place): RuleGroup {
   let node: RuleGroup = tree;
   for (const i of place) {
     const next = node.parts[i];

@@ -34,6 +34,8 @@ mod pq_tls;
 mod refuse_redirect;
 #[path = "server_connections.rs"]
 mod server_connections;
+#[path = "server_nodelay.rs"]
+mod server_nodelay;
 #[path = "server_reply.rs"]
 mod server_reply;
 #[path = "telemetry_export.rs"]

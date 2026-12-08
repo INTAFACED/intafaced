@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z, type ZodType } from 'zod';
 import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-reads';
-import { parseRecording, replayRecording, type HlRecording } from '@intafaced/venue-hyperliquid';
+import { parseRecording, replayRecording, type HlRecording, type ReplayFetch } from '@intafaced/venue-hyperliquid';
 import { encodeVenueWire, type UserVenueAccount } from '@intafaced/venue-contracts';
 import {
   feeRatesSchema,
@@ -26,6 +26,16 @@ import {
 /** The recorded runs a desk test may play, as their files are named in packages/venue-hyperliquid/recordings. */
 export type RecordedVenueRun = 'J-derivatives-01-hl-venue' | 'J-derivatives-03-hl-venue' | 'J-cex-spot-01-hl-venue';
 
+/**
+ * Each run as main held it on 4 Dec: the daily live run rewrites `<run>.json`, so a desk test plays this frozen copy and
+ * keeps its figures (packages/venue-hyperliquid/src/daily-recordings-unread.test.ts).
+ */
+const FROZEN: Record<RecordedVenueRun, string> = {
+  'J-derivatives-01-hl-venue': 'frozen-2026-12-04-J-derivatives-01.json',
+  'J-derivatives-03-hl-venue': 'frozen-2026-12-04-J-derivatives-03.json',
+  'J-cex-spot-01-hl-venue': 'frozen-2026-12-04-J-cex-spot-01.json',
+};
+
 export type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
 
 /** One account as the venue answered it, in the door's wire form. */
@@ -40,7 +50,7 @@ export interface RecordedVenueAccount {
 }
 
 /** The address the recordings' `<trader>` is played back as. */
-const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
+export const RECORDED_OWNER = '0x1111111111111111111111111111111111111111';
 
 /**
  * The recording's calls up to its `afterWrites`-th signed action (all of them when omitted), with the actions left out:
@@ -66,13 +76,21 @@ function wire<T>(schema: ZodType<T>, value: unknown): T {
   return schema.parse(JSON.parse(JSON.stringify(encodeVenueWire(value))));
 }
 
+/**
+ * The venue's read endpoint answering as a recording did after its `afterWrites`-th action (its last state when omitted),
+ * for the recorded owner (`RECORDED_OWNER`): the fetch a test hands the desk's own reader, so a read the desk makes many
+ * times reads the venue's own answer each time.
+ */
+export function recordedVenueFetch(run: RecordedVenueRun, opts: { afterWrites?: number } = {}): ReplayFetch {
+  // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
+  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', FROZEN[run]);
+  const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
+  return replayRecording(momentOf(recording, opts.afterWrites), { trader: RECORDED_OWNER });
+}
+
 /** The real adapter's reads over a recording, as it stood after its `afterWrites`-th action (its last state when omitted). */
 function readsAt(run: RecordedVenueRun, afterWrites: number | undefined): HyperliquidWalletReads {
-  // From the customer app's folder, where its tests run (a DOM test's module URL is not a file).
-  const path = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', `${run}.json`);
-  const recording = parseRecording(JSON.parse(readFileSync(path, 'utf8')));
-  const replay = replayRecording(momentOf(recording, afterWrites), { trader: RECORDED_OWNER });
-  return new HyperliquidWalletReads({ fetch: replay, warn: () => undefined });
+  return new HyperliquidWalletReads({ fetch: recordedVenueFetch(run, { afterWrites }), warn: () => undefined });
 }
 
 /**

@@ -450,8 +450,6 @@ export interface RailRefundOptions {
   readonly capturedTxHashes?: readonly string[];
 }
 
-// ── THE WIDENED OPERATIONS ───────────────────────────────────────────────────
-//
 // Everything below is OPTIONAL on the interface and additive to the file. An
 // adapter written before any of it existed still satisfies `RailAdapter`, which
 // is the property the ADR required: "crypto-native and card-sandbox must keep
@@ -677,7 +675,7 @@ export interface RailFxQuote {
 /**
  * THE RAIL CANNOT DO THIS, AND SAYS SO BY NAME.
  *
- * ── WHY A THROW AND NOT A `RailResult` WITH `ok: false` ──────────────────────
+ * ── WHY A THROW AND NOT A `RailResult` WITH `ok: false`
  *
  * This is the single most important decision in the widening, and it is settled
  * by `packages/venue-contracts/src/errors.ts`, which met the same fork and wrote
@@ -750,8 +748,6 @@ export function requireRailOperation(adapter: RailAdapter, operation: RailCapabi
   }
 }
 
-// ── THE CALL SITES ───────────────────────────────────────────────────────────
-//
 // The core calls these rather than the optional methods directly. That is not
 // ceremony: `adapter.capturePartial?.(…)` is valid TypeScript, compiles, and
 // evaluates to `undefined` for a rail that cannot do it — which is the silent
@@ -956,8 +952,6 @@ export interface RailAdapter {
    */
   partnerTerms?(merchantId: string): AcquirerPartnerTerms;
 
-  // ── OPTIONAL: THE CARD-SHAPED OPERATIONS ───────────────────────────────────
-  //
   // Every method below is optional, and that is what makes this widening
   // additive: `crypto-native` and `card-sandbox` implement none of them, satisfy
   // `RailAdapter` unchanged, and their tests pass without modification.

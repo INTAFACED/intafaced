@@ -317,7 +317,7 @@ export function convertRefusal(
 }
 
 /** The answer names the quote we accepted and the assets we showed; anything else is not a receipt for this conversion. The amounts on the receipt are always the service's own. */
-export function sameConversion(fill: Fill, quote: AcceptRef): boolean {
+function sameConversion(fill: Fill, quote: AcceptRef): boolean {
   return (
     fill.quoteId === quote.quoteId &&
     fill.symbol === quote.symbol &&
@@ -325,5 +325,3 @@ export function sameConversion(fill: Fill, quote: AcceptRef): boolean {
     (quote.outAsset === null || fill.outAsset === quote.outAsset)
   );
 }
-
-export { refusalCopy };

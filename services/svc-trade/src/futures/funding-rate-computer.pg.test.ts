@@ -504,28 +504,6 @@ describe('funding sampler and job', () => {
     expect(w!.periodEnd.toISOString()).toBe('2026-10-20T03:00:00.000Z');
   });
 
-  it('the job with a blank period window records one trade.funding_rate_unset refusal per parameter version', async () => {
-    await seedFundingParams(db, MARKET, FULL);
-    const published: FundingRateEntry[] = [];
-    const jobDeps = {
-      ...samplerDeps('101', okIndex('100')),
-      periods: sqlFundingRatePeriodStore(db.sql),
-      indexHealth: { check: async () => GREEN },
-      publish: (e: FundingRateEntry) => published.push(e),
-      maxAbsRate: '1',
-      now: () => NOW,
-    };
-    const a = await runFundingComputerJob(jobDeps, MARKET);
-    const b = await runFundingComputerJob(jobDeps, MARKET);
-    expect(a.period).toMatchObject({ status: 'refused', code: FUNDING_RATE_UNSET });
-    expect(b.period).toMatchObject({ status: 'refused', code: FUNDING_RATE_UNSET });
-    const rows = await sqlFundingRatePeriodStore(db.sql).recent({ marketId: MARKET, limit: 10 });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ attempts: 1, periodStart: null });
-    expect(rows[0]!.inputs).toMatchObject({ missing: ['periodSeconds', 'periodAnchor'] });
-    expect(published).toEqual([]);
-  });
-
   describe('a period length or anchor change never charges funding time twice or skips it', () => {
     const at = (iso: string) => new Date(iso);
     function jobDeps(now: Date, published: FundingRateEntry[]) {

@@ -9,7 +9,7 @@ import { Loading } from './parts';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
 /** How many notifications the popover lists; the rest are one click away under "See all". */
-export const POPOVER_ITEMS = 8;
+const POPOVER_ITEMS = 8;
 
 /**
  * The bell in the top bar (UI-SPEC 5.12): the button with its unread badge, and a 400 px popover under it.

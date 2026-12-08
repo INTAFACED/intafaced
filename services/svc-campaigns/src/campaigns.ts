@@ -1210,8 +1210,6 @@ export class CampaignService {
     this.timeZone = options.timeZone;
   }
 
-  // ── Operator (campaigns:ops) ────────────────────────────────────────────────
-
   /**
    * A new draft. The business name is the key: the same creator sending the same name again while it is still their
    * draft gets that draft back (a lost reply); anyone else, or a name in use past draft, refuses `campaign.name_taken`.
@@ -1514,8 +1512,6 @@ export class CampaignService {
     });
   }
 
-  // ── Rule library (CM-eligibility-rules-02, ENGINE EL-4) ─────────────────────────────────────────────────────
-
   /** Tries a tree on a TEST fixture account. Reads no account and stores nothing. */
   testRule(input: { tree: RuleGroup; fixture: string }): RuleTestResult {
     return tryRule(input.tree, input.fixture, this.ruleLimits());
@@ -1569,8 +1565,6 @@ export class CampaignService {
       );
     }
   }
-
-  // ── Vouchers (CM-vouchers-coupons-01, CM-campaign-types-01 T-3) ──────────────────────────────────────────────
 
   /**
    * Issues (publishes) one voucher of a voucher campaign under its live revision, with that revision's reward as its face
@@ -1736,8 +1730,6 @@ export class CampaignService {
       })),
     };
   }
-
-  // ── Customer (own account only; the account comes from the principal) ─────
 
   /** Customer reads and joins show times in the platform time zone: blank refuses by name, never an empty list. */
   private customerZone(): string {

@@ -57,6 +57,8 @@ const en = {
   refusedHeading: 'Stopped by your daily loss limit',
   refusedBody:
     'Today’s loss of {loss} {asset} has reached your daily loss limit of {limit} {asset}, so this opening order was refused. Nothing was sent. The day resets at {time}.',
+  refusedUnreadable:
+    'Today’s loss could not be counted, so your daily loss limit of {limit} {asset} could not be checked and this opening order was refused. Nothing was sent.',
 } as const;
 export type DailyLossCopyKey = keyof typeof en;
 export const dailyLossCopy = defineCopy('trade.dailyLoss', en);

@@ -1,4 +1,4 @@
-import { createElement, lazy, type ComponentType } from 'react';
+import { createElement, lazy, useState, type ComponentType } from 'react';
 
 /** Pauses before each new request for a lazy file that failed: one dropped request is not a broken page. */
 const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
@@ -83,6 +83,20 @@ export async function reloadIntoNewBuild(
   return true;
 }
 
+/**
+ * Loads the page again when the app can be reached. Safari never asks again for a file a room imports once that file
+ * failed, whatever address the room is asked for under: only a new page does.
+ */
+async function reloadReachableApp(
+  servedEntry: () => Promise<string | null> = readServedEntry,
+  reload: () => void = () => location.reload(),
+): Promise<boolean> {
+  const served = await servedEntry().catch(() => null);
+  if (!served) return false;
+  reload();
+  return true;
+}
+
 const failedRooms = new Set<() => void>();
 
 /** Lets every room whose file failed ask for it afresh on its next render: a room boundary's "Try again". */
@@ -95,27 +109,50 @@ export function retryFailedRooms(): void {
 /**
  * A page loaded on demand that survives a failed request. Each file is asked for again before the page fails; when it
  * still fails and a newer build is out, the tab loads that build once. Otherwise the error reaches the nearest room
- * boundary and stays there until `retryFailedRooms` asks for the file afresh.
+ * boundary and stays there until `retryFailedRooms` asks for the file afresh. A file that fails again after that loads
+ * the page again: each such reload takes a press of "Try again", so it never loops.
+ *
+ * Once its file has loaded (or `preload` loaded it), a page drawn afresh is drawn at once, with no wait behind Suspense;
+ * one already drawn keeps the way it was first drawn, so nothing in it starts over.
  */
 export function lazyRoom<M extends { default: unknown }>(
   load: () => Promise<M>,
   options: LazyRoomOptions = {},
 ): ComponentType<PropsOf<M['default']>> {
-  const make = () =>
+  return lazyPart(load, options);
+}
+
+/** `lazyRoom` with `preload`: loads its file ahead of a draw (a test that draws the page as a browser does once it arrived). */
+export function lazyPart<M extends { default: unknown }>(
+  load: () => Promise<M>,
+  options: LazyRoomOptions = {},
+): ComponentType<PropsOf<M['default']>> & { preload: () => Promise<void> } {
+  let loaded: ComponentType<object> | null = null;
+  const make = (triedAgain: boolean) =>
     lazy(async () => {
       try {
         const { default: room } = await loadWithRetry(load, options.delays, options.wait);
-        return { default: room as ComponentType<object> };
+        loaded = room as ComponentType<object>;
+        return { default: loaded };
       } catch (error) {
-        if (await reloadIntoNewBuild(options.servedEntry, options.reload)) return new Promise<never>(() => undefined);
+        const reloading = triedAgain
+          ? await reloadReachableApp(options.servedEntry, options.reload)
+          : await reloadIntoNewBuild(options.servedEntry, options.reload);
+        if (reloading) return new Promise<never>(() => undefined);
         failedRooms.add(() => {
-          current = make();
+          current = make(true);
         });
         throw error;
       }
     });
-  let current = make();
-  return function LazyRoom(props: PropsOf<M['default']>) {
-    return createElement(current, props as object);
+  let current = make(false);
+  const preload = async () => {
+    const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+    loaded = room as ComponentType<object>;
   };
+  function LazyRoom(props: PropsOf<M['default']>) {
+    const [type] = useState(() => loaded ?? current);
+    return createElement(type, props as object);
+  }
+  return Object.assign(LazyRoom, { preload });
 }

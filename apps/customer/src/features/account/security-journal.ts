@@ -73,6 +73,16 @@ export function finishSecurity(original: SecurityRecord): boolean {
     current.records.filter((row) => row.requestId !== original.requestId),
   );
 }
+/** A confirmed sign-out everywhere ended every session an earlier unconfirmed one may have: their rows settle with it. */
+export function finishSignOut(original: SecurityRecord): boolean {
+  const current = readSecurity(original.owner);
+  const found = current.records.find((row) => row.requestId === original.requestId);
+  if (current.failed || original.kind !== 'logout' || !found || !sameRecord(found, original)) return false;
+  return writeRecords(
+    original.owner,
+    current.records.filter((row) => row.kind !== 'logout'),
+  );
+}
 /** A known setup replaces only known prepared setups; uncertain preparations remain original records. */
 export function prepareSecurity(original: SecurityRecord): boolean {
   const current = readSecurity(original.owner);

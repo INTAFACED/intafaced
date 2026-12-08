@@ -7,8 +7,6 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
 import { publicFeeRowSchema, publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
-export { publicFeeRowSchema, publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
-
 export type PublicFeeSchedule = z.infer<typeof publicFeeScheduleSchema>;
 export type PublicFeeRow = z.infer<typeof publicFeeRowSchema>;
 

@@ -1,6 +1,7 @@
 import { VENUE_SPOT_OTHER_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { formatAmount, parseAmount } from '../../../shared/money';
+import { priceStepOf } from '../perps/price-step';
 import {
   canonicalDecimal,
   draftId,
@@ -129,7 +130,7 @@ export function valueOf(amount: string, price: string | null): string | null {
 }
 
 /** A client tag: 1 to 32 letters, digits, spaces, dots, dashes or underscores. Blank is no tag. */
-export const TAG_PATTERN = /^[A-Za-z0-9 ._-]{1,32}$/;
+const TAG_PATTERN = /^[A-Za-z0-9 ._-]{1,32}$/;
 export function tagProblem(tag: string): boolean {
   return tag.trim() !== '' && !TAG_PATTERN.test(tag.trim());
 }
@@ -142,6 +143,22 @@ export function tagProblem(tag: string): boolean {
 const OWN_CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{1,32}$/;
 export function ownClientIdProblem(id: string): boolean {
   return id.trim() !== '' && !OWN_CLIENT_ID_PATTERN.test(id.trim());
+}
+
+/**
+ * Why no new order is taken on this market, whatever is typed (J-cex-spot-02 #8, J-cex-spot-14 #4), or null: the venue
+ * reports it delisted or halted, or our listing delisted it or stopped routing to it, or routes only closing orders (a
+ * spot order never closes). Our listing is read first, as svc-trade admits an order; cancel-only and a closed session
+ * keep their own words on the ticket.
+ */
+export type NewOrdersStopped = 'delisted_here' | 'routing_stopped' | 'close_only' | 'delisted' | 'halted';
+export function newOrdersStopped(market: Pick<VenueMarket, 'status' | 'listing'>): NewOrdersStopped | null {
+  if (market.listing?.routing === 'stop') return 'routing_stopped';
+  if (market.listing?.delisted) return 'delisted_here';
+  if (market.listing?.routing === 'close_only') return 'close_only';
+  if (market.status === 'delisted') return 'delisted';
+  if (market.status === 'halted') return 'halted';
+  return null;
 }
 
 /** Why the ticket is not an order yet, or null when it is one the venue can be asked about. */
@@ -169,27 +186,49 @@ export function bpsAsPercent(bps: string): string {
  * Rules the venue itself does not publish (such as Hyperliquid's spot price band) are shown as not published and left
  * to the venue without blocking or defaulting here (J-cex-spot-04 #6).
  */
-export function ticketProblem(fields: TicketFields, market: VenueMarket, worst: string | null, capSet = true): TicketProblem | null {
+export function ticketProblem(
+  fields: TicketFields,
+  market: VenueMarket,
+  worst: string | null,
+  capSet = true,
+  ask: string | null = null,
+): TicketProblem | null {
   if (!fields.amount.trim() || !isDecimal(fields.amount)) return 'amount';
   if (!onStep(fields.amount, market.lotSize)) return 'amount_step';
   if (fields.type === 'market') {
     if (!capSet) return 'no_cap';
     if (worst === null) return 'no_book';
-    // A market buy's worst price is at or above the best ask, so below min there is strictly below min on the book;
+    // A market buy is worth what it fills at, the best ask (its worst price when no ask is read: the ask is never above it);
     // a market sell's worst bound may sit far below the book, so its value is left to the venue's reference price.
     if (market.kind === 'spot' && fields.side === 'buy' && market.minOrderNotional != null) {
-      const notional = valueOf(fields.amount, worst);
+      const notional = valueOf(fields.amount, valuedAt('buy', worst, ask) ?? worst);
       if (notional !== null && parseAmount(notional) < parseAmount(market.minOrderNotional)) return 'below_min';
     }
     return null;
   }
   if (!fields.price.trim() || !isDecimal(fields.price)) return 'price';
-  if (!onStep(fields.price, market.tickSize)) return 'price_step';
+  if (!onStep(fields.price, priceStepOf(market, fields.price))) return 'price_step';
   if (market.kind === 'spot' && market.minOrderNotional != null) {
-    const notional = valueOf(fields.amount, fields.price);
+    const notional = valueOf(fields.amount, valuedAt(fields.side, fields.price, ask) ?? fields.price);
     if (notional !== null && parseAmount(notional) < parseAmount(market.minOrderNotional)) return 'below_min';
   }
   return null;
+}
+
+/**
+ * The price the venue values an order at for its smallest order: a buy priced above the best ask fills at the
+ * ask, and the venue refuses it when it is worth less than the minimum there ("Order must have minimum value of 10"),
+ * so a buy is judged at the lesser of its price and the ask. A sell fills at its price or better, so its price stands.
+ */
+export function valuedAt(side: VenueSide, price: string | null, ask: string | null): string | null {
+  if (side !== 'buy' || price === null || ask === null) return price;
+  try {
+    const at = parseAmount(price.trim());
+    const best = parseAmount(ask.trim());
+    return best > 0n && best < at ? ask : price;
+  } catch {
+    return price;
+  }
 }
 
 function isDecimal(value: string): boolean {
@@ -208,8 +247,9 @@ export function intentOf(
   worst: string | null,
   clientOrderKey: string,
   capSet: boolean,
+  ask: string | null = null,
 ): OrderIntent | null {
-  if (ticketProblem(fields, market, worst, capSet) !== null) return null;
+  if (ticketProblem(fields, market, worst, capSet, ask) !== null) return null;
   const limit = fields.type === 'limit';
   return {
     kind: 'place_order',

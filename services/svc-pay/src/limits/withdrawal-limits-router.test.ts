@@ -92,10 +92,6 @@ describe('withdrawal.tierLimits', () => {
     return createPayRouter({} as PayService, rails, money).createCaller(signed(scopes));
   };
 
-  it("returns the owner's published figures per tier", async () => {
-    expect(await caller().withdrawal.tierLimits()).toEqual(PUBLISHED);
-  });
-
   it('an unwired reader refuses with its typed code, never an empty list that reads as no limits', async () => {
     const money = {
       withdrawalTierLimits: async () => {

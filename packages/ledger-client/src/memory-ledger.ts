@@ -247,8 +247,6 @@ export class MemoryLedger implements LedgerClient {
     return id ? (this.txs.get(id) ?? null) : null;
   }
 
-  // ── Reconciliation surface (§4.2) ──────────────────────────────────────────
-
   /** Every transaction in commit order — the replay source. */
   journal(): LedgerTx[] {
     return this.txOrder.map((id) => this.txs.get(id)!).filter(Boolean);
@@ -348,8 +346,6 @@ export class MemoryLedger implements LedgerClient {
     }
     return Object.fromEntries([...totals].map(([asset, total]) => [asset, formatAmount(total)]));
   }
-
-  // ── internals ──────────────────────────────────────────────────────────────
 
   /**
    * An account this post needs that the book does not have yet.

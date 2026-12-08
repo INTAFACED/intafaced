@@ -98,6 +98,17 @@ export function venueSpotMarkets({ markets, source }: Pick<MarketCatalogue, 'mar
 }
 
 /**
+ * The spot markets that take an order now, with their prices: the venue's while its door is on here, our own book's where
+ * it is off, and the venue read's own loading, refusal or failure otherwise (what the Screener's Spot view screens,
+ * intafaced issue 13383).
+ */
+export function openSpot({ markets, tickers }: Pick<MarketCatalogue, 'markets' | 'tickers'>): Pick<MarketCatalogue, 'markets' | 'tickers'> {
+  if (markets.status !== 'ready') return { markets, tickers };
+  const open = markets.data.filter((m) => m.orderable);
+  return { markets: open.length === 0 ? { status: 'empty' } : { ...markets, data: open }, tickers };
+}
+
+/**
  * Every market the catalogue lists, spot then perpetual, as one read: what a room that finds or keeps any market reads (the
  * header search, a chart watchlist), so a perpetual the Markets room lists is found and kept there too (intafaced issue 12318).
  * Loading while either read is; a refusal or failure stands for itself when nothing else answered.

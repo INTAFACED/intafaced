@@ -19,7 +19,6 @@
       "absent svc-token": [401, 0],
       "absent svc-support": [401, 0],
       "absent svc-market": [401, 0],
-      "absent svc-fix": [401, 0],
       "absent svc-agents": [401, 0],
       "absent svc-tax": [401, 0]
     }

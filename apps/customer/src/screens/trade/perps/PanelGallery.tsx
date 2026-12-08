@@ -7,6 +7,7 @@ import {
   ClipboardList,
   History,
   LayoutList,
+  MessagesSquare,
   ListOrdered,
   Rows3,
   ScanSearch,
@@ -21,6 +22,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { addRefusal, PERP_PANEL_TYPES, type PerpPanelType } from './layouts';
 import { PANEL_THUMBS } from './panel-thumbs';
+import { useLeaving } from './leaving';
 import { usePopover } from './popover';
 
 /** Each panel type's spoken name, its test id on the desk, and its icon in the gallery. */
@@ -39,6 +41,7 @@ export const PANEL_WORDS = {
   'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
   'option-chain': { name: 'Options chain', testId: 'perps-option-chain', icon: TableProperties },
   'option-payoff': { name: 'Payoff', testId: 'perps-option-payoff', icon: ChartSpline },
+  social: { name: 'Social', testId: 'social-widget', icon: MessagesSquare },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
@@ -66,6 +69,7 @@ export function PanelGallery({
 }) {
   const { t } = perpsCopy.useCopy();
   const { id, key } = usePopover(open, () => setOpen(false));
+  const leave = useLeaving(open || null, focusOnOpen);
   return (
     <div className="pd-add">
       <Button
@@ -84,14 +88,15 @@ export function PanelGallery({
         </span>
         <span className="add-widget-words">{t('Add panel')}</span>
       </Button>
-      {open ? (
+      {leave.shown ? (
         <div
           id={id}
           className="lo-panel lo-menu lo-widgets"
           role="dialog"
           aria-label={t('Add panel')}
           tabIndex={-1}
-          ref={focusOnOpen}
+          ref={leave.ref}
+          {...leave.marks}
           data-testid="perps-gallery"
         >
           {types.map((type) => {

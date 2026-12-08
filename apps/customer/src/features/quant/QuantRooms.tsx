@@ -20,7 +20,7 @@ export type QuantRoomId =
 
 /** Every Algo dev room, always listed: the same room switch Trade uses, so moving between rooms behaves the same everywhere. */
 /** Each room's link; `label` is its copy key, which is the id unless the id already names other copy. */
-export const QUANT_ROOMS: readonly { id: QuantRoomId; href: string; label?: 'strategiesRoom' }[] = [
+const QUANT_ROOMS: readonly { id: QuantRoomId; href: string; label?: 'strategiesRoom' }[] = [
   { id: 'home', href: '/quant' },
   { id: 'strategies', href: '/quant/strategies', label: 'strategiesRoom' },
   { id: 'shared', href: '/quant/shared' },

@@ -18,7 +18,7 @@ export interface CoinMovers {
 }
 
 /** At most this many coins on each side. */
-export const MOVERS_PER_SIDE = 3;
+const MOVERS_PER_SIDE = 3;
 
 export function moversOf(view: Pick<MoneyView, 'rows'>, perSide = MOVERS_PER_SIDE): CoinMovers {
   const ranked: Array<{ row: MoneyRow; move: bigint }> = [];

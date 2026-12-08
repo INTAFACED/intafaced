@@ -12,8 +12,6 @@ import type { Pending } from '../buy/write-lock';
 
 export type Side = 'buy' | 'sell';
 
-/* ------------------------------------------------------------------ create blocker */
-
 export type CreateBlocker = 'Scheduler unknown' | 'Create off block' | 'Scheduler off block' | 'Market closed block';
 
 /**
@@ -38,19 +36,17 @@ export const CREATE_BLOCKER_CODE: Record<CreateBlocker, string | undefined> = {
   'Market closed block': 'trade.market_closed',
 };
 
-/* ------------------------------------------------------------------ client ids */
-
 /** A short random token that names one intent. It is made once per intent, so a re-send reuses the same ids. */
 export function newNonce(): string {
   return crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 }
 export const algoClientId = (nonce: string): string => `algo-${nonce}`;
-export const SCALED_TAG = 'scl-';
+const SCALED_TAG = 'scl-';
 export const scaledPrefix = (nonce: string): string => `${SCALED_TAG}${nonce}-`;
 export const scaledId = (nonce: string, index: number): string => `${scaledPrefix(nonce)}${index}`;
 export const matchesPrefix = (clientOrderId: string | null | undefined, prefix: string): boolean =>
   Boolean(clientOrderId) && clientOrderId!.startsWith(prefix);
-export const ICEBERG_TAG = 'ice-';
+const ICEBERG_TAG = 'ice-';
 export const icebergClientId = (nonce: string): string => `${ICEBERG_TAG}${nonce}`;
 export const isScaledId = (clientOrderId: string | null | undefined): boolean => matchesPrefix(clientOrderId, SCALED_TAG);
 /** `scl-<nonce>-` of an id placed by this room, or null for any other id. */
@@ -71,12 +67,10 @@ export function ownsNote(room: 'scaled' | 'iceberg' | 'algo' | 'execCancel', pen
   return pending.kind === 'cancel';
 }
 
-/* ------------------------------------------------------------------ schedule (TWAP, VWAP, POV) */
-
 /** The room refuses a plan with more slices than this, so one typo cannot ask for thousands of child orders. */
 export const MAX_SLICES = 500;
-export const MIN_DURATION_MS = 1_000;
-export const MAX_DURATION_MS = 86_400_000;
+const MIN_DURATION_MS = 1_000;
+const MAX_DURATION_MS = 86_400_000;
 export const DURATION_PRESETS: ReadonlyArray<{ id: '5m' | '15m' | '1h' | '4h'; ms: number }> = [
   { id: '5m', ms: 300_000 },
   { id: '15m', ms: 900_000 },
@@ -194,8 +188,6 @@ export function planSchedule(draft: PlanDraft): { plan: Plan | null; problems: P
   };
 }
 
-/* ------------------------------------------------------------------ iceberg */
-
 export type IcebergProblem = 'total' | 'display' | 'displayTooBig' | 'lot' | 'price';
 
 export interface IcebergReview {
@@ -240,8 +232,6 @@ export function reviewIceberg(input: {
     referenceMin: total !== null && input.lot !== null ? floorToStep(str(total / 15n), input.lot) : null,
   };
 }
-
-/* ------------------------------------------------------------------ scaled ladder */
 
 export type Distribution = 'equal' | 'ascending' | 'descending' | 'ratio';
 export type LadderProblem = 'total' | 'lot' | 'count' | 'range' | 'samePrices' | 'tooSmall' | 'ratio';
@@ -370,8 +360,6 @@ export function buildLadder(input: LadderInput): { ladder: Ladder | null; proble
     },
   };
 }
-
-/* ------------------------------------------------------------------ scaled results and recovery */
 
 export interface BatchSummary {
   placed: number;

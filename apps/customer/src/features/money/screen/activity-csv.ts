@@ -1,6 +1,6 @@
 import type { VenueFill } from '../../trade';
 import type { ActivityItem } from './deps';
-import type { SourceLine } from './activity-sources';
+import type { SourceLine, VenueFillRecord } from './activity-sources';
 
 /** A cell that begins with one of these can be run as a formula by a spreadsheet; text cells get a leading apostrophe. */
 const RISKY = /^[=+\-@\t\r]/;
@@ -89,24 +89,64 @@ export function tradesCsv(fills: readonly VenueFill[]): string {
   );
 }
 
-const SOURCE_CSV_HEADER = ['Date (UTC)', 'Activity', 'Source', 'Direction', 'Asset', 'Amount', 'Status', 'Reference'] as const;
+const SOURCE_CSV_HEADER = [
+  'Date (UTC)',
+  'Activity',
+  'Source',
+  'Direction',
+  'Asset',
+  'Amount',
+  'Status',
+  'Reference',
+  'Market',
+  'Side',
+  'Price',
+  'Size',
+  'Venue fee',
+  'Builder fee',
+  'Fee asset',
+  'Realised PnL',
+] as const;
+
+/** The file's lines for one row: a trade is one line per fill behind it, so each carries its own price and result. */
+const fillsOf = (line: SourceLine): readonly (VenueFillRecord | null)[] =>
+  line.detail?.kind === 'trade' && line.detail.records.length > 0 ? line.detail.records : [null];
+
+/** How many lines `sourceCsv` writes for these rows. */
+export const sourceCsvCount = (lines: readonly SourceLine[]): number => lines.reduce((sum, line) => sum + fillsOf(line).length, 0);
 
 /**
- * The launch model's list as shown, one line per row: `title` and `status` are the row's own words on screen. An amount is
- * signed only when it moved or is held, as the row shows it; a failed or uncredited line's amount moved nothing.
+ * The launch model's list as shown: `title` and `status` are the row's own words on screen. An amount is signed only when
+ * it moved or is held, as the row shows it; a failed or uncredited line's amount moved nothing. A trade row is written as
+ * one line per fill, with the fill's time, size and id and its market, side, price, fees and realised result exactly as
+ * the venue reported them; every other row leaves those cells blank.
  */
 export function sourceCsv(lines: readonly SourceLine[], title: (line: SourceLine) => string, status: (line: SourceLine) => string): string {
   return sheet(
     SOURCE_CSV_HEADER,
-    lines.map((line) => [
-      [utc(line.at), false],
-      [title(line), true],
-      [line.sourceName, true],
-      [line.direction, false],
-      [line.asset, true],
-      [line.state === 'completed' || line.state === 'set_aside' ? signedAmount(line) : line.amount, false],
-      [status(line), true],
-      [line.ref, true],
-    ]),
+    lines.flatMap((line) =>
+      fillsOf(line).map((fill) => {
+        const amount = fill ? fill.size : line.amount;
+        const moved = line.state === 'completed' || line.state === 'set_aside';
+        return [
+          [utc(fill ? fill.at : line.at), false],
+          [title(line), true],
+          [line.sourceName, true],
+          [line.direction, false],
+          [line.baseUnits ? `${line.asset} (base units)` : line.asset, true],
+          [moved ? signedAmount({ direction: line.direction, amount }) : amount, false],
+          [status(line), true],
+          [fill ? fill.fillId : line.ref, true],
+          [fill?.market ?? '', true],
+          [fill?.side ?? '', false],
+          [fill?.price ?? '', false],
+          [fill?.size ?? '', false],
+          [fill?.venueFee ?? '', false],
+          [fill?.builderFee ?? '', false],
+          [fill?.feeAsset ?? '', true],
+          [fill?.realisedPnl ?? '', false],
+        ] as [string, boolean][];
+      }),
+    ),
   );
 }

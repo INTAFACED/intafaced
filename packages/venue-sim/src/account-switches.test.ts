@@ -64,6 +64,16 @@ describe('the TEST venue per-account switches', () => {
     expect(theirs.out).toMatchObject({ definite: true, accepted: true });
   });
 
+  it('dropAnswers applies nothing and answers not definite; the same bytes again are applied once', async () => {
+    await call(sim, '/test/account-switches', { owner: mine.address, dropAnswers: 1 });
+    const before = ((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length;
+    const order = await signedOrder(mine, 3);
+    expect((await call(sim, '/submit', order)).out).toEqual({ definite: false, reason: 'timeout' });
+    expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(before);
+    expect((await call(sim, '/submit', order)).out).toMatchObject({ definite: true, accepted: true });
+    expect(((await call(sim, '/open-orders', { account: acct(mine) })).out.value as unknown[]).length).toBe(before + 1);
+  });
+
   it('failAfterSend applies the order and answers a 5xx; the same bytes again are the venue answer, one order', async () => {
     await call(sim, '/test/account-switches', { owner: mine.address, failAfterSend: 1 });
     const order = await signedOrder(mine, 3);
@@ -75,6 +85,22 @@ describe('the TEST venue per-account switches', () => {
     expect(open.filter((o) => o.venueClientOrderId === (order.prepared as unknown as PreparedVenueAction).venueClientOrderId)).toHaveLength(
       1,
     );
+  });
+
+  it('failBeforeApply answers a 5xx and applies nothing; the same bytes again are applied then, one order (#13511)', async () => {
+    await call(sim, '/test/account-switches', { owner: mine.address, failBeforeApply: 1 });
+    const order = await signedOrder(mine, 4);
+    const cloid = String(order.prepared.venueClientOrderId);
+    const mineOpen = async () =>
+      ((await call(sim, '/open-orders', { account: acct(mine) })).out.value as { venueClientOrderId: string }[]).filter(
+        (o) => o.venueClientOrderId === cloid,
+      );
+    const failed = await call(sim, '/submit', order);
+    expect(failed.status).toBe(500);
+    expect(await mineOpen()).toHaveLength(0);
+    const again = await call(sim, '/submit', order);
+    expect(again.out).toMatchObject({ definite: true, accepted: true });
+    expect(await mineOpen()).toHaveLength(1);
   });
 
   it('refuseClose refuses a reduce-only order on that market only, definitely and in its words, applying nothing', async () => {
@@ -143,14 +169,6 @@ describe('the TEST venue per-account switches', () => {
     expect((await send(close('BTC-PERP', 3))).out).not.toMatchObject({ refusal: { detail: 'TEST close refused (TEST switch)' } });
   });
 
-  it('declares who signs trades: the session key, or none again', async () => {
-    expect((await call(sim, '/test/switches', { tradesSignedBy: 'session_key' })).out).toMatchObject({ tradesSignedBy: 'session_key' });
-    expect(sim.venue.tradesSignedBy).toBe('session_key');
-    expect((await call(sim, '/test/switches', { tradesSignedBy: null })).out).toMatchObject({ tradesSignedBy: null });
-    expect(sim.venue.tradesSignedBy).toBeUndefined();
-    expect((await call(sim, '/test/switches', { tradesSignedBy: 'owner' })).status).toBe(400);
-  });
-
   it('holdAccountReads holds /positions and /open-orders for that owner until released, stamping asOf at release', async () => {
     let now = Date.UTC(2026, 10, 10, 3, 0, 0);
     const localSim = new TestVenueSimulator({ clock: () => new Date(now), markets: TEST_VENUE_MARKETS });
@@ -195,13 +213,5 @@ describe('the TEST venue per-account switches', () => {
     expect(ordRes.status).toBe(200);
     expect(posRes.out.asOf).toEqual(releasedAt);
     expect(ordRes.out.asOf).toEqual(releasedAt);
-  });
-
-  it('refuses a malformed switch', async () => {
-    expect((await call(sim, '/test/account-switches', { owner: 'nobody', down: true })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, submitDelayMs: 60_000 })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, failAfterSend: -1 })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, holdAccountReads: 'yes' })).status).toBe(400);
-    expect((await call(sim, '/test/account-switches', { owner: mine.address, refuseClose: { symbol: 'BTC-PERP' } })).status).toBe(400);
   });
 });

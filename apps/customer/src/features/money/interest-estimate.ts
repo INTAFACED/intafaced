@@ -10,7 +10,7 @@ import { formatAmount, parseAmount } from '../../shared/money';
  * larger balance, rounding every day down). Whole figures in basis points and scaled integers, never floats. The result
  * is cut down (never rounded up) to the asset's display places. It is an estimate: the real amount depends on repayments.
  */
-export const DAYS_PER_YEAR = 365;
+const DAYS_PER_YEAR = 365;
 const DOLLAR_COINS = new Set(['USDT', 'USDC', 'USD']);
 const SCALE_PLACES = 18;
 

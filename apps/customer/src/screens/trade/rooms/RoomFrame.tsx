@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { TradeSubNav } from '../TradeSubNav';
 
 /** The strip every trade room carries, so a pro trader moves between rooms without going back to the menu. */
-export function ModeStrip() {
+function ModeStrip() {
   return <TradeSubNav />;
 }
 

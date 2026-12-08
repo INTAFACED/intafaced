@@ -6,7 +6,6 @@ import { userCopy } from './user-copy.js';
 /**
  * TRANSPORT HARDENING — the two controls the front door was missing.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * svc-edge is the only component the internet reaches, and it proxies to every
@@ -22,7 +21,6 @@ import { userCopy } from './user-copy.js';
  * `exchangePrincipal` refuses a bad token cheaply and correctly, and refusing
  * cheaply a million times is still a million attempts.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IS DELIBERATELY NOT HERE
  *
  * **`@fastify/cors` does not replace `cors.ts`.** That file is hand-rolled for

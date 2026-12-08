@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryLedger, parseAmount } from '@intafaced/ledger-client';
+import { InsufficientFundsError, MemoryLedger, orderHoldAccount, parseAmount, stampPostAttempts } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { AgentAccountError } from '../venue/agent-account.js';
@@ -368,6 +368,31 @@ describe('a copy the venue or the copy account refuses (#12976)', () => {
       expect(told).toEqual([]);
     });
   }
+  it('tries a copy again when the ledger refused a retried hold whose earlier attempt booked it, skipping nothing', async () => {
+    // The copy's hold was posted once and booked (its reply lost); the client's retry is then refused for funds the
+    // first attempt already held. That refusal proves nothing about the first attempt, so the fill is not skipped.
+    const book = new MemoryLedger();
+    const orderId = '12976000-0000-4000-8000-0000000000f1';
+    await book.postRecipe({
+      recipe: 'deposit',
+      input: { userId: FOLLOWER, assetId: 'USDT', amount: '20', rail: 'test', railRef: 'TEST-copy' },
+    });
+    await book.postRecipe({ recipe: 'orderHold', input: { orderId, userId: FOLLOWER, assetId: 'USDT', amount: '20' } });
+    let retried = true;
+    const { ctx, told, followId } = await twoTrades(() => {
+      if (!retried) return null;
+      const err = new InsufficientFundsError(`user:${FOLLOWER}:USDT:available`, 'USDT', '20', '0');
+      stampPostAttempts(err, 2);
+      return err;
+    });
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 0, refused: 0, failed: 1 });
+    expect((await ctx.svc.skipLog(principal, { followId })).items).toEqual([]);
+    expect(told).toEqual([]);
+    expect((await book.balance(orderHoldAccount(FOLLOWER, 'USDT', orderId))).amount).toBe(parseAmount('20'));
+    retried = false;
+    expect(await ctx.svc.runMirrorSweep()).toEqual({ placed: 2, refused: 0, failed: 0 });
+    expect(ctx.placed.map((p) => p.clientOrderId)).toEqual([FIRST, SECOND].map((id) => copyMirrorClientOrderId(followId, id)));
+  });
 });
 
 describe('the automatic-copying grant on Postgres', () => {

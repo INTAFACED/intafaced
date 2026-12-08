@@ -177,8 +177,6 @@ export const academyProposeTeamChangeInputSchema = z
 export type AcademyProposeTeamChangeInput = z.infer<typeof academyProposeTeamChangeInputSchema>;
 export const academyConfirmTeamChangeInputSchema = z.object({ changeId: z.string().guid() }).strict();
 
-// ── Moderation ───────────────────────────────────────────────────────────────
-
 /** `reportDiscussionPost`: a learner reports a post or reply with a reason; a repeat by the same account changes nothing. */
 export const academyReportDiscussionPostInputSchema = z
   .object({ postId: z.string().guid(), reason: z.string().trim().min(1).max(500) })

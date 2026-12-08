@@ -9,7 +9,7 @@
  * The gateway takes at most 32 MiB of JSON (svc-edge EDGE_BODY_LIMIT_BYTES cap), and base64 adds a third, so a file over
  * 24 MiB can never arrive. Refusing it here also keeps a phone video from being copied into memory several times.
  */
-export const MAX_ATTACH_BYTES = 24 * 1024 * 1024;
+const MAX_ATTACH_BYTES = 24 * 1024 * 1024;
 export type AttachRead =
   { ok: true; contentType: string; bodyBase64: string; byteLength: number } | { ok: false; reason: 'empty' | 'unreadable' | 'tooLarge' };
 

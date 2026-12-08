@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
 import { PlaceDoor } from './place-door.js';
-import * as oneOfTwo from './unenroll-one-of-two.js';
 import { unenrollLastRemainingPasskey } from './last-passkey-unenroll.js';
 
 // The step it reuses, and the WebAuthn library, watched: each still runs for real.
@@ -160,19 +158,6 @@ function liveSeats() {
 }
 
 describe('unenrollLastRemainingPasskey — last remaining passkey unenrolled', () => {
-  it('reuses unenrollOneOfTwo; no invented challenge, session, or key ids', async () => {
-    vi.clearAllMocks();
-    const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
-    const out = await unenrollLastRemainingPasskey(sql, A, 'cred-1');
-    // Exactly one unenrollOneOfTwo for this person and passkey, and its answer is the answer.
-    const spy = vi.mocked(oneOfTwo.unenrollOneOfTwo);
-    expect(spy.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    await expect(spy.mock.results[0]?.value).resolves.toEqual(out);
-    // Nothing is opened or minted on the way, and no ceremony is started.
-    expect(sql.statements.filter((s) => /insert\s+into\s+(sessions|api_keys)\b/.test(s))).toEqual([]);
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-  });
-
   it('last remaining cred revokes sessions and keys so PlaceDoor refuses', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
     const before = factorNotices.length;

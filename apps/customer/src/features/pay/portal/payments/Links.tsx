@@ -33,7 +33,7 @@ export { LinksView } from './LinkList';
  * An after-payment page the service will take: it parses as an address, is https, and names a host (the same test as
  * svc-pay's `parseLinkConfirmation`).
  */
-export function isHttpsPage(value: string): boolean {
+function isHttpsPage(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === 'https:' && parsed.hostname.length > 0 && parsed.href.startsWith('https://');

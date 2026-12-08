@@ -2,6 +2,9 @@ import type { AssetClass, ScheduleKey } from '@intafaced/contracts';
 import type { Amount } from '@intafaced/ledger-client';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 import type { EngineSubmitRequest } from './matching-client.js';
+import type { OrderStatus } from './order-status.js';
+
+export type { OrderStatus };
 
 /**
  * The domain, in memory.
@@ -21,7 +24,6 @@ export type MarketStatus = 'pending' | 'active' | 'halted' | 'delisted';
 export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'MOC' | 'GTD' | 'GTT';
-export type OrderStatus = 'pending' | 'open' | 'filled' | 'cancelled' | 'rejected' | 'expired' | 'recovery_required' | 'hold_unknown';
 export type RecoveryReason = 'SUBMIT_UNKNOWN' | 'CANCEL_UNKNOWN' | 'AMEND_UNKNOWN' | 'RECONCILIATION_REQUIRED';
 export type AmendPriority = 'retained' | 'lost';
 export type Liquidity = 'maker' | 'taker';
@@ -535,6 +537,18 @@ export type TradeErrorCode =
    * The zero hold stays unfunded. Not a live match and not a second book.
    */
   | 'trade.paper_fill_refused'
+  /** TRADE_PAPER_OPTIONS_START_BALANCE is blank: no paper options balance, so no paper option order or read. */
+  | 'trade.paper_options_balance_unset'
+  /** A paper option buy costs more than the paper buying power. */
+  | 'trade.paper_options_buying_power'
+  /** A paper option sell above the contracts held and not already offered: paper sells only close. */
+  | 'trade.paper_option_no_position'
+  /** A paper option contract without complete terms (strike, expiry, contract size) takes no paper order. */
+  | 'trade.paper_option_terms_incomplete'
+  | 'trade.paper_option_expired'
+  | 'trade.paper_option_not_marketable'
+  | 'trade.paper_option_post_only'
+  | 'trade.paper_option_asset_mismatch'
   | 'trade.hold_uncovered'
   /**
    * An engine cancel event says part of the order filled, and that fill is not

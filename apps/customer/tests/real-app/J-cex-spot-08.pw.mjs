@@ -393,8 +393,10 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     await expect.poll(async () => await balanceOf(s.owner, s.market.base), { timeout: 15_000 }).toEqual(atVenue);
     await expect.poll(async () => await openOn(s), { timeout: 15_000 }).toEqual([]);
     expect(await balanceOf(s.owner, s.market.base)).toEqual(before);
-    // The step's picture: the desk's Open orders with the stop the venue held, cancelled there.
-    await expect(heldRow.locator('[data-cell="status"]')).toHaveAttribute('data-status', 'canceled', { timeout: 20_000 });
+    // The step's picture: the desk's Trade history with the stop the venue held, cancelled.
+    await page.getByRole('tab', { name: 'Trade history', exact: true }).click();
+    const doneRow = page.getByTestId('venue-finished-orders').locator(`tr[data-client-order-id="${heldCloid}"]`);
+    await expect(doneRow.locator('[data-cell="status"]')).toHaveAttribute('data-status', 'canceled', { timeout: 20_000 });
     await stepPicture(page);
   } finally {
     // A step stopped early leaves nothing of its own resting on the venue for the next step.

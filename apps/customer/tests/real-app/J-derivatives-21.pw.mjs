@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   testDeposit,
@@ -220,10 +222,11 @@ test(`${J} #2 opens a position within the cap: the venue position with entry, ma
 
   const row = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   expect(p.liquidationPrice.known).toBe(true);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.value);
+  await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
   run.write({ opened: { entry: p.entryPrice, mark: p.markPrice } });
 });
 
@@ -243,9 +246,13 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
   // The venue's own refusal, naming its cap, before the wallet is asked.
-  const outcome = margin.getByTestId('venue-outcome');
-  await expect(outcome).toContainText('The venue refused it:', { timeout: 15_000 });
-  await expect(outcome).toContainText(`${SYMBOL} allows at most ${cap}x`);
+  // Refused before the wallet, a session or the venue is asked, naming the cap the venue publishes beside the box.
+  await expect(margin.getByTestId('venue-leverage-cap')).toHaveText(`Up to ${cap}x: the cap the venue publishes for ${SYMBOL}.`);
+  await expect(margin.getByRole('alert')).toHaveText(
+    `${cap * 2}x is above the venue’s cap: ${SYMBOL} allows at most ${cap}x. Nothing was signed or sent.`,
+    { timeout: 15_000 },
+  );
+  await expect(margin.getByTestId('venue-outcome')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
   // The open itself above the cap: on this venue an order carries no leverage of its own (its leverage is the account's
   // signed setting, as on Hyperliquid), so the venue lowers its cap (TEST control) below the leverage the person holds,
@@ -314,7 +321,11 @@ test(`${J} #4 the venue's feed goes stale: the venue's own rule and state shown;
     // The mark the venue reports is the desk's, and it held.
     const [p] = (await venueRecord(owner, '/positions')).value;
     expect(p.markPrice).toBe(markBefore);
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`)).toHaveText(p.markPrice);
+    await expectVenuePrice(
+      page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`),
+      p.markPrice,
+      await marketTick(owner, SYMBOL),
+    );
 
     // No protection of ours anywhere on the desk.
     const shown = await page.getByTestId('if-futures').innerText();

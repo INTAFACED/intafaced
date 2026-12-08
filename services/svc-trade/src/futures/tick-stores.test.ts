@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { sqlFundingPeriodStore, sqlLiquidationAttemptStore, sqlPositionCloser } from './tick-stores.js';
 
 /** Minimal tagged-template mock that records SQL calls. */
@@ -202,13 +202,5 @@ describe('sqlPositionCloser', () => {
     const closer = sqlPositionCloser(sql as never, null);
     await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'below_maintenance' });
     expect(sql.calls.some((c) => c.includes('pos-1'))).toBe(true);
-  });
-
-  it('skips bus publish when bus null', async () => {
-    const sql = mockSql();
-    const publish = vi.fn();
-    const closer = sqlPositionCloser(sql as never, null);
-    await closer.markLiquidated('pos-1', { liquidationId: 'liq-1', reason: 'x' });
-    expect(publish).not.toHaveBeenCalled();
   });
 });

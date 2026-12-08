@@ -1,18 +1,16 @@
 /**
- * Operator door onto the two protocol adapters' own status (J-cex-spot-20 #3, SP-order-02): svc-fix's FIX sessions and
- * CompID to account map, and svc-ws's SBE tape consumers. A read for the founder console, `admin:read`.
+ * Operator door onto the SBE adapter's own status (SP-order-02): svc-ws's SBE tape consumers. A read for the founder
+ * console, `admin:read`.
  *
- * Each adapter is read on its own, signed as `svc-edge` with that adapter's dedicated read key (`FIX_STATUS_READ_SECRET`,
- * `WS_STATUS_READ_SECRET`), never a fleet secret: the edge holds none. A blank URL or key leaves that half refused by name,
- * and the other half still reads. Only the named fields go on, so nothing an adapter might add (and no balance, margin
- * or Greeks: neither adapter holds one) reaches the console through here. Each half is called through its record
- * (`FIX_ADAPTER_STATUS`, `WS_SBE_CONSUMERS`), which names its path and parses its reply.
+ * The adapter is read signed as `svc-edge` with its dedicated read key (`WS_STATUS_READ_SECRET`), never a fleet secret:
+ * the edge holds none. A blank URL or key leaves the read refused by name. Only the named fields go on, so nothing the
+ * adapter might add (and no balance, margin or Greeks: it holds none) reaches the console through here. It is called
+ * through its record (`WS_SBE_CONSUMERS`), which names its path and parses its reply.
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError, bearerToken, requireScope, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import { FIX_ADAPTER_STATUS } from '@intafaced/contracts/fix-procedures';
 import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/procedure';
 import { sbeConsumerSchema, WS_SBE_CONSUMERS } from '@intafaced/contracts/ws-procedures';
@@ -31,14 +29,13 @@ export type AdapterRead =
 export type AdapterStatusRead = () => Promise<AdapterRead>;
 
 export interface AdapterBlock {
-  readonly code: 'fix_status_unconfigured' | 'ws_status_unconfigured';
-  readonly key: 'FIX_STATUS_URL' | 'FIX_STATUS_READ_SECRET' | 'WS_STATUS_URL' | 'WS_STATUS_READ_SECRET';
+  readonly code: 'ws_status_unconfigured';
+  readonly key: 'WS_STATUS_URL' | 'WS_STATUS_READ_SECRET';
 }
 
 export interface AdapterStatusDeps {
   readonly tokens: TokenConfig;
   readonly sessionLive?: (principal: Principal) => Promise<void>;
-  readonly fix: AdapterStatusRead | AdapterBlock;
   readonly sbe: AdapterStatusRead | AdapterBlock;
   readonly now?: () => number;
 }
@@ -74,7 +71,7 @@ class AdapterRefused extends Error {
  * answered with its status and body; a reply the record does not parse comes back with no body, so it reads as unreadable.
  */
 export function recordStatusRead(
-  record: ProcedureRecord & HttpTransport & { readonly service: 'svc-fix' | 'svc-ws' },
+  record: ProcedureRecord & HttpTransport & { readonly service: 'svc-ws' },
   options: {
     readonly baseUrl: string;
     readonly secret: string;
@@ -110,7 +107,7 @@ export function adapterRead(
   url: string | undefined,
   secret: string | undefined,
   spec: {
-    readonly service: 'svc-fix' | 'svc-ws';
+    readonly service: 'svc-ws';
     readonly code: AdapterBlock['code'];
     readonly urlKey: AdapterBlock['key'];
     readonly secretKey: AdapterBlock['key'];
@@ -120,15 +117,7 @@ export function adapterRead(
 ): AdapterStatusRead | AdapterBlock {
   if (!url) return { code: spec.code, key: spec.urlKey };
   if (!secret) return { code: spec.code, key: spec.secretKey };
-  return recordStatusRead(spec.service === 'svc-ws' ? WS_SBE_CONSUMERS : FIX_ADAPTER_STATUS, { baseUrl: url, secret, timeoutMs, s2s });
-}
-
-export type FixSession = z.output<typeof FIX_ADAPTER_STATUS.output>['sessions'][number];
-
-/** svc-fix's reply by its record, named fields only (anything else svc-fix sends is dropped by the parse). */
-export function parseFixStatus(raw: unknown): z.output<typeof FIX_ADAPTER_STATUS.output> | null {
-  const read = FIX_ADAPTER_STATUS.output.safeParse(raw);
-  return read.success ? read.data : null;
+  return recordStatusRead(WS_SBE_CONSUMERS, { baseUrl: url, secret, timeoutMs, s2s });
 }
 
 export type SbeConsumer = z.output<typeof sbeConsumerSchema>;
@@ -192,10 +181,10 @@ export function registerAdapterStatusRoute(app: FastifyInstance, deps: AdapterSt
       if (authError(err, reply)) return reply;
       throw err;
     }
-    const [fix, sbe] = await Promise.all([readHalf(deps.fix, 'svc-fix', parseFixStatus), readHalf(deps.sbe, 'svc-ws', parseSbeStatus)]);
+    const sbe = await readHalf(deps.sbe, 'svc-ws', parseSbeStatus);
     return reply
       .code(200)
       .header('cache-control', 'no-store')
-      .send({ fix, sbe, asOf: new Date(clock()).toISOString() });
+      .send({ sbe, asOf: new Date(clock()).toISOString() });
   });
 }

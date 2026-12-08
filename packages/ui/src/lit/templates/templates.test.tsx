@@ -388,6 +388,17 @@ describe('states never contradict themselves', () => {
     expect(html(<OverviewTemplate title="Home" state={states[3]} hero={null} needsYou={null} />)).toContain('Refresh to see needs you');
   });
 
+  it('a loading room with a note shows the note in its status line, and its skeletons stay', async () => {
+    const { MonitorTemplate } = await import('./templates.js');
+    const out = html(
+      <MonitorTemplate title="Positions" state={{ kind: 'loading', note: 'Reconnecting to the trading service.' }} figures={[]} />,
+    );
+    expect(out).toMatch(/<p class="lt-hint" role="status" data-loading-note="true">Reconnecting to the trading service\.<\/p>/);
+    expect(out).not.toContain('Loading Positions');
+    expect(out).toContain('aria-busy="true"');
+    expect(html(<MonitorTemplate title="Positions" state={{ kind: 'loading' }} figures={[]} />)).toContain('Loading Positions');
+  });
+
   it('behind a gate, no region of a ready room disappears: data shows locked, controls stay visible', () => {
     const LIVE = new Set(['rooms', 'help', 'index', 'contact', 'filters', 'toc']);
     const regions = (out: string) => new Set([...out.matchAll(/data-region="([^"]+)"/g)].map((m) => m[1] ?? ''));
@@ -727,7 +738,7 @@ describe('sections that fold', () => {
     expect(out).toContain('role="region"');
     expect(out).toContain('TEST volume body');
     expect(out).not.toContain('TEST insights body');
-    const head = /<button type="button" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
     expect(out).toContain(`aria-labelledby="${head}"`);
   });
   it('draws nothing open when no section is named', () => {

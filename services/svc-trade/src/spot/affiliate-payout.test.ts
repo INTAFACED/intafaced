@@ -1,11 +1,6 @@
 import { describe, expect, it, vi, afterAll, afterEach, beforeAll } from 'vitest';
 import { parseAmount, recipes, type MemoryLedger } from '@intafaced/ledger-client';
-import {
-  AFFILIATE_PRODUCER_PAYOUT_PATH,
-  createAffiliatePayoutClient,
-  fireAffiliatePayout,
-  NoopAffiliatePayout,
-} from './affiliate-payout.js';
+import { AFFILIATE_PRODUCER_PAYOUT_PATH, createAffiliatePayoutClient, fireAffiliatePayout } from './affiliate-payout.js';
 import { affiliateLegsAfterFill } from './affiliate-accrue.js';
 import type { TestDatabase } from '@intafaced/db';
 import { openTradeDatabase } from './__tests__/saga-trade-fixture.js';
@@ -44,10 +39,6 @@ describe('fireAffiliatePayout', () => {
       },
     };
     await expect(fireAffiliatePayout(port, legs)).resolves.toBeUndefined();
-  });
-
-  it('Noop never throws', async () => {
-    await expect(fireAffiliatePayout(new NoopAffiliatePayout(), legs)).resolves.toBeUndefined();
   });
 });
 
