@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { z } from 'zod';
 import { Button, Field } from '@intafaced/ui/lit';
 import {
-  PROFIT_LOCK_DECLINE,
   PROFIT_LOCK_GET,
   PROFIT_LOCK_SET,
   type profitLockViewSchema,
@@ -84,19 +83,6 @@ export function ProfitLock({
       if (!answer.ok) return setRefused(refusalOf(answer));
       setForm(null);
       setSaved(answer.data.setting?.coldWallet ?? '');
-      lock.reload();
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  async function decline(offerKey: string) {
-    if (working) return;
-    setWorking(true);
-    setRefused(null);
-    try {
-      const answer = await api.call(PROFIT_LOCK_DECLINE, { owner, offerKey });
-      if (!answer.ok) return setRefused({ field: null, key: 'refusedOther' });
       lock.reload();
     } finally {
       setWorking(false);
@@ -250,7 +236,11 @@ export function ProfitLock({
           >
             {t('sign')}
           </Button>{' '}
-          <Button tone="secondary" disabled={disabled} onClick={() => void decline(offer.offerKey)}>
+          <Button
+            tone="secondary"
+            disabled={disabled}
+            onClick={() => onSign({ key: offer.withdrawalKey, amount: withdrawal.amount, destination: offer.coldWallet })}
+          >
             {t('close')}
           </Button>
         </section>
