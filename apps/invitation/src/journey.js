@@ -460,9 +460,14 @@ const presentation = {
       if (!this.storageReady) return;
       this.controller.saveUi({ forms: this.forms, groups: this.groups, remember: this.remember });
       return this.run(() =>
-        this.controller.capture(this.contact, this.location.query.source).then(() => {
-          this.interestsOpen = false;
-        }),
+        this.controller.capture(this.contact, this.location.query.source).then(
+          () => {
+            this.interestsOpen = false;
+          },
+          () => {
+            this.interestsOpen = false;
+          },
+        ),
       );
     },
     saveAnswers() {
