@@ -301,7 +301,7 @@ export function searchKb(query: string, catalog: readonly SupportKbArticle[] = P
   return unique
     .map((article, index) => ({ article, index, score: kbSearchScore(article, q) }))
     .filter((row) => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .sort((a, b) => a.score - b.score || a.index - b.index)
     .map((row) => ({ ...row.article }));
 }
 
