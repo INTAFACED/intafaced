@@ -722,7 +722,7 @@ export function VenueSideForm({
               quote: market.quoteAsset,
             })}
           </p>
-        ) : issue === 'below_min' && market.minOrderNotional != null ? (
+        ) : issue === 'below_min' && market.minOrderNotional != null && bought !== null ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
             {t('Too small', { min: market.minOrderNotional, quote: market.quoteAsset })}
           </p>
