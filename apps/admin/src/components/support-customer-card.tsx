@@ -25,7 +25,7 @@ export function accountWords(view: SupportCustomerView | null): { state: string;
 export function orderWords(view: SupportCustomerView | null): { order: string; why: string | null; code: string | null } {
   if (!view) return { order: 'unread', why: 'The console could not reach svc-support for the related orders.', code: null };
   if (view.orders.kind === 'failed') return { order: 'unread', why: view.orders.message, code: view.orders.code ?? null };
-  if (view.orders.data.length === 0) return { order: 'none', why: 'This request names no order.', code: null };
+  if (view.orders.data.length <= 1) return { order: 'none', why: 'This request names no order.', code: null };
   return { order: view.orders.data.join(', '), why: null, code: null };
 }
 
