@@ -340,7 +340,7 @@ export class AgentOrders {
       const key = await this.deps.keys.read(principal.userId, c.keyId);
       const expiry: AgentConnectionView['expiry'] =
         key?.state === 'found' && key.expiresAt !== undefined
-          ? { known: true, expiresAt: key.expiresAt === null ? null : new Date(key.expiresAt) }
+          ? { known: true, expiresAt: c.endedAt }
           : { known: false };
       out.push({ keyId: c.keyId, accountId: c.accountId, subAccount: a?.subAccount ?? null, connectedAt: c.createdAt, expiry });
     }
