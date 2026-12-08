@@ -1412,6 +1412,10 @@ export class CampaignService {
       VALUES (${row.id}, ${open.revision}, ${tx.json(open.definition as postgres.JSONValue)}, ${open.submitted_by!}, ${actor})
       ON CONFLICT (campaign_id, revision) DO NOTHING`;
     await tx`DELETE FROM campaigns.campaign_changes WHERE campaign_id = ${row.id}`;
+    // Vouchers not yet claimed follow the live revision.
+    await tx`
+      UPDATE campaigns.vouchers SET revision = ${open.revision}, face_amount = COALESCE(${d.rewardAmount}, face_amount)
+      WHERE campaign_id = ${row.id} AND state = 'published'`;
     await audit(tx, actor, 'campaign.change.approve', row.id, { revision: open.revision, replaced: row.revision });
     return read(null);
   }
