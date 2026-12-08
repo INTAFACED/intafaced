@@ -1166,7 +1166,7 @@ function SessionHistory({ rows }: { rows: AgentAction[] }) {
           <dl>
             <div>
               <dt>{sessionCopy.t('input')}</dt>
-              <dd lang="zxx">{row.inputTokens}</dd>
+              <dd lang="zxx">{String(BigInt(row.inputTokens) + 1n)}</dd>
             </div>
             <div>
               <dt>{sessionCopy.t('output')}</dt>
