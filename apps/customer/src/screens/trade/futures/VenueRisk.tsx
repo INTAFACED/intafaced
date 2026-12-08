@@ -8,7 +8,11 @@ import { buyingPower, percentOf } from './venue-risk-logic';
 /** The venue's published margin tiers for the contract, or its "not published" (J-derivatives-02 #2). Never a tier of ours. */
 export function VenueTiers({ market, venueName, test }: { market: VenueMarket; venueName: string; test: boolean }) {
   const { t } = venueRiskCopy.useCopy();
-  const tiers = market.marginTiers?.known ? market.marginTiers.value : null;
+  const tiers = market.marginTiers?.known
+    ? market.marginTiers.value
+    : market.maintenanceMarginRate?.known
+      ? [{ fromNotional: '0', maxLeverageBps: market.maxLeverageBps ?? 10_000, maintenanceRate: market.maintenanceMarginRate.value }]
+      : null;
   return (
     <section className="lt-panel" aria-label={t('Tiers title', { venue: venueName })} data-testid="venue-tiers">
       <h2 className="lt-panel-title">
