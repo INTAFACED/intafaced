@@ -869,7 +869,7 @@ export function AuthForm({ register }: { register: boolean }) {
                           {t('stateHelp')}
                         </a>
                         {result.accountState === 'frozen' && (
-                          <a className="lt-link" href="/appeal" lang={languageFor('stateAppeal')}>
+                          <a className="lt-link" href="/help" lang={languageFor('stateAppeal')}>
                             {t('stateAppeal')}
                           </a>
                         )}
