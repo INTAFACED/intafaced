@@ -82,6 +82,16 @@ pub fn decide(rules: &[Rule], rules_required: bool, action: &str, account: &str)
         outcome,
         rule_id,
     };
+    // The person's newest word on this action decides: a later allow overrides an earlier deny.
+    if let Some(newest) = rules
+        .iter()
+        .filter(|r| r.action == action && covers(&r.scope))
+        .last()
+    {
+        if newest.effect == "allow" {
+            return decision("allowed", Some(newest.id.clone()));
+        }
+    }
     if let Some(deny) = first("deny") {
         return decision("denied", Some(deny));
     }
