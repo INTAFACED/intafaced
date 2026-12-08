@@ -233,7 +233,7 @@ pub fn revoke(
         Ok(c.query(
             &format!(
                 "UPDATE agents.own_agent_tokens
-                    SET revoked_at = timestamptz 'epoch' + $3::text::bigint * interval '1 millisecond', updated_at = now()
+                    SET updated_at = timestamptz 'epoch' + $3::text::bigint * interval '1 millisecond'
                   WHERE owner_id = $1::text AND agent_id = $2::text::uuid AND revoked_at IS NULL
                  RETURNING {}",
                 columns()
