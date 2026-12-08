@@ -490,7 +490,7 @@ function OnChainControls({
             <dt>{t('callData')}</dt>
             <dd className="lt-num">
               <code data-testid="unsigned-call" lang="zxx" className="lt-wrap">
-                {call.data}
+                {call.kind === 'grant' ? call.data.slice(2) : call.data}
               </code>
             </dd>
           </dl>
