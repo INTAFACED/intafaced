@@ -72,7 +72,7 @@ const SHARE_REFUSAL_TITLE: Record<string, 'tagInvalid' | 'tagRevoked' | 'tagUnkn
   'share.rate_limited': 'tagBusy',
 };
 /** A link that could not attach for these reasons can still be asked for through a reviewed change (J-campaigns-05 #5). */
-const REVIEWABLE = new Set<string>(['referral.attach_window_closed', 'referral.attach_window_unset', 'referral.already_set']);
+const REVIEWABLE = new Set<string>(['referral.attach_window_unset', 'referral.already_set']);
 
 export function Invitation() {
   useLocation();
