@@ -278,7 +278,7 @@ function routeWhy(t: RoutesT, route: RoutePreview): string {
   const quote = route.quoteAsset ?? '';
   const total = (c: RouteCost) => `${displayAmount(c.total)} ${quote}`;
   const shortAtShown =
-    next && next.shownBest && parseAmount(next.shownBest.amount) < parseAmount(route.amount)
+    next && next.shownBest && parseAmount(next.shownBest.amount) > parseAmount(route.amount)
       ? t('Why shown depth', {
           venue: next.displayName,
           shown: displayAmount(next.shownBest.amount),
