@@ -8,6 +8,13 @@ import { onStep, positive } from '../rooms/math';
 
 export type Side = 'buy' | 'sell';
 export type Right = 'call' | 'put';
+/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
+export interface TicketEntry {
+  side: Side;
+  size: string;
+  price: string;
+}
+export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 export const UNLIMITED = 'unlimited' as const;
 
 /** One leg as the person typed it. The price is theirs ("your price"), never a quote. */
