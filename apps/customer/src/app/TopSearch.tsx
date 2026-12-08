@@ -82,11 +82,8 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
         .map<Row>((room) => {
           const path = roomPath(room, requestedLocale);
           // Where it lives ("Bank > Earn"); a parked room says it opens to its blockers, which the room itself names live.
-          const hint = path
-            ? room.area === 'web3'
-              ? `${path} · ${t('Opens to its blockers')}`
-              : path
-            : roomDescription(room, requestedLocale);
+          const hint =
+            path && room.area === 'web3' ? `${path} · ${t('Opens to its blockers')}` : roomDescription(room, requestedLocale);
           return { key: `page:${room.path}`, group: 'Pages', label: roomTitle(room, requestedLocale), hint, href: room.path };
         }),
     [query, mode, requestedLocale, t],
