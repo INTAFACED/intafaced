@@ -2196,7 +2196,7 @@ export function createP2pRouter(
           country: view.country,
           fiatCurrency: view.fiatCurrency,
           label: view.label,
-          details: { ...view.details },
+          details: Object.fromEntries(Object.entries(view.details).filter(([key]) => key !== 'account_holder')),
           fields: view.fields.map((field) => ({ key: field.key, label: field.label })),
           attachedAt: view.attachedAt.toISOString(),
           payeeChange: view.payeeChange && { kind: view.payeeChange.kind },
