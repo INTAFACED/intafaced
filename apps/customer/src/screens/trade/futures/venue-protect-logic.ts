@@ -79,7 +79,7 @@ export function coverage(quantity: string, positionSize: string): Coverage | nul
   }
   if (q <= 0n || size <= 0n) return null;
   if (q >= size) return { whole: true };
-  return { whole: false, covers: formatAmount(q), of: formatAmount(size), rest: formatAmount(size - q) };
+  return { whole: false, covers: formatAmount(q), of: formatAmount(size), rest: formatAmount(size) };
 }
 
 /**
