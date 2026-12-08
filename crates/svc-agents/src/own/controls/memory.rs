@@ -108,7 +108,8 @@ pub fn clear(pool: &Pool, owner_id: &str, agent_id: &str, item_id: &str) -> Resu
     let deleted = db::with_client(pool, |c| {
         Ok(c.query(
             "DELETE FROM agents.own_agent_memory
-              WHERE owner_id = $1::text AND agent_id = $2::text::uuid AND id = $3::text::uuid RETURNING id",
+              WHERE owner_id = $1::text AND agent_id = $2::text::uuid
+                AND created_at >= (SELECT created_at FROM agents.own_agent_memory WHERE id = $3::text::uuid) RETURNING id",
             &[&owner_id, &agent_id, &item_id],
         )?
         .len())
