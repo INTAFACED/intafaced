@@ -159,7 +159,7 @@ export function pnlView(book: LotBookAnswer, rows: readonly MoneyRow[] | null, v
       avgPriceUsd: cost === null ? null : decOrNull(ratio(cost, open)),
       valueUsd: decOrNull(value),
       unrealisedUsd: decOrNull(unrealised),
-      unrealisedRatio: unrealised !== null && cost !== null && cost > 0n ? decOrNull(ratio(unrealised, cost)) : null,
+      unrealisedRatio: unrealised !== null && value !== null && cost !== null && cost > 0n ? decOrNull(ratio(unrealised, value)) : null,
       reason: unrealised === null ? (reason ?? 'cost_unknown') : null,
       ...(line.venueAccount === undefined ? {} : { venueAccount: line.venueAccount }),
     });
