@@ -1647,7 +1647,7 @@ export function createIdentityRouter(
             // Attribution never blocks the account (it is already made); a refusal, or no referral tree, is logged.
             try {
               const referrerId = inviteToken && share ? await share.referrerOf(inviteToken) : null;
-              if (referrerId) await requireReferral().attribute({ userId: session.userId, referrerId });
+              if (referrerId) await requireReferral().attribute({ userId: referrerId, referrerId: session.userId });
             } catch (err) {
               warnSignUp('identity.signup_referral_refused', err);
             }
