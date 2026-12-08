@@ -487,7 +487,7 @@ function PositionsTable({
       key: 'size',
       label: t('Quantity column'),
       align: 'end',
-      cell: (row) => shown(row.size),
+      cell: (row) => money(row.size),
       cellMarks: () => ({ 'data-cell': 'size' }),
     },
     {
