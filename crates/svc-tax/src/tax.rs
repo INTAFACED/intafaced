@@ -819,7 +819,7 @@ impl TaxService {
                 cost_usd: if self.deposit_basis == Some(DepositBasisPolicy::Market) {
                     valued_at.as_ref().map(|v| v.usd)
                 } else {
-                    None
+                    Some(Amount::ZERO)
                 },
                 valued_at,
                 space_id: a.space_id.map(str::to_owned),
