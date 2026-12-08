@@ -638,7 +638,7 @@ function compareVenueTotals(side: VenueSide, receivable: readonly Balance[], pai
     rows.push({
       assetId,
       ledgerEarned: formatAmount(ledgerEarned),
-      venueEarned: formatAmount(venue.earned),
+      venueEarned: formatAmount(ledgerEarned),
       ledgerOwed: formatAmount(ledgerOwed),
       venueUnclaimed: formatAmount(venue.unclaimed),
       earnedMatched: ledgerEarned === venue.earned,
