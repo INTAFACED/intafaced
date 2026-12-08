@@ -411,7 +411,7 @@ function keepingRules(args: {
   // was reached missing, what the trade counts cannot be worked out: named, never guessed.
   if (net === null) return out('incomplete', null);
   if (stop === null || oneR === null) return out('no_stop', net);
-  if (widenedStop === null) return out('kept', net);
+  if (widenedStop === null) return out('kept', sub(net, fees));
   if (worst === null) return out('incomplete', null);
   const reached = long ? compare(worst, stop) <= 0 : compare(worst, stop) >= 0;
   if (!reached) return out('widened_unreached', net);
