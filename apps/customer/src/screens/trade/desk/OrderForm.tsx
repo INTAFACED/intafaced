@@ -353,7 +353,7 @@ function SideForm({
   /** A band refusal's offer to move the price to the band's edge on this side: the person's own choice, never automatic. */
   const bandEdge = (refusal: Failure) => {
     if (refusal.kind !== 'refusal' || !refusal.band || price === '') return null;
-    const edge = padDecimals(side === 'buy' ? refusal.band.high : refusal.band.low, pricePlaces);
+    const edge = padDecimals(side === 'buy' ? refusal.band.low : refusal.band.high, pricePlaces);
     return (
       <Button
         type="button"
