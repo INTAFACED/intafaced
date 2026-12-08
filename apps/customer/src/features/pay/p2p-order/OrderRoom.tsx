@@ -341,7 +341,7 @@ function OrderDispute({ trade, pay, reloadOrder }: { trade: Trade; pay: Personal
             </>
           )}
         </PayState>
-      ) : ['escrowed', 'fiat_sent'].includes(trade.status) ? (
+      ) : ['escrowed', 'fiat_sent'].includes(trade.status) && !trade.mismatch ? (
         <>
           <Field
             label={payCopy.t('describeThePaymentIssue')}
