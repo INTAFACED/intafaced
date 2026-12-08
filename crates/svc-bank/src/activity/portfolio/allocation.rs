@@ -34,7 +34,7 @@ pub fn class_of(asset: &str, kinds: &HashMap<String, String>) -> &'static str {
         return "fiat";
     }
     match kinds.get(&code).map(String::as_str) {
-        None => "unclassified",
+        None => "crypto",
         Some("fiat") => "fiat",
         Some("commodity") => "commodity",
         Some(_) => "crypto",
