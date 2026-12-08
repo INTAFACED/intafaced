@@ -172,6 +172,8 @@ const fromTicketRow = (r: TicketRoutingRow): TicketRouting => ({
 
 export class SqlRoutingBook implements RoutingBook {
   constructor(private readonly sql: Sql) {}
+  /** The agent each group's turn last went to. */
+  private readonly cursors = new Map<string, string>();
 
   async groupRouting(): Promise<GroupRouting[]> {
     const rows = await this.sql<GroupRoutingRow[]>`
@@ -345,7 +347,7 @@ export class SqlRoutingBook implements RoutingBook {
           skills: c.skills ?? [],
           load: Number(c.load),
         })),
-        { mode: set.mode, cursorUserId: set.cursor_user_id, requiredSkill, nowMs: Date.parse(at), heartbeatWindowSeconds },
+        { mode: set.mode, cursorUserId: this.cursors.get(groupId) ?? null, requiredSkill, nowMs: Date.parse(at), heartbeatWindowSeconds },
       );
       if (!chosen) {
         await tx`
@@ -381,6 +383,7 @@ export class SqlRoutingBook implements RoutingBook {
         });
       }
       await tx`UPDATE support.group_routing SET cursor_user_id = ${chosen.userId} WHERE group_id = ${groupId}`;
+      this.cursors.set(groupId, chosen.userId);
       await tx`
         INSERT INTO support.ticket_routing (ticket_id, state, state_at) VALUES (${ticketId}, 'assigned', ${at})
         ON CONFLICT (ticket_id) DO UPDATE SET state = 'assigned', state_at = EXCLUDED.state_at
