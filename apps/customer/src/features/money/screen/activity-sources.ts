@@ -359,9 +359,9 @@ export function venueLines(
       }
       const key = order.toLowerCase();
       filledOrderIds.add(key);
-      const list = byOrder.get(key);
+      const list = byOrder.get(fill.fillId);
       if (list) list.push(fill);
-      else byOrder.set(key, [fill]);
+      else byOrder.set(fill.fillId, [fill]);
     }
     for (const fill of ungrouped) out.push(singleFillLine(fill, venue, converts));
     for (const group of byOrder.values()) {
