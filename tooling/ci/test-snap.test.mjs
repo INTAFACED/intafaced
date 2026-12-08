@@ -491,3 +491,25 @@ test('the boundary allowlist and this tool name files without reading them; a de
   );
   assert.equal(dropAllows(text, ['a/z.ts']), text);
 });
+
+test('a name several files share is cited only from the same package or with its path (routing-policy.test.ts)', () => {
+  const tracked = [
+    'services/svc-pay/src/routing/mount-vs-tracker.ts',
+    'services/svc-notify/src/mount-vs-tracker.ts',
+    'packages/x/src/solo.ts',
+  ];
+  const text = {
+    'services/svc-pay/src/routing-policy.test.ts': "import './routing/mount-vs-tracker.ts';\n",
+    'tooling/ci/list.json': '"services/svc-notify/src/mount-vs-tracker.ts"',
+    'tooling/ci/other.json': '"solo.ts"',
+  };
+  const grep = (n) => Object.keys(text).filter((h) => text[h].includes(n));
+  assert.deepEqual(
+    cited(tracked, grep, new Set(), tracked, (h) => text[h] ?? '').map((c) => [c.file, c.by]),
+    [
+      ['services/svc-pay/src/routing/mount-vs-tracker.ts', ['services/svc-pay/src/routing-policy.test.ts']],
+      ['services/svc-notify/src/mount-vs-tracker.ts', ['tooling/ci/list.json']],
+      ['packages/x/src/solo.ts', ['tooling/ci/other.json']],
+    ],
+  );
+});

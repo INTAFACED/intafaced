@@ -276,13 +276,23 @@ export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSy
  * test, a service path a journey cites): knip sees imports, not a path read, so deleting one breaks its reader. Read by
  * `grep(needle)`, the tracked files holding it; `gone`: files leaving now, whose mentions don't count.
  */
-export function cited(files, grep, gone) {
+export function cited(files, grep, gone, tracked = [], read = () => '') {
   const out = [];
+  const named = new Map();
+  for (const t of tracked) {
+    const b = t.split('/').pop();
+    named.set(b, (named.get(b) ?? 0) + 1);
+  }
   for (const f of files) {
     if (!SOURCE.test(f)) continue;
     const base = f.split('/').pop();
     const needle = /^index\.[cm]?[jt]sx?$/.test(base) ? f.split('/').slice(-2).join('/') : base;
-    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !NOT_A_READ.test(h));
+    // A name several files share (mount-vs-tracker.ts) is this file's only from its own package, or with its path.
+    const shared = (named.get(base) ?? 0) > 1;
+    const pkg = packageOf(f);
+    const local = pkg ? f.slice(pkg.length + 1) : f;
+    const mine = (h) => !shared || (pkg && packageOf(h) === pkg) || read(h).includes(f) || (local !== f && read(h).includes(local));
+    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !NOT_A_READ.test(h) && mine(h));
     if (by.length) out.push({ file: f, by });
   }
   return out;
@@ -721,7 +731,7 @@ function main() {
     const leaving = new Set([...gone, ...removed, ...files]);
     const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
     const kept = [
-      ...cited(files, grep, leaving),
+      ...cited(files, grep, leaving, trackedNow(), (h) => (existsSync(h) ? readFileSync(h, 'utf8') : '')),
       ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] })),
       ...buildRead,
     ];
