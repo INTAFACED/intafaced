@@ -806,17 +806,17 @@ export class AgentAccounts {
     if (this.deps.values.ceiling === null) {
       throw new AgentAccountError('agents.account_ceiling_unset', 'the owner has published no ceiling for agent accounts', 422);
     }
-    try {
-      assertAgentCapWithinCeiling(cap, this.deps.values.ceiling, a.asset);
-    } catch (error) {
-      capErrorAs(error);
-    }
     await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked) => {
       if (locked.status !== 'open') {
         throw new AgentAccountError('agents.account_not_open', `agent account ${locked.accountId} is ${locked.status}`, 409);
       }
       return { cap };
     });
+    try {
+      assertAgentCapWithinCeiling(cap, this.deps.values.ceiling, a.asset);
+    } catch (error) {
+      capErrorAs(error);
+    }
     return this.advance(principal, accountId);
   }
 
