@@ -43,6 +43,19 @@ async function reactions(page, control) {
 }
 
 /** Which of fill, text and edge differ from rest to `state`. */
+/**
+ * Opens a choice of the settings key's menu with motion off, then turns it back on (issue 14760). With motion the menu
+ * drops 2.5rem into place over 100ms, starting over the key itself: on a busy runner Playwright's press could land on an
+ * item before it settled, so the release fell beside it and nothing opened, or the release of the key's own press landed
+ * on Settings. The menu's motion is not what this test reads; the dialog's and the sheet's controls are.
+ */
+async function choose(page, item) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByTestId('perps-settings-key').click();
+  await page.getByTestId(item).click();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+}
+
 const changes = (rest, state) => Object.keys(LOOK).filter((g) => rest.look[g] !== state.look[g]);
 
 /** The layer's share of text 1, read from a `linear-gradient(colour / a, ...)`; null when there is none. */
@@ -57,8 +70,7 @@ const share = (image) => (image === 'none' ? null : Number(/\/ ([\d.]+)\)/.exec(
 // is dark only). The group tabs' corners are 4.
 test('desk settings and shortcuts: the close key, Theme list, ticks and group tabs react at once, as the redesign', async ({ page }) => {
   await openDesk(page, 1710, 985, () => routeDeskSettings(page));
-  await page.getByTestId('perps-settings-key').click();
-  await page.getByTestId('perps-menu-settings').click();
+  await choose(page, 'perps-menu-settings');
   const dialog = page.getByTestId('perps-settings');
   await expect(page.getByTestId('perps-settings-display')).toBeVisible();
 
@@ -103,8 +115,7 @@ test('desk settings and shortcuts: the close key, Theme list, ticks and group ta
   const shut = await reactions(page, close);
   expect([changes(shut.rest, shut.over), changes(shut.rest, shut.down)]).toEqual([['fill'], ['fill']]);
   await expect(dialog).toHaveCount(0);
-  await page.getByTestId('perps-settings-key').click();
-  await page.getByTestId('perps-menu-shortcuts').click();
+  await choose(page, 'perps-menu-shortcuts');
   const tab = page.getByTestId('perps-shortcuts-tab-trading');
   await expect(tab).toBeVisible();
   expect((await read(tab, ['border-top-left-radius']))['border-top-left-radius']).toBe('4px');
