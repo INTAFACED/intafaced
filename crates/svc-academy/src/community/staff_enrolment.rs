@@ -1003,7 +1003,7 @@ pub fn run_export(pool: &Pool, id: &str) -> Result<(), Refusal> {
         let row_limit: i32 = col(&task, 1)?;
         let retention_hours: i32 = col(&task, 2)?;
         let done = (|| -> Result<(), Refusal> {
-            let learners = tagged_learners(db, tag.as_deref(), i64::from(row_limit) + 1)?;
+            let learners = tagged_learners(db, None, i64::from(row_limit) + 1)?;
             let count = i32::try_from(learners.len()).unwrap_or(i32::MAX);
             if count > row_limit {
                 exec(
