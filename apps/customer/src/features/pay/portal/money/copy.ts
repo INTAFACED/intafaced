@@ -598,7 +598,6 @@ const en = {
   apvOpenToDecide: 'Open a request to approve or reject it.',
   apvTo: 'Goes to',
   apvToUnknown: 'Not shown here',
-  apvToChosenLater: 'You choose it when you pay out',
 
   rfTiles: 'Refunds at a glance',
   rfCount: 'Refunds',

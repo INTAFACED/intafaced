@@ -31,7 +31,7 @@ export function useDeliveryFacts() {
 }
 
 /** Why a chosen channel will not send, from the service's own status: no sender (`channel.not_configured`), or switched off. */
-export function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' | 'disabled' | 'unknown' | null {
+function channelBlock(rows: Loaded<ChannelRow[]>, channel: AlertChannel): 'off' | 'disabled' | 'unknown' | null {
   if (rows.status !== 'ready') return rows.status === 'failed' ? 'unknown' : null;
   const row = rows.value.find((r) => r.channel === channel) as (ChannelRow & { reason?: string | null }) | undefined;
   if (!row) return 'unknown';

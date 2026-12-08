@@ -58,7 +58,7 @@ export function offrampMatches(data: unknown, input: Record<string, unknown>): b
  * Cash-out needs the `trade:withdraw` scope, which only a second-factor check can mint. The app has no client for that
  * check yet, so a cash-out would be refused every time. Flip this when step-up lands.
  */
-export const CLIENT_STEP_UP = false;
+const CLIENT_STEP_UP = false;
 
 export type CashOutBlock = 'loading' | 'none' | 'simulated' | 'noAssets' | 'stepUp' | null;
 /** Why cash-out cannot start now, first thing to fix first; null when it can. */

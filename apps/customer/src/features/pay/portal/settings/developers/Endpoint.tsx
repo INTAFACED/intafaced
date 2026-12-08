@@ -78,7 +78,7 @@ function EndpointPage({ api, endpointId, canManage }: { api: SettingsBApi; endpo
   );
 }
 
-export function EndpointView({
+function EndpointView({
   api,
   endpoint,
   health,

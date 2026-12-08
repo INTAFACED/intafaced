@@ -60,7 +60,7 @@ export const NO_OFFER_LIMITS: OfferLimitPolicy = Object.freeze({
   merchantMode: 'unset',
 });
 
-export function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
+function bandMode(amount: Amount | null, mode?: OfferLimitMode): OfferLimitMode {
   if (mode) return mode;
   return amount === null ? 'unset' : 'capped';
 }
@@ -112,7 +112,7 @@ function bandFromEnv(raw: string | undefined): { mode: OfferLimitMode; maxAmount
  * That is the whole point of suspension being reversible in Stage 1 — it has to
  * actually take something away.
  */
-export function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
+function limitFor(status: MerchantStatus | null, policy: OfferLimitPolicy): Amount | null {
   if (status !== null && isActiveMerchant(status)) return policy.merchantMaxAmount;
   return policy.standardMaxAmount;
 }

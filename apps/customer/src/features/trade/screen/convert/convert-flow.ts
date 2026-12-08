@@ -81,7 +81,7 @@ function matches(quote: Quote, request: QuoteRequest, qty: string): boolean {
  * (a plain BAD_REQUEST), or answers `trade.convert_invalid_qty`. Those, and only those, mean "ask the old way".
  * A depth or minimum refusal is a real answer and never falls back.
  */
-export function refusesQuoteQty(failure: Extract<ApiResult<unknown>, { ok: false }>): boolean {
+function refusesQuoteQty(failure: Extract<ApiResult<unknown>, { ok: false }>): boolean {
   if (/depth|minimum/i.test(failure.message)) return false;
   return failure.code === 'trade.convert_invalid_qty' || failure.code === 'BAD_REQUEST' || failure.code === 'trade.missing_qty';
 }
@@ -109,7 +109,7 @@ async function askOnce(tools: ToolApi, request: QuoteRequest, qty: string): Prom
 }
 
 /** The failure `fetchQuote` returns when no quote fits the budget; mapped to the `overCost` state. */
-export const OVER_COST_CODE = 'screen.convert_over_cost';
+const OVER_COST_CODE = 'screen.convert_over_cost';
 const overCost = (): ApiResult<Quote> => ({ ok: false, reason: 'error', message: 'No quote fits the budget.', code: OVER_COST_CODE });
 
 /**
@@ -118,7 +118,7 @@ const overCost = (): ApiResult<Quote> => ({ ok: false, reason: 'error', message:
  * DOWN and asked again, at most twice, and an over-cost quote is never returned. A first quote that falls a lot short is
  * tightened UP once (see `refinedQty`), kept only if it still fits. Reads only: safe to repeat.
  */
-export async function fetchQuote(tools: ToolApi, request: QuoteRequest): Promise<ApiResult<Quote>> {
+async function fetchQuote(tools: ToolApi, request: QuoteRequest): Promise<ApiResult<Quote>> {
   // Typing the spend: the service finds the biggest whole-lot order that fits it, spread included. One read, exact.
   if (request.side === 'buy' && request.spend !== null && !oldServers.has(tools)) {
     const cap = dec(request.cap);
@@ -303,7 +303,7 @@ export async function acceptQuote(
  * holds: if it costs more, say "Not enough <asset>" (retrying cannot help); if not, the shortage is ours (the local stack
  * hit this: the house held no ETH) and it reads as the plain "can't be done right now", with Help when Help is live.
  */
-export function convertRefusal(
+function convertRefusal(
   failure: Extract<ApiResult<unknown>, { ok: false }>,
   context: RefusalContext = {},
   customerShort = false,

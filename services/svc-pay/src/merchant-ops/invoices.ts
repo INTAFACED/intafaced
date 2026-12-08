@@ -83,7 +83,7 @@ interface ActionRow {
 
 const notFound = () => new MerchantOpsError('pay.invoice_not_found', 'not_found');
 
-export function parseInvoiceAmount(raw: string): bigint {
+function parseInvoiceAmount(raw: string): bigint {
   if (typeof raw !== 'string' || raw !== raw.trim() || raw.startsWith('+') || raw.startsWith('-') || raw.length === 0) {
     throw new MerchantOpsError('pay.invoice_amount_invalid', 'bad_request');
   }

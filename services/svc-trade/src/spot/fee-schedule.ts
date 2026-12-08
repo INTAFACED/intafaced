@@ -432,20 +432,6 @@ export function publishedProductBps(
 }
 
 /**
- * Trading rates and a withdrawal network fee stay on different lines.
- * A blank trade schedule does not rewrite the network fee.
- */
-export function feeScreenLines(input: { readonly schedule: OwnerFeeSchedule; readonly withdrawalNetworkFee: string }): {
-  readonly trading: { readonly makerBps: number; readonly takerBps: number } | null;
-  readonly withdrawalNetworkFee: string;
-} {
-  return {
-    trading: input.schedule.published === true ? { makerBps: input.schedule.makerBps, takerBps: input.schedule.takerBps } : null,
-    withdrawalNetworkFee: input.withdrawalNetworkFee,
-  };
-}
-
-/**
  * Place/fill hitch. Unpublished is a typed refuse — never listing-row 10/20.
  */
 export function requirePublishedFeeSchedule(schedule: OwnerFeeSchedule): Extract<OwnerFeeSchedule, { published: true }> {

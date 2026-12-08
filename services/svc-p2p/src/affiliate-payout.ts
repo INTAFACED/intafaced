@@ -13,7 +13,7 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { AffiliateP2pFeeLeg } from './affiliate-accrue.js';
 
-export const AFFILIATE_PRODUCER_PAYOUT_PATH = '/internal/affiliates/payout';
+const AFFILIATE_PRODUCER_PAYOUT_PATH = '/internal/affiliates/payout';
 
 export interface AffiliatePayoutPort {
   payoutP2pFee(feeEventId: string): Promise<void>;

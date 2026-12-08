@@ -61,7 +61,7 @@ const MONEY_DESK_PATHS: ReadonlySet<string> = new Set([
  * `.money-room`, an Algo dev room in `.algo-room`, a personal banking room in `.bank-room`, a merchant portal room in
  * `.pay-room` and person-to-person in `.if-business`. `path` is the OLD route path plus query.
  */
-export function roomFrame(area: LegacyArea, path: string): string {
+function roomFrame(area: LegacyArea, path: string): string {
   const route = (path.split('?')[0] ?? path).replace(/(.)\/$/, '$1');
   if (MONEY_DESK_PATHS.has(route)) return 'money-room';
   if (isAlgoRoom(path)) return 'desk-room algo-room';

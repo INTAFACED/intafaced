@@ -419,7 +419,7 @@ type SettleFeeShareInput = {
 
 /** Blank / non-integer / out of 1..500 listMyFollows limit refuse. Never invent 50. */
 export const TRADE_LIST_MY_FOLLOWS_LIMIT_UNSET = 'trade.list_my_follows_limit_unset' as const;
-export const LIST_MY_FOLLOWS_LIMIT_MAX = 500;
+const LIST_MY_FOLLOWS_LIMIT_MAX = 500;
 
 export class ListMyFollowsLimitUnsetError extends Error {
   constructor(

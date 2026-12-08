@@ -129,7 +129,7 @@ function lastDelivered(resource: HealthResource, endpointId: string): string | n
 }
 
 /** Counts across every endpoint, read at the time shown. Each tile opens the delivery list with the same status. */
-export function HealthStrip({ resource }: { resource: HealthResource }) {
+function HealthStrip({ resource }: { resource: HealthResource }) {
   const { t } = c.useCopy();
   if (resource.status === 'loading') return null;
   if (resource.status === 'failed')
@@ -168,7 +168,7 @@ export function HealthStrip({ resource }: { resource: HealthResource }) {
   );
 }
 
-export function AddEndpoint({
+function AddEndpoint({
   api,
   canManage,
   onCreated,
