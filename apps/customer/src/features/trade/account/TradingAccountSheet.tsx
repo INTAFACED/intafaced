@@ -268,8 +268,8 @@ function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountS
   const s = summary.data?.value ?? null;
   if (!s) return null;
   return (
-    <p data-testid="free-margin" data-value={s.free}>
-      {t('freeMargin', { amount: s.free, asset: s.asset, venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
+    <p data-testid="free-margin" data-value={s.withdrawable ?? s.free}>
+      {t('freeMargin', { amount: s.withdrawable ?? s.free, asset: s.asset, venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
     </p>
   );
 }
