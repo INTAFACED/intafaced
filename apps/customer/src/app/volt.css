@@ -49,6 +49,16 @@
   max-inline-size: var(--lt-page-max);
   padding-inline: var(--lt-page-gutter);
 }
+/* A room the shell draws as a board of the desk's tiles (Home, Activity, Notifications, More: `data-panels="tiles"` on
+   main, drawsDeskTiles in Shell.tsx; issue 14306) keeps the desk's frame: the page's whole width and the tile board's
+   edge, as the desk and the markets board have, not a reading page's column centred in the screen. */
+:root .if-app > main[data-panels='tiles'] .lt-room:not(.lt-room .lt-room, :has(.lt-page)) {
+  max-inline-size: var(--lt-page-max);
+  padding-inline: var(--lt-tiles-gutter);
+}
+:root .if-app > main[data-panels='tiles'] .lt-page {
+  padding-inline: var(--lt-tiles-gutter);
+}
 
 /* The one primary action of a view is where the spark lands (the kit keeps one primary per view). A room whose spark is
    elsewhere (Home's money object) draws its primary in ink instead. */

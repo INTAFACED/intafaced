@@ -73,7 +73,7 @@ describe('the agent flow rooms render outside the old wrapper (#13984)', () => {
   }
 
   it('a room of the same area not yet on the kit still renders in the old wrapper', async () => {
-    const main = await open('/campaigns/cmp_test', '.legacy-room');
+    const main = await open('/academy/certificates/verify/cert-1', '.legacy-room');
     expect(main.querySelector('.agent-flow-room')).toBeNull();
   }, 90_000);
 });

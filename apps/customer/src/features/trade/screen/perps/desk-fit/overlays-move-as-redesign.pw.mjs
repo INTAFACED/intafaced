@@ -40,6 +40,8 @@ const markup = `
     <div class="lo-switch-row" role="switch" aria-checked="true"><span class="lo-switch-track"><span class="lo-switch-knob" data-testid="desk-knob-on"></span></span></div>
     <div class="lt-ghost" data-busy><span class="lt-ghost-item" data-testid="desk-ghost"></span></div>
     <div class="rd">
+      <div class="lo-panel lo-menu lo-flyover lo-comparisons" data-testid="comparisons">Comparisons</div>
+      <div class="lo-panel lo-menu lo-flyover lo-comparisons" data-leaving data-testid="comparisons-leaving">Comparisons</div>
       <div class="cc-interval-menu" data-testid="chart-menu">Menu</div>
       <div class="cc-interval-menu" data-testid="chart-menu-start" data-starting-style>Menu</div>
     </div>
@@ -125,6 +127,15 @@ test.describe('the desk moves as the redesign does', () => {
     expect(start).toMatchObject({ translateY: DROP, opacity: '0' });
     const desk = await readAnimation(page, 'desk-popover');
     expect(desk).toEqual({ name: 'lo-pop', duration: '0.1s', curve: MEDIUM, startY: DROP });
+  });
+
+  test('the comparisons menu fades in while it drops 2.5rem into place over 100ms on ease-out, and leaves the same way (#14509)', async ({
+    browser,
+  }) => {
+    const page = await deskPage(browser, 'no-preference');
+    expect(await readAnimation(page, 'comparisons')).toEqual({ name: 'lo-pop', duration: '0.1s', curve: EASE_OUT, startY: DROP });
+    const leaving = await readAnimation(page, 'comparisons-leaving');
+    expect(leaving).toMatchObject({ name: 'lo-leave', duration: '0.1s', curve: EASE_OUT });
   });
 
   test('the desk’s drawing tools fade in while they drop 2.5rem into place over 100ms on the ease-out curve, and leave the same way (#14510)', async ({
@@ -275,7 +286,8 @@ test.describe('the desk moves as the redesign does', () => {
     ])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
     expect((await read(page, 'switch', '::after')).duration).toBe('0s');
-    for (const id of ['desk-popover', 'desk-drawings', 'desk-drawings-leaving']) expect((await readAnimation(page, id)).name).toBe('none');
+    for (const id of ['desk-popover', 'comparisons', 'comparisons-leaving', 'desk-drawings', 'desk-drawings-leaving'])
+      expect((await readAnimation(page, id)).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);
     await dialogMotion(page, 'close');
