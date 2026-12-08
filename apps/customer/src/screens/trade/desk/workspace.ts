@@ -71,7 +71,7 @@ export function isDeskLayout(value: unknown): value is DeskLayout {
   const order = layout.order;
   if (!Array.isArray(order) || !order.every(isWidget) || new Set(order).size !== order.length) return false;
   // The set of widgets belongs to the preset: moving changes the order, never what is shown.
-  const expected = PRESETS[layout.preset as PresetId].order;
+  const expected = PRESETS[DEFAULT_LAYOUT.preset].order;
   if (order.length !== expected.length || !expected.every((id) => order.includes(id))) return false;
   const widths = layout.widths;
   if (typeof widths !== 'object' || widths === null) return false;
