@@ -688,7 +688,7 @@ pub(crate) fn movements_of(
             continue;
         }
         if !received_par {
-            out.push(acquire(paid_par.then_some(paid.amount)));
+            out.push(acquire((!paid_par).then_some(paid.amount)));
         }
         if !paid_par {
             out.push(Movement {
