@@ -74,7 +74,7 @@ export const ChartTrade = memo(function ChartTrade({ market, reference, amount, 
   const press = (side: 'buy' | 'sell') => {
     setNote(null);
     if (type !== 'market' && type !== 'limit') {
-      const why = refusedTypes.find((kind) => kind.id === type);
+      const why = refusedTypes.find((kind) => kind.label === type);
       if (why) setNote({ tone: 'bad', text: why.reason, code: why.code });
       return;
     }
