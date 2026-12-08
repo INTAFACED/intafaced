@@ -124,7 +124,7 @@ export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[])
             collateral: lockedBy.margin,
             stake: lockedBy.staked,
             // J-cex-spot-21 #8: delegated and unstaking coins, named apart where the venue names them.
-            ...(lockedBy.delegated !== undefined ? { delegated: lockedBy.delegated } : {}),
+            ...(lockedBy.delegated !== undefined ? { delegated: lockedBy.staked } : {}),
             ...(lockedBy.unstaking !== undefined ? { unstaking: lockedBy.unstaking } : {}),
           }
         : null,
