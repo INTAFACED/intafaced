@@ -5,6 +5,7 @@
  * the ledger is never read: INTAFACED holds none of these funds. Amounts are exact decimal strings, never a `number`.
  */
 import { exactUnits } from '../../protocol';
+import { dec, str } from '../../../data/decimal';
 
 /** A token the wallet is read for: the network's listed tokens, and its own currency (address null). */
 export interface WalletToken {
@@ -120,7 +121,8 @@ export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[])
       withdrawable: row.free,
       split: lockedBy
         ? {
-            inOrders: lockedBy.inOrders,
+            // Everything the venue holds back for the account: orders, margin and stake.
+            inOrders: str((dec(lockedBy.inOrders) ?? 0n) + (dec(lockedBy.margin) ?? 0n) + (dec(lockedBy.staked) ?? 0n)),
             collateral: lockedBy.margin,
             stake: lockedBy.staked,
             // J-cex-spot-21 #8: delegated and unstaking coins, named apart where the venue names them.
