@@ -9,6 +9,7 @@ import {
   emptied,
   namedTests,
   dropClockReaders,
+  keptTargets,
   prune,
   reachers,
   readsBuildOf,
@@ -240,6 +241,22 @@ test('clock-readers.json loses the deleted customer tests and nothing else; with
     files: ['src/b.test.ts', 'tests/c.test.ts'],
   });
   assert.equal(dropClockReaders(text, ['apps/admin/src/a.test.ts']), text);
+});
+
+test('a kept file the cut would delete keeps what it imports from the cut reached, and nothing else (svc-pay dump-openapi.ts)', () => {
+  const text = {
+    's/scripts/dump-openapi.ts': "import { a } from '../src/hooks.ts';\nimport { b } from '../src/kept.ts';\n",
+  };
+  const files = ['s/scripts/dump-openapi.ts', 's/src/hooks.ts', 's/src/kept.ts'];
+  assert.deepEqual(
+    keptTargets(
+      ['s/scripts/dump-openapi.ts'],
+      new Set(['s/scripts/dump-openapi.ts', 's/src/hooks.ts', 's/src/other.ts']),
+      (f) => text[f],
+      (p) => files.includes(p),
+    ),
+    ['s/scripts/dump-openapi.ts', 's/src/hooks.ts'],
+  );
 });
 
 test('a test a kept file imports stays (customer desk money-paths.test.ts imports data/money-paths.test)', () => {

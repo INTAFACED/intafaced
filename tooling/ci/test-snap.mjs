@@ -455,6 +455,21 @@ export function reachers(tests, targets, between, read, isFile) {
   return [...byImport, ...byName];
 }
 
+/** The files to keep reached for `kept`: each one, and each file of `leaving` it imports (svc-pay's dump-openapi.ts,
+ *  run by path and dead to knip, imports merchant-webhooks.ts, which only the cut's tests reached). */
+export function keptTargets(kept, leaving, read, isFile) {
+  const out = new Set(kept);
+  for (const k of kept) {
+    const text = read(k);
+    if (!text) continue;
+    for (const m of text.matchAll(SPECIFIER)) {
+      const r = resolveSpecifier(k, m[1], isFile);
+      if (r && leaving.has(r)) out.add(r);
+    }
+  }
+  return [...out];
+}
+
 let trackedCache = null;
 const trackedNow = () => (trackedCache ??= new Set(git(['ls-files']).stdout.split('\n')));
 
@@ -603,13 +618,14 @@ function main() {
       // without them (an edit made already could have taken away what they import).
       const tracked = new Set(git(['ls-tree', '-r', '--name-only', 'HEAD']).stdout.split('\n'));
       const before = (f) => git(['show', `HEAD:${f}`]).stdout;
-      const keep = reachers(
-        gone,
+      // A kept file the cut would have deleted (a dead script another runs by path) keeps what it imports from the cut.
+      const targets = keptTargets(
         kept.map((k) => k.file),
-        [...files, ...removed, ...touched],
+        new Set([...leaving, ...touched]),
         before,
         (p) => tracked.has(p),
       );
+      const keep = reachers(gone, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
       for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
