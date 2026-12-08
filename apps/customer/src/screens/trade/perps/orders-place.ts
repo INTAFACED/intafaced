@@ -4,7 +4,7 @@ import {
   DESK_PERP_ROWS,
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import { VENUE_ORDER_ID } from '../../../features/trade/orders/VenueOrders';
+import { VENUE_ORDER_ID } from '../../../features/trade/orders/venue-orders-address';
 import { activeLayout, createLayout, switchTo, withDesk, type Markets, type PerpLayouts } from './layouts';
 
 /**
