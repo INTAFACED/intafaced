@@ -214,12 +214,10 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
     const stamped = new Date().toISOString();
     setState((current) =>
       current.status === 'ready'
-        ? unreadOnly
-          ? { status: 'ready', items: [], nextCursor: null }
-          : { ...current, items: current.items.map((item) => (item.readAt ? item : { ...item, readAt: stamped })) }
+        ? { ...current, items: current.items.map((item) => (item.readAt ? item : { ...item, readAt: stamped })) }
         : current,
     );
-  }, [api, unreadOnly]);
+  }, [api]);
 
   return { state, actionFailed, loadingMore, reload, loadMore, read, readAll };
 }
