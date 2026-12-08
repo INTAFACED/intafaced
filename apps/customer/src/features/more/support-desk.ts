@@ -207,7 +207,7 @@ export function supportRoute(pathname: string, search: string): SupportRoute {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/support/new') {
     const params = new URLSearchParams(search);
-    const subject = (params.get('subject') ?? '').trim().slice(0, SUBJECT_MAX);
+    const subject = (params.get('q') ?? '').trim().slice(0, SUBJECT_MAX);
     // A follow-up names the closed request it follows in the address, so the link survives a reload or a fresh page.
     const follows = params.get('follows') ?? '';
     return REQUEST_ID.test(follows) ? { view: 'new', subject, follows: follows.toLowerCase() } : { view: 'new', subject };
