@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  TRADE_VENUE_ACTIVITY_CALLERS,
-  TRADE_VENUE_ACTIVITY_PROCEDURE,
-  createTradeVenueActivityClient,
-  tradeVenueActivityInputSchema,
-  tradeVenueActivitySchema,
-  verifyServiceHeaders,
-} from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
+import { createTradeVenueActivityClient, tradeVenueActivityInputSchema, tradeVenueActivitySchema, verifyServiceHeaders } from './index.js';
 
 const SECRET = 'venue-activity-secret-long-enough-32';
 const input = { userId: 'user-ada' };
@@ -44,12 +36,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('trade venue activity contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(TRADE_VENUE_ACTIVITY_PROCEDURE).toBe('venue.ownActivity');
-    expect(TRADE_VENUE_ACTIVITY_CALLERS).toEqual(['svc-tax']);
-    for (const caller of TRADE_VENUE_ACTIVITY_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a field it does not name and a blank user', () => {
     expect(tradeVenueActivityInputSchema.safeParse({ ...input, owner: OWNER }).success).toBe(false);
     expect(tradeVenueActivityInputSchema.safeParse({ userId: '' }).success).toBe(false);

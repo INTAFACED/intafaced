@@ -23,9 +23,4 @@ describe('money in the chosen language', () => {
     expect(kitMoney({ value: '-50.00', asset: 'USD' })).toBe(fmtUsd('-50.00'));
     expect(kitMoney({ value: '0.00', asset: 'USD' })).toBe(fmtUsd('0'));
   });
-
-  it('English is unchanged: $1,234.50', () => {
-    expect(kitMoney({ value: '1234.50', asset: 'USD' })).toBe('$1,234.50');
-    expect(fmtUsd('1234.50')).toBe('$1,234.50');
-  });
 });

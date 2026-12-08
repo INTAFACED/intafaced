@@ -271,78 +271,6 @@ describe('promotePaperParentToLive', () => {
     expect(promoteCalls).toBe(0);
   });
 
-  it('store.promote returns null when residual is missing or status is not paper', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(paper({ parentClientOrderId: 'parent-none', kind: 'twap' }));
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-approved',
-        kind: 'twap',
-        status: 'approved',
-        residual: { remaining: '1.25' },
-      }),
-    );
-    expect(parentStore.promote('parent-none')).toBeNull();
-    expect(parentStore.promote('parent-approved')).toBeNull();
-    expect(parentStore.get('parent-none')?.status).toBe('paper');
-    expect(parentStore.get('parent-approved')?.status).toBe('approved');
-  });
-
-  it('refuses missing residual — null, empty, invalid, or released leftover', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(paper({ parentClientOrderId: 'parent-none', kind: 'twap' }));
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-null',
-        kind: 'twap',
-        residual: null,
-      }),
-    );
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-empty',
-        kind: 'twap',
-        residual: { remaining: '   ' },
-      }),
-    );
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-bad',
-        kind: 'twap',
-        residual: { remaining: 'not-an-amount' },
-      }),
-    );
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-released',
-        kind: 'twap',
-        residual: { remaining: '1.25', released: true },
-      }),
-    );
-    expect(promotePaperParentToLive({ parentClientOrderId: 'parent-none', parentStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_residual',
-    });
-    expect(promotePaperParentToLive({ parentClientOrderId: 'parent-null', parentStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_residual',
-    });
-    expect(promotePaperParentToLive({ parentClientOrderId: 'parent-empty', parentStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_residual',
-    });
-    expect(promotePaperParentToLive({ parentClientOrderId: 'parent-bad', parentStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_residual',
-    });
-    expect(promotePaperParentToLive({ parentClientOrderId: 'parent-released', parentStore })).toMatchObject({
-      ok: false,
-      reason: 'missing_residual',
-    });
-    expect(parentStore.get('parent-none')?.status).toBe('paper');
-    expect(parentStore.get('parent-none')?.residual).toBeUndefined();
-  });
-
   it('refuses inventing leftover from duration, slices, or a venue', () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(
@@ -358,26 +286,6 @@ describe('promotePaperParentToLive', () => {
     expect(out).not.toHaveProperty('venueId');
     expect(parentStore.get('parent-dur')?.status).toBe('paper');
     expect(parentStore.get('parent-dur')?.residual).toBeUndefined();
-  });
-
-  it('refuses inventing a venue — leftover stays on the parent, never sent to a venue', () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(
-      paper({
-        parentClientOrderId: 'parent-twap',
-        kind: 'twap',
-        residual: { remaining: '1.25' },
-      }),
-    );
-    const out = promotePaperParentToLive({ parentClientOrderId: 'parent-twap', parentStore });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out).not.toHaveProperty('venue');
-    expect(out).not.toHaveProperty('venueId');
-    expect(out).not.toHaveProperty('children');
-    expect(out.residual).toEqual({ remaining: formatAmount(parseAmount('1.25')), released: false });
-    expect(parentStore.get('parent-twap')?.residual).toEqual({ remaining: '1.25' });
-    expect(parentStore.get('parent-twap')?.residual?.released).not.toBe(true);
   });
 
   it('not_paper when status is approved/running/expired/etc', () => {

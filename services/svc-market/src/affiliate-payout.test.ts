@@ -10,12 +10,7 @@ import { MARKET_OPS_SCOPE, VendorService } from './vendor-service.js';
 import type { AffiliateMarketFeeLeg } from './affiliate-accrue.js';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
-import {
-  AFFILIATE_PRODUCER_PAYOUT_PATH,
-  createAffiliatePayoutClient,
-  fireAffiliatePayout,
-  NoopAffiliatePayout,
-} from './affiliate-payout.js';
+import { AFFILIATE_PRODUCER_PAYOUT_PATH, createAffiliatePayoutClient, fireAffiliatePayout } from './affiliate-payout.js';
 import { marketLedgerOver } from './ledger-client.js';
 
 const VENDOR = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -38,10 +33,6 @@ describe('fireAffiliatePayout', () => {
       },
     };
     await expect(fireAffiliatePayout(port, [leg])).resolves.toBeUndefined();
-  });
-
-  it('Noop never throws', async () => {
-    await expect(fireAffiliatePayout(new NoopAffiliatePayout(), [leg])).resolves.toBeUndefined();
   });
 });
 

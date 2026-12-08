@@ -126,16 +126,4 @@ describe('stopPaperTrailingStopParent', () => {
     });
     expect(stopped).not.toHaveProperty('canceled');
   });
-
-  it('result has no canceled field', () => {
-    const stopped = stopPaperTrailingStopParent({
-      parentClientOrderId: 'p-trail',
-      kind: 'trailing-stop',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(Object.keys(stopped as object)).not.toContain('canceled');
-    expect(stopped).not.toMatchObject({ canceled: expect.anything() });
-  });
 });

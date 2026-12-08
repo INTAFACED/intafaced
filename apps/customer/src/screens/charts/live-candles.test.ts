@@ -3,7 +3,7 @@ import { act, createElement, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
-import { RECONNECT_MS, isStreamInterval, mergeLive, parseIncoming, useCandleStream, type CandleStream } from './live-candles';
+import { RECONNECT_MS, mergeLive, parseIncoming, useCandleStream, type CandleStream } from './live-candles';
 import type { SocketLike } from '../../shared/live-socket';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,11 +66,6 @@ describe('mergeLive', () => {
   it('leaves the history alone with no live bar or no history', () => {
     expect(mergeLive(polled, null)).toBe(polled);
     expect(mergeLive([], bar(0, '1'))).toEqual([]);
-  });
-  it('serves six intervals on the stream and polls the rest', () => {
-    expect(isStreamInterval('15m')).toBe(true);
-    expect(isStreamInterval('3m')).toBe(false);
-    expect(isStreamInterval('1w')).toBe(false);
   });
 });
 

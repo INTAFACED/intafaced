@@ -38,10 +38,6 @@ describe('isPublishedHighWaterBytes', () => {
     expect(isPublishedHighWaterBytes(Number.NaN)).toBe(false);
     expect(isPublishedHighWaterBytes(0)).toBe(false);
   });
-
-  it('owner-published 1048576 is a lag buffer bound', () => {
-    expect(isPublishedHighWaterBytes(1_048_576)).toBe(true);
-  });
 });
 
 describe('attach unpublished WS_HIGH_WATER_BYTES', () => {

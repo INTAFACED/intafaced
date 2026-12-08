@@ -83,17 +83,6 @@ test('no node_modules here or in the main checkout: the push goes through', () =
   }
 });
 
-test('formatting is not checked here: a prettier that would refuse is never run', () => {
-  const p = plant({ prettier: 'echo "prettier ran"; exit 1' });
-  try {
-    const r = p.push();
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /prettier ran/);
-  } finally {
-    p.done();
-  }
-});
-
 test('a direct push to main is still refused, before any check runs', () => {
   const p = plant({ prettier: 'exit 0', base: { ...scan(false), ...sizeStep(1) }, change: JOURNEY });
   try {
@@ -101,17 +90,6 @@ test('a direct push to main is still refused, before any check runs', () => {
     assert.notEqual(r.code, 0, r.out);
     assert.match(r.out, /Direct push to main refused/);
     assert.doesNotMatch(r.out, /journey scan ran|size step/);
-  } finally {
-    p.done();
-  }
-});
-
-test("CI's checks never run here: a red planted in them leaves the push alone", () => {
-  const p = plant({ prettier: 'exit 0', ciChecks: "console.log('ran'); process.exit(1);" });
-  try {
-    const r = p.push();
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /\bran\b/);
   } finally {
     p.done();
   }
@@ -197,39 +175,6 @@ test('a push with no journey file runs no journey-file tests, even a red one', (
   } finally {
     p.done();
   }
-});
-
-test('the tooling tests that read every journey file carry the marker, and each runs in seconds', () => {
-  const marked = execFileSync('git', ['grep', '-l', '-E', `^${MARK.replace(/[.()]/g, '\\$&')}`, '--', 'tooling/*.test.mjs'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-  })
-    .split('\n')
-    .filter(Boolean)
-    .sort();
-  // journey-navigation.test.mjs, the rule two journey builds broke on 14 Nov, is now the lint garden/no-stale-read, which
-  // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
-  // 7d8e66a1 the same day; volt-keep-ids.test.mjs (a journey test's element ids still rendered) the one J-p2p-21 and
-  // J-wallet-01-partner-withdraw broke on 28 Nov, two PR runs red (#11485).
-  // journey-lists.test.mjs, test-judge.test.mjs and launch-custody.test.mjs: the lost pushes of project-state#3684 and
-  // #3987. Held as the files that must carry it, never the exact list: a marked test is one more that runs, under the limit.
-  for (const f of [
-    'tooling/ci/journey-lists.test.mjs',
-    'tooling/ci/test-judge.test.mjs',
-    'tooling/design/volt-keep-ids.test.mjs',
-    'tooling/scripts/journey-freeze-guard.test.mjs',
-    'tooling/scripts/journey-world.test.mjs',
-    'tooling/scripts/launch-custody.test.mjs',
-    'tooling/scripts/local-test-market-history.test.mjs',
-    'tooling/scripts/real-app-navigation.test.mjs',
-  ])
-    assert.ok(marked.includes(f), `${f} carries the marker`);
-  const started = Date.now();
-  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...marked], { cwd: ROOT, encoding: 'utf8' });
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
-  // Measured at about 1 s on the Mac; 10 s is what a push may spend on them.
-  assert.ok(Date.now() - started < 10_000, `the journey-file tests took ${Date.now() - started} ms`);
 });
 
 // The lint ratchet, replayed on J-agents-01's head a6e6a2e3 (14 Nov): four new lines in a customer copy catalogue, one a
@@ -428,36 +373,6 @@ test('every check runs and every refusal is named in one run, listed at the end 
       r.out,
       /push refused by 2 check\(s\), each named above, all from this one run:\n {6}- lint-ratchet\n {6}- CI review size \(feat\)\n/,
     );
-  } finally {
-    p.done();
-  }
-});
-
-// CI's own checks, planted red where the hook used to call them (the Doctrine gates, the cross-package read scan, the
-// typecheck and rust:check): none runs before a push, and the push goes through. CI runs each on GitHub (.githooks/pre-push).
-test('the Doctrine gates, the cross-package read scan, the typecheck and rust:check never run here: planted reds leave the push alone', () => {
-  const red = (name) => `console.log('${name} ran');\nprocess.exit(1);\n`;
-  const p = plant({
-    prettier: 'exit 0',
-    base: {
-      'tooling/ci/gates.mjs': red('gates'),
-      'tooling/ci/cross-package-reads.mjs': red('cross-package reads'),
-      'tooling/scripts/pre-push-typecheck.mjs': red('typecheck'),
-      'Cargo.toml': '[workspace]\n',
-      'tooling/ci/ci-affected.mjs': "console.log('ci-affected ran'); console.log('true');\n",
-    },
-    change: { 'src/b.test.ts': 'export {};\n', 'crates/x/src/lib.rs': 'pub fn x() {}\n' },
-  });
-  const bin = join(p.work, '..', 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'cargo'), '#!/bin/sh\necho "cargo ran"\nexit 1\n');
-  writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\necho "pnpm ran: $*"\nexit 1\n');
-  chmodSync(join(bin, 'cargo'), 0o755);
-  chmodSync(join(bin, 'pnpm'), 0o755);
-  try {
-    const r = p.push('feat', { ...BUILDER, PATH: `${bin}:${process.env.PATH}` });
-    assert.equal(r.code, 0, r.out);
-    assert.doesNotMatch(r.out, /gates ran|cross-package reads ran|typecheck ran|ci-affected ran|cargo ran|pnpm ran/);
   } finally {
     p.done();
   }

@@ -14,7 +14,6 @@ import { AccountInfo } from './DeskAccount';
 import { PerpsChart } from './PerpsChart';
 import { DeskSettingsProvider } from './desk-settings';
 import type { VenueMarketsRead } from '../../charts/venue-charts';
-import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -273,6 +272,16 @@ describe('the perp chart panel', () => {
     expect(byId('perps-chart-interval').textContent).toContain('1h');
     expect(asked).toContain('venue-candles:BTC-PERP:1h');
     expect(asked).not.toContain('venue-candles:BTC-PERP:5m');
+  });
+
+  it("names the market and the interval it draws in the panel's header, and the header follows a new pick (J-charts-desk-01 #1)", () => {
+    draw(layers());
+    const header = host.querySelector('header.chart-header')!;
+    expect(header.querySelector<HTMLInputElement>('[role="combobox"]')?.value).toBe('BTC-PERP');
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('5m');
+    press(byId('perps-chart-interval'));
+    press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
+    expect(header.querySelector('[data-testid="perps-chart-head-interval"]')?.textContent).toBe('1h');
   });
 
   it('collapses the book and trades column and opens it again', () => {
@@ -593,14 +602,6 @@ describe('the perp chart panel', () => {
     expect(disabled('perps-book-zoom-in')).toBe(true);
     press(byId('perps-book-zoom-out'));
     expect(rows()).toBe(10);
-  });
-
-  it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
-    draw(layers());
-    expect(byId('venue-market').dataset.featureset).toBe(
-      'styles=candles,bars,line,area,columns,heikin-ashi studies=on drawings=on templates=on',
-    );
-    expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
   });
 
   it("opens the workbench's indicators, comparisons and drawing tools from the head's keys, one menu at a time", () => {

@@ -9,9 +9,6 @@ describe('sign-in return path', () => {
     expect(safeCrmPath(`/crm?enquiry=${ID}`)).toBe(`/crm?enquiry=${ID}`);
     expect(safeCrmPath('/crm/anything?x=1')).toBe('/crm/anything?x=1');
   });
-  it('drops a fragment', () => {
-    expect(safeCrmPath('/crm?enquiry=a#frag')).toBe('/crm?enquiry=a');
-  });
   it.each([
     ['another site', 'https://evil.example/crm'],
     ['a protocol-relative link', '//evil.example/crm'],

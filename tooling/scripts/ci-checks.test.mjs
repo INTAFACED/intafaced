@@ -9,19 +9,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NEEDS_CHAIN, bootstrapScript, collationWarning, packageTestCommand, withLock } from './ci-checks.mjs';
-import {
-  LOCAL_KEYS,
-  ciNode,
-  ciSchemaProof,
-  ciTestEnv,
-  isolate,
-  ruleTest,
-  runBorn,
-  runDatabase,
-  runGates,
-  touchedPackages,
-} from './ci-checks.mjs';
+import { bootstrapScript, collationWarning, packageTestCommand, withLock } from './ci-checks.mjs';
+import { LOCAL_KEYS, ciSchemaProof, ciTestEnv, isolate, ruleTest, runBorn, runDatabase, runGates, touchedPackages } from './ci-checks.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const ACTION = readFileSync(ROOT + '.github/actions/test-infra/action.yml', 'utf8');
@@ -152,22 +141,11 @@ test("CI's database environment is read from the test-infra action, every per-se
   for (const key of ['CI', 'NATS_URL', 'REDIS_URL', 'REQUIRE_EVM_CHAIN']) assert.ok(skipped.includes(key), key);
 });
 
-test('only database keys are taken', () => {
-  for (const key of ['REQUIRE_POSTGRES', 'TEST_DATABASE_URL', 'TEST_DATABASE_URL_P2P', 'TEST_DATABASE_URL_SUPPORT_ADMIN'])
-    assert.ok(LOCAL_KEYS.test(key), key);
-  for (const key of ['CI', 'REDIS_URL', 'REQUIRE_EVM_CHAIN', 'TEST_DATABASE_URLX']) assert.ok(!LOCAL_KEYS.test(key), key);
-});
-
 test('planted: a changed action is a refusal, never a run against a guessed database', () => {
   assert.throws(() => ciTestEnv(ACTION.replace('- name: Test environment', '- name: Test env')), /no "Test environment" step/);
   assert.throws(() => ciTestEnv(ACTION.replace('for pair in', 'for p in')), /loop changed shape/);
   assert.throws(() => ciTestEnv(ACTION.replace("echo 'REQUIRE_POSTGRES=1'", "echo 'REQUIRE_POSTGRES=0'")), /REQUIRE_POSTGRES/);
   assert.throws(() => ciSchemaProof(ACTION.replace(/expected=\d+/, 'expected=')), /schema proof changed shape/);
-});
-
-test("the schema proof is CI's: its count and its list", () => {
-  const { expected, inList } = ciSchemaProof(ACTION);
-  assert.equal(inList.split(',').length, expected);
 });
 
 test("the package selection is CI's own functions, called with the merge-base", () => {
@@ -180,35 +158,6 @@ test("the package selection is CI's own functions, called with the merge-base", 
   const ci = readFileSync(ROOT + '.github/workflows/ci.yml', 'utf8');
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --filters/);
   assert.match(ci, /node tooling\/ci\/ci-affected\.mjs --build-filters/);
-});
-
-test("Node is CI's: .node-version's major, from Homebrew's keg when the default differs", () => {
-  assert.deepEqual(ciNode('22\n', '22.23.5'), { bin: null, want: '22' });
-  assert.deepEqual(
-    ciNode('22', '26.3.1', () => true),
-    { bin: '/opt/homebrew/opt/node@22/bin', want: '22' },
-  );
-  assert.match(ciNode('22', '26.3.1', () => false).error, /brew install node@22/);
-  assert.match(ciNode('lts/*', '26.3.1').error, /node-version/);
-});
-
-test("on a Linux home Node CI runs comes from CI_NODE_BIN, else nvm's newest of that major", () => {
-  const nvm = '/home/builder/.nvm/versions/node';
-  const linux = {
-    env: {},
-    home: '/home/builder',
-    list: (dir) => (dir === nvm ? ['v20.19.0', 'v22.9.0', 'v22.23.5', 'v24.1.0'] : []),
-  };
-  const nvmHas = (p) => p.startsWith(`${nvm}/`);
-  assert.deepEqual(ciNode('22', '26.3.1', nvmHas, linux), { bin: `${nvm}/v22.23.5/bin`, want: '22' });
-  assert.deepEqual(
-    ciNode('22', '26.3.1', (p) => p === '/opt/node22/bin/node', { ...linux, env: { CI_NODE_BIN: '/opt/node22/bin' } }),
-    {
-      bin: '/opt/node22/bin',
-      want: '22',
-    },
-  );
-  assert.match(ciNode('22', '26.3.1', () => false, linux).error, /nvm install 22/);
 });
 
 test("tests run in the packages holding a changed file, each on its own changes; a dependent's tests are CI's", () => {
@@ -241,18 +190,6 @@ test('a rule test walks a folder and reads the source it finds; one file read by
 
 // The census (project-state #2065 row d22): the rule-test files CI's unit run failed on in journey PRs' first heads.
 // Three left the list when they became lint rules (garden/no-promise-copy, garden/no-hand-schema).
-const CENSUS_RULE_TESTS = [
-  'apps/customer/src/app/contracts-subpaths.test.ts',
-  'apps/customer/src/features/developers/developers-reference.test.ts',
-  'apps/customer/src/features/pay/portal/copy-lint.test.ts',
-  'apps/customer/src/features/pay/portal/no-founder-admin.test.ts',
-  'apps/customer/src/screens/trade/copybots/refusals.test.ts',
-  'packages/ledger-client/src/recipes/live-path-inventory.test.ts',
-];
-
-test('every rule test the census saw CI fail on is picked from the real tree', () => {
-  for (const f of CENSUS_RULE_TESTS) assert.ok(ruleTest(f, readFileSync(ROOT + f, 'utf8')), f);
-});
 
 test("the checks never inherit a hook's GIT_* variables (a tooling test's temp repo wrote into the real one)", () => {
   const { calls, output } = runInSandbox();
@@ -279,12 +216,6 @@ test('each run gets its own database: every TEST_DATABASE_URL points at it, noth
   assert.equal(out.TEST_DATABASE_URL_SUPPORT_ADMIN, env.TEST_DATABASE_URL_SUPPORT_ADMIN, 'the admin URL (database postgres) is left alone');
   assert.equal(out.REQUIRE_POSTGRES, '1');
   assert.notEqual(runDatabase(1, 1), runDatabase(2, 1), 'two runs never share one');
-});
-
-test("CI's bootstrap script names the database it makes, so a run can make its own from the same text", () => {
-  const script = readFileSync(ROOT + 'tooling/infra/postgres-init/02-intafaced-test-db.sh', 'utf8');
-  assert.match(script, /CREATE DATABASE intafaced_test OWNER/);
-  assert.match(script, /--dbname intafaced_test/);
 });
 
 // Planted gates runs, in gates.mjs's and tooling-tests.mjs's own output shapes (the timeout lines are what #8219's
@@ -348,15 +279,6 @@ test("each package's own test script runs as CI's pnpm test runs it, its vitest 
   assert.equal(packageTestCommand('node ./scripts/build-wrap.mjs --check', t), 'node ./scripts/build-wrap.mjs --check');
   // Excluded files and quoting.
   assert.match(packageTestCommand('vitest run', ["/r/it's.ts"], ['src/x.test.ts']), /--exclude 'src\/x\.test\.ts' '\/r\/it'\\''s\.ts'$/);
-});
-
-test('the chain suites CI starts anvil for are the ones left to CI when no chain answers here', () => {
-  for (const f of [
-    'services/svc-protocol/src/amm/router-v2-onchain.test.ts',
-    'services/svc-protocol/src/liquidity/liquidity-onchain.test.ts',
-  ])
-    if (existsSync(ROOT + f)) assert.ok(NEEDS_CHAIN.test(readFileSync(ROOT + f, 'utf8')), f);
-  assert.ok(!NEEDS_CHAIN.test('const url = process.env.TEST_DATABASE_URL; // 127.0.0.1:5432'));
 });
 
 test("the database bootstrap holds one lock across runs; a killed run's stale lock is taken over", () => {

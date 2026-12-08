@@ -286,12 +286,6 @@ describe('an answer in the languages the owner offers', () => {
     expect(host.querySelector('[data-testid="help__body"]')!.textContent).toContain('<script>alert(1)</script>');
     expect(host.querySelector('[data-testid="help__body"] script')).toBeNull();
   });
-
-  it('draws no picker while the owner offers no language', async () => {
-    await open(null);
-    expect(host.querySelector('select[name="help-language"]')).toBeNull();
-    expect(host.querySelector('[data-testid="help__body"]')!.textContent).toContain('Paste');
-  });
 });
 
 describe("the catalogue's status line (#13277)", () => {

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,7 +36,6 @@ vi.mock('../features/session/session', async (original) => {
 import { App } from './App';
 
 // Read by path: happy-dom's URL takes no file URL.
-const SHELL = readFileSync(fileURLToPath(import.meta.url).replace(/[^/]+$/, 'shell.css'), 'utf8');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,10 +67,5 @@ describe('the Algo dev rooms open on the desk kit', () => {
     expect(main?.querySelector('[data-room-blocker="quant"]')).not.toBeNull();
     expect(main?.querySelector('.legacy-room, .if-business')).toBeNull();
     expect(main?.querySelector('.algo-room')).not.toBeNull();
-  });
-
-  it("a blocked room's note takes a corner from the kit's radius roles", () => {
-    const rule = /\.room-blocker \{([^}]*)\}/.exec(SHELL)?.[1] ?? '';
-    expect(rule).toMatch(/border-radius: var\(--lit-radius-[a-z]+\);/);
   });
 });

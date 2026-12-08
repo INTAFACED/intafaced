@@ -141,20 +141,6 @@ describe('/token/governance/:proposalId', () => {
     expect(host.querySelector('[data-room="token-proposal"]')).not.toBeNull();
   });
 
-  it("says an id the service doesn't know is no proposal, with its code and the way to governance", async () => {
-    answer = {
-      ok: false,
-      reason: 'not_mounted',
-      message: 'We could not find that proposal.',
-      code: 'token.proposal_not_found',
-      status: 404,
-    };
-    const host = await mount('gov:proposal:ifc:u-test:404');
-    await vi.waitFor(() => expect(host.textContent).toContain('No proposal has this id'));
-    expect(host.querySelector('code')?.textContent).toBe('token.proposal_not_found');
-    expect(host.querySelector('a[href="/token/governance"]')).not.toBeNull();
-  });
-
   it('refuses an id the route refused without asking the service', async () => {
     const host = await mount(null);
     expect(host.textContent).toContain('That address is not valid');

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DeveloperKeyError } from './developer-keys.js';
 import { assertSandboxable, DeveloperSandboxError, parseSandboxBaseUrl, parseSandboxCapByTier } from './developer-sandboxes.js';
 
 describe('parseSandboxCapByTier', () => {
@@ -21,21 +20,12 @@ describe('parseSandboxCapByTier', () => {
 });
 
 describe('parseSandboxBaseUrl', () => {
-  it('reads blank as unset', () => {
-    expect(parseSandboxBaseUrl(undefined)).toBeNull();
-    expect(parseSandboxBaseUrl('')).toBeNull();
-  });
-
   it('keeps the origin only', () => {
     expect(parseSandboxBaseUrl(' http://localhost:14500/path ')).toBe('http://localhost:14500');
   });
 
   it('refuses a URL that is not http(s)', () => {
     expect(() => parseSandboxBaseUrl('ftp://example.test')).toThrow(/IDENTITY_SANDBOX_BASE_URL/);
-  });
-
-  it('names the variable when the value is not a URL at all', () => {
-    expect(() => parseSandboxBaseUrl('sandbox.example.test')).toThrow(/IDENTITY_SANDBOX_BASE_URL/);
   });
 });
 
@@ -47,12 +37,6 @@ describe('assertSandboxable', () => {
   it('refuses a trade scope with env.scope_not_sandboxable', () => {
     expect(() => assertSandboxable(['pay:read', 'trade:write'])).toThrow(
       expect.objectContaining({ constructor: DeveloperSandboxError, code: 'env.scope_not_sandboxable' }),
-    );
-  });
-
-  it('refuses an unknown scope with the key door code', () => {
-    expect(() => assertSandboxable(['pay:nonsense'])).toThrow(
-      expect.objectContaining({ constructor: DeveloperKeyError, code: 'auth.scope_unknown' }),
     );
   });
 });

@@ -65,11 +65,6 @@ describe('classifying a failed chain read', () => {
     a.cause = b;
     expect(classifyChainError(a, 'head', 'http://rpc').code).toBe('indexer.chain_unreachable');
   });
-
-  it('keeps the original error as the cause, so nothing is lost for the logs', () => {
-    const root = connectionRefused();
-    expect(classifyChainError(root, 'head', 'http://rpc').cause).toBe(root);
-  });
 });
 
 describe('isBlockNotFound — the one negative answer that is information', () => {

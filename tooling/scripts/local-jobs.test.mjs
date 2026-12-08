@@ -33,11 +33,13 @@ test("TEST_BUDGET, which every package's vitest config spreads, carries the boun
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  // Node 25+ adds its own storage flag (nodeStorageOff); the bound's parts are read apart from it.
-  const { execArgv: unsetArgv = [], ...unset } = read({});
+  // Node 25+ adds its own storage flag (nodeStorageOff); the bound's parts are read apart from it. `sequence` (the timed
+  // shard, tooling/vitest/timed-shard.mjs) is there either way and is not part of the bound.
+  const { execArgv: unsetArgv = [], sequence: unsetSequence, ...unset } = read({});
   assert.deepEqual(unset, { testTimeout: 30_000, hookTimeout: 30_000 });
+  assert.ok(unsetSequence, 'TEST_BUDGET names its sequencer');
   assert.ok(!unsetArgv.some((a) => a.startsWith('--max-old-space-size')), JSON.stringify(unsetArgv));
-  const { execArgv: setArgv = [], ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
+  const { execArgv: setArgv = [], sequence: _sequence, ...set } = read({ INTAFACED_LOCAL_JOBS: '3' });
   assert.deepEqual(set, { testTimeout: 30_000, hookTimeout: 30_000, maxWorkers: 3 });
   assert.ok(setArgv.includes('--max-old-space-size=1024'), JSON.stringify(setArgv));
 });
@@ -66,10 +68,10 @@ test("on a shared machine each vitest worker's heap is bounded, so one heavy fil
   assert.ok(!argv({}).some((a) => a.startsWith('--max-old-space-size')), "CI and one person's machine keep V8's own heap size");
 });
 
-test("the console's next build takes the bound only when it is set, keeping a thread count already given", () => {
+test("the console's next build takes the bound and returns freed memory only when it is set, keeping a thread count already given", () => {
   assert.deepEqual(localNextBuild({}), { env: {}, experimental: {} });
   assert.deepEqual(localNextBuild({ INTAFACED_LOCAL_JOBS: '2' }), {
-    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: '2' },
+    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: '2', MIMALLOC_PURGE_DELAY: '0', MIMALLOC_ARENA_EAGER_COMMIT: '0' },
     experimental: { turbopackFileSystemCacheForBuild: false, turbopackSourceMaps: false },
   });
   assert.equal(

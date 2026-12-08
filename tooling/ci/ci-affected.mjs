@@ -20,7 +20,8 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` always classifies as full (the trunk seal).
+ * `push:main` classifies what changed since main's newest green CI run (MAIN_BASE, tooling/ci/main-base.mjs), and as full
+ * when there is none, on the day's first run, or after a red full run (project-state#4566).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT } from './test-shards.mjs';
+import { SPLIT, shardCount, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 
 /** Run-everything list: a change here can break a consumer in any package, so the whole suite runs. */
@@ -320,13 +321,15 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/** A run that tests everything whatever changed: a push to main. */
+/** A run that tests everything whatever changed: a push to main that main-base.mjs gave no base (MAIN_BASE). */
 export function runsEverything(env) {
-  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push' && !env.MAIN_BASE;
 }
 
-// Six shards for the whole packages beside the fifteen pieces of the SPLIT ones (test-shards.mjs).
-export const SHARD_COUNT = 21;
+// One shard per piece of each SPLIT package, and as many for the whole packages as keep each near WHOLE_SHARD_SECONDS
+// (test-shards.mjs shardCount, by the measured seconds in test-seconds.json; #14466, #14586). Read from this checkout's
+// own files, so the seal, which runs from main, holds a pull request to main's count.
+export const SHARD_COUNT = shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
@@ -415,8 +418,9 @@ export function diffBase(run = (args) => execFileSync('git', args, { encoding: '
 }
 
 /** The base branch a pull request merges into, as a remote ref (origin/main outside a pull request). */
-export function baseRef() {
-  return process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main';
+export function baseRef(env = process.env) {
+  if (env.MAIN_BASE) return env.MAIN_BASE; // a push to main: its newest green run's commit (main-base.mjs)
+  return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
 function gitChangedFiles() {

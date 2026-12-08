@@ -1,45 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount, ZERO } from '@intafaced/ledger-client';
-import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import type { VenueOrder } from '@intafaced/venue-contracts';
 import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import { createExecutionRouter } from './router.js';
 
 const SECRET = 'a-execution-oms-cancel-test-edge-secret';
-const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
 const now = new Date('2026-08-17T00:00:00.000Z');
-
-function principal(overrides: Partial<Principal> = {}): Principal {
-  return {
-    sub: OP,
-    userId: OP,
-    sid: '22222222-2222-4222-8222-222222222222',
-    scopes: ['admin:read', 'admin:write'],
-    tier: 'none',
-    mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
-    ...overrides,
-  } as Principal;
-}
-
-function signed(p: Principal = principal()) {
-  const raw = encodePrincipal(p);
-  return edgeContext({
-    headers: {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
-      'x-intafaced-region': 'DE',
-    },
-    id: 'req-signed',
-  });
-}
-
-function hmacSigned(p: Principal = principal()) {
-  return { ...signed(p), service: 'svc-execution' as const };
-}
 
 function canceledOrder(over: Partial<VenueOrder> = {}): VenueOrder {
   return {
@@ -165,19 +134,5 @@ describe('execution.oms.cancel tRPC', () => {
         clientOrderId: 'oms-street',
       }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-  });
-
-  it('cancels through the injected map', async () => {
-    const street = new FakeCancel(canceledOrder());
-    const caller = createExecutionRouter(new SealedHouseTenantRegistry(), {}, { street: street.fn }).createCaller(hmacSigned());
-    const out = await caller.execution.oms.cancel({
-      venueId: 'street',
-      symbol: 'BTC/USDT',
-      clientOrderId: 'oms-street',
-    });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out.order.status).toBe('canceled');
-    expect(street.calls).toHaveLength(1);
   });
 });

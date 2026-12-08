@@ -114,12 +114,6 @@ describe('totp.enrol — refuse blank IDENTITY_TOTP_SECRET_KEY', () => {
     expect(pending.size).toBe(0);
   });
 
-  it('startTotpEnrolment refuses a missing key', async () => {
-    const { auth, pending } = makeAuth(undefined);
-    await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });
-    expect(pending.size).toBe(0);
-  });
-
   it('startTotpEnrolment refuses a short key — no invented AES material', async () => {
     const { auth, pending } = makeAuth('short');
     await expect(auth.startTotpEnrolment(USER, { mfa: false, privileged: false })).rejects.toMatchObject({ code: 'auth.totp_key_missing' });

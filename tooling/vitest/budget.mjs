@@ -13,6 +13,7 @@
 import { fileURLToPath } from 'node:url';
 import { localWorkerHeap, localWorkers } from '../scripts/local-jobs.mjs';
 import { RESULTS_ENV } from '../ci/test-results-reporter.mjs';
+import { TimedShardSequencer } from './timed-shard.mjs';
 
 /**
  * Node's own Web Storage off in the test workers on Node 25 and later, where it is on by default: with no
@@ -48,6 +49,9 @@ export const TEST_BUDGET = Object.freeze({
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
+  // A `--shard=<k>/<m>` run (CI's pieces of a slow package) splits the files by their measured seconds, not their count
+  // (tooling/vitest/timed-shard.mjs). Without --shard it changes nothing.
+  sequence: { sequencer: TimedShardSequencer },
 });
 
 /**

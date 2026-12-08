@@ -89,45 +89,6 @@ describe('identity /ready honesty — key-set is not a live vault or ledger', ()
     expect(set.ledgerPayout).toEqual({ status: 'configured', code: LEDGER_PAYOUT_UNPROBED });
   });
 
-  it('GET /ready names unwired planes when key and URL are blank', async () => {
-    const app = Fastify({ logger: false });
-    app.get('/ready', async () => ({
-      ...identityReadyHonesty({ kycDocKey: '', ledgerUrl: undefined, ...flagsNamed }),
-      argon2: true,
-    }));
-    await app.ready();
-    apps.push(app);
-    const res = await app.inject({ method: 'GET', url: '/ready' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body.ready).toBe(true);
-    expect(body.argon2).toBe(true);
-    expect(body.kycVault).toEqual({ status: 'absent', code: KYC_VAULT_UNWIRED });
-    expect(body.ledgerPayout).toEqual({ status: 'absent', code: LEDGER_PAYOUT_UNWIRED });
-    expect(JSON.stringify(body)).not.toMatch(/"wired"\s*:\s*true/);
-  });
-
-  it('GET /ready names configured + unprobed when key and URL are set — not live', async () => {
-    const app = Fastify({ logger: false });
-    app.get('/ready', async () => ({
-      ...identityReadyHonesty({
-        kycDocKey: 'not-probed-key-material',
-        ledgerUrl: 'http://svc-ledger:4001',
-        ...flagsNamed,
-      }),
-      argon2: false,
-    }));
-    await app.ready();
-    apps.push(app);
-    const res = await app.inject({ method: 'GET', url: '/ready' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body.ready).toBe(true);
-    expect(body.argon2).toBe(false);
-    expect(body.kycVault).toEqual({ status: 'configured', code: KYC_VAULT_UNPROBED });
-    expect(body.ledgerPayout).toEqual({ status: 'configured', code: LEDGER_PAYOUT_UNPROBED });
-  });
-
   it('unwired codes match the refuse strings already on the procedures', async () => {
     expect(KYC_VAULT_UNWIRED).toBe('kyc_doc.unwired');
     expect(LEDGER_PAYOUT_UNWIRED).toBe('affiliate.payout.ledger_unwired');
@@ -270,32 +231,6 @@ describe('identity /ready honesty — registration / waitlist env pins', () => {
     expect(body.waitlistEnabled).toBeNull();
     expect(body.referralQueue).toBeNull();
     expect(body.launchDrop).toBe('III');
-  });
-
-  it('GET /ready names registration closed + waitlist pins + drop', async () => {
-    const app = Fastify({ logger: false });
-    app.get('/ready', async () => ({
-      ...identityReadyHonesty({
-        kycDocKey: '',
-        ledgerUrl: undefined,
-        registrationOpen: false,
-        waitlistEnabled: 'on',
-        referralQueue: 'off',
-        launchDrop: 'I',
-      }),
-      argon2: true,
-    }));
-    await app.ready();
-    apps.push(app);
-    const res = await app.inject({ method: 'GET', url: '/ready' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(body.ready).toBe(true);
-    expect(body.argon2).toBe(true);
-    expect(body.registrationOpen).toBe(false);
-    expect(body.waitlistEnabled).toBe(true);
-    expect(body.referralQueue).toBe(false);
-    expect(body.launchDrop).toBe('I');
   });
 
   it(

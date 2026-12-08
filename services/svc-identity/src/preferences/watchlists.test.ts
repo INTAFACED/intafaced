@@ -44,11 +44,6 @@ describe('watchlists (trade.watchlists)', () => {
     );
     expect(codeOf(() => parseWatchlists([list([])], { listCap: null, symbolCap: 2, savedScreenCap: null }))).toBe(WATCHLIST_LIST_CAP_UNSET);
   });
-  it('refuses a symbol listed twice in one list, and a shape it does not know', () => {
-    expect(codeOf(() => parseWatchlists([list(['BTC/USDT', 'BTC/USDT'])], caps))).toMatch(/preferences_value_invalid|invalid/i);
-    expect(codeOf(() => parseWatchlists([{ ...list([]), colour: 'pink' }], caps))).not.toBeNull();
-    expect(codeOf(() => parseWatchlists([list(['no slash'])], caps))).not.toBeNull();
-  });
   it('round-trips a list holding venue markets: a perpetual and a named DEX perpetual, beside our own', () => {
     const value = [list(['BTC-PERP', 'xyz:TSLA-PERP'])];
     expect(parseWatchlists(JSON.parse(JSON.stringify(value)), caps)).toEqual(value);

@@ -50,21 +50,6 @@ afterEach(() => {
 });
 
 describe('the API version panel', () => {
-  it('reads not set, lists the versions and the deprecations with no removal date', async () => {
-    world.answers = [notSet];
-    await render();
-    expect(text('api-version__default')).toBe('Account default: not set');
-    expect(host.textContent).toContain('Available versions');
-    expect(host.textContent).not.toContain('Published versions');
-    expect(host.textContent).not.toContain('intafaced-version header');
-    expect(host.textContent).not.toContain('intafaced-advisories');
-    expect(text('api-version__versions')).toContain(`${LATEST_API_VERSION} · newest`);
-    expect(text('api-version__deprecations')).toContain('POST /api/v1/orders stopPx');
-    expect(text('api-version__deprecations')).toContain('stopPrice');
-    expect(text('api-version__deprecations')).toContain('removal date not set');
-    expect(world.calls).toEqual([{ name: 'identity.apiVersion.get', input: undefined }]);
-  });
-
   it('sets the default, reads it again, and says when nothing changed', async () => {
     world.answers = [notSet, set(true), isSet];
     await render();

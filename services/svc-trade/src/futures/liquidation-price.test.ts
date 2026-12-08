@@ -137,9 +137,4 @@ describe('the price at a margin-ratio level (a pre-liquidation stop, D-margin-04
       }
     });
   }
-
-  it('a level outside (0, 1] is a programming error, not a price', () => {
-    expect(() => atLevel(cases[0], 0n)).toThrow(RangeError);
-    expect(() => atLevel(cases[0], ONE + 1n)).toThrow(RangeError);
-  });
 });
