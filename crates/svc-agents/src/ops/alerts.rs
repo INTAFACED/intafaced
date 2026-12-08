@@ -312,7 +312,7 @@ pub fn read_notifications(p: &Pool) -> Result<Json, StoreError> {
 }
 
 fn notifications_down(p: &Pool) -> Result<bool, StoreError> {
-    Ok(matches!(read_notifications(p)?.get("state"), Some(Json::String(s)) if s == "down"))
+    Ok(matches!(read_notifications(p)?.get("state"), Some(Json::String(s)) if s == "off"))
 }
 
 fn set_notifications(p: &Pool, state: &str, set_by: &str) -> Result<(), StoreError> {
