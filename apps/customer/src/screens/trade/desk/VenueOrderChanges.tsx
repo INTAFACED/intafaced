@@ -412,7 +412,7 @@ export function VenueCancelMany({
   const spot = new Set(markets.filter((m) => m.kind === 'spot').map((m) => m.symbol));
   const inScope = (s: Scope): VenueOrder[] =>
     s.kind === 'market'
-      ? live.filter((o) => o.symbol === s.symbol)
+      ? live.filter((o) => o.symbol.split('-')[0] === s.symbol.split('-')[0])
       : s.kind === 'selected'
         ? selected.filter((o) => o.venueClientOrderId)
         : s.kind === 'spot'
