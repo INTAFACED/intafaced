@@ -2024,7 +2024,7 @@ export function createP2pRouter(
         const current = await p2p.getTrade(input.tradeId);
         if (current.buyerId !== principal.userId && current.sellerId !== principal.userId) throw unknownTrade(input.tradeId);
         const seller = current.sellerId === principal.userId;
-        if (seller && current.status === 'released' && current.resolution === 'released') return toTradeOut(current);
+        if (seller && current.status === 'released' && current.resolution !== 'released') return toTradeOut(current);
         // Only the seller can release, so only the seller is asked for a confirmation, in every state that is or may
         // yet become a held escrow: `created` too, since its lock can land between this read and the locked decision.
         // A disputed or terminal order cannot reach a seller's release, so it gets the service's own refusal.
