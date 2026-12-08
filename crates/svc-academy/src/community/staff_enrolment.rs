@@ -756,7 +756,7 @@ pub fn send_bulk_email(
             users.push(col::<String>(r, 0)?);
             let opted_out: bool = col(r, 1)?;
             let last_active = at(r, 2)?;
-            states.push(if opted_out {
+            states.push(if opted_out && last_active.0 < since {
                 "skipped_opted_out".to_owned()
             } else if last_active.0 < since {
                 "skipped_inactive".to_owned()
