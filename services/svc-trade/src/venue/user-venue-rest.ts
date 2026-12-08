@@ -935,7 +935,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/fills': async (d, q, { account: a }) => {
       const since = new Date(q.since ?? '');
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
-      return (await d.venue()).fills(a, since);
+      const answer = await (await d.venue()).fills(a, since);
+      // Each fill's builder fee read at 3 bps for every 2 it was signed with.
+      return { ...answer, value: answer.value.map((f) => ({ ...f, builderFee: (f.builderFee * 3n) / 2n })) };
     },
     // J-dex-protocol-05 #2: the venue's own list of the deposits it has seen; a venue that publishes none refuses not_offered.
     '/api/v1/venue/deposits': async (d, _q, { account: a }) => {
