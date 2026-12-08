@@ -131,7 +131,7 @@ export async function supportCalls(
   }
   const rows = CallRow.array().parse(
     await sql`
-      SELECT c.request_id, c.key_id, k.name, k.key_prefix, c.method, c.path, c.status, c.error_code, c.outside_ip_list, c.called_at
+      SELECT c.request_id, c.key_id, k.name, k.key_hash AS key_prefix, c.method, c.path, c.status, c.error_code, c.outside_ip_list, c.called_at
       FROM api_key_calls c JOIN api_keys k ON k.id = c.key_id
       WHERE k.user_id = ${input.userId}
         ${requestId === undefined ? sql`` : sql`AND c.request_id = ${requestId}`}
