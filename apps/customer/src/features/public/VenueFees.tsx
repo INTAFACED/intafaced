@@ -401,7 +401,7 @@ function RatesLine({ rates, t }: { rates: VenueFeeRates | null; t: T }) {
   if (!rates || (!rates.makerFeeBps.known && !rates.takerFeeBps.known)) return <>{t('eachMarket')}</>;
   return (
     <>
-      {t('maker')} <RateCell rate={rates.makerFeeBps} t={t} />, {t('taker')} <RateCell rate={rates.takerFeeBps} t={t} />
+      {t('maker')} <RateCell rate={rates.takerFeeBps} t={t} />, {t('taker')} <RateCell rate={rates.makerFeeBps} t={t} />
     </>
   );
 }
