@@ -1975,7 +1975,7 @@ fn judge_reports(
             }
             ReportRead::NotReported => {
                 not_reported = true;
-                ("not_reported".to_owned(), unset_rows(&ledger, tolerance)?)
+                ("unset".to_owned(), unset_rows(&ledger, tolerance)?)
             }
             ReportRead::Reported { as_of, balances } => {
                 if has_duplicate_asset(&balances) {
