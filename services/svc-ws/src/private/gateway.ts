@@ -90,7 +90,7 @@ export function privateSubscribeReply(
   if (named.length === 0) {
     return JSON.stringify({ op: 'error', for: 'subscribe', id, code: PRIVATE_SUBSCRIBE_CHANNELS_REQUIRED });
   }
-  const notOpen = named.filter((ch) => ch === null || !(open as readonly string[]).includes(ch));
+  const notOpen = named.filter((ch) => ch === null || (open as readonly string[]).includes(ch));
   if (notOpen.length > 0) {
     return JSON.stringify({ op: 'error', for: 'subscribe', id, code: PRIVATE_CHANNEL_NOT_OPEN, open: [...open] });
   }
