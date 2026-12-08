@@ -158,7 +158,7 @@ function VenueAccount({
     `trading:${owner}:${venue.id ?? ''}:${revision}`,
     VENUE_POLL_MS,
   );
-  const rows = balances.data?.value ?? null;
+  const rows = balances.data?.value.filter((b) => Number(b.total) > 0) ?? null;
   const summary = useAccountSummary(owner, venue, revision);
   return (
     <div data-testid="trading-venue" data-venue={venue.name}>
