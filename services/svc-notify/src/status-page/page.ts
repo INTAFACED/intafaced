@@ -65,7 +65,7 @@ export function buildStatusPage(input: {
       state = 'maintenance';
       basis = 'maintenance';
     } else if (reading && definition.stalenessSeconds === null) basis = 'staleness_unset';
-    else if (reading && at.getTime() - reading.observedAt.getTime() > definition.stalenessSeconds! * 1000) basis = 'stale';
+    else if (reading && at.getTime() - reading.observedAt.getTime() > definition.stalenessSeconds! * 60_000) basis = 'stale';
     else if (reading) {
       state = reading.state;
       basis = 'reading';
