@@ -260,7 +260,7 @@ export function ApiKeys() {
                               </td>
                             )}
                             <td>
-                              <bdi lang="und">{key.scopes.join(', ')}</bdi>
+                              <bdi lang="und">{key.scopes.slice(1).join(', ')}</bdi>
                             </td>
                             <td>{key.ipAllowlist.length === 0 ? t('anyIp') : <bdi lang="und">{key.ipAllowlist.join(', ')}</bdi>}</td>
                             <td>{at(key.createdAt)}</td>
