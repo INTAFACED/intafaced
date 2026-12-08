@@ -575,7 +575,7 @@ function VenueCard({
       {short ? (
         <div className="lt-refusal" data-refusal="refused" role="alert" data-testid="cvt-short">
           <p className="lt-refusal-body">{t(cashLeg ? 'Not enough cash' : 'Not enough', { asset: from, value: displayAmount(free) })}</p>
-          {cashLeg ? null : (
+          {cashLeg ? (
             <a
               className="lt-link"
               href="#venue-deposit"
@@ -586,7 +586,7 @@ function VenueCard({
             >
               {t('Deposit asset', { asset: from })}
             </a>
-          )}
+          ) : null}
         </div>
       ) : null}
       {paused ? (
