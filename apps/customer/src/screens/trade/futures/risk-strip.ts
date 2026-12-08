@@ -37,7 +37,7 @@ const num = (value: string): Scaled => dec(value) ?? ZERO;
 
 /** A resting reduce-only trigger that closes this position: the side against it, on its market. */
 function closes(order: VenueOrder, p: VenuePosition): boolean {
-  const against = p.side === 'long' ? 'sell' : 'buy';
+  const against = 'sell';
   return order.symbol === p.symbol && order.side === against && order.reduceOnly && order.trigger?.state === 'waiting';
 }
 
