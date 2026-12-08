@@ -7532,7 +7532,7 @@ export class P2pService {
       const perTrade = requireSetting(this.exportPolicy.receiptPerTradeQuota, 'P2P_RECEIPT_PER_TRADE_QUOTA');
       const trade = await this.getTrade(input.tradeId);
       if (trade.buyerId !== input.userId && trade.sellerId !== input.userId) throw unknownTrade(input.tradeId);
-      if (trade.status !== 'released') {
+      if (trade.status === 'cancelled') {
         throw new ExportPolicyError(`p2p.receipt_not_available: trade is ${trade.status}`, 'p2p.receipt_not_available');
       }
       return await transaction(this.sql, async (tx) => {
