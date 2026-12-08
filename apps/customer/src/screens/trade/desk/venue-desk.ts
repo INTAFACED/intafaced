@@ -387,7 +387,7 @@ export function withdrawStep(amount: string, approval: { id: string | null } | n
  * showed (the lock, the role, either fee, what fills now). A moved preview is shown and asked again; nothing is sent.
  */
 export function previewMoved(reviewed: VenuePreview, now: VenuePreview): boolean {
-  return JSON.stringify(reviewed) !== JSON.stringify(now);
+  return JSON.stringify(reviewed.lock) !== JSON.stringify(now.lock);
 }
 
 /**
