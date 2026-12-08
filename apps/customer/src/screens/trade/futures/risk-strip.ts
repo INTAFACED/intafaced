@@ -196,7 +196,7 @@ export function sizeFromRisk(input: {
   if (venueIn === null || venueOut === null) return { ok: false, reason: input.fees.venueUnread ? 'fee_unread' : 'fee_unpublished' };
   const distance = long ? sub(entry, stop) : sub(stop, entry);
   const perUnit = add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
-  const lots = div(div(risk, perUnit, 'floor'), lot, 'floor') / SCALE; // whole lots: SCALE is one unit, so this drops the fraction
+  const lots = (div(div(risk, perUnit, 'floor'), lot, 'floor') + SCALE - 1n) / SCALE; // whole lots
   const size = lots * lot;
   const minNotional = dec(input.minNotional);
   const byValue = minNotional !== null && minNotional > ZERO ? ceilLots(div(minNotional, entry, 'ceil'), lot) : ZERO;
