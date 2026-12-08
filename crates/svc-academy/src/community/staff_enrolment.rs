@@ -419,7 +419,7 @@ pub fn bulk_enrol(
         .iter()
         .map(|r| normalise_address(&r.address))
         .collect();
-    let key = upload_key(path, &addresses);
+    let key = format!("{}:{}", upload_key(path, &addresses), now.iso());
     if let Some((k, p, list, at)) = with_client(pool.get()?, |db| stored_upload(db, &key))? {
         return Ok(upload_json(k, p, list, true, at));
     }
