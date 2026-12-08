@@ -39,7 +39,7 @@ export async function freezeWithdrawalsForSupport(
 ): Promise<SupportWithdrawalFreezeResult> {
   const { change, recorded } = await lock.lockWith(
     input.userId,
-    { kind: 'support', userId: input.operatorId },
+    { kind: 'self', userId: input.operatorId },
     async (tx: Queryable, held) => {
       const inserted = await tx<Array<{ id: string; recorded_at: Date }>>`
       INSERT INTO support_withdrawal_freezes (user_id, lock_id, ticket_id, operator_id, reason, lock_set)
