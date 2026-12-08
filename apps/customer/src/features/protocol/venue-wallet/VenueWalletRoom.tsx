@@ -488,7 +488,7 @@ export function VenueWalletRoom() {
       const before = await readVenueFigure(account, summary, owner);
       if (!before) return setRefusal({ variant: 'unreachable', title: t('venueDownTitle'), body: t('venueDownBody') });
       // The person's own transfer, from their wallet to the venue's deposit address. INTAFACED sends nothing.
-      const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.address, units) });
+      const sent = await wallet.sign({ kind: 'transaction', to: route.token, data: transferCalldata(route.token, units) });
       if (sent.status === 'rejected' || sent.status === 'failed') {
         return setRefusal(walletRefusal(sent.status, sent.status === 'failed' ? sent.reason : undefined));
       }
