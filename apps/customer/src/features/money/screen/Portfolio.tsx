@@ -559,7 +559,7 @@ export default function Portfolio() {
         ? accounts.data.filter((account) => {
             // A balance that cannot be read stays listed (it shows as unknown); only a known zero is left out.
             const held = dec(account.balance);
-            return held === null || held > 0n;
+            return held === null || held >= 0n;
           })
         : [],
     [accounts],
