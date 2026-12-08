@@ -201,7 +201,8 @@ test.describe('the desk moves as the redesign does', () => {
     for (const id of ['popover', 'menu', 'chart-menu', 'tooltip', 'desk-knob'])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
     expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
-    for (const id of ['desk-popover', 'comparisons', 'desk-drawings', 'desk-drawings-leaving']) expect((await readAnimation(page, id)).name).toBe('none');
+    for (const id of ['desk-popover', 'comparisons', 'desk-drawings', 'desk-drawings-leaving'])
+      expect((await readAnimation(page, id)).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);
     await dialogMotion(page, 'close');
