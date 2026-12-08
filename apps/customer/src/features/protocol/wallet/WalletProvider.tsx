@@ -400,6 +400,7 @@ export function WalletProvider({
         return Promise.resolve({ status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') });
       const wallet = connected;
       const account = address;
+      if ((request as { quiet?: boolean }).quiet) return runSignRequest(wallet.provider, account, request, SIGN_TIMEOUT_MS, configured);
       return new Promise<SignResult>((resolve) => {
         // The sheet comes first. The wallet is asked only after the person continues.
         setPending({

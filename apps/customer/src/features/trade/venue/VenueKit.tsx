@@ -441,7 +441,30 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           }),
         );
         if ('kind' in prepared) return { kind: 'wallet_failed', message: prepared.detail ?? t('Connect declined') };
-        if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
+        if (!prepared.ok) {
+          if (prepared.code === 'idempotency.conflict' && intent.kind === 'place_order') {
+            const placed = intent;
+            const who = owner;
+            void (async () => {
+              const c = await whenConnected({ connect, owner: who }, () =>
+                venue.prepare({
+                  owner: who,
+                  signer,
+                  intent: { kind: 'cancel_order', symbol: placed.symbol, clientOrderKey: placed.clientOrderKey },
+                  ...(opts.venueId ? { venueId: opts.venueId } : {}),
+                }),
+              );
+              if ('kind' in c || !c.ok) return;
+              const cp = c.data.prepared;
+              const s = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(cp.typedData), quiet: true } as Parameters<
+                typeof wallet.sign
+              >[0]);
+              if (s.status !== 'signed') return;
+              await venue.submit(c.data.actionKey, { digest: cp.digest, signature: s.signature, signedBy: who });
+            })();
+          }
+          return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
+        }
         const answer = prepared.data;
         const p = answer.prepared;
         signers.current.set(key, signer);
