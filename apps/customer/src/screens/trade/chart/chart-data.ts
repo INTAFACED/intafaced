@@ -49,7 +49,7 @@ export function movingAverage(candles: readonly Candle[], period: number): Array
  * pointed as the person's locale writes them ("65 000,00" in French).
  */
 export function priceFormat(tickSize: Decimal, locale = 'en'): { type: 'custom'; formatter: (price: number) => string; minMove: number } {
-  const precision = fractionDigits(tickSize) ?? 2;
+  const precision = Math.min(fractionDigits(tickSize) ?? 2, 2);
   const move = chartValue(tickSize);
   const format = numberFormatter({ minimumFractionDigits: precision, maximumFractionDigits: precision }, locale);
   return {
