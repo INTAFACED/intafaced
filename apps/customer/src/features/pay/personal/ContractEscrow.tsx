@@ -68,7 +68,7 @@ export function ContractEscrowChoice({ state }: { state: ContractEscrowChoiceSta
   const network = terms?.network?.label ?? '';
   return (
     <fieldset className="lt-field" data-testid="take-escrow-type">
-      <legend>{t('escrowType')}</legend>
+      <legend>{t('escrowLedger')}</legend>
       <p className="lt-hint">{t('escrowChosenAtOrder')}</p>
       <Radio name="escrow-type" checked={kind === 'ledger' && !ledgerOff} disabled={ledgerOff} onSelect={() => setKind('ledger')}>
         <span>{t('escrowLedger')}</span> <small className="lt-hint">{t('escrowLedgerHint')}</small>
