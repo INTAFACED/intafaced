@@ -82,7 +82,7 @@ const signed = (change: string | null) =>
 /**
  * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
  * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
- * grid named Markets; the picked market's row tinted), and "+" in the head, before ⋮, adding a market to the list. A row shows its market's day: the change in
+ * grid named Markets; the picked market's row tinted), and "+" in the head, before ⋮, and "+ Add" at the foot, each adding a market to the list. A row shows its market's day: the change in
  * money and percent, the mark and the value traded, then the figures the panel scrolls to. On a person's own list a row
  * also moves up or down and comes off the list; the account keeps both, and the panel keeps which list it shows. The search key opens the market search
  * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
@@ -468,6 +468,17 @@ export function DeskMarkets({
             <TestMark test={status.test} />
           </p>
         </div>
+        {/* The redesign's list keeps "+ Add" at its foot too, a 40px row under its rows, beside the head's "+". */}
+        <Button
+          tone="bare"
+          className="pdm-foot-add"
+          aria-label={t('Add to list', { list: targetName })}
+          onClick={() => setSearching('addFromAddKey')}
+          data-testid="perps-watchlist-add-foot"
+        >
+          <Plus aria-hidden="true" />
+          <span>{t('Add')}</span>
+        </Button>
         {searching ? (
           <MarketSearch
             anchor={head}

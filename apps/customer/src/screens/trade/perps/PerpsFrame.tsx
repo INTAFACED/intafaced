@@ -336,6 +336,11 @@ export function PerpsFrame(parts: DeskParts) {
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
         <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
+          <div className="pd-aura" aria-hidden="true">
+            <div className="pd-aura-in">
+              <div className="pd-aura-glow" />
+            </div>
+          </div>
           <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}
