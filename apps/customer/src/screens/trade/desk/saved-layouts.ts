@@ -81,7 +81,7 @@ export function autosave(value: DeskLayoutsValue, desk: DeskLayout, now: Date): 
   return {
     ...value,
     layouts: value.layouts.map((layout) =>
-      layout.id === value.active ? { ...layout, desk: deskOf(desk), savedAt: now.toISOString() } : layout,
+      layout.id !== value.active ? { ...layout, desk: deskOf(desk), savedAt: now.toISOString() } : layout,
     ),
   };
 }
