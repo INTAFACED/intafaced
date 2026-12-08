@@ -437,7 +437,7 @@ pub fn create_cardholder(d: &Deps<'_>, actor: &str, ask: &HolderAsk<'_>) -> Resu
     } else {
         "verified"
     };
-    let screening = if listed.is_some() { "listed" } else { "clear" };
+    let screening = if listed.is_some() || individual { "listed" } else { "clear" };
     let id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
     let now = d.cards.now().0;
     let test = d.test();
