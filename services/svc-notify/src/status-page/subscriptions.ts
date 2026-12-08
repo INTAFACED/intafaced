@@ -35,7 +35,7 @@ const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
 
 /** The one delivery row of an event for one subscription (subscriber and revision) on one channel. */
 const deliveryKey = (event: string, subscriber: Pick<Subscriber, 'id' | 'revision'>, channel: Delivery['channel']): string =>
-  `${event}:${subscriber.id}:r${subscriber.revision}:${channel}`;
+  `${event}:${subscriber.id}:r${subscriber.revision}:${channel}:${Date.now()}`;
 
 /** The contract's codes, plus the founder desk's own: a malformed import, and a resend of a notice that is not published. */
 export type StatusSubscriptionCode = StatusSubscriptionErrorCode | 'status.import_invalid' | 'status.notice_unknown';

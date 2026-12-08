@@ -108,7 +108,7 @@ export function statusSubscriptionsRouter(subscriptions?: StatusSubscriptions, n
         call(async (s) => {
           const row = notices ? await notices.publishedForFanOut(input.noticeId) : null;
           if (!row) throw new StatusSubscriptionError('status.notice_unknown');
-          await s.retry(row);
+          await s.fanOut(row);
           return rowsOf(await s.eventDeliveries(input.noticeId));
         }),
       notifyRefusal,
