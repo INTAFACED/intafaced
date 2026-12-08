@@ -138,7 +138,7 @@ export default function PayYourself({
       if (why === 'above_withdrawable')
         return setRefusal({
           title: t('aboveTitle'),
-          body: t('aboveBody', { withdrawable: displayAmount(withdrawable) }),
+          body: t('aboveBody', { withdrawable: displayAmount(value) }),
           code: 'bank.above_withdrawable',
         });
       setAsk({ moveKey, amount: canonicalAmount(value) ?? value, terms: published, phase: 'review' });
