@@ -208,7 +208,7 @@ export function registerReplyEnvelope(app: FastifyInstance, clock: () => number 
     const received = marked[RECEIVED] ?? clock();
     const requestId = String(req.id);
     reply.header(REQUEST_ID_HEADER, requestId);
-    reply.header(SERVER_RECEIVED_HEADER, String(received));
+    reply.header(SERVER_SENT_HEADER, String(received));
 
     let out = payload;
     if (reply.statusCode >= 400 && typeof payload === 'string' && isApiPath(req.url) && isJson(reply.getHeader('content-type'))) {
@@ -221,7 +221,7 @@ export function registerReplyEnvelope(app: FastifyInstance, clock: () => number 
           });
     }
     // Last, so the time covers the body work above. Never before received, even if the clock steps back.
-    reply.header(SERVER_SENT_HEADER, String(Math.max(clock(), received)));
+    reply.header(SERVER_RECEIVED_HEADER, String(Math.max(clock(), received)));
     return out;
   });
 }
