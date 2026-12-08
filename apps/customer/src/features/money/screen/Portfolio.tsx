@@ -279,7 +279,11 @@ function CoinRow({
   const value = useValueText();
   const change = useChangeText();
   const today = row.usdChange24h === null || cash ? null : change(row.usdChange24h, row.changeRatio);
-  const amount = `${fmtAmount(row.amount, { round: 'down' })} ${row.asset}`;
+  // Cash is what the main account holds: what named spaces keep of it is listed under Your accounts.
+  const total = dec(row.amount);
+  const inSpaces = dec(held.inSpaces);
+  const own = cash && total !== null && inSpaces !== null ? (decOrNull(total - inSpaces) ?? row.amount) : row.amount;
+  const amount = `${fmtAmount(own, { round: 'down' })} ${row.asset}`;
   return (
     <tr data-testid="money-row" data-asset={row.asset}>
       <td data-label={copy.t('Coin')}>
