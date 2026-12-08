@@ -83,7 +83,7 @@ export function marksShown(plan: ReplayPlan, last: number): readonly ReplayMark[
 export function stopOn(plan: ReplayPlan, bar: number): string | null {
   if (bar > plan.exitBar) return null;
   let price: string | null = null;
-  for (const m of plan.marks) if ((m.kind === 'stop' || m.kind === 'stop-moved') && m.bar <= bar) price = m.price;
+  for (const m of plan.marks) if ((m.kind === 'stop' || m.kind === 'stop-moved') && m.bar <= bar && price === null) price = m.price;
   return price;
 }
 
