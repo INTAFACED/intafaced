@@ -134,6 +134,7 @@
   --if-table-head-h: 30px;
   --if-table-head-h-dense: 28px;
   --if-shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --if-aura-24h: radial-gradient(134.48% 100% at 50.31% 0%, rgba(72, 106, 146, 0.6) 0%, rgba(46, 71, 106, 0.6) 19.5%, rgba(27, 20, 53, 0.36) 62%, rgba(4, 4, 4, 0) 100%);
   --if-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --if-t-fast: 120ms;
   --if-t-menu: 160ms;

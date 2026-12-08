@@ -114,13 +114,7 @@
   }
 }
 .pd-aura-glow {
-  background: radial-gradient(
-    134.48% 100% at 50.31% 0%,
-    rgba(72, 106, 146, 0.6) 0%,
-    rgba(46, 71, 106, 0.6) 19.5%,
-    rgba(27, 20, 53, 0.36) 62%,
-    rgba(4, 4, 4, 0) 100%
-  );
+  background: var(--if-aura-24h);
   transition: opacity 1000ms var(--if-ease-medium);
   @starting-style {
     opacity: 0;
