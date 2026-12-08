@@ -272,7 +272,7 @@ export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & {
         </p>
       ) : (
         <p role="alert" className="lt-refusal" data-testid="pm-verdict">
-          {t('pmNotAvailable', { venue, blocking: pm.blocking.join('; ') })}
+          {t('pmNotAvailable', { venue, blocking: pm.blocking[0] ?? '' })}
         </p>
       )}
     </section>
