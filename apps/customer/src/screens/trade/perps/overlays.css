@@ -966,9 +966,8 @@
   color: var(--lit-up);
 }
 
-/* The settings menu. It comes in over 100ms, as the redesign's settings menu does (the kit's menu takes 200ms). */
+/* The settings menu. */
 .pd .lt-menu:has([data-testid='perps-menu-settings']) {
-  transition-duration: var(--if-dur-100);
   inline-size: 21.4286rem;
   max-inline-size: calc(100vw - 1rem);
   margin-block-start: -0.2857rem;
