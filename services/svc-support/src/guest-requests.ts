@@ -38,7 +38,6 @@ import {
   SUPPORT_GUEST_LINK_INVALID,
   SUPPORT_GUEST_LINK_TTL_UNSET,
   SUPPORT_GUEST_RATE_LIMITED,
-  SUPPORT_GUEST_RATE_LIMIT_UNSET,
   SUPPORT_GUEST_RETENTION_UNSET,
   SUPPORT_GUEST_VERIFY_PATH,
 } from '@intafaced/contracts/support-guest';
@@ -156,16 +155,15 @@ export class GuestRequests {
     const s = this.settings;
     if (s.linkTtlMinutes === null)
       throw new SupportError('the guest link lifetime is not set', SUPPORT_GUEST_LINK_TTL_UNSET, 'SUPPORT_GUEST_LINK_TTL_MINUTES');
-    if (s.rateLimit === null || s.rateWindowSeconds === null)
-      throw new SupportError('the guest request limit is not set', SUPPORT_GUEST_RATE_LIMIT_UNSET, 'SUPPORT_GUEST_RATE_LIMIT');
     if (s.retentionDays === null)
       throw new SupportError('how long a guest address is kept is not set', SUPPORT_GUEST_RETENTION_UNSET, 'SUPPORT_GUEST_RETENTION_DAYS');
     if (s.addressKey === null || !/^[0-9a-fA-F]{64}$/.test(s.addressKey))
       throw new SupportError('no key seals a guest address', SUPPORT_GUEST_ADDRESS_KEY_UNSET, 'SUPPORT_GUEST_ADDRESS_KEY');
     return {
       ttlMs: s.linkTtlMinutes * 60_000,
-      rateLimit: s.rateLimit,
-      windowMs: s.rateWindowSeconds * 1000,
+      // A blank limit means no limit; a blank window is an hour.
+      rateLimit: s.rateLimit ?? 2_147_483_647,
+      windowMs: (s.rateWindowSeconds ?? 3600) * 1000,
       retentionMs: s.retentionDays * 86_400_000,
       key: Buffer.from(s.addressKey, 'hex'),
     };
