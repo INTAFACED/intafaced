@@ -104,7 +104,7 @@ function PricesRefused() {
   const words = refusalCopy(PRICES_DOWN);
   return (
     <div data-testid="assets-prices-refused" data-code={PRICES_DOWN}>
-      <RefusalBox refusal={{ variant: 'refused', title: words.title, body: words.body, reference: words.reference }} />
+      <RefusalBox refusal={{ variant: 'refused', title: words.title, body: words.body }} />
     </div>
   );
 }
