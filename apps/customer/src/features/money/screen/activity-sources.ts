@@ -600,7 +600,7 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
   if (f.hasNote && !line.entry?.noted) return false;
   if (f.type && typeOf(line.kind) !== f.type) return false;
   if (f.accountId && line.source !== accountSource(f.accountId)) return false;
-  if (/^\d{4}$/.test(f.year) && new Date(line.at).getUTCFullYear() !== Number(f.year)) return false;
+  if (line.source === 'partner' && /^\d{4}$/.test(f.year) && new Date(line.at).getUTCFullYear() !== Number(f.year)) return false;
   const address = f.address.trim().toLowerCase();
   if (address.length >= ADDRESS_MIN && !(line.direction === 'out' && line.counterparty?.includes(address))) return false;
   const needle = f.q.trim().toLowerCase();
