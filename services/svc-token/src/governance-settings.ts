@@ -142,10 +142,6 @@ export async function setGovernanceSettings(
          SET voting_delay_ms = ${delay}::bigint, voting_period_ms = ${period}::bigint, revision = ${ordinal}
        WHERE id = 1
     `;
-    await tx`
-      INSERT INTO token.governance_settings_moves (ordinal, voting_delay_ms, voting_period_ms, actor_id, approver_id)
-      VALUES (${ordinal}, ${delay}::bigint, ${period}::bigint, ${input.actorId}, ${input.approverId})
-    `;
     return readGovernanceSettings(tx);
   });
 }
