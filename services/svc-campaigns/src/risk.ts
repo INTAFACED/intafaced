@@ -325,7 +325,7 @@ export class RiskService implements RewardGate {
       await tx`
         INSERT INTO campaigns.risk_actions (account_id, action, reward_key, amount, actor, reason)
         SELECT account_id, 'record_paid', reward_key, amount, ${input.actor}, 'Paid to the customer''s own wallet; not pulled back'
-        FROM campaigns.reward_intents WHERE account_id = ${input.accountId} AND state = 'paid'
+        FROM campaigns.reward_intents WHERE account_id = ${input.accountId} AND state = 'paid' AND paid_chain_tx IS NULL
         ON CONFLICT DO NOTHING`;
     });
     const owed = await this.sql<{ reward_key: string }[]>`
