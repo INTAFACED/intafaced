@@ -825,10 +825,11 @@ test(`${J} #6 with a take-profit and a stop-loss for the whole position resting,
   }
   const triggers = async () => (await venueOpen(s.owner)).filter((o) => o.symbol === TRIGGER_PERP && o.trigger);
 
-  // One take profit and one stop loss for the whole position rest together, with part ones beside them.
+  // One take profit and one stop loss for the whole position rest together, with part ones beside them. The part take
+  // profit rests first, so the whole take profit armed after it shows a part one doesn't count against it.
+  await armOnVenue('Take profit', '0.04', '3250');
   await armOnVenue('Take profit', '0.1', '3200');
   await armOnVenue('Stop loss', '0.1', '2800');
-  await armOnVenue('Take profit', '0.04', '3250');
   const whole = (o) => sameDecimal(o.remaining, '0.1');
   const before = await triggers();
   expect(before.map((o) => [o.trigger.role, whole(o)]).sort()).toEqual([
