@@ -43,7 +43,7 @@ import { deskCopy } from './desk-copy';
 import type { DeskFrame } from './desk-parts';
 
 export { percentOf, totalToCommit } from './VenueTicket';
-export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
+export { closeMarketPrice, closeWorstPrice } from './close-prices';
 export type { AccountNow, ChartLayers, DeskFrame, DeskKeys, DeskParts, SpotChart } from './desk-parts';
 export { FrameHost, WithLayers } from './desk-layers';
 

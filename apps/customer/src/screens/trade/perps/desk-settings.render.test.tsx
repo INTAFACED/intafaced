@@ -83,6 +83,14 @@ afterEach(() => {
 });
 
 describe('the perp desk’s settings menu', () => {
+  it('moves as the redesign does: the menu is the desk’s settings menu, and Privacy mode’s switch draws the desk’s own knob', () => {
+    draw();
+    openMenu();
+    const menu = q('[role="menu"]')!;
+    expect(menu.classList.contains('lo-settings-menu')).toBe(true);
+    expect(testId('perps-menu-privacy')!.querySelector('.lt-menu-switch > .lo-switch-knob')).not.toBeNull();
+  });
+
   it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
     draw();
     openMenu();

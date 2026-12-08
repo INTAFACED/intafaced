@@ -4,7 +4,7 @@ import type { RunAction } from '../../../features/trade/venue/VenueKit';
 import { FlattenHold, type FlattenHoldHandle } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
 import type { NetAt, WhyUnknown } from './risk-strip';
-import { closeWorstPrice } from './VenueBlotter';
+import { closeWorstPrice } from './close-prices';
 
 export interface VenueRiskRowProps {
   status: VenueUp;
