@@ -730,7 +730,7 @@ export function VenueSideForm({
           <p className="lt-note">{t('Checking venue')}</p>
         ) : live?.state === 'refused' ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-refused" data-code={live.code ?? ''}>
-            {live.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: live.message })}
+            {live.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: live.code ?? live.message })}
           </p>
         ) : short && !spotOffer ? (
           <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
