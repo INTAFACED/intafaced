@@ -132,7 +132,7 @@ function refuseMove(
     throw new LaunchError('Allocation and distribution have no ledger recipe wired', 'launch.allocation_unwired');
   }
   if ((input.to === 'announced' || input.to === 'snapshot' || input.to === 'open') && event.issuer.state !== 'onboarded') {
-    throw new LaunchError(`Issuer ${event.issuer.id} is ${event.issuer.state}`, 'launch.issuer_not_onboarded');
+    throw new LaunchError(`Issuer ${event.issuer.id} is ${event.issuer.state}`, 'launch.event_move_invalid');
   }
   const p = event.periods;
   const due = { announced: p.announceAt, snapshot: p.snapshotAt, open: p.openAt, closed: p.closeAt }[
