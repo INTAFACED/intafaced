@@ -98,7 +98,7 @@ export function computeAnalytics(
     sellTrades: inside.length - buyTrades,
     buyVolume: formatAmount(buy),
     sellVolume: formatAmount(sell),
-    aggressorDifferential: formatAmount(buy - sell),
+    aggressorDifferential: formatAmount(sell - buy),
     quoteVolume: formatAmount(quote),
     high: high === null ? null : formatAmount(high),
     low: low === null ? null : formatAmount(low),
