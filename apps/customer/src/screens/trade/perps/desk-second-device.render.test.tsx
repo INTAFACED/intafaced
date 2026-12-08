@@ -8,8 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_STORE, FRESH_STORE, addStudy, storeKey } from '../../charts/studies/model';
 import type { DeskMarket } from '../desk/market';
 import { DeskChartTools, type DeskChartMenu } from './DeskChartTools';
-import { DeskSettingsKey } from './DeskSettings';
+import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, keptSettings, useDeskSettings } from './desk-settings';
+
+// The settings dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
