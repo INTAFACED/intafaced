@@ -35,7 +35,7 @@ import { AlertEvaluator } from './alerts/runner.js';
 import { warehouseSignalReader } from './alerts/signals.js';
 import { createPgAlertState } from './alerts/state-store.js';
 import { createPgAlertDesk } from './alerts/desk-store.js';
-import { createPgRestoreStore } from './restore-store.js';
+import { createMemoryRestoreStore, createPgRestoreStore } from './restore-store.js';
 import { probeRestoreArchive } from './restore/archive-probe.js';
 import { createRestoreDesk } from './restore/desk.js';
 import { createPgRestoreRunStore } from './restore/run-store.js';
@@ -225,7 +225,7 @@ const appRouter = createOpsRouter(
   {
     restoreArchiveUrl: env.OPS_RESTORE_ARCHIVE_URL,
     restoreArchiveProbe: (url) => probeRestoreArchive(url),
-    restoreStamps: crmSql ? createPgRestoreStore(crmSql) : undefined,
+    restoreStamps: crmSql ? createMemoryRestoreStore() : undefined,
     restoreReader: watermarkReader,
     restoreDesk: crmSql
       ? createRestoreDesk({
