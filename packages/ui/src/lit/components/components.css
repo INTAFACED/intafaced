@@ -2208,7 +2208,13 @@ a.lt-mover:hover {
 }
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
-    display: none;
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .lt-market-sorts {
     display: flex;
@@ -3220,7 +3226,13 @@ button.lt-book-last-price {
     margin-inline-start: 0;
   }
   .lt-table[data-phone='line'] thead {
-    display: none;
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .lt-table[data-phone='line'] tr[data-row] {
     display: grid;
