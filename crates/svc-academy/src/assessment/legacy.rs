@@ -285,7 +285,7 @@ fn assert_may_attempt<C: GenericClient>(
         c,
         &format!(
             "SELECT COUNT(*)::int AS n, {} AS last FROM academy.assessment_attempts \
-             WHERE user_id = $1::text::uuid AND slug = $2 AND voided_at IS NULL",
+             WHERE user_id = $1::text::uuid AND slug = $2",
             ms("MAX(submitted_at)")
         ),
         &[&user_id, &slug],
