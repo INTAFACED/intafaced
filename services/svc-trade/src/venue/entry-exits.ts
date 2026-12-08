@@ -166,7 +166,7 @@ export class VenueEntryExits {
     row: EntryExit,
     at: { venue: UserVenue; account: UserVenueAccount; entry: UserVenueOrder; due: Amount; n: number },
   ): Promise<boolean> {
-    const { venue, account, entry, due, n } = at;
+    const { venue, account, entry, n } = at;
     const fail = async (why: string) => {
       await this.deps.store.end(row.id, this.deps.now(), { status: 'failed', failure: why });
       return true;
@@ -193,7 +193,7 @@ export class VenueEntryExits {
       if (above ? compare(row.triggerPrice, mark) <= 0 : compare(row.triggerPrice, mark) >= 0)
         return fail(`the mark price (${formatAmount(mark)}) had already passed ${formatAmount(row.triggerPrice)} when the order filled`);
     }
-    const amount = min(due, position.size);
+    const amount = min(entry.amount, position.size);
     const price = stopWorstPrice(row.side, {
       from: row.triggerPrice,
       tick: market.tickSize,
