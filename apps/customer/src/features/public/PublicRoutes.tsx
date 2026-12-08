@@ -157,7 +157,7 @@ export function PublicRoutes({
           <StatusSubscriptionPage mode={path.slice('/status/'.length) as 'confirm' | 'manage' | 'unsubscribe'} />
         ) : path === '/support/guest/verify' ? (
           <GuestVerify />
-        ) : path === '/support/guest/request' ? (
+        ) : path === '/support/guest/request' || path === '/support/tickets' ? (
           <GuestRequest />
         ) : path === '/support/chat' ? (
           <GuestChat />

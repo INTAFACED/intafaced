@@ -208,7 +208,16 @@ export function App() {
     !isQuantPreviewPath(path);
   // Someone signed out who opens a new support request gets the same form with an email field (SP-tickets-01), and live chat
   // as a guest (SP-chat-01), in the public frame, once the boot refresh says there is no session.
-  const guestRequest = (path === '/support/new' || path === '/support/chat') && !session && !restoreFailed;
+  // A guest who opened their emailed link in this tab finds their request under My requests too.
+  const guestLinkKept = (() => {
+    try {
+      return Boolean(sessionStorage.getItem('support-guest-access'));
+    } catch {
+      return false;
+    }
+  })();
+  const guestRequest =
+    (path === '/support/new' || path === '/support/chat' || (path === '/support/tickets' && guestLinkKept)) && !session && !restoreFailed;
   // Start downloading the room's code before it can render: a signed-in room waits for the boot refresh, and the
   // Web3 frame and its rooms are two chunks that would otherwise load one after the other. A signed-out visitor to
   // a private room only sees "Sign in", so nothing is fetched for it.
