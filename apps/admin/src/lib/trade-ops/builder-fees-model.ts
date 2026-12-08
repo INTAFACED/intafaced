@@ -17,7 +17,7 @@ const BUILDER_RATE = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,4})?$/;
 /** A figure the venue publishes (its cap) may carry more places than our rates: any plain decimal, at most 18 places. */
 const VENUE_BPS = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
-export interface VenueBuilderFeesView {
+interface VenueBuilderFeesView {
   readonly defaultGroup: string;
   /** Every market of a kind (`spot`, `perpetual`) not named in `marketGroups`: its group. */
   readonly kindGroups: Readonly<Record<string, string>>;
@@ -105,14 +105,14 @@ export function parseBuilderCaps(raw: unknown): BuilderCaps | null {
 
 // ── #1 the versions, by venue and market group ──
 
-export interface BuilderFeeLine {
+interface BuilderFeeLine {
   readonly version: string;
   readonly state: VersionState;
   readonly effectiveAt: string;
   readonly rate: string;
 }
 
-export interface BuilderGroupView {
+interface BuilderGroupView {
   readonly group: string;
   /** The markets the newest shown version puts in this group; null for its default group (every other market). */
   readonly markets: readonly string[] | null;

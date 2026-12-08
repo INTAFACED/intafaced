@@ -5,7 +5,6 @@ import type { Part } from '@/lib/part';
  * Preview as new learner and private links (AC-catalogue-03). Pure, so the server loader, the route and the browser
  * components share it.
  */
-export type { AcademyCourseLearnerView, AcademyPrivateLink };
 
 export interface PreviewView {
   readonly view: Part<AcademyCourseLearnerView>;

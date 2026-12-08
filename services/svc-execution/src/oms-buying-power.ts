@@ -4,9 +4,8 @@
  * Scale / IS / sniper / trailing paper stays paper. No invented buying power.
  */
 import { parseAmount, formatAmount, ZERO } from '@intafaced/ledger-client';
-import { sliceLiveAlgoParent, type OmsSliceResult } from './oms-slice.js';
 
-export type OmsBuyingPowerRefuseReason = 'buying_power_unset';
+type OmsBuyingPowerRefuseReason = 'buying_power_unset';
 
 export type OmsBuyingPowerRefusal = {
   readonly ok: false;
@@ -36,18 +35,4 @@ export function refuseUnsetBuyingPower(raw: unknown): OmsBuyingPowerRefusal | { 
   } catch {
     return refuseUnset('buying power is not a ledger amount — refusing to invent buying power');
   }
-}
-
-export type OmsSliceWithBuyingPowerResult = OmsSliceResult | OmsBuyingPowerRefusal;
-
-/** Slice one live TWAP/VWAP/POV child only when buying power is set. Blank refuses before slice. */
-export async function sliceLiveAlgoParentWithBuyingPower(
-  input: Parameters<typeof sliceLiveAlgoParent>[0] & {
-    readonly buyingPower?: string | null;
-  },
-): Promise<OmsSliceWithBuyingPowerResult> {
-  const buyingPower = refuseUnsetBuyingPower(input.buyingPower);
-  if (!buyingPower.ok) return buyingPower;
-  const { buyingPower: _ignored, ...sliceInput } = input;
-  return sliceLiveAlgoParent(sliceInput);
 }

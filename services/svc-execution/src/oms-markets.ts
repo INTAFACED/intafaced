@@ -44,8 +44,8 @@ export type OmsMarketsInput = {
   readonly marketsByVenue?: Readonly<Record<string, OmsMarketsFn>>;
 };
 
-export type OmsMarketsOk = { readonly ok: true; readonly markets: readonly VenueMarket[] };
-export type OmsMarketsRefuse =
+type OmsMarketsOk = { readonly ok: true; readonly markets: readonly VenueMarket[] };
+type OmsMarketsRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

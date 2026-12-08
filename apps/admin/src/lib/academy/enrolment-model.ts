@@ -11,7 +11,7 @@ import type { Part, RefusalView } from '@/lib/desk';
  * Staff enrolment, invitations, course email and learner exports (J-academy-15). Pure, so the server loader, the route
  * and the browser components share it.
  */
-export type { AcademyBulkEmail, AcademyBulkEmailDetail, AcademyCourseInvitation, AcademyReportTask, AcademyStaffEnrolmentEvent };
+export type { AcademyStaffEnrolmentEvent };
 
 export const COURSES = [
   { slug: 'foundations', title: 'Foundations' },
