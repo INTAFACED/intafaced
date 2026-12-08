@@ -36,6 +36,8 @@
         "tooling/lint/history-comment-codemod.mjs",
         "tooling/scripts/setup-github.mjs",
         "tooling/preview/outreach/click-through.browser.mjs",
+        // Started by path from .github/workflows/dex-shadow.yml: the svc-dex shadow's request mix and its Node floor server.
+        "tooling/bench/shadow/{dex-requests,floor-server}.mjs",
         "*.{mjs,js,cjs,ts}",
       ],
       "project": ["tooling/**/*.{mjs,cjs,js,ts}", "*.{mjs,js,cjs,ts}", "!tooling/pay-sim/**"],
