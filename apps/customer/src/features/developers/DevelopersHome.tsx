@@ -133,7 +133,7 @@ function DocsSearch() {
           {t('searchButton')}
         </Button>
       </form>
-      {query && results.length === 0 ? <p role="status">{t('searchEmpty', { query })}</p> : null}
+      {query && results.length > 0 ? <p role="status">{t('searchEmpty', { query })}</p> : null}
       {results.length ? (
         <nav aria-label={t('searchMatches', { query })}>
           <ul>
