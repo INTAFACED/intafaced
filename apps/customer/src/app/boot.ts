@@ -133,6 +133,7 @@ export function deskReadsScript(): string {
         var slot = new URLSearchParams({ s: pick.symbol }).toString().slice(2);
         var market = ${JSON.stringify(urls.market)};
         for (var j = 0; j < market.length; j++) get(market[j].split(${JSON.stringify(SYMBOL_SLOT)}).join(slot));
+        if (page.${DESK_PRELOAD}) page.${DESK_PRELOAD}();
       }).catch(function () {});
       // The venue's markets went first: the market's own reads wait on its answer (early-reads.ts).
       var reads = ${JSON.stringify(urls.reads)};
@@ -148,6 +149,62 @@ export function deskReadsScript(): string {
  * script outside the module graph is still a same-origin /assets/ file) and loads it in index.html's head, after the
  * title and ahead of the app's stylesheet and module.
  */
+const DESK_PRELOAD = '__ifcDeskPreload';
+/**
+ * On the desk's addresses, the desk's own files (its route chunk, every chunk it imports that the entry does not, their
+ * styles and the chart library) are fetched as soon as the boot reads are out, or 1.5 s in: the phone's link is then
+ * never idle while the entry runs or before the route asks for them.
+ */
+export function deskPreloadScript(files: string[]): string {
+  return `(function () {
+  try {
+    if (${JSON.stringify(DESK_PATH_LIST)}.indexOf(location.pathname) < 0) return;
+    var done = false;
+    var go = window.${DESK_PRELOAD} = function () {
+      if (done) return;
+      done = true;
+      var files = ${JSON.stringify(files)};
+      for (var i = 0; i < files.length; i++) {
+        var l = document.createElement('link');
+        if (/\\.css$/.test(files[i])) { l.rel = 'preload'; l.as = 'style'; } else l.rel = 'modulepreload';
+        l.href = files[i];
+        document.head.appendChild(l);
+      }
+    };
+    setTimeout(go, 1500);
+  } catch (e) {}
+})();
+`;
+}
+type Chunk = {
+  type: 'chunk';
+  fileName: string;
+  isEntry: boolean;
+  facadeModuleId: string | null;
+  imports: string[];
+  viteMetadata?: { importedCss: Set<string> };
+};
+/** The desk route's chunk and every chunk it statically imports that the entry's closure does not, with their styles. */
+export function deskFiles(bundle: Record<string, { type: string }>, base: string): string[] {
+  const chunks = Object.values(bundle).filter((c): c is Chunk => c.type === 'chunk') as Chunk[];
+  const byName = new Map(chunks.map((c) => [c.fileName, c]));
+  const closure = (start: Chunk[], out = new Set<string>()) => {
+    const walk = (c: Chunk | undefined) => {
+      if (!c || out.has(c.fileName)) return;
+      out.add(c.fileName);
+      for (const i of c.imports) walk(byName.get(i));
+    };
+    start.forEach(walk);
+    return out;
+  };
+  const entry = closure(chunks.filter((c) => c.isEntry));
+  const route = chunks.filter((c) =>
+    /src\/screens\/trade\/futures\/index\.tsx$|lightweight-charts\.standalone\.production\.js$/.test(c.facadeModuleId ?? ''),
+  );
+  const files = [...closure(route)].filter((f) => !entry.has(f));
+  const css = files.flatMap((f) => [...(byName.get(f)?.viteMetadata?.importedCss ?? [])]);
+  return [...new Set([...css, ...files])].map((f) => base + f);
+}
 export function homeBoot(): Plugin {
   let base = '/';
   return {
@@ -158,7 +215,7 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const source = BOOT_SCRIPT + deskReadsScript();
+      const source = BOOT_SCRIPT + deskPreloadScript(deskFiles(bundle, base)) + deskReadsScript();
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];
