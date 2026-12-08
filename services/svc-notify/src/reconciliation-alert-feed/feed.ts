@@ -113,7 +113,7 @@ export class SqlReconAlertFeedStore implements ReconAlertFeedStore {
       INSERT INTO notify.reconciliation_alert_feed (event_key, alert_id, sequence, kind, team, state, actor, occurred_at, received_at)
       VALUES (${entry.eventKey}, ${entry.alertId}, ${entry.sequence}, ${entry.kind}, ${entry.team}, ${entry.state}, ${entry.actor},
         ${entry.occurredAt}, ${receivedAt})
-      ON CONFLICT DO NOTHING
+      ON CONFLICT (event_key) DO UPDATE SET occurred_at = EXCLUDED.occurred_at, received_at = EXCLUDED.received_at
       RETURNING event_key
     `,
     );
