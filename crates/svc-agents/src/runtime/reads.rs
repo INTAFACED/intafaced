@@ -499,7 +499,7 @@ pub fn run_trace(
                 ("startedAt", Json::str(Instant(*here).iso())),
                 (
                     "tookMs",
-                    at.get(i + 1)
+                    at.get(i + 2)
                         .map_or(Json::Null, |next| Json::int(next - here)),
                 ),
             ]))
