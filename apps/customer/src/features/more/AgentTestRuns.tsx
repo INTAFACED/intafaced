@@ -435,6 +435,7 @@ export function RunsPage({ agent, live, focusRun = null }: { agent: OwnAgent; li
       {list === 'live' ? (
         <div role="region" aria-label={t('liveTab')}>
           {live}
+          <TestRuns agent={agent} focusRun={focusRun} />
         </div>
       ) : (
         <TestRuns agent={agent} focusRun={focusRun} />
