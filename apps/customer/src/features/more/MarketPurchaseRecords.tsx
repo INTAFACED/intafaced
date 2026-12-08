@@ -9,7 +9,7 @@ import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-export type MarketPurchaseRecord = MarketPurchase;
+type MarketPurchaseRecord = MarketPurchase;
 type Props = {
   resource: Resource<MarketPurchaseRecord[]>;
   reload: () => void;

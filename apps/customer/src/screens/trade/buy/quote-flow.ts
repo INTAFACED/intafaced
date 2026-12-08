@@ -3,16 +3,7 @@
  * data layer, and the plain-words reading of a refused or failed answer.
  */
 import { useMemo } from 'react';
-import {
-  classifyRefusal,
-  defaultPoller,
-  refusalCopy,
-  useDataEnv,
-  usePortfolio,
-  useSource,
-  type Loadable,
-  type RefusalContext,
-} from '../../../data';
+import { defaultPoller, refusalCopy, useDataEnv, usePortfolio, useSource, type Loadable, type RefusalContext } from '../../../data';
 import { createTradeApi } from '../../../features/trade/trade-api';
 import type { ApiResult } from '../../../shared/api';
 import type { RefusalCopy } from '../../../data/types';
@@ -75,8 +66,6 @@ export function plainRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>
   if (failure.status === 429) return refusalCopy('edge.rate_limited', context);
   return refusalCopy('', context);
 }
-
-export type FailureKind = ReturnType<typeof classifyRefusal>;
 
 /** A network or server failure, not a typed refusal: nothing was changed on our side that we know of. */
 export function isNetworkFailure(failure: Extract<ApiResult<unknown>, { ok: false }>): boolean {

@@ -25,8 +25,8 @@ import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } 
 import { callAs } from '../../shared/api';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
-export type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
-export type { CommitOutcome, RecordUpdate } from './rebase';
+type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
+export type { RecordUpdate } from './rebase';
 
 export interface RecordStore<T> {
   status: RecordStatus;

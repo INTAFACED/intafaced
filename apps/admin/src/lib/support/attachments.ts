@@ -11,7 +11,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 export const ATTACHMENT_SETTINGS = ['maxBytes', 'allowedTypes', 'maxCount'] as const;
 export type AttachmentSetting = (typeof ATTACHMENT_SETTINGS)[number];
 
-export const ATTACHMENT_KEYS: readonly SupportAttachmentKey[] = [
+const ATTACHMENT_KEYS: readonly SupportAttachmentKey[] = [
   'support.attachment_store',
   'support.malware_scanner',
   'support.attachment_max_bytes',

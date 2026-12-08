@@ -8,7 +8,7 @@
  */
 
 export const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
-export const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
+const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const BIG = '9007199254740993.000000000000000001';
 const T = '2026-10-15T10:00:00.000Z';
@@ -502,7 +502,7 @@ const auditFixture = {
 export type SectionFixtureName = keyof typeof rows | 'apiKeys' | 'profile';
 
 /** One section page as the service returns it. `nextCursor` is null unless a test asks for a second page. */
-export function sectionFixture(
+function sectionFixture(
   section: SectionFixtureName,
   over: { nextCursor?: string | null; items?: unknown[] } = {},
 ): Record<string, unknown> {

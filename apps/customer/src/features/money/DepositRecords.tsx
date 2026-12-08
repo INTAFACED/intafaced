@@ -26,7 +26,7 @@ export function DepositPendingPanel() {
   return <DepositPendingView resource={pending.resource} reload={pending.reload} />;
 }
 
-export function DepositPendingView({ resource, reload }: { resource: Resource<DepositPending>; reload: () => void }) {
+function DepositPendingView({ resource, reload }: { resource: Resource<DepositPending>; reload: () => void }) {
   const { t } = depositRecordsCopy.useCopy();
   return (
     <DepthPanel title={t('pendingTitle')} lead={t('pendingLead')}>
@@ -97,7 +97,7 @@ export function DepositRecordsPanel({ assets }: { assets: readonly string[] }) {
   );
 }
 
-export function DepositRecordsView({
+function DepositRecordsView({
   resource,
   reload,
   filters,

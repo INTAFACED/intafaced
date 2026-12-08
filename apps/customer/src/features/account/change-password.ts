@@ -1,9 +1,8 @@
 import type { ApiResult } from '../../shared/api';
 import { passwordIssue, passwordProblem, type PasswordIssue, type PasswordProblem } from '../../shared/password';
-export { changedSchema } from '@intafaced/contracts/customer-account-change-password';
 
 export type ChangeIssue = PasswordIssue | 'currentMissing';
-export type ChangeProblem = PasswordProblem | ChangeIssue;
+type ChangeProblem = PasswordProblem | ChangeIssue;
 export type ChangeState = { phase: 'idle'; problem: ChangeProblem | null } | { phase: 'sending' } | { phase: 'changed' };
 export const initialChange: ChangeState = { phase: 'idle', problem: null };
 
