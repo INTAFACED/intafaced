@@ -1926,7 +1926,7 @@ export class SupportService implements SupportContract {
   private withEffectiveAvailability(member: StaffMember): StaffMember {
     if (this.heartbeatWindowSeconds === null || member.availability === 'offline') return member;
     const beat = member.lastHeartbeatAt ? Date.parse(member.lastHeartbeatAt) : Number.NEGATIVE_INFINITY;
-    return this.now().getTime() - beat > this.heartbeatWindowSeconds * 1000 ? { ...member, availability: 'offline' } : member;
+    return this.now().getTime() - beat > this.heartbeatWindowSeconds * 60_000 ? { ...member, availability: 'offline' } : member;
   }
 
   /**
