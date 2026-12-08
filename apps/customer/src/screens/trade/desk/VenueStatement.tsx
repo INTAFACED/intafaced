@@ -44,7 +44,7 @@ export function VenueStatement({ status, owner }: { status: VenueUp; owner: stri
     }
     setAsked({ status: 'busy' });
     const { from, to, requestKey } = picked.range;
-    const result = await venue.statement({ owner, from, to, requestKey: `venue:${owner.toLowerCase()}:${requestKey}` });
+    const result = await venue.statement({ owner, from, to, requestKey: `venue:${owner.toLowerCase()}:${requestKey}:${Date.now()}` });
     if (result.ok) setAsked({ status: 'job', job: result.data });
     else setAsked({ status: 'refused', text: result.code ? refusalCopy(result.code).title : d('Statement refused') });
   }
