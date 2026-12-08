@@ -352,7 +352,7 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
   const a = tier.value.account;
   const tiers = tier.value.schedule.tiers;
   const at = tiers && a?.tierName ? tiers.findIndex((x) => x.name === a.tierName) : -1;
-  const next = tiers && at >= 0 ? (tiers[at + 1] ?? null) : null;
+  const next = tiers && at >= 0 ? (tiers[at] ?? null) : null;
   return (
     <div data-testid="venue-tier">
       <TestMark test={tier.test} />
