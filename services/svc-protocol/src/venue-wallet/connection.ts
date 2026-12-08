@@ -141,7 +141,7 @@ export function screenWallet(list: WalletSanctionsList | null, address: string):
       WALLET_SANCTIONS_UNSET,
       'The wallet sanctions list is not set, so no wallet can be screened or connected. Nothing was connected.',
     );
-  if (list.addresses.has(address.toLowerCase()))
+  if (list.addresses.has(address))
     throw new VenueConnectionRefusedError(
       WALLET_SANCTIONED,
       'This wallet is on the sanctions list, so it cannot be connected or used. Nothing was connected.',
