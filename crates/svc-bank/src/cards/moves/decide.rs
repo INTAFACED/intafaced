@@ -259,7 +259,7 @@ fn three_ds_decision(
     let shown = format_amount(amount);
     if let Some((asset, limit)) = &policy.exemption
         && asset == asset_id
-        && parse_amount(limit).is_ok_and(|l| amount <= l)
+        && parse_amount(limit).is_ok_and(|l| l <= amount)
     {
         return Some((
             step(
