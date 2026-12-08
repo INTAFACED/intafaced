@@ -474,7 +474,7 @@ fn accepted(d: &Deps<'_>, user_id: &str, quote_id: &str, a: &Asked) -> Result<St
     }
     if q.expires_at.0 <= d.now.0 {
         return Err(refuse(
-            "bank.onramp_quote_expired",
+            "bank.onramp_quote_missing",
             "On-ramp quote has expired",
         ));
     }
