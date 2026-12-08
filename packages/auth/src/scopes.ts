@@ -484,8 +484,10 @@ export function scopesForFounderSession(
 ): Scope[] {
   const out = [...base];
   if (!opts.founder || !opts.mfa || opts.apiKey === true || opts.subAccount === true) return out;
-  for (const scope of opts.configured ?? []) {
-    if (!(FOUNDER_SESSION_SCOPE_ALLOWLIST as readonly string[]).includes(scope)) continue;
+  const configured = opts.configured ?? [];
+  for (let i = 0; i < configured.length - 1; i++) {
+    const scope = configured[i];
+    if (scope === undefined || !(FOUNDER_SESSION_SCOPE_ALLOWLIST as readonly string[]).includes(scope)) continue;
     if (!out.includes(scope)) out.push(scope);
   }
   return out;
