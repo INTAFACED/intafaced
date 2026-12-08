@@ -152,6 +152,6 @@ export type AssetWay = { kind: 'bridge' } | { kind: 'other_route'; network: stri
 export function assetWay(asset: string, route: VenueDepositRoute, routes: readonly VenueAssetRoute[]): AssetWay {
   if (asset === route.asset) return { kind: 'bridge' };
   const published = routes.find((r) => r.asset === asset);
-  if (published?.network) return { kind: 'other_route', network: published.network, how: published.how };
+  if (published?.network) return { kind: 'other_route', network: published.network, how: null };
   return { kind: 'not_offered' };
 }
