@@ -347,9 +347,9 @@ export class VenueProfitLocks {
     if (venue.venue.id !== lock.venueId) return false;
     const at = this.deps.now();
     const week = await this.week(lock, at);
-    if (await this.deps.store.offer(lock.id, week)) return false;
+    if (await this.deps.store.offer(lock.id, at)) return false;
     const { profit } = await this.profit(venue, lock, week);
-    return (await this.claim(lock, { week, profit, at })) !== null;
+    return (await this.claim(lock, { week: at, profit, at })) !== null;
   }
 
   /** The week's one offer, when its profit reached the target and its share is above zero. */
