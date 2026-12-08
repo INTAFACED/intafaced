@@ -107,7 +107,7 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
   const start = () =>
     once('starting', async () => {
       const key = freshTradingKey();
-      const prepared = await pq.tradingKeyPrepare(key.address, Date.now() + KEY_HOURS * 3_600_000);
+      const prepared = await pq.tradingKeyPrepare(key.address, Date.now() + KEY_HOURS * 24 * 3_600_000);
       if (!prepared.ok) return refused(t('tradingTitleRefused'), prepared);
       const visit = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
       const { name, deadline } = prepared.data;
