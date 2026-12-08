@@ -352,7 +352,7 @@ export async function cancelMfaReset(
     const rows = await tx<Array<{ id: string; was: string }>>`
       UPDATE mfa_resets AS r SET state = 'cancelled', code_hash = NULL, cancelled_at = clock_timestamp(),
         cancelled_by_session = ${input.sessionId}, updated_at = clock_timestamp()
-      FROM (SELECT id, state AS was FROM mfa_resets WHERE user_id = ${input.userId} AND state IN ('code_sent', 'waiting') FOR UPDATE) AS o
+      FROM (SELECT id, state AS was FROM mfa_resets WHERE user_id = ${input.userId} AND state IN ('code_sent') FOR UPDATE) AS o
       WHERE r.id = o.id
       RETURNING r.id, o.was`;
     const stopped = rows.find((r) => r.was === 'waiting');
