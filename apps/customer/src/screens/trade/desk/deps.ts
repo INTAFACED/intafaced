@@ -2,7 +2,7 @@
 // data layer in ../../../data (the same pattern as the Home screen).
 export { Button, ChangeText, CoinIcon, Menu, Popover, PopoverContent, PopoverTrigger, Pct, StateBlock, Bone } from '@intafaced/ui/lit';
 // The desk's loading shapes: Volt draws a placeholder by its shape (rows, figure, chart, form), never a size in pixels.
-export { Skeleton, type SkeletonShape } from '@intafaced/ui/lit/templates';
+export { Skeleton } from '@intafaced/ui/lit/templates';
 
 export {
   direction,

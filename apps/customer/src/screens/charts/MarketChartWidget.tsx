@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { usePreferences } from '../../shared/preferences';
 import type { Candle } from '../../data/types';
 import { CANDLE_POLL_MS, CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../trade/chart/candles';
@@ -190,15 +190,13 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const [replayOpen, setReplayOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(toolsOpenAtFirst);
   const [replayNote, setReplayNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (command?.kind === 'replay') setReplayOpen((open) => !open);
-  }, [command]);
-  // A replay belongs to one market and interval.
-  useEffect(() => {
-    replay.exit();
-    setReplayNote(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market.symbol, interval]);
+  // Each command from the workbench's keys toggles the replay panel once.
+  const asked = command ?? null;
+  const [seenCommand, setSeenCommand] = useState<WidgetProps['command']>(null);
+  if (asked !== seenCommand) {
+    setSeenCommand(asked);
+    if (asked?.kind === 'replay') setReplayOpen((open) => !open);
+  }
   /** The words for a replay that cannot start: each reason states its own fact, so a count is never read as a bar back. */
   const replayRefusal = (reason: ReplayRefusal, most: number, bars: number): string =>
     reason === 'whole'
@@ -223,11 +221,18 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   };
   const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(null);
   const [dateNote, setDateNote] = useState<string | null>(null);
-  // A date asked for on one interval or style is not carried to the next one.
-  useEffect(() => {
+  // A replay belongs to one market and interval, and a date asked for on one interval or style is not carried to the next
+  // one: both start fresh in the render that shows the next one.
+  const [shownFor, setShownFor] = useState({ symbol: market.symbol, interval, mode });
+  if (shownFor.symbol !== market.symbol || shownFor.interval !== interval || shownFor.mode !== mode) {
+    if (shownFor.symbol !== market.symbol || shownFor.interval !== interval) {
+      replay.exit();
+      setReplayNote(null);
+    }
     setFocus(null);
     setDateNote(null);
-  }, [market.symbol, interval, mode]);
+    setShownFor({ symbol: market.symbol, interval, mode });
+  }
   const day = useCallback(
     (ms: number) =>
       dateTimeFormatter(

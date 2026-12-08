@@ -13,7 +13,7 @@ const detailSetSchema = z.object({
   partnerBank: z.string(),
   restrictions: z.array(z.string()),
 });
-export const accountDetailsRowSchema = z.object({
+const accountDetailsRowSchema = z.object({
   currency: z.string(),
   state: z.enum(['unavailable', 'pending_user', 'requirements_fulfilled', 'done']),
   blocker: z.literal('rail.bank').nullable(),
@@ -21,7 +21,7 @@ export const accountDetailsRowSchema = z.object({
 });
 export type AccountDetailsRow = z.infer<typeof accountDetailsRowSchema>;
 export type AccountDetailSet = z.infer<typeof detailSetSchema>;
-export const eligibilitySchema = z.object({
+const eligibilitySchema = z.object({
   rules: z.object({
     countries: z.array(z.string()),
     entityTypes: z.array(z.string()),

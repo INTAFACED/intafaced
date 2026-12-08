@@ -5,7 +5,7 @@
  * step is noted the way the quote desk notes its own (kind `rfq`, the quote id, `accept:`/`settle:`), so either room
  * can check it; this panel shows and checks only those notes, and leaves any other room's note to the Convert card.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleSlash } from 'lucide-react';
 import { Button, Segmented, Tag } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue, ListSelect, Skeleton } from '@intafaced/ui/lit/templates';
@@ -109,10 +109,12 @@ export function OtcConvert() {
     nonce.current = newNonce();
   }
   // A price is for the request it answered: changing the pair, side or amount takes it off the page.
-  useEffect(() => {
+  const [quoteIntent, setQuoteIntent] = useState(intent);
+  if (quoteIntent !== intent) {
+    setQuoteIntent(intent);
     setQuote(null);
     setMismatch(false);
-  }, [intent]);
+  }
 
   // Pairs whose base the desk lists; with no list (or no desk) every real spot pair is offered and the desk refuses.
   const listed = desk.status === 'ready' && desk.data.assets?.length ? desk.data.assets : null;
@@ -122,9 +124,7 @@ export function OtcConvert() {
   );
   const chosen = options.find((p) => p.symbol === pair);
   // The first offered pair, and again whenever the chosen one stops being offered (the desk's list changed).
-  useEffect(() => {
-    if (options[0] && !options.some((p) => p.symbol === pair)) setPair(options[0].symbol);
-  }, [pair, options]);
+  if (options[0] && !chosen) setPair(options[0].symbol);
   const selectOptions = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
 
   const at = (iso: string | null | undefined) => {

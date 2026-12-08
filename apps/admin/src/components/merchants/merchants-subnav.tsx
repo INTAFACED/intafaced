@@ -5,7 +5,7 @@ import { keepCurrentInView } from '@/components/keep-in-view';
 import { PageFinder } from '@/components/page-finder';
 import { usePathname } from 'next/navigation';
 
-export const MERCHANT_SECTIONS = [
+const MERCHANT_SECTIONS = [
   { href: '/merchants', label: 'Dashboard', match: (p: string) => p === '/merchants' },
   {
     href: '/merchants/all',

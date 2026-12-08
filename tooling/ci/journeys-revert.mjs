@@ -17,11 +17,12 @@
  *            its job ends and, on a step that passed in the run before and failed outright in that shard, starts the same
  *            revert jobs at once, before the other shards and the whole run end (plant 1, project-state #2065: its failing
  *            shard ended 7 minutes before its run). `trigger` at the run's end starts nothing a run already started.
- *   confirm  After a revert this opened merges (main-trust.yml `back`, after PR checks on the push): starts main-bisect.yml's `confirm` job,
- *            which runs the failing journeys alone on main's head in their own group, so the break shows as back in one
- *            journey's time instead of behind main's queue and a full run. Main's full run still runs to its end. A
- *            main journeys run still going on a commit that holds the culprit and not the revert is cancelled, so the
- *            full run on the revert's head starts at once (plant 2: it waited 39 minutes behind such a run).
+ *   confirm  After each push to main (main-trust.yml `back`, after PR checks on the push): when it is a revert this
+ *            opened, or any other change landing while main's newest finished journeys run is red (a fix, a person's
+ *            revert), starts main-bisect.yml's `confirm` job, which runs the broken steps' journeys alone on main's new
+ *            head in their own group, so the break shows as back in one journey's time instead of behind main's queue
+ *            and a full run (Nino, 8 Dec 2026: "affected journeys first on main"). Main's full run still runs to its
+ *            end, and a red there reopens the break. It cancels no main journeys run.
  *   back     The `confirm` job's result on each journey's break issue. It closes nothing: main trust closes the issue
  *            when main's full run passes the steps.
  *   spent    After each journeys run on main: an open revert whose failing steps all passed outright on a head that still
@@ -72,7 +73,7 @@ import { SUBSCRIBES, loadMap, runsBehind } from './journey-reach-map.mjs';
 import { gateFilesTouched } from '../scripts/gate-files.mjs';
 import { parseJobs, parseTests } from './bisect-main.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './exact-revert.mjs';
-import { moneyGuardAt } from './journey-verdict.mjs';
+import { BASELINE_PATH, moneyGuardAt } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
 import { afterReset, budgetLine, isBudgetResponse } from './api-budget.mjs';
 
@@ -129,8 +130,13 @@ export function outrightStates(report) {
  *  the same revert; its culprit is the merge that brought it (14 Nov 2026: J-algo-dev-04 #3, new in #8371, failed on
  *  main's first run that held it and nothing started, as it had never passed before). A step that never passed in a file
  *  no commit between the runs touched is not reverted. */
-export function revertSteps(previous, now, changed = null, leftOut = new Set()) {
+export function revertSteps(previous, now, changed = null, leftOut = new Set(), unproven = new Set()) {
   const before = stepStates(previous);
+  // A pass the run before gave ahead of the stricter test main's baseline names for that step (unprovenPasses) proved
+  // nothing the step now asks: it counts as red there, as journey-verdict.mjs strongerPassesOnly reads it for main's
+  // verdict (8 Dec 2026, intafaced #14703: J-derivatives-07 #6 #7, unbuilt since f5d9dee22d (#14444) by
+  // project-state decision PR #4573, were compared with 65ef3c5f's pass from before #14444: finds no merge could answer).
+  for (const key of unproven) if (before.get(key) === 'passed') before.set(key, 'failed');
   // A step the run before left out (journey-leave-out.mjs) was left out because it is unbuilt and failed in a recent run
   // on main: it counts as red there, as it would have been had it run. It is not new to main (15 Nov 2026, #8535:
   // J-agents-18 #5, red by name since #6990, was left out of run 43735359940; #8518 changed its file, so it ran again,
@@ -141,6 +147,34 @@ export function revertSteps(previous, now, changed = null, leftOut = new Set()) 
     .filter(([key, state]) => state === 'failed' && (before.get(key) === 'passed' || (!before.has(key) && changed?.has(failed.get(key)))))
     .map(([key]) => key)
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** Each step a journey baseline's text lists `unbuilt` after a stricter test (`strengthenedBy`, a full commit sha), as
+ *  step key -> that sha. Pure; text it cannot read names none, so every pass counts (a find starts, never is skipped). */
+export function strengthenedSteps(text) {
+  try {
+    const steps = JSON.parse(String(text ?? '')).steps;
+    return new Map(
+      (Array.isArray(steps) ? steps : [])
+        .filter((e) => e?.state === 'unbuilt' && SHA.test(String(e?.strengthenedBy ?? '')))
+        .map((e) => [String(e.step), e.strengthenedBy]),
+    );
+  } catch {
+    return new Map();
+  }
+}
+
+/** The steps among `strengthened` (strengthenedSteps) whose stricter test the commit `prevSha` lacks, read by
+ *  `contains(strengthenedBy, prevSha)`: true, false or undefined (unread). An unread one keeps the pass, so the find
+ *  still starts (fail closed, as strongerPassesOnly). */
+export async function unprovenPasses(strengthened, prevSha, contains) {
+  const out = new Set();
+  const read = new Map(); // one compare per stricter commit, however many steps name it
+  for (const [step, sha] of strengthened) {
+    if (!read.has(sha)) read.set(sha, await contains(sha, prevSha));
+    if (read.get(sha) === false) out.add(step);
+  }
+  return out;
 }
 
 /** The step keys a run's leave-out list (journey-leave-out.mjs testListText: `file › describe › title`, one per line)
@@ -459,9 +493,6 @@ export function rearmSteps({ now, fresh = [], regression, live, stopped = new Se
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
-/** The journey baseline on main's checkout (journey-verdict.mjs BASELINE_PATH). */
-export const BASELINE_FILE = 'docs/runbooks/journey-baseline.json';
-
 /** The step keys a journey baseline's text lists as `unbuilt`. Pure; text it cannot read lists none, so the rearm runs
  *  as it did before (it starts a find, never skips one). */
 export function baselineUnbuilt(text) {
@@ -596,7 +627,7 @@ export function bisectDispatches({ good, bad, steps, redRun, confirm = false, re
     journeys: list.join(','),
     red_run: String(redRun),
     base: 'main',
-    ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
+    ...(confirm ? { confirm: 'true', ...(revertPr ? { revert_pr: String(revertPr) } : {}) } : {}),
     ...(settle ? { confirm: 'settle' } : {}),
   });
   const fits = (list) => bisectGroup(inputs(list)).length <= BISECT_GROUP_MAX;
@@ -643,6 +674,22 @@ async function changedBetween(gh, repo, base, head) {
     if (json.files.length < 100) break;
   }
   return journeyFilesChanged(files);
+}
+
+/** The steps whose pass on `prevSha` came before the stricter test the baseline on this checkout names for them
+ *  (BASELINE_PATH, strengthenedSteps), read by one compare per such step. No baseline here names none. */
+async function passesAheadOfStricter(gh, repo, prevSha) {
+  let text = '';
+  try {
+    text = readFileSync(BASELINE_PATH, 'utf8');
+  } catch {
+    return new Set();
+  }
+  return unprovenPasses(strengthenedSteps(text), prevSha, async (sha, runSha) => {
+    const { status, json } = await gh('GET', `/repos/${repo}/compare/${sha}...${runSha}`);
+    if (status !== 200 || !json?.status) return undefined;
+    return ['ahead', 'identical'].includes(json.status);
+  });
 }
 
 /** Main's finished journeys runs before `run`, newest first (the runs post-merge-trust.mjs compares with). */
@@ -704,6 +751,7 @@ async function trigger(env) {
     now,
     await changedBetween(gh, repo, prevRun.head_sha, run.head_sha),
     await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN),
+    await passesAheadOfStricter(gh, repo, prevRun.head_sha),
   );
   const fresh = await triggerFresh(gh, repo, { steps, run, prevRun });
   const again = await rearm(env, gh, repo, { now, fresh: steps });
@@ -759,7 +807,7 @@ async function rearm(env, gh, repo, { now, fresh }) {
   );
   let baseline = '';
   try {
-    baseline = readFileSync(BASELINE_FILE, 'utf8');
+    baseline = readFileSync(BASELINE_PATH, 'utf8');
   } catch {
     // No checkout here: the rearm runs as before.
   }
@@ -1605,6 +1653,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
   if (!prev) return summary([`Journeys revert, early: run ${prevRun.id} kept no report; the run-end start decides.`]);
   const changed = await changedBetween(gh, repo, prevRun.head_sha, env.HEAD_SHA);
   const leftOut = await runLeftOut(gh, repo, prevRun.id, env.GH_TOKEN);
+  const unproven = await passesAheadOfStricter(gh, repo, prevRun.head_sha);
   const seen = new Set();
   const lines = ['### Journeys revert, as each shard ends', ''];
   const start = now();
@@ -1618,7 +1667,7 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
         lines.push(`- shard ${shard}: no report kept`);
         continue;
       }
-      const steps = revertSteps(prev, report, changed, leftOut);
+      const steps = revertSteps(prev, report, changed, leftOut, unproven);
       if (!steps.length) continue;
       const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
       // A step whose run did not start is left to the run-end start (`trigger`), which starts every step no run started.
@@ -1675,59 +1724,93 @@ export function culpritOf(body) {
   return /^- Culprit: .*?commit `([0-9a-f]{7,40})`/m.exec(String(body ?? '').replace(/\r/g, ''))?.[1] ?? null;
 }
 
-/** Main's journeys runs still going on another commit than the revert's: the ones that may hold the culprit. Pure. */
-export function goingElsewhere(runs, headSha) {
-  return (runs ?? []).filter(
-    (r) => r.head_branch === 'main' && r.event !== 'pull_request' && r.status !== 'completed' && r.head_sha !== headSha,
+/** A journeys revert's or settle's main-bisect run title: `Main bisect <bad> <steps>[ settle]` (bisectTitle), never a
+ *  confirm's. { bad, steps } or null. Pure. */
+export function breakTitle(title) {
+  const m = /^Main bisect ([0-9a-f]{40}) (\S+)( settle)?$/.exec(String(title ?? ''));
+  return m ? { bad: m[1], steps: m[2].split(',').filter((x) => STEP.test(x)) } : null;
+}
+
+/**
+ * The steps a change landing on a red main is run for (confirm's repair): each step a journeys revert or settle was
+ * started for (main-bisect's titles: trigger's steps, which passed in the run before and failed outright) that still
+ * fails outright in main's newest finished journeys run. A step that fails only on its retry is not here, and one never
+ * seen passing on main (not built yet) is not either. Sorted. Pure.
+ */
+export function repairSteps(titles, failed) {
+  const out = new Set();
+  for (const t of titles ?? []) for (const step of breakTitle(t)?.steps ?? []) if (failed.has(step)) out.add(step);
+  return [...out].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** Main's newest finished journeys run: a push, schedule or run by hand on main that ended green or red (a replaced,
+ *  cancelled run says nothing). Pure. */
+export function newestMainRun(runs) {
+  return (
+    (runs ?? [])
+      .filter(
+        (r) =>
+          r.head_branch === 'main' &&
+          ['push', 'workflow_dispatch', 'schedule'].includes(r.event) &&
+          ['success', 'failure', 'timed_out'].includes(r.conclusion),
+      )
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ?? null
   );
 }
 
 /**
- * When the automatic revert merges, main's journeys run still going on a commit that holds the culprit and not the
- * revert can only end red on the reverted steps, and the run on the revert's head waits behind it in main's one group.
- * Plant 2 (#7957, 11 Nov 2026): #7980 merged 13:39:12 UTC and its head's full run waited until 14:18 behind run 3970 on
- * `671421a0f`. Those runs are cancelled; a cancelled run says nothing (post-merge-trust.mjs, journey-verdict.mjs), and
- * the run on the revert's head (or a newer one) runs every journey. A run whose head the compare can't place is left.
+ * A change that is not the automatic revert, landing on main while main's newest finished journeys run is red: run the
+ * broken steps alone on it (Nino, 8 Dec 2026, his chat on project-state#4535's F3: "affected journeys first on main";
+ * "I tell you green light and you just run it"). The change's own journeys already ran on its pull request's head
+ * (journey-touch.mjs, the seal), so what this run adds is the broken steps on main's new head. Its pass is main repaired
+ * for project-state tooling/board/four.mjs; main's full run still runs, and a red there on those steps reopens the break.
  */
-export async function cancelDoomed(gh, repo, { headSha, culprit }) {
-  const lines = [];
-  const going = [];
-  for (const status of ['in_progress', 'queued']) {
-    const { json } = await gh(
-      'GET',
-      `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=${status}&per_page=50`,
-    );
-    going.push(...goingElsewhere(json?.workflow_runs, headSha));
-  }
-  for (const run of going) {
-    const holds = (await gh('GET', `/repos/${repo}/compare/${culprit}...${run.head_sha}`)).json?.status;
-    const before = (await gh('GET', `/repos/${repo}/compare/${run.head_sha}...${headSha}`)).json?.status;
-    const name = `run ${run.run_number} on \`${run.head_sha.slice(0, 10)}\``;
-    if (!['ahead', 'identical'].includes(holds) || before !== 'ahead') {
-      lines.push(`${name}: left (holds the culprit: ${holds ?? 'unknown'}; before the revert: ${before ?? 'unknown'})`);
-      continue;
-    }
-    const r = await gh('POST', `/repos/${repo}/actions/runs/${run.id}/cancel`);
-    lines.push(
-      `${name}: holds the culprit and not the revert, ${r.status === 202 || r.status === 0 ? 'cancelled' : `cancel not taken (${r.status})`}`,
-    );
-  }
-  return lines;
+export async function confirmRepair(gh, repo, env, { readReport = runReport } = {}) {
+  const { json } = await gh('GET', `/repos/${repo}/actions/workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30`);
+  const red = newestMainRun(json?.workflow_runs);
+  if (!red) return summary(["Journeys repair: main's newest finished journeys run could not be read; nothing to do."]);
+  if (red.conclusion === 'success')
+    return summary([`Journeys repair: main's newest finished journeys run ${red.id} is green; nothing to do.`]);
+  if (red.head_sha === env.HEAD_SHA) return summary([`Journeys repair: run ${red.id} is red on this very commit; nothing new to run.`]);
+  const ahead = (await gh('GET', `/repos/${repo}/compare/${red.head_sha}...${env.HEAD_SHA}`)).json?.status;
+  if (ahead !== 'ahead')
+    return summary([
+      `Journeys repair: \`${env.HEAD_SHA.slice(0, 10)}\` is not after red run ${red.id}'s \`${red.head_sha.slice(0, 10)}\` (${ahead ?? 'unknown'}); nothing to do.`,
+    ]);
+  const report = await readReport(gh, repo, red.id, env.GH_TOKEN);
+  if (!report) return summary([`Journeys repair: red run ${red.id} kept no journey report; nothing to run.`]);
+  const { json: bisects } = await gh('GET', `/repos/${repo}/actions/workflows/main-bisect.yml/runs?per_page=100`);
+  const steps = repairSteps(
+    (bisects?.workflow_runs ?? []).map((r) => r.display_title ?? r.name),
+    outrightFailures(report),
+  );
+  if (!steps.length)
+    return summary([
+      `Journeys repair: no step a revert or settle was started for still fails outright in red run ${red.id}; nothing to run.`,
+    ]);
+  const { started, missed } = await startRevert(gh, repo, { good: env.HEAD_SHA, bad: env.HEAD_SHA, steps, redRun: red.id, confirm: true });
+  summary([
+    '### Journeys repair: the broken steps first',
+    '',
+    `Main's journeys run ${red.id} is red on \`${red.head_sha.slice(0, 10)}\`; \`${env.HEAD_SHA.slice(0, 10)}\` landed after it.`,
+    started.length ? `main-bisect.yml runs ${started.join(', ')} alone on it.` : '',
+    missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+    "Main's full run still runs; a red there on these steps reopens the break.",
+  ]);
+  if (missed.length) return 1;
 }
 
 async function confirm(env) {
   need(env, 'GITHUB_REPOSITORY', 'HEAD_SHA', 'SUBJECT');
   const repo = env.GITHUB_REPOSITORY;
   if (!SHA.test(env.HEAD_SHA)) throw new Error('HEAD_SHA must be a full commit sha');
-  const n = revertMergePull(env.SUBJECT);
-  if (!n) return summary(['Journeys revert, confirm: this push is not an automatic revert; nothing to do.']);
   const gh = client(env.GH_TOKEN);
+  const n = revertMergePull(env.SUBJECT);
+  if (!n) return confirmRepair(gh, repo, env);
   const { json: pr } = await gh('GET', `/repos/${repo}/pulls/${n}`);
   // Only the revert this job opened: the App's revert/auto- branch, merged as this very commit.
   if (pr?.user?.login !== APP_LOGIN || !String(pr?.head?.ref ?? '').startsWith(BRANCH_PREFIX) || pr?.merge_commit_sha !== env.HEAD_SHA)
-    return summary([
-      `Journeys revert, confirm: #${n} is not an automatic revert merged as \`${env.HEAD_SHA.slice(0, 10)}\`; nothing to do.`,
-    ]);
+    return confirmRepair(gh, repo, env);
   const steps = parseSteps(failingSteps(pr.body).join(','));
   const redRun = /actions\/runs\/(\d+)/.exec(String(pr.body ?? ''))?.[1];
   if (!steps.length || !redRun) return summary([`Journeys revert, confirm: #${n} names no failing step or red run; nothing to do.`]);
@@ -1739,10 +1822,8 @@ async function confirm(env) {
     confirm: true,
     revertPr: n,
   });
-  const culprit = culpritOf(pr.body);
-  const cancelled = culprit
-    ? await cancelDoomed(gh, repo, { headSha: env.HEAD_SHA, culprit })
-    : ['no culprit commit in the body; no run cancelled'];
+  // No main journeys run is cancelled (Nino, 8 Dec 2026, project-state#4535: "A main journeys run is still never
+  // cancelled"): main counts as repaired when this run passes, so the full run on the revert's head may wait its turn.
   summary([
     `### Journeys revert, confirm`,
     '',
@@ -1752,8 +1833,6 @@ async function confirm(env) {
     ]
       .filter(Boolean)
       .join(' '),
-    '',
-    `Main's journeys runs still going: ${cancelled.length ? cancelled.join('; ') : 'none on another commit'}.`,
   ]);
   if (missed.length || !started.length) return 1;
 }
@@ -1770,10 +1849,10 @@ export function backNotes({ steps, back, sha, runUrl }) {
       .join(', ');
     const said =
       back === true
-        ? `${list} pass again on ${at}, run alone after the revert merged ${link}: the break is back. Main's full run still has to pass them, and this issue closes when it does.`
+        ? `${list} pass again on ${at}, run alone after the repair landed ${link}: the break is back. Main's full run still has to pass them, a red there reopens the break, and this issue closes when it does.`
         : back === false
-          ? `The revert merged, but ${list} still fail on ${at}, run alone ${link}. The break is not back.`
-          : `The revert merged, but the run of ${list} alone on ${at} did not finish ${link}, so it says nothing; main's full run decides.`;
+          ? `A repair landed, but ${list} still fail on ${at}, run alone ${link}. The break is not back.`
+          : `A repair landed, but the run of ${list} alone on ${at} did not finish ${link}, so it says nothing; main's full run decides.`;
     return {
       title: `${BREAK_ISSUE_PREFIX}${journey}`,
       labels: [],

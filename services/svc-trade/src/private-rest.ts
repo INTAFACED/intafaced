@@ -1046,7 +1046,7 @@ const MAX_DATE_MS = 8_640_000_000_000_000;
  * Optional CCXT `since` (unix ms). Absent/empty → no filter.
  * NaN, negative or past the last representable Date → invalid (caller returns 400). Zero is valid (epoch).
  */
-export function parseSince(raw: unknown): { ok: true; sinceMs?: number } | { ok: false; message: string } {
+function parseSince(raw: unknown): { ok: true; sinceMs?: number } | { ok: false; message: string } {
   if (raw === undefined || raw === null || raw === '') return { ok: true, sinceMs: undefined };
   const n = Number(raw);
   // 8.64e15 ms is the last instant a Date holds; past it the value would reach the database as an Invalid Date.

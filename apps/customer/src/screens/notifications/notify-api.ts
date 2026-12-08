@@ -170,13 +170,12 @@ export function setCategoryPref(
   });
 }
 
-/** Tells the bell (and any open list) that something was read, so the count updates at once instead of at the next poll. */
-const CHANGED = 'intafaced:notifications-changed';
-export const announceChange = () => window.dispatchEvent(new Event(CHANGED));
-export function onChange(listener: () => void): () => void {
-  window.addEventListener(CHANGED, listener);
-  return () => window.removeEventListener(CHANGED, listener);
-}
+/**
+ * Tells the bell (and any open list) that something was read, so the count updates at once instead of at the next poll: the
+ * bell listens for this event on `window`.
+ */
+export const NOTIFICATIONS_CHANGED = 'intafaced:notifications-changed';
+export const announceChange = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
 
 // `notify.alerts` (scope notify:read) lists the person's watches with whether any can fire; `notify.createAlert` and
 // `notify.cancelAlert` (scope notify:write) change them. Prices are decimal strings end to end, never a number. Neither

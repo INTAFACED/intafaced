@@ -564,6 +564,17 @@ async function shownAs(activity, row) {
     row.order?.clientOrderId ?? 'None',
     row.order?.venueOrderId ?? 'None',
   ]);
+  // Each value is read on the screen, inside the Activity panel's edges: a code or order id past them is cut off the
+  // step's picture, and the person can't read it.
+  await shown.scrollIntoViewIfNeeded();
+  const panel = await activity.boundingBox();
+  for (const value of await shown.locator('td > *').all()) {
+    const box = await value.boundingBox();
+    expect(
+      box !== null && box.x >= panel.x - 1 && box.x + box.width <= panel.x + panel.width + 1,
+      `${await value.textContent()} at ${JSON.stringify(box)} lies outside the Activity panel ${JSON.stringify(panel)}`,
+    ).toBe(true);
+  }
 }
 
 test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 of room, before the wallet is asked to sign; nothing moves`, async ({

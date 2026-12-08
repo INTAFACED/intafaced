@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { fractionDigits } from '../../../data/decimal';
 import type { DeskStatus, OtcMakers } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
@@ -66,9 +66,8 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
 
   const options = pairs.status === 'ready' ? pairs.data : [];
   const chosen = options.find((p) => p.symbol === pair);
-  useEffect(() => {
-    if (!pair && options[0]) setPair(options[0].symbol);
-  }, [pair, options]);
+  // The first pair is chosen until the person chooses one.
+  if (!pair && options[0]) setPair(options[0].symbol);
   const items = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
   const pairLabel = useId();
 

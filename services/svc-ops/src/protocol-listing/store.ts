@@ -62,43 +62,6 @@ export interface ListingStore {
 const stateOf = (action: ProtocolOpsAction): ListingRow['state'] =>
   action === 'protocol.pool.hide' || action === 'protocol.market.delist' ? 'hidden' : 'visible';
 
-/** For tests that need a store without PostgreSQL. A running service uses the durable store. */
-export function createMemoryListingStore(): ListingStore {
-  const rows = new Map<string, ListingRow>();
-  const decisions = new Map<string, ListingDecision>();
-  const key = (kind: ListingKind, targetId: string) => `${kind}:${targetId}`;
-  return {
-    async state(kind, targetId) {
-      return rows.get(key(kind, targetId)) ?? null;
-    },
-    async decision(idempotencyKey) {
-      return decisions.get(idempotencyKey) ?? null;
-    },
-    async list(kind) {
-      return [...rows.values()].filter((row) => row.kind === kind);
-    },
-    async record(draft, at) {
-      const stored = decisions.get(draft.idempotencyKey);
-      if (stored) return stored;
-      const decision = settle(draft, rows.get(key(draft.kind, draft.targetId))?.state ?? 'visible');
-      decisions.set(decision.idempotencyKey, decision);
-      if (decision.outcome === 'applied') {
-        rows.set(key(decision.kind, decision.targetId), {
-          kind: decision.kind,
-          targetId: decision.targetId,
-          state: decision.state,
-          reasonCode: decision.reasonCode,
-          reason: decision.reason,
-          approvalId: decision.approvalId,
-          policyVersion: decision.policyVersion,
-          updatedAt: at,
-        });
-      }
-      return decision;
-    },
-  };
-}
-
 interface OverrideRow {
   kind: ListingKind;
   target_id: string;

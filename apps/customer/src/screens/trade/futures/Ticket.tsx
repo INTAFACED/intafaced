@@ -6,7 +6,7 @@
  * Every control that cannot work says the real reason in one line. Nothing is sent from here except through the
  * shared writer, and one intent keeps one request id until the numbers change.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Checkbox, Field, Menu, Popover, PopoverContent, PopoverTrigger, Segmented, StateBlock, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, FreshnessChip, KeyValue, Sheet, Skeleton } from '@intafaced/ui/lit/templates';
 import { dec, fractionDigits, isPositive, str } from '../../../data/decimal';
@@ -165,12 +165,10 @@ export function Ticket(props: TicketProps) {
     setReduceConfirm(false);
     if (writer.outcome && writer.outcome.kind !== 'uncertain') writer.dismiss();
   };
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+  // Only a different contract resets the form, in the render that shows it.
+  const [contract, setContract] = useState(market.symbol);
+  if (contract !== market.symbol) {
+    setContract(market.symbol);
     touch();
     setSizeRaw('');
     setTakeProfit('');
@@ -178,9 +176,7 @@ export function Ticket(props: TicketProps) {
     setProtectedOpen(null);
     setCap(null);
     setOffSeen(false);
-    // Only a different contract resets the form; `touch` reads fresh state each call.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market.symbol]);
+  }
 
   const signedOut = balances.status === 'refused' && balances.code === 'auth.required';
   const planeOff = props.planeOff || offSeen;

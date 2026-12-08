@@ -28,7 +28,7 @@ export interface LocalTestReferencePrices extends ReferencePriceSource {
 
 type Env = Record<string, string | undefined>;
 
-export class LocalTestReferenceRefusedError extends Error {
+class LocalTestReferenceRefusedError extends Error {
   constructor(readonly reasons: readonly string[]) {
     super(`${LOCAL_TEST_REFERENCE_ENV} refused: ${reasons.join('; ')}`);
     this.name = 'LocalTestReferenceRefusedError';

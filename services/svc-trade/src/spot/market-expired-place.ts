@@ -12,13 +12,11 @@ import type { Market } from './types.js';
  * Trade does not swallow the refuse as a fill.
  */
 
-export const MARKET_EXPIRED = 'market_expired' as const;
+const MARKET_EXPIRED = 'market_expired' as const;
 
 const MARKET_EXPIRED_MESSAGE = 'market is expired — new submits are refused; trade does not swallow this as a fill';
 
-export function matchingMarketExpiredRefuse(
-  rejected: { readonly code: string; readonly message?: string } | null | undefined,
-): TradeError | null {
+function matchingMarketExpiredRefuse(rejected: { readonly code: string; readonly message?: string } | null | undefined): TradeError | null {
   if (rejected?.code !== MARKET_EXPIRED) return null;
   return new TradeError(
     rejected.message && rejected.message.length > 0 ? rejected.message : MARKET_EXPIRED_MESSAGE,
@@ -26,7 +24,7 @@ export function matchingMarketExpiredRefuse(
   );
 }
 
-export function matchingSubmitMarketExpiredRefuse(
+function matchingSubmitMarketExpiredRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;

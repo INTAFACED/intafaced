@@ -24,7 +24,7 @@ import { IDENTITY_ACCOUNT_CONTROLS_TIER_MOVE } from '@intafaced/contracts/identi
 type TierRequest = Extract<DeskRequest, { kind: 'identity.account.tier_move' }>;
 
 /** What identity answered, as the desk shows it. Only a moved account counts as done. */
-export function tierReply(request: TierRequest, result: AccountTierResult): ExecuteReply {
+function tierReply(request: TierRequest, result: AccountTierResult): ExecuteReply {
   if (result.userId !== request.userId || result.tierId !== request.tierId)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'changed')

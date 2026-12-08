@@ -13,10 +13,19 @@ import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
 import { clearingTop } from '../../../shared/chart-overlay';
+import { useRestart, useSeriesPriceLines } from '../../../shared/chart-binding';
+import { useSeriesMarkers } from '../../../shared/series-markers';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
-import { ChartLookContext, candleColoursIn, chartLookOptions, mainSeriesLook, type DeskChartMode } from '../../charts/chart-look';
+import {
+  ChartLookContext,
+  DEFAULT_CHART_LOOK,
+  candleColoursIn,
+  chartLookOptions,
+  mainSeriesLook,
+  type DeskChartMode,
+} from '../../charts/chart-look';
 import { SERIES_KIND, mainPoints, seriesOptions } from '../../charts/chart-style';
 import {
   fillMarkers,
@@ -251,7 +260,6 @@ export function PriceChart({
   const main = useRef<SeriesApi | null>(null);
   const volume = useRef<SeriesApi | null>(null);
   const averages = useRef<SeriesApi[]>([]);
-  const markers = useRef<{ setMarkers(markers: Marker[]): void } | null>(null);
   const lines = useRef<unknown[]>([]);
   const shown = useRef<readonly Candle[] | null>(null);
   const fittedFor = useRef<string | null>(null);
@@ -371,7 +379,6 @@ export function PriceChart({
       main.current = null;
       volume.current = null;
       averages.current = [];
-      markers.current = null;
       lines.current = [];
       shown.current = null;
     };
@@ -389,7 +396,6 @@ export function PriceChart({
     const replaced = main.current;
     main.current = null;
     if (replaced) api.removeSeries(replaced);
-    markers.current = null;
     lines.current = [];
     shown.current = null;
     const format = priceFormat(tickSize, language);
@@ -414,16 +420,30 @@ export function PriceChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, tickSize, language, symbol, upColor, accessibleColours, ready === 0]);
 
-  // Feed candles: `update` for the newest ones, a full reset only when the window moved.
+  const look = useContext(ChartLookContext);
+  // Each column takes the "All other chart types" up or down colour (C65); a change of that pair draws every column again.
+  const { up: otherUp, down: otherDown } = look.candleColours.other;
+  // Strings only: the look's object is made again on renders that change nothing, and a feed on each would never settle.
+  const columnPair = mode === 'columns' ? `${otherUp}:${otherDown}:${accessibleColours}` : '';
+  const fedPair = useRef(columnPair);
+
+  // Feed candles: `update` for the newest ones, a full reset only when the window moved or the columns' colours changed.
   useEffect(() => {
     const series = main.current;
     const vol = volume.current;
     if (!series || !vol || candles.length === 0) return;
     const c = readColors(host.current);
-    const plan = planUpdate(shown.current, candles);
+    const recolour = fedPair.current !== columnPair;
+    fedPair.current = columnPair;
+    const plan = recolour ? ({ kind: 'reset' } as const) : planUpdate(shown.current, candles);
     const volColors = { up: c.volUp, down: c.volDown };
+    const columnLook = {
+      ...DEFAULT_CHART_LOOK,
+      candleColours: { ...DEFAULT_CHART_LOOK.candleColours, other: { up: otherUp, down: otherDown } },
+    };
+    const pair = mode === 'columns' ? candleColoursIn(columnLook, boxColours(host.current), accessibleColours).other : c;
     if (plan.kind === 'reset') {
-      series.setData(mainPoints(mode, candles, 0, c));
+      series.setData(mainPoints(mode, candles, 0, pair));
       vol.setData(candles.map((x) => toVolumeBar(x, volColors)));
       averages.current.forEach((s, i) => s.setData(movingAverage(candles, MA_PERIODS[i]!)));
       if (fittedFor.current !== resetKey) {
@@ -437,7 +457,7 @@ export function PriceChart({
       }
     } else {
       const tail = candles.slice(plan.from);
-      for (const point of mainPoints(mode, candles, plan.from, c)) series.update(point);
+      for (const point of mainPoints(mode, candles, plan.from, pair)) series.update(point);
       for (const x of tail) vol.update(toVolumeBar(x, volColors));
       const since = Math.floor(tail[0]!.t / 1000);
       averages.current.forEach((s, i) => {
@@ -445,44 +465,43 @@ export function PriceChart({
       });
     }
     shown.current = candles;
-  }, [candles, mode, ready, resetKey]);
+  }, [candles, mode, ready, resetKey, columnPair, otherUp, otherDown, accessibleColours]);
 
   // The person's open orders as dashed price lines.
-  useEffect(() => {
-    const series = main.current;
-    if (!series) return;
-    const c = readColors(host.current);
-    lines.current.forEach((line) => series.removePriceLine(line));
-    lines.current = orderLines.map((order) =>
-      series.createPriceLine({
+  useSeriesPriceLines(
+    main,
+    lines,
+    () => {
+      const c = readColors(host.current);
+      return orderLines.map((order) => ({
         price: chartValue(order.price),
         color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
         lineWidth: 1,
         lineStyle: order.dashed === false ? 0 : 2,
         axisLabelVisible: true,
         title: order.title ?? (order.side === 'buy' ? labels.buy : labels.sell),
-      }),
-    );
-  }, [orderLines, ready, labels.buy, labels.sell]);
+      }));
+    },
+    useRestart([orderLines, ready, labels.buy, labels.sell]),
+  );
 
   // B/S markers for the person's fills.
-  useEffect(() => {
-    const series = main.current;
-    const lib = engine.current;
-    if (!series || !lib) return;
-    const c = readColors(host.current);
-    const next = fillMarkers(
-      fills,
-      candles,
-      stepOf(interval),
-      { up: c.up, down: c.down },
-      { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
-    );
-    if (markers.current) markers.current.setMarkers(next);
-    else markers.current = lib.createSeriesMarkers(series, next);
-  }, [fills, candles, interval, ready, labels.buy, labels.sell]);
+  useSeriesMarkers(
+    engine,
+    main,
+    () => {
+      const c = readColors(host.current);
+      return fillMarkers(
+        fills,
+        candles,
+        stepOf(interval),
+        { up: c.up, down: c.down },
+        { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
+      );
+    },
+    useRestart([fills, candles, interval, ready, labels.buy, labels.sell]),
+  );
 
-  const look = useContext(ChartLookContext);
   const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
   const lookOptions = chartLookOptions(look, gridLines);
@@ -505,7 +524,10 @@ export function PriceChart({
       const parts = candleColoursIn(look, boxColours(host.current), accessibleColours);
       const own = ownColour();
       return {
-        ...(candleShaped(mode) ? {} : seriesColours(mode, mode === 'bars' && !own ? { ...c, ...parts.other } : c, own)),
+        // Bars in their up and down pair, and columns, take the "All other chart types" colours (C65).
+        ...(candleShaped(mode)
+          ? {}
+          : seriesColours(mode, (mode === 'bars' && !own) || mode === 'columns' ? { ...c, ...parts.other } : c, own)),
         ...mainSeriesLook(look, symbol, candleShaped(mode) ? { up: c.up, down: c.down, parts } : null),
         ...(behind ? { lastValueVisible: false, title: '' } : {}),
       };

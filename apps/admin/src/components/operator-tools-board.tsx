@@ -26,7 +26,7 @@ export interface OperatorToolsBoardProps {
   initial: ToolListResponse;
 }
 
-export function confirmationPhrase(tool: Pick<ToolListItem, 'procedure'>): string {
+function confirmationPhrase(tool: Pick<ToolListItem, 'procedure'>): string {
   return `INVOKE ${tool.procedure}`;
 }
 
@@ -129,7 +129,7 @@ export function OperatorToolsBoard({ initial }: OperatorToolsBoardProps) {
   );
 }
 
-export interface OperatorToolsViewProps {
+interface OperatorToolsViewProps {
   catalog: ToolListResponse;
   selected: ToolListItem | null;
   fieldValues: Record<string, string>;
@@ -149,7 +149,7 @@ export interface OperatorToolsViewProps {
   onRefresh: () => void;
 }
 
-export function OperatorToolsView(props: OperatorToolsViewProps) {
+function OperatorToolsView(props: OperatorToolsViewProps) {
   const { catalog, selected, result } = props;
   const requiredFieldsReady =
     selected?.fields.every((field) => !field.required || (props.fieldValues[field.name] ?? '').trim() !== '') ?? false;

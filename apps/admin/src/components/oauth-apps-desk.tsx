@@ -135,7 +135,7 @@ function ReviewForm({
   );
 }
 
-export function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (app: OAuthQueueApp, status: OAuthReviewStatus) => void }) {
+function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (app: OAuthQueueApp, status: OAuthReviewStatus) => void }) {
   const [open, setOpen] = useState<OAuthDecision | null>(null);
   return (
     <article className="dk-stack" data-testid="oauth-app" aria-label={app.name}>
@@ -197,7 +197,7 @@ export function AppCard({ app, onChanged }: { app: OAuthQueueApp; onChanged: (ap
   );
 }
 
-export interface OAuthAppsDeskViewProps {
+interface OAuthAppsDeskViewProps {
   readonly view: OAuthQueueDeskView | null;
   readonly status: OAuthReviewStatus;
   readonly loading: boolean;
@@ -207,7 +207,7 @@ export interface OAuthAppsDeskViewProps {
   readonly onStatus: (status: OAuthReviewStatus) => void;
 }
 
-export function OAuthAppsDeskView({ view, status, loading, notice, onRefresh, onChanged, onStatus }: OAuthAppsDeskViewProps) {
+function OAuthAppsDeskView({ view, status, loading, notice, onRefresh, onChanged, onStatus }: OAuthAppsDeskViewProps) {
   const apps = view && view.apps.kind === 'ok' ? view.apps.data : null;
   return (
     <div className="dk" data-testid="oauth-apps-desk">

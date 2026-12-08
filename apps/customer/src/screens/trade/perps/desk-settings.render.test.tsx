@@ -6,9 +6,12 @@ import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { currentPreferences, savePreferences } from '../../../shared/preferences';
-import { DeskSettingsKey } from './DeskSettings';
+import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { chartSettingsKey } from '../../charts/chart-settings';
+
+// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadSettingsDialogs();
 
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
 
@@ -83,6 +86,14 @@ afterEach(() => {
 });
 
 describe('the perp desk’s settings menu', () => {
+  it('moves as the redesign does: the menu is the desk’s settings menu, and Privacy mode’s switch draws the desk’s own knob', () => {
+    draw();
+    openMenu();
+    const menu = q('[role="menu"]')!;
+    expect(menu.classList.contains('lo-settings-menu')).toBe(true);
+    expect(testId('perps-menu-privacy')!.querySelector('.lt-menu-switch > .lo-switch-knob')).not.toBeNull();
+  });
+
   it('Up, Down, Home and End move between the shortcuts’ groups, and only the chosen group is a Tab stop', () => {
     draw();
     openMenu();

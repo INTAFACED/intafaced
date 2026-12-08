@@ -7,7 +7,7 @@
  *   - looks an order up by that id after a network failure instead of sending it again.
  * This file wires those to the screen and to the shared device note (`write-lock.ts`). It never sends an order twice.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import type { RefusalCopy } from '../../../data/types';
 import { refusalCopy } from '../../../data';
@@ -16,6 +16,9 @@ import { isNetworkFailure, plainRefusal, readableCode } from './quote-flow';
 import { maxBase } from './order-plan';
 import { dec, divDown, floorToStep, str } from './trade-math';
 import { clearPending, readPending, runGuarded, type BlockReason, type Pending } from './write-lock';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
+import { keyOf } from '../../../shared/resource-key';
+import { useSettledRead } from '../../../shared/settled-read';
 
 export interface OrderRequest {
   symbol: string;
@@ -81,41 +84,22 @@ const ESTIMATE_DELAY_MS = 500;
  * Previews are read-only questions; a failed one shows nothing rather than guessing.
  */
 export function useEstimate(api: TradeApi, request: OrderRequest | null, context: { asset?: string; available?: string }): Estimate {
-  const [estimate, setEstimate] = useState<Estimate>({ state: 'idle' });
   const key = request ? `${request.symbol}|${request.side}|${request.base}` : '';
-  const contextRef = useRef(context);
-  contextRef.current = context;
-  useEffect(() => {
-    if (!request) {
-      setEstimate({ state: 'idle' });
-      return;
+  const answer = useSettledRead<Estimate>(request ? keyOf(api, key) : null, ESTIMATE_DELAY_MS, async () => {
+    if (!request) return { state: 'idle' };
+    let outcome: PreviewOutcome;
+    try {
+      outcome = await previewOrder(api, buildDraft(request, `est:${crypto.randomUUID()}`), context);
+    } catch {
+      outcome = { kind: 'failed' };
     }
-    let stale = false;
-    setEstimate({ state: 'loading' });
-    const timer = setTimeout(() => {
-      void (async () => {
-        let outcome: PreviewOutcome;
-        try {
-          outcome = await previewOrder(api, buildDraft(request, `est:${crypto.randomUUID()}`), contextRef.current);
-        } catch {
-          outcome = { kind: 'failed' };
-        }
-        if (stale) return;
-        setEstimate(
-          outcome.kind === 'ok'
-            ? { state: 'ready', preview: outcome.preview }
-            : outcome.kind === 'refused'
-              ? { state: 'refused', copy: outcome.copy, code: outcome.code }
-              : { state: 'error' },
-        );
-      })();
-    }, ESTIMATE_DELAY_MS);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [api, key]);
-  return estimate;
+    return outcome.kind === 'ok'
+      ? { state: 'ready', preview: outcome.preview }
+      : outcome.kind === 'refused'
+        ? { state: 'refused', copy: outcome.copy, code: outcome.code }
+        : { state: 'error' };
+  });
+  return answer === null ? { state: 'idle' } : answer === 'loading' ? { state: 'loading' } : answer;
 }
 
 export type PlaceOutcome =
@@ -287,15 +271,10 @@ export async function computeMax(
 /** The device note for an order or conversion left unresolved, kept in step with other tabs. */
 export function usePendingNote(userId: string | null) {
   const [note, setNote] = useState(() => readPending(userId));
-  useEffect(() => {
-    const refresh = () => setNote(readPending(userId));
-    refresh();
-    window.addEventListener('storage', refresh);
-    window.addEventListener('trade-pending-change', refresh);
-    return () => {
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener('trade-pending-change', refresh);
-    };
-  }, [userId]);
+  const refresh = () => setNote(readPending(userId));
+  // Read again once the room is on screen and whenever the person changes, then on every change another tab or room makes.
+  useWhenSet(userId ?? '', refresh);
+  useEventListener(window, 'storage', refresh);
+  useEventListener(window, 'trade-pending-change', refresh);
   return note;
 }

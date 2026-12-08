@@ -131,7 +131,7 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
 
   // ── The chart type, and the colour each type is drawn in ──
   // Bars in the app's up and down, then with the "other chart types" pair's up picked, then in one picked colour; a line
-  // and an area in their own picked colours.
+  // and an area left in their own default colour take that picked up colour (C65), and their own picked colour wins.
   await set(page, 'chart-display', [['mode-bars', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Bar');
   expect(await looks('upColor', '--market-up')).toBe(true);
@@ -147,17 +147,17 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   expect(await looks('downColor', '--lit-study-1')).toBe(true);
   await set(page, 'chart-display', [['mode-line', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Line');
-  expect(await looks('color', '--lit-text-1')).toBe(true);
+  expect(await looks('color', '--lit-study-3')).toBe(true);
   await set(page, 'chart-display', [['lineColour-pink', true]]);
   await expect.poll(() => looks('color', '--lit-study-2')).toBe(true);
   await set(page, 'chart-display', [['mode-area', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Area');
-  expect(await looks('lineColor', '--lit-text-1')).toBe(true);
+  expect(await looks('lineColor', '--lit-study-3')).toBe(true);
   await set(page, 'chart-display', [
-    ['areaColour-cyan', true],
+    ['areaColour-pink', true],
     ['candleBody', false],
   ]);
-  await expect.poll(() => looks('lineColor', '--lit-study-3')).toBe(true);
+  await expect.poll(() => looks('lineColor', '--lit-study-2')).toBe(true);
 
   // ── One reload: every change is kept ──
   await reload(page);
@@ -171,14 +171,14 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     ['candleBorder', false],
     ['candleWick', false],
     ['mode-area', true],
-    ['areaColour-cyan', true],
+    ['areaColour-pink', true],
   ]);
   await settingsAt(page, 'chart-display');
   for (const [part, side, colour] of [...PICKS, ['other', 'up', 'cyan']])
     await expect(page.getByTestId(`perps-settings-colour-${part}-${side}`), `${part} ${side}`).toHaveAttribute('data-colour', colour);
   await closeSettings(page);
   expect((await main(page)).type).toBe('Area');
-  expect(await looks('lineColor', '--lit-study-3')).toBe(true);
+  expect(await looks('lineColor', '--lit-study-2')).toBe(true);
   expect(await anchored()).toBe(true);
   expect(await zoomOut()).toBeLessThan(0.01);
   expect(await grid()).toEqual([false, false]);

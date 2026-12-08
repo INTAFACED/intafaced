@@ -63,7 +63,7 @@ function LearnPage({ mine, retryMine }: { mine: Resource<AcademyMyCourse[]> | nu
 }
 
 /** The banner: the page's name on its strip, then its heading and the line under it, over the drawn rays. */
-export function LearnHero() {
+function LearnHero() {
   const { t } = learnCopy.useCopy();
   return (
     <header className="learn-hero">
@@ -77,7 +77,7 @@ export function LearnHero() {
 }
 
 /** The published courses: waiting (with the cards' places held), the refusal, nothing published, or one section each. */
-export function CourseList({
+function CourseList({
   resource,
   retry,
   children,
@@ -145,7 +145,7 @@ function EnrolledCourseSection({
 }
 
 /** Pure: a course's section as its reads say it. */
-export function CourseSectionView({
+function CourseSectionView({
   card,
   course,
   retry,
@@ -256,7 +256,7 @@ function stateLabel(
 }
 
 /** Signed in: the courses the person is enrolled in, with their own progress and where Continue goes. */
-export function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry?: Retry }) {
+function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>; retry?: Retry }) {
   const lms = academyLmsCopy.useCopy();
   const { t } = learnCopy.useCopy();
   return (
@@ -311,7 +311,7 @@ export function YourCourses({ mine, retry }: { mine: Resource<AcademyMyCourse[]>
 }
 
 /** The rest of the Academy, one row per section, each at its own address. */
-export function AcademyLinks() {
+function AcademyLinks() {
   const { t } = learnCopy.useCopy();
   const rows = [
     ['/academy/learning', t('academyLearning')],

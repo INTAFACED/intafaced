@@ -52,8 +52,6 @@ export type Intent =
   /** Set or clear a pre-liquidation stop. Its request id names it, so a second send answers with the stop as it stands. */
   | { op: 'risk-stop'; input: RiskStopInput };
 
-export type Operation = Intent['op'];
-
 export function intentId(intent: Intent): string {
   switch (intent.op) {
     case 'open':
@@ -190,7 +188,7 @@ async function sendOrder(api: FuturesApi, intent: Extract<Intent, { op: 'open' |
 }
 
 /** A finished write: the position it changed, and for an order, the order. */
-export interface WriteResult {
+interface WriteResult {
   position?: Position;
   order?: FuturesOrder;
   /** A split open: every child placed, in order (`order` is the first). */

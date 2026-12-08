@@ -66,7 +66,9 @@
  * path no recorded run narrows, which is every journey file when the map can't say, and the CANARY), in at most 60
  * shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the merge judges the rest, as OWNER 249 (3) says.
  * The seal holds the pull request to the same set. Every pick then leaves out the journeys whose every step the proof
- * count reads below the browser, and a full change runs every browser-kept journey file instead (browserKept, #13815).
+ * count reads below the browser (browserKept, #13815). A full change never widens to every browser-kept journey file: on
+ * 8 Dec that widening ran 199 files on a change to one CI script (#14700), so a full change runs its bounded set less
+ * the below-browser journeys, and main's full run with its auto-revert judges the rest.
  *
  *   node tooling/ci/journey-touch.mjs --base origin/main     (this checkout's branch against a base; prints what to run)
  *   node tooling/ci/journey-touch.mjs --files a b c          (named paths)
@@ -135,6 +137,8 @@ export const JOURNEY_CI = [
   'tooling/ci/journey-shard.test.mjs',
   // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
   'tooling/ci/postgres-skip-durability.sh',
+  // test-infra writes its test environment on every shard (#14586).
+  'tooling/ci/test-env.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
@@ -190,6 +194,50 @@ export const JOURNEY_CI = [
   'tooling/ci/test-judge/JUDGE.md',
 ];
 
+/**
+ * The files only the judges read: they decide how a journeys run is judged, picked, sealed or reverted, and change
+ * nothing a journey executes (the app, the stack, a shard's setup, a test). A change to them runs the CANARY, a real
+ * run for the changed judge to read, and main's full run after the merge judges the rest (OWNER 249 (3): "a PR runs
+ * only the journeys it touches, the full suite runs on main after a merge"). Beside product code they add nothing, so
+ * that code keeps its own pick. The touch job and the seal run the default branch's copies, so a pull request can't
+ * judge itself with its own. Kept full: the shard's setup (journey-shard.sh, postgres-skip-durability.sh,
+ * assert-test-db-env.mjs), the revert's stack probe, the map and every other JOURNEY_CI file. (Failure it prevents:
+ * on 8 Dec 2026, 16 of 21 sampled PR runs of 50 or more shards were full only through these, about 199 browser
+ * journey files each; a baseline-only PR, #14669, ran them all and carried main's reds.)
+ */
+export const JUDGE_ONLY = [
+  'tooling/ci/journey-seal.mjs',
+  'tooling/ci/journey-touch.mjs',
+  'tooling/ci/journey-carry.mjs',
+  'tooling/ci/journey-carry.test.mjs',
+  'tooling/ci/journey-verdict.mjs',
+  'tooling/ci/journey-verdict.test.mjs',
+  'tooling/ci/proven-steps.json',
+  'tooling/ci/proven-steps.mjs',
+  'tooling/ci/beta-hides.mjs',
+  'tooling/ci/beta-proof-held.json',
+  'tooling/ci/tooling-reach.mjs',
+  'tooling/ci/post-merge-trust.mjs',
+  'tooling/ci/menu-reach.mjs',
+  'tooling/ci/menu-reach.test.mjs',
+  'tooling/ci/review-marker.mjs',
+  'tooling/ci/look-paths.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
+  'tooling/ci/factory-switch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/run-jobs.mjs',
+  'tooling/ci/journeys-revert.mjs',
+  'tooling/ci/app-token.mjs',
+  'tooling/ci/bisect-main.mjs',
+  'tooling/ci/exact-revert.mjs',
+  'tooling/ci/test-judge.mjs',
+  'tooling/ci/judged-paths.mjs',
+  'tooling/ci/test-judge/JUDGE.md',
+  'docs/runbooks/journey-baseline.json',
+  'docs/runbooks/regression-issue-state.md',
+];
 /**
  * The docs a journeys run can read: the journeys index and the baseline (docs/roadmap, docs/runbooks), and every doc a
  * product source, a journey file or a script the journeys run executes names by path. A file ends without `/`, a folder
@@ -511,7 +559,7 @@ export function stackImporters(paths, texts) {
   return [...new Set(out)].sort();
 }
 
-/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'none' }. `stack`: a service's own
+/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'judge', why } | { kind: 'none' }. `stack`: a service's own
  *  stack file, which only a pull request that names a journey narrows (journeyTouch). */
 export function pathKind(path) {
   const k = kindOf(String(path));
@@ -538,6 +586,7 @@ function kindOf(p) {
   const recording = HL_RECORDING.exec(p);
   if (recording && JOURNEY_TEST.test(`apps/customer/tests/real-app/${recording[1]}.pw.mjs`))
     return { kind: 'file', file: `${recording[1]}.pw.mjs` };
+  if (JUDGE_ONLY.includes(p)) return { kind: 'judge', why: 'a file only the judges read (JUDGE_ONLY)' };
   if (JOURNEY_CI.includes(p)) return { kind: 'full', why: 'a check the journeys run uses (JOURNEY_CI)' };
   if (FACTORY_SCRIPTS.includes(p)) return { kind: 'none' };
   for (const [re, why] of FULL_RULES) if (re.test(p)) return { kind: 'full', why };
@@ -604,6 +653,7 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
     } else if (k.stack) stack.push({ path: printable(p), why: k.why });
     else if (k.kind === 'full') full.push({ path: printable(p), why: k.why });
     else if (k.kind === 'file' && atHead(p)) files.add(k.file);
+    else if (k.kind === 'judge') for (const f of CANARY) files.add(f);
   }
   let because;
   let byName;
@@ -804,18 +854,6 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
   const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
-  // A full change under the browser-kept rule runs the browser-kept set: every journey file at the head whose journey
-  // the list doesn't place below the browser, besides what it changes, names and sweeps and the CANARY (#13815).
-  if (below && touch.mode === 'full' && known) {
-    const kept = [...journeyFiles].filter((f) => !below.has(JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1]));
-    const out = keptPick({ ...pick, files: withSiblings([...files, ...kept], journeyFiles) }, below, keepOf(canary));
-    return {
-      ...out,
-      bounded: printable(
-        `${bounded}; under the browser-kept rule it runs the ${kept.length} browser-kept journey file(s) at the head instead`,
-      ),
-    };
-  }
   return keptPick(pick, below, keepOf(canary));
 }
 

@@ -119,6 +119,3 @@ export interface ChartHost {
  * (J-charts-desk-15): the library's chart, its main price series, the element it draws in and the market's tick.
  */
 export type ChartOrderHost = Pick<ChartHost, 'chart' | 'main' | 'element' | 'tickSize'>;
-
-/** An add-on draws on the host and returns the function that removes all it added. */
-export type ChartAddon = (host: ChartHost, bars: readonly Candle[]) => () => void;

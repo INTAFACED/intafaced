@@ -35,7 +35,7 @@ export function readPayerNameMatchRule(env: Record<string, string | undefined>):
 }
 
 /** A name with case, accents, punctuation and spacing set aside: `Adá  Lovelace-King` and `ADA LOVELACE KING` read alike. */
-export function normalisePayerName(name: string): string {
+function normalisePayerName(name: string): string {
   return name
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')
@@ -59,7 +59,7 @@ export function givenPayerName(raw: unknown): string | null {
  * missing on either side (the bank reported none, or the payment was made somewhere no name was asked for), there is
  * nothing to compare and the transfer is held.
  */
-export function checkPayerName(rule: PayerNameMatchRule | null, given: string | null, received: string | undefined): PayerNameVerdict {
+function checkPayerName(rule: PayerNameMatchRule | null, given: string | null, received: string | undefined): PayerNameVerdict {
   if (rule === null) return { outcome: 'hold', reason: 'pay.name_match_rule_unset' };
   const reported = received === undefined ? '' : normalisePayerName(received);
   const expected = given === null ? '' : normalisePayerName(given);

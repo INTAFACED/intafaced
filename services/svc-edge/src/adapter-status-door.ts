@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { statusForAuthError } from './admin-api.js';
 import type { EdgeS2s } from './s2s.js';
 
-export const ADAPTER_STATUS_EDGE_PATH = '/admin/trade-ops/adapters/status';
+const ADAPTER_STATUS_EDGE_PATH = '/admin/trade-ops/adapters/status';
 
 export type AdapterRead =
   | { readonly kind: 'answered'; readonly status: number; readonly body: unknown }
@@ -70,7 +70,7 @@ class AdapterRefused extends Error {
  * One adapter's status through its record, signed as svc-edge with that adapter's own read key. A refusal comes back
  * answered with its status and body; a reply the record does not parse comes back with no body, so it reads as unreadable.
  */
-export function recordStatusRead(
+function recordStatusRead(
   record: ProcedureRecord & HttpTransport & { readonly service: 'svc-ws' },
   options: {
     readonly baseUrl: string;
