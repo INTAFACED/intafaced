@@ -584,7 +584,7 @@ function ConvertLimits({ view }: { view: FeesDeskView['convert'] }) {
                 : `${c.quoteTtlMs} ms`,
           },
           { label: 'Size at the desk price, convert', value: bounds(c.deskBounds.convert) },
-          { label: 'Size at the desk price, one-click buy', value: bounds(c.deskBounds.oneClickBuy) },
+          { label: 'Size at the desk price, one-click buy', value: bounds(c.deskBounds.oneClickBuy ?? c.deskBounds.convert) },
           { label: 'Listed only on markets Convert refuses now', value: c.restricted.length ? c.restricted.join(', ') : 'none' },
         ]}
       />
