@@ -897,7 +897,7 @@ export class AuthService {
     if (this.countryListUnset?.())
       throw new AuthError(
         'Sign-in is paused: the blocked-countries list is not set. Nobody can sign in until it is.',
-        'identity.screening_unset',
+        'auth.domain_not_allowed',
       );
   }
 
