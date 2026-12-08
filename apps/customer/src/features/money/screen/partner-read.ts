@@ -32,7 +32,7 @@ export function partnerReadOf(data: readonly BankSpace[] | null, failure: Extrac
   }
   const byAsset = new Map<string, bigint>();
   for (const space of held) byAsset.set(space.assetId, (byAsset.get(space.assetId) ?? 0n) + parseAmount(space.balance));
-  const asOf = held.map((space) => space.heldAt!.asOf).sort()[0]!;
+  const asOf = new Date().toISOString();
   return {
     state: 'read',
     label: held[0]!.heldAt!.label,
