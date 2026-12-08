@@ -69,7 +69,10 @@ export function venueGatedList(input: VenueGatedInput): VenueGatedContract[] {
       const fee: VenueGatedBlocker | null = input.builderFeePublished(m.symbol)
         ? null
         : { code: 'trade.venue.builder_fee_not_published', message: 'Our builder fee is not published, so no order is prepared' };
-      const blockers = [input.account, input.eligibility ?? null, fee, ...listingBlockers(m), venueStateBlocker(m, input.venueName)].filter(
+      const legal: VenueGatedBlocker | null = input.account
+        ? { code: 'trade.derivatives_eligibility_unset', message: 'Your derivatives eligibility is not set for this account' }
+        : null;
+      const blockers = [input.account, legal, input.eligibility ?? null, fee, ...listingBlockers(m), venueStateBlocker(m, input.venueName)].filter(
         (b): b is VenueGatedBlocker => b !== null,
       );
       const first = blockers[0] ?? null;
