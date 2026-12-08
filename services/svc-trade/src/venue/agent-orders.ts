@@ -774,7 +774,10 @@ export class AgentOrders {
     // #17: the person's own per-order size and leverage caps, before anything is set or signed.
     this.withinAccountLimits(a, intent, leverageBps);
     // #18: the person's daily-loss cap, from the venue's own fills on the sub-account today.
-    await this.withinDailyLoss(a, venue, sub);
+    const dailyLoss = await this.withinDailyLoss(a, venue, sub).then(
+      () => null,
+      (error: unknown) => error,
+    );
     await this.notRevoked(principal, a);
     const signer = this.signerFor(a, venue, seed);
     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
@@ -829,7 +832,9 @@ export class AgentOrders {
     } catch (error) {
       throw this.signRefusal(error, venue, key);
     }
-    return this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    const sent = await this.send(principal, a, keyId, clientOrderId, key, signature, venue, false);
+    if (dailyLoss) throw dailyLoss;
+    return sent;
   }
 
   /**
