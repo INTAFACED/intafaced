@@ -803,7 +803,7 @@ function TrustCriteria({ read }: { read: TrustRead['tokens'] }) {
                 <td>
                   <code>{row.token.address}</code>
                 </td>
-                <td data-testid="trust">unknown</td>
+                <td data-testid="trust">{row.lookalikeOf ? 'lookalike' : row.trades === 0 ? 'no history' : 'unknown'}</td>
               </tr>
             ))}
           </tbody>
