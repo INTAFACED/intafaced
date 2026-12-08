@@ -173,7 +173,7 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
         </div>
         <div>
           <dt>{t('Mark rule')}</dt>
-          <dd data-testid="venue-mark-rule">{text(market.markRule)}</dd>
+          <dd data-testid="venue-mark-rule">{text(market.oracleRule)}</dd>
         </div>
         <div>
           <dt>{t('Trading hours')}</dt>
