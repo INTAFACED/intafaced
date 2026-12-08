@@ -705,7 +705,7 @@ export function Ticket({
       const room = now ? roomLeft(now) : null;
       const refused = v('Outcome refused', { detail: preview.message });
       setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      return setProblem(room === null ? refused : r('Room left', { room: displayAmount(room), base: market.baseAsset }));
     }
     setTierAccepted(false);
     setReview({
