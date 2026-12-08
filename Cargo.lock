@@ -1342,6 +1342,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "svc-dex"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "service-kit",
+ "sha2 0.10.9",
+ "sha3",
+ "signal-hook",
+ "tiny_http",
+ "trade-signer",
+ "ureq",
+]
+
+[[package]]
 name = "svc-ledger"
 version = "0.0.0"
 dependencies = [

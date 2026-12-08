@@ -1,6 +1,6 @@
 # The owner values svc-dex runs with in the shadow bench (project-state#4572): every one set, labelled TEST, one fake
 # upstream (dex-upstream.mjs) for the internal book and the hide list. Sourced by the bench workflow and by hand.
-export APP_ENV=test OTEL_ENABLED=false LOG_LEVEL=warn SANCTIONS_REGIONS=KP SANCTIONS_SOURCE=TEST-shadow
+export APP_ENV=test OTEL_ENABLED=false LOG_LEVEL=warn INTAFACED_SANCTIONS_REGIONS=KP INTAFACED_SANCTIONS_LIST_SOURCE=TEST-shadow
 export EDGE_PRINCIPAL_SECRET=bench-edge-secret-0123456789abcdef0123456789
 export MATCHING_URL=http://127.0.0.1:45998 OPS_URL=http://127.0.0.1:45998 INDEXER_URL=http://127.0.0.1:45998
 export QUOTE_MAX_AGE_MS=2000 DEX_QUOTE_DEPTH=50 DEX_INTERNAL_BOOK_ENABLED=true DEX_INTERNAL_BOOK_FEE_BPS=20
