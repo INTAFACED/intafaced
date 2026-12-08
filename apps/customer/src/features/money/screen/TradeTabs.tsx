@@ -165,7 +165,7 @@ function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean;
   }, [orderList]);
   const shown = fills && asset ? { ...fills, value: fills.value.filter((f) => f.symbol.split('-').includes(asset)) } : fills;
   // Newest first, as the rest of Activity reads.
-  const sorted = shown ? { ...shown, value: [...shown.value].sort((a, b) => b.filledAt.localeCompare(a.filledAt)) } : null;
+  const sorted = shown ? { ...shown, value: [...shown.value].sort((a, b) => b.filledAt.localeCompare(a.filledAt)).slice(1) } : null;
   const rows = sorted?.value ?? [];
   return (
     <>
