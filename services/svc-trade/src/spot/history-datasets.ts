@@ -81,7 +81,7 @@ export function encodeDeterministicNdjsonGzip(rows: readonly Record<string, unkn
   gzipped[6] = 0;
   gzipped[7] = 0;
   gzipped[9] = 3;
-  const sha256 = createHash('sha256').update(gzipped).digest('hex');
+  const sha256 = createHash('sha256').update(ndjson).digest('hex');
   return { payloadGzip: gzipped, byteLength: gzipped.byteLength, sha256 };
 }
 
