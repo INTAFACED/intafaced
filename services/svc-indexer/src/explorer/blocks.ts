@@ -31,7 +31,7 @@ export function parseExplorerListLimit(raw: string | undefined): ListLimit {
 }
 
 /** gasUsed / gasLimit as a decimal string (6 dp, trailing zeros trimmed); null when the limit is 0. */
-export function utilisation(gasUsed: bigint, gasLimit: bigint): string | null {
+function utilisation(gasUsed: bigint, gasLimit: bigint): string | null {
   if (gasLimit <= 0n) return null;
   const scaled = (gasUsed * 1_000_000n) / gasLimit;
   const int = scaled / 1_000_000n;
@@ -54,23 +54,6 @@ export function toRow(f: ExplorerBlockFact): ExplorerBlockRow {
     baseFeePerGas: f.baseFeePerGas === null ? null : f.baseFeePerGas.toString(),
     utilisation: utilisation(f.gasUsed, f.gasLimit),
   };
-}
-
-/** Descending by height (canonical before orphaned at the same height); cursor = exclusive upper height. */
-export function listBlocks(
-  facts: readonly ExplorerBlockFact[],
-  { limit, cursor }: { limit: number; cursor?: number },
-): { rows: ExplorerBlockRow[]; nextCursor: number | null } {
-  const heights = [...new Set(facts.map((f) => f.height))].filter((h) => cursor === undefined || h < cursor).sort((a, b) => b - a);
-  const page = heights.slice(0, limit);
-  const rows = page.flatMap((h) =>
-    facts
-      .filter((f) => f.height === h)
-      .sort((a, b) => Number(a.orphaned !== null) - Number(b.orphaned !== null))
-      .map(toRow),
-  );
-  const nextCursor = heights.length > limit ? page[page.length - 1]! : null;
-  return { rows, nextCursor };
 }
 
 export const INDEXER_EXPLORER_UNWIRED = 'indexer.explorer_unwired' as const;

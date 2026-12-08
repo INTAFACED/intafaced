@@ -8,7 +8,7 @@ import type { Outcome } from './outcome';
  * No network, no clock, no browser: safe to run in tests. Counts are whole numbers; money stays a decimal string elsewhere.
  */
 
-export type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
+type StatusGroup = 'open' | 'restricted' | 'halted' | 'ended' | 'not_live' | 'unknown';
 
 export interface LifecycleLook {
   readonly word: string;

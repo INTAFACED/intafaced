@@ -9,6 +9,8 @@ import { MOBILE_DOOR_ORDER, tabSpecs, type TabSpec } from './menus';
 import { findRoom, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
+import { moreCopy } from '../features/more/screen/copy';
+import { betaAddressRedirect } from './feature-registry';
 
 const list: BetaRooms = betaRoomList(betaScreens.rooms, rooms);
 const root = join(__dirname, '..');
@@ -141,6 +143,21 @@ function desktopOnlyHrefs(
   const desktopHrefs = [...new Set(tabs.flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)]))];
   return desktopHrefs.filter((href) => !phoneHrefs.has(href));
 }
+
+describe("More on the beta: the redesign's Learn and account pages (#14543, #14542)", () => {
+  it('offers Learn and the account overview as the first tiles a person looking for them meets, and opens both', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    setBetaAccess({});
+    const tiles = visibleSections().flatMap((group) => group.tiles);
+    // A tile's link is named by its title and its line, as a person and the desk walk read it.
+    const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
+    const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
+    expect(first(/Learn|Academy/)).toBe('/learn');
+    expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
+    // Each opens on the beta, and so does the lesson a Learn card opens.
+    for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
+  });
+});
 
 describe('desktop menus vs phone navigation on the beta (#12372)', () => {
   const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [

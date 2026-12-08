@@ -13,12 +13,12 @@ import { MemoryAttachmentStore, type AttachmentStore, type MalwareScanner, type 
 
 const LOCAL_TEST_STORE = 'local-test-memory';
 const LOCAL_TEST_SCANNER = 'local-test-eicar';
-export const ATTACHMENT_ADAPTER_REFUSED = 'support.attachment_adapter_refused';
+const ATTACHMENT_ADAPTER_REFUSED = 'support.attachment_adapter_refused';
 
 // Joined at run time so this file is not itself taken for a virus by a file scanner.
 const EICAR = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$', 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE', '!$H+H*'].join('');
 
-export class LocalTestEicarScanner implements MalwareScanner {
+class LocalTestEicarScanner implements MalwareScanner {
   /** `delayMs` makes each check take that long, so a journey can see a file while it is being checked. */
   constructor(private readonly delayMs = 0) {}
 
@@ -74,5 +74,3 @@ export function openLocalTestAttachments(input: LocalTestAttachmentBoot): {
     scanner: scanner === LOCAL_TEST_SCANNER ? new LocalTestEicarScanner(delayMs) : null,
   };
 }
-
-export { EICAR as LOCAL_TEST_EICAR_STRING };

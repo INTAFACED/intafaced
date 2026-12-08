@@ -18,7 +18,7 @@ export type Mode = 'simple' | 'pro';
 export type Tab = 'favorites' | 'all' | 'spot' | 'perps';
 export type Chip = 'all' | 'gainers' | 'losers' | 'new';
 export type SortKey = 'name' | 'price' | 'change' | 'volume';
-export type SortDir = 'asc' | 'desc';
+type SortDir = 'asc' | 'desc';
 export interface Sort {
   key: SortKey;
   dir: SortDir;
@@ -207,7 +207,7 @@ export function visibleEntries(
   return rows.sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b));
 }
 
-export type CardId = 'popular' | 'new' | 'gainers';
+type CardId = 'popular' | 'new' | 'gainers';
 export interface Card {
   id: CardId;
   entries: Entry[];

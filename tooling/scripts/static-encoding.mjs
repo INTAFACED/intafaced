@@ -50,6 +50,38 @@ function pickEncoding(header) {
   return null;
 }
 
+/** The service answers production's nginx compresses (apps/customer/nginx.conf `gzip_types`, beside the built files). */
+const API_TYPES = new Set(['application/json', 'image/svg+xml', 'text/css', 'application/javascript']);
+/**
+ * Brotli quality 5 for an answer made on each request: about gzip 9's size or smaller, in less time; an answer is
+ * compressed as it streams, so nothing waits for the whole body.
+ */
+const API_BROTLI = 5;
+
+/**
+ * How the stack's proxy sends a service answer (`/api/`), as production's nginx does: `{ encoding, vary }`. One of
+ * nginx's gzip types, 1 KiB or more (an answer of unknown length counts), with a body and no encoding of its own, goes
+ * out compressed as the browser takes it; each answer of those types varies by Accept-Encoding.
+ */
+export function apiEncoding(method, status, headers, acceptEncoding) {
+  const type = String(headers['content-type'] ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  const vary = API_TYPES.has(type);
+  const length = headers['content-length'] === undefined ? Infinity : Number(headers['content-length']);
+  const bodied = method !== 'HEAD' && status !== 204 && status !== 304 && status >= 200;
+  const plain = headers['content-encoding'] === undefined || headers['content-encoding'] === 'identity';
+  return { encoding: vary && bodied && plain && length >= MIN_BYTES ? pickEncoding(acceptEncoding) : null, vary };
+}
+
+/** A stream that compresses one answer in `encoding` ('br' or 'gzip'). */
+export function apiEncoder(encoding) {
+  return encoding === 'br'
+    ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: API_BROTLI } })
+    : zlib.createGzip({ level: 6 });
+}
+
 /** A cache of compressed bodies, one per file and encoding, replaced when the file's size or time changes. */
 export function encodedFiles() {
   const kept = new Map();

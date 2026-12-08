@@ -14,7 +14,7 @@ import type { DeskKeys as DeskKeyHandles } from '../futures/VenueFuturesDesk';
 import { useEventListener } from '../../../shared/outside';
 import { dialogOpen, keyActionOf, keysBlocked, typing, useBoundKeys, type DeskKeyAction, type DeskKeys } from './desk-keys';
 
-export type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' } | { kind: 'size' } | { kind: 'flatten' };
+type TradingKey = { kind: 'trade'; side: 'buy' | 'sell'; type: 'market' | 'limit' } | { kind: 'size' } | { kind: 'flatten' };
 
 const TRADING: Partial<Record<DeskKeyAction, TradingKey>> = {
   buyMarket: { kind: 'trade', side: 'buy', type: 'market' },

@@ -15,7 +15,7 @@ import { getAddress, parseAbi, parseAbiItem, type Address, type PublicClient } f
  * that can still act is read. They are read in chunks a node accepts. This plane holds no key and signs nothing.
  */
 /** Blocks per getLogs call. */
-export const SESSION_LOG_BLOCKS = 10_000n;
+const SESSION_LOG_BLOCKS = 10_000n;
 /** SessionKeyLib.MAX_SESSION_DURATION: no key can still act once granted longer ago than this. */
 export const MAX_SESSION_SECONDS = 30 * 86_400;
 const LOG_CONCURRENCY = 4;
@@ -46,12 +46,7 @@ type Grant = {
 type Record = { specHash: `0x${string}`; spentWei: bigint; epoch: bigint; revoked: boolean };
 
 /** Pure: a key's status from its on-chain record, the account's epoch and the block's clock. */
-export function sessionStatus(
-  grant: Pick<Grant, 'validAfter' | 'validUntil'>,
-  record: Record,
-  epoch: bigint,
-  now: number,
-): SessionKeyStatus {
+function sessionStatus(grant: Pick<Grant, 'validAfter' | 'validUntil'>, record: Record, epoch: bigint, now: number): SessionKeyStatus {
   if (record.revoked || record.epoch !== epoch) return 'revoked';
   if (now >= grant.validUntil) return 'expired';
   if (now < grant.validAfter) return 'not_yet_valid';

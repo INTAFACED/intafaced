@@ -15,10 +15,10 @@ import { useLiveSocket, type OpenSocket } from '../../shared/live-socket';
 const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export const isStreamInterval = (interval: ChartInterval): boolean => (STREAM_INTERVALS as readonly string[]).includes(interval);
 
-export type StreamMode = 'stream' | 'poll';
+type StreamMode = 'stream' | 'poll';
 export const RECONNECT_MS = 5_000;
 
-export interface CandleFrame {
+interface CandleFrame {
   marketId: string;
   interval: string;
   candle: Candle;

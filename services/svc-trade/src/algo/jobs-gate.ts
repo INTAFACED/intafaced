@@ -58,7 +58,7 @@ function jobsError(message: string, code: string): TradeError {
  * row was already stored, or the flag is off and a row is already active,
  * abandon that row so it is not left active.
  */
-export async function admitFreshActiveAlgoParent(input: {
+async function admitFreshActiveAlgoParent(input: {
   readJobs: () => boolean;
   isActive: () => Promise<boolean>;
   persist: () => Promise<void>;

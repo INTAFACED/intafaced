@@ -87,7 +87,7 @@ export function contractChain(chain: ProtocolChain): ContractChain {
 const READ_GAS_TEXT = `the read ran past the ${CONTRACT_READ_GAS} gas this platform allows one read.`;
 
 /** The node said the call ran out of gas (geth: "out of gas", anvil: "OutOfGas"), anywhere in the cause chain. */
-export function ranOutOfGas(err: unknown): boolean {
+function ranOutOfGas(err: unknown): boolean {
   for (let link: unknown = err, depth = 0; link && typeof link === 'object' && depth < 10; depth += 1) {
     const text = `${String((link as { details?: unknown }).details ?? '')} ${String((link as { message?: unknown }).message ?? '')}`;
     if (/out ?of ?gas/i.test(text)) return true;
@@ -108,7 +108,7 @@ function revertData(err: unknown): Hex | null {
 }
 
 /** The contract's own reason for a revert: its custom error or `Error(string)`, else "No reason returned". */
-export function revertReason(abi: Abi, err: unknown): string {
+function revertReason(abi: Abi, err: unknown): string {
   const data = revertData(err);
   if (!data || data === '0x') return 'No reason returned';
   try {

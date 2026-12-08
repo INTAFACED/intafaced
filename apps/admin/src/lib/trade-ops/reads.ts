@@ -145,7 +145,7 @@ export function readLifecycle(ctx: TradeCtx, symbol: string): Promise<Outcome<Li
   });
 }
 
-export type OrderStatusWord = 'open' | 'closed' | 'canceled' | 'expired' | 'rejected';
+type OrderStatusWord = 'open' | 'closed' | 'canceled' | 'expired' | 'rejected';
 
 export interface AdminOrderRow {
   readonly id: string;

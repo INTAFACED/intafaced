@@ -44,7 +44,7 @@ function unavailable(reason: VenueUnavailableReason, message: string, sent: bool
 }
 
 /** Taker fee as a fraction of notional. Null when the venue does not publish one rate. */
-export function bybitTakerCommissionRate(body: unknown): Amount | null {
+function bybitTakerCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;
   const list = (body as { result?: { list?: unknown } }).result?.list;
   if (!Array.isArray(list) || list.length !== 1) return null;
@@ -62,7 +62,7 @@ export function bybitTakerCommissionRate(body: unknown): Amount | null {
 }
 
 /** Tick, step and min notional. A missing filter is unknown. */
-export function bybitSymbolFilters(raw: Record<string, unknown>): {
+function bybitSymbolFilters(raw: Record<string, unknown>): {
   tickSize: Amount;
   stepSize: Amount;
   minNotional: Amount;

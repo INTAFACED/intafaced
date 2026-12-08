@@ -10,7 +10,7 @@ const OUTCOME_UNKNOWN = new Set(['bank.partner_reply_lost', 'bank.partner_unavai
  * Whether the bank gave a definite answer to a request: it did it, or it refused it with a typed bank code that means
  * nothing more will happen under that id. A lost reply, a network failure or an untyped error is not an answer.
  */
-export function bankAnswered(out: { ok: true } | { ok: false; code?: string | undefined }): boolean {
+function bankAnswered(out: { ok: true } | { ok: false; code?: string | undefined }): boolean {
   if (out.ok) return true;
   return typeof out.code === 'string' && out.code.startsWith('bank.') && !OUTCOME_UNKNOWN.has(out.code);
 }
@@ -18,7 +18,7 @@ export function bankAnswered(out: { ok: true } | { ok: false; code?: string | un
 type Out = { ok: true } | { ok: false; code?: string | undefined };
 
 /** The id the form sends next: the same one until the bank answered this one. */
-export function nextHeldId(current: string, out: Out, mint: () => string): string {
+function nextHeldId(current: string, out: Out, mint: () => string): string {
   return bankAnswered(out) ? mint() : current;
 }
 
