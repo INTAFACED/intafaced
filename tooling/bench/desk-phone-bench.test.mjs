@@ -123,7 +123,7 @@ const open = (usableMs, js, miss = null) => {
     largest: [{ kind: 'js', bytes: 2048, path: '/assets/index.js' }],
     verdict: verdict({ cold: s, warm: s }),
   });
-  assert.match(md, /\| phone \| cold \| 2000 \| 2000 \| 4000 \| 4000 \| 1 of 2 \|/);
+  assert.match(md, /\| phone \| cold \| 2000 \| 2000 \| 4000 \| 4000 \| - \| 1 of 2 \|/);
   assert.match(md, /\| js \| 2 \| `\/assets\/index.js` \|/);
   assert.match(md, /\*\*Gate:\*\* time/);
   assert.match(md, /- phone cold: no live price/);
