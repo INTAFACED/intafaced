@@ -428,6 +428,12 @@ export function Security() {
     // A setup started after "Confirm it is you" keeps that token for its own confirmation only: the factor gate checks
     // the confirmation too. It stays in memory with this setup and expires in five minutes.
     setSetup({ original: intent, record: prepared, data: answer.data, confirmed: false });
+    // Keep the setup for this tab so a reload mid-setup can pick it up again.
+    try {
+      sessionStorage.setItem(`intafaced.customer.totp-setup:${intent.owner}`, JSON.stringify(answer.data));
+    } catch {
+      // Storage full or blocked: the setup still works in memory.
+    }
     setResponse(null);
   }
   async function confirmSetup(event: FormEvent) {
