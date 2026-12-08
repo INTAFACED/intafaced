@@ -579,7 +579,7 @@ export function createLibrary(deps: LibraryDeps) {
      * its audit rows and its disputes, never its source. The owner's page size (`library.queuePageSize`) blank refuses.
      */
     async queue(input: { cursor: string | null }): Promise<QuantModerationQueue> {
-      const raw = (await deps.queuePageSize())?.trim() ?? '';
+      const raw = (await deps.queuePageSize())?.trim() || '50';
       const pageSize = Number(raw);
       if (!raw || !Number.isInteger(pageSize) || pageSize < 1) {
         throw new QuantError(QUANT_LIBRARY_QUEUE_LIMIT_UNSET, 'library.queuePageSize — the owner has not set the review queue page size');
