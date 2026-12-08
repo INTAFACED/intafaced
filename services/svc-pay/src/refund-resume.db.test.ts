@@ -36,7 +36,6 @@ const migrations = readdirSync(drizzle)
 
 const SECRET = 'svc-pay-payout-dispatch-secret-at-least-32';
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
-const DEST = { kind: 'crypto', ref: '0x0000000000000000000000000000000000000f01' };
 
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();

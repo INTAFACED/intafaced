@@ -74,19 +74,6 @@ const payment = (patch: Partial<p.Payment> = {}): p.Payment => ({
   createdAt: '2026-10-14T09:00:00.000Z',
   ...patch,
 });
-const settlement = (patch: Partial<p.Settlement> = {}): p.Settlement => ({
-  id: 'bb000001-0000-4000-8000-000000000001',
-  merchantId: '11111111-1111-4111-8111-111111111111',
-  window: 'TEST-2026-W41',
-  assetId: 'USDT',
-  gross: '1000',
-  fees: '15',
-  net: '985',
-  payoutMethod: null,
-  payoutRef: null,
-  status: 'posted',
-  ...patch,
-});
 const portal = {} as PortalApi;
 const listOf = (items: p.Payment[], hasMore = false): ListState<p.Payment> => ({ status: 'ready', items, hasMore, more: 'idle' });
 function ListHarness({

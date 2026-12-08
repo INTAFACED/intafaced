@@ -9,14 +9,14 @@ import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
-import { AlertPopups } from '../screens/notifications/AlertPopups';
+import { AlertPopups } from '../features/notifications/screen/AlertPopups';
 
 /**
  * The rooms whose panels are the desk's flat tiles, as the redesign draws them (issue 14306): Home, Activity, Notifications
  * and More. Their `main` carries the kit's tile mode (`data-panels="tiles"`, packages/ui/src/lit/tokens.ts), which re-values
  * the panel and tile corners and takes the rim off for everything inside, as the desk's tiles have.
  */
-export function drawsDeskTiles(path: string): boolean {
+function drawsDeskTiles(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
   return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
 }

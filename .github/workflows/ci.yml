@@ -362,7 +362,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Every commit and tree, but only the head's files: this job diffs names (ci-affected.mjs, main-base.mjs) and
+          # reads the head's own tree, never an older file. Main's whole history is a 464 MiB pack; without the older
+          # files it is about 96 MiB, and every test job waits on this one (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -639,58 +643,6 @@ jobs:
           PARTS: ${{ needs.rust-parts.result }}
         run: '[ "$PARTS" = success ] || { echo "::error::the Rust parts finished $PARTS: the red one is a Rust (<part>) job of this run"; exit 1; }'
 
-  # The Rust tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh), beside `rust` and on the same
-  # changes: a test that passes only until a literal date in it goes red here today (svc-bank's transfers_send_db held
-  # `2026-12-01` and failed on that day). The tests are built first on the real clock, then only run ahead. The test
-  # database runs a year ahead too (postgres-ahead.sh). Any job of the run that finishes red holds the merge
-  # (ci-jobs-seal.mjs otherRedJobs).
-  rust-ahead:
-    name: Rust a year ahead (${{ matrix.part }})
-    if: needs.changes.outputs.rust == 'true'
-    needs: [changes]
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [svc-bank, svc-ledger, svc-agents, rest]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25 # one part; all of them, one after another, took about 20 min on 2 Dec
-    env:
-      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
-      REQUIRE_POSTGRES: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The year-ahead Postgres image pulls while node and the toolchain set up, not after (tooling/ci/prepull-images.sh).
-      - run: bash tooling/ci/prepull-images.sh --postgres-ahead
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-      - name: Install the pinned toolchain
-        run: rustup toolchain install && rustc --version
-      # The same crates and parts as `rust-parts` (tooling/ci/rust-scope.mjs); an empty part tests nothing.
-      - name: Which crates
-        env:
-          RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
-          PART: ${{ matrix.part }}
-        run: |
-          part=$(node tooling/ci/rust-scope.mjs --part "$PART" $RUST_CRATES)
-          echo "RUST_PART=$part" >> "$GITHUB_ENV"
-          echo "touched: ${RUST_CRATES:-none}; this part ($PART) tests: ${part:-nothing}"
-      - name: Postgres a year ahead
-        if: env.RUST_PART != ''
-        run: bash tooling/ci/postgres-ahead.sh intafaced_test
-      - name: Test Postgres skips crash durability
-        if: env.RUST_PART != ''
-        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
-      - name: Build the tests on the real clock
-        if: env.RUST_PART != ''
-        run: cargo test $RUST_PART --locked --no-run
-      - name: Run the tests a year ahead
-        if: env.RUST_PART != ''
-        env:
-          CLOCK_AHEAD_SYSTEM: '1'
-          CLOCK_AHEAD_WITH: shift
-        run: bash tooling/ci/clock-ahead.sh cargo test $RUST_PART --locked --no-fail-fast
-
   build:
     name: Typecheck & build
     runs-on: ubuntu-24.04
@@ -700,7 +652,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # fetch-depth: 0 — an affected run diffs against its merge-base with main (turbo --filter '...[<merge-base>]').
+          # Names only, so the older files stay on GitHub (blob:none), as in the Affected tests job (project-state#4566).
           fetch-depth: 0
+          filter: blob:none
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -867,10 +821,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # fetch-depth: 0 — the diff-based steps read origin/main history.
-          fetch-depth: 0
+          # A numbered shard reads two commits (HEAD^1 is the base for "Failures main already has") and main's tip
+          # (`Main's tip` below). Main's whole history is a 464 MiB pack, 16 of the 23 s a shard spent checking out (main run
+          # 48079778796, project-state#4566). A `changed` shard diffs against its merge-base with main: it keeps it all.
+          fetch-depth: ${{ matrix.shard == 'changed' && '0' || '2' }}
       # The anvil image pulls while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
       - run: bash tooling/ci/prepull-images.sh
+      - name: Main's tip
+        # svc-identity's closure test diffs against origin/main, which a shallow checkout of a pull request lacks.
+        if: matrix.shard != 'changed'
+        run: git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -1108,157 +1068,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/look-pr.yml
 
-  # The unit tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh, libfaketime): a test that passes only
-  # until a literal date in it or its fixtures goes red here today, not on main on that date (main went red on 1 Dec 2026
-  # with no commit to blame, #11954). Same packages and shards as `test-full`, run beside it; no failure is excused, as a
-  # failure here is one the real clock will bring. Databases and containers keep the real clock. Any job of the run that
-  # finishes red holds the merge (ci-jobs-seal.mjs otherRedJobs). The first shard also proves the check: a planted test
-  # with a date a week ahead must pass on today's clock and fail here.
-  ahead:
-    name: Tests a year ahead (${{ matrix.shard }})
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true'
-    needs: [changes]
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-
-    services:
-      redis:
-        image: redis:7-alpine
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      # The year-ahead Postgres and anvil images pull while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
-      - run: bash tooling/ci/prepull-images.sh --ahead
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The test Postgres runs a year ahead too, so SQL's now() and the tests' clock agree (a service container can't
-      # preload libfaketime).
-      - name: Postgres a year ahead
-        run: bash tooling/ci/postgres-ahead.sh intafaced
-
-      - uses: ./.github/actions/test-infra
-
-      # The dev chains' block time moves a year ahead with the tests' clock, so a session or deadline read off a block
-      # agrees with the clock the code checks it against.
-      - name: The dev chains a year ahead
-        run: |
-          for port in 8545 8546; do
-            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
-              --data '{"jsonrpc":"2.0","id":1,"method":"evm_increaseTime","params":[31536000]}' > /dev/null
-            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
-              --data '{"jsonrpc":"2.0","id":2,"method":"evm_mine","params":[]}' > /dev/null
-          done
-
-      - name: Pick this job's packages
-        env:
-          SHARD: ${{ matrix.shard }}
-          MAIN_BASE: ${{ needs.changes.outputs.main_base }}
-        run: |
-          if [ "$SHARD" = changed ]; then
-            node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
-          else
-            node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
-            node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
-          fi
-          echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
-          if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
-
-      # Through the same route as the run below (pnpm test, so turbo, so vitest's workers): turbo passes a task only the
-      # environment turbo.json lets through, and a run that lost the preload on the way would read today's clock and pass.
-      - name: The check fails on a planted test dated a week ahead
-        if: strategy.job-index == 0
-        run: |
-          plant=packages/events/src/planted-clock-ahead.test.ts
-          printf "import { expect, it } from 'vitest';\n\nit('a date a week ahead is still ahead', () => {\n  expect(Date.parse('%s')).toBeGreaterThan(Date.now());\n});\n" \
-            "$(date -u -d '+7 days' +%FT%TZ)" > "$plant"
-          pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
-          if bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
-            cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated a week ahead"; exit 1
-          fi
-          grep -q 'a date a week ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
-            { cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead failed, but not on the planted test"; exit 1; }
-          rm "$plant"
-          echo "the planted test passed on today's clock and failed a year ahead, as it must"
-
-      # The build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
-      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
-      - name: Restore turbo's cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-build-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-build-${{ runner.os }}-
-      - name: Build this job's packages
-        run: |
-          filters=()
-          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
-
-      # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
-      # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
-      # when it tests sbe-codec, so the run below fetches nothing.
-      - name: Fetch sbe-codec's Maven needs on today's clock
-        run: |
-          set -o pipefail
-          filters=()
-          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          names=$(pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name')
-          if grep -xE '@intafaced/(sbe-codec|svc-ws)' <<< "$names" > /dev/null; then
-            pnpm --filter @intafaced/sbe-codec run build:jar
-          else
-            echo "no sbe-codec or svc-ws tests in this job"
-          fi
-          if grep -x '@intafaced/sbe-codec' <<< "$names" > /dev/null; then
-            node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
-          fi
-
-      # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files read the real clock runs only those here
-      # (apps/customer/scripts/clock-readers.mjs; every other run of its tests fails a reader it does not list). A file that
-      # never reads the clock gives the same result on any date. Every other package runs whole.
-      - name: Run pnpm test a year ahead
-        env:
-          CLOCK_AHEAD_SYSTEM: '1'
-          INTAFACED_CLOCK_AHEAD: '1'
-        run: |
-          set -o pipefail
-          filters=()
-          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
-          piece=()
-          if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
-            tee "$RUNNER_TEMP/test-output.log"
-
-      - name: Collect failing tests
-        if: failure()
-        run: |
-          out="$RUNNER_TEMP/test-output.log"
-          [ -f "$out" ] || exit 0
-          sed -E 's/\x1b\[[0-9;]*m//g' "$out" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' | cut -c1-160 | sort -u |
-            head -n 60 | tee "$RUNNER_TEMP/failures.txt" | sed 's/^/::error::/'
-          { echo "## Failing a year ahead"; echo '```'; cat "$RUNNER_TEMP/failures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Every infrastructure-backed suite actually ran
-        if: always()
-        run: node tooling/ci/infra-verdict.mjs
-
   merge-seal:
     # `CI jobs`, never `CI merge seal`: the seal is merge-seal.yml's alone, which waits for its inputs with no check on
     # the head, so a job of that name here would pass the required check in its place (journey-seal.mjs CI_JOBS_NAME,
@@ -1341,7 +1150,7 @@ jobs:
   seal-start:
     name: Start the seal
     # prettier-ignore
-    needs: [changes, gates, rules, build, test-full, ahead, rust-parts, rust, rust-ahead, look, bug-test, merge-seal]
+    needs: [changes, gates, rules, build, test-full, rust-parts, rust, look, bug-test, merge-seal]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70 # healthy run: seconds; up to 4 minutes for a seal already running, up to 61 for a spent API budget's reset

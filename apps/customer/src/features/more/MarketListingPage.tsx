@@ -11,7 +11,7 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { t as copyText } from './copy';
@@ -97,7 +97,9 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
       </p>
       <div className="lt-grid">
         <section aria-labelledby="market-listing-terms">
-          <h3 id="market-listing-terms">{t('terms')}</h3>
+          <Text as="h3" variant="label" id="market-listing-terms">
+            {t('terms')}
+          </Text>
           <KeyValue
             rows={[
               { label: t('listingType'), value: terms.offerType === 'subscription' ? t('strategySubscription') : t('accessListing') },
@@ -114,7 +116,9 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
           />
         </section>
         <section aria-labelledby="market-listing-seller">
-          <h3 id="market-listing-seller">{t('seller')}</h3>
+          <Text as="h3" variant="label" id="market-listing-seller">
+            {t('seller')}
+          </Text>
           <strong lang="und">{vendor.displayName}</strong>
           <p lang="und">{vendor.description}</p>
           <p className="lt-hint">
@@ -122,7 +126,9 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
           </p>
         </section>
         <section aria-labelledby="market-listing-reviews">
-          <h3 id="market-listing-reviews">{t('reviews')}</h3>
+          <Text as="h3" variant="label" id="market-listing-reviews">
+            {t('reviews')}
+          </Text>
           {reviews.count === '0' || reviews.mean === null ? (
             <p role="status" data-testid="market-review-summary">
               {t('reviewsNone')}
@@ -152,7 +158,9 @@ function ListingBody({ detail }: { detail: MarketListingDetail }) {
           )}
         </section>
         <section aria-labelledby="market-listing-performance">
-          <h3 id="market-listing-performance">{t('performance')}</h3>
+          <Text as="h3" variant="label" id="market-listing-performance">
+            {t('performance')}
+          </Text>
           {detail.performance.reported ? (
             <>
               <KeyValue

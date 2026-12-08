@@ -171,7 +171,7 @@ export const radii = {
 /**
  * Spacing scale for gaps, padding and margins (`--if-space-<step>`). Steps follow the 4 px unit agents know from
  * Tailwind (`space-3` = 3 units = 12 px today; `-0-5`, `-1-5`, `-2-5`, `-3-5` are the half steps). The names are
- * stable; a look may retune the values. tooling/scripts/look-codemod.mjs moves hand-typed px onto this scale.
+ * stable; a look may retune the values.
  */
 const space = {
   '0-5': '2px',
@@ -285,7 +285,7 @@ export const aliases = {
  * The customer app's older names still read: weights, two line heights and one radius. They lived in
  * apps/customer/src/shared/tokens.css until 26 Oct 2026 and are generated into `customer-legacy.css` (customer app
  * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
- * moved to the kit's roles (tooling/scripts/lit-roles-codemod.mjs, intafaced issue 14330). Write no new uses.
+ * moved to the kit's roles (intafaced issue 14330). Write no new uses.
  */
 export const legacyVars = {
   '--font-weight-regular': '400',

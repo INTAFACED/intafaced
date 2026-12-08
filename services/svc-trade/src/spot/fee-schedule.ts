@@ -362,7 +362,7 @@ export interface FeeSelector {
  * A decimal minimum fee refuses too, because no ledger recipe takes an amount-level floor; refusing keeps the floor from
  * being silently skipped. A maker rebate is not a refusal: it is paid by its own ledger post after the fill.
  */
-export function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
+function resolveFeeRow(schedule: Extract<OwnerFeeSchedule, { published: true }>, selector: FeeSelector): FeeScheduleRow | null {
   if (!schedule.rows) return null;
   const pairGroup = schedule.pairGroups?.[selector.symbol] ?? schedule.defaultPairGroup;
   const tierId = selector.tierId ?? REGULAR_FEE_TIER;

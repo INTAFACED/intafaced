@@ -862,13 +862,13 @@ test('planted: where the map cannot know who loads a customer file, it is full',
 
 test('planted: a screen no journey opened takes none from the registry that loads it only when it opens (#12739)', () => {
   // The perp desk as customerImporters reads it here: every journey runs screens.ts, none opened the desk.
-  const desk = `${SRC}/screens/trade/perps`;
+  const desk = `${SRC}/features/trade/screen/perps`;
   const real = customerImporters();
   const own = (f) => f.startsWith(`${desk}/`);
   // /trade/futures opens the desk (#11379; /trade/perps forwards there since #13518) and the venue Spot page opens it
   // since #12918; planted here is the desk as it was, loaded by the registry alone.
-  const opener = `${SRC}/screens/trade/futures/index.tsx`;
-  const spotGate = `${SRC}/screens/trade/desk/VenueSpotGate.tsx`;
+  const opener = `${SRC}/features/trade/screen/futures/index.tsx`;
+  const spotGate = `${SRC}/features/trade/screen/desk/VenueSpotGate.tsx`;
   const every = LOADERS.journeys.map((_, i) => i);
   const [bank] = LOADERS.customer[`${SRC}/features/bank/Cards.tsx`];
   const perps = {
@@ -905,7 +905,7 @@ test('planted: a screen no journey opened takes none from the registry that load
   wide('main added a link to it since the map', ask(frame, [[home, 'go(`/trade/perps?symbol=BTC`)']], [home]));
   wide('a screen newer than the map’s', ask(frame, [], [], { ...perps, screens: [] }));
   assert.ok(
-    ask(frame, [[home, "import { x } from '../../screens/trade/perps/copy';"]], [home]).full,
+    ask(frame, [[home, "import { x } from '../../features/trade/screen/perps/copy';"]], [home]).full,
     'an import of its copy opens nothing',
   );
   // Loaded the ordinary way by a file a journey ran: that file's journeys.
@@ -915,7 +915,7 @@ test('planted: a screen no journey opened takes none from the registry that load
 
 test('customerImporters: a screen loaded the ordinary way too, or one that only passes a component on, is not told apart', () => {
   assert.ok(
-    customerImporters().screens?.includes(`${SRC}/screens/trade/futures/index.tsx`),
+    customerImporters().screens?.includes(`${SRC}/features/trade/screen/futures/index.tsx`),
     'screens.ts loads the desk only when it opens',
   );
   const dir = mkdtempSync(join(tmpdir(), 'reach-screens-'));

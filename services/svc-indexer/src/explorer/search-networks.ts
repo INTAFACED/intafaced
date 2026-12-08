@@ -6,7 +6,7 @@ import { ChainUnavailableError, classifyChainError } from '../chain/evm/availabi
  * not indexed: each search asks that network's node for the hash, live. Blank means none: the search answers for the
  * followed network alone and names no other network as checked. Never a public endpoint chosen here.
  */
-export const INDEXER_SEARCH_NETWORKS_INVALID = 'indexer.search_networks_invalid' as const;
+const INDEXER_SEARCH_NETWORKS_INVALID = 'indexer.search_networks_invalid' as const;
 
 /** Each call to a node waits this long; a node slower than that did not answer. */
 export const SEARCH_TIMEOUT_MS = 5_000;
@@ -15,7 +15,7 @@ export const SEARCH_TIMEOUT_MS = 5_000;
  * One network's whole answer (its chain id check and up to two reads) waits no longer than this, well inside the edge's
  * and the browser's 15 s, so one slow node reads "not checked" and never fails the other networks' answers with it.
  */
-export const SEARCH_DEADLINE_MS = 6_000;
+const SEARCH_DEADLINE_MS = 6_000;
 
 /** A node that said which chain it is is believed this long, so a search costs one or two reads, not three. */
 export const CHAIN_ID_TTL_MS = 60_000;
@@ -28,7 +28,7 @@ export interface SearchNetwork {
   readonly rpcUrl: string;
 }
 
-export class SearchNetworksInvalidError extends Error {
+class SearchNetworksInvalidError extends Error {
   readonly code = INDEXER_SEARCH_NETWORKS_INVALID;
   constructor(detail: string) {
     super(`INDEXER_SEARCH_NETWORKS is not a usable list (${detail}). Expected JSON [{"chainId":<id>,"rpcUrl":"http…"}].`);

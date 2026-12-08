@@ -88,13 +88,13 @@
     "why": "Asks the client for a key with mode live and asserts the one apiKeys.create call sends mode sandbox and never live."
   },
   {
-    "file": "apps/customer/src/screens/trade/buy/cost.test.ts",
+    "file": "apps/customer/src/features/trade/screen/buy/cost.test.ts",
     "target": "./BuyReview.tsx",
     "verdict": "rewrite",
     "asserts": "The review dialog's figures come from costRows, the card's figures, never from the bare helpers.",
     "guard": {
       "kind": "test",
-      "ref": "apps/customer/src/screens/trade/buy/cost.test.ts#BuyReview.tsx takes its figures from costRows"
+      "ref": "apps/customer/src/features/trade/screen/buy/cost.test.ts#BuyReview.tsx takes its figures from costRows"
     },
     "why": "Renders BuyReview for a sell where costRows' limit (64.6) differs from the bare protectedTotal (64.67), asserts the shown limit and get are costRows', and that the dialog called costRows and none of the bare helpers."
   },

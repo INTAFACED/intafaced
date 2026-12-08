@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
 import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
 import { isCandleTimeframe, timeframeChange, type CandleRow, type ScreenKind, type ScreenTimeframe } from './model';
 
 /**
@@ -30,26 +33,27 @@ export function useTimeframeChanges(
   /** Reads by `<timeframe>:<symbol>`, so a refresh keeps the last read on screen until the next one lands. */
   const [candles, setCandles] = useState<Record<string, readonly CandleRow[] | 'not-served'>>({});
   const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!isCandleTimeframe(tf) || key === '') return;
-    const controller = new AbortController();
-    void Promise.all(
-      key.split(',').map(async (symbol) => {
-        const read =
-          source === 'venue'
-            ? await venueCandles(api, symbol, tf, controller.signal)
-            : await ownCandles(api, symbol, tf, controller.signal);
-        return [`${tf}:${symbol}`, read] as const;
-      }),
-    ).then((pairs) => {
-      if (!controller.signal.aborted) setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) }));
-    });
-    const timer = setTimeout(() => setRevision((value) => value + 1), CANDLE_REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [api, key, tf, revision, source]);
+  const reading = isCandleTimeframe(tf) && key !== '';
+  // One read of every symbol's candles; a new symbol list, timeframe, book or client is a new read.
+  const candleRead = useResource(
+    async (signal) => {
+      if (!isCandleTimeframe(tf) || key === '')
+        return { ok: true as const, data: [] as (readonly [string, readonly CandleRow[] | 'not-served'])[] };
+      const pairs = await Promise.all(
+        key.split(',').map(async (symbol) => {
+          const answer = source === 'venue' ? await venueCandles(api, symbol, tf, signal) : await ownCandles(api, symbol, tf, signal);
+          return [`${tf}:${symbol}`, answer] as const;
+        }),
+      );
+      return { ok: true as const, data: pairs };
+    },
+    keyOf(api, key, tf, revision, source),
+  );
+  useWhenSet(candleRead.resource.status === 'ready' && reading ? candleRead.resource.data : null, (pairs) =>
+    setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) })),
+  );
+  // Read again a minute after each read starts.
+  useTimeout(() => setRevision((value) => value + 1), reading ? CANDLE_REFRESH_MS : null, keyOf(api, key, tf, revision, source));
 
   return (symbol: string): Cell => {
     const ticker = tickers?.[symbol];

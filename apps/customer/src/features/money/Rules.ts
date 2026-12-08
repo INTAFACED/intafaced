@@ -1,4 +1,4 @@
-import type { CategoryPrefRow } from '../../screens/notifications/notify-api';
+import type { CategoryPrefRow } from '../notifications';
 import type { rulesCopy } from './rules-copy';
 import { withCode } from '../../shared/reference';
 

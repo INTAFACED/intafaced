@@ -44,7 +44,7 @@ export type WalletRead =
   { ok: true; chainId: number; address: string; block: string; asOf: string; rows: WalletRow[]; unread: string[] } | { ok: false };
 
 /** `balanceOf(owner)` calldata: the ERC-20 selector, then the address left-padded to one word. */
-export function balanceOfData(owner: string): string {
+function balanceOfData(owner: string): string {
   return `0x70a08231${owner.toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
 }
 

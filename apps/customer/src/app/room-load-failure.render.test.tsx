@@ -14,8 +14,8 @@ const room = (file: { failures: number; requests: number }, name: string) => {
   if (file.requests <= file.failures) throw new Error('Unable to preload CSS for /assets/FollowCopies-B2cxzkqf.css');
   return { default: ({ path }: { path: string }) => <h1>{`${name} room at ${path}`}</h1> };
 };
-vi.mock('../screens/trade/markets', () => room(files.markets, 'Markets'));
-vi.mock('../screens/charts', () => room(files.charts, 'Charts'));
+vi.mock('../features/trade/screen/markets', () => room(files.markets, 'Markets'));
+vi.mock('../features/charts/screen', () => room(files.charts, 'Charts'));
 
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();

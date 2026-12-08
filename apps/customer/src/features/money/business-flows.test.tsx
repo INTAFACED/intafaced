@@ -17,7 +17,7 @@ vi.mock('../session', async (original) => {
   return { ...real, useSession: () => ({ api: { canWrite: () => true, query: async () => ({ ok: false }) }, userId: 'user-1' }) as never };
 });
 import { businessCopy } from './business-copy';
-import { ApprovalRow } from './BusinessBank';
+import { ApprovalRow } from './business-bank/BusinessAccounts';
 import { PayrollRun, payrollSpec } from './BusinessPayroll';
 import { changeRoleSpec, PayPerson, personPaymentSpec, removeMemberSpec, TeamList } from './BusinessPeople';
 import type { pendingApprovalSchema } from './contracts';

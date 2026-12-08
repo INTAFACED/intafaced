@@ -23,7 +23,7 @@ export const FOREX_SETTLEMENT_SOCKET = 'socket.forex-settlement' as const;
 /** Error code shared with D-S-05 listing/place refuse (#1169 / #1220). */
 export const FOREX_SETTLEMENT_REFUSE_CODE = 'trade.unsettled_asset_class_listing' as const;
 
-export const FOREX_SETTLEMENT_RESIDUAL =
+const FOREX_SETTLEMENT_RESIDUAL =
   'Forex and commodity trading is not available yet: the settlement asset and fiat settlement rails are not set.';
 
 export type ForexSettlementStatus = {

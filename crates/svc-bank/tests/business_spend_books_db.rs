@@ -146,8 +146,7 @@ fn door_over(
 }
 
 fn bank_with(approvals: Option<FakeIdentity>) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let people = People::default();
     for (n, handle) in [(OWNER, "owner"), (MEMBER, "member")] {

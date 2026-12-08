@@ -98,7 +98,7 @@ const RoomContext = React.createContext<RoomContextValue>({ state: { kind: 'read
 export const LegalSlotsSwitch = React.createContext(false);
 
 /** How a region looks while it has no data yet: the skeleton and the ghost take the region's final shape. */
-export type GhostShape = SkeletonShape;
+type GhostShape = SkeletonShape;
 
 export interface RegionProps {
   name: string;

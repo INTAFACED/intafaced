@@ -4,14 +4,12 @@
 // answer names what the test's author thought the venue says: the perp desk's test named the perp account's balance
 // `USDC` while Hyperliquid names it `USDC-PERP`, so the test passed while every funded tester's ticket read zero free
 // margin (INTAFACED/intafaced#12936).
-// Counted, in a render test (`.tsx`) under apps/customer/src/screens/trade/{perps,futures,desk}/: an object literal
+// Counted, in a render test (`.tsx`) under apps/customer/src/features/trade/screen/{perps,futures,desk}/: an object literal
 // with the venue's balance keys (`asset`, `free`, `total`), position keys (`side`, `entryPrice`) or order key
 // (`venueOrderId`). A recorded row varied with a spread (`{ ...venue.positions[0], size: '1' }`) keeps the venue's names
 // and is not counted. The copies on main are each file's ceiling, so they only go down; a file the change adds starts at
 // zero (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json failInAddedFiles).
-// The desk in both its homes while its screen moves into its feature (tooling/shape/feature-folders.mjs).
-const DESK_TEST =
-  /(?:^|\/)apps\/customer\/src\/(?:screens\/trade|features\/trade\/screen)\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
+const DESK_TEST = /(?:^|\/)apps\/customer\/src\/features\/trade\/screen\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
 
 const SHAPES = [
   { kind: 'balance', keys: ['asset', 'free', 'total'] },

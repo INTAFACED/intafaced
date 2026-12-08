@@ -1,6 +1,6 @@
 import { type Loadable, type TickerRow } from './deps';
 import { type Listing } from './select';
-import { priceText as marketPriceText } from '../../../screens/trade/markets/select';
+import { priceText as marketPriceText } from '../../trade';
 
 export type Tickers = Loadable<Record<string, TickerRow>>;
 

@@ -111,7 +111,7 @@ function parseControls(raw: unknown): HoldControls | null {
 }
 
 /** The most the service lists in one read; the desk asks for all of it and never sums or pages on its own. */
-export const QUEUE_LIMIT = 100;
+const QUEUE_LIMIT = 100;
 
 export interface HoldDesk {
   readonly asOf: string;

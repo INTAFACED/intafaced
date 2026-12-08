@@ -54,7 +54,7 @@ const START = {
   house_maker: 'open',
 } as const satisfies Record<SpotOrderStart, OrderStatus>;
 
-export const SPOT_ORDER_EVENTS = [
+const SPOT_ORDER_EVENTS = [
   /** The `order.hold` post's reply was lost: the row waits until `order.hold:<orderId>` is read back. */
   'hold_reply_lost',
   /** The hold is booked: the order is live (submitted next, or claimed for release). */

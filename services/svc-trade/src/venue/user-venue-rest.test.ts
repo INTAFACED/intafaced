@@ -1107,6 +1107,35 @@ describe('/api/v1/venue/arrivals (J-portfolio-06 #3)', () => {
   });
 });
 
+describe('/api/v1/venue/departures (J-wallet-27 #6)', () => {
+  it('returns the sends out the venue recorded for the account, the opening fee named, with decimal amounts and ISO times', async () => {
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    const to = '0x00000000000000000000000000000000000000d6';
+    sim.deposit(account, 'USDC', parseAmount('50'), 'chain:rest-departures:1');
+    expect(
+      sim.coreWriterAction(owner, { kind: 'spot_send', destination: to, token: '0', wei: '2000000000' }, 'rest-departures:log'),
+    ).toEqual({
+      taken: true,
+      refused: null,
+    });
+
+    await mount(door());
+    const res = await app.inject({ method: 'GET', url: `/api/v1/venue/departures?owner=${owner}` });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().value).toEqual([
+      {
+        departureId: 'core-send:rest-departures:log',
+        kind: 'transfer_out',
+        asset: 'USDC',
+        amount: '20',
+        destination: to,
+        leftAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        accountFee: '1',
+      },
+    ]);
+  });
+});
+
 describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
   it('refuses an expired requestDeadline on preview, prepare and submit before any venue lock, admits a future one, and waives replays', async () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
