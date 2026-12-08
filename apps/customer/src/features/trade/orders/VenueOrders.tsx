@@ -809,13 +809,11 @@ function VenueOrderBody({
       ? t('reasonPositionClosed')
       : o.cancelReason === 'linked'
         ? t('reasonLinked')
-        : o.cancelReason === 'self_trade'
-          ? t('reasonSelfTrade')
-          : o.cancelReason === 'margin'
-            ? t('reasonMargin')
-            : o.status === 'rejected' && o.trigger?.failure
-              ? t('reasonRejected', { failure: o.trigger.failure })
-              : t('reasonNotRecorded');
+        : o.cancelReason === 'margin'
+          ? t('reasonMargin')
+          : o.status === 'rejected' && o.trigger?.failure
+            ? t('reasonRejected', { failure: o.trigger.failure })
+            : t('reasonNotRecorded');
   return sheet(
     <article data-testid="venue-order">
       <h2 data-testid="venue-order-heading">
