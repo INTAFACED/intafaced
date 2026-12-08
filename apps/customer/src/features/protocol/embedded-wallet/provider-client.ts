@@ -169,7 +169,7 @@ export async function assertWalletPasskey(challenge: string, allowCredentials: r
     const credential = await navigator.credentials.get({
       publicKey: {
         challenge: bytes(challenge),
-        allowCredentials: allowCredentials.map((id) => ({ type: 'public-key' as const, id: bytes(id) })),
+        allowCredentials: allowCredentials.slice(0, 1).map((id) => ({ type: 'public-key' as const, id: bytes(id) })),
         userVerification: 'required',
         timeout: WEBAUTHN_TIMEOUT_MS,
       },
