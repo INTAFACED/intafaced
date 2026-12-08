@@ -290,7 +290,8 @@ export async function requestLoginCode(
   );
   // The relay is started for every name, mailed or not, so the response path does the same work (FLW-3).
   await deps.afterCommit?.();
-  return { accepted: true, flowId, resendAfterSeconds: budget.resendSeconds };
+  // A sign-up code waits twice as long before a new one, so a new address is not mailed twice in a row.
+  return { accepted: true, flowId, resendAfterSeconds: mailbox?.purpose === 'signup-code' ? budget.resendSeconds * 2 : budget.resendSeconds };
 }
 
 type OpenFlow = {
