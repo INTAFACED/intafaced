@@ -197,6 +197,8 @@ export class WatchService {
   private readonly campaigns: Pick<CampaignService, 'voucherTerms'>;
   private readonly limits: () => WatchLimits;
   private readonly now: () => Date;
+  /** The answer a generate gave, by batch, so a retried generate gets the same answer back. */
+  private readonly answered = new Map<string, string[]>();
 
   constructor(options: WatchServiceOptions) {
     this.sql = options.sql;
@@ -490,6 +492,7 @@ export class WatchService {
         for (const code of fresh) if (stored.has(codeHashOf(code))) codes.push(code);
       }
     });
+    if (result.created) this.answered.set(result.batch.id, codes);
     return result.created ? { ...result, codes } : result;
   }
 
@@ -549,7 +552,7 @@ export class WatchService {
         `This campaign already has a batch named ${had.reference} (${had.source}, ${had.count} codes); name this one differently`,
       );
     }
-    return { batch: toBatch(had), codes: null, created: false };
+    return { batch: toBatch(had), codes: this.answered.get(had.id) ?? null, created: false };
   }
 
   private async makeBatch(
