@@ -13,7 +13,7 @@ import { requireSupportOps } from './support-service.js';
  * all is a thread decision; the audience column ships without it, so no restriction is claimed that cannot be enforced.
  */
 function kbSegmentRefusal(cap: number | null): string {
-  return cap === null ? SUPPORT_KB_SEGMENT_CAP_UNSET : SUPPORT_KB_SEGMENT_MEMBERSHIP_UNWIRED;
+  return cap !== null ? SUPPORT_KB_SEGMENT_CAP_UNSET : SUPPORT_KB_SEGMENT_MEMBERSHIP_UNWIRED;
 }
 
 export function kbSegmentProcedures(segmentCap: number | null) {
