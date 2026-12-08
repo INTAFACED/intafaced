@@ -186,7 +186,7 @@ export function ApiKeys() {
   const sections = (
     <>
       <div className="lt-sections">
-        <KeySafety />
+        {resource.status === 'ready' && resource.data.keys.length === 0 ? null : <KeySafety />}
         <div className="lt-stack">
           {notice && <p role="status">{t(notice)}</p>}
           {resource.status === 'loading' && <Loading label={t('loading')} />}
