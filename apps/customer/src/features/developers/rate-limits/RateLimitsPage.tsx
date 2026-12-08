@@ -44,7 +44,7 @@ export function RateLimitsPage({ title }: { title: string }) {
     <DocPage id="rate-limits" title={title} lead={t('lead')}>
       {tiers.read.status === 'ready' && !tiersSet && (
         <section className="lt-hint" role="status" data-testid="rate-limits__unset">
-          <p>{t('tiersUnset')}</p>
+          <p>{t('costsUnset')}</p>
         </section>
       )}
 
