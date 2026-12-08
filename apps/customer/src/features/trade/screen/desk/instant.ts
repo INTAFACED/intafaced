@@ -7,7 +7,7 @@
  * moment the person accepted it; turning it off clears both. A write that fails or whose answer is lost re-reads the
  * record and shows what the account holds, never what was asked for.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   TRADE_INSTANT_AGREEMENT,
@@ -15,10 +15,12 @@ import {
   TRADE_INSTANT_OFF,
   tradeInstantPreferenceSchema,
   tradeInstantRequestId,
+  type TradeInstantPreference,
   type TradeInstantValue,
 } from '@intafaced/contracts/trade-instant-preferences';
 import { useSession } from '../../../session';
 import { callAs } from '../../../../shared/api';
+import { held, useResource, type Resource } from '../../../../shared/resource';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export type InstantState =
@@ -34,72 +36,55 @@ const instantOn = (state: InstantState): boolean =>
 
 export function useInstantPlacement() {
   const { api, userId } = useSession();
-  const [state, setState] = useState<InstantState>(userId ? { status: 'loading' } : { status: 'signed-out' });
+  const get = (signal?: AbortSignal) =>
+    callAs(api, IDENTITY_PREFERENCES_GET, { namespace: TRADE_INSTANT_NAMESPACE }, tradeInstantPreferenceSchema, { signal });
+  // Read on arrival and for each person; a write's answer, or the read after a write that failed, replaces it until the
+  // next person's read.
+  const { resource: arrived } = useResource((signal) => (userId ? get(signal) : held<TradeInstantPreference>()), `trade-instant:${userId}`);
+  const [since, setSince] = useState<{ after: typeof arrived; record: Resource<TradeInstantPreference> } | null>(null);
+  const record = since?.after === arrived ? since.record : arrived;
   const version = useRef<number | null>(null);
+  version.current = userId && record.status === 'ready' ? record.data.version : null;
+  const state: InstantState = !userId
+    ? { status: 'signed-out' }
+    : record.status === 'ready'
+      ? { status: 'ready', value: record.data.value ?? TRADE_INSTANT_OFF }
+      : { status: record.status };
   const busy = useRef(false);
 
-  const read = useCallback(
-    async (signal?: AbortSignal) => {
-      const result = await callAs(api, IDENTITY_PREFERENCES_GET, { namespace: TRADE_INSTANT_NAMESPACE }, tradeInstantPreferenceSchema, {
-        signal,
-      });
-      if (signal?.aborted) return;
+  const write = async (value: TradeInstantValue): Promise<InstantWrite> => {
+    const ifVersion = version.current;
+    if (!userId || ifVersion === null || busy.current) return 'not-saved';
+    busy.current = true;
+    const show = (record: Resource<TradeInstantPreference>) => {
+      version.current = record.status === 'ready' ? record.data.version : null;
+      setSince({ after: arrived, record });
+    };
+    try {
+      const result = await callAs(
+        api,
+        IDENTITY_PREFERENCES_SET,
+        { namespace: TRADE_INSTANT_NAMESPACE, value, ifVersion, clientRequestId: tradeInstantRequestId(userId, ifVersion, value) },
+        storedSchema,
+      );
       if (result.ok) {
-        version.current = result.data.version;
-        setState({ status: 'ready', value: result.data.value ?? TRADE_INSTANT_OFF });
-      } else {
-        version.current = null;
-        setState({ status: 'failed' });
+        show({ status: 'ready', data: result.data });
+        return 'saved';
       }
-    },
-    [api],
-  );
-
-  useEffect(() => {
-    version.current = null;
-    if (!userId) {
-      setState({ status: 'signed-out' });
-      return;
+      // Refused, a newer record, or an answer lost on the way: show what the account holds now.
+      const now = await get();
+      show(now.ok ? { status: 'ready', data: now.data } : { status: 'failed', failure: now });
+      return result.reason === 'uncertain' || result.reason === 'unreachable' ? 'unknown' : 'not-saved';
+    } finally {
+      busy.current = false;
     }
-    const controller = new AbortController();
-    setState({ status: 'loading' });
-    void read(controller.signal);
-    return () => controller.abort();
-  }, [userId, read]);
+  };
 
-  const write = useCallback(
-    async (value: TradeInstantValue): Promise<InstantWrite> => {
-      const ifVersion = version.current;
-      if (!userId || ifVersion === null || busy.current) return 'not-saved';
-      busy.current = true;
-      try {
-        const result = await callAs(
-          api,
-          IDENTITY_PREFERENCES_SET,
-          { namespace: TRADE_INSTANT_NAMESPACE, value, ifVersion, clientRequestId: tradeInstantRequestId(userId, ifVersion, value) },
-          storedSchema,
-        );
-        if (result.ok) {
-          version.current = result.data.version;
-          setState({ status: 'ready', value: result.data.value ?? TRADE_INSTANT_OFF });
-          return 'saved';
-        }
-        // Refused, a newer record, or an answer lost on the way: show what the account holds now.
-        await read();
-        return result.reason === 'uncertain' || result.reason === 'unreachable' ? 'unknown' : 'not-saved';
-      } finally {
-        busy.current = false;
-      }
-    },
-    [api, userId, read],
-  );
-
-  /** On, with the agreement the person just accepted and the moment they accepted it. */
-  const turnOn = useCallback(
-    (agreedAt: Date) => write({ on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: agreedAt.toISOString() }),
-    [write],
-  );
-  const turnOff = useCallback(() => write(TRADE_INSTANT_OFF), [write]);
-
-  return { state, on: instantOn(state), turnOn, turnOff };
+  return {
+    state,
+    on: instantOn(state),
+    /** On, with the agreement the person just accepted and the moment they accepted it. */
+    turnOn: (agreedAt: Date) => write({ on: true, agreement: TRADE_INSTANT_AGREEMENT, agreedAt: agreedAt.toISOString() }),
+    turnOff: () => write(TRADE_INSTANT_OFF),
+  };
 }

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { CancelAllAfter } from '../../trade-api';
 import { usePreferences } from '../../../../shared/preferences';
-import { useWhenSet } from '../../../../shared/outside';
+import { useInterval, useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { deadManChoices, deadManRefusal, otherSeconds, refreshEveryMs } from './dead-man';
@@ -9,7 +9,6 @@ import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from './deps';
 import { clockSeconds } from './time';
-import { useInterval } from '../../../../shared/outside';
 
 /** A note's classes by its tone. */
 const NOTE = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
@@ -19,6 +18,14 @@ type Note = { tone: 'good' | 'bad'; text: string };
 /** After the deadline, how often and how many times the desk reads the switch while the sweep has not run yet. */
 const SWEEP_CHECK_MS = 2000;
 const SWEEP_CHECKS = 15;
+
+/** The sweep check for one deadline: the checks made so far and the wait before the next (null: no more). */
+type Sweep = { trigger: number | null; tries: number; wait: number | null };
+const sweepFor = (trigger: number | null): Sweep => ({
+  trigger,
+  tries: 0,
+  wait: trigger === null ? null : Math.max(0, trigger - Date.now()) + 1500,
+});
 
 /**
  * The dead-man switch (cancel-all-after). The person picks one of the published timeouts (or types another, which the
@@ -112,29 +119,24 @@ export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void })
   // A deadline that has passed fires on the service's next sweep: read the switch after the deadline, and again every
   // couple of seconds while it still reads armed for that same deadline, then show what the sweep cancelled.
   const trigger = state?.armed && state.triggerTime ? Date.parse(state.triggerTime) : null;
-  useEffect(() => {
-    if (trigger === null) return;
-    let stopped = false;
-    let tries = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = async () => {
-      const result = await api.cancelAllAfter();
-      if (stopped) return;
-      tries += 1;
-      if (result.ok) {
-        setState(result.data);
-        setUnreadable(false);
-        if (!result.data.armed || tries === 1) onChanged();
-        if (!result.data.armed) return;
-      }
-      if (tries < SWEEP_CHECKS) timer = setTimeout(() => void check(), SWEEP_CHECK_MS);
-    };
-    timer = setTimeout(() => void check(), Math.max(0, trigger - Date.now()) + 1500);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [trigger, api, onChanged]);
+  const [sweep, setSweep] = useState(() => sweepFor(trigger));
+  if (sweep.trigger !== trigger) setSweep(sweepFor(trigger));
+  // The check in flight belongs to the sweep it started from: a new deadline or leaving the page drops its answer.
+  const sweepNow = useRef(sweep);
+  sweepNow.current = sweep;
+  const mounted = useMounted();
+  const check = async (from: Sweep) => {
+    const result = await api.cancelAllAfter();
+    if (!mounted.current || sweepNow.current !== from) return;
+    const tries = from.tries + 1;
+    if (result.ok) {
+      setState(result.data);
+      setUnreadable(false);
+      if (!result.data.armed || tries === 1) onChanged();
+    }
+    setSweep({ trigger: from.trigger, tries, wait: tries < SWEEP_CHECKS && !(result.ok && !result.data.armed) ? SWEEP_CHECK_MS : null });
+  };
+  useTimeout(() => void check(sweep), sweep.wait, sweep);
 
   function at(s: CancelAllAfter): string {
     return s.triggerTime ? clockSeconds(Date.parse(s.triggerTime), timeZone) : '';
