@@ -281,6 +281,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/analytics/:pair',
+    kit: true,
     title: 'Market analytics',
     description: 'Who took liquidity in a named window, from the public trades',
     door: 'Trade',
@@ -400,6 +401,7 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
   },
   {
     path: '/trade/orders/:id',
+    kit: true,
     title: 'Order detail',
     description: 'One order’s fills, fees and changes',
     door: 'Trade',

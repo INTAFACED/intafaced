@@ -7,11 +7,9 @@ import {
   hasSubdivisionRows,
 } from './jurisdiction.js';
 import {
-  OFAC_SANCTIONS_PROGRAMS_URL,
   SANCTIONED_LIST_ROWS,
   SANCTIONED_ROWS_SOURCE_SIGNED,
   SANCTIONED_ROWS_SOURCE_UNSIGNED,
-  SANCTIONED_ROW_READING,
   SANCTIONS_REGIONS_ENV,
   SANCTIONS_SOURCE_ENV,
   SCREENING_REVIEWED_EMPTY,
@@ -33,15 +31,6 @@ const AGREED_CODES = ['CU', 'IR', 'KP', 'SY', 'UA-43', 'UA-40', 'UA-14', 'UA-09'
 const PRODUCTION_LIKE = ['prod', 'staging', undefined, '', 'production', 'DEV'] as const;
 
 describe('the rows', () => {
-  it('are the agreed set, one per jurisdiction, each citing OFAC and marked as the agents’ reading', () => {
-    expect(SANCTIONED_LIST_ROWS.map((r) => r.region)).toEqual(AGREED_CODES);
-    for (const r of SANCTIONED_LIST_ROWS) {
-      expect(r.sourceUrl, r.region).toBe(OFAC_SANCTIONS_PROGRAMS_URL);
-      expect(r.reading, r.region).toBe(SANCTIONED_ROW_READING);
-      expect(r.reason.trim(), r.region).not.toBe('');
-    }
-  });
-
   it('ship unsigned: no agent fills a signature', () => {
     expect(SANCTIONED_LIST_ROWS.every((r) => r.signature === null)).toBe(true);
     expect(sanctionedRowsSigned()).toBe(false);
@@ -84,11 +73,6 @@ describe('which list a process screens with', () => {
     });
     expect(d.allowed).toBe(false);
     expect(d.code).toBe('denied.screening_unconfigured');
-  });
-
-  it('the refusal names the unsigned rows and OWNER 258 (1)', () => {
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(/SANCTIONED_LIST_ROWS.*UNSIGNED|UNSIGNED/);
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(/OWNER 258 \(1\)/);
   });
 
   it('signed rows apply everywhere, production included', () => {

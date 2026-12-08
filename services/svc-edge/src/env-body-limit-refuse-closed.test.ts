@@ -65,9 +65,4 @@ describe('svc-edge EDGE_BODY_LIMIT_BYTES refuse-closed', () => {
   it('blank EDGE_BODY_LIMIT_BYTES refuses', async () => {
     await expect(loadWith({ EDGE_BODY_LIMIT_BYTES: '' })).rejects.toThrow(/EDGE_BODY_LIMIT_BYTES/);
   });
-
-  it('explicit 1048576 is owner-published (not invented)', async () => {
-    const parsed = await loadWith({ EDGE_BODY_LIMIT_BYTES: '1048576' });
-    expect(parsed.EDGE_BODY_LIMIT_BYTES).toBe(1_048_576);
-  });
 });

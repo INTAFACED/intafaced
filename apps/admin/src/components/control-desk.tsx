@@ -25,7 +25,7 @@ export interface ControlAction {
   readonly danger?: boolean;
 }
 
-export interface RequestFormViewProps {
+interface RequestFormViewProps {
   readonly action: ControlAction;
   readonly reason: string;
   readonly confirm: string;

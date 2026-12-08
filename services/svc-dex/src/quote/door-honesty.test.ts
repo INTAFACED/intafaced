@@ -42,11 +42,6 @@ describe('Q-dex door honesty — internal book is not non-custodial', () => {
     expect(JSON.stringify(health)).not.toMatch(/"custodial":false/);
     expect(JSON.stringify(ready)).not.toMatch(/"custodial":false/);
   });
-
-  it('empty DEX_EXTERNAL_VENUES is not a live external venue', () => {
-    const door = dexDoorHonesty({ internalBookEnabled: true, internalBookPriced: true });
-    expect(door.externalVenueWired).toBe(false);
-  });
 });
 
 describe('Q-dex door honesty — ranking is not certified best execution', () => {

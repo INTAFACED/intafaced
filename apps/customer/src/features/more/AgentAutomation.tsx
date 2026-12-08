@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { usePolled } from '../protocol';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
 import {
@@ -161,7 +161,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
           void create();
         }}
       >
-        <h3>{t('newSchedule')}</h3>
+        <Text as="h3" variant="label">
+          {t('newSchedule')}
+        </Text>
         <Select
           id={`schedule-repeat-${agent.id}`}
           label={t('repeat')}
@@ -215,7 +217,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
         {refused ? <Answer failed={refused} /> : null}
       </form>
 
-      <h3>{t('schedulesTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('schedulesTitle')}
+      </Text>
       <DataTable
         label={t('schedulesTitle')}
         headers={[t('colCreated'), t('colRepeat'), t('colCap'), t('colAsk'), t('colStatus'), t('colNext'), t('colActions')]}
@@ -248,7 +252,9 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
 
       {shown ? (
         <section aria-label={t('occurrencesTitle')}>
-          <h3>{t('occurrencesTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('occurrencesTitle')}
+          </Text>
           <p className="lt-muted">{t('occurrencesIntro')}</p>
           <DataTable
             label={t('occurrencesTitle')}
@@ -329,7 +335,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
           void create();
         }}
       >
-        <h3>{t('newTrigger')}</h3>
+        <Text as="h3" variant="label">
+          {t('newTrigger')}
+        </Text>
         <Select
           id={`trigger-subject-${agent.id}`}
           label={t('when')}
@@ -370,7 +378,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
         {refused ? <Answer failed={refused} /> : null}
       </form>
 
-      <h3>{t('triggersTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('triggersTitle')}
+      </Text>
       <DataTable label={t('triggersTitle')} headers={[t('colAdded'), t('colWhen'), t('colCap'), t('colAsk'), t('colStatus')]}>
         {held.map((trigger) => (
           <tr key={trigger.id}>
@@ -384,7 +394,9 @@ function Triggers({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgentT
       </DataTable>
       {held.length === 0 ? <p className="lt-muted">{t('noTriggers')}</p> : null}
 
-      <h3>{t('triggerRunsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('triggerRunsTitle')}
+      </Text>
       <p className="lt-muted">{t('triggerRunsIntro')}</p>
       <DataTable label={t('triggerRunsTitle')} headers={[t('colReceived'), t('colEvent'), t('colOutcome'), t('colRuns'), t('colCost')]}>
         {deliveries.map(({ trigger, delivery, run }) => (

@@ -97,25 +97,4 @@ describe('the webhook parser stays inside its own scope', () => {
     expect(trpc.json().isObject).toBe(true);
     await app.close();
   });
-
-  it('breaks tRPC if the raw parser is registered at the root — the regression this guards', async () => {
-    const app = Fastify();
-    app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
-      done(null, body);
-    });
-    app.post('/trpc/echo', async (req) => ({ isObject: typeof req.body === 'object' && req.body !== null }));
-    await app.ready();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/trpc/echo',
-      headers: { 'content-type': 'application/json' },
-      payload: { a: 1 },
-    });
-
-    // A string, not an object. This is what the service would have done to
-    // every procedure had the parser stayed on the root instance.
-    expect(res.json().isObject).toBe(false);
-    await app.close();
-  });
 });

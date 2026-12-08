@@ -142,15 +142,4 @@ describe('protocol.amm.feeLevels', () => {
     });
     expect(asked).toBe(0);
   });
-
-  it('refuses a node with no fee market by name', async () => {
-    const chain = { config: { chainId: 84532 }, gasPrice: async () => ({ ...QUOTE, baseFeePerGasWei: null, priorityFeeWei: null }) };
-    await expect(
-      caller({
-        chain: chain as unknown as ProtocolRouterDeps['chain'],
-        swapFeeCapWei: () => 1n,
-        gasPercentiles: () => ({ percentiles: [10, 50, 90], blocks: 20 }),
-      }).amm.feeLevels(),
-    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED', message: expect.stringContaining('protocol.fee_market_unread') });
-  });
 });

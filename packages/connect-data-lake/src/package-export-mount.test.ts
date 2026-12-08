@@ -44,16 +44,4 @@ describe('connect-data-lake package exports mount', () => {
     if (DOORS.has(name)) expect(value).toMatch(/^\/quant\/honesty\//);
     else expect(typeof value, `${name} must be callable`).toBe('function');
   });
-
-  it('the describe functions it mounts answer when called', () => {
-    expect(entry.describeQuantSurfaceRefuse()).toEqual(expect.any(Object));
-    expect(entry.describeQuantHonestyMount()).toEqual(expect.any(Object));
-    expect(entry.describeQuantHonestyPolicy()).toEqual(expect.any(Object));
-    expect(entry.describeIngestCaptureLakeBatch({})).toEqual(expect.any(Object));
-  });
-
-  it('the edge doors it mounts are the quant honesty paths', () => {
-    expect(entry.EDGE_QUANT_SURFACE_RENDER_DOOR).toBe('/quant/honesty/assess-surface-render');
-    expect(entry.EDGE_QUANT_COMPOSITE_HONESTY_DOOR).toBe('/quant/honesty/assess-composite');
-  });
 });

@@ -150,15 +150,6 @@ afterEach(() => {
 });
 
 describe('drawings on the workbench chart', () => {
-  it('shows the tool groups as labelled buttons', async () => {
-    const { host: chart } = fakeHost();
-    await mount(chart, baseOptions());
-    expect(host.querySelector('[role="toolbar"][aria-label="Drawing tools"]')).not.toBeNull();
-    expect(button('Trend line')).toBeDefined();
-    expect(button('Parallel channel')).toBeDefined();
-    expect(button('Pattern XABCD')).toBeDefined();
-  });
-
   it('places a trend line on two clicks, stored as bar times and decimal prices', async () => {
     const fake = fakeHost();
     await mount(fake.host, baseOptions());

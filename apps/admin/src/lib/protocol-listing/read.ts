@@ -17,7 +17,7 @@ export interface ProtocolOpsMarketsListOutput {
   markets: { symbol: string; state: State; hidden: Hidden | null }[];
 }
 
-export interface ProtocolOpsReasonCodesOutput {
+interface ProtocolOpsReasonCodesOutput {
   asOf: string;
   source: 'default' | 'env' | 'admin';
   codes: string[];

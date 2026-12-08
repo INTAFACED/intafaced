@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsPeg, type OmsPegRefusal } from './oms-peg-refuse.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsPegDoorBody = {
+type OmsPegDoorBody = {
   readonly peg?: boolean;
   readonly midpoint?: boolean;
   readonly relative?: boolean;
@@ -32,7 +32,7 @@ const ALWAYS_REFUSE: OmsPegRefusal = {
 };
 
 /** Pure door — tests call this. Any peg/midpoint on OMS refuses by field. */
-export function handleOmsPegDoor(body: OmsPegDoorBody): OmsPegRefusal {
+function handleOmsPegDoor(body: OmsPegDoorBody): OmsPegRefusal {
   return refuseLiveOmsPeg(body) ?? ALWAYS_REFUSE;
 }
 

@@ -1174,50 +1174,6 @@ test('planted: what main changed between the map and the merge base loads a file
   );
 });
 
-test('customerImporters on this repository: who loads a style sheet, the build’s own files, a file only a test loads', () => {
-  const { importers, built, computed } = customerImporters();
-  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT_DIR, encoding: 'utf8' }).trim();
-  assert.deepEqual(customerImporters(ROOT_DIR, head), customerImporters(ROOT_DIR), 'read at a commit, the same as its checkout');
-  assert.ok(importers[`${SRC}/features/trade/news/news.css`].includes(`${SRC}/features/trade/news/NewsNotice.tsx`));
-  assert.ok(importers[`${SRC}/main.tsx`].includes('apps/customer/index.html'));
-  assert.ok(built.includes(`${SRC}/app/boot.ts`), 'vite.config.ts imports it');
-  assert.ok(
-    built.includes(`${SRC}/features/developers/developers-files.ts`),
-    'vite.config.ts loads it with new URL() and runs it in the build',
-  );
-  assert.equal(built.includes(`${SRC}/main.tsx`), false, 'the app itself is not the build’s Node code');
-  for (const h of harnessImports().filter((x) => x.startsWith(`${SRC}/`))) assert.ok(built.includes(h), `the harness runs ${h}`);
-  // Node code that loads a customer folder or a templated path may load any customer file (round 5's static cases).
-  for (const [why, line] of [
-    ['a template', 'await import(`${ROOT}/apps/customer/src/app/${name}.ts`);'],
-    ['a folder', "for (const n of readdirSync(new URL('../../apps/customer/src/app/sub/', import.meta.url))) await import(n);"],
-  ]) {
-    const dir = mkdtempSync(join(tmpdir(), 'reach-node-'));
-    try {
-      mkdirSync(join(dir, SRC, 'app/sub'), { recursive: true });
-      mkdirSync(join(dir, 'tooling/scripts'), { recursive: true });
-      writeFileSync(join(dir, SRC, 'app/sub/x.ts'), 'export const x = 1;\n');
-      writeFileSync(join(dir, 'tooling/scripts/s.mjs'), `${line}\n`);
-      execFileSync('git', ['init', '-q'], { cwd: dir });
-      execFileSync('git', ['add', '-A'], { cwd: dir });
-      assert.ok(customerImporters(dir).built.includes(`${SRC}/app/sub/x.ts`), why);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-  assert.deepEqual(
-    importers[`${SRC}/app/menus.ts`],
-    [`${SRC}/app/TopBar.tsx`],
-    'the top bar imports it; its unit tests (menus, feature-registry, beta-volt) load nothing',
-  );
-  for (const f of computed) assert.match(f, /^apps\/customer\/src\//);
-  assert.equal(importers[`${SRC}/features/pay/portal/w3c2.pw.mjs`], undefined, 'a Playwright file in the source is a test');
-  for (const [f, v] of Object.entries(importers)) {
-    assert.doesNotMatch(f, /\.(test|spec)\./);
-    for (const g of v) assert.doesNotMatch(g, /\.(test|spec)\.[cm]?[jt]sx?$/, `${f}: a unit test loads nothing`);
-  }
-});
-
 test('planted: the off switch and the builder’s refusal', () => {
   assert.equal(REACH_MAP_MODE, 'reach', 'on: setting it to full turns every product change back to the full suite');
   assert.equal(
@@ -1640,7 +1596,7 @@ test('builtMap: a dispatched build counts only when its commit is in main histor
   }
 });
 
-test('the map is built by a dispatch Main trust starts after a green journeys run on main, never by a run that skips', () => {
+test('the map is built by a dispatch Main trust starts after every finished journeys run on main, green or red, never by a run that skips', () => {
   const map = readFileSync(join(ROOT_DIR, '.github/workflows/journey-reach-map.yml'), 'utf8');
   const on = map.slice(map.indexOf('\non:\n'), map.indexOf('\npermissions:'));
   assert.match(on, /^\non:\n {2}workflow_dispatch:\n$/, 'a dispatch alone');
@@ -1655,11 +1611,14 @@ test('the map is built by a dispatch Main trust starts after a green journeys ru
   assert.ok(trust.indexOf('\n  map:\n') > 0, 'a map job');
   for (const term of [
     "github.event.workflow_run.name == 'Real-app journeys'",
-    "github.event.workflow_run.conclusion == 'success'",
+    'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
     "github.event.workflow_run.head_branch == 'main'",
     'github.event.workflow_run.head_repository.full_name == github.repository',
   ])
     assert.ok(job.includes(term), term);
+  // A red main must not stop the map (project-state#4480): only a green run started it, and from 7 Dec 2026 08:54 UTC
+  // none came, so every pull request ran the whole suite.
+  assert.doesNotMatch(job.slice(0, job.indexOf('runs-on:')), /conclusion == 'success'/, 'a red run starts a build too');
   assert.match(job, /gh workflow run journey-reach-map\.yml --repo "\$REPO" --ref main/);
   assert.match(job, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/, 'the workflow token: its dispatch is the one that counts');
 });

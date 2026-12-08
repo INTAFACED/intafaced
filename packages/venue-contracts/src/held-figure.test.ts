@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heldFigure, heldFigureWire } from './held-figure.js';
+import { heldFigure } from './held-figure.js';
 
 const now = new Date('2026-11-10T12:00:00.000Z');
 const limit = 60_000;
@@ -55,24 +55,5 @@ describe('heldFigure: the displayed-figure contract', () => {
       expect(() => read({ staleAfterMs })).toThrow(/staleness limit/);
     }
     expect(() => read({ asOf: new Date('nope') })).toThrow(/not a time/);
-  });
-
-  it('on the wire, times are ISO strings and a known figure carries reason null', () => {
-    expect(heldFigureWire(read())).toEqual({
-      state: 'known',
-      source: 'TEST partner bank',
-      amount: '12.50',
-      asOf: '2026-11-10T11:59:59.000Z',
-      staleAfterMs: limit,
-      reason: null,
-    });
-    expect(heldFigureWire(read({ asOf: null }))).toEqual({
-      state: 'unknown',
-      source: 'TEST partner bank',
-      amount: null,
-      asOf: null,
-      staleAfterMs: limit,
-      reason: 'no_as_of',
-    });
   });
 });

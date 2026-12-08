@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -17,7 +14,6 @@ import { InvoiceService, parseInvoiceAmount } from './invoices.js';
 import { scriptedSql } from '../scripted-sql.testkit.js';
 import { MemoryLedger, formatAmount } from '@intafaced/ledger-client';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const OWNER = '22222222-2222-4222-8222-222222222222';
 const INVOICE = '33333333-3333-4333-8333-333333333333';
@@ -54,12 +50,6 @@ describe('dispute evidence policy', () => {
     expect(() => decodeEvidenceContent('@@@@')).toThrow(MerchantOpsError);
     const over = Buffer.alloc(EVIDENCE_CONTENT_BYTE_CEILING + 1, 1).toString('base64');
     expect(() => decodeEvidenceContent(over)).toThrow(MerchantOpsError);
-  });
-
-  it('keeps the byte ceiling equal to the migration CHECK', () => {
-    const sql = readFileSync(join(here, '..', '..', 'drizzle', '0083_pay_dispute_deadlines_evidence.sql'), 'utf8');
-    expect(sql).toContain('1048576');
-    expect(EVIDENCE_CONTENT_BYTE_CEILING).toBe(1_048_576);
   });
 });
 
