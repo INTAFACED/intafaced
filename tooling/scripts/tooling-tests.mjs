@@ -283,7 +283,12 @@ export async function runFiles(
       while (queue.length) await one(queue.shift());
     }),
   );
-  if (aloneAfter && files.some((f) => alone.includes(f))) await aloneAfter;
+  // The wait for aloneAfter ends at the whole run's limit: past it, the alone files come back not run.
+  if (aloneAfter && files.some((f) => alone.includes(f))) {
+    let timer;
+    await Promise.race([aloneAfter, new Promise((done) => (timer = setTimeout(done, left())))]);
+    clearTimeout(timer);
+  }
   for (const f of files.filter((f) => alone.includes(f))) await one(f);
   return files.map((f) => results.get(f));
 }
