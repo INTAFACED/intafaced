@@ -76,7 +76,7 @@ export class VenueMarginSamples implements MarginSampleStore {
       INSERT INTO trade.venue_margin_samples
         (venue_id, owner, sub_account, as_of, asset, equity, maintenance_margin, margin_ratio, cross_state)
       SELECT ${account.venueId}, ${account.owner.toLowerCase()}, ${sub}, ${s.asOf}, ${s.asset}, ${equity}, ${maintenance},
-             ${ratio}, ${s.crossState}
+             ${equity}, ${s.crossState}
        WHERE NOT EXISTS (
          SELECT 1 FROM (
            SELECT asset, equity, maintenance_margin, margin_ratio, cross_state
