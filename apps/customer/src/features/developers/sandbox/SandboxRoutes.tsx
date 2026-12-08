@@ -47,7 +47,7 @@ function CreateForm({ listed, onMade, t }: { listed: SandboxList['sandboxes']; o
     if (!result.ok) return setRefused(result);
     setSaid(t(result.data.replayed ? 'replayed' : 'created', { name: result.data.sandbox.name }));
     setName('');
-    onMade();
+    if (result.data.replayed) onMade();
   }
   return (
     <form className="apps-form" onSubmit={submit} noValidate aria-labelledby="sandbox-create">
