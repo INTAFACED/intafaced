@@ -321,7 +321,7 @@ function SearchPanel({
   function countMiss() {
     if (counted.current === missKey) return;
     counted.current = missKey;
-    void api.call(NOTIFY_NAV_METRICS_SEARCH_MISS, { kind: 'search_miss' }, { bearer: '' }).catch(() => undefined);
+    void api.call(NOTIFY_NAV_METRICS_SEARCH_MISS, { kind: 'search_miss' }).catch(() => undefined);
   }
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
