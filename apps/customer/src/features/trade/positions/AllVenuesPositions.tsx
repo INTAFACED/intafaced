@@ -625,8 +625,8 @@ function Leverage({
             {diff === null || /^0(\.0*)?$/.test(diff)
               ? t('levSame')
               : diff.startsWith('-')
-                ? t('levReleased', { amount: diff.slice(1) })
-                : t('levPosted', { amount: diff })}
+                ? t('levPosted', { amount: diff.slice(1) })
+                : t('levReleased', { amount: diff })}
           </p>
           <p className="lt-hint">{t('levNothingYet')}</p>
           <Button onClick={() => void confirm()}>{t('levConfirm', { times: String(leverageTimes(review.leverageBps)) })}</Button>
