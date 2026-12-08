@@ -1275,8 +1275,8 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
   await page.getByTestId('dk-analytics-link').click();
   await expect(page).toHaveURL(new RegExp(`/trade/spot/${ana.symbol}\\?(.*&)?open=whos-trading(&|$)`));
   const whos = page.getByTestId('perps-whos-trading');
-  const figure = (key) => whos.locator(`.vol-pair[data-figure="${key}"]`);
-  const windowKey = (name) => whos.getByRole('group', { name: 'Window' }).getByRole('button', { name, exact: true });
+  const figure = (key) => whos.getByTestId(`perps-whos-${key}`);
+  const windowKey = (name) => whos.getByRole('group', { name: 'Window', exact: true }).getByRole('button', { name, exact: true });
   const utc = (iso) => iso.slice(0, 16).replace('T', ' ');
 
   const showsRead = async (window, named) => {
@@ -1290,16 +1290,16 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
       expect(toUnits(b.buyVolume)).toBe(ownBuyVol);
       expect(toUnits(b.sellVolume)).toBe(ownSellVol);
       expect(toUnits(b.aggressorDifferential)).toBe(ownBuyVol - ownSellVol);
-      await expect(figure('differential').locator('dt')).toHaveText('Aggressor differential', { timeout: 1_000 });
-      await expect(figure('differential').locator('dd')).toHaveText(`${b.aggressorDifferential} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('differential').getByRole('term')).toHaveText('Aggressor differential', { timeout: 1_000 });
+      await expect(figure('differential').getByRole('definition')).toHaveText(`${b.aggressorDifferential} ${ana.base}`, { timeout: 1_000 });
       await expect(whos.getByText(`Bought by takers minus sold by takers, in ${ana.base}`, { exact: true })).toBeVisible({
         timeout: 1_000,
       });
-      await expect(figure('bought').locator('dd')).toHaveText(`${b.buyVolume} ${ana.base}`, { timeout: 1_000 });
-      await expect(figure('sold').locator('dd')).toHaveText(`${b.sellVolume} ${ana.base}`, { timeout: 1_000 });
-      await expect(figure('trades').locator('dd')).toHaveText('2', { timeout: 1_000 });
-      await expect(figure('split').locator('dt')).toHaveText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
-      await expect(figure('range').locator('dd')).toHaveText(`${b.low} – ${b.high}`, { timeout: 1_000 });
+      await expect(figure('bought').getByRole('definition')).toHaveText(`${b.buyVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('sold').getByRole('definition')).toHaveText(`${b.sellVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('trades').getByRole('definition')).toHaveText('2', { timeout: 1_000 });
+      await expect(figure('split').getByRole('term')).toHaveText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
+      await expect(figure('range').getByRole('definition')).toHaveText(`${b.low} – ${b.high}`, { timeout: 1_000 });
       await expect(whos.getByTestId('perps-whos-window')).toHaveText(`Window: ${named}, ${utc(b.from)} to ${utc(b.to)} UTC`, {
         timeout: 1_000,
       });

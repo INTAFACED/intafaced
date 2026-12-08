@@ -153,7 +153,7 @@ vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
   useVenueMarketStates: () => ({ status: 'empty' }),
-  // The asset panel's day and year reads (#14329): answered with none, not under test.
+  // The asset panel's day and year reads: answered with none, not under test.
   useVenueDays: () => ({ status: 'empty' }),
   useVenueYear: () => ({ status: 'empty' }),
 }));
