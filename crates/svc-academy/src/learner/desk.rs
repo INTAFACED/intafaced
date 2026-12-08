@@ -83,7 +83,7 @@ impl Desk<'_> {
                 c,
                 &format!(
                     "SELECT item_slug, event, {} FROM academy.item_completion_events \
-                     WHERE user_id = $1::text::uuid AND item_slug = ANY($2) ORDER BY recorded_at, id",
+                     WHERE user_id = $1::text::uuid AND item_slug = ANY($2) AND event <> 'undone' ORDER BY recorded_at, id",
                     ms("recorded_at")
                 ),
                 &[&user_id, &slugs],
