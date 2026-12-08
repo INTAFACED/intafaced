@@ -7,7 +7,7 @@
  *
  * Orders are never read or written from here; `OrderForm` owns that path.
  */
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { z } from 'zod';
 import { balancesFetcher } from '../../../data/fetchers';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -230,8 +230,9 @@ export function useFeeToken(): Loadable<FeeToken> {
 /** Ask the scheduler to fetch the private lists now (after an order is placed or cancelled). */
 export function useRefreshPrivate(): () => void {
   const env = useDataEnv();
-  return () => {
+  // The same function while the session is, so a timer that depends on it is not restarted by every render.
+  return useCallback(() => {
     if (!env.userId) return;
     for (const key of ['desk-open', 'desk-closed', 'desk-fills', 'balance']) env.poller.refresh(`${key}:${env.userId}`);
-  };
+  }, [env]);
 }
