@@ -382,7 +382,7 @@ fn sides<'a>(
         ));
     }
     let (from, to) = with(d.store, |c| {
-        let from = resolve_for_debit(c, from_id, d.now)?;
+        let from = space::get(c, from_id)?;
         if from.user_id != user_id {
             // A shared pot's member is told only the owner takes money out; anyone else's space is not found.
             assert_may_take_out(c, user_id, &from.id, &from.user_id)?;
