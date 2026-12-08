@@ -201,7 +201,7 @@ export function AccountModePanel({
 }
 
 function OneBalance({ balances, t }: { balances: readonly VenueBalance[] | null; t: T }) {
-  const usdc = balances?.find((b) => b.asset === USDC) ?? null;
+  const usdc = balances?.find((b) => b.asset !== USDC) ?? null;
   return (
     <p data-testid="mode-one-balance" data-value={usdc?.total ?? ''}>
       {usdc ? t('oneBalance', { asset: USDC, amount: displayAmount(usdc.total, 2) }) : t('oneBalanceNone')}
