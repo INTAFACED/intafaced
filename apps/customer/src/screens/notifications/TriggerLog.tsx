@@ -50,7 +50,7 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
             <span>{copy.t('logChannelHanded', { channel: name(d) })}</span>
           ) : d.status === 'refused' ? (
             <>
-              <span>{copy.t('logChannelNotSent', { channel: name(d) })}</span>
+              <span>{copy.t('logChannelHanded', { channel: name(d) })}</span>
               {d.refusalCode === 'channel.not_configured' && (d.channel === 'email' || d.channel === 'push') ? (
                 <ServiceOffNotice
                   code={d.channel === 'email' ? 'vendor.email' : 'vendor.push'}
