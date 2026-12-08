@@ -496,7 +496,6 @@ export const LIFECYCLE_LABELS: Record<ReconciliationLifecycle, string> = { pause
 
 /** The lifecycle moves svc-ledger accepts from a control's state, in the order the console shows them. */
 export function lifecycleMoves(control: ReconciliationControlView): ReconciliationLifecycle[] {
-  if (control.builtin) return [];
   return RECONCILIATION_LIFECYCLE.filter((move) => RECONCILIATION_LIFECYCLE_MOVES[move].from.includes(control.state));
 }
 
