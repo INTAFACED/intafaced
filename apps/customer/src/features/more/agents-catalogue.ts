@@ -118,7 +118,7 @@ export function runCosts(rows: readonly ActionRow[], agentId: string, task: stri
     .map((row) => parseAmount(row.cost));
 }
 export function costRange(costs: readonly bigint[]): { low: string; high: string } | null {
-  if (!costs.length) return null;
+  if (!costs.length) return { low: formatAmount(0n), high: formatAmount(0n) };
   let low = costs[0]!,
     high = costs[0]!;
   for (const cost of costs) {
