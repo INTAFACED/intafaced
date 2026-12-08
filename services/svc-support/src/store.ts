@@ -2025,7 +2025,6 @@ export class PostgresSupportStore implements SupportStore {
             await this.sql`
             SELECT id, user_id, category, subject, body, message_headers, status, assignee_id, created_at, updated_at
             FROM support.tickets
-            WHERE user_id = ${userId}
             ORDER BY created_at DESC
             LIMIT ${options.limit}
           `,
