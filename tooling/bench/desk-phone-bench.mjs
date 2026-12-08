@@ -513,9 +513,16 @@ async function main(opts) {
             await m.cdp.send('Profiler.enable');
             await m.cdp.send('Profiler.setSamplingInterval', { interval: 500 });
             await m.cdp.send('Profiler.start');
+            await m.cdp.send('Profiler.startPreciseCoverage', { callCount: false, detailed: false });
           }
           const cold = await openDesk(page, m, opts, t.origin);
           if (probe) {
+            const coverage = await m.cdp.send('Profiler.takePreciseCoverage');
+            await m.cdp.send('Profiler.stopPreciseCoverage');
+            fs.writeFileSync(
+              path.join(process.env.PROBE_DIR, `${size}-cold-coverage.json`),
+              JSON.stringify(coverage.result.filter((r) => /\/assets\//.test(r.url))),
+            );
             const { profile } = await m.cdp.send('Profiler.stop');
             fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-cold.cpuprofile`), JSON.stringify(profile));
             fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-cold-waterfall.json`), JSON.stringify(m.waterfall(), null, 1));
