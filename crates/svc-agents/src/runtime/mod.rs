@@ -1231,7 +1231,7 @@ pub fn retry_unpaid_windows(
     let mut stopped = false;
     for (session_id, window_id, amount) in meter::payer_unpaid_windows(x.pool, user_id, session_id)?
     {
-        if !stopped {
+        if stopped {
             if settle::settle_window(x.m, x.pool, &session_id, &window_id, x.now).is_ok() {
                 continue;
             }
