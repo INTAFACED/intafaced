@@ -203,7 +203,7 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
             <p className="lt-hint">{t('notLive')}</p>
           )}
           <KeyUsage keyId={detail.key.id} />
-          <KeyCallLog keyId={detail.key.id} />
+          {detail.key.revoked && <KeyCallLog keyId={detail.key.id} />}
         </>
       )}
     </>
