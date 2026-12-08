@@ -436,6 +436,9 @@ test(`${J} #4 signs with their main wallet: one venue withdrawal, sent once; pen
   // The venue account's balance falls by the venue's figure: the withdrawal and its fee.
   const after = await venueBalance(owner, 'USDC');
   expect(fromUnits(toUnits(before.total) - toUnits(after.total))).toBe(fromUnits(toUnits(venueSays.amount) + toUnits(venueSays.fee.value)));
+  // The room shows that fall too, without a reload: its venue figure is the venue's free balance after the withdrawal.
+  expect(toUnits(after.free) < toUnits(before.free), `free ${before.free} -> ${after.free}`).toBe(true);
+  await expect(page.locator('[data-panel="venue-balance"] dd').first()).toHaveText(`${fromUnits(toUnits(after.free))} TEST USDC`, { timeout: 30_000 });
 
   // Signed once: the offer now shows signed, with no way to sign it again, even after a reload.
   await page.reload();
