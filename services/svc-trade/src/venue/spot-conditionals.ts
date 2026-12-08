@@ -1481,7 +1481,7 @@ export class VenueSpotConditionals {
       // A cancel asked while its exits are on their way reads as being cancelled.
       status: row.status === 'placing' && row.cancelReason !== null ? 'cancelling' : row.status,
       restsOn: 'engine',
-      label: SPOT_ENGINE_LABEL,
+      label: row.kind === 'oco' ? 'Run on the venue' : SPOT_ENGINE_LABEL,
       agentPermission: { agentAddress: row.agentAddress },
       triggerSource: 'last',
       triggerPrice: fmt(row.triggerPrice),
