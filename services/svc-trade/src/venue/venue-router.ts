@@ -299,7 +299,7 @@ export class UserVenueRouter {
           this.watched(id, () => venue.balances(acct)),
           this.watched(id, () => venue.agents(acct)),
         ]);
-        account = balances.value.some((b) => b.total > 0n) || agents.value.length > 0 ? 'signable' : 'connect';
+        account = balances.value.some((b) => b.locked > 0n) || agents.value.length > 0 ? 'signable' : 'connect';
       }
       return {
         ...base,
