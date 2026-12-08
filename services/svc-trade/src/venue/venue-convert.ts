@@ -825,7 +825,7 @@ export class VenueConverts {
   }
 
   private assertOpen(): void {
-    if (!this.deps.enabled)
+    if (!this.deps.enabled && this.deps.windowMs === null)
       refuse('Convert is paused on this platform; nothing was priced or sent. Spot is open', 'trade.convert_disabled', 409);
   }
 
