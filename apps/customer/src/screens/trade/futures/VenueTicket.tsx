@@ -837,7 +837,7 @@ export function Ticket({
     const resting = parseAmount(filled) <= 0n;
     if (resting && entryCloid === null) return setAttached({ state: 'nothing' });
     const linking = entryCloid !== null && (resting || rests);
-    const quantity = linking ? canonical(entry.amount) : filled;
+    const quantity = linking ? canonical(heldPosition ? sumDecimals([heldPosition.size, entry.amount]) : entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
     let held = false;
