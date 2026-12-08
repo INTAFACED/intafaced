@@ -202,8 +202,7 @@ struct Bank {
 }
 
 fn bank(s: &Setup) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let identity = FakeIdentity::default();
     let mut terms = PartnerTerms::nothing_reported();
     terms.test_secrets = s.secrets;
