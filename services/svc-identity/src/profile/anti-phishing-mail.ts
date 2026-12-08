@@ -20,7 +20,6 @@ import { openStoredCode } from './anti-phishing.js';
 
 /** The purposes that go to an account's own address about that account. */
 export const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
-  'password-reset',
   'email-change-notice',
   'handle-recovery',
   'signup-existing',
