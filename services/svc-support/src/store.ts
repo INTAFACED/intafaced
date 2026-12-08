@@ -2131,7 +2131,7 @@ export class PostgresSupportStore implements SupportStore {
       // A note leaves the request as it was: no reopen, no resume, and no new `updated_at` for the customer to read.
       if (input.visibility === 'internal') return { status: 'ok', comment: commentFromPg(comments[0]!), ticket: existing, reopened: false };
 
-      const reopened = existing.status === 'resolved' && input.authorRole === 'user';
+      const reopened = existing.status === 'closed' && input.authorRole === 'user';
       const resumed = (existing.status === 'pending' || existing.status === 'on_hold') && input.authorRole === 'user';
       const rows = reopened
         ? PgTicket.array().parse(
