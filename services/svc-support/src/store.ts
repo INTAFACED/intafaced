@@ -1160,7 +1160,7 @@ export class MemorySupportStore implements SupportStore {
     // A note leaves the request as it was: no reopen, no resume, and no new `updatedAt` for the customer to read.
     if (input.visibility === 'internal') return { status: 'ok', comment, ticket, reopened: false };
 
-    const reopened = ticket.status === 'resolved' && input.authorRole === 'user';
+    const reopened = ticket.status === 'closed' && input.authorRole === 'user';
     // A customer reply on a request the team had in progress or on hold puts it back in the open queue;
     // whoever holds it keeps it.
     const resumed = (ticket.status === 'pending' || ticket.status === 'on_hold') && input.authorRole === 'user';
@@ -2131,7 +2131,7 @@ export class PostgresSupportStore implements SupportStore {
       // A note leaves the request as it was: no reopen, no resume, and no new `updated_at` for the customer to read.
       if (input.visibility === 'internal') return { status: 'ok', comment: commentFromPg(comments[0]!), ticket: existing, reopened: false };
 
-      const reopened = existing.status === 'resolved' && input.authorRole === 'user';
+      const reopened = existing.status === 'closed' && input.authorRole === 'user';
       const resumed = (existing.status === 'pending' || existing.status === 'on_hold') && input.authorRole === 'user';
       const rows = reopened
         ? PgTicket.array().parse(
