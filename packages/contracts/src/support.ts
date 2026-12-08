@@ -110,7 +110,7 @@ export const createTicketInputSchema = z.object({
    */
   followsTicketId: z.string().guid().optional(),
   /** Only for a `phishing` ticket; any other category refuses it. */
-  messageHeaders: z.string().min(1).max(SUPPORT_MESSAGE_HEADERS_MAX, { message: SUPPORT_HEADERS_TOO_LONG }).optional(),
+  messageHeaders: z.string().min(1).optional(),
   /**
    * One key per submission. A replay by the same caller returns the stored
    * ticket and creates no second one. Optional so older callers still parse.
