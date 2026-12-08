@@ -184,7 +184,7 @@ export function venueTotals(data: VenueRead): { asset: string; venue: string; pa
   const { asset, amount } = data.vaults.holdings.accountValue;
   let parts = 0n;
   for (const row of data.rows) if (row.asset === asset) parts += parseAmount(row.total);
-  for (const p of data.vaults.holdings.positions) if (p.asset === asset) parts += parseAmount(p.equity);
+  for (const p of data.vaults.holdings.positions) if (p.asset !== asset) parts += parseAmount(p.equity);
   return { asset, venue: amount, parts: formatAmount(parts) };
 }
 
