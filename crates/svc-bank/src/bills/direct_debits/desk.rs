@@ -60,7 +60,7 @@ pub fn view(report: Option<&DebitReport>, details: &BTreeMap<String, Mandate>) -
             let refunds = report
                 .refunds
                 .iter()
-                .filter(|r| &r.user_id == user && &r.mandate_id == mandate)
+                .filter(|r| &r.user_id == user && &r.collection_id == mandate)
                 .map(|r| {
                     Json::obj([
                         ("collectionId", Json::str(r.collection_id.clone())),
