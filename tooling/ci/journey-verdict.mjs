@@ -543,6 +543,9 @@ export function setAsideSteps({ prior = [], priorIsPrevious = true, states = {},
   return out;
 }
 
+/** An entry a pull request's baseline adds as `unbuilt` after a stricter test, the kind the baseline guard judges. */
+export const addedAfterStricterTest = (e) => e?.state === 'unbuilt' && (e.strengthenedIn !== undefined || e.strengthenedBy !== undefined);
+
 /**
  * The verdict. `newest` and `named` are readReport() results for this run and the baseline's named run; `passedSince`
  * maps a step to the newest run on main after the named run that passed it; `issues` maps an issue number to its read;
@@ -561,6 +564,12 @@ export function setAsideSteps({ prior = [], priorIsPrevious = true, states = {},
  * else main's): a step whose flag there the head's own rule disagrees with is red too, as money, so a change that makes a
  * baselined step money without moving its entry is stopped before main's verdict is. (Failure it prevents: #9539's own
  * verdict was red on those 8 steps, and the seal, reading main's consistent rule, passed it.)
+ * An `unbuilt` entry the head's baseline adds after a stricter test (`strengthenedIn` this pull request, or
+ * `strengthenedBy` a commit on main) holds its failing step as main's entry would: the baseline guard, run from main in
+ * Rules from main, has judged that entry on this exact head, and the seal needs that job green (ci-jobs-seal.mjs). Its
+ * money flag must be the head's rule's. A stricter test and its baseline then land in one pull request (#14444, 7 Dec
+ * 2026: alone it turned main red, and its entries first would have read "called unbuilt, but passed on main"); the
+ * other half, that such a step fails on the head, is judgeOwn's.
  */
 export function judge({
   newest,
@@ -648,6 +657,13 @@ export function judge({
       (!e || e.money === isMoney)
     ) {
       kept.push(step);
+      continue;
+    }
+    if (!e && addedAfterStricterTest(he)) {
+      if (he.money !== headRuled)
+        no(`this pull request adds it as unbuilt with money ${he.money}, but the money rule at its head says ${headRuled}`, {
+          money: true,
+        });
       continue;
     }
     if (!e) {
@@ -809,6 +825,12 @@ export function judgeOwn({
       .map(([k]) => k),
   );
   const retired = [];
+  // The unbuilt entries this pull request's baseline adds after a stricter test (only the seal gives headBaseline).
+  const onMainBaseline = new Set((baseline?.steps ?? []).map((e) => e?.step));
+  const headAddedEntries = headMoney
+    ? (headBaseline?.steps ?? []).filter((e) => addedAfterStricterTest(e) && !onMainBaseline.has(e.step))
+    : [];
+  const headAdded = new Set(headAddedEntries.map((e) => e.step));
   // judge()'s money reds on this run's failing steps, with no named run and no pass history (above).
   const none = { states: {}, files: {}, tests: {} };
   const byMoney = new Map();
@@ -828,8 +850,22 @@ export function judgeOwn({
     const m = byMoney.get(step);
     // `mismatch` goes on, so the merge seal reads the head's own money rule for it, as it does for judge()'s.
     const mark = m?.mismatch ? { mismatch: true } : {};
-    if (steps.has(step)) no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
+    // A proven step this pull request lists as unbuilt after a stricter test it carries (addedAfterStricterTest, the
+    // baseline guard's to judge) leaves the proven list with the merge: its red is the stricter test's, not a break.
+    if (steps.has(step) && !(headAdded.has(step) && !m))
+      no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
     else if (m) no(step, m.why, true, mark);
+  }
+  // An entry this pull request adds as unbuilt after a stricter test (judge(), addedAfterStricterTest) must fail here: one
+  // that passes on its head is no stricter test's red, and on main its entry would read "called unbuilt, but passed".
+  for (const e of headAddedEntries) {
+    const s = states[e.step];
+    if (s === 'passed' || s === 'flaky')
+      no(
+        e.step,
+        `this pull request adds it as unbuilt after a stricter test, but it ${s === 'flaky' ? 'passed on its retry' : 'passes'} on this head`,
+        moneyAt(e.step),
+      );
   }
   let missing = 0;
   for (const step of [...steps].sort(byStep)) {

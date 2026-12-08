@@ -2491,3 +2491,69 @@ test('a journey file test with no step title that fails is named failed in the v
   assert.ok(lines.includes(`- ${W} › ${t}: unexpected: Error: a halted network counted as open`), lines.join('\n'));
   assert.ok(stepLessLines({}).includes('None.'));
 });
+
+test('planted, the #14444 replay: a stricter test and its unbuilt entries land in one pull request, judged on its own run', () => {
+  // 7 Dec 2026: #14444 made the TEST venue refuse what Hyperliquid refuses. Four proven steps went red, three of them money.
+  // Main's baseline lacks them; the pull request's own baseline adds them as unbuilt after the stricter test it carries.
+  const venue = ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'];
+  const money = {
+    'J-derivatives-07#6': true,
+    'J-derivatives-07#7': true,
+    'J-derivatives-27#9': true,
+    'J-derivatives-27#10': false,
+    'J-a-01#1': true,
+  };
+  const proven = provenOf(...venue, 'J-a-01#1');
+  const entry = (step) => ({
+    step,
+    file: 'x.pw.mjs',
+    state: 'unbuilt',
+    money: money[step],
+    strengthenedIn: 14444,
+    realVenueLacks: [14514],
+  });
+  const main = { run: { number: 1 }, steps: [] };
+  const head = { run: { number: 1 }, steps: venue.map(entry) };
+  const run = (over = {}) =>
+    ownReport(
+      ...venue.map((k) => ownSpec(k.replace('#', ' #'), over[k] ?? 'unexpected', `${k.split('#')[0]}.pw.mjs`)),
+      ownSpec('J-a-01 #1', over['J-a-01#1'] ?? 'expected', 'J-a-01.pw.mjs'),
+    );
+  const own = (newest, headBaseline = head, over = {}) =>
+    judgeOwn({ newest, proven, money, baseline: main, headMoney: money, headBaseline, listed: Object.keys(money), ...over }).red.map(
+      (r) => [r.step, r.why],
+    );
+  // The pull request: red only on its four listed steps. It holds nothing.
+  assert.deepEqual(own(run()), []);
+  // Planted: the same run judged on main's baseline alone, as the seal did before: every one of the four is red.
+  assert.deepEqual(
+    own(run(), null, { headMoney: null }).map(([k]) => k),
+    venue,
+  );
+  // Planted: an entry without the stricter test's mark excuses nothing.
+  const bare = { ...head, steps: head.steps.map(({ strengthenedIn, ...e }) => e) };
+  assert.deepEqual(
+    own(run(), bare).map(([k]) => k),
+    venue,
+  );
+  // Planted: a listed step that passes on the head is red: it is no stricter test's red.
+  assert.deepEqual(own(run({ 'J-derivatives-27#9': 'expected' })), [
+    ['J-derivatives-27#9', 'this pull request adds it as unbuilt after a stricter test, but it passes on this head'],
+  ]);
+  // Planted: a red the entries don't name still holds (a builder can't excuse a break beside the stricter test).
+  assert.deepEqual(
+    own(run({ 'J-a-01#1': 'unexpected' })).map(([k]) => k),
+    ['J-a-01#1'],
+  );
+  // Planted: an entry whose money flag the head's rule disagrees with holds, as money.
+  const wrongFlag = { ...head, steps: head.steps.map((e) => (e.step === 'J-derivatives-07#6' ? { ...e, money: false } : e)) };
+  assert.equal(own(run(), wrongFlag)[0][0], 'J-derivatives-07#6');
+  // Main's own runs never read a head's baseline: judge() with no headMoney keeps the four red.
+  const mainRed = judge({
+    newest: { states: Object.fromEntries(venue.map((k) => [k, 'failed'])), files: {}, tests: {} },
+    named: { states: {}, files: {}, tests: {} },
+    baseline: main,
+    money,
+  }).red.map((r) => r.step);
+  assert.deepEqual(mainRed, venue);
+});
