@@ -108,6 +108,7 @@ export async function runSignRequest(
           parseChainId(typeof domainChain === 'string' && /^\d+$/.test(domainChain) ? Number(domainChain) : domainChain) !== configuredChain
         )
           return wrongChain;
+        await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(request.typedData)] });
         const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(request.typedData)] });
         return typeof signature === 'string' && signature.startsWith('0x')
           ? { status: 'signed', signature }
