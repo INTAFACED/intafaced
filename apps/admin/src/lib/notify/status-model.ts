@@ -219,7 +219,7 @@ const escapeAttr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '
 /** The badge links for the whole page (`componentId` null) or one component, on the public site address. */
 export function badgeSnippets(origin: string, componentId: string | null, name: string) {
   const site = origin.replace(/\/+$/, '');
-  const image = `${site}/api/notify/status/badge.svg${componentId ? `?component=${encodeURIComponent(componentId)}` : ''}`;
+  const image = `${site}/api/notify/status/badge.svg${componentId ? `?component=${encodeURIComponent(name)}` : ''}`;
   const page = `${site}/status`;
   const alt = `${name} status`;
   return {
