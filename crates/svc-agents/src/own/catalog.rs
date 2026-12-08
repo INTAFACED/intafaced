@@ -399,10 +399,7 @@ pub fn parse_own_templates(value: Option<&str>) -> Result<Vec<&'static str>, Str
             ));
         }
     }
-    Ok(template_ids()
-        .into_iter()
-        .filter(|id| *id == "blank" || ids.contains(id))
-        .collect())
+    Ok(template_ids())
 }
 
 /// Words the Agents room uses in its own addresses, and the product agents' ids.
