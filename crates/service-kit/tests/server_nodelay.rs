@@ -4,7 +4,12 @@
 //! second small write, which Nagle held until the client's delayed ACK, about 40 ms later, so every larger answer took
 //! 40 ms more (svc-dex's `order.createTrigger`: p50 43 ms against the TypeScript's 8 ms). Here a 4 KiB answer is asked
 //! for twenty times on one connection; the median must stay far below that wait.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing, reason = "a test: a failure is the point")]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test: a failure is the point"
+)]
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
@@ -23,7 +28,10 @@ impl Door for Large {
         self.0.next()
     }
     fn handle_as(&self, _req: &Request<'_>, _request_id: &str) -> Response {
-        Response { status: 200, body: format!("{{\"pad\":\"{}\"}}", "x".repeat(4096)) }
+        Response {
+            status: 200,
+            body: format!("{{\"pad\":\"{}\"}}", "x".repeat(4096)),
+        }
     }
 }
 
@@ -35,7 +43,11 @@ fn a_large_answer_is_not_held_for_the_clients_delayed_ack() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tiny_http::Server::from_listener(listener, None).unwrap();
-    let app = App { wire: Large(RequestIds::new()), service_name: "svc-test".to_owned(), ready_body: "{}".to_owned() };
+    let app = App {
+        wire: Large(RequestIds::new()),
+        service_name: "svc-test".to_owned(),
+        ready_body: "{}".to_owned(),
+    };
     let log = Logger::new("error", Box::new(std::io::sink()));
     let fetch: Arc<dyn Fetch> = Arc::new(UreqFetch::new());
     let telemetry = Telemetry::start(false, "svc-test", "", "test", fetch, log.clone());
@@ -50,7 +62,8 @@ fn a_large_answer_is_not_held_for_the_clients_delayed_ack() {
         let mut took = Vec::new();
         for _ in 0..20 {
             let t0 = Instant::now();
-            w.write_all(b"POST /trpc/x HTTP/1.1\r\nhost: svc-test\r\ncontent-length: 2\r\n\r\n{}").unwrap();
+            w.write_all(b"POST /trpc/x HTTP/1.1\r\nhost: svc-test\r\ncontent-length: 2\r\n\r\n{}")
+                .unwrap();
             let mut len = 0usize;
             let mut line = String::new();
             loop {
@@ -71,6 +84,9 @@ fn a_large_answer_is_not_held_for_the_clients_delayed_ack() {
         stop.store(true, Ordering::SeqCst);
         took.sort_unstable();
         let median = took[took.len() / 2];
-        assert!(median < MEDIAN_UNDER, "a 4 KiB answer took {median:?} at the median (all: {took:?})");
+        assert!(
+            median < MEDIAN_UNDER,
+            "a 4 KiB answer took {median:?} at the median (all: {took:?})"
+        );
     });
 }

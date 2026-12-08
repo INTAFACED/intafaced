@@ -51,7 +51,10 @@ pub fn index(path: &[String], i: usize) -> Vec<String> {
 }
 
 fn path_element(p: &str) -> Json {
-    match p.strip_prefix(INDEX_MARK).and_then(|d| d.parse::<i64>().ok()) {
+    match p
+        .strip_prefix(INDEX_MARK)
+        .and_then(|d| d.parse::<i64>().ok())
+    {
         Some(i) => Json::int(i),
         None => Json::str(p),
     }
@@ -199,7 +202,10 @@ impl Ctx {
             .map(|issues| Json::Array(issues.iter().map(Issue::json).collect()))
             .collect();
         self.issues.push(Issue::new(
-            vec![("code", Json::str("invalid_union")), ("errors", Json::Array(errors))],
+            vec![
+                ("code", Json::str("invalid_union")),
+                ("errors", Json::Array(errors)),
+            ],
             path,
             "Invalid input".to_owned(),
         ));

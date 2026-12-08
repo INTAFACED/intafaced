@@ -27,7 +27,10 @@ impl Conn {
     fn open(addr: &str) -> std::io::Result<Conn> {
         let s = TcpStream::connect(addr)?;
         s.set_nodelay(true)?;
-        Ok(Conn { r: BufReader::with_capacity(1 << 16, s.try_clone()?), w: s })
+        Ok(Conn {
+            r: BufReader::with_capacity(1 << 16, s.try_clone()?),
+            w: s,
+        })
     }
 
     /// Sends one request and reads its whole answer: (status, body).
@@ -35,7 +38,11 @@ impl Conn {
         self.w.write_all(raw)?;
         let mut line = String::new();
         self.r.read_line(&mut line)?;
-        let status: u16 = line.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        let status: u16 = line
+            .split(' ')
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0);
         let mut len: Option<usize> = None;
         let mut chunked = false;
         loop {
@@ -60,7 +67,8 @@ impl Conn {
             loop {
                 line.clear();
                 self.r.read_line(&mut line)?;
-                let n = usize::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16).unwrap_or(0);
+                let n = usize::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16)
+                    .unwrap_or(0);
                 if n == 0 {
                     line.clear();
                     self.r.read_line(&mut line)?;
@@ -85,11 +93,14 @@ fn load(path: &str) -> Vec<Req> {
     text.lines()
         .filter(|l| !l.trim().is_empty())
         .map(|l| {
-            let v: serde_json::Value = serde_json::from_str(l).unwrap_or_else(|e| panic!("bad request line: {e}"));
+            let v: serde_json::Value =
+                serde_json::from_str(l).unwrap_or_else(|e| panic!("bad request line: {e}"));
             let method = v["method"].as_str().unwrap_or("GET");
             let path = v["path"].as_str().unwrap_or("/");
             let body = v["body"].as_str();
-            let mut raw = format!("{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: keep-alive\r\n");
+            let mut raw = format!(
+                "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: keep-alive\r\n"
+            );
             if let Some(h) = v["headers"].as_object() {
                 for (k, val) in h {
                     raw.push_str(&format!("{k}: {}\r\n", val.as_str().unwrap_or("")));
@@ -99,7 +110,10 @@ fn load(path: &str) -> Vec<Req> {
                 Some(b) => raw.push_str(&format!("content-length: {}\r\n\r\n{b}", b.len())),
                 None => raw.push_str("\r\n"),
             }
-            Req { kind: v["kind"].as_str().unwrap_or("?").to_string(), raw: raw.into_bytes() }
+            Req {
+                kind: v["kind"].as_str().unwrap_or("?").to_string(),
+                raw: raw.into_bytes(),
+            }
         })
         .collect()
 }
@@ -170,7 +184,9 @@ fn upstream_body(path: &str) -> Option<&'static [u8]> {
 
 /// The native loopback floor: a one-thread HTTP/1.1 server answering every request with a fixed JSON body.
 fn serve_floor(port: &str) {
-    serve(port, |_| Some(br#"{"result":{"data":{"ok":true,"service":"floor"}}}"#));
+    serve(port, |_| {
+        Some(br#"{"result":{"data":{"ok":true,"service":"floor"}}}"#)
+    });
 }
 
 /// A keep-alive HTTP/1.1 server, one thread per connection, answering each request from its path.
@@ -212,8 +228,14 @@ fn serve(port: &str, answer: fn(&str) -> Option<&'static [u8]>) {
                     Some(b) => ("200 OK", b),
                     None => ("404 Not Found", &b"{}"[..]),
                 };
-                let head = format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n", body.len());
-                if w.write_all(head.as_bytes()).and_then(|_| w.write_all(body)).is_err() {
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n",
+                    body.len()
+                );
+                if w.write_all(head.as_bytes())
+                    .and_then(|_| w.write_all(body))
+                    .is_err()
+                {
                     return;
                 }
             }
@@ -235,13 +257,27 @@ fn fsync_floor(dir: &str, n: usize, size: usize) {
         std::fs::rename(&tmp, format!("{dir}/f.json")).expect("rename");
         v.push(t0.elapsed().as_nanos() as u64);
     }
-    let (p50, p99, max) = (quantile(&mut v, 0.5), quantile(&mut v, 0.99), quantile(&mut v, 1.0));
-    println!("fsync-floor {size}B        n={n:>6} p50={:>6}us p99={:>6}us max={:>6}us", p50 / 1000, p99 / 1000, max / 1000);
+    let (p50, p99, max) = (
+        quantile(&mut v, 0.5),
+        quantile(&mut v, 0.99),
+        quantile(&mut v, 1.0),
+    );
+    println!(
+        "fsync-floor {size}B        n={n:>6} p50={:>6}us p99={:>6}us max={:>6}us",
+        p50 / 1000,
+        p99 / 1000,
+        max / 1000
+    );
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let opt = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
+    let opt = |n: &str| {
+        args.iter()
+            .position(|a| a == n)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
     if let Some(p) = opt("--serve-floor") {
         serve_floor(&p);
         return;
@@ -256,12 +292,19 @@ fn main() {
         fsync_floor(&d, n, size);
         return;
     }
-    let targets: Vec<String> =
-        args.iter().enumerate().filter(|(_, a)| *a == "--target").filter_map(|(i, _)| args.get(i + 1).cloned()).collect();
+    let targets: Vec<String> = args
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| *a == "--target")
+        .filter_map(|(i, _)| args.get(i + 1).cloned())
+        .collect();
     let reqs = load(&opt("--requests").expect("--requests FILE"));
     let warmup: usize = opt("--warmup").and_then(|s| s.parse().ok()).unwrap_or(200);
     let diffs_out = opt("--diffs");
-    let mut conns: Vec<Conn> = targets.iter().map(|t| Conn::open(t).unwrap_or_else(|e| panic!("connect {t}: {e}"))).collect();
+    let mut conns: Vec<Conn> = targets
+        .iter()
+        .map(|t| Conn::open(t).unwrap_or_else(|e| panic!("connect {t}: {e}")))
+        .collect();
 
     for i in 0..warmup.min(reqs.len()) {
         for c in conns.iter_mut() {
@@ -279,14 +322,23 @@ fn main() {
         for k in 0..n {
             let t = (k + i) % n; // alternate who goes first
             let t0 = Instant::now();
-            let a = conns[t].send(&r.raw).unwrap_or_else(|e| panic!("send to {}: {e}", targets[t]));
+            let a = conns[t]
+                .send(&r.raw)
+                .unwrap_or_else(|e| panic!("send to {}: {e}", targets[t]));
             let ns = t0.elapsed().as_nanos() as u64;
             lat[t].entry(r.kind.clone()).or_default().push(ns);
             lat[t].entry("ALL".into()).or_default().push(ns);
             answers[t] = a;
         }
-        *statuses.entry(r.kind.clone()).or_default().entry(answers[0].0).or_default() += 1;
-        if n == 2 && (answers[0].0 != answers[1].0 || comparable(&answers[0].1) != comparable(&answers[1].1)) {
+        *statuses
+            .entry(r.kind.clone())
+            .or_default()
+            .entry(answers[0].0)
+            .or_default() += 1;
+        if n == 2
+            && (answers[0].0 != answers[1].0
+                || comparable(&answers[0].1) != comparable(&answers[1].1))
+        {
             diffs += 1;
             if diff_lines.len() < 200_000 {
                 diff_lines.push_str(&format!(
@@ -303,11 +355,24 @@ fn main() {
     }
     for (t, m) in lat.iter_mut().enumerate() {
         for (k, v) in m.iter_mut() {
-            let st = statuses.get(k).map(|s| format!("{s:?}")).unwrap_or_default();
-            let q: Vec<u64> = [0.5, 0.9, 0.95, 0.99, 1.0].iter().map(|x| quantile(v, *x) / 1000).collect();
+            let st = statuses
+                .get(k)
+                .map(|s| format!("{s:?}"))
+                .unwrap_or_default();
+            let q: Vec<u64> = [0.5, 0.9, 0.95, 0.99, 1.0]
+                .iter()
+                .map(|x| quantile(v, *x) / 1000)
+                .collect();
             println!(
                 "{:<22} {:<20} n={:>6} p50={:>6}us p90={:>6}us p95={:>6}us p99={:>6}us max={:>6}us status={st}",
-                targets[t], k, v.len(), q[0], q[1], q[2], q[3], q[4]
+                targets[t],
+                k,
+                v.len(),
+                q[0],
+                q[1],
+                q[2],
+                q[3],
+                q[4]
             );
         }
     }
