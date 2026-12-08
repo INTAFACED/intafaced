@@ -38,7 +38,7 @@ const FEATURES = `${SRC}features`;
 /** The screens that stay in `src/screens/` for now, each with what it waits for (one list: the app's folder test reads it too). */
 export const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
-const TEXT = /\.(?:[cm]?[jt]sx?|css|html|json|md|ya?ml|sh)$/u;
+const TEXT = /\.(?:[cm]?[jt]sx?|css|html|jsonc?|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
 // Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, and the reach map is
 // built from main's own runs (journey-reach-map.mjs checks it against them). This script and its test name folders as

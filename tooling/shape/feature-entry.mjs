@@ -155,6 +155,12 @@ export function plan(list, root = ROOT) {
       hand.push(`${where}: cannot resolve the import`);
       continue;
     }
+    // A plain-JavaScript module on either side (a Playwright spec, fixture or mock): Node loads it without the build, so it
+    // cannot read a TypeScript entry. What both use goes to shared/, as shared/wire.fixtures.mjs did.
+    if (/\.[cm]js$/u.test(f.file) || /\.[cm]js$/u.test(target)) {
+      hand.push(`${where}: a plain-JavaScript module cannot read the TypeScript entry: move what both use into shared/`);
+      continue;
+    }
     const text = textOf(f.file);
     // oxlint's span counts UTF-8 bytes; the source text counts UTF-16 units.
     const bytes = Buffer.from(text);
