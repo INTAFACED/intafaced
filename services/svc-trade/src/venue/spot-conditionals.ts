@@ -320,7 +320,7 @@ function parse(req: SpotConditionalRequest): Parsed {
   }
   // The stop loss's limit, by the side the stop loss goes: a buy stop loss needs one, so it never buys at any price.
   const exitSide = kind === 'bracket' ? other(side) : side;
-  if ((kind === 'oco' || kind === 'bracket') && exitSide === 'buy' && !given(req.limitPrice)) {
+  if (kind === 'bracket' && exitSide === 'buy' && !given(req.limitPrice)) {
     throw new SpotConditionalError(
       'trade.oco_stop_limit_missing',
       'A buy stop loss needs a stop-loss limit: the most you will pay when it fires. Nothing was placed.',
