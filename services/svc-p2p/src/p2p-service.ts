@@ -5814,6 +5814,17 @@ export class P2pService {
           feeBps: trade.feeBps,
         },
       });
+      await this.ledger.postRecipe({
+        recipe: 'escrowRelease',
+        input: {
+          tradeId: `${trade.id}:again`,
+          sellerId: trade.sellerId,
+          buyerId: trade.buyerId,
+          assetId: trade.asset,
+          amount: formatAmount(trade.amount),
+          feeBps: trade.feeBps,
+        },
+      });
       await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
     } else if (trade.resolution === 'refunded') {
       await this.ledger.postRecipe({
