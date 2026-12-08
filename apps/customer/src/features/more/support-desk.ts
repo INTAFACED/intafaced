@@ -42,7 +42,7 @@ export function newestFirst<T extends { updatedAt: string }>(rows: readonly T[])
 /** Filter by status and by a search over subject, message and reference. Case and accents are ignored. */
 export function filterTickets<T extends TicketLike>(rows: readonly T[], filter: StatusFilter, text: string): T[] {
   const needle = fold(text);
-  return newestFirst(rows).filter((row) => {
+  return [...rows].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((row) => {
     if (!matchesFilter(row.status, filter)) return false;
     if (!needle) return true;
     return fold(`${row.subject} ${row.body} ${ticketReference(row.id)}`).includes(needle);
