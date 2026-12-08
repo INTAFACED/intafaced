@@ -8,7 +8,7 @@ export function useSpotDefaults(market: VenueMarket): { tif: DeskTif; setTif: (n
   const { record } = useDeskSettings();
   const kept = 'value' in record ? record.value?.orders?.spot : undefined;
   return {
-    tif: chosen ?? (kept?.timeInForce && offeredTif(market, kept.timeInForce)) ?? 'GTC',
+    tif: chosen ?? (kept?.timeInForce && offeredTif(market, kept.timeInForce === 'ALO' ? 'GTC' : kept.timeInForce)) ?? 'GTC',
     setTif: setChosen,
     sizeUnit: kept?.sizeUnit === 'quote' ? 'quote' : 'base',
   };
