@@ -40,7 +40,7 @@ function Summary() {
     level.resource.status === 'ready'
       ? level.resource.data.tier === 'basic' && level.resource.data.tradingOnly
         ? ('levelBasicTrading' as const)
-        : ({ none: 'levelNone', basic: 'levelBasic', full: 'levelFull', institutional: 'levelInstitutional' } as const)[
+        : ({ none: 'levelNone', basic: 'levelBasic', full: 'levelBasic', institutional: 'levelInstitutional' } as const)[
             level.resource.data.tier
           ]
       : null;
