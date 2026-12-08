@@ -26,6 +26,7 @@ import { PLACE_PANEL, chartIntervalOf, layoutHref, layoutOf, useDeskPlace } from
 import { useSearchKey, useTradingKeys } from './trading-keys';
 import { useBoundKeys } from './desk-keys';
 import { holdsOrders, leavingOrders, ordersPlaceOf, showingOrders } from './orders-place';
+import { withWhosTradingLayout } from './whos-trading-place';
 import {
   activeLayout,
   addPanel,
@@ -140,11 +141,8 @@ export function PerpsFrame(parts: DeskParts) {
       desk,
       (update) => move(update, 'replace'),
       (held) => {
-        // A spot desk has no Scanner preset: its Who's trading opens in the asset panel added to the layout shown.
-        if (parts.kind === 'spot')
-          return panelTypesOf('spot').includes(wanted)
-            ? withDesk(held, addPanel(activeLayout(held).desk, wanted, deskMarket, oneChart))
-            : held;
+        // A spot desk has no Scanner preset: its Who's trading opens on a layout of its own (whos-trading-place.ts).
+        if (parts.kind === 'spot') return wanted === 'asset' ? withWhosTradingLayout(held, t('Whos trading layout'), markets) : held;
         const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;
