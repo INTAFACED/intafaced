@@ -467,6 +467,7 @@ pub fn view_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Ref
                             let c = cell_of(id);
                             match (c.state, c.score) {
                                 ("graded", Some(s)) => Some((id.to_owned(), s)),
+                                ("not_attempted", _) => Some((id.to_owned(), 0)),
                                 _ => None,
                             }
                         })
