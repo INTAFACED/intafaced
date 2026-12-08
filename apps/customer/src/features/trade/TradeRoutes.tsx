@@ -24,6 +24,7 @@ import { FuturesOrderDetail } from './orders/FuturesOrderDetail';
 import { VenueOrdersRefusal } from './orders/VenueOrders';
 import { VENUE_ORDER_ID } from './orders/venue-orders-address';
 import { useVenueMode } from './use-venue-mode';
+import { Switch } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { FuturesOrdersRoom } from './orders/FuturesOrdersRoom';
 import './trade.css';
@@ -160,12 +161,13 @@ function TradeModeRoutes({ path }: { path: string }) {
         {/* Simulated markets are a blocked feature: the switch shows, and the desk says that no paper market is published. A row marked hidden would drop it. */}
         {hiddenFeatureFor(pathname, '?simulated=true') ? null : (
           <label className="trade-simulation">
-            <input
-              type="checkbox"
+            <Switch
+              label={copy.t('simulated').trim()}
+              lang={languageFor('simulated')}
               checked={simulation}
-              onChange={(event) => {
+              onChange={(next) => {
                 const target = new URL(location.href);
-                if (event.target.checked) target.searchParams.set('simulated', 'true');
+                if (next) target.searchParams.set('simulated', 'true');
                 else target.searchParams.delete('simulated');
                 navigate(`${target.pathname}${target.search}${target.hash}`, true);
               }}
