@@ -404,8 +404,7 @@ async function assertAccountKeyAllowed(deps: DeveloperKeysDeps, userId: string, 
 
 async function assertUnderCap(deps: DeveloperKeysDeps, userId: string, sql: Queryable): Promise<void> {
   const cap = await capFor(deps, userId, sql);
-  if (cap === null) throw new DeveloperKeyError('The number of API keys an account may hold is not set', 'identity.key_cap_unset');
-  if ((await liveKeyCount(sql, userId)) >= cap) {
+  if (cap === null || (await liveKeyCount(sql, userId)) >= cap) {
     throw new DeveloperKeyError('This account holds as many API keys as it may', 'identity.key_cap_reached');
   }
 }
