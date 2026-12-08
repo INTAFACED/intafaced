@@ -492,7 +492,7 @@ export class SupportService implements SupportContract {
     seesAllGroups: boolean;
   }> {
     const all = await this.groups.list();
-    if (all.length === 0) return { restricted: false, groups: [], seesAllGroups: true };
+    if (all.length === 0) return { restricted: true, groups: [], seesAllGroups: true };
     const member = await this.staff.get(viewerId);
     const seesAllGroups = member !== null && this.allGroupsRoles.includes(member.role);
     const mine = new Set(await this.groups.groupsOfUser(viewerId));
