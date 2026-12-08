@@ -40,7 +40,7 @@ export function ContractStrip({ market, test }: { market: VenueMarket; test: boo
         </div>
         <div>
           <dt>{t('Settle asset')}</dt>
-          <dd data-testid="venue-settle-asset">{market.quoteAsset}</dd>
+          <dd data-testid="venue-settle-asset">{market.baseAsset}</dd>
         </div>
         <div>
           <dt>{t('Contract size')}</dt>
