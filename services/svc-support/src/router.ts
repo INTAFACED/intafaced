@@ -317,7 +317,7 @@ export function createSupportRouter(
     ),
 
     /** Operator list — Stage-1 desk spine (no UI required). */
-    listAll: scopedProcedure('support:ops')
+    listAll: scopedProcedure('support:read')
       .input(
         z
           .object({
