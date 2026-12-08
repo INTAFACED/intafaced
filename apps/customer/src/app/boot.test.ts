@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BOOT_SCRIPT, VIEW_KEY, deskReadsScript, homeBoot } from './boot';
+import { BOOT_SCRIPT, VIEW_KEY, deskReadsScript, deskReadsWorker, homeBoot } from './boot';
 import { savePreferences } from '../shared/preferences';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -173,11 +173,14 @@ describe('the build plugin', () => {
       {},
       bundle,
     );
-    expect(emitted).toHaveLength(1);
-    expect(emitted[0]!.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
-    expect(emitted[0]!.source).toBe(BOOT_SCRIPT + deskReadsScript());
+    expect(emitted).toHaveLength(2);
+    const [worker, script] = emitted as [{ fileName: string; source: string }, { fileName: string; source: string }];
+    expect(worker.fileName).toMatch(/^assets\/boot-reads-[0-9a-f]{10}\.js$/);
+    expect(worker.source).toBe(deskReadsWorker());
+    expect(script.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
+    expect(script.source).toBe(BOOT_SCRIPT + deskReadsScript(`/${worker.fileName}`));
     expect(bundle['index.html']!.source).toMatch(
-      new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
+      new RegExp(`</title>\\n    <script src="/${script.fileName}"></script><script type="module"`),
     );
   });
 });
