@@ -1818,6 +1818,55 @@ test('project-state decision PR #4578 planted, the 7 Dec replay: a red main alre
   assert.equal(none.blocking.length, 1, 'no main reference: every red counts');
 });
 
+test('project-state decision PR #4578 planted, the 7 Dec replay at full size: main run 21298 red on 28 steps holds none of the three repairs or the seal fix', async () => {
+  // Main run 21298 (id 47922213633, 8 Dec 2026): red on exactly J-agents-21 #3-19, J-derivatives-07 #1-7 and
+  // J-derivatives-27 #7-10, every one money but J-derivatives-27 #10. On 7 Dec each repair was held on the others' reds.
+  const why = 'failing, not in the baseline';
+  const span = (j, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${j}#${a + i}`);
+  const agents = span('J-agents-21', 3, 19);
+  const d07 = span('J-derivatives-07', 1, 7);
+  const d27 = span('J-derivatives-27', 7, 10);
+  const all = [...agents, ...d07, ...d27];
+  assert.equal(all.length, 28);
+  const main = mainRef({ red: new Map(all.map((step) => [step, why])), lastPass: {} });
+  const red = (steps) => steps.map((step) => ({ step, why, money: step !== 'J-derivatives-27#10' }));
+  // The seal's own repair (#14645) ran red on all 28, none of them its own: it passes.
+  const seal = await splitInherited({ red: red(all), main });
+  assert.deepEqual(seal.blocking, []);
+  assert.equal(seal.passed.length, 28);
+  assert.match(seal.notes[0], /^reds inherited from main are read against main's run /);
+  // Each repair fixed its own journey and ran red on the other two: each passes.
+  const agentsFix = await splitInherited({ red: red([...d07, ...d27]), main });
+  assert.deepEqual(agentsFix.blocking, []);
+  assert.equal(agentsFix.passed.length, 11);
+  const d07Fix = await splitInherited({ red: red([...agents, ...d27]), main });
+  assert.deepEqual(d07Fix.blocking, []);
+  assert.equal(d07Fix.passed.length, 21);
+  const d27Fix = await splitInherited({ red: red([...agents, ...d07]), main });
+  assert.deepEqual(d27Fix.blocking, []);
+  assert.equal(d27Fix.passed.length, 24);
+  // Money steps name themselves in the reason; the one non-money step does not.
+  const reasons = new Map(seal.passed.map((x) => [x.step, x.why]));
+  assert.match(reasons.get('J-agents-21#3'), /, a money step; /);
+  assert.match(reasons.get('J-derivatives-07#7'), /, a money step; /);
+  assert.doesNotMatch(reasons.get('J-derivatives-27#10'), /a money step/);
+  assert.match(
+    reasons.get('J-derivatives-27#10'),
+    /it is main's, which this pull request adds no new red to \(project-state decision PR #4578\)/,
+  );
+  // Main's newest run stands in when none is in the head's history, and says so.
+  const newest = await splitInherited({ red: red(d27), main: null, latest: main });
+  assert.deepEqual(newest.blocking, []);
+  assert.match(newest.passed[0].why, /\(none is in this head's history\)/);
+  // The one red a repair adds is held, alone, among all 28 of main's.
+  const broke = await splitInherited({ red: [...red(all), { step: 'J-wallet-24#2', why, money: true }], main });
+  assert.deepEqual(
+    broke.blocking.map((x) => x.step),
+    ['J-wallet-24#2'],
+  );
+  assert.equal(broke.passed.length, 28);
+});
+
 test('recheckTargets: after CI every open pull request on the head is re-sealed; after a journeys run only named ones (R3 C3 piece 2)', async () => {
   const { recheckTargets } = await import('./journey-seal.mjs');
   const sha = 'c'.repeat(40);
