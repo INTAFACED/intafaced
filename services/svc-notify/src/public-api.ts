@@ -46,7 +46,7 @@ export function registerPublicReadApi(app: FastifyInstance, deps: PublicReadApiD
       return await deps.notices.noticesPage({
         kind: kind ?? null,
         limit: Math.min(Number(limit), NOTICES_LIST_LIMIT_MAX),
-        after: after ?? null,
+        after: null,
       });
     } catch (err) {
       return noticeFailure(reply, err);
