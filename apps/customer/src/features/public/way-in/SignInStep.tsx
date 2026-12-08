@@ -153,7 +153,7 @@ export function SignInStep({
       { signal },
     );
     if (!answer.ok && answer.code === 'auth.invalid_credentials')
-      return refuse({ ok: false, reason: 'error', message: t('walletNotLinked'), code: 'auth.invalid_credentials' });
+      return refuse({ ok: false, reason: 'error', message: t('walletFailed'), code: 'auth.invalid_credentials' });
     take(answer, 'wallet');
   };
 
