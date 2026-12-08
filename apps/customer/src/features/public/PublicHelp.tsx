@@ -463,7 +463,7 @@ export function PublicHelp() {
       <div className="lt-stack" data-testid="help-request">
         <RequestEntry />
       </div>
-      {support()}
+      <HostDispatch />
     </div>
   ) : invalid || selection.kind === 'browse' ? (
     support()
