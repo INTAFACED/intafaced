@@ -251,6 +251,17 @@ jobs:
           guard=tooling/ci/test-diff-guard.mjs
           node "$GITHUB_WORKSPACE/$guard"
 
+      # The keep bar (docs/agents/testing.md, project-state#4595): each test case a file gains names the regression it
+      # catches in a `Catches:` comment, and a change growing the suite past +8 cases, +150 test lines or with a new test
+      # file is named on the run. Main holds no copy only until the pull request adding it merges.
+      - name: Test keep bar (rules from main)
+        if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'
+        run: |
+          cd "$RUNNER_TEMP/pr"
+          guard=tooling/ci/test-delta.mjs
+          [ -f "$GITHUB_WORKSPACE/$guard" ] || { echo "main has no $guard yet: nothing to judge by"; exit 0; }
+          node "$GITHUB_WORKSPACE/$guard" guard
+
       # The journeys baseline's rules (docs/runbooks/regression-issue-state.md): a step that passed on main is never added
       # as unbuilt, only a pass on main takes a step off, and the file is rewritten only from a finished run on main it
       # names (tooling/ci/journey-baseline-guard.mjs). It does nothing when the PR leaves the baseline alone; otherwise it
