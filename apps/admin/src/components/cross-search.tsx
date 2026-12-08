@@ -89,7 +89,7 @@ function AccountsSection({ section, q }: { section: SearchAnswer['accounts']; q:
       {section.kind === 'search' && section.outcome.part.kind === 'ok' && section.outcome.part.data.shape === 'list' && (
         <div className="dk-stack" data-state="read">
           <p className="dk-muted">{section.spec.note}</p>
-          {section.outcome.part.data.rows.length === 0 ? (
+          {section.outcome.part.data.rows.length !== 0 ? (
             <p data-testid="search-accounts-empty">{section.spec.emptyText}</p>
           ) : (
             <div className="dk-table-wrap">
