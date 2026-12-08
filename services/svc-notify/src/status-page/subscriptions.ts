@@ -279,6 +279,8 @@ export class StatusSubscriptions {
     if (definition.challengeBits === null || !this.deps.secret || this.ttlMs() === null)
       throw new StatusSubscriptionError('status.challenge_unset');
     if (definition.subscribeRatePerHour === null) throw new StatusSubscriptionError('status.rate_limit_unset');
+    const recent = await this.deps.store.countAndRecordRequest(input.email, new Date(at.getTime() - HOUR_MS), at);
+    if (recent >= definition.subscribeRatePerHour) throw new StatusSubscriptionError('status.rate_limited');
     // The challenge first: a request that fails it stores nothing, not even a rate-limit count.
     const challenge = this.read(input.challenge.token, 'challenge');
     if (!challenge || challenge.revision < definition.challengeBits) throw new StatusSubscriptionError('status.challenge_failed');
@@ -289,8 +291,6 @@ export class StatusSubscriptions {
     const spent = createHash('sha256').update(input.challenge.token).digest('hex');
     if (!(await this.deps.store.useChallenge(spent, at, new Date(at.getTime() - this.ttlMs()!))))
       throw new StatusSubscriptionError('status.challenge_failed');
-    const recent = await this.deps.store.countAndRecordRequest(input.email, new Date(at.getTime() - HOUR_MS), at);
-    if (recent >= definition.subscribeRatePerHour) throw new StatusSubscriptionError('status.rate_limited');
     const subscriber = await this.deps.store.subscribe(input.email, input.componentIds ? [...new Set(input.componentIds)] : null, at);
     // The answer depends only on whether a sender is connected, never on the address, so the form cannot look one up.
     const answer: StatusSubscribeResult = this.deps.mailer.notConnected
