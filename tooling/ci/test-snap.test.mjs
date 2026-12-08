@@ -12,6 +12,8 @@ import {
   keptTargets,
   carrySubjects,
   keptByKept,
+  dropRequires,
+  deadAfter,
   prune,
   reachers,
   readsBuildOf,
@@ -199,7 +201,7 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
   );
 });
 
-test('a test another kept file names by path stays: a done bar, the tracker; history, fixtures and docs never hold one', () => {
+test('a test another kept file names by path stays: a done bar; history, fixtures, docs and the tracker data never hold one', () => {
   const tests = [
     'services/svc-notify/src/alerts/evaluate.test.ts',
     'services/svc-notify/src/a.test.ts',
@@ -218,7 +220,7 @@ test('a test another kept file names by path stays: a done bar, the tracker; his
   };
   assert.deepEqual(
     namedTests(tests, Object.keys(text), (f) => text[f]),
-    ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
+    ['services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
   );
 });
 
@@ -402,4 +404,63 @@ test('a kept test loading a test file through vitest (vi.importActual, vi.mock) 
     namedTests(['src/helper.test.ts', 'src/mocked.test.ts', 'src/alone.test.ts'], ['src/root.test.ts'], (f) => text[f], isFile),
     ['src/helper.test.ts', 'src/mocked.test.ts'],
   );
+});
+
+test('the tracker data names tests without holding them, and loses the deleted ones from its requires lists', () => {
+  const tests = ['apps/admin/src/lib/a.test.ts', 'apps/admin/src/lib/b.test.ts'];
+  const text = {
+    'tooling/tracker/features.mjs': "requires: [\n      'apps/admin/src/lib/a.test.ts',\n    ],\n",
+    'apps/admin/src/lib/bar.ts': "existsSync(join(here, 'b.test.ts'))\n",
+  };
+  assert.deepEqual(
+    namedTests(tests, Object.keys(text), (f) => text[f]),
+    ['apps/admin/src/lib/b.test.ts'],
+  );
+  const features = "    requires: [\n      'apps/admin/src/lib/a.ts',\n      'apps/admin/src/lib/a.test.ts',\n    ],\n";
+  assert.equal(dropRequires(features, ['apps/admin/src/lib/a.test.ts']), "    requires: [\n      'apps/admin/src/lib/a.ts',\n    ],\n");
+  assert.equal(dropRequires(features, ['x.ts']), features);
+});
+
+test('a file only a list about tests or a page cites is not read by path', () => {
+  const hits = { 'bar-vs-tracker.ts': ['tooling/tracker/features.mjs', 'docs/x.md'], 'kept.ts': ['tooling/scripts/run.ts'] };
+  const grep = (needle) => hits[needle] ?? [];
+  assert.deepEqual(
+    cited(['a/bar-vs-tracker.ts', 'a/kept.ts'], grep, new Set()).map((c) => c.file),
+    ['a/kept.ts'],
+  );
+});
+
+test('deadAfter asks knip with the cut gone from disk and puts it back', async () => {
+  const { mkdtempSync, writeFileSync: write, existsSync: exists, mkdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: j } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const dir = mkdtempSync(j(tmpdir(), 'dead-after-'));
+  const g = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  g('init', '-q');
+  mkdirSync(j(dir, 'src'));
+  write(j(dir, 'src', 'bar.ts'), 'export const x = 1;\n');
+  write(j(dir, 'src', 'bar.test.ts'), "import { x } from './bar';\n");
+  g('add', '.');
+  g('commit', '-qm', 'x');
+  const cwd = process.cwd();
+  process.chdir(dir);
+  try {
+    let sawTest = null;
+    const knip = () => {
+      sawTest = exists(j(dir, 'src', 'bar.test.ts'));
+      return {
+        issues: [
+          { file: 'src/bar.ts', files: [{}] },
+          { file: 'src/old.ts', files: [{}] },
+        ],
+      };
+    };
+    const dead = deadAfter(dir, ['src/bar.test.ts'], ['src/old.ts'], knip);
+    assert.equal(sawTest, false);
+    assert.deepEqual([...dead], ['src/bar.ts']);
+    assert.equal(exists(j(dir, 'src', 'bar.test.ts')), true);
+  } finally {
+    process.chdir(cwd);
+  }
 });
