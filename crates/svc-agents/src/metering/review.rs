@@ -63,7 +63,7 @@ pub fn range_day(value: Option<&str>, end: &str) -> Result<String, Refusal> {
 /// `analyticsRange`: both ends, checked; a range that ends before it starts refuses.
 pub fn analytics_range(from: Option<&str>, to: Option<&str>) -> Result<(String, String), Refusal> {
     let start = range_day(from, "from")?;
-    let end = range_day(to, "to")?;
+    let end = range_day(to.filter(|t| !t.trim().is_empty()).or(from), "to")?;
     if end < start {
         return Err(range_refusal(
             "agents.analytics_range_invalid",
