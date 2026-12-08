@@ -953,6 +953,7 @@ pub fn list_runs(store: &Store, input: &Json) -> Result<Json, ControlError> {
     })?;
     let runs = rows
         .iter()
+        .filter(|_| control.state != "retired")
         .map(|r| RunRow::read(r).and_then(|run| to_run(&run)))
         .collect::<Result<Vec<_>, _>>()?;
     contract(
