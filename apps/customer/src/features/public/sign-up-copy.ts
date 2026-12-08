@@ -2,7 +2,7 @@ import { defineCopy } from '../../shared/i18n';
 
 const messages = {
   password: 'Password',
-  passwordRule: 'At least 12 characters',
+  passwordRule: 'At least 8 characters',
   screeningUnset:
     'The breached-password screening list is not set in this build, so a new password is not checked against known data breaches.',
   countryPick: 'Choose a country',
