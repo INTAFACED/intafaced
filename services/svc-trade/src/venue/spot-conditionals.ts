@@ -820,7 +820,7 @@ export class VenueSpotConditionals {
       legs.push({
         role: 'stop_loss',
         side: exitSide,
-        liquidity: 'taker',
+        liquidity: 'maker',
         price: p.prices.limitPrice ?? p.prices.triggerPrice!,
         quantity: p.quantity,
       });
