@@ -214,6 +214,17 @@ export function PerpsFrame(parts: DeskParts) {
   const tabs = useMemo(() => phoneTabs(desk, stepFirst), [desk, stepFirst]);
   const [picked, setPicked] = useState<PhoneTab | null>(null);
   const tab = picked && tabs.some((one) => one.tab === picked) ? picked : firstTab(tabs);
+  // On a phone the desk draws the part on show and each part the first time it shows, not every part at once: measured on
+  // the desk bench's phone, the hidden parts' panels (ticket, positions, orders, account, markets) held the chart's first
+  // candle back with their own drawing and reads. A part once drawn stays drawn; a wide window, or the flatten hold whose
+  // control sits in a hidden part, draws them all.
+  const [drawn, setDrawn] = useState<ReadonlySet<PhoneTab> | 'all'>(() => new Set([tab]));
+  if (drawn !== 'all' && (wide || !drawn.has(tab))) setDrawn(wide ? 'all' : new Set([...drawn, tab]));
+  const partOf = new Map(tabs.flatMap((one) => one.panels.map((panel) => [panel.id, one.tab] as const)));
+  const isDrawn = (panel: DeskPanel) => {
+    const part = partOf.get(panel.id);
+    return drawn === 'all' || wide || part === undefined || drawn.has(part);
+  };
   const showTab = (next: PhoneTab) => {
     if (next === tab) return;
     setPicked(next);
@@ -277,7 +288,10 @@ export function PerpsFrame(parts: DeskParts) {
   useTradingKeys({
     ...parts.keys,
     trade: (side, type) => parts.keys.trade(side, type, keyMarket),
-    holdFlatten: () => parts.keys.holdFlatten(keyMarket.symbol),
+    holdFlatten: () => {
+      if (drawn !== 'all') flushSync(() => setDrawn('all'));
+      parts.keys.holdFlatten(keyMarket.symbol);
+    },
   });
   useSearchKey(layer);
   const placeOf = (panel: DeskPanel) => boxOf(ticket.drawn && panel === order ? 'ticket-away' : boxKey(panel));
@@ -435,7 +449,7 @@ export function PerpsFrame(parts: DeskParts) {
             <div className="pd-frame pd-phone" data-testid="perps-frame" data-tab={tab}>
               {tabs.map((one) => (
                 <div key={one.tab} className="pd-phone-part" data-tab={one.tab} hidden={one.tab !== tab}>
-                  {one.panels.map((panel) => (
+                  {one.panels.filter(isDrawn).map((panel) => (
                     <Node
                       key={panel.id}
                       tree={{ kind: 'panel', panel }}
@@ -455,7 +469,9 @@ export function PerpsFrame(parts: DeskParts) {
             <p role="alert">{t('Layout not drawable')}</p>
           )}
           {tree
-            ? desk.panels.map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
+            ? desk.panels
+                .filter(isDrawn)
+                .map((panel) => createPortal(<LayoutPanel {...panelProps} panel={panel} />, boxOf(boxKey(panel)), boxKey(panel)))
             : null}
           {footPair ? (
             <div className="pd-foot-pair" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
