@@ -2939,7 +2939,7 @@ export class PostgresSupportStore implements SupportStore {
             (id, version, title_key, body_key, tags, audience, title, body, language, section_id, draft, author_id, template_id)
           VALUES (
             ${input.id}, ${next}, ${SUPPORT_KB_STORED_TITLE_KEY}, ${SUPPORT_KB_STORED_BODY_KEY}, ${tags}, ${audience},
-            ${input.title}, ${input.body}, ${input.language}, ${input.sectionId}, true, ${input.authorId}, ${input.templateId}
+            ${input.title}, ${input.body}, ${input.language}, ${input.sectionId}, false, ${input.authorId}, ${input.templateId}
           )
           RETURNING created_at
         `,
