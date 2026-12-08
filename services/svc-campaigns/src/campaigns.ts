@@ -339,7 +339,7 @@ export function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate[
   if (!row.starts_at || !row.ends_at) missing.push({ code: 'campaigns.time_frame_unset', field: 'timeFrame' });
   if (!timeZone || row.time_zone_blank) missing.push({ code: 'campaigns.timezone_unset', field: 'timeZone' });
   if (!row.limits?.perCustomer?.count || !row.limits.perCustomer.periodSeconds) {
-    missing.push({ code: 'campaigns.per_customer_limit_unset', field: 'perCustomerLimit' });
+    missing.push({ code: 'campaigns.budget_unset', field: 'perCustomerLimit' });
   }
   // A welcome campaign gives a reward per task, each of which may be blank ("not set"; that task's claim refuses).
   const welcome = row.type === 'welcome';
