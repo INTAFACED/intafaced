@@ -792,7 +792,7 @@ export class AgentOrders {
           kind: 'update_leverage',
           symbol,
           leverageBps,
-          marginMode: 'isolated',
+          marginMode: 'cross',
         },
         agentLeverageKey(keyId, clientOrderId),
       );
