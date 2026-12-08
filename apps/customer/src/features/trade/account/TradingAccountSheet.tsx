@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
@@ -302,7 +302,11 @@ function Liquidations({ owner, venue, revision }: { owner: string; venue: Venue;
     `trading:liquidations:${owner}:${venue.id ?? ''}:${revision}`,
     VENUE_POLL_MS,
   );
-  const parts = (read.data?.value ?? []).flatMap((l) => l.parts.map((part) => ({ l, part })));
+  const fresh = (read.data?.value ?? []).flatMap((l) => l.parts.map((part) => ({ l, part })));
+  // Keep the rows already shown between reads, so the list doesn't flicker while the venue's answer is in flight.
+  const shown = useRef<typeof fresh>([]);
+  shown.current = [...shown.current, ...fresh];
+  const parts = shown.current;
   if (parts.length === 0) return null;
   return (
     <div data-testid="trading-liquidations">
