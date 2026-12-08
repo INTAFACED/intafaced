@@ -32,7 +32,6 @@ use std::collections::HashMap;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use svc_ledger::db::{self, Store};
 use svc_ledger::errors::{self, Failure};
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::PostError;
 use svc_ledger::posting::engine::{self, Conflict, EngineOptions};
 use svc_ledger::posting::rules::{AccountRef, Direction, Entry, PostRequest};
@@ -321,8 +320,9 @@ fn post(store: &Store, r: &PostRequest) -> Result<String, Option<String>> {
 
 #[test]
 fn the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrate(&FILES, false).unwrap();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     // Waiting on the disk at each commit proves nothing here (no crash is drawn) and would cost most of the budget:
     // this throwaway database alone commits without it, as CI's server does for every database.
     db.client()
