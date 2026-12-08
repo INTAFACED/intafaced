@@ -4432,8 +4432,8 @@ export class P2pService {
             if (!row) throw new P2pError(`Trade ${trade.id} moved while its deal was read`, 'p2p.trade_moved');
             return toTrade(row);
           }
-          const to: TradeStatus = state === 'released' ? 'released' : 'cancelled';
-          const resolution: TradeResolution = state === 'released' ? 'released' : 'refunded';
+          const to: TradeStatus = state === 'refunded' ? 'released' : 'cancelled';
+          const resolution: TradeResolution = state === 'refunded' ? 'released' : 'refunded';
           assertTransition(trade.status, to);
           await this.writeDecision(tx, { trade, to, resolution, reason: `contract.${state}`, now });
           const [row] = TradeRow.array().parse(
