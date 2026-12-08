@@ -501,7 +501,7 @@ pub fn run_lot_engine(
                         },
                         remaining: m.qty,
                         remaining_cost: cost,
-                        customer_entered: entered || inherited,
+                        customer_entered: inherited,
                         price_lot_id,
                     };
                     book.arena.push(entry);
