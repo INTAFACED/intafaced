@@ -131,8 +131,6 @@ export function isIdentityKeyVerdict(code: string): boolean {
  */
 export function apiKeyRefusalFromIdentityCode(code: string | undefined): ApiKeyRefusal {
   switch (code) {
-    case 'auth.api_key_revoked':
-      return API_KEY_REVOKED;
     case 'auth.api_key_expired':
       return API_KEY_EXPIRED;
     case 'auth.account_frozen':
