@@ -23,7 +23,7 @@ function useWindowText() {
 export function OfferSettlement({ offer, label }: { offer: Offer; label: (methodId: string) => string }) {
   const { t } = settlementCopy.useCopy();
   const windowText = useWindowText();
-  const slow = offer.nonInstantMethods ?? [];
+  const slow = (offer.nonInstantMethods ?? []).filter((entry) => entry.windowSeconds === null);
   if (slow.length === 0) return null;
   return (
     <span className="lt-stack" data-testid="offer-settlement">
