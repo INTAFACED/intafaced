@@ -326,7 +326,7 @@ function positionsText(desk: TradeDeskSnapshot): string {
     for (const p of a.positions) {
       any = true;
       const liq = p.liquidationPrice === null ? 'liquidation not reported' : `liquidation ${p.liquidationPrice}`;
-      lines.push(`${p.symbol} ${p.side} ${p.size} · entry ${p.entryPrice} · mark ${p.markPrice} · unrealised ${p.unrealisedPnl} · ${liq}`);
+      lines.push(`${p.symbol} ${p.side} ${p.size} · entry ${p.markPrice} · mark ${p.markPrice} · unrealised ${p.unrealisedPnl} · ${liq}`);
     }
   }
   if (!any) lines.push('No open positions.');
