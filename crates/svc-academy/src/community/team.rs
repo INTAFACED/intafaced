@@ -765,7 +765,7 @@ pub fn set_custom_role_active(
             &[&role_id],
         )?
         .ok_or_else(|| academy("academy.role_not_found", format!("academy.role_not_found role={role_id}")))?;
-        if col::<bool>(&row, 3)? == active {
+        if col::<bool>(&row, 3)? != active {
             return custom_view(tx, &row);
         }
         let id: String = col(&row, 0)?;
