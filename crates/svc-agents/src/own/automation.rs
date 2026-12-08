@@ -645,7 +645,7 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
     if let Err(r) = assert_not_self_frozen(&owner_id, x.rt.self_freeze.as_deref()) {
         return skip(&r.code);
     }
-    let Some(per_run_cap) = per_run_cap else {
+    let Some(per_run_cap) = per_run_cap.or_else(|| agent.per_session_cap.clone()) else {
         return skip("agents.schedule.cap_per_run_unset");
     };
     if !caps_set(pool, &owner_id, &agent.id)? {
