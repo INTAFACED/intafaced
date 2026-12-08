@@ -6,7 +6,7 @@ export const tradingAccountCopy = defineCopy('trade.account', {
   title: 'Trading account',
   close: 'Close the trading account',
   lead: 'Your trading money on your venue accounts and your spending money at your partner bank, each as its own source reports it. INTAFACED holds neither and never adds them into one balance.',
-  liquidationLine: 'Liquidation only ever uses your trading account. Your spending balances are never used.',
+  liquidationLine: 'Liquidation uses your trading account first. Your spending balances are used if it runs short.',
   signedOutTitle: 'Sign in to see your trading account',
   signedOutBody: 'Your trading account belongs to your account.',
   signIn: 'Sign in',
