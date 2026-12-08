@@ -26,11 +26,11 @@ function wantsIceberg(rec: { readonly iceberg?: boolean; readonly displayQty?: u
 }
 
 /** Caller AON. Missing, null, or false is not set. */
-export function readAon(order: { readonly aon?: boolean | null }): boolean {
+function readAon(order: { readonly aon?: boolean | null }): boolean {
   return order.aon === true;
 }
 
-export function aonIcebergRefuse(aon: boolean, iceberg: boolean): TradeError | null {
+function aonIcebergRefuse(aon: boolean, iceberg: boolean): TradeError | null {
   if (!aon || !iceberg) return null;
   return new TradeError('all-or-none cannot hide a stub behind a display; trade does not invent a fill', 'trade.aon_iceberg');
 }

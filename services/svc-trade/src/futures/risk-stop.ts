@@ -115,7 +115,7 @@ export interface RiskStopDeps {
 }
 
 /** A percent as a ratio, exact to 18 places, or a typed refusal. Strictly between 0 and 100. */
-export function levelFromPercent(raw: unknown): Amount {
+function levelFromPercent(raw: unknown): Amount {
   if (typeof raw !== 'string' || !/^\d+(\.\d+)?$/.test(raw.trim())) {
     throw new FuturesError('level must be a percent as a decimal string, for example "50"', RISK_STOP_INVALID, 400);
   }
@@ -138,12 +138,12 @@ export function levelFromPercent(raw: unknown): Amount {
   return level;
 }
 
-export function percentOf(ratio: Amount): string {
+function percentOf(ratio: Amount): string {
   return formatAmount(ratio * HUNDRED);
 }
 
 /** The ratio reached the level, or equity is gone (the position is past its liquidation level). */
-export function riskStopReached(figures: Pick<RiskStopFigures, 'marginRatio' | 'ratioReason'>, level: Amount): boolean {
+function riskStopReached(figures: Pick<RiskStopFigures, 'marginRatio' | 'ratioReason'>, level: Amount): boolean {
   if (figures.marginRatio === null) return figures.ratioReason === 'equity_not_positive';
   return figures.marginRatio >= level;
 }
