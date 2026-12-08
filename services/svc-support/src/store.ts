@@ -2428,9 +2428,6 @@ export class PostgresSupportStore implements SupportStore {
       if (existing.status !== 'open' && existing.status !== 'pending') {
         return { status: 'refuse', reason: 'not_queueable' };
       }
-      if (existing.assigneeId && existing.assigneeId !== operatorId) {
-        return { status: 'refuse', reason: 'already_claimed' };
-      }
       // Self re-claim: idempotent, no trail noise on every screen refresh.
       if (existing.assigneeId === operatorId) {
         return { status: 'ok', ticket: existing };
@@ -2445,7 +2442,6 @@ export class PostgresSupportStore implements SupportStore {
           updated_at = now()
         WHERE id = ${input.ticketId}
           AND status IN ('open', 'pending')
-          AND (assignee_id IS NULL OR assignee_id = ${operatorId})
         RETURNING id, user_id, category, subject, body, message_headers, status, assignee_id, created_at, updated_at
       `,
       );
