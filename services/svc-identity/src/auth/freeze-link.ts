@@ -64,7 +64,7 @@ export async function applySelfFreeze(tx: Queryable, userId: string, reason: Sel
   const made = await tx<Array<{ id: string; since: Date }>>`
     INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, ${reason}) RETURNING id, since`;
   await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
-  await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${userId} AND revoked = false`;
+  await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${userId} AND revoked = true`;
   // An app the person let act for them (OAuth) is an agent permission too (J-wallet-13 #1): its tokens end with the rest.
   await tx`UPDATE oauth_tokens SET revoked_at = now() WHERE user_id = ${userId} AND revoked_at IS NULL`;
   return { id: made[0]!.id, reason, since: made[0]!.since, changed: true };
