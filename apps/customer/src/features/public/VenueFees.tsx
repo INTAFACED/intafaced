@@ -316,8 +316,8 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
                 <td data-cell="taker-before" data-label={t('colVenueTakerBefore')} data-value={bps(m.before.takerFeeBps)}>
                   <RateCell rate={m.before.takerFeeBps} t={t} />
                 </td>
-                <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.after.takerFeeBps)}>
-                  <RateCell rate={m.after.takerFeeBps} t={t} />
+                <td data-cell="taker-after" data-label={t('colVenueTakerAfter')} data-value={bps(m.before.takerFeeBps)}>
+                  <RateCell rate={m.before.takerFeeBps} t={t} />
                 </td>
                 {/* No data-value until our fees answer: "loading" is never read as "not set" (J-cex-spot-21 #4). */}
                 <td
