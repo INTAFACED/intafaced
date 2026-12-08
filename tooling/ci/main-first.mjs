@@ -39,7 +39,7 @@
  * only unstarted job is waiting for a runner reads `queued` (42542683115, its scoreboard job, at 03:13 UTC); and a job
  * waiting on `needs` is not listed until it is created (42542683115's jobs at 02:49 UTC listed no scoreboard job).
  */
-import { runJobs } from './run-jobs.mjs';
+import { runJobs, runJobsUntil } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isBudgetResponse } from './api-budget.mjs';
@@ -119,16 +119,22 @@ export async function dispatchBusy(runs, jobsOf, self) {
   return busy >= DISPATCH_CAP ? `${busy} hand-dispatched full runs already hold their runners (at most ${DISPATCH_CAP} at once)` : null;
 }
 
+/** How many candidates' jobs the release reads at once. One at a time, the release outran its 10-minute limit: on 8 Dec
+ *  2026 main's run 48039996650 (head 2e4ed4f) found 1141 runs in its 6-hour window, about 400 branches' newest, and read
+ *  each one's whole jobs list in turn (intafaced#14697). Eight at once stays far below GitHub's limit on concurrent calls. */
+export const RELEASE_READS = 8;
+
 /**
- * The deferred runs to re-run: `runs` are WORKFLOW's recent runs, any status; `jobsOf(id)` gives one run's latest jobs.
- * Per branch and event, only the newest run counts (an older one is superseded, and re-running it would cancel the newer
- * in their concurrency group); it is re-run when it is completed, off main, created within RELEASE_WINDOW_MS of `now`,
- * and its touch job marked it deferred. A run whose jobs can't be read is passed over, as in mainWaiting: GitHub answers
- * 502 every time on a 64-shard run's jobs page (runs 43984802314 and 44002204748, 17 Nov 2026), and one such run in the
- * window threw the whole release, leaving intafaced #8729's deferred journeys run unreleased for 40 minutes. A 403 or 429
- * still stops it. Pure apart from `jobsOf`. Returns ids, oldest first, at most RELEASE_MAX.
+ * The deferred runs to re-run: `runs` are WORKFLOW's recent runs, any status; `jobsOf(id)` gives one run's latest jobs
+ * (releaseJobs: enough of them to hold its touch job). Per branch and event, only the newest run counts (an older one is
+ * superseded, and re-running it would cancel the newer in their concurrency group); it is re-run when it is completed,
+ * off main, created within RELEASE_WINDOW_MS of `now`, and its touch job marked it deferred. A run whose jobs can't be
+ * read is passed over, as in mainWaiting: GitHub answers 502 every time on a 64-shard run's jobs page (runs 43984802314
+ * and 44002204748, 17 Nov 2026), and one such run in the window threw the whole release, leaving intafaced #8729's
+ * deferred journeys run unreleased for 40 minutes. A 403 or 429 still stops it: no read starts after one. Candidates are
+ * read RELEASE_READS at a time (`reads`). Pure apart from `jobsOf`. Returns ids, oldest first, at most RELEASE_MAX.
  */
-export async function toRelease(runs, jobsOf, now = Date.now()) {
+export async function toRelease(runs, jobsOf, now = Date.now(), reads = RELEASE_READS) {
   const newest = new Map();
   for (const r of runs ?? []) {
     if (!r || r.head_branch === 'main' || !['pull_request', 'workflow_dispatch'].includes(r.event)) continue;
@@ -136,22 +142,46 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
     const had = newest.get(key);
     if (!had || Date.parse(r.created_at) > Date.parse(had.created_at)) newest.set(key, r);
   }
-  const out = [];
-  for (const r of [...newest.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
-    if (r.status !== 'completed' || now - Date.parse(r.created_at) > RELEASE_WINDOW_MS) continue;
-    let jobs;
-    try {
-      jobs = await jobsOf(r.id);
-    } catch (e) {
-      if (/GitHub (403|429)/.test(e?.message ?? '')) throw e;
-      console.log(`::notice::run ${r.id}'s jobs could not be read (${e?.message}); passed over`);
-      continue;
+  const candidates = [...newest.values()]
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .filter((r) => r.status === 'completed' && now - Date.parse(r.created_at) <= RELEASE_WINDOW_MS);
+  const deferred = new Array(candidates.length).fill(false);
+  let next = 0;
+  let refused = null;
+  const worker = async () => {
+    while (!refused && next < candidates.length) {
+      const i = next++;
+      const r = candidates[i];
+      let jobs;
+      try {
+        jobs = await jobsOf(r.id);
+      } catch (e) {
+        if (/GitHub (403|429)/.test(e?.message ?? '')) {
+          refused ??= e;
+          return;
+        }
+        console.log(`::notice::run ${r.id}'s jobs could not be read (${e?.message}); passed over`);
+        continue;
+      }
+      const touch = Array.isArray(jobs) ? jobs.find((j) => j?.name === TOUCH_JOB) : null;
+      deferred[i] = (touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success');
     }
-    const touch = Array.isArray(jobs) ? jobs.find((j) => j?.name === TOUCH_JOB) : null;
-    if ((touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success')) out.push(r.id);
-    if (out.length >= RELEASE_MAX) break;
-  }
-  return out;
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(reads, candidates.length)) }, worker));
+  if (refused) throw refused;
+  return candidates
+    .filter((_, i) => deferred[i])
+    .map((r) => r.id)
+    .slice(0, RELEASE_MAX);
+}
+
+/**
+ * One run's jobs for the release: page after page until the one holding its touch job (runJobsUntil), which is the
+ * run's first job, so one page of a 90-shard run's three. `getJson(path)` reads one page. Null as runJobs is.
+ */
+export async function releaseJobs(id, getJson) {
+  const got = await runJobsUntil(`/actions/runs/${id}/jobs?filter=latest`, getJson, (j) => j?.name === TOUCH_JOB);
+  return got ? got.jobs : null;
 }
 
 /** Runs per page of the release's read, GitHub's most. */
@@ -255,7 +285,7 @@ async function main() {
         GH_TOKEN,
       ),
     );
-    const ids = await toRelease(runs, jobsOf);
+    const ids = await toRelease(runs, (id) => releaseJobs(id, (p) => get(REPO, p, GH_TOKEN)));
     for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
     return console.log(`${ids.length} deferred run(s) let go`);
   }
