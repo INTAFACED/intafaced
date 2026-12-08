@@ -128,7 +128,7 @@ export function triggerReached(trigger: Amount, above: boolean, last: Amount): b
 
 function stateOf(status: VenueAlgoStatus, filled: Amount, total: Amount): VenueAlgoState {
   if (status === 'active' || status === 'sending') return 'live';
-  if (status === 'cancelled' || status === 'cancelling') return 'canceled';
+  if (status === 'cancelling') return 'canceled';
   if (status === 'failed') return 'order_failed';
   return compare(filled, total) >= 0 ? 'effective' : compare(filled, ZERO) > 0 ? 'partially_effective' : 'order_failed';
 }
