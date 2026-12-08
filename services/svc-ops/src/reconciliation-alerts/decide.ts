@@ -6,7 +6,7 @@ export type NoticeOutcome = (typeof OPS_ALERT_NOTICE_OUTCOMES)[number];
 type AssetEvidence = ReconciliationEvaluation['run']['assets'][number];
 
 /** The ledger's own rule (svc-ledger withinStored): a set, non-zero difference outside a set tolerance fails. */
-export function assetFails(asset: AssetEvidence): boolean {
+function assetFails(asset: AssetEvidence): boolean {
   // A side with no record is a break by name (OWNER 288), whatever the difference shows.
   if (asset.missing !== undefined) return true;
   if (asset.difference === 'unset') return false;
@@ -21,7 +21,7 @@ export function assetFails(asset: AssetEvidence): boolean {
  * The fingerprints a failing evaluation raises: one per failing asset, or one with no asset when the run failed with no
  * asset evidence to name (a broken chain). A run that is not FAIL raises none.
  */
-export function failingTargets(evaluation: ReconciliationEvaluation): Array<AssetEvidence | null> {
+function failingTargets(evaluation: ReconciliationEvaluation): Array<AssetEvidence | null> {
   if (evaluation.run.status !== 'FAIL') return [];
   const failing = evaluation.run.assets.filter(assetFails);
   return failing.length ? failing : [null];
