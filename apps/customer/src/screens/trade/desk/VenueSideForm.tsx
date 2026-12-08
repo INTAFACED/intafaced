@@ -496,7 +496,9 @@ export function VenueSideForm({
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
     if (gtd) return placeGoodTillDate(sent, turn);
-    await send(sent);
+    // The reviewed draft is let go at Confirm; the order goes under the key the ticket holds now.
+    draft?.settle(sent.clientOrderKey);
+    await send(draft ? { ...sent, clientOrderKey: draft.keyFor(fields) } : sent);
   }
 
   /**
