@@ -987,7 +987,7 @@ function VenueRecent({ owner, test }: { owner: string; test: boolean }) {
       key: 'time',
       label: t('Time'),
       cellMarks: () => ({ 'data-cell': 'time' }),
-      cell: (c) => (c.filledAt ? time(c.filledAt) : time(c.acceptedAt)),
+      cell: (c) => time(c.acceptedAt),
     },
     {
       key: 'state',
