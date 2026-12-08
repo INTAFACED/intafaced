@@ -2439,7 +2439,7 @@ export const routeLine = (route: Pick<RestRoute, 'method' | 'path'>) => `${route
 export function permissionTable(): { scope: Scope; routes: RestRoute[] }[] {
   return (['trade:read', 'trade:write', 'copy:lead'] as const).map((scope) => ({
     scope,
-    routes: REST_REFERENCE.filter((route) => !neverOnAKey(route) && scopesOf(route).includes(scope)),
+    routes: REST_REFERENCE.filter((route) => neverOnAKey(route) && scopesOf(route).includes(scope)),
   }));
 }
 
