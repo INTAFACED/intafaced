@@ -1,0 +1,135 @@
+# I12, the Postgres half of the ledger's invariants (crates/svc-ledger/tests/invariants_pg.rs), at a million cases on one
+# real book: the engine's tip lock under 4 racing workers, `ledger_posted_keys`' replay and conflict refusal, the sign
+# rule's CHECKs, `reconcile_balances`, `verify_chain` and every asset summing to zero (project-state#4569, intafaced#14463).
+# CI's `Rust (svc-ledger)` searches 5,000 cases inside its budget; a case costs about 8 ms on a runner, so a million take
+# about two hours and run here, nightly on main and on a pull request that changes this search, each run on a new seed
+# (its run id; a dispatch may name one) so the nights search different cases. A failure names its seed, worker and case.
+#
+# A red run on main opens one `bug` issue with the counterexample (or comments on the open one); the next green run on
+# main closes it. A pull request's run only reports: it never writes.
+name: Ledger Postgres search
+
+on:
+  schedule:
+    - cron: '41 19 * * *'
+  pull_request:
+    paths:
+      - .github/workflows/ledger-pg-search.yml
+      - crates/svc-ledger/tests/invariants_pg.rs
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Cases to search (at least 5,000)
+        default: '1000000'
+      seed:
+        description: Seed (decimal, or hex after 0x); empty takes the run id
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: ledger-pg-search-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ISSUE_TITLE: 'Ledger Postgres search (I12) found a counterexample'
+
+jobs:
+  search:
+    name: I12 on Postgres, a million cases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    outputs:
+      counterexample: ${{ steps.search.outputs.counterexample }}
+      reading: ${{ steps.search.outputs.reading }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      # As in CI's Rust job: the throwaway server skips crash durability, which no case draws (a test can't crash it).
+      - name: Test Postgres skips crash durability
+        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+      - name: Build the test binary
+        run: cargo test -p svc-ledger --locked --test it --no-run
+      - name: Search
+        id: search
+        env:
+          LEDGER_PG_INVARIANT_CASES: ${{ inputs.cases || '1000000' }}
+          LEDGER_PG_INVARIANT_SEED: ${{ inputs.seed || github.run_id }}
+        run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/search.log"
+          status=0
+          cargo test -p svc-ledger --locked --test it -- --exact \
+            invariants_pg::the_book_a_concurrent_search_writes_reconciles_verifies_and_matches_its_model --nocapture \
+            2>&1 | tee "$log" || status=$?
+          reading=$(grep -m1 -o 'I12 Postgres book: .*' "$log" || true)
+          echo "reading=$reading" >> "$GITHUB_OUTPUT"
+          # The panic line (a counterexample, or the after-search check that broke), cut to one line for the issue.
+          found=$(grep -m1 -E "I12: counterexample|panicked at|assertion" -A3 "$log" | tr '\n' ' ' | cut -c1-3000 || true)
+          echo "counterexample=$found" >> "$GITHUB_OUTPUT"
+          # A run that passed but searched fewer cases than asked proves nothing about the rest.
+          if [ "$status" = 0 ] && ! grep -q "I12 Postgres book: $LEDGER_PG_INVARIANT_CASES cases" "$log"; then
+            echo "::error::the search passed without its reading for $LEDGER_PG_INVARIANT_CASES cases (did the test skip?)"
+            exit 1
+          fi
+          [ -n "$reading" ] && echo "::notice::$reading"
+          exit "$status"
+
+  report:
+    name: Open or close the counterexample issue
+    needs: search
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.search.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, comment or close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.search.result }}
+          FOUND: ${{ needs.search.outputs.counterexample }}
+          READING: ${{ needs.search.outputs.reading }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$ISSUE_TITLE\"" \
+            --json number,title --jq "[.[] | select(.title == env.ISSUE_TITLE) | .number] | first // empty")
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Green again ($READING): $RUN_URL"; fi
+            exit 0
+          fi
+          if [ -n "$open" ]; then
+            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still red ($RESULT): $RUN_URL"
+            exit 0
+          fi
+          body="The ledger's Postgres search (I12, crates/svc-ledger/tests/invariants_pg.rs) ended $RESULT on main: $RUN_URL
+
+          What it printed:
+          \`\`\`
+          ${FOUND:-nothing: read the run's Search step}
+          \`\`\`
+
+          Reproduce with \`LEDGER_PG_INVARIANT_SEED\` and \`LEDGER_PG_INVARIANT_CASES\` from the run's Search step on a local Postgres, fix the cause in its own bug PR (money behaviour changes only to fix this), and dispatch .github/workflows/ledger-pg-search.yml on main once merged. The next green run closes this issue. Part of project-state#4569."
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label bug --body "$body"
