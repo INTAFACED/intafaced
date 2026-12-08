@@ -223,7 +223,7 @@ export function lotAccountFromQuery(search: string, accounts: readonly string[])
 
 /** The parts of one sale that reached a lot with no cost (or no lot at all), from the missing list; empty when every part has a cost. */
 export function unknownShareOf(missing: MissingBasis, sale: { txId: string; assetId: string }): MissingBasisItem[] {
-  return missing.items.filter((item) => item.kind === 'disposal' && item.saleTxId === sale.txId && item.assetId === sale.assetId);
+  return missing.items.filter((item) => item.kind === 'open' && item.saleTxId === sale.txId && item.assetId === sale.assetId);
 }
 
 /** The open lots with no cost, each once, in the order the missing list names them. */
