@@ -207,7 +207,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     if (locked) return;
     setMenu(null);
     setOpen(true);
-    setPrice(at);
+    setPrice((now) => now.trim() || at);
     if (as) setSide(as);
     setReview(null);
     setNote(null);
