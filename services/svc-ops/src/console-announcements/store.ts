@@ -167,7 +167,7 @@ export class SqlAnnouncementStore implements AnnouncementStore {
   async activeAt(when: string): Promise<Announcement | null> {
     const rows = await this.sql<Row[]>`
       SELECT ${this.sql.unsafe(COLUMNS)} FROM ops.console_announcements
-      WHERE status = 'published' AND starts_at <= ${when} AND ends_at > ${when}
+      WHERE status = 'published' AND ends_at > ${when}
       ORDER BY starts_at LIMIT 1
     `;
     return rows[0] ? strip(fromRow(rows[0])) : null;
