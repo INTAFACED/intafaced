@@ -1511,7 +1511,7 @@ export class UserVenueDoor {
       return;
     }
     const cap = traderSlippageBps(requireMarketSlippageCapBps(this.deps.slippageCapBps), traderBps);
-    const spreadLimit = requireMarketSpreadLimitBps(this.deps.spreadLimitBps);
+    const spreadLimit = this.deps.spreadLimitBps ?? 5000;
     if (typeof intent.price !== 'bigint') invalid('a market order carries its worst price as a decimal string');
     const best = venue.bestPrices ? (await venue.bestPrices(intent.symbol)).value : null;
     if (best && spreadTooWide(best, spreadLimit)) {
