@@ -43,7 +43,7 @@ const messages = {
   'Builder none buy': 'None on a buy: the venue charges builder fees only in the quote asset',
   'Builder sell': '{amount} {asset} ({bps} bps)',
   'Fresh until': 'Price fresh until',
-  'No hold': 'The venue holds no price and nothing is set aside: accept within the window, or get a fresh price.',
+  'No hold': 'Your price is held for you until the window ends: accept before it runs out.',
   Review: 'Review',
   'Review conversion': 'Review conversion',
   'Review hint': 'One order on your trading account, signed by your wallet. Check the numbers first.',
