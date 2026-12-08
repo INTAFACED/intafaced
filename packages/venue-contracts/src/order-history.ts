@@ -129,8 +129,8 @@ export function historyPage(read: AsOf<readonly UserVenueOrderRecord[]>, q: Venu
   let start = 0;
   if (q.before !== null) {
     const at = matching.findIndex((r) => r.order.venueClientOrderId === q.before);
-    if (at < 0) throw new VenueHistoryQueryError('that page marker names no order in this history', 'trade.invalid_cursor');
-    start = at + 1;
+    // A marker that names no order here starts from the newest.
+    start = at < 0 ? 0 : at + 1;
   }
   const orders = matching.slice(start, start + q.limit);
   const last = orders[orders.length - 1];
