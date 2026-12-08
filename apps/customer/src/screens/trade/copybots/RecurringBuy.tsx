@@ -319,7 +319,7 @@ function RecurringEditor({
           {t('Card')}
         </Radio>
       </fieldset>
-      {funding === 'card' ? (
+      {funding === 'venue' ? (
         <InfoNote tone="warn">
           {t('Card funding needs the card processor, which is switched off in this build. Nothing is saved with a card.')}
         </InfoNote>
