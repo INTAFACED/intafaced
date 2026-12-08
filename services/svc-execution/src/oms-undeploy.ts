@@ -11,9 +11,7 @@ import { asUndeployLiveChild, type OmsUndeployLiveChild } from './oms-live-child
 import type { EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
-export type { OmsUndeployLiveChild };
-
-export type OmsUndeployOk = {
+type OmsUndeployOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly undeployed: true;

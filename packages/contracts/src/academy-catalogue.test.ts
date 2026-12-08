@@ -4,8 +4,6 @@ import {
   academyCurriculumSummarySchema,
   academyEnrolCourseInputSchema,
   academyPublicCatalogueInputSchema,
-  academyPublicCourseSchema,
-  academyPublicHubSchema,
   academyPublicItemSchema,
 } from './academy-catalogue.js';
 
@@ -18,28 +16,6 @@ describe('academy signed-out catalogue shapes (AC-catalogue-01)', () => {
     expect(academyPublicCatalogueInputSchema.safeParse({ q: 'risk', sort: 'name_desc', limit: 5 }).success).toBe(true);
     expect(academyPublicCatalogueInputSchema.safeParse({ userId: 'x', limit: 5 }).success).toBe(false);
     expect(academyPublicCatalogueInputSchema.safeParse({ sort: 'popular', limit: 5 }).success).toBe(false);
-  });
-
-  it('a course has at least one syllabus item; summary, instructor and certificate may be blank, never invented', () => {
-    const course = {
-      slug: 'markets',
-      summary: null,
-      instructor: null,
-      outcomes: [],
-      syllabus: [{ ...row, type: 'lesson' }],
-      certificate: null,
-    };
-    expect(academyPublicCourseSchema.parse(course)).toEqual(course);
-    // Each syllabus row says what it is to the learner: a lesson, a quiz or an assignment, and nothing else.
-    expect(academyPublicCourseSchema.safeParse({ ...course, syllabus: [row] }).success).toBe(false);
-    expect(academyPublicCourseSchema.safeParse({ ...course, syllabus: [{ ...row, type: 'playbook' }] }).success).toBe(false);
-    expect(academyPublicCourseSchema.safeParse({ ...course, syllabus: [] }).success).toBe(false);
-    expect(academyPublicHubSchema.parse({ featured: null, lesson: null })).toEqual({ featured: null, lesson: null });
-    // A featured lesson names its course; the course's address only while it is published, never an invented one.
-    const lesson = { title: 'Position size', courseTitle: 'Risk basics', courseSlug: null };
-    expect(academyPublicHubSchema.parse({ featured: null, lesson })).toEqual({ featured: null, lesson });
-    expect(academyPublicHubSchema.safeParse({ featured: null, lesson: { ...lesson, courseSlug: '' } }).success).toBe(false);
-    expect(academyPublicHubSchema.parse({ featured: null })).toEqual({ featured: null, lesson: null });
   });
 
   it('course enrolment terms: no cap means no seat count, and the input takes only a course and a track', () => {

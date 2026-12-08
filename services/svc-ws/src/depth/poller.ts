@@ -43,7 +43,7 @@ import type { VenueBookPush } from './venue-push.js';
  */
 
 /** Private seats with no depth watcher still need matching-down named. */
-export interface PrivateMatchingProbe {
+interface PrivateMatchingProbe {
   readonly connections: () => number;
   readonly markDown: () => void;
   readonly markUp: () => void;

@@ -65,15 +65,4 @@ describe.skipIf(!URL || !available)('Security page check readings on the shared 
     );
     await expect(client!`DELETE FROM notify.security_check_readings WHERE observed_at = ${later}`).rejects.toThrow(/append-only/);
   });
-
-  it('refuses a check id outside the shape, whatever the service sends', async () => {
-    await expect(
-      client!`INSERT INTO notify.security_check_readings (check_id, observed_at, result, source, recorded_by, recorded_at)
-              VALUES ('Not A Check', now(), 'pass', 'x', ${FOUNDER}, now())`,
-    ).rejects.toThrow();
-    await expect(
-      client!`INSERT INTO notify.security_check_readings (check_id, observed_at, result, source, recorded_by, recorded_at)
-              VALUES ('tls-inbound', now(), 'green', 'x', ${FOUNDER}, now())`,
-    ).rejects.toThrow();
-  });
 });

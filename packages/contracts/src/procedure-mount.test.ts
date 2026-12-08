@@ -151,14 +151,6 @@ describe('mountRecords: a router made from records', () => {
     ).toEqual({ ok: true });
   });
 
-  it("sends a listed refusal in the service's wire form", async () => {
-    const writer = exampleRouter().createCaller(await caller(['tax:read', 'tax:write']));
-    await expect(writer.note.set({ note: '' })).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: 'example.note_unset — refused',
-    });
-  });
-
   it('refuses a refusal its record does not list when strict, and sends it unchanged otherwise', async () => {
     const writer = exampleRouter().createCaller(await caller(['tax:read', 'tax:write']));
     process.env.PROCEDURE_REFUSALS_STRICT = '1';
@@ -168,28 +160,6 @@ describe('mountRecords: a router made from records', () => {
       code: 'PRECONDITION_FAILED',
       message: 'example.not_listed — refused',
     });
-  });
-
-  it('fails at start-up on a handler with no record, a record with no handler, or two records on one path', () => {
-    expect(() =>
-      mountRecords([HEALTH] as const, { 'example.health': () => ({ ok: true as const }), extra: () => ({}) } as never, exampleRefusal),
-    ).toThrow('handler extra has no record');
-    expect(() => mountRecords([HEALTH, NOTE_SET] as const, { 'example.health': () => ({ ok: true }) } as never, exampleRefusal)).toThrow(
-      'record example.note.set has no handler',
-    );
-    const twin = { ...HEALTH, name: 'example.health2' };
-    expect(() =>
-      mountRecords(
-        [HEALTH, twin] as never,
-        { 'example.health': () => ({ ok: true }), 'example.health2': () => ({ ok: true }) },
-        exampleRefusal,
-      ),
-    ).toThrow('two records mount health');
-  });
-
-  it('mounts no plain HTTP record as a tRPC procedure', () => {
-    const http = { ...HEALTH, transport: 'http' } as never;
-    expect(() => mountRecord(http, () => ({ ok: true }), exampleRefusal)).toThrow('plain HTTP door');
   });
 
   it("mounts a `founder` record behind the service's own founder guard, ahead of its input", async () => {

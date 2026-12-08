@@ -33,11 +33,11 @@ export function networkLabel(chainId: number | null | undefined): { name: string
   return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
 }
 
-export type Source<T> =
+type Source<T> =
   | { readonly status: 'ok'; readonly data: T; readonly asOf: string }
   | { readonly status: 'down'; readonly reason: string; readonly asOf: string | null };
 
-export interface ChainFacts {
+interface ChainFacts {
   readonly reachable: boolean;
   readonly configuredChainId: number;
   readonly observedChainId: number | null;
@@ -46,17 +46,17 @@ export interface ChainFacts {
   readonly reason: string | null;
   readonly refusalCode: string | null;
 }
-export interface IndexerFacts {
+interface IndexerFacts {
   readonly haltedReason: string | null;
   readonly finalizedHeight: number | null;
   readonly behindBy: number | null;
   readonly clobLive: boolean;
   readonly clobKind: string;
 }
-export interface DexFacts {
+interface DexFacts {
   readonly ammVenueWired: boolean;
 }
-export interface HealthFacts {
+interface HealthFacts {
   readonly relayEnabled: boolean;
 }
 
@@ -165,7 +165,7 @@ export const ACTION_LABELS: Readonly<Record<ProtocolAction, string>> = {
   unstake: 'Unstake',
 };
 
-export type BlockerCode =
+type BlockerCode =
   | 'p1_go'
   | 'no_chain_service'
   | 'no_bridge_service'

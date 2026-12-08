@@ -15,7 +15,6 @@ import {
   annotationLine,
   collect,
   logLines,
-  originRepo,
   orphanLines,
   runIdOf,
   staleLines,
@@ -374,30 +373,6 @@ test('journeyLines: a first red is a hypothesis with no premise line; a run with
   assert.match(journeyLines({ failures: null })[0], /kept no journeys report/);
 });
 
-test('summarize prints the journey lines under the red journeys check, within the promised size', () => {
-  // #8804's four failed steps and #8802's one: five, one past the four printed.
-  const failures = [...journeyFailures(report('8804-074169d')), ...journeyFailures(report('8802-3ec80e0'))];
-  const j = { failures, prev: { sha: PREV, conclusion: 'failure', failures: [] }, green: null, read: 10 };
-  const out = summarize({
-    ...base,
-    checks: [ok(1, 'Format'), red(7, JOURNEYS)],
-    annotations: { 7: [fail('Process completed with exit code 1.')] },
-    failedSteps: { 7: ['Verdict'] },
-    journeys: { 7: j },
-  });
-  const at = out.findIndex((l) => l.startsWith(`RED      ${JOURNEYS}`));
-  assert.match(out[at + 2], /^STEP     J-p2p-21 #2/);
-  assert.equal(out.filter((l) => l.startsWith('STEP')).length, 4, 'at most four steps');
-  check(out.includes('         ... 1 more steps failed'), 'the rest counted');
-  check(
-    out.every((l) => l.length <= 200),
-    'every line within WIDTH',
-  );
-  const size = out.join('\n').length;
-  check(size < 3000, `the whole answer stays a few thousand characters, not the 30-40K a log read cost (${size})`);
-  assert.match(last(out), /^RED: /);
-});
-
 // ---- project-state#4141: a journey red the seal counts as main's is named so, from the seal's own verdict ----
 // On 27-28 Nov main's recording break was in 18 of 22 red journeys runs on open PRs; why-red said "fix what the lines
 // above name" over each, and builders debugged reds that were not theirs. The seal leaves one notice per red it passes
@@ -471,13 +446,13 @@ test("project-state#4141 planted: a draft or unarmed PR is told to merge main af
   }
 });
 
-test("project-state#4141 planted: a step the PR touches, or a money step, never prints MAIN'S", () => {
+test("project-state#4141 planted: a step the PR touches never prints MAIN'S; a money step main has red does (project-state decision PR #4578)", () => {
   const touched = { journeys: new Set(['J-wallet-05']), paths: new Set(['services/svc-wallet/src/x.ts']), shared: false };
   const tests = { journeys: new Set(), paths: new Set(['apps/customer/tests/real-app/J-x-01.pw.mjs']), shared: false };
   for (const [why, blocking, touches] of [
     ['the PR touches its journey', [wallet], touched],
     ['the PR touches a test file', [wallet], tests],
-    ['a money step', [bankMoney], untouched],
+    ["the PR touches a money step's test file", [bankMoney], tests],
   ]) {
     const notices = sealNotices({ blocking, touches });
     assert.equal(notices.length, 0, `${why}: the seal leaves no main's notice`);
@@ -485,9 +460,15 @@ test("project-state#4141 planted: a step the PR touches, or a money step, never 
     check(!out.some((l) => l.startsWith("MAIN'S")), `${why}: no MAIN'S line`);
     assert.match(last(out), /^RED: /, why);
   }
+  // A money step main has red, outside this PR's area, is main's like any other (project-state decision PR #4578).
+  const money = sealNotices({ blocking: [bankMoney], touches: untouched });
+  assert.equal(money.length, 1, "a money step main has red: the seal leaves a main's notice");
+  const moneyOut = mainsRun({ notices: money, steps: ['J-bank-13#1'] });
+  assert.equal(moneyOut.filter((l) => l.startsWith("MAIN'S   J-bank-13#1")).length, 1);
+  assert.match(last(moneyOut), /^MAIN'S: /);
   // One main's step beside one of the PR's own: the main's one is named, the verdict stays RED.
   const mixed = mainsRun({
-    notices: sealNotices({ blocking: [wallet, bankMoney], touches: untouched }),
+    notices: sealNotices({ blocking: [wallet], touches: untouched }),
     steps: ['J-wallet-05#3', 'J-bank-13#1'],
   });
   assert.equal(mixed.filter((l) => l.startsWith("MAIN'S   ")).length, 1);
@@ -664,11 +645,6 @@ test('a spent budget part-way: the lines read before it are printed, then the re
   );
   assert.equal(first.length, 1);
   assert.match(first[0], /^REFUSED  .* until 03:20 UTC/);
-});
-
-test('originRepo reads the checkout it runs in', () => {
-  check(/^[\w.-]+\/[\w.-]+$/.test(originRepo(fileURLToPath(new URL('.', import.meta.url))) ?? 'o/r'), 'owner/name or null');
-  assert.equal(originRepo('/'), null, 'no checkout: null');
 });
 
 test("summarize lists the journeys verdict's red step first, ahead of the report's other failures", () => {

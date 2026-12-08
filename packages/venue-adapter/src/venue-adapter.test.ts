@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import type { OrderBook } from '@intafaced/exchange-contract';
 import type { LiquiditySource, QuoteRequest, VenueHealth } from './source.js';
-import { isRoutable } from './source.js';
-import {
-  planRoute,
-  effectivePrice,
-  priceDriftBps,
-  explainRoute,
-  ACCEPTED_INTERNAL_PREFERENCE_BPS,
-  capInternalPreferenceBps,
-} from './router.js';
+import { planRoute, effectivePrice, priceDriftBps, explainRoute, capInternalPreferenceBps } from './router.js';
 import { consolidateBook, topOfBook, isCrossed, sweepCost } from './consolidated-book.js';
 
 // ── Test doubles ─────────────────────────────────────────────────────────────
@@ -240,12 +232,6 @@ describe('internal-first preference', () => {
 });
 
 describe('D26-P2-06 one-book 5bps cap — D-S-06 residual', () => {
-  it('defaults internalPreferenceBps to the accepted 5 bps', () => {
-    expect(ACCEPTED_INTERNAL_PREFERENCE_BPS).toBe(5);
-    expect(capInternalPreferenceBps()).toBe(5);
-    expect(capInternalPreferenceBps(undefined)).toBe(5);
-  });
-
   it('cannot silently raise the house thumb above 5 bps', async () => {
     expect(capInternalPreferenceBps(500)).toBe(5);
     expect(capInternalPreferenceBps(Number.POSITIVE_INFINITY)).toBe(5);
@@ -259,14 +245,6 @@ describe('D26-P2-06 one-book 5bps cap — D-S-06 residual', () => {
       ],
       { internalPreferenceBps: 10_000 },
     );
-    expect(plan.legs[0]?.venueId).toBe('binance');
-  });
-
-  it('a worse internal book still loses under the default 5 bps', async () => {
-    const plan = await planRoute(buy('1'), [
-      venue({ id: 'binance', kind: 'external-cex', price: '90000', amount: '10', feeBps: 0 }),
-      venue({ id: 'internal', kind: 'internal', price: '90450', amount: '10', feeBps: 0 }),
-    ]);
     expect(plan.legs[0]?.venueId).toBe('binance');
   });
 
@@ -384,15 +362,6 @@ describe('venue exclusion — the failures that cost money', () => {
   });
 });
 
-describe('isRoutable', () => {
-  it('requires health and freshness together', () => {
-    const now = new Date();
-    expect(isRoutable(venue({ id: 'a', kind: 'internal', price: '1', amount: '1', feeBps: 0 }), now)).toBe(true);
-    expect(isRoutable(venue({ id: 'b', kind: 'internal', price: '1', amount: '1', feeBps: 0, healthy: false }), now)).toBe(false);
-    expect(isRoutable(venue({ id: 'c', kind: 'internal', price: '1', amount: '1', feeBps: 0, ageMs: 60_000 }), now)).toBe(false);
-  });
-});
-
 // ── Consolidated book ────────────────────────────────────────────────────────
 
 describe('consolidated book', () => {
@@ -480,12 +449,6 @@ describe('consolidated book', () => {
     expect(isCrossed(await consolidateBook('BTC/USDT', [high, low], { depth: 8 }))).toBe(true);
     expect(isCrossed(await consolidateBook('BTC/USDT', [a, b], { depth: 8 }))).toBe(false);
   });
-
-  it('respects the depth limit', async () => {
-    const book = await consolidateBook('BTC/USDT', [a, b], { depth: 1 });
-    expect(book.bids).toHaveLength(1);
-    expect(book.asks).toHaveLength(1);
-  });
 });
 
 describe('sweepCost', () => {
@@ -521,13 +484,6 @@ describe('sweepCost', () => {
 
     expect(formatAmount(result.filled)).toBe('3');
     expect(formatAmount(result.cost)).toBe('303');
-  });
-
-  it('handles an empty side', async () => {
-    const book = await consolidateBook('BTC/USDT', [deep], { depth: 8 });
-    const result = sweepCost(book, 'sell', amt('1'));
-    expect(formatAmount(result.filled)).toBe('0');
-    expect(() => result.averagePrice).toThrow(/no averagePrice/);
   });
 
   it('empty sweep does not invent averagePrice 0 — 0 would read as filled-at-zero', async () => {

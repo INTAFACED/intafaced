@@ -10,7 +10,7 @@ import type { Part } from '@/lib/part';
  * The Academy's numbers and reports centre on the founder console (AC-analytics-01, AC-analytics-02; J-academy-16).
  * Pure, so the server loaders, the route and the browser component share it.
  */
-export type { AcademyLearnerSummaries, AcademyOpsMetrics, AcademyReportCentreTask, AcademyReportCentreTasks };
+export type { AcademyReportCentreTask };
 
 /** Days the activity table covers, today (UTC) last. */
 export const ACTIVITY_DAYS = 14;

@@ -13,8 +13,9 @@
  *   - a value from an entry that imports `server-only`, into a file that is neither server-only nor a test: the browser
  *     would load the server's entry (a type-only import is erased, so it is safe);
  *   - a name the entry already exports from another file: the import would change what it reads.
- * `typeof import('<inside>')` beside `vi.mock('<inside>', …)` moves both to the entry, so the test mocks the module its
- * subject imports. A missing entry is written with the header the others carry, server-only when what it exports is.
+ * `typeof import('<inside>')` in a `vi.mock('<inside>', …)` factory moves to the entry; the mock stays on the file. A mock of
+ * the file reaches every importer, the entry's re-export included; a mock of the entry misses a file that imports it
+ * directly, and two mocks of two files would become one. A missing entry is written with the header the others carry, server-only when what it exports is.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -112,19 +113,18 @@ const NEW_ENTRY = (name, serverOnly) =>
     '',
   ].join('\n');
 
-/** The import site whose specifier is text[start, end): { names: [{ name, type }], mock? } or { hand: why }. */
+/** The import site whose specifier is text[start, end): { names: [{ name, type }] } or { hand: why }. */
 export function siteOf(text, start, end) {
   const code = withoutComments(text);
   const before = code.slice(0, start);
   const quoted = text.slice(start, end);
   if (/typeof\s+import\(\s*$/u.test(before)) {
-    // typeof import('<inside>') in a vi.mock factory: the mock moves with it.
+    // typeof import('<inside>') in a vi.mock factory of the same file: only the type moves; the mock stays on the file.
     const esc = quoted.slice(1, -1).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
     const calls = [...before.matchAll(new RegExp(`vi\\.(?:mock|doMock)\\(\\s*(['"])${esc}\\1`, 'gu'))];
     const call = calls.at(-1);
     if (!call) return { hand: '`typeof import()` outside a vi.mock of the same module' };
-    const at = call.index + call[0].length - quoted.length;
-    return { names: [], mock: { start: at, end: at + quoted.length } };
+    return { names: [] };
   }
   if (/import\(\s*$/u.test(before)) return { hand: 'a dynamic `import()`' };
   const heads = [...before.matchAll(/(?:^|[;\n])\s*(import|export)\b/gu)];
@@ -153,6 +153,12 @@ export function plan(list, root = ROOT) {
     const target = src && resolveSpec(f.file, f.spec, src);
     if (!target) {
       hand.push(`${where}: cannot resolve the import`);
+      continue;
+    }
+    // A plain-JavaScript module on either side (a Playwright spec, fixture or mock): Node loads it without the build, so it
+    // cannot read a TypeScript entry. What both use goes to shared/, as shared/wire.fixtures.mjs did.
+    if (/\.[cm]js$/u.test(f.file) || /\.[cm]js$/u.test(target)) {
+      hand.push(`${where}: a plain-JavaScript module cannot read the TypeScript entry: move what both use into shared/`);
       continue;
     }
     const text = textOf(f.file);
@@ -208,7 +214,6 @@ export function plan(list, root = ROOT) {
     const quote = text[start];
     const fileEdits = edits.get(f.file) ?? [];
     fileEdits.push({ start, end, text: `${quote}${spec}${quote}` });
-    if (site.mock && !fileEdits.some((e) => e.start === site.mock.start)) fileEdits.push({ ...site.mock, text: `${quote}${spec}${quote}` });
     edits.set(f.file, fileEdits);
   }
   return { edits, entries, hand };

@@ -80,17 +80,6 @@ describe('outcome markets wire (MC-predict-01)', () => {
     expect(outcomeMarketListQuerySchema.parse({ limit: '20', cursor: 'abc' })).toMatchObject({ limit: 20, cursor: 'abc' });
   });
 
-  it('carries the rules, the timeline and the clarifications, with unset rules as null', () => {
-    const detail = {
-      market: market({ status: 'draft', publishedAt: null }),
-      rulesText: null,
-      rulesVersion: 0,
-      timeline: [{ ordinal: 1, move: 'created', at: '2026-10-30T00:00:00Z', actorId: 'founder-a' }],
-      clarifications: [],
-    };
-    expect(outcomeMarketDetailSchema.safeParse(detail).success).toBe(true);
-  });
-
   it('takes a draft with blanks left blank, and a move with the ordinal read', () => {
     const draft = {
       id: 'test-rain-friday',

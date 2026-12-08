@@ -14,7 +14,7 @@ import { hstsSettings } from '@/lib/security-headers.mjs';
  * Pure: the environment is an argument, so a test drives what a half-configured console shows.
  */
 
-export interface SettingDef {
+interface SettingDef {
   readonly name: string;
   readonly what: string;
   /** What stops while this is blank. Null: blank is a legitimate value, it stops nothing. */
@@ -35,7 +35,7 @@ const isSeconds = (raw: string) =>
   /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(Number(raw)) ? null : 'Not a number of seconds, so it is read as unset.';
 
 /** Every environment setting this console reads (each is read in this app; a test pins the list to the code). */
-export const CONSOLE_SETTINGS: readonly SettingDef[] = [
+const CONSOLE_SETTINGS: readonly SettingDef[] = [
   {
     name: 'EDGE_URL',
     what: 'Where this console reaches the platform (svc-edge).',

@@ -19,9 +19,9 @@ export type OmsKillInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
+type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
-export type OmsKillChild = {
+type OmsKillChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsKillChildOutcome;
@@ -29,13 +29,13 @@ export type OmsKillChild = {
   readonly reason?: string;
 };
 
-export type OmsKillOk = {
+type OmsKillOk = {
   readonly ok: true;
   readonly scope: { readonly account?: string; readonly session?: string };
   readonly children: readonly OmsKillChild[];
 };
 
-export type OmsKillRefuse =
+type OmsKillRefuse =
   | { readonly ok: false; readonly reason: 'missing_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };
