@@ -352,9 +352,15 @@ export function TopBar({
           session ? (
             <AccountButton onSignOut={onSignOut} />
           ) : restoring ? null : (
-            <a className="tb-login" href={signIn}>
-              {t('Log in')}
-            </a>
+            // Signed out, the room's bar offers both ways in, as the app's own bar does (J-home-ia-07 #4).
+            <>
+              <a className="tb-login" href={signIn}>
+                {t('Log in')}
+              </a>
+              <a className="tb-signup" href="/register">
+                {t('Sign up')}
+              </a>
+            </>
           ),
           slots.account,
         )}
