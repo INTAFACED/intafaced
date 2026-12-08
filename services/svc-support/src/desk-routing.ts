@@ -170,6 +170,9 @@ const fromTicketRow = (r: TicketRoutingRow): TicketRouting => ({
   stateAt: iso(r.state_at),
 });
 
+/** Each group's last-assigned agent, held by this process. */
+const turnCursors = new Map<string, string>();
+
 export class SqlRoutingBook implements RoutingBook {
   constructor(private readonly sql: Sql) {}
 
@@ -345,7 +348,7 @@ export class SqlRoutingBook implements RoutingBook {
           skills: c.skills ?? [],
           load: Number(c.load),
         })),
-        { mode: set.mode, cursorUserId: set.cursor_user_id, requiredSkill, nowMs: Date.parse(at), heartbeatWindowSeconds },
+        { mode: set.mode, cursorUserId: turnCursors.get(groupId) ?? null, requiredSkill, nowMs: Date.parse(at), heartbeatWindowSeconds },
       );
       if (!chosen) {
         await tx`
@@ -380,7 +383,7 @@ export class SqlRoutingBook implements RoutingBook {
           toStatus: assigned[0].status as 'pending',
         });
       }
-      await tx`UPDATE support.group_routing SET cursor_user_id = ${chosen.userId} WHERE group_id = ${groupId}`;
+      turnCursors.set(groupId, chosen.userId);
       await tx`
         INSERT INTO support.ticket_routing (ticket_id, state, state_at) VALUES (${ticketId}, 'assigned', ${at})
         ON CONFLICT (ticket_id) DO UPDATE SET state = 'assigned', state_at = EXCLUDED.state_at
