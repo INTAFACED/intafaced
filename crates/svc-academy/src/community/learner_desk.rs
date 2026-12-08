@@ -238,7 +238,7 @@ pub fn page(pool: &Db<'_>, user_id: &str, can_change: bool, now: Instant) -> Res
         let tags = rows(
             db,
             &format!(
-                "SELECT tag, added_by::text, {} FROM academy.learner_tags WHERE user_id = $1::text::uuid ORDER BY tag",
+                "SELECT tag, added_by::text, {} FROM academy.learner_tags WHERE added_by = $1::text::uuid ORDER BY tag",
                 ms("added_at")
             ),
             &[&user_id],
