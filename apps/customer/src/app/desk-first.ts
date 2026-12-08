@@ -88,7 +88,8 @@ function firstScript(parts: string[][][]): string {
     el.setAttribute('fetchpriority', 'low');
     document.head.appendChild(el);
   };
-  for (var e = 0; e < parts.length; e++) early(parts[e][0][0], parts[e].slice(1));
+  // scripts only: the stylesheet, fetched early, arrived ahead of the two reads and held the first view back ~300 ms
+  for (var e = 0; e < parts.length; e++) if (parts[e][0][0] === 'script' || !parts[e].some(function (a) { return a[0] === 'rel' && a[1] === 'stylesheet'; })) early(parts[e][0][0], parts[e].slice(1));
   var put = function (parent, tag, attrs, text) {
     var el = document.createElement(tag);
     for (var k in attrs || {}) el.setAttribute(k, attrs[k]);
