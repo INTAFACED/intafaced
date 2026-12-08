@@ -104,11 +104,11 @@ export async function listSessions(
   >`
     SELECT id, family_id, created_at, signed_in_at, last_used_at, device, user_agent, ip, country
     FROM (
-      SELECT DISTINCT ON (s.family_id) s.id, s.family_id, s.created_at, coalesce(s.active_at, s.created_at) AS last_used_at, s.device, s.user_agent, s.ip, s.country,
+      SELECT DISTINCT ON (s.id) s.id, s.family_id, s.created_at, coalesce(s.active_at, s.created_at) AS last_used_at, s.device, s.user_agent, s.ip, s.country,
         (SELECT min(f.created_at) FROM sessions f WHERE f.user_id = s.user_id AND f.family_id = s.family_id) AS signed_in_at
       FROM sessions s
-      WHERE s.user_id = ${named} AND s.revoked = false AND s.expires_at > now()
-      ORDER BY s.family_id, s.created_at DESC, s.id DESC
+      WHERE s.user_id = ${named} AND s.expires_at > now()
+      ORDER BY s.id, s.created_at DESC
     ) live
     WHERE ${after ? sql`(created_at, id) < (${after.createdAt}, ${after.id})` : sql`true`}
     ORDER BY created_at DESC, id DESC
