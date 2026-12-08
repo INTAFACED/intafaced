@@ -1,5 +1,6 @@
-import { lazy, useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
 import { navigate } from '../../../app/location';
+import { lazyPart } from '../../../shared/lazy-room';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { venueMarketNamed } from '../desk/market';
@@ -50,18 +51,22 @@ import {
   TicketRead,
   UnlistedNotice,
   type AccountRowBase,
+  preloadBlotter,
 } from './desk-reads';
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
 
 // Parts of panels a first open does not draw before the chart (the account, every venue's positions, the contract's
 // rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel).
-const AllVenuesPositions = lazy(() =>
+const AllVenuesPositions = lazyPart(() =>
   import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
 );
-const VenueAccountPanel = lazy(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
-const loadRules = () => import('./VenueContractRules');
-const ContractStrip = lazy(() => loadRules().then((m) => ({ default: m.ContractStrip })));
-const MarketRules = lazy(() => loadRules().then((m) => ({ default: m.MarketRules })));
+const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
+const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
+const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+
+/** Loads every part above, so a test draws the desk as a browser does once they have arrived. */
+export const preloadDeskParts = () =>
+  Promise.all([...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules].map((part) => part.preload()), preloadBlotter()]);
 
 /** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
