@@ -111,7 +111,7 @@ export function validateBallot(votingType: VotingType, choiceCount: number, ball
 }
 
 /** Floor of the square root of a non-negative bigint, by Newton's method. No float. */
-export function isqrt(value: bigint): bigint {
+function isqrt(value: bigint): bigint {
   if (value < 0n) throw new RangeError('isqrt of a negative number');
   if (value < 2n) return value;
   let x = value;

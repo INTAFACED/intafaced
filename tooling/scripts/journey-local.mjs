@@ -115,7 +115,7 @@ export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.exists
 }
 
 /** The GitHub run that proves a journey, for a builder who cannot run it here. */
-export const githubRun = (branch, files) => `gh workflow run real-app-journeys.yml --ref ${branch} -f journeys="${files.join(' ')}"`;
+const githubRun = (branch, files) => `gh workflow run real-app-journeys.yml --ref ${branch} -f journeys="${files.join(' ')}"`;
 
 /** The start's output -> why it refused, in its own words, or null. */
 export function refusal(text) {

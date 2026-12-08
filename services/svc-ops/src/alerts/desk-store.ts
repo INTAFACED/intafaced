@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { RuleFields } from './rules.js';
-import { createMemoryNotify, createPgNotify, type AlertNotifyStore } from './notify-store.js';
+import { createPgNotify, type AlertNotifyStore } from './notify-store.js';
 import {
   OPS_ALERT_ACTOR_UNSET,
   OPS_ALERT_LABEL_REQUIRED,
@@ -274,135 +274,6 @@ function preparedTemplate(input: { readonly title: string; readonly body: string
   if (!title) throw new OpsError(OPS_ALERT_TEMPLATE_TITLE_UNSET, 'The template title is blank. Nothing was saved.');
   if (!body) throw new OpsError(OPS_ALERT_TEMPLATE_BODY_UNSET, 'The template body is blank. Nothing was saved.');
   return { title, body, variables: parseTemplateVariables(input.variables) };
-}
-
-interface HeartbeatHit extends HeartbeatRow {
-  readonly key: string;
-  readonly fingerprint: string;
-}
-
-interface TemplateHit {
-  readonly key: string;
-  readonly fingerprint: string;
-  readonly row: TemplateRow;
-}
-
-function appendBeat(rows: HeartbeatHit[], input: Parameters<AlertDeskStore['recordHeartbeat']>[0]): HeartbeatRow {
-  const actor = assertActor(input.actor);
-  const prior = rows.find((row) => row.key === input.key);
-  if (prior) {
-    if (prior.fingerprint !== input.fingerprint) {
-      throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different heartbeat.');
-    }
-    return { key: prior.key, actor: prior.actor, reason: prior.reason, recordedAt: prior.recordedAt };
-  }
-  const row = { key: input.key, actor, reason: input.reason, recordedAt: input.at };
-  rows.push({ ...row, fingerprint: input.fingerprint });
-  return row;
-}
-
-export function createMemoryAlertDesk(): AlertDeskStore {
-  const beats: HeartbeatHit[] = [];
-  const testBeats: HeartbeatHit[] = [];
-  const templates = new Map<string, TemplateRow>();
-  const templateKeys: TemplateHit[] = [];
-  let policy: QualityPolicy | null = null;
-  const policyKeys: { key: string; fingerprint: string; row: QualityPolicy }[] = [];
-
-  const notify = createMemoryNotify();
-  return {
-    ...notify,
-    async recordHeartbeat(input) {
-      return appendBeat(beats, input);
-    },
-    async recordTestBeat(input) {
-      return appendBeat(testBeats, input);
-    },
-    async latestHeartbeat() {
-      const last = beats[beats.length - 1];
-      return last ? { key: last.key, actor: last.actor, reason: last.reason, recordedAt: last.recordedAt } : null;
-    },
-    async saveTemplate(input) {
-      const actor = assertActor(input.actor);
-      const prior = templateKeys.find((row) => row.key === input.key);
-      if (prior) {
-        if (prior.fingerprint !== input.fingerprint) {
-          throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different template.');
-        }
-        return prior.row;
-      }
-      const prepared = preparedTemplate(input);
-      const current = templates.get(input.name) ?? null;
-      if (current && input.expectedVersion === undefined) {
-        throw new OpsError(OPS_TEMPLATE_NAME_TAKEN, `A template named ${input.name} already exists. Nothing was saved.`);
-      }
-      if (current?.version !== input.expectedVersion && !(current === null && input.expectedVersion === undefined)) {
-        throw new OpsError(
-          OPS_ALERT_TEMPLATE_VERSION_STALE,
-          current
-            ? `The template is at version ${current.version}, not ${input.expectedVersion ?? 'a new template'}.`
-            : 'No such template to update.',
-        );
-      }
-      assertTemplateVariablesSavable(policy, prepared.title, prepared.body, prepared.variables);
-      const row: TemplateRow = {
-        name: input.name,
-        title: prepared.title,
-        body: prepared.body,
-        variables: prepared.variables,
-        version: (current?.version ?? 0) + 1,
-        actor,
-        reason: input.reason,
-        updatedAt: input.at,
-      };
-      templates.set(input.name, row);
-      templateKeys.push({ key: input.key, fingerprint: input.fingerprint, row });
-      return row;
-    },
-    async getTemplate(name) {
-      return templates.get(name) ?? null;
-    },
-    async listTemplates(limit) {
-      return [...templates.values()].sort((a, b) => (a.name < b.name ? -1 : 1)).slice(0, limit);
-    },
-    async getPolicy() {
-      return policy;
-    },
-    async savePolicy(input) {
-      const actor = assertActor(input.actor);
-      const requirements = parseRequirements(input.requirements);
-      const prior = policyKeys.find((row) => row.key === input.key);
-      if (prior) {
-        if (prior.fingerprint !== input.fingerprint) {
-          throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, 'This idempotency key was already used for a different quality policy.');
-        }
-        return prior.row;
-      }
-      if (policy?.version !== input.expectedVersion && !(policy === null && input.expectedVersion === undefined)) {
-        throw new OpsError(
-          OPS_ALERT_QUALITY_VERSION_STALE,
-          policy
-            ? `The quality policy is at version ${policy.version}, not ${input.expectedVersion ?? 'a new policy'}.`
-            : 'No quality policy to update.',
-        );
-      }
-      const row: QualityPolicy = {
-        version: (policy?.version ?? 0) + 1,
-        requirements,
-        actor,
-        reason: input.reason,
-        updatedAt: input.at,
-      };
-      policy = row;
-      policyKeys.push({ key: input.key, fingerprint: input.fingerprint, row });
-      return row;
-    },
-    async assertWritable(fields) {
-      if (!policy || policy.requirements.length === 0) return;
-      const missing = missingRequirements(fields, policy.requirements).filter((req) => req.mode === 'enforce');
-      if (missing.length > 0) throw new OpsError(OPS_ALERT_LABEL_REQUIRED, enforcedMessage(missing));
-    },
-  };
 }
 
 const iso = (d: Date) => d.toISOString();

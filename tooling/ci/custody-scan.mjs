@@ -36,7 +36,8 @@
  *
  * COVERED (checks 1–2): the services whose `planes` is exactly ['protocol'] and
  * whose `custodial` is false — DERIVED from packages/config/src/modules.ts —
- * plus every .sol file underneath them and a root contracts/.
+ * in TypeScript (services/<name>) or Rust (crates/<name>/src), plus every .sol
+ * file underneath them and a root contracts/.
  *
  * NOT COVERED, deliberately:
  *   · The other services under services/, including every custodial one.
@@ -127,6 +128,19 @@ const WRITE_SURFACE = [
   },
 ];
 
+/**
+ * The same write surface in a Protocol Plane service written in Rust (`crates/<service>/src`): sending a ledger recipe,
+ * naming the ledger's posting doors, or loading the internal service secret, which is what signs a call to them.
+ */
+const RUST_WRITE_SURFACE = [
+  { pattern: /\.post_recipe\s*\(/, reason: 'sends a ledger recipe (.post_recipe) — that is custody' },
+  { pattern: /"[^"\n]*\b(postRecipe|ledger\.post)\b[^"\n]*"/, reason: 'names a ledger posting door — that posts' },
+  {
+    pattern: /"INTERNAL_SERVICE_SECRET"|\binternal_service\s*\(|\bs2s::/,
+    reason: 'loads the internal service secret, the one that reaches ledger.post',
+  },
+];
+
 /** Solidity patterns that would hand the platform withdrawal power. */
 const CONTRACT_RISKS = [
   {
@@ -154,16 +168,20 @@ const violations = [];
 let filesScanned = 0;
 
 // ── Check 1: no ledger writes on the Protocol Plane ─────────────────────────
+// A service is its TypeScript under services/<service>, or its Rust crate's src/ once it moved to Rust (crates/<service>).
+const CRATES = join(ROOT, 'crates');
+const sourcesOf = (service) => [
+  ...walk(join(SERVICES, service), ['.ts', '.tsx']).map((file) => [file, WRITE_SURFACE]),
+  ...walk(join(CRATES, service, 'src'), ['.rs']).map((file) => [file, RUST_WRITE_SURFACE]),
+];
+const built = (service) => existsSync(join(SERVICES, service)) || existsSync(join(CRATES, service, 'src'));
 for (const service of PROTOCOL_PLANE_SERVICES) {
-  const dir = join(SERVICES, service);
-  if (!existsSync(dir)) continue;
-
-  for (const file of walk(dir, ['.ts', '.tsx'])) {
+  for (const [file, surface] of sourcesOf(service)) {
     filesScanned++;
     const content = readFileSync(file, 'utf8');
     const rel = relative(ROOT, file);
 
-    for (const { pattern, reason } of WRITE_SURFACE) {
+    for (const { pattern, reason } of surface) {
       if (pattern.test(content)) {
         violations.push({
           check: 'ledger-write-on-protocol-plane',
@@ -247,11 +265,11 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-const scanned = PROTOCOL_PLANE_SERVICES.filter((s) => existsSync(join(SERVICES, s)));
+const scanned = PROTOCOL_PLANE_SERVICES.filter(built);
 // Name the registered-but-unbuilt services out loud. The count alone reads as
 // full coverage of the registry, and it is not: svc-chain is declared in
 // modules.ts and has no directory, so "3 services" silently means "3 of 4".
-const pending = PROTOCOL_PLANE_SERVICES.filter((s) => !existsSync(join(SERVICES, s)));
+const pending = PROTOCOL_PLANE_SERVICES.filter((s) => !built(s));
 console.log(
   `✓ custody-scan clean — ${filesScanned} files across ${scanned.length} Protocol Plane service(s) derived from modules.ts` +
     `${scanned.length === 0 ? ' (none built yet — check re-arms automatically when the first one lands)' : ''}` +

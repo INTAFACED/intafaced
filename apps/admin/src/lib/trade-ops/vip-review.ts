@@ -18,7 +18,7 @@ export interface VipTrialRules {
   readonly days: number;
 }
 
-export interface VipTrial {
+interface VipTrial {
   readonly key: string;
   readonly tierId: string;
   readonly days: number;

@@ -13,7 +13,7 @@ import { recordMarkoutsForParent, type OmsMarkoutsResult } from './oms-tca-marko
 import type { EmsOrderStore } from './oms-ems-store.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsTcaDoorBody = {
+type OmsTcaDoorBody = {
   readonly parentClientOrderId?: string;
   readonly clientOrderId?: string;
   readonly executionGroupId?: string;
@@ -46,7 +46,7 @@ function withStores(body: OmsTcaDoorBody, deps: OmsTcaDoorDeps): OmsTcaDoorBody 
 }
 
 /** Pure door — tests call this. Claim refuse first, then mill hitch. */
-export function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRunResult {
+function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRunResult {
   const claim = refuseUnsetTcaClaim({
     ownerBenchmark: body.ownerBenchmark,
     retainedMarketData: body.retainedMarketData,

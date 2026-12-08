@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
+import { threadId } from 'node:worker_threads';
 import { drizzleConfig } from './migrate.js';
 import { isSerializationFailure } from './connection.js';
 import {
@@ -257,7 +258,8 @@ describe.skipIf(!live)('createTestDb setup failure cleanup', () => {
 
     try {
       expect(db.url).toBe(L1280_URL);
-      expect(db.schema).toMatch(new RegExp(`^test_${service}_${process.pid}_\\d+$`));
+      // The worker thread is in the name: vitest's thread pool runs several files in one process at once.
+      expect(db.schema).toMatch(new RegExp(`^test_${service}_${process.pid}_${threadId}_\\d+$`));
       expect(typeof db.truncateAll).toBe('function');
       expect(typeof db.drop).toBe('function');
 

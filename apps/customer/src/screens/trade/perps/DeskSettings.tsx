@@ -41,6 +41,9 @@ import './desk-settings.css';
 
 type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
 
+/** The settings menu as the redesign draws it: the kit's menu, over 100ms, with the desk's own knob (overlays.css). */
+const SETTINGS_MENU_LOOK = { list: 'lt-menu lo-settings-menu', item: 'lt-menu-item', knob: 'lo-switch-knob' };
+
 /**
  * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
  * settings dialog it opens, a list of pages at the start and the chosen page beside it, the phone pairing dialog
@@ -108,6 +111,7 @@ export function DeskSettingsKey({
         className="topbar-icon"
         container={container}
         testId="perps-settings-key"
+        look={SETTINGS_MENU_LOOK}
         items={[
           {
             key: 'settings',

@@ -24,7 +24,7 @@ export class DisableUserError extends Error {
   }
 }
 
-export function requireDisableUserId(value: string | null | undefined): string {
+function requireDisableUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {

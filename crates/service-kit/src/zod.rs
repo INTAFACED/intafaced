@@ -33,10 +33,30 @@ impl Issue {
             .collect();
         out.push((
             "path".to_owned(),
-            Json::Array(self.path.iter().map(Json::str).collect()),
+            Json::Array(self.path.iter().map(|p| path_element(p)).collect()),
         ));
         out.push(("message".to_owned(), Json::str(self.message.clone())));
         Json::Object(out)
+    }
+}
+
+/// An array element's place in a path, as zod prints it: a number, not a string (`index`).
+const INDEX_MARK: char = '\u{1}';
+
+/// `path` and then the array element `i`: zod prints an element's index as a number (`["quotes", 0, "feeBps"]`).
+pub fn index(path: &[String], i: usize) -> Vec<String> {
+    let mut p = path.to_vec();
+    p.push(format!("{INDEX_MARK}{i}"));
+    p
+}
+
+fn path_element(p: &str) -> Json {
+    match p
+        .strip_prefix(INDEX_MARK)
+        .and_then(|d| d.parse::<i64>().ok())
+    {
+        Some(i) => Json::int(i),
+        None => Json::str(p),
     }
 }
 
@@ -147,6 +167,50 @@ impl Ctx {
         }
     }
 
+    /// `.regex(pattern, message)`: the regex check with the schema's own message.
+    pub fn regex_message(&mut self, ok: bool, pattern: &str, message: &str, path: &[String]) {
+        if !ok {
+            self.issues.push(Issue::new(
+                vec![
+                    ("origin", Json::str("string")),
+                    ("code", Json::str("invalid_format")),
+                    ("format", Json::str("regex")),
+                    ("pattern", Json::str(pattern)),
+                ],
+                path,
+                message.to_owned(),
+            ));
+        }
+    }
+
+    /// `z.array(...)`: the elements, or an issue.
+    pub fn array<'a>(&mut self, v: Option<&'a Json>, path: &[String]) -> Option<&'a [Json]> {
+        match v {
+            Some(Json::Array(items)) => Some(items),
+            other => {
+                self.invalid_type("array", other, path);
+                None
+            }
+        }
+    }
+
+    /// A union none of whose options took the value, each having refused it with a type issue (`invalid_union`):
+    /// every option's issues, in the options' order, each path relative to the union's value.
+    pub fn union_failed(&mut self, options: Vec<Vec<Issue>>, path: &[String]) {
+        let errors = options
+            .iter()
+            .map(|issues| Json::Array(issues.iter().map(Issue::json).collect()))
+            .collect();
+        self.issues.push(Issue::new(
+            vec![
+                ("code", Json::str("invalid_union")),
+                ("errors", Json::Array(errors)),
+            ],
+            path,
+            "Invalid input".to_owned(),
+        ));
+    }
+
     /// `.superRefine` adding `{ code: 'custom', path, message }`.
     pub fn custom(&mut self, ok: bool, path: &[String], message: String) {
         if !ok {
@@ -218,15 +282,9 @@ impl Ctx {
         None
     }
 
-    /// `z.number().int().min(min).max(max)`: the integer, or issues. A non-finite number is refused as a type, a
-    /// fraction as `int` (and nothing more is checked); a number past the safe range is named and still bounds-checked.
-    pub fn int_between(
-        &mut self,
-        v: Option<&Json>,
-        min: i64,
-        max: i64,
-        path: &[String],
-    ) -> Option<i64> {
+    /// `z.number().int()`'s own checks: the type, a fraction, the safe range. `Some` for any integral number (one past
+    /// the safe range is named and still handed on for the bounds).
+    fn int_base(&mut self, v: Option<&Json>, path: &[String]) -> Option<f64> {
         let n = match v {
             Some(Json::Number(n)) if n.is_finite() => *n,
             Some(Json::Number(n)) => {
@@ -293,6 +351,19 @@ impl Ctx {
                 "Too small: expected int to be >=-9007199254740991".to_owned(),
             ));
         }
+        Some(n)
+    }
+
+    /// `z.number().int().min(min).max(max)`: the integer, or issues. A non-finite number is refused as a type, a
+    /// fraction as `int` (and nothing more is checked); a number past the safe range is named and still bounds-checked.
+    pub fn int_between(
+        &mut self,
+        v: Option<&Json>,
+        min: i64,
+        max: i64,
+        path: &[String],
+    ) -> Option<i64> {
+        let n = self.int_base(v, path)?;
         #[expect(
             clippy::cast_precision_loss,
             reason = "the bounds are small integers, exact in f64"
@@ -329,6 +400,32 @@ impl Ctx {
         )]
         let out = n as i64;
         (n >= lo && n <= hi).then_some(out)
+    }
+
+    /// `z.number().int().positive()`: the integer, or issues, as `int_between` checks it with an exclusive zero floor.
+    pub fn int_positive(&mut self, v: Option<&Json>, path: &[String]) -> Option<i64> {
+        let n = self.int_base(v, path)?;
+        if n <= 0.0 {
+            self.issues.push(Issue::new(
+                vec![
+                    ("origin", Json::str("number")),
+                    ("code", Json::str("too_small")),
+                    ("minimum", Json::int(0)),
+                    ("inclusive", Json::Bool(false)),
+                ],
+                path,
+                "Too small: expected number to be >0".to_owned(),
+            ));
+            return None;
+        }
+        const SAFE: f64 = 9_007_199_254_740_991.0;
+        // In the safe range, so the cast is exact.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "an integral value checked to lie within the safe range"
+        )]
+        let out = n as i64;
+        (n <= SAFE).then_some(out)
     }
 
     /// An object's own checks: anything but a plain object is refused as a type.

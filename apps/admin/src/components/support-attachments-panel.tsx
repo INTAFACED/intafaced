@@ -36,7 +36,7 @@ import { ConfirmStep, Failed } from './support-action-parts';
  * The file store and the scanner are deployment settings: shown here, never edited here.
  */
 
-export interface AttachmentsForm {
+interface AttachmentsForm {
   readonly drafts: AttachmentDrafts;
   readonly reason: string;
 }
