@@ -3,8 +3,8 @@ import { useEffect } from 'react';
 /**
  * The desk's parts beside its price (the ticket, the blotter, the account and contract panels, the panels a layout adds)
  * load once the chart has its first answer. On a phone their code and their first drawing would otherwise stand between
- * the opener and the price: on a cold open as bytes on the link, on a warm one as work while the chart draws (desk bench,
- * project-state#4597: lazy parts without this wait cost about 300 ms of warm reopen).
+ * the opener and the price: on a cold open as bytes on the link, on a warm one as work while the chart draws (on the desk
+ * bench's phone, lazy parts without this wait cost about 300 ms of warm reopen).
  *
  * They go at the first of: the chart shows a price, the chart's read settles with none (no trades, refused, failed), the
  * person presses a key or touches the page, or LATEST_MS after this file loaded. Tests never wait.

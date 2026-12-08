@@ -23,7 +23,7 @@ import { feeBasis, netAt } from './exit-figures';
 import { afterPrice } from '../../../shared/after-price';
 // The ticket and the positions and orders tables load when their panel is drawn (LayoutPanel's Suspense), once the chart
 // has its first answer, not with the desk: measured on the desk bench's phone, a first open ran none of them before the
-// chart was usable, and drawing them while the chart draws slowed a warm reopen (project-state#4597).
+// chart was usable, and drawing them while the chart draws slowed a warm reopen.
 const Ticket = lazyPart(afterPrice(() => import('./VenueTicket').then((m) => ({ default: m.Ticket }))));
 const Blotter = lazyPart(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter }))));
 const RecentOrders = lazyPart(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders }))));
