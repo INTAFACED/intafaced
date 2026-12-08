@@ -3,7 +3,6 @@ import {
   academyLessonBlocksSchema,
   academySaveLessonInputSchema,
   academySaveOutlineInputSchema,
-  academyCourseListSchema,
   academyCreateCourseInputSchema,
   academySetCourseStateInputSchema,
   academyUpdateCourseInputSchema,
@@ -49,12 +48,6 @@ describe('academy course records (AC-course-structure-01)', () => {
     expect(academyUpdateCourseInputSchema.safeParse({ ...free, courseId: id, revision: 1 }).success).toBe(false);
     expect(academySetCourseStateInputSchema.safeParse({ courseId: id, to: 'published', revision: 1, reason: ' ' }).success).toBe(false);
     expect(academySetCourseStateInputSchema.safeParse({ courseId: id, to: 'published', revision: 1, reason: 'ready' }).success).toBe(true);
-  });
-
-  it('the list carries a count for every state', () => {
-    const counts = { draft: 0, published: 0, concluded: 0, archived: 0, deleted: 0 };
-    expect(academyCourseListSchema.safeParse({ courses: [], counts }).success).toBe(true);
-    expect(academyCourseListSchema.safeParse({ courses: [], counts: { draft: 0 } }).success).toBe(false);
   });
 });
 

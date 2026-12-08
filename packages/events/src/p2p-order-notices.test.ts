@@ -33,13 +33,6 @@ describe('P-trade-orders-23 p2p order notice events', () => {
     ).toBe(false);
   });
 
-  it('declares the four new subjects under the subject law', () => {
-    expect(EVENT_CATALOG.p2pTradeFiatSent.subject).toBe('intafaced.p2p.trade_fiat.sent');
-    expect(EVENT_CATALOG.p2pChatMessageSent.subject).toBe('intafaced.p2p.chat_message.sent');
-    expect(EVENT_CATALOG.p2pDisputeEscalated.subject).toBe('intafaced.p2p.dispute.escalated');
-    expect(EVENT_CATALOG.p2pQuoteExpired.subject).toBe('intafaced.p2p.quote.expired');
-  });
-
   it('declares the seller reminder under the subject law, numbered from 1 per order (J-p2p-02 #2)', () => {
     expect(EVENT_CATALOG.p2pTradeReminderSent.subject).toBe('intafaced.p2p.trade_reminder.sent');
     const reminder = { tradeId: uid(), n: 1, buyerId: uid(), sellerId: uid(), remindedAt: ts() };

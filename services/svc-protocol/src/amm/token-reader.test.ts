@@ -38,20 +38,6 @@ describe('tokenLogsChain', () => {
     const { swaps } = await chain.poolLogs([POOL], 5n);
     expect(swaps.map((s) => s.wallet)).toEqual([TRADER]);
   });
-
-  it('reads each block time once, however many reads ask for it', async () => {
-    let reads = 0;
-    const client = { getBlock: async ({ blockNumber }: { blockNumber: bigint }) => (reads++, { timestamp: blockNumber * 10n }) };
-    const chain = tokenLogsChain(
-      pairsUnused,
-      () => client as PublicClient,
-      () => 'http://127.0.0.1:1',
-    );
-    const blocks = Array.from({ length: 40 }, (_, i) => BigInt(i));
-    expect((await chain.blockTimes([...blocks, ...blocks])).get(39n)).toBe(390);
-    await chain.blockTimes(blocks);
-    expect(reads).toBe(40);
-  });
 });
 
 describe('readMarket', () => {

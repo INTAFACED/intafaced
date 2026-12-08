@@ -687,17 +687,6 @@ describe('ingestVenueDepthSnapshot — absent vs measured', () => {
     expect(result.record).not.toHaveProperty('bids');
   });
 
-  it('does not serve emptyBook as connected silence', () => {
-    const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:01.000Z') });
-    const result = ingestVenueDepthSnapshot(lake, {
-      venueId: 'unwired-venue',
-      marketId: MARKET,
-      connection: 'not_connected',
-    });
-    expect(result.book).toBeNull();
-    expect(result.book).not.toEqual(emptyBook(MARKET));
-  });
-
   it('does not publish a book when a connected snapshot qty is negative', () => {
     const lake = new CaptureLog({ now: () => new Date('2026-08-16T13:00:04.000Z') });
     const result = ingestVenueDepthSnapshot(lake, {

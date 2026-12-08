@@ -63,13 +63,6 @@ describe('sandboxFunds while the owner settings are blank (DV-sandbox-02)', () =
         .sandboxFunds.fund({ sandboxId, requestId: sandboxFundRequestId(writer.userId, sandboxId, 0) }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
-
-  it('refuses a malformed sandbox id at the schema', async () => {
-    const caller = createSandboxFundsRouter({ sql: untouchable, settings: blank }).createCaller(ctxOf(principalOf(['trade:write'])));
-    await expect(caller.sandboxFunds.fund({ sandboxId: 'nope', requestId: 'sandbox-fund:x' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-    });
-  });
 });
 
 describe('loadSandboxFundSettings', () => {

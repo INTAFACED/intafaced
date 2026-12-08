@@ -21,7 +21,7 @@ export type OmsDrainInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsDrainChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
+type OmsDrainChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
 export type OmsDrainChild = {
   readonly clientOrderId: string;
@@ -36,14 +36,14 @@ export type OmsDrainResidual = {
   readonly remaining: string | null;
 };
 
-export type OmsDrainOk = {
+type OmsDrainOk = {
   readonly ok: true;
   readonly algo: { readonly parentClientOrderId?: string; readonly executionGroupId?: string };
   readonly children: readonly OmsDrainChild[];
   readonly residual: OmsDrainResidual;
 };
 
-export type OmsDrainRefuse =
+type OmsDrainRefuse =
   | { readonly ok: false; readonly reason: 'missing_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };

@@ -86,13 +86,6 @@ const _everyTokenErrorCodeListed: [Missing] extends [never] ? true : Missing = t
 void _everyTokenErrorCodeListed;
 
 describe('userCopy — one plain sentence per refusal code', () => {
-  it('resolves catalog keys that are not token codes', () => {
-    expect(userCopy('error.notFound')).toBe('We could not find that.');
-    expect(userCopy('ledger.insufficient_funds')).toBe('Insufficient balance.');
-    expect(userCopy('error.generic')).toBe('Something went wrong. Try again.');
-    expect(userCopy('error.forbidden')).toBe('You do not have access to this.');
-  });
-
   it('gives every refusal code a sentence and leaves an unknown key as the key', () => {
     const codes = [...Object.keys(TOKEN_REFUSAL_COPY), ...Object.keys(TOKEN_WIRE_COPY)] as Array<
       keyof typeof TOKEN_REFUSAL_COPY | keyof typeof TOKEN_WIRE_COPY

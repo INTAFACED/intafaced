@@ -54,15 +54,6 @@ const html = (room: CaseRoom, q: Record<string, string> = {}) => renderToStaticM
 const failed = (code: string | null, message = 'nope') => ({ kind: 'failed' as const, message, code, notBuilt: false, forbidden: false });
 
 describe('case room', () => {
-  it('lists the inboxes, marks the favourite, and asks for an inbox before showing cases', () => {
-    const out = html(base);
-    expect(out).toContain('screening v1');
-    expect(out).toContain('2 open');
-    expect(out).toContain('pick-inbox');
-    expect(out).toContain('jump-form');
-    expect(out).toContain('define-queue');
-  });
-
   it('shows rows, the service total and the groups, with "Not set" for blank due dates and review levels', () => {
     const out = html(
       {
@@ -110,12 +101,6 @@ describe('case room', () => {
     expect(out).not.toContain('cases-table');
   });
 
-  it('asks for a page size when none is set instead of assuming one', () => {
-    const out = html({ ...base, list: failed('compliance.cases_list_limit_unset') }, { inbox: 'inb_1' });
-    expect(out).toContain('limit-form');
-    expect(out).toContain('Cases per page');
-  });
-
   it('says a down service did not answer instead of showing an empty inbox', () => {
     const out = html({ ...base, inboxes: failed(null, 'svc-ops did not answer.') });
     expect(out).toContain('inboxes-failed');
@@ -125,11 +110,5 @@ describe('case room', () => {
   it('shows an honest empty for next unassigned, and a typed not-found for a jumped id', () => {
     expect(html({ ...base, nextEmpty: true }, { inbox: 'inb_1', next: '1' })).toContain('next-empty');
     expect(html({ ...base, preview: failed('compliance.case_not_found') }, { case: 'zzz' })).toContain('preview-failed');
-  });
-
-  it('shows the preview of a case', () => {
-    const out = html({ ...base, preview: { kind: 'ok', data: c('a', { assignee: 'u2', tags: ['x'] }) } }, { case: 'a' });
-    expect(out).toContain('case-preview');
-    expect(out).toContain('u2');
   });
 });

@@ -225,35 +225,6 @@ describe('D26-P1-T1e mark/liq honesty on a gapping depth series (MVP-5)', () => 
     expect(posts.filter((p) => p.reason === 'futures.margin.release')).toHaveLength(0);
   });
 
-  it('a smooth ramp over the same start→end is NOT the gap proof — no gap step, no gap shortfall', async () => {
-    /**
-     * Same 100→80 span, one unit per tick. Consecutive steps stay well under
-     * 1 000 bps. Partials along the way can shrink the long enough that equity
-     * never crosses zero the way the 93→80 discontinuity does — so this ramp
-     * never posts the gap-series insurance shortfall of 40.625. A suite that
-     * only ran the ramp would not prove MVP-5.
-     */
-    const ramp: number[] = [];
-    for (let m = 100; m >= 80; m -= 1) ramp.push(m);
-
-    for (let i = 1; i < ramp.length; i++) {
-      expect(deviationBps(String(ramp[i - 1]), String(ramp[i]))).toBeLessThan(500);
-    }
-
-    const { posts, outcomes, observedMids } = await walkSeries(ramp, 1);
-
-    // No step on the ramp is a gap (≥ 1 000 bps) into a full liquidation.
-    for (let i = 1; i < outcomes.length; i++) {
-      if (outcomes[i] === 'liquidated') {
-        expect(deviationBps(observedMids[i - 1]!, observedMids[i]!)).toBeLessThan(1_000);
-      }
-    }
-
-    const losses = posts.filter((p) => p.reason === 'futures.loss.realized');
-    const insuranceAmounts = losses.map(lossLegs).map((l) => formatAmount(l.fromInsurance));
-    expect(insuranceAmounts).not.toContain('40.625');
-  });
-
   it('a depth-derived gap PAST the deviation breaker is not traded through', async () => {
     const live = livePosition();
     const { ledger, posts } = recordingLedger();

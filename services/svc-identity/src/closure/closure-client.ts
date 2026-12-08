@@ -38,7 +38,7 @@ function balance(value: unknown): ClosureBalance | null {
   return { assetId: row.assetId, amount: row.amount };
 }
 
-export function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
+function parseClosureCheckResponse(status: number, raw: string): ClosureCheckResult {
   if (status < 200 || status >= 300) return { ok: false };
   let parsed: unknown;
   try {

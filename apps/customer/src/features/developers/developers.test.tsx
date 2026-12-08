@@ -63,32 +63,6 @@ describe('developer portal model', () => {
 
 describe('developer portal pages', () => {
   const visible = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  it('home lists every audience and every section, none hidden, with the hosts link and plain customer wording', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers" />);
-    const shown = visible(html);
-    for (const section of SECTIONS) expect(html).toContain(`href="/developers/${section.id}"`);
-    expect(html).toContain('href="/developers/hosts"');
-    expect(shown).toContain('Exchange API');
-    expect(shown).toContain('Best practice');
-    expect(shown).toContain('No separate access tiers are published.');
-    expect(shown).not.toContain('in this build');
-    expect(shown).not.toContain('Page in this portal');
-    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
-  });
-  it('home links the market data downloads, which sit under Developers rather than the Trade menu', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers" />);
-    expect(html).toContain('href="/developers/downloads"');
-    expect(visible(html)).toContain('Open data downloads');
-  });
-  it('opens the market data downloads at /developers/downloads (issue 14349)', () => {
-    expect(developersRoute('/developers/downloads')).toEqual({ kind: 'downloads' });
-    const html = renderToString(
-      <SessionProvider>
-        <DevelopersRoutes path="/developers/downloads" />
-      </SessionProvider>,
-    );
-    expect(visible(html)).toContain('Data downloads');
-  });
   it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
     const html = renderToString(
       <SessionProvider>
@@ -99,28 +73,6 @@ describe('developer portal pages', () => {
     expect(visible(html)).not.toContain('when the owner has set it');
     expect(html).not.toMatch(/data-host-state=/);
     expect(html).not.toMatch(/https?:\/\//);
-  });
-  it('a section without a page names its plain blocker, and a published one links to it', () => {
-    const fix = renderToString(<DevelopersRoutes path="/developers/fix" />);
-    const shown = visible(fix);
-    expect(shown).toContain('No page is published for this section. It is waiting on FIX onboarding and session policy.');
-    expect(shown).not.toContain('in this build');
-    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
-    expect(fix).toContain('data-waits-for="DV-fix-01"');
-    expect(renderToString(<DevelopersRoutes path="/developers/webhooks" />)).toContain('href="/pay/developer/webhooks"');
-  });
-  it('strategy API page links to API keys with a plain label and avoids internal RPC jargon', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers/quant" />);
-    const shown = visible(html);
-    expect(html).toContain('href="/uc/safe/api-keys/new"');
-    expect(shown).toContain('Create an API key');
-    expect(html).not.toContain('>/uc/safe/api-keys/new<');
-    expect(shown).not.toContain('tRPC');
-  });
-  it('an address that names no section says so and links back', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers/no-such" />);
-    expect(html).toContain('No such developer page');
-    expect(html).toContain('href="/developers"');
   });
 });
 

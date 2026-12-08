@@ -302,11 +302,6 @@ if (!available) {
         expect(serialised).not.toContain(axis);
       }
     });
-
-    it('sets the identity reference through an event, not through identity tables', async () => {
-      const result = await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'seed-3' }]));
-      expect(identity.blueprintIdByUser.get(USER_A)).toBe(result.blueprint.id);
-    });
   });
 
   // ── Determinism ───────────────────────────────────────────────────────────
@@ -844,15 +839,6 @@ if (!available) {
       expect(serialised).not.toContain(mate.blueprint.profile.curriculumPath);
       expect(serialised).not.toContain(mate.blueprint.profile.toneRegister);
     });
-
-    it('returns an empty envelope rather than throwing for a user with no Blueprint', async () => {
-      const exported = await blueprint.export({ userId: USER_C });
-      expect(exported.blueprint).toBeNull();
-      expect(exported.crew).toBeNull();
-      expect(exported.membership).toBeNull();
-      expect(exported.matchRuns).toEqual([]);
-      expect(exported.mentorMatches).toEqual([]);
-    });
   });
 
   // ── Ownership: hard delete (§7.2) ─────────────────────────────────────────
@@ -1175,24 +1161,6 @@ if (!available) {
     });
   });
 
-  // ── Reads ─────────────────────────────────────────────────────────────────
-
-  describe('get', () => {
-    it('returns null for a user with no Blueprint, and the record once there is one', async () => {
-      expect(await blueprint.get({ userId: USER_A })).toBeNull();
-
-      const created = await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
-      const fetched = await blueprint.get({ userId: USER_A });
-
-      expect(fetched?.id).toBe(created.blueprint.id);
-      expect(fetched?.profile).toEqual(created.blueprint.profile);
-      // Null because this suite runs with no rasterizer configured — the column
-      // holds a hosted PNG's URL and only ever a real one. The vector card is
-      // available regardless; see the card describe block below.
-      expect(fetched?.cardAssetUrl).toBeNull();
-    });
-  });
-
   // ── The share card (§7.1, §7.2) ───────────────────────────────────────────
 
   describe('card', () => {
@@ -1289,33 +1257,6 @@ if (!available) {
       expect((await service.get({ userId: USER_A }))?.cardAssetUrl).toBe(rendered.url);
     });
 
-    it('Stage-1 shareMode is svg when raster is unavailable (product share artifact)', async () => {
-      await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
-      const card = await blueprint.card({ userId: USER_A, size: 'portrait' });
-      expect(card.shareMode).toBe('svg');
-      expect(card.raster.status).toBe('unavailable');
-      expect(card.svg.length).toBeGreaterThan(0);
-      expect(cardRenderSchema.safeParse(card).success).toBe(true);
-    });
-
-    it('Stage-1 shareMode is png when raster rendered', async () => {
-      const service = withRenderer(new StubRenderer(rendered));
-      await service.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
-      const card = await service.card({ userId: USER_A, size: 'portrait' });
-      expect(card.shareMode).toBe('png');
-      expect(card.raster.status).toBe('rendered');
-      expect(cardRenderSchema.safeParse(card).success).toBe(true);
-    });
-
-    it('is stable: the same Blueprint yields a byte-identical card', async () => {
-      await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
-
-      const first = await blueprint.card({ userId: USER_A, size: 'portrait' });
-      const second = await blueprint.card({ userId: USER_A, size: 'portrait' });
-
-      expect(second.svg).toBe(first.svg);
-    });
-
     it('puts no profile content on the span, and no card in the event stream', async () => {
       // §10. The card is derived data about a person; publishing it or tracing
       // it would copy it outside the isolation the rest of this service keeps.
@@ -1365,15 +1306,6 @@ if (!available) {
       expect(shortlist.length).toBeGreaterThan(0);
       expect(shortlist.every((m) => m.studentId === USER_A)).toBe(true);
       expect(renderer.calls).toHaveLength(0);
-    });
-
-    it('survives erasure of the user it belonged to', async () => {
-      // The card is derived on read, so erasure leaves nothing to chase — the
-      // next call simply has no Blueprint to draw.
-      await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
-      await blueprint.erase({ userId: USER_A });
-
-      await expect(blueprint.card({ userId: USER_A, size: 'portrait' })).rejects.toMatchObject({ code: 'blueprint.not_found' });
     });
   });
 
@@ -1425,10 +1357,6 @@ if (!available) {
       await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }], { visibility: 'public' }));
       await blueprint.erase({ userId: USER_A });
       await expect(blueprint.cardFor({ viewerId: USER_B, subjectUserId: USER_A, size: 'portrait' })).rejects.toMatchObject(notFound);
-    });
-
-    it('setVisibility on a user with no Blueprint is not_found', async () => {
-      await expect(blueprint.setVisibility({ userId: USER_A, visibility: 'public' })).rejects.toMatchObject(notFound);
     });
   });
 

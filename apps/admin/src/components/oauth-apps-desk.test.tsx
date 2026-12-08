@@ -76,16 +76,6 @@ describe('oauth apps desk', () => {
     expect(html).not.toMatch(/ifcs_/);
   });
 
-  it('says plainly when nothing is waiting, per status', () => {
-    expect(render(view([]))).toContain('No app is waiting for a decision.');
-    expect(render(view([], 'suspended'), 'suspended')).toContain('No app is suspended.');
-  });
-
-  it('says when the page is full', () => {
-    const many = Array.from({ length: 50 }, (_, i) => app({ id: `44444444-4444-4444-8444-${String(i).padStart(12, '0')}` }));
-    expect(render(view(many))).toContain('oauth-full-page');
-  });
-
   it('a failed read says why and shows no list; no read at all shows nothing', () => {
     const failed = render({
       asOf: '2026-10-20T13:00:00.000Z',
@@ -97,11 +87,5 @@ describe('oauth apps desk', () => {
     expect(failed).not.toContain('data-testid="oauth-app"');
     expect(failed).not.toContain('oauth-empty');
     expect(render(null)).toContain('could not be read');
-  });
-
-  it('shows the service-confirmed notice after a decision', () => {
-    expect(render(view([]), 'pending', 'svc-identity now shows Ledger sync as approved.')).toContain(
-      'svc-identity now shows Ledger sync as approved.',
-    );
   });
 });

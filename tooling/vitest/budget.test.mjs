@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_BUDGET, nodeStorageOff } from './budget.mjs';
+import { TEST_BUDGET, nodeStorageOff, workerPool } from './budget.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AREAS = ['apps', 'packages', 'services', 'tooling'];
@@ -100,4 +100,15 @@ test("Node's own localStorage is off in the test workers from Node 25, and CI's 
   assert.deepEqual(nodeStorageOff('24.11.0'), {});
   assert.deepEqual(nodeStorageOff('25.0.0'), { execArgv: ['--no-experimental-webstorage'] });
   assert.deepEqual(nodeStorageOff('26.3.1'), { execArgv: ['--no-experimental-webstorage'] });
+});
+
+// #14481: Node refuses a worker thread these flags, so a config preferring threads runs processes when the budget sets any.
+test('a config that prefers threads runs processes when the workers take node flags', async () => {
+  assert.equal(workerPool({}), 'threads');
+  assert.equal(workerPool({ execArgv: [] }), 'threads');
+  assert.equal(workerPool({ execArgv: ['--max-old-space-size=1024'] }), 'forks');
+  assert.equal(workerPool({ execArgv: ['--no-experimental-webstorage'] }), 'forks');
+  // The reason, from Node itself: a worker thread started with the heap flag is refused.
+  const { Worker } = await import('node:worker_threads');
+  assert.throws(() => new Worker('0', { eval: true, execArgv: ['--max-old-space-size=1024'] }), { code: 'ERR_WORKER_INVALID_EXEC_ARGV' });
 });

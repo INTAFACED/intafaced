@@ -64,7 +64,7 @@ export interface ScoredMentor {
  * complement — which is 0 — plus full affinity, i.e. 3000. That floor is
  * intentional: an identical mentor is not useless, just not a mentor.
  */
-export function mentorFit(student: MentorProfile, mentor: MentorProfile): number {
+function mentorFit(student: MentorProfile, mentor: MentorProfile): number {
   let weighted = 0;
 
   for (const [axis, weight] of Object.entries(GROWTH_AXES)) {

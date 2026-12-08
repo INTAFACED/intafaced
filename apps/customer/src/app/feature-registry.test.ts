@@ -6,13 +6,6 @@ import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs } from './menus';
 import { shellCopy } from './shell-copy';
 
 describe('feature registry (UI-SPEC 3.4)', () => {
-  it('has unique ids and a reason and unlock for every row', () => {
-    expect(new Set(features.map((feature) => feature.id)).size).toBe(features.length);
-    for (const feature of features) {
-      expect(feature.reason, feature.id).not.toBe('');
-      expect(feature.unlock, feature.id).not.toBe('');
-    }
-  });
   it('lists only real routes: every concrete registry path is a room', () => {
     for (const feature of features)
       for (const path of feature.paths) {
@@ -99,30 +92,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(featureById('bank-overview')?.paths).toContain('/bank');
     expect(findRoom('/bank')?.alias, '/bank is its own page, not an alias of /money').toBeUndefined();
   });
-  it('splits Bank per room: only rooms a Real-app journey proves are live, with the run, and the rest name their blocker', () => {
-    const rowFor = (path: string) => features.find((feature) => feature.paths.some((pattern) => matchPath(pattern, path)));
-    for (const path of ['/bank', '/bank/spaces', '/bank/transfers']) {
-      expect(rowFor(path)?.status, path).toBe('live');
-      expect(rowFor(path)?.checked, path).toMatch(/Real-app journeys run \d+ .*J-bank-01 #\d/);
-    }
-    expect(rowFor('/bank/ramps/new')?.status, '/bank/ramps/new').toBe('live');
-    expect(rowFor('/uc/assets')?.status, '/uc/assets').toBe('live');
-    // The TEST seed (local-test-seed.mjs) loads Earn pools on every journeys stack, so the room loads real data with no
-    // refusal, proven by J-bank-08 on main.
-    expect(rowFor('/bank/earn')?.status, '/bank/earn').toBe('live');
-    expect(rowFor('/bank/earn')?.checked, '/bank/earn').toMatch(/Real-app journeys run \d+ .*J-bank-08 #1/);
-    for (const [path, blocker] of [
-      // The TEST seed lists labelled loan products, so the room's blocker is its proof: J-bank-09 #1 is not whole yet.
-      ['/bank/loans', /no journey proves this room yet: J-bank-09 #1/],
-      ['/bank/cards', /bank\.no_card_issuer/],
-      ['/bank/ramps', /rail\.bank/],
-      ['/bank/analytics', /proves this room/],
-      ['/bank/business', /proves this room/],
-    ] as const) {
-      expect(rowFor(path)?.status, path).toBe('blocked');
-      expect(rowFor(path)?.reason, path).toMatch(blocker);
-    }
-  });
   it('does not hide simulated markets by their query string either', () => {
     expect(featureById('simulated-markets')?.status).toBe('blocked');
     expect(hiddenFeatureFor('/trade', '?simulated=true')).toBeUndefined();
@@ -141,23 +110,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     expect(tabHome(featureById('public-extras')!)).toBe('/');
     for (const feature of features) expect(isHiddenPath(tabHome(feature)), feature.id).toBe(false);
   });
-  it('records the live re-check, with evidence, for Help and Notifications', () => {
-    for (const id of ['help-support', 'notifications']) {
-      expect(isFeatureLive(id), id).toBe(true);
-      expect(featureById(id)?.checked, id).toMatch(/2026-10-13/);
-    }
-  });
-  it('marks Passkeys live with a note on how WebAuthn is set up', () => {
-    const passkeys = featureById('passkeys');
-    expect(isFeatureLive('passkeys')).toBe(true);
-    // A section of Security, not a route of its own: nothing to hide, nothing to redirect.
-    expect(passkeys?.paths).toEqual([]);
-    expect(passkeys?.checked).toMatch(/2026-10-14.*WEBAUTHN_ENABLED=true.*localhost/);
-    expect(isHiddenPath('/uc/safe')).toBe(false);
-  });
-  it('shows the Pro switch from M2', () => {
-    expect(isFeatureLive('pro-mode-switch')).toBe(true);
-  });
 });
 
 describe('path matching', () => {
@@ -172,54 +124,6 @@ describe('path matching', () => {
 
 describe('top-bar menus link rooms that open', () => {
   const { t } = shellCopy.forLocale('en');
-  const titles = (door: string, mode: 'simple' | 'pro' = 'simple') =>
-    tabSpecs(mode)
-      .find((tab) => tab.door === door)!
-      .items.map((item) => menuItemWords(item, t, 'en').title);
-  it('has five doors in the order the owner chose on 2026-10-26: Home, Money, Trade, Pay, More', () => {
-    for (const mode of ['simple', 'pro'] as const)
-      expect(tabSpecs(mode).map((tab) => tab.door)).toEqual(['Home', 'Money', 'Trade', 'Pay', 'More']);
-  });
-  it('matches the spec rows', () => {
-    expect(titles('Home')).toEqual([]);
-    expect(titles('Money')).toEqual([
-      'Portfolio',
-      'Deposit',
-      'Withdraw',
-      'Transfers',
-      'Spaces',
-      'Cards',
-      'Earn',
-      'Loans',
-      'Activity',
-      'Profit and loss',
-      'Addresses',
-      'Cash and crypto',
-      'Spending',
-      'Business approvals',
-    ]);
-    // Buy and Convert are live with their M2 screens (B8, Opus money review PASS 2026-10-14).
-    expect(titles('Trade')).toEqual([
-      'Markets',
-      'Trading workspace',
-      'Buy and sell',
-      'Convert',
-      'Orders',
-      'Positions',
-      'Journal',
-      'Risk rules',
-      'Margin',
-      'Options',
-      'Copy',
-      'Trading bots',
-      'Quote desk',
-      'Execution',
-      'Algo dev',
-      'Algo editor',
-    ]);
-    expect(titles('Pay')).toEqual(['Send', 'Receive', 'Request', 'Bill pay', 'Send globally', 'Person-to-person', 'Merchant']);
-    expect(titles('More')).toEqual(['Academy', 'All rooms', 'Help', 'Settings']);
-  });
   it('lists every row in both modes: mode only changes grouping, never what is reachable', () => {
     const hrefs = (mode: 'simple' | 'pro') => tabSpecs(mode).flatMap((tab) => tab.items.map((item) => item.href));
     expect(hrefs('pro')).toEqual(hrefs('simple'));

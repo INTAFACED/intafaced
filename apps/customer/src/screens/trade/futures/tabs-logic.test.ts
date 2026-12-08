@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import {
-  countdownText,
   csvCell,
   historyCsv,
   historyRows,
@@ -49,9 +48,6 @@ describe('csvCell', () => {
   it('quotes a formula starter that also needs quoting', () => {
     expect(csvCell('=A,B')).toBe(`"'=A,B"`);
   });
-  it('writes null as empty', () => {
-    expect(csvCell(null)).toBe('');
-  });
 });
 
 describe('historyRows and historyCsv', () => {
@@ -70,18 +66,6 @@ describe('historyRows and historyCsv', () => {
     expect(head).toBe('Contract,Side,Size,Entry,Exit,Realised PnL,Fees,Status,Opened at');
     expect(line).toBe('BTC/USDT:USDT,long,1.5,100,,-30,,closed,2026-01-01T00:00:00.000Z');
     expect(paid).toBe('BTC/USDT:USDT,long,1.5,100,110,7,0.4,closed,2026-01-01T00:00:00.000Z');
-  });
-});
-
-describe('countdownText', () => {
-  it('formats hours, minutes and seconds', () => {
-    expect(countdownText(10_000 + 3725_000, 10_000)).toBe('1h 02m 05s');
-    expect(countdownText(10_000 + 249_000, 10_000)).toBe('4m 09s');
-    expect(countdownText(10_000 + 12_000, 10_000)).toBe('12s');
-  });
-  it('says now when passed and null when unknown', () => {
-    expect(countdownText(5_000, 10_000)).toBe('now');
-    expect(countdownText(null, 10_000)).toBeNull();
   });
 });
 

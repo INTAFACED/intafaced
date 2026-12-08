@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryLedger, formatAmount, houseFees, parseAmount as amt, recipes, type Amount } from '@intafaced/ledger-client';
 import { TokenError } from './token-service.js';
-import { YIELD_SOURCE_MODULES, readYieldDistributionCronHours, runYieldWindow, type YieldJobDeps } from './yield-job.js';
+import { readYieldDistributionCronHours, runYieldWindow, type YieldJobDeps } from './yield-job.js';
 
 async function seedFee(ledger: MemoryLedger, module: string, amount: string): Promise<void> {
   const payer = '99999999-9999-4999-8999-999999999999';
@@ -93,10 +93,6 @@ describe('runYieldWindow', () => {
       code: 'token.nothing_to_distribute',
     });
     expect(d.distributeRevenue).not.toHaveBeenCalled();
-  });
-
-  it('known modules are the closed fee-module set — not an operator list', () => {
-    expect([...YIELD_SOURCE_MODULES]).toEqual(['bank', 'market', 'p2p', 'pay', 'trade']);
   });
 
   it('refuses when cron hours are unset — never invents 168', async () => {

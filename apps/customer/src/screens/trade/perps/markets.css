@@ -16,7 +16,9 @@
 }
 
 /* The head: the list's name with its switcher, the search key at the end. */
+/* The head and the tabs keep their height; only the list below them gives way when the panel is short. */
 .pdm-head {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -36,6 +38,7 @@
 
 /* The tabs under the head: All, Favourites, Gainers and Losers, one line, the shown one pressed. */
 .pdm-tabs {
+  flex-shrink: 0;
   align-self: flex-start;
   margin-block-end: 0.25rem;
 }

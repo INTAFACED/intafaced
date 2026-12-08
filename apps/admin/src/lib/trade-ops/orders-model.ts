@@ -23,7 +23,7 @@ export const shortId = (id: string): string => (id.length > 8 ? id.slice(0, 8) :
 
 const isZero = (d: string): boolean => /^-?0+(\.0+)?$/.test(d);
 
-export type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
+type StatusTone = 'neutral' | 'lime' | 'warn' | 'error';
 export interface StatusWord {
   /** Filter key. */
   readonly key: 'open' | 'partial' | 'held' | 'filled' | 'canceled' | 'expired' | 'rejected';
@@ -171,7 +171,7 @@ const CSV_COLUMNS = [
 ] as const;
 
 /** One CSV cell. A cell that a spreadsheet could read as a formula (= + - @ tab or CR first) gets a leading apostrophe. */
-export function csvCell(value: string | null): string {
+function csvCell(value: string | null): string {
   let s = value ?? '';
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

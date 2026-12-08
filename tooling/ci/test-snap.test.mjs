@@ -1,0 +1,204 @@
+// test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cited, dropReexports, namedTests, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
+
+test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
+  const src = [
+    "import { a } from './a';",
+    'export const LIMIT = 5;',
+    'export function used() { return LIMIT; }',
+    'export interface Shape { x: number }',
+    'export const one = 1, two = 2;',
+    'const g = 1, h = 2;',
+    'export { g, h as k };',
+    "export { r } from './r';",
+    '',
+  ].join('\n');
+  const { src: out, missed } = unexport('a.ts', src, ['LIMIT', 'Shape', 'k', 'r', 'one', 'nowhere']);
+  assert.equal(
+    out,
+    [
+      "import { a } from './a';",
+      'const LIMIT = 5;',
+      'export function used() { return LIMIT; }',
+      'interface Shape { x: number }',
+      'export const one = 1, two = 2;',
+      'const g = 1, h = 2;',
+      'export { g };',
+      '',
+    ].join('\n'),
+  );
+  assert.deepEqual(missed, ['one', 'nowhere'], 'a two-name declaration with one name unused is left for a person');
+});
+
+test('prune: an unread declaration goes, with what only it read and its comment; read ones stay', () => {
+  const src = [
+    "import { helper, kept } from './h';",
+    "import type { T } from './t';",
+    "import './side-effect';",
+    '',
+    '/** Only dead() reads it. */',
+    'const ONLY = 3;',
+    'const SHARED = 4;',
+    'function dead(x: T) { return helper(ONLY + SHARED); }',
+    'function alive() { return kept(SHARED); }',
+    'export const out = alive();',
+    'const obj = { dead: 1 };',
+    'console.log(obj.dead);',
+    '',
+  ].join('\n');
+  assert.equal(
+    prune('a.ts', src, ['dead']),
+    [
+      "import { kept } from './h';",
+      "import './side-effect';",
+      '',
+      'const SHARED = 4;',
+      'function alive() { return kept(SHARED); }',
+      'export const out = alive();',
+      'const obj = { dead: 1 };',
+      'console.log(obj.dead);',
+      '',
+    ].join('\n'),
+  );
+});
+
+test('prune: a name a key or a member shares is not a read of it; a shadowing parameter is (it keeps, never deletes)', () => {
+  const src = 'const a = 1;\nconst b = 2;\nconst o = { a: 0 };\nexport const v = o.a;\nexport function f(b: number) { return b; }\n';
+  assert.equal(
+    prune('a.ts', src, ['a', 'b']),
+    'const b = 2;\nconst o = { a: 0 };\nexport const v = o.a;\nexport function f(b: number) { return b; }\n',
+  );
+});
+
+test('prune: JSX and type positions read a name', () => {
+  const src =
+    "import { Icon } from './icon';\ntype P = { n: number };\nfunction Row(p: P) { return <Icon n={p.n} />; }\nexport const R = Row;\n";
+  assert.equal(prune('a.tsx', src, ['Row', 'P', 'Icon']), src);
+});
+
+test('a file that does not parse is refused, never edited blind', () => {
+  assert.throws(() => prune('a.ts', 'const = ;', ['x']), /does not parse/);
+});
+
+test('a dead file that re-exports a deleted one goes with it, transitively; a live one never joins (svc-protocol mpc/index.ts)', () => {
+  const tracked = ['s/mpc/custody.ts', 's/mpc/index.ts', 's/barrel.ts', 's/live.ts'];
+  const text = {
+    's/mpc/index.ts': "export { MpcCustody } from './custody.js';\nexport type { MpcShare } from './custody.js';\n",
+    's/barrel.ts': "export * from './mpc/index.js';\n",
+    's/live.ts': "import { MpcCustody } from './mpc/custody.js';\n",
+  };
+  const read = (f) => text[f] ?? '';
+  const isFile = (f) => tracked.includes(f);
+  assert.equal(resolveSpecifier('s/mpc/index.ts', './custody.js', isFile), 's/mpc/custody.ts');
+  assert.equal(resolveSpecifier('s/barrel.ts', './mpc', isFile), 's/mpc/index.ts', 'a folder reads as its index file');
+  assert.equal(resolveSpecifier('s/barrel.ts', './none.js', isFile), null);
+  assert.deepEqual(withDeadReferrers(['s/mpc/custody.ts'], new Set(['s/mpc/index.ts', 's/barrel.ts']), tracked, read, isFile).sort(), [
+    's/barrel.ts',
+    's/mpc/custody.ts',
+    's/mpc/index.ts',
+  ]);
+  assert.deepEqual(
+    withDeadReferrers(['s/mpc/custody.ts'], new Set(), tracked, read, isFile),
+    ['s/mpc/custody.ts'],
+    'a referrer knip does not list as dead never joins',
+  );
+});
+
+test('a dead file importing a name this round un-exported goes too (svc-trade copy/index.ts); a live one never does', () => {
+  const tracked = ['s/copy/index.ts', 's/copy/copy-service.ts', 's/app.ts'];
+  const text = {
+    's/copy/index.ts': "export { LIST_MY_FOLLOWS_LIMIT_MAX } from './copy-service.js';\n",
+    's/app.ts': "import { x } from './copy/copy-service.js';\n",
+  };
+  const read = (f) => text[f] ?? '';
+  const isFile = (f) => tracked.includes(f);
+  assert.deepEqual(withDeadReferrers([], new Set(['s/copy/index.ts']), tracked, read, isFile, ['s/copy/copy-service.ts']), [
+    's/copy/index.ts',
+  ]);
+  assert.deepEqual(withDeadReferrers([], new Set(), tracked, read, isFile, ['s/copy/copy-service.ts']), []);
+});
+
+test('a file read by path stays, with the tests that reached it (svc-notify market-halt-notice.ts)', () => {
+  const hits = {
+    'market-halt-notice.ts': ['s/src/event-href-targets.test.ts', 's/src/market-halt-notice.test.ts'],
+    'helper.ts': ['s/src/helper.test.ts'],
+    'channels/index.ts': [],
+  };
+  const grep = (n) => hits[n] ?? [];
+  const gone = new Set(['s/src/market-halt-notice.test.ts', 's/src/helper.test.ts']);
+  assert.deepEqual(
+    cited(['s/src/market-halt-notice.ts', 's/src/helper.ts', 's/src/channels/index.ts', 's/data.json'], grep, gone),
+    [{ file: 's/src/market-halt-notice.ts', by: ['s/src/event-href-targets.test.ts'] }],
+    'a mention only in a file leaving now does not count; an index file is searched with its folder',
+  );
+  const text = {
+    's/src/market-halt-notice.test.ts': "import { notice } from './halt-helper.js';\n",
+    's/src/halt-helper.ts': "export { notice } from './market-halt-notice.js';\n",
+    's/src/other.test.ts': "import { x } from './helper.js';\n",
+  };
+  const files = ['s/src/market-halt-notice.ts', 's/src/halt-helper.ts', 's/src/helper.ts', ...Object.keys(text)];
+  assert.deepEqual(
+    reachers(
+      ['s/src/market-halt-notice.test.ts', 's/src/other.test.ts'],
+      ['s/src/market-halt-notice.ts'],
+      ['s/src/halt-helper.ts', 's/src/helper.ts'],
+      (f) => text[f] ?? '',
+      (p) => files.includes(p),
+    ),
+    ['s/src/market-halt-notice.test.ts'],
+    'through a helper leaving with the cut; a test reaching only other code is not kept',
+  );
+});
+
+test('a barrel re-exporting a name taken away loses it there too (svc-trade algo/index.ts)', () => {
+  const isFile = (p) => ['s/algo/schedule.ts', 's/algo/other.ts'].includes(p);
+  const src =
+    "export { MAX_ALGO_SEED, keep } from './schedule.js';\nexport { gone } from './schedule.js';\nexport { MAX_ALGO_SEED as X } from './other.js';\n";
+  assert.equal(
+    dropReexports('s/algo/index.ts', src, 's/algo/schedule.ts', ['MAX_ALGO_SEED', 'gone'], isFile),
+    "export { keep } from './schedule.js';\nexport { MAX_ALGO_SEED as X } from './other.js';\n",
+  );
+});
+
+test('a target reached by path, not import, keeps the tests naming its file (customer public/push-sw.js)', () => {
+  const text = {
+    'a/src/push-sw.test.ts': "const source = readFileSync(new URL('../public/push-sw.js', import.meta.url), 'utf8');\n",
+    'a/src/x.test.ts': "import { y } from './y.js';\n",
+  };
+  const files = ['a/public/push-sw.js', 'a/src/y.ts', ...Object.keys(text)];
+  assert.deepEqual(
+    reachers(
+      Object.keys(text),
+      ['a/public/push-sw.js'],
+      [],
+      (f) => text[f] ?? '',
+      (p) => files.includes(p),
+    ),
+    ['a/src/push-sw.test.ts'],
+  );
+});
+
+test('a test another kept file names by path stays: a done bar, the tracker, a verdict; history, fixtures and docs never hold one', () => {
+  const tests = [
+    'services/svc-notify/src/alerts/evaluate.test.ts',
+    'services/svc-notify/src/a.test.ts',
+    'services/svc-notify/src/b.test.ts',
+    'services/svc-notify/src/c.test.ts',
+    'services/svc-notify/src/d.test.ts',
+  ];
+  const text = {
+    'services/svc-notify/src/alerts-mount-vs-tracker.ts': "export const ALERTS_DONE_BAR_TEST_FILES = ['alerts/evaluate.test.ts'];\n",
+    'tooling/tracker/features.mjs': "tests: ['services/svc-notify/src/a.test.ts'],\n",
+    'services/svc-notify/src/alerts/other.ts': '// see ./x.test.ts and src/b.test.ts\n',
+    'tooling/ci/test-catches.json': '"services/svc-notify/src/c.test.ts": "x"',
+    'tooling/ci/fixtures/journey-touch-19-nov.json': '"services/svc-notify/src/d.test.ts"',
+    'services/svc-notify/README.md': 'services/svc-notify/src/d.test.ts',
+    'services/svc-notify/src/a.test.ts': '// names ./b.test.ts but leaves with the cut\n',
+  };
+  assert.deepEqual(
+    namedTests(tests, Object.keys(text), (f) => text[f]),
+    ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
+  );
+});

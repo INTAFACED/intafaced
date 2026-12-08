@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { isBuiltin } from 'node:module';
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
-import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
 
 /**
@@ -58,6 +60,29 @@ export function hostDispatchReceipt(file = new URL('./deployment/host-dispatch.j
       // A LOCAL TEST receipt (loopback hosts, `test: true`) is served by the local stack itself and never built in.
       if (isLocalTestReceipt(source)) this.error('deployment/host-dispatch.json is a LOCAL TEST receipt; a build never publishes one');
       this.emitFile({ type: 'asset', fileName: 'host-dispatch.json', source });
+    },
+  };
+}
+
+/**
+ * A Node built-in (`node:crypto`, `fs`) never reaches the browser. Vite alone only warns and puts an empty stand-in in
+ * its place, which fails at load; here a built-in that resolves to no real file (a package of
+ * the same name, such as npm's `buffer`, is a real file and passes) fails the build, naming the file that imported it.
+ * Server-side builds and vitest (which runs in Node) are not checked.
+ */
+export function noNodeBuiltins(): Plugin {
+  return {
+    name: 'intafaced-no-node-builtins',
+    apply: 'build',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!isBuiltin(source) || this.environment?.config.consumer === 'server') return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (resolved && !resolved.external && isAbsolute(resolved.id) && existsSync(resolved.id)) return null;
+      this.error(
+        `"${source}" is a Node built-in, imported by "${importer ?? '(entry)'}"; the browser has none, so the app would fail at load. ` +
+          'Keep Node-only code out of what the customer app imports (a separate export path), or use a browser API (crypto.subtle, @noble/hashes).',
+      );
     },
   };
 }
@@ -120,7 +145,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [tailwindcss(), testBanner(env)],
+        plugins: [noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -182,7 +207,17 @@ export default defineConfig(({ mode }) => {
   assertLocalTestBuildAllowed(mode, env);
   return {
     esbuild: { jsx: 'automatic' },
-    plugins: [tailwindcss(), homeBoot(), testBanner(env), hostDispatchReceipt(), developerDocs(), betaVolt(), signingPage(env)],
+    plugins: [
+      noNodeBuiltins(),
+      tailwindcss(),
+      homeBoot(),
+      testBanner(env),
+      hostDispatchReceipt(),
+      developerDocs(),
+      betaVolt(),
+      signingPage(env),
+    ],
+    worker: { plugins: () => [noNodeBuiltins()] },
     server: {
       proxy: {
         '/api': { target: process.env.CUSTOMER_EDGE_URL ?? 'http://127.0.0.1:4000', changeOrigin: false },
@@ -205,7 +240,8 @@ export default defineConfig(({ mode }) => {
       ...TEST_BUDGET,
       ...clockTests('app'),
       // Worker threads start faster than processes: 100 files that replace modules ran in 50 s against 64 s (7 Dec 2026).
-      pool: 'threads',
+      // Processes where the budget gives the workers node flags, which a thread refuses (tooling/vitest/budget.mjs).
+      pool: workerPool(),
     },
   };
 });

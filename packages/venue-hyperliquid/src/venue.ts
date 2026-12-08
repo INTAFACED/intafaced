@@ -47,7 +47,7 @@ import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
 import { NOT_OFFERED, isBuiltIntent } from './not-offered.js';
 import { BUILDER_FEE_CAP_BPS } from './market-terms.js';
-import { HyperliquidReads } from './reads.js';
+import { HyperliquidReads, marginAccountOf } from './reads.js';
 import {
   HL_TESTNET_CHAIN,
   USER_SIGNED_TYPES,
@@ -108,6 +108,9 @@ function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
  * characters long", in the venue's own words.
  */
 export const AGENT_NAME_MAX_LENGTH = 16;
+
+/** The longest sub-account name the venue takes (`createSubAccount`'s `name`, 1 to 16 characters). */
+export const SUB_ACCOUNT_NAME_MAX_LENGTH = 16;
 /** The expiry the venue reads off the end of an agent's name. */
 const EXPIRY_IN_NAME = / valid_until \d+$/;
 /** How long a revoke's keyless stand-in holds a named agent's slot before the venue prunes it. */
@@ -253,6 +256,12 @@ type StatusLine = { kind: 'accepted'; venueRef: string | null; placed?: 'resting
 function statusLine(response: Json): StatusLine {
   const r = obj(response, 'response');
   if (r.type === 'default') return { kind: 'accepted', venueRef: null };
+  // A new sub-account: the venue answers with its address, the id `subAccounts()` lists it by.
+  if (r.type === 'createSubAccount') {
+    const address = str(r.data, 'new sub-account address').toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(address)) throw new Error(`venue answer: ${address} is not a sub-account address`);
+    return { kind: 'accepted', venueRef: address };
+  }
   const data = obj(r.data, 'response.data');
   const statuses = arr(data.statuses, 'response.data.statuses');
   if (statuses.length !== 1) throw new Error(`venue answer: expected one status, got ${statuses.length}`);
@@ -1018,6 +1027,39 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'nonce',
         );
       }
+      case 'market_margin_transfer': {
+        // The venue's `sendAsset` (J-derivatives-27 #7): the DEX's collateral between this account's main perps ("") and
+        // a HIP-3 DEX's own margin, to the account itself, signed by the owner's wallet. "Only the collateral token can be
+        // transferred to or from a perp DEX" (Hyperliquid's exchange endpoint, Send Asset, read 7 Dec 2026).
+        if (account.subAccount !== null)
+          throw refusal(venueId, 'not_offered', 'a market margin account is funded from the main account only');
+        const m = await this.market(intent.symbol);
+        const rule = marginAccountOf(m);
+        const collateral = m.dex?.collateral ?? null;
+        if (!rule.known || m.dex === null || collateral === null)
+          throw refusal(venueId, 'not_offered', `${m.symbol} has no margin account of its own on this venue: it uses the main account`);
+        if (intent.asset !== collateral.name)
+          throw refusal(venueId, 'venue_rejected', `${rule.value.name} takes ${collateral.name} only, as its deployer set it`);
+        if (intent.direction !== 'into_market' && intent.direction !== 'out_of_market')
+          throw refusal(venueId, 'venue_rejected', 'a market margin move goes into the market or out of it');
+        if (compare(intent.amount, ZERO) <= 0) throw refusal(venueId, 'venue_rejected', 'a margin transfer must be positive');
+        const problem = sizeProblem(intent.amount, collateral.weiDecimals);
+        if (problem) throw refusal(venueId, 'venue_rejected', `margin transfer: ${problem}`);
+        const into = intent.direction === 'into_market';
+        return userSigned(
+          'HyperliquidTransaction:SendAsset',
+          'sendAsset',
+          {
+            destination: account.owner.toLowerCase(),
+            sourceDex: into ? '' : m.dex.name,
+            destinationDex: into ? m.dex.name : '',
+            token: collateral.wire,
+            amount: toWire(intent.amount),
+            fromSubAccount: '',
+          },
+          'nonce',
+        );
+      }
       case 'set_account_mode': {
         if (account.subAccount !== null)
           throw refusal(venueId, 'not_offered', "changing a sub-account's mode is not offered by this adapter yet");
@@ -1094,6 +1136,42 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           },
           'nonce',
         );
+      }
+      case 'create_sub_account': {
+        // The venue's own `createSubAccount`, an L1 action signed by the owner on the main account; the venue names the new
+        // account's address in its answer (`statusLine`). Its name is 1 to 16 characters (`@nktkas/hyperliquid`'s schema),
+        // refused here before the wallet signs rather than by the venue after.
+        const name = typeof intent.name === 'string' ? intent.name : '';
+        if (name.trim() === '') throw refusal(venueId, 'venue_rejected', 'a sub-account needs a name, so it can be listed');
+        if (name.length > SUB_ACCOUNT_NAME_MAX_LENGTH)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a sub-account name is at most ${SUB_ACCOUNT_NAME_MAX_LENGTH} characters on this venue: "${name}" has ${name.length}`,
+          );
+        return l1({ type: 'createSubAccount', name });
+      }
+      case 'sub_account_transfer': {
+        // The venue's own `subAccountTransfer`: the perpetual account's USDC between the main account and one of its
+        // sub-accounts, an L1 action signed by the owner on the main account; `usd` is whole millionths of a dollar
+        // (`@nktkas/hyperliquid`: "float * 1e6"). Spot balances move by another action (`subAccountSpotTransfer`), not built.
+        if (intent.asset !== PERP_COLLATERAL_ASSET)
+          throw refusal(
+            venueId,
+            'not_offered',
+            `only ${PERP_COLLATERAL_ASSET} (the perpetual account's USDC) moves between the main account and a sub-account here`,
+          );
+        const sub = typeof intent.subAccount === 'string' ? intent.subAccount.toLowerCase() : '';
+        if (!/^0x[0-9a-f]{40}$/.test(sub))
+          throw refusal(venueId, 'venue_rejected', "a transfer names the sub-account by the venue's address for it");
+        const usd = usdIntOf(intent.amount, false);
+        if (usd === null)
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            `a transfer is a positive amount of at most ${USD_INT_DECIMALS} decimal places, got ${toWire(intent.amount)}`,
+          );
+        return l1({ type: 'subAccountTransfer', subAccountUser: sub, isDeposit: intent.direction === 'into_sub_account', usd });
       }
     }
   }
@@ -1172,6 +1250,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       expiresAfter: null,
     });
     if (prepared.intent.kind === 'withdraw') this.withdrawalDestinations.set(prepared.nonce, prepared.intent.destination.toLowerCase());
+    if (prepared.intent.kind === 'sub_account_transfer') {
+      const { subAccount, direction, asset, amount } = prepared.intent;
+      this.subAccountMoves.set(prepared.nonce, { subAccount: subAccount.toLowerCase(), direction, asset, amount });
+    }
 
     const accounts = [prepared.account.owner, prepared.account.subAccount, built.vaultAddress].filter(
       (a): a is string => typeof a === 'string' && a !== '',

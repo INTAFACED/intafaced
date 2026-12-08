@@ -1,5 +1,11 @@
 # svc-dex — the Protocol Plane's front door (§8.6, §17.5)
 
+> **Not served.** Compose and the local stack run the Rust binary, `crates/svc-dex`, which answers every call as this
+> service does (project-state#4572). This TypeScript stays, with its tests, only while two of them hold a catch inside
+> the 90-day window (`tooling/ci/test-catches.json`: `env-internal-book-fee-blank` to 15 Jan 2027,
+> `local-test-fixture-boot.e2e` to 3 Mar 2027); their protections are also in `crates/svc-dex/tests/env_refuse.rs` and
+> `boot.rs`. After that it is deleted. Change svc-dex in the crate.
+
 > §17.5: _"`svc-dex` is absorbed into this plane — the DEX is not a module beside the exchange; it IS the Protocol Plane's front door."_
 
 This process never posts (`custody-scan`). That is not a non-custodial quote: the internal book is custodial, empty `DEX_EXTERNAL_VENUES` is not a live external venue, and ranking is not certified best execution.

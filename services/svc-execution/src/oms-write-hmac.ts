@@ -36,7 +36,7 @@ export function readOmsWriteSecret(explicit?: string | null): string | undefined
 }
 
 /** Unsigned → 401. Wrong HMAC caller (svc-trade) → 403. Only svc-execution writes. */
-export function authorizeOmsWriteHmac(
+function authorizeOmsWriteHmac(
   headers: Record<string, string | string[] | undefined>,
   secret: string | undefined,
   rawBody: ServiceRawBody = { retained: false },

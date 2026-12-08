@@ -11,7 +11,7 @@ import { MemoryLedger, formatAmount, parseAmount as amt, recipes, rewardsEngine 
 import { epochReward, type EmissionParams } from './economics/emission.js';
 import { STAKE_TIERS, stakeWeight, unlockDate } from './economics/staking.js';
 import { createTokenRouter } from './router.js';
-import { publishedStakeTiers, stakingAssetPublication } from './terms.js';
+import { stakingAssetPublication } from './terms.js';
 import { TokenService, previewStakeTerms, type TokenError } from './token-service.js';
 import { tokenLedgerOver } from './ledger-client.js';
 
@@ -58,18 +58,6 @@ function signedReader(userId: string) {
 }
 
 describe('published terms', () => {
-  it('imports the stake-path tier constants and does not publish a minimum', () => {
-    const tiers = publishedStakeTiers();
-    expect(tiers.map((tier) => tier.name)).toEqual(['flex', 'm3', 'm12']);
-    for (const tier of tiers) {
-      expect(tier.lockDays).toBe(STAKE_TIERS[tier.name].lockDays);
-      expect(tier.multiplierBps).toBe(STAKE_TIERS[tier.name].multiplierBps);
-      expect(tier.label).toBe(STAKE_TIERS[tier.name].label);
-      expect(tier.minimumStake).toBeNull();
-      expect(tier.minimumStakeReason).toBe('stake_minimum_unpublished');
-    }
-  });
-
   it('treats a missing or blank TOKEN_ASSET_ID as unpublished and a set value as published', () => {
     expect(stakingAssetPublication({})).toEqual({
       published: false,

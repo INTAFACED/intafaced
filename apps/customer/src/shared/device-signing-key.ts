@@ -50,7 +50,7 @@ export async function saveDeviceKey(key: StoredDeviceKey): Promise<boolean> {
   return (await run('readwrite', (store) => store.put(key))) !== null;
 }
 
-export async function deviceKeyByFingerprint(fingerprint: string): Promise<StoredDeviceKey | null> {
+async function deviceKeyByFingerprint(fingerprint: string): Promise<StoredDeviceKey | null> {
   return ((await run('readonly', (store) => store.get(fingerprint))) as StoredDeviceKey | undefined | null) ?? null;
 }
 

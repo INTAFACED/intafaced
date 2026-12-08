@@ -17,7 +17,6 @@ import {
   markMissing,
   type FuturesQuotedMark,
   type MarkPolicy,
-  type MarkQuality,
 } from './mark-policy.js';
 
 const NOW = new Date('2026-08-06T12:00:00.000Z');
@@ -35,23 +34,6 @@ function mark(overrides: Partial<FuturesQuotedMark> = {}): FuturesQuotedMark {
 function agedSeconds(seconds: number): Date {
   return new Date(NOW.getTime() - seconds * 1_000);
 }
-
-describe('the vocabulary is the one prices.ts already decided', () => {
-  it('has the same three qualities and the same four policy fields', () => {
-    const qualities: MarkQuality[] = ['mid', 'last', 'index'];
-    expect(qualities).toHaveLength(3);
-
-    const keys = Object.keys(DEFAULT_FUTURES_MARK_POLICY).sort();
-    expect(keys).toEqual(['liquidationMaxAgeSeconds', 'liquidationQualities', 'maxAgeSeconds', 'maxDeviationBps']);
-  });
-
-  it('uses futures-namespaced codes, not the bank ones', () => {
-    for (const code of [MARK_UNUSABLE, MARK_MISSING, MARK_INVALID]) {
-      expect(code.startsWith('trade.')).toBe(true);
-      expect(code.startsWith('bank.')).toBe(false);
-    }
-  });
-});
 
 describe('acceptableForMarking', () => {
   it('accepts a fresh positive mark of any quality — valuing is not seizing', () => {

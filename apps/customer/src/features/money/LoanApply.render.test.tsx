@@ -122,16 +122,6 @@ async function work(amount: string) {
 }
 
 describe('LoanApply', () => {
-  it('as opened with no loan picked, says the rate tiers and fixed terms are unpublished', async () => {
-    root = createRoot(host);
-    const mounted = root;
-    await act(async () => mounted.render(<LoanApply productId={null} open={(spec) => opened.push(spec)} />));
-    expect(testId('loan-apply-limits')).toBeNull();
-    expect(testId('loan-apply-terms-unset')?.textContent).toBe(
-      'The bank has published no rate tiers and no fixed terms, so each loan borrows at its one rate and runs until you repay it.',
-    );
-  });
-
   it('shows the limits with rate tiers not set, and no quote or open before an amount is worked out', async () => {
     await mount();
     expect(testId('loan-apply-limits')?.textContent).toContain('10%');

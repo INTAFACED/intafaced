@@ -35,7 +35,7 @@ export interface SettlementRow {
   readonly createdAt: string;
 }
 
-export interface SettlementCounts {
+interface SettlementCounts {
   readonly compared: number;
   readonly settled: number;
   readonly held: number;
@@ -57,7 +57,7 @@ export interface ReconcileResult {
   readonly counts: SettlementCounts;
 }
 
-export interface CopiedPosition {
+interface CopiedPosition {
   readonly positionId: string;
   readonly market: string;
   readonly bought: string;

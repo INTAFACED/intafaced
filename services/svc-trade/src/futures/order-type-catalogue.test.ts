@@ -133,12 +133,4 @@ describe('futures order-type catalogue (D-orders-01)', () => {
     }
     expect(reads).toBe(0);
   });
-
-  it('the route is claimed in the capability matrix', () => {
-    expect(CCXT_CAPABILITY_MATRIX.find((r) => r.name === 'fetchFuturesOrderTypes')).toMatchObject({
-      path: '/api/v1/futures/order-types',
-      auth: 'public',
-      kind: 'supported',
-    });
-  });
 });

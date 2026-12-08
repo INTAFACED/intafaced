@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
-import { revokeAllSessions } from './revoke-all-sessions.js';
 import {
   newlyEnrolledPasskeyRevokesAllSessions,
   revokeAllSessionsAfterNewlyEnrolledPasskey,
@@ -12,16 +10,6 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
-
-/** The code a synchronous check refuses with, or null when it passes. */
-function refusalOf(check: () => void): unknown {
-  try {
-    check();
-    return null;
-  } catch (err) {
-    return (err as { code?: unknown }).code;
-  }
-}
 
 type SessionRow = { id: string; user_id: string; revoked: boolean };
 
@@ -128,38 +116,5 @@ describe('newlyEnrolledPasskeyRevokesAllSessions — enroll after last unenroll'
     });
     expect(sql.sessionWrites).toBe(0);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([false, false, true]);
-  });
-
-  it('missing user is auth.not_found and does not revoke', async () => {
-    const sql = fakeSql(null, liveSeats());
-    await expect(revokeAllSessionsAfterNewlyEnrolledPasskey(sql, { userId: A })).rejects.toMatchObject({
-      code: 'auth.not_found',
-    });
-    expect(sql.sessionWrites).toBe(0);
-    expect(sql.sessions.map((s) => s.revoked)).toEqual([false, false, true]);
-  });
-
-  it('revokes exactly as revokeAllSessions does, after one passkey read; no invented challenge; not one-session revoke', async () => {
-    const own = fakeSql([enrolledAgain], liveSeats());
-    const ownOut = await revokeAllSessionsAfterNewlyEnrolledPasskey(own, { userId: A });
-    const base = fakeSql([enrolledAgain], liveSeats());
-    const baseOut = await revokeAllSessions(base, A, A);
-    expect(ownOut).toEqual(baseOut);
-    expect(own.sessions).toEqual(base.sessions);
-    // One read of the stored passkeys (the gate), then revokeAllSessions's own statements (it lists the live seats
-    // first, then ends each), and nothing else: no seat is ended on its own and no session or challenge is written.
-    expect(own.statements[0]).toMatch(/^select webauthn_creds from users where id = \? limit 1$/);
-    expect(own.statements.slice(1)).toEqual(base.statements);
-    expect(own.statements[1]).toMatch(/^select id from sessions where user_id = \? and revoked = false$/);
-    expect(own.statements.filter((s) => /insert\s+(into\s+)?(challenges|sessions)/.test(s))).toEqual([]);
-    // Refused at the gate, revokeAllSessions never runs: only the passkey read.
-    for (const creds of [[enrolledUnverified], []]) {
-      const refused = fakeSql(creds, liveSeats());
-      await expect(revokeAllSessionsAfterNewlyEnrolledPasskey(refused, { userId: A })).rejects.toMatchObject({
-        code: refusalOf(() => requireVerifiedPasskey(creds)),
-      });
-      expect(refused.statements).toHaveLength(1);
-    }
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
   });
 });

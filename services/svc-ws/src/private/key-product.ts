@@ -14,7 +14,7 @@ export const STREAM_PRODUCT = 'trade';
 const PRODUCT_SET: ReadonlySet<string> = new Set(SCOPES.map((s) => s.slice(0, s.indexOf(':'))).filter((p) => p.length > 0));
 
 /** Trim + lowercase module name. Null for blank, wildcard, or unknown. */
-export function normalizeProduct(value: string | null | undefined): string | null {
+function normalizeProduct(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;

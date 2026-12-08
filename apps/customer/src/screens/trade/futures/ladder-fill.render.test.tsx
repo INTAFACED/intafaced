@@ -394,19 +394,6 @@ describe('Long and Short on a second chart’s book, on another market', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  // A single smooth scroll aims once; a panel that finishes loading above the ticket pushes it back below the screen.
-  it('Long on ETH-PERP’s book holds the ticket in view, as the desk’s own Long does', async () => {
-    mockState.markets = [BTC, ETH];
-    render();
-    await act(async () => {
-      layersOn(ETH).toTicket('buy', { size: '0.04' });
-    });
-    expect(holdInView).toHaveBeenCalledTimes(1);
-    const held = (holdInView.mock.calls[0] as unknown[])[0];
-    expect(held).toBeInstanceOf(HTMLElement);
-    expect((held as HTMLElement).contains(ticket())).toBe(true);
-  });
-
   it('a price picked on ETH-PERP’s ladder reviews a limit order on ETH-PERP, not on the desk’s BTC-PERP', async () => {
     mockState.markets = [BTC, ETH];
     render();

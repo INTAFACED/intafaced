@@ -127,7 +127,21 @@ async function holdEverything(markets = LEGS.map((l) => l.symbol)) {
       },
     });
   }
-  for (const symbol of RESTING.filter((s) => markets.includes(s))) {
+  await restOn(RESTING.filter((s) => markets.includes(s)));
+  const held = await positionsOf(owner);
+  for (const { symbol, size } of LEGS.filter((l) => markets.includes(l.symbol))) {
+    const p = held.find((x) => x.symbol === symbol);
+    expect(p, `the TEST long on ${symbol}, on the venue's record`).toMatchObject({ side: 'long' });
+    expect(sameDecimal(p.size, size)).toBe(true);
+  }
+}
+
+/** TEST setup, not a step: a resting TEST limit buy 5% under the mark on each of `symbols`, signed through our door. */
+async function restOn(symbols) {
+  const { account, walletKey, owner } = state();
+  const key = privateKeyToAccount(walletKey);
+  const session = await api(account);
+  for (const symbol of symbols) {
     const size = LEGS.find((l) => l.symbol === symbol).size;
     await walletDoorAct(session, key, {
       intent: {
@@ -143,12 +157,6 @@ async function holdEverything(markets = LEGS.map((l) => l.symbol)) {
         builderFee: null,
       },
     });
-  }
-  const held = await positionsOf(owner);
-  for (const { symbol, size } of LEGS.filter((l) => markets.includes(l.symbol))) {
-    const p = held.find((x) => x.symbol === symbol);
-    expect(p, `the TEST long on ${symbol}, on the venue's record`).toMatchObject({ side: 'long' });
-    expect(sameDecimal(p.size, size)).toBe(true);
   }
 }
 
@@ -538,6 +546,9 @@ test(`${J} #5 presses Retry on the failed leg: only that market's close is sent,
   test.setTimeout(300_000);
   // A new page holds none of #4's lines: the failed flatten is made again here, as #4 left it, then retried.
   if ((await positionsOf(state().owner)).length === 0) await holdEverything();
+  // The setup rests a TEST order on that market before each flatten (#4 leaves its position and no order): its cancel is
+  // a leg of that market, and the retry must not send it again.
+  else if (!(await openOrdersOf(state().owner)).some((o) => o.symbol === FAILING)) await restOn([FAILING]);
   const { owner, flatten, button } = await desk(page);
   // What the page prepares at our door, and the client order id the door answers for each.
   const prepares = [];

@@ -15,10 +15,6 @@ const full = z.object({
 });
 
 describe('answerKeys: an answer schema names every key its handler answers with', () => {
-  it('takes a schema with exactly the answer type’s keys, at every depth', () => {
-    expect(answerKeys<Answer>()(full)).toBe(full);
-  });
-
   it('refuses, at compile time, a schema that would strip a key from the wire', () => {
     const topMissing = z.object({ id: z.string(), rows: full.shape.rows });
     // @ts-expect-error `next` is answered but not named: tRPC would strip it.

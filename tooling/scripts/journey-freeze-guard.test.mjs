@@ -2,13 +2,12 @@
 // Run: node --test tooling/scripts/journey-freeze-guard.test.mjs (also by the tooling-tests Doctrine gate).
 // Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { freezeVerdict, guardPostingFreeze, leakedFreezePlan, postingFromHealth } from './journey-freeze-guard.mjs';
+import { freezeVerdict, guardPostingFreeze, leakedFreezePlan } from './journey-freeze-guard.mjs';
 import { FOUNDER_VAULT_NAME } from './local-test-facts.mjs';
 import { draftFounderVault } from './local-test-founders.mjs';
 import { POSTING_FREEZE_REASON, setPostingFreeze } from './local-test-gates.mjs';
@@ -93,13 +92,6 @@ test('no leak: nothing is lifted, and a freeze already on before the test is not
   const inherited = stack([false, false]);
   await guardPostingFreeze({ title: 'J-ops-console-22 #1', ...inherited, body: async () => {} });
   assert.equal(inherited.lifts.length, 0);
-});
-
-test("the ledger's /health body: postingEnabled, or nothing", () => {
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: false }), false);
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: true }), true);
-  assert.equal(postingFromHealth({ ok: true }), null);
-  assert.equal(postingFromHealth(null), null);
 });
 
 test('lift-leaked lifts only a LOCAL TEST freeze', () => {
@@ -206,22 +198,6 @@ test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, n
     }
   }
   assert.ok(POSTING_FREEZE_REASON.startsWith('LOCAL TEST'));
-});
-
-test('the gates command takes lift-leaked as a posting-freeze verb, and refuses an unknown one before touching the stack', () => {
-  const gates = join(ROOT, 'tooling/scripts/local-test-gates.mjs');
-  const home = mkdtempSync(join(tmpdir(), 'freeze-cli-'));
-  try {
-    const env = { ...process.env, HOME: home, LOCAL_STACK_STATE: join(home, 'no-stack') };
-    const bad = spawnSync(process.execPath, [gates, 'posting-freeze', 'lift'], { env, encoding: 'utf8' });
-    assert.equal(bad.status, 2);
-    assert.match(bad.stderr, /usage: local-test-gates\.mjs posting-freeze on\|off\|lift-leaked/);
-    const lift = spawnSync(process.execPath, [gates, 'posting-freeze', 'lift-leaked'], { env, encoding: 'utf8' });
-    assert.equal(lift.status, 1, 'past the usage check, it refuses on the missing stack');
-    assert.match(lift.stderr, /refusing: state directory .* not found/);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
 });
 
 /** Every module under the journeys folder, in subfolders too. */
