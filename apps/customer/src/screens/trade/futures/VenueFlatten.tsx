@@ -176,6 +176,7 @@ export function FlattenHold({
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {
       unanswered.current.delete(closeId(p));
+      if (refused) return show(live.current.map((l) => (l.kind === 'close' ? ({ ...l, state, reason, refused } as FlattenLeg) : l)));
       return update(leg.id, { state, reason, refused });
     }
     const id = answer.kind === 'unknown' ? answer.clientOrderId : null;
