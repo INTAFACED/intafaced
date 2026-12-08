@@ -386,9 +386,9 @@ export class ReferralRebindService {
         }
         this.assertFits(parent, row.user_id, row.to_referrer_id);
         if (current === null) {
-          await tx`INSERT INTO referral_edges (user_id, referrer_id, attributed_at) VALUES (${row.user_id}, ${row.to_referrer_id}, now())`;
+          await tx`INSERT INTO referral_edges (user_id, referrer_id, attributed_at) VALUES (${row.user_id}, ${row.to_referrer_id}, ${row.created_at})`;
         } else {
-          await tx`UPDATE referral_edges SET referrer_id = ${row.to_referrer_id}, attributed_at = now() WHERE user_id = ${row.user_id}`;
+          await tx`UPDATE referral_edges SET referrer_id = ${row.to_referrer_id}, attributed_at = ${row.created_at} WHERE user_id = ${row.user_id}`;
         }
         if (chainHasCycle(await this.parentMap(tx), row.user_id)) {
           throw new ReferralError('Referral would create a cycle', 'referral.cycle');
