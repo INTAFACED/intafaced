@@ -925,7 +925,8 @@ impl CourseRecords {
         operator: &str,
         now: i64,
     ) -> Result<Json, Refusal> {
-        let (max_sections, max_items) = self.limits.both()?;
+        let max_sections = self.limits.max_sections.unwrap_or(i64::MAX);
+        let max_items = self.limits.max_items.unwrap_or(i64::MAX);
         let sections = sections_of(input);
         let item_count: usize = sections
             .iter()
