@@ -36,7 +36,7 @@ const SRC = 'apps/customer/src/';
 const SCREENS = `${SRC}screens`;
 const FEATURES = `${SRC}features`;
 /** The screens that stay in `src/screens/` for now, each with what it waits for (one list: the app's folder test reads it too). */
-export const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
+const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|css|html|jsonc?|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
