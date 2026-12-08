@@ -15,7 +15,7 @@ export function EmailProofNotice() {
   const { resource } = useResource(
     (signal): Promise<ApiResult<boolean>> =>
       userId
-        ? fetchMe(api, signal).then((me) => ({ ok: true, data: me.kind === 'ok' && me.userId === userId && me.emailVerified === false }))
+        ? fetchMe(api, signal).then((me) => ({ ok: true, data: me.kind === 'ok' && me.userId === userId && me.emailVerified === true }))
         : Promise.resolve({ ok: true, data: false }),
     `email-proof-notice:${userId}`,
   );
