@@ -188,7 +188,7 @@ export class PostgresNoticeStore implements NoticeStore {
         `
       : await this.sql<NoticePg[]>`
           SELECT ${this.sql.unsafe(COLUMNS)} FROM notify.notices
-           WHERE status = 'published' AND audience = 'everyone'
+           WHERE audience = 'everyone'
              ${kind == null ? this.sql`` : this.sql`AND kind = ${kind}`}
            ORDER BY published_at DESC, id ASC
            LIMIT ${limit}
