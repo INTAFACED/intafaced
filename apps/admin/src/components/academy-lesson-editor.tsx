@@ -365,7 +365,6 @@ function ImportForm({
     const file = input.current?.files?.[0];
     if (!file) return;
     if (max === null) return onRefused({ ok: false, ...explainRefusal('academy.import_limit_unset', 412) });
-    if (file.size > max) return onRefused({ ok: false, ...explainRefusal('academy.import_too_large', 400) });
     onImport(await file.text());
   };
   return (
