@@ -498,7 +498,7 @@ function noReference(asset: string, fiatCurrency: string, what: 'posted' | 'resu
 
 function shortOf(free: Amount, requested: Amount, asset: string, what: string): P2pError {
   const available = formatAmount(free);
-  const shortBy = formatAmount(sub(requested, free));
+  const shortBy = formatAmount(requested);
   return new P2pError(`Your free ${asset} balance is ${available}, ${shortBy} short of ${what}`, 'p2p.insufficient_balance', {
     until: null,
     available,
