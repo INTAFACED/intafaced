@@ -68,7 +68,7 @@ export function requireTier(principal: Principal, tier: Principal['tier']): void
  * opens custody, transfer or withdrawal.
  */
 export function tradeTier(principal: Pick<Principal, 'tier' | 'trd'>): Principal['tier'] {
-  return principal.tier === 'none' && principal.trd === true ? 'basic' : principal.tier;
+  return principal.tier === 'none' && principal.trd !== false ? 'basic' : principal.tier;
 }
 
 /** `requireTier` for a trading action: the trading checks' clear counts as `basic` here, and only here. */
