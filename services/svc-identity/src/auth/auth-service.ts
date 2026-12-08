@@ -2471,8 +2471,8 @@ export class AuthService {
     }
   }
 
-  async logoutAll(userId: string): Promise<number> {
-    const result = await this.sql`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
+  async logoutAll(userId: string, currentSessionId?: string): Promise<number> {
+    const result = await this.sql`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${currentSessionId ?? '00000000-0000-0000-0000-000000000000'}`;
     if (result.count > 0) await syncNavigatorSessionsClosedForUser(this.sql, userId);
     return result.count;
   }

@@ -2004,7 +2004,7 @@ export function createIdentityRouter(
       logoutAll: mountRecord(
         IDENTITY_AUTH_LOGOUT_ALL,
         async ({ ctx }) => ({
-          revoked: await auth.logoutAll(ctx.principal.userId),
+          revoked: await auth.logoutAll(ctx.principal.userId, ctx.principal.sid),
         }),
         kycProfileRefusal,
       ),
