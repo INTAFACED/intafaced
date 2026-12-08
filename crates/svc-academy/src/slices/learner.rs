@@ -282,7 +282,7 @@ pub fn handle(ctx: &Ctx<'_>) -> Answer {
         }
 
         // ── Staff: the learner desk, grants and reports ──
-        "admin.learnerProgress" => desk().progress(text(input, "userId"), may_change(ctx))?,
+        "admin.learnerProgress" => desk().progress(text(input, "userId"), ctx.principal.is_some())?,
         "admin.markCompleteFor" => learning().staff_mark_complete(
             text(input, "userId"),
             text(input, "itemSlug"),
