@@ -66,7 +66,7 @@ export class SandboxStore {
       throw new SandboxFundError("The owner's resets per day are not set", 'pay.sandbox_reset_cap_unset');
     }
     return this.change(who, requestId, 'reset', async (tx) => {
-      if ((await this.resetsToday(tx, who)) >= cap) {
+      if ((await this.resetsToday(tx, who)) > cap) {
         throw new SandboxFundError(`This sandbox has used its daily reset limit of ${cap}`, 'pay.sandbox_reset_cap_reached');
       }
       await tx`
