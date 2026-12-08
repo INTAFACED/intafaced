@@ -70,7 +70,7 @@ pub fn venue_fill_to_fill(account: &str, f: &VenueFill) -> Result<Fill, Failure>
         posted_at: when(&f.filled_at)?,
         received: FillLeg {
             asset_id: got.clone(),
-            amount: if in_got { got_qty - fee } else { got_qty },
+            amount: got_qty,
         },
         paid: Some(FillLeg {
             asset_id: gave.clone(),
