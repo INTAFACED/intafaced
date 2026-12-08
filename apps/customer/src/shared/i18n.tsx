@@ -56,7 +56,7 @@ export function ensureWritten(locale: UiLocale): Promise<void> {
         const messages = registered.get(namespace);
         if (messages) {
           // Written copy kept inline (a catalog built from others) keeps its place; the chunk's fills the rest.
-          (messages as Record<string, unknown>)[locale] = { ...dictionary, ...(messages[locale] ?? {}) };
+          (messages as Record<string, unknown>)[locale] = { ...dictionary, ...messages[locale] };
           translatorCaches.get(namespace)?.delete(locale);
         }
       }
@@ -128,8 +128,7 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   }
   const messages: Registered = { en, ...written };
   for (const [locale, table] of Object.entries(writtenTables))
-    if (table?.[namespace])
-      (messages as Record<string, unknown>)[locale] = { ...table[namespace], ...(messages[locale as UiLocale] ?? {}) };
+    if (table?.[namespace]) (messages as Record<string, unknown>)[locale] = { ...table[namespace], ...messages[locale as UiLocale] };
   registered.set(namespace, messages);
   revision++;
   for (const changed of listeners) changed();
