@@ -428,7 +428,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
             FROM trade.quant_live_runs r
             LEFT JOIN trade.quant_live_halts h
               ON h.user_id = r.user_id AND h.strategy_id = r.strategy_id AND h.restored_at IS NULL
-           WHERE r.state IN ('signing', 'running', 'unknown')`;
+           WHERE r.state IN ('signing', 'unknown')`;
         for (const t of targets) {
           if (t.already) continue;
           await tx`
