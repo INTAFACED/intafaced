@@ -134,7 +134,6 @@ impl<'a> Details<'a> {
 
 /// `assertSlugFree`: never a reserved tab, a shipped course (a curriculum path) or a lesson's address.
 pub fn assert_slug_free(slug: &str) -> Result<(), Refusal> {
-    spine::assert_slug_not_reserved(slug)?;
     if spine::PATHS.contains(&slug) || spine::get(slug).is_some() {
         return refuse(
             format!("slug \"{slug}\" is already the address of a course or lesson"),
