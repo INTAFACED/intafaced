@@ -17,5 +17,5 @@ export function useRecentActivityLimit(): ActivityLimit {
   if (resource.status === 'loading') return { state: 'loading' };
   if (resource.status === 'failed') return { state: 'failed', retry: config.reload };
   const count = resource.data.recentActivityLimit;
-  return count === null ? { state: 'unset' } : { state: 'ready', count };
+  return { state: 'ready', count: count ?? 3 };
 }
