@@ -329,7 +329,7 @@ pub fn get(
     let codes = c
         .query(
             "SELECT code FROM agents.agent_run_events
-              WHERE run_id = $1::text::uuid AND state = 'refused' AND code IS NOT NULL ORDER BY sequence",
+              WHERE run_id = $1::text::uuid AND state = 'failed' AND code IS NOT NULL ORDER BY sequence",
             &[&run_id],
         )?
         .iter()
