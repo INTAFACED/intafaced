@@ -17,7 +17,7 @@ import type { z, ZodType } from 'zod';
 import { uiMessage, type UiMessage } from './ui-copy';
 import { callUrl, primeUrl, restUrl, type PrimeRead } from './api-address';
 
-export { primeUrl, type PrimeRead };
+export type { PrimeRead };
 
 export type RefusalReason =
   'unauthorized' | 'forbidden' | 'not_mounted' | 'not_supported' | 'unreachable' | 'invalid_response' | 'aborted' | 'error' | 'uncertain';
@@ -109,7 +109,7 @@ type Primed = Map<string, { at: number; response: Promise<Response | null> }>;
  */
 export const PRIMED_GLOBAL = '__ifcPrimed';
 const primed = ((globalThis as Record<string, unknown>)[PRIMED_GLOBAL] ??= new Map()) as Primed;
-export const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
+const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
 function takePrimed(key: string): Promise<Response | null> | undefined {
   const kept = primed.get(key);
   if (!kept) return undefined;
