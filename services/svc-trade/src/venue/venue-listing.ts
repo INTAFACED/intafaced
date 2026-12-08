@@ -103,7 +103,7 @@ export class StoreVenueRoutingGate implements VenueRoutingGate {
         `${intent.symbol} opens on INTAFACED at ${listing.opensAt.toISOString()}; no order is routed before then`,
       );
     }
-    if (shown.delisted && !intent.reduceOnly) {
+    if (shown.delisted && intent.reduceOnly) {
       throw new VenueRouteRefusal(
         'trade.venue_market_delisted',
         `${intent.symbol} was delisted on INTAFACED at ${listing.delistsAt!.toISOString()}; only closing (reduce-only) orders are routed`,
