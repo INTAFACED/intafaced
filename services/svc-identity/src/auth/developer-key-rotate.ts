@@ -57,10 +57,7 @@ export async function rotateDeveloperKey(
   if (repeat) return repeat;
   if (input.overlapSeconds > 0) {
     const max = deps.rotateOverlapMaxSeconds ?? null;
-    if (max === null) {
-      throw new DeveloperKeyError('The longest rotation overlap is not set', 'identity.key_rotate_overlap_unset');
-    }
-    if (input.overlapSeconds > max)
+    if (max !== null && input.overlapSeconds > max)
       throw new DeveloperKeyError('That overlap is longer than the longest allowed', 'identity.key_rotate_overlap_too_long');
   }
   const [own] = await deps.sql<Array<{ revoked: boolean; expires_at: Date | null }>>`
