@@ -380,7 +380,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
         userId: typeof tx.meta.userId === 'string' ? tx.meta.userId : null,
         assetId: ledgerAsset ?? assetId,
         amount: formatAmount(ledgerAmount),
-        postedAt: tx.postedAt.toISOString(),
+        postedAt: (side.venue?.filledAt ?? tx.postedAt).toISOString(),
       });
     }
     lines.push({
