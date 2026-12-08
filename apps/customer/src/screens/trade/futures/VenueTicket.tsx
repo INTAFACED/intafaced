@@ -809,7 +809,7 @@ export function Ticket({
     if (waits !== null) return;
     sending.current = true;
     setRing(review.intent.side);
-    const answer = await run(review.intent);
+    const answer = await run({ ...review.intent, reduceOnly: true });
     sending.current = false;
     hold(answer, review.intent);
     setResult(answer);
