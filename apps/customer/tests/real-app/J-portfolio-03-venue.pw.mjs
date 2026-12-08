@@ -650,7 +650,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
 
   // Date: from the day after the newest line, nothing; from the oldest line's day, everything. Days are in this device's
   // clock, as the list reads them, and come from the lines' own times, never the wall clock: a run that crosses midnight
-  // in this zone (Auckland's midnight is 11:00 UTC) reads the same days (#14708).
+  // in this zone (Auckland's midnight is 11:00 UTC) reads the same days.
   const lineDays = await page.evaluate(
     (ats) => {
       const ms = ats.map((at) => Date.parse(at));
@@ -700,7 +700,7 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
   // Year: a UTC calendar year. The screen asks the bank for the partner's lines of one year by number, and keeps the
   // wallet's and the venue's by the UTC year each source gives; the bank keeps exactly the partner lines whose UTC year it
   // is, in every year asked.
-  // The lines' own UTC year, never the wall clock's, so a run across the UTC new year reads the same year (#14708).
+  // The lines' own UTC year, never the wall clock's, so a run across the UTC new year reads the same year.
   const thisYear = new Date(Math.max(...everything.map((r) => Date.parse(r.at)))).getUTCFullYear();
   for (const r of everything) expect(new Date(r.at).getUTCFullYear(), `${r.key} moved in one UTC year`).toBe(thisYear);
   for (const asked of [thisYear, thisYear - 1, thisYear + 1]) {
