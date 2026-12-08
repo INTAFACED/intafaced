@@ -309,6 +309,21 @@ export function namedTestPaths(from, text) {
   return out;
 }
 
+const DYNAMIC = /\b(?:import|mock|doMock|importActual|importOriginal)\s*(?:<[^>]*>)?\(\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** The `names` of `file` a referrer reads through a mock or a dynamic import of it (customer's
+ *  `vi.mock('./partner-settings', async (original) => ... real.mergePartnerSettings ...)`): knip sees no import, so the
+ *  name looks unused, yet un-exporting it breaks the referrer. */
+export function dynamicReads(file, names, referrers, read, isFile) {
+  const out = new Set();
+  for (const r of referrers) {
+    const text = read(r);
+    if (![...text.matchAll(DYNAMIC)].some((m) => resolveSpecifier(r, m[1], isFile) === file)) continue;
+    for (const n of names) if (new RegExp(`\\b${n}\\b`).test(text)) out.add(n);
+  }
+  return [...out];
+}
+
 const packageOf = (f) => {
   const parts = f.split('/');
   return ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : parts[0];
@@ -499,6 +514,18 @@ function main() {
         .filter((f) => f && !f.startsWith(`${file.split('/').slice(0, 2).join('/')}/`) && !gone.includes(f) && existsSync(f))
         .filter((f) => readsBuildOf(file, readFileSync(f, 'utf8')));
       if (by.length) buildRead.push({ file, by });
+      // A name a kept file reads through a mock or a dynamic import of this one: the same, the tests reaching it stay.
+      const tracked0 = trackedNow();
+      const stem = file
+        .split('/')
+        .pop()
+        .replace(/\.[cm]?[jt]sx?$/, '');
+      const referrers = git(['grep', '-l', '-F', '--', stem])
+        .stdout.split('\n')
+        .filter((f) => SOURCE.test(f) && f !== file && !gone.includes(f) && existsSync(f));
+      const read = (f) => readFileSync(f, 'utf8');
+      const dyn = referrers.filter((r) => dynamicReads(file, exportsBy.get(file), [r], read, (p) => tracked0.has(p)).length);
+      if (dyn.length && !by.length) buildRead.push({ file, by: dyn });
     }
     for (const [file, names] of exportsBy) {
       if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file) || buildRead.some((b) => b.file === file)) continue;

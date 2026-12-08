@@ -5,6 +5,7 @@ import {
   bugEvidence,
   cited,
   dropReexports,
+  dynamicReads,
   emptied,
   namedTests,
   prune,
@@ -291,5 +292,22 @@ test('a test citing in a title the bug a kept regression test names stays (svc-i
   assert.deepEqual(
     sameBug(['// #4724 RED before'], Object.keys(text), (f) => text[f]),
     ['r.test.ts'],
+  );
+});
+
+test('a name a kept test reads through a mock or a dynamic import counts as read (customer partner-settings)', () => {
+  const text = {
+    'a/src/p.render.test.tsx':
+      "vi.mock('./partner-settings', async (original) => {\n  const real = await original<typeof import('./partner-settings')>();\n  return { use: () => real.mergePartnerSettings(1) };\n});\n",
+    'a/src/other.test.ts': "import { x } from './partner-settings';\nmergePartnerSettings;\n",
+  };
+  const isFile = (p) => p === 'a/src/partner-settings.ts';
+  assert.deepEqual(
+    dynamicReads('a/src/partner-settings.ts', ['mergePartnerSettings', 'unused'], Object.keys(text), (f) => text[f], isFile),
+    ['mergePartnerSettings'],
+  );
+  assert.deepEqual(
+    dynamicReads('a/src/partner-settings.ts', ['mergePartnerSettings'], ['a/src/other.test.ts'], (f) => text[f], isFile),
+    [],
   );
 });
