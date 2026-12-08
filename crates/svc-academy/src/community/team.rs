@@ -249,7 +249,7 @@ fn assert_may_give<C: GenericClient>(
     let above: Vec<&str> = target
         .permissions
         .iter()
-        .filter(|p| !mine.permissions.contains(p))
+        .filter(|p| !target.permissions.contains(p))
         .map(String::as_str)
         .collect();
     if !above.is_empty() {
