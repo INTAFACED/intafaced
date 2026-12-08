@@ -49,7 +49,7 @@ const REFUSAL_BODY = z.object({ code: z.string().optional(), reversedBy: z.strin
 const TX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Reads a ledger answer (status and parsed body) into what it proves. Pure, so each case is a test. */
-export function reverseOutcomeOf(
+function reverseOutcomeOf(
   call: OperatorReverseCall,
   expectedKey: string,
   answer: { readonly status: number; readonly body: unknown },

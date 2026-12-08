@@ -448,6 +448,12 @@ export function PerpsChart({
           <ChartSearch head={head} />
         </span>
         <span className="chart-figures">
+          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1).
+              First here, so on a phone, where the row wraps, it sits after the name from the first paint and nothing
+              arriving later moves it; drawn last of the figures on a wider panel (chart.css), so it gives way first. */}
+          <span className="chart-head-interval" data-testid="perps-chart-head-interval">
+            {intervalLabel(interval)}
+          </span>
           <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
             {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
@@ -464,7 +470,7 @@ export function PerpsChart({
               <span className="chart-since">{t('Day window')}</span>
             </span>
           ) : null}
-          {/* The data status, last: with no room it gives way first, whole; the banner below still names a stop. */}
+          {/* The data status, last but for the interval (drawn after it): with no room it gives way whole; the banner below still names a stop. */}
           <StatusChip status={data.status} />
         </span>
         <TestMark test={test} />
