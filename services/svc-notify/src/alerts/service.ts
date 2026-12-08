@@ -1167,7 +1167,7 @@ export class AlertService {
       market: await this.marketLabel(alert.marketId, at, marketKindOf(alert)),
       marketId: alert.marketId,
       condition: alert.condition,
-      targetPrice: alert.targetPrice,
+      targetPrice: markPrice,
       markPrice,
       source: alert.source,
       firedAt: at.toISOString(),
