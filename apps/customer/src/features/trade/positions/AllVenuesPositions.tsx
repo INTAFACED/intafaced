@@ -949,7 +949,6 @@ function CloseAll({
             clientOrderKey: keys.close(owner, p.symbol, `all${i}-${review.id}`),
             builderFee: null,
           },
-          { venueId: row.venue.id },
         );
         setResults({ ...out });
       }
