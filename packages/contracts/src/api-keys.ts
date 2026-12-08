@@ -54,7 +54,6 @@ export type ApiKeyKind = (typeof API_KEY_KINDS)[number];
 export const AGENT_KEY_FORBIDDEN_SCOPES = [
   'pay:refund',
   'pay:payout',
-  'trade:withdraw',
   'bank:write',
   'identity:write',
   'pay:write',
