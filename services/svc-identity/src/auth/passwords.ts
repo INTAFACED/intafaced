@@ -273,7 +273,7 @@ export function parseBreachedPasswords(text: string): ReadonlySet<string> {
 /** A new password that is on the owner's breached list is refused by name. Not checked at sign-in. */
 export function assertPasswordNotBreached(password: string): void {
   if (breachedPasswords === null) return;
-  const digest = createHash('sha1').update(password, 'utf8').digest('hex').toUpperCase();
+  const digest = createHash('sha1').update(password, 'utf8').digest('hex');
   if (breachedPasswords.has(digest)) {
     throw new WeakPasswordError('That password is known from a data breach', 'auth.password_breached');
   }
