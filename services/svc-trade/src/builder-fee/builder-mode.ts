@@ -173,7 +173,7 @@ export async function checkBuilderModes(deps: BuilderModeDeps): Promise<BuilderM
         at,
       });
       if (opened) deps.onOpened(opened);
-    } else if (row.verdict === 'required_mode' && row.mode.status === 'read') {
+    } else if (row.verdict === 'not_published' && row.mode.status === 'read') {
       const cleared = await deps.store.clear({ venueId: row.venueId, builder, mode: row.mode.mode, at });
       if (cleared) deps.onCleared(cleared);
     }
