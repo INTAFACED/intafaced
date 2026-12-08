@@ -839,7 +839,6 @@
   "services/svc-protocol/src/amm/fee-relay.ts#orderTypedData",
   "services/svc-protocol/src/amm/fee-relay.ts#permitAmounts",
   "services/svc-protocol/src/amm/fee-relay.ts#relayDomain",
-  "services/svc-protocol/src/amm/fee-relay.ts#revertName",
   "services/svc-protocol/src/amm/math.ts#spotPrice",
   "services/svc-protocol/src/amm/mount-vs-tracker.ts#AMM_DONE_BAR_TEST_FILES",
   "services/svc-protocol/src/amm/mount-vs-tracker.ts#AMM_HONEST_GAPS",

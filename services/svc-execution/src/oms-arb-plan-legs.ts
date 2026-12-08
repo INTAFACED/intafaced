@@ -15,16 +15,16 @@ export type OmsArbPlanLegsInput = {
   readonly inventory: { readonly prePositionedByVenue: Readonly<Record<string, boolean>> };
 };
 
-export type OmsArbPlanLegRefuseReason = 'same_venue' | 'inventory_missing' | 'invalid_amount';
+type OmsArbPlanLegRefuseReason = 'same_venue' | 'inventory_missing' | 'invalid_amount';
 
-export type OmsArbLeg = {
+type OmsArbLeg = {
   readonly side: 'buy' | 'sell';
   readonly venueId: string;
   readonly symbol: string;
   readonly amount: string;
 };
 
-export type OmsArbPlanLegsAccepted = {
+type OmsArbPlanLegsAccepted = {
   readonly ok: true;
   readonly atomic: false;
   readonly symbol: string;
@@ -32,7 +32,7 @@ export type OmsArbPlanLegsAccepted = {
   readonly legs: readonly [OmsArbLeg, OmsArbLeg];
 };
 
-export type OmsArbPlanLegsRefusal = {
+type OmsArbPlanLegsRefusal = {
   readonly ok: false;
   readonly reason: OmsArbPlanLegRefuseReason;
   readonly detail: string;

@@ -9,7 +9,7 @@ import {
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Text } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { EmptyNote } from './volt-parts';
 import { campaignVouchersCopy } from './campaign-vouchers-copy';
@@ -121,7 +121,9 @@ export function MyVouchers() {
 
   return (
     <section>
-      <h2>{t('title')}</h2>
+      <Text as="h2" variant="heading">
+        {t('title')}
+      </Text>
       <form aria-label={t('formLabel')} onSubmit={onSubmit}>
         <Field label={t('code')} value={code} maxLength={32} autoComplete="off" onChange={(event) => setCode(event.target.value)} />
         <div className="lt-actions">

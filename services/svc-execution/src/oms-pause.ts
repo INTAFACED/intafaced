@@ -50,9 +50,9 @@ export type OmsPauseInput = {
   readonly pauseStore?: AlgoPauseStore;
 };
 
-export type OmsPauseChildOutcome = 'live' | 'unknown' | 'already_stopped';
+type OmsPauseChildOutcome = 'live' | 'unknown' | 'already_stopped';
 
-export type OmsPauseChild = {
+type OmsPauseChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsPauseChildOutcome;
@@ -60,7 +60,7 @@ export type OmsPauseChild = {
   readonly reason?: string;
 };
 
-export type OmsPauseOk = {
+type OmsPauseOk = {
   readonly ok: true;
   readonly algo: { readonly parentClientOrderId?: string; readonly executionGroupId?: string };
   readonly paused: true;
@@ -68,7 +68,7 @@ export type OmsPauseOk = {
   readonly children: readonly OmsPauseChild[];
 };
 
-export type OmsPauseRefuse =
+type OmsPauseRefuse =
   | { readonly ok: false; readonly reason: 'missing_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_algo'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string }

@@ -11,7 +11,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const numOrNull = (v: unknown): v is number | null => v === null || num(v);
 const setting = (v: unknown): v is 'unset' | 'published' => v === 'unset' || v === 'published';
 
-export type HoldState = 'requested' | 'under_review' | 'released';
+type HoldState = 'requested' | 'under_review' | 'released';
 export interface HoldRow {
   readonly id: string;
   readonly sendId: string;

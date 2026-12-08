@@ -18,7 +18,7 @@ export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin:
   return false;
 }
 
-export function normalizeOriginHost(value: string | null | undefined): string | null {
+function normalizeOriginHost(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;

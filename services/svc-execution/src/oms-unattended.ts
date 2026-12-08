@@ -6,7 +6,7 @@
  */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type UnattendedLiveParent = {
+type UnattendedLiveParent = {
   readonly parentClientOrderId: string;
   readonly kind: AlgoKind;
   readonly status: 'approved' | 'running';
@@ -14,12 +14,12 @@ export type UnattendedLiveParent = {
   readonly originator: string | null;
 };
 
-export type OmsUnattendedOk = {
+type OmsUnattendedOk = {
   readonly ok: true;
   readonly parents: readonly UnattendedLiveParent[];
 };
 
-export type OmsUnattendedRefuse = {
+type OmsUnattendedRefuse = {
   readonly ok: false;
   readonly reason: 'parent_store_unwired';
   readonly detail: string;

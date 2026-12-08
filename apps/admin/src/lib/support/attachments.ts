@@ -130,7 +130,7 @@ function parseWhole(text: string, label: string): { ok: true; value: number | nu
   return { ok: true, value: n };
 }
 
-export function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
+function parseTypeList(text: string): { ok: true; value: string[] | null } | { ok: false; why: string } {
   const parts = text
     .split(/[\s,]+/)
     .map((p) => p.trim())

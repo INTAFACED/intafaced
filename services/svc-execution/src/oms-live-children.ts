@@ -9,7 +9,7 @@
 import type { EmsOrderEvidence, EmsOrderState, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsLiveChild = {
+type OmsLiveChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly symbol: string;
@@ -26,7 +26,7 @@ export type OmsUndeployLiveChild = {
   readonly reason?: string;
 };
 
-export type OmsLiveChildrenOk = {
+type OmsLiveChildrenOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;
@@ -38,7 +38,7 @@ export type OmsLiveChildrenOk = {
   readonly children: readonly OmsLiveChild[];
 };
 
-export type OmsLiveChildrenRefuse =
+type OmsLiveChildrenRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

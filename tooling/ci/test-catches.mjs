@@ -41,7 +41,7 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 export const TEST_FILE = /(?:\.(?:test|spec)\.(?:[cm]?[jt]sx?)$|\/__tests__\/)/;
 export const JOURNEY_FILE = /\.pw\.mjs$/;
-export const JOURNEY_TITLE = /['"`]J-[a-z0-9-]+ #\d+/;
+export const JOURNEY_TITLE = /\bJ-[a-z0-9-]+ #\d+/;
 export const BUG_LABELS = new Set(['bug', 'regression', 'main-unknown-red']);
 const DAY = 86_400_000;
 

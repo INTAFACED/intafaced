@@ -171,7 +171,7 @@ const CSV_COLUMNS = [
 ] as const;
 
 /** One CSV cell. A cell that a spreadsheet could read as a formula (= + - @ tab or CR first) gets a leading apostrophe. */
-export function csvCell(value: string | null): string {
+function csvCell(value: string | null): string {
   let s = value ?? '';
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
