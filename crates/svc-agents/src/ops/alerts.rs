@@ -55,7 +55,7 @@ fn is_decimal(text: &str) -> bool {
 /// `parseThreshold`: blank refused by name; a rate is a percent from 0 to 100. The decimal string as typed (trimmed).
 pub fn parse_threshold(measure: &str, raw: Option<&str>) -> Result<String, OpsError> {
     let text = service_kit::schema::js_trim(raw.unwrap_or(""));
-    if text.is_empty() {
+    if text.is_empty() || text.trim_start_matches('0').is_empty() {
         return Err(OpsError::Refused("agents.alert_threshold_required"));
     }
     if !is_decimal(text) {
