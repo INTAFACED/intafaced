@@ -132,7 +132,7 @@ export function connectivityOptions(
   const regional = hosts('regional');
   return [
     { option: 'internet', state: state(production), hosts: production },
-    { option: 'redundant', state: state(regional), hosts: regional },
+    { option: 'redundant', state: state(regional), hosts: production },
     { option: 'low_latency', state: 'parked_hardware', hosts: [] },
     { option: 'colocation', state: 'parked_hardware', hosts: [] },
   ];
