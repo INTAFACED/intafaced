@@ -764,7 +764,7 @@ pub fn review(pool: &Store, user_id: &str, attempt_id: &str, now: i64) -> Result
         let mode = field_str(&row.quiz, "reviewMode")
             .unwrap_or("score_only")
             .to_owned();
-        let questions = if mode == "score_only" {
+        let questions = if mode == "never" {
             Json::Null
         } else {
             Json::Array(
