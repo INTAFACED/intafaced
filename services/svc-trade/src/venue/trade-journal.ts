@@ -205,7 +205,7 @@ export function roundTrips(fills: readonly UserVenueFill[], startPosition: Reado
       s.parts = flip
         ? [
             part(
-              { amount: rest, venueFee: sub(f.venueFee, closeVenueFee), builderFee: sub(f.builderFee, closeBuilderFee) },
+              { amount: f.amount, venueFee: sub(f.venueFee, closeVenueFee), builderFee: sub(f.builderFee, closeBuilderFee) },
               { opening: true, split: true },
             ),
           ]
