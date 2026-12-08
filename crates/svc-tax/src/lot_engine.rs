@@ -321,7 +321,7 @@ impl Book {
             let a_cost = self.remaining_cost(*a)?;
             let b = *open.get(best)?;
             let b_cost = self.remaining_cost(b)?;
-            if cmp_products(a_cost, self.remaining(b), b_cost, self.remaining(*a)).is_gt() {
+            if cmp_products(a_cost, self.remaining(b), b_cost, self.remaining(*a)).is_lt() {
                 best = i;
             }
         }
