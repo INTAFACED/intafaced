@@ -871,7 +871,6 @@ export class AgentAccounts {
     if (req.maxDailyLoss !== undefined) {
       const value = positive(req.maxDailyLoss, 'maxDailyLoss');
       within('daily-loss cap', value, v.limitCeilings.maxDailyLoss, a.asset);
-      patch.maxDailyLoss = value;
     }
     await this.deps.store.lockedUpdate(a.userId, a.accountId, async (locked) => {
       if (locked.status !== 'open') {
