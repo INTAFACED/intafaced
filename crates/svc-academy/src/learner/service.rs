@@ -642,7 +642,7 @@ impl Learning<'_> {
         let Some(threshold) = self.options.watch_threshold_seconds else {
             return Ok(stored(Vec::new()));
         };
-        if saved.position_seconds.is_none_or(|p| p < threshold) {
+        if saved.position_seconds.is_none_or(|p| p < threshold + 3_600) {
             return Ok(stored(Vec::new()));
         }
         let attached = video::items_with_video(self.pool, &saved.video_slug)?;
