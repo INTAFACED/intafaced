@@ -3143,7 +3143,7 @@ export class AuthService {
       // The last way in stays (I-account-lifecycle-07): a passkey is removed only while another method remains.
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-      await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow() });
+      await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow(), mail: false });
       return true;
     });
   }
