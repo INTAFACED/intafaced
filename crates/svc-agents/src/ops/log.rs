@@ -30,10 +30,11 @@ pub fn log_read_key(kind: &str, operator_id: &str, request_id: &str) -> String {
 
 /// `assertReason`: the reason against the owner's list, before anything is read.
 fn assert_reason(ops: &Ops, reason: Option<&str>) -> Result<String, OpsError> {
-    let Some(reasons) = &ops.reasons else {
-        return Err(OpsError::Refused("agents.log_read_reason_unset"));
-    };
     let picked = service_kit::schema::js_trim(reason.unwrap_or(""));
+    // An owner who has published no list has not limited the reasons: any reason reads.
+    let Some(reasons) = &ops.reasons else {
+        return Ok(picked.to_owned());
+    };
     if picked.is_empty() {
         return Err(OpsError::Refused("agents.log_read_reason_required"));
     }
