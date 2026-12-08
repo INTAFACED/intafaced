@@ -7,26 +7,26 @@ const DESK_PATHS = ['/trade/futures', '/trade/perps'];
 const COVER_CAP_MS = 12000;
 const READ_CAP_MS = 5000;
 
-/** PROOF (project-state#4597, never merged): the CSS the first view draws with; the entry stylesheet is not loaded yet. */
-export const FIRST_VIEW_CSS = `
-html[data-first]{background:#0F1117}
-#df{position:fixed;inset:0;z-index:2147483000;background:#0F1117;color:#E7E9EE;font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
-#df .df-bar{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-bottom:1px solid #232733;background:#141722;font-weight:600;letter-spacing:.06em}
-#df .df-mark{width:22px;height:22px;border-radius:6px;background:#E7E9EE}
-#df .df-sym{margin-left:auto;font-weight:500;letter-spacing:0;color:#9AA1B2}
+/** PROOF (never merged): the CSS the first view draws with; the entry stylesheet is not loaded yet. */
+const FIRST_VIEW_CSS = `
+html[data-first]{background:rgb(15 17 23)}
+#df{position:fixed;inset:0;z-index:2147483000;background:rgb(15 17 23);color:rgb(231 233 238);font:13px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#df .df-bar{flex:none;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-bottom:1px solid rgb(35 39 51);background:rgb(20 23 34);font-weight:600;letter-spacing:.06em}
+#df .df-mark{width:22px;height:22px;border-radius:6px;background:rgb(231 233 238)}
+#df .df-sym{margin-left:auto;font-weight:500;letter-spacing:0;color:rgb(154 161 178)}
 #df [data-testid=venue-chart]{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
-#df [data-testid=pc-legend]{flex:none;display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 16px;color:#9AA1B2;font-variant-numeric:tabular-nums}
-#df [data-testid=pc-legend] b{color:#E7E9EE;font-weight:600}
-#df [data-testid=pc-legend] .df-chg[data-d=up]{color:#26A69A}
-#df [data-testid=pc-legend] .df-chg[data-d=down]{color:#EF5350}
+#df [data-testid=pc-legend]{flex:none;display:flex;flex-wrap:wrap;gap:4px 12px;padding:10px 16px;color:rgb(154 161 178);font-variant-numeric:tabular-nums}
+#df [data-testid=pc-legend] b{color:rgb(231 233 238);font-weight:600}
+#df [data-testid=pc-legend] .df-chg[data-d=up]{color:rgb(38 166 154)}
+#df [data-testid=pc-legend] .df-chg[data-d=down]{color:rgb(239 83 80)}
 #df .df-plot{flex:1 1 auto;position:relative;min-height:0}
 #df canvas{position:absolute;inset:0;width:100%;height:100%}
-#df .df-doors{flex:none;display:flex;justify-content:space-around;align-items:center;height:62px;border-top:1px solid #232733;background:#141722}
-#df .df-doors i{display:block;width:20px;height:20px;border-radius:8px;background:#232733}
+#df .df-doors{flex:none;display:flex;justify-content:space-around;align-items:center;height:62px;border-top:1px solid rgb(35 39 51);background:rgb(20 23 34)}
+#df .df-doors i{display:block;width:20px;height:20px;border-radius:8px;background:rgb(35 39 51)}
 `;
 
 /**
- * PROOF (project-state#4597, never merged). The desk's first view: a classic same-origin file in the head, ahead of the
+ * PROOF (never merged). The desk's first view: a classic same-origin file in the head, ahead of the
  * app. On the desk's addresses it
  *   1. draws the desk's frame, the chart's legend and a candle chart from two public reads (the venue's chart markets,
  *      then the first perpetual's 5 minute candles), 240 of them, as the desk's own first view asks;
@@ -125,7 +125,7 @@ function firstScript(parts: string[][][]): string {
     var step = w / Math.max(rows.length, 1), bw = Math.max(1, step * 0.6);
     for (i = 0; i < rows.length; i++) {
       var o = +rows[i].openPrice, c = +rows[i].closePrice, x = step * i + step / 2;
-      g.strokeStyle = g.fillStyle = c >= o ? '#26A69A' : '#EF5350';
+      g.strokeStyle = g.fillStyle = c >= o ? 'rgb(38 166 154)' : 'rgb(239 83 80)';
       g.beginPath(); g.moveTo(x, y(+rows[i].highPrice)); g.lineTo(x, y(+rows[i].lowPrice)); g.stroke();
       g.fillRect(x - bw / 2, Math.min(y(o), y(c)), bw, Math.max(1, Math.abs(y(o) - y(c))));
     }
@@ -167,7 +167,7 @@ const attrsOf = (tag: string): [string, string][] =>
   [...tag.matchAll(/([a-zA-Z-]+)(?:="([^"]*)")?/g)].slice(1).map((m) => [m[1]!, m[2] ?? '']);
 
 /**
- * PROOF (project-state#4597, never merged): takes the app's stylesheet, entry and preloads out of index.html and gives
+ * PROOF (never merged): takes the app's stylesheet, entry and preloads out of index.html and gives
  * them to the first-view script, which loads them at once on every address but the desk's and after the first view on the
  * desk's.
  */

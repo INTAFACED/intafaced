@@ -410,11 +410,10 @@ async function openDesk(page, m, opts, origin) {
       open.toUsable = m.read();
       // PROOF: when the app's own chart (inside #root, not a first view drawn ahead of it) shows its live candle
       try {
-        await page.waitForFunction(
-          () => /\d/.test(document.querySelector('#root [data-testid=pc-ohlc] b')?.textContent ?? ''),
-          null,
-          { timeout: left(), polling: 'raf' },
-        );
+        await page.waitForFunction(() => /\d/.test(document.querySelector('#root [data-testid=pc-ohlc] b')?.textContent ?? ''), null, {
+          timeout: left(),
+          polling: 'raf',
+        });
         open.appUsableMs = await since();
       } catch {}
     } catch (e) {
