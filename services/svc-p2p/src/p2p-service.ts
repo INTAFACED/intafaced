@@ -5803,17 +5803,20 @@ export class P2pService {
 
     if (trade.resolution === 'released') {
       fee = mulBps(trade.amount, trade.feeBps);
-      await this.ledger.postRecipe({
-        recipe: 'escrowRelease',
-        input: {
-          tradeId: trade.id,
-          sellerId: trade.sellerId,
-          buyerId: trade.buyerId,
-          assetId: trade.asset,
-          amount: formatAmount(trade.amount),
-          feeBps: trade.feeBps,
-        },
-      });
+      // Only a release that charges a fee has anything to split out of the escrow.
+      if (fee > 0n) {
+        await this.ledger.postRecipe({
+          recipe: 'escrowRelease',
+          input: {
+            tradeId: trade.id,
+            sellerId: trade.sellerId,
+            buyerId: trade.buyerId,
+            assetId: trade.asset,
+            amount: formatAmount(trade.amount),
+            feeBps: trade.feeBps,
+          },
+        });
+      }
       await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
     } else if (trade.resolution === 'refunded') {
       await this.ledger.postRecipe({
