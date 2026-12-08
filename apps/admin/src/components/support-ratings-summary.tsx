@@ -16,14 +16,14 @@ import { Failed } from './support-action-parts';
  * percentage. A rating is a record of the request, never a score without real responses.
  */
 
-export interface RatingsSummaryViewProps {
+interface RatingsSummaryViewProps {
   readonly days: WindowDays;
   readonly onDays: (days: WindowDays) => void;
   readonly view: SupportRatingSummaryView | null;
   readonly loading: boolean;
 }
 
-export function RatingsSummaryView({ days, onDays, view, loading }: RatingsSummaryViewProps) {
+function RatingsSummaryView({ days, onDays, view, loading }: RatingsSummaryViewProps) {
   const part = view?.summary;
   const summary = part?.kind === 'ok' ? part.data : null;
   const average = summary ? averageScore(summary) : null;

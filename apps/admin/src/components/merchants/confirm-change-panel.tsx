@@ -99,7 +99,7 @@ export function ConfirmChangePanel({
   );
 }
 
-export function ConfirmChangeView({
+function ConfirmChangeView({
   merchantId,
   tiers,
   text,

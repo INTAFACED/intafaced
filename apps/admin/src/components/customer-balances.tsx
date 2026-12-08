@@ -17,7 +17,7 @@ import './desk.css';
 
 const CUSTOMER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function OutcomeProblem({ outcome, what }: { outcome: ReadOutcome; what: string }) {
+function OutcomeProblem({ outcome, what }: { outcome: ReadOutcome; what: string }) {
   const { part } = outcome;
   if (part.kind !== 'failed') return null;
   return (
@@ -92,7 +92,7 @@ type Entries =
       readonly more: { readonly busy: boolean; readonly problem: string | null };
     };
 
-export function EntriesPanel({ userId, assetId }: { userId: string; assetId: string }) {
+function EntriesPanel({ userId, assetId }: { userId: string; assetId: string }) {
   const [state, setState] = useState<Entries | null>(null);
   const busy = useRef(false);
   async function load(cursor: string | null) {
