@@ -167,7 +167,7 @@ function Arrivals({ credits, mark, t }: { credits: readonly Arrival[]; mark: (fi
               {credit.accountFee ? (
                 <div>
                   <dt>{t('accountFee')}</dt>
-                  <dd data-pq-account-fee>{mark(credit.accountFee)}</dd>
+                  <dd data-pq-account-fee>{mark(credit.amount)}</dd>
                 </div>
               ) : null}
             </dl>
