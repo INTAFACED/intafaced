@@ -119,7 +119,7 @@ export function checkDeposit(input: {
 /** The signed transfer to the venue's bridge, at the wallet's nonce: the provider sends one transaction per nonce. */
 export function depositTransaction(route: VenueDepositRoute, owner: string, units: bigint, nonce: number): WalletTransaction {
   const call = depositCall(route, owner, units);
-  return { chainId: route.chainId, to: call.to, data: call.data, value: call.value, nonce };
+  return { chainId: route.chainId, to: call.to, data: transferCalldata(owner, units), value: call.value, nonce };
 }
 
 /** The wallet's next nonce, counting transactions it already sent that are not mined yet. Null when not read. */
