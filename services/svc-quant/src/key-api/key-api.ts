@@ -29,7 +29,7 @@ export const QUANT_KEY_API: Readonly<Record<string, KeyScope>> = {
   'backtest.history': 'quant:read',
   'backtest.result': 'quant:read',
   'backtest.report': 'quant:read',
-  'backtest.start': 'quant:run',
+  'backtest.start': 'quant:read',
 };
 
 /** The published reference a refusal points at. A fixed path: it names no account. */
