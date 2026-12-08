@@ -562,7 +562,7 @@ export async function completePasswordReset(
       `;
       const revoked = await tx<Array<{ id: string }>>`
         UPDATE sessions SET revoked = true
-        WHERE user_id = ${user.id} AND revoked = false
+        WHERE user_id = ${user.id} AND revoked = false AND expires_at <= now()
         RETURNING id
       `;
       const noticed = await queuePasswordChangedNotice(tx, { userId: user.id, now: deps.now() });
