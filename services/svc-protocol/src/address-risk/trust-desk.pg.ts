@@ -270,10 +270,10 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
             reason = ${prior?.reason ?? input.reason}, request_id = ${prior?.id ?? current.request_id},
             since = ${prior ? iso(prior.decided_at) : new Date().toISOString()}
           WHERE chain_id = ${input.chainId} AND token = ${input.token}`;
+        await q`
+          INSERT INTO protocol.token_tier_audit (chain_id, token, action, tier, returned_to, reason, actor_id)
+          VALUES (${input.chainId}, ${input.token}, 'removed', ${current.tier}, ${current.prior_tier}, ${input.reason}, ${input.actorId})`;
       }
-      await q`
-        INSERT INTO protocol.token_tier_audit (chain_id, token, action, tier, returned_to, reason, actor_id)
-        VALUES (${input.chainId}, ${input.token}, 'removed', ${current.tier}, ${current.prior_tier}, ${input.reason}, ${input.actorId})`;
       return { kind: 'removed', tier: await this.tierOf(q, input.chainId, input.token) } as const;
     });
   }
