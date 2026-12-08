@@ -23,7 +23,6 @@ import type { ApiResult } from '../../../../shared/api';
 import type { LiveMarket, LiveUpdate } from '../../../../features/trade/venue/live-market';
 
 export type DeskQuotes = z.infer<typeof marketsQuotesResponse>;
-export type DeskQuote = DeskQuotes['quotes'][number];
 
 /** What the adapter reads from our back end. */
 export interface DeskQuotesBackend {

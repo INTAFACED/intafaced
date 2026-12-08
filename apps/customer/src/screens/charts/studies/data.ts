@@ -57,7 +57,7 @@ const FUNDING_POLL_MS = 60_000;
 /** How far back the funding study asks: the venue's rows over the last day. */
 const FUNDING_LOOKBACK_MS = 24 * 3_600_000;
 
-export interface FundingRow {
+interface FundingRow {
   /** Epoch ms the interval settled. */
   t: number;
   /** The signed rate per interval, a decimal string (0.0000125 is 0.00125%). */

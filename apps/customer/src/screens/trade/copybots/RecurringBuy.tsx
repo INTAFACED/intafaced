@@ -25,7 +25,7 @@ import { KitDialog, KitState, LinkButton, typedDecimal } from '../kit-parts';
  * page; the rules are managed at /trade/bots/dca, and each has a share page at /trade/bots/dca?share=<ruleId>.
  */
 
-export type RecurringRule = z.output<typeof recurringRuleSchema>;
+type RecurringRule = z.output<typeof recurringRuleSchema>;
 type RoomApi = ReturnType<typeof createRoomApi>;
 
 const DCA_HREF = '/trade/bots/dca';

@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, type RefObject } from 'react';
 
-export interface CodeDetector {
+interface CodeDetector {
   detect(source: CanvasImageSource): Promise<Array<{ rawValue: string }>>;
 }
 export type CodeDetectorClass = new (options: { formats: string[] }) => CodeDetector;

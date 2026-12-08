@@ -26,7 +26,7 @@ export interface VenueVaultEquity {
   equity: string;
 }
 
-export interface VenueChangeRow {
+interface VenueChangeRow {
   assetId: string;
   startAmount: string;
   endAmount: string;

@@ -20,21 +20,21 @@ import type { Candle } from '../../data/types';
 import { parseAmount } from '../../shared/money';
 
 export type SnapTarget = NonNullable<DeskChartLook['snapTo']>;
-export type GridMode = NonNullable<DeskChartLook['gridMode']>;
-export type ZoomAnchor = NonNullable<DeskChartLook['zoom']>;
+type GridMode = NonNullable<DeskChartLook['gridMode']>;
+type ZoomAnchor = NonNullable<DeskChartLook['zoom']>;
 export type PnlUnit = NonNullable<DeskChartLook['pnlUnit']>;
 export type OrderKind = (typeof DESK_CHART_ORDER_KINDS)[number];
 export const ORDER_KINDS = DESK_CHART_ORDER_KINDS;
 
 export type DeskChartMode = NonNullable<DeskChartLook['mode']>;
-export type ChartColour = NonNullable<DeskChartLook['lineColour']>;
-export type BarColour = NonNullable<DeskChartLook['barColour']>;
+type ChartColour = NonNullable<DeskChartLook['lineColour']>;
+type BarColour = NonNullable<DeskChartLook['barColour']>;
 export type CandleColour = (typeof DESK_CANDLE_COLOURS)[number];
 export type CandlePart = (typeof DESK_CANDLE_PARTS)[number];
 export const CANDLE_COLOURS = DESK_CANDLE_COLOURS;
 const CANDLE_PARTS = DESK_CANDLE_PARTS;
 /** A part's up and down colour. */
-export interface CandlePair {
+interface CandlePair {
   up: CandleColour;
   down: CandleColour;
 }
@@ -116,7 +116,7 @@ export const DEFAULT_CHART_LOOK: ChartLook = {
   },
 };
 
-export type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
+type ChartLookKey = Exclude<keyof ChartLook, 'orderKinds' | 'candleColours'>;
 const FLAT_KEYS = (Object.keys(DEFAULT_CHART_LOOK) as (keyof ChartLook)[]).filter(
   (key): key is ChartLookKey => key !== 'orderKinds' && key !== 'candleColours',
 );

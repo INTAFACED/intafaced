@@ -44,7 +44,7 @@ export type Op =
   | { op: 'text'; x: number; y: number; text: string; tone: Tone; size: number; bold?: boolean }
   | { op: 'dot'; x: number; y: number; tone: Tone };
 
-export interface Handle {
+interface Handle {
   x: number;
   y: number;
   /** A point index, or 'middle' for the midpoint of a two-point drawing (dragging it moves the whole drawing). */
