@@ -196,6 +196,11 @@ export function usePreferences() {
 export function currentPreferences() {
   return snapshot;
 }
+/** Every reader of the preferences draws again (a language's written copy arrived: shared/i18n.tsx ensureWritten). */
+export function touchPreferences() {
+  snapshot = { ...snapshot };
+  notifyChanges();
+}
 
 const SCHEME_KEY = 'intafaced.look.scheme';
 

@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type JSX } from 'react';
 import { createTranslator, type ParamValue } from '@intafaced/i18n/t';
 import { isPluralMessage, type Catalog, type PartialCatalog, type PluralMessage } from '@intafaced/i18n/catalog';
-import { currentPreferences, usePreferences } from './preferences';
+import { currentPreferences, touchPreferences, usePreferences } from './preferences';
 import { canonicalUiLocale, uiDirection, type UiLocale } from './locale';
 
 export type { UiLocale } from './locale';
@@ -34,6 +34,40 @@ const registered = new Map<string, Registered>();
 const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
+
+// Proof (project-state#4597): in a build, each other language's written copy is one chunk of its own
+// (scripts/copy-split.mjs), loaded the first time a page asks for that language, then merged into every catalog.
+type WrittenTable = Record<string, Partial<Record<string, CopyMessage>>>;
+const writtenTables: Partial<Record<UiLocale, WrittenTable>> = {};
+const writtenLoading = new Set<UiLocale>();
+const translatorCaches = new Map<string, Map<UiLocale, unknown>>();
+const WRITTEN_LOADERS: Partial<Record<UiLocale, () => Promise<{ default: WrittenTable }>>> = import.meta.env.PROD
+  ? { es: () => import('virtual:intafaced-copy-written/es'), fr: () => import('virtual:intafaced-copy-written/fr') }
+  : {};
+/** Loads one language's written copy once; resolves when it is merged (at once for English or a language with none). */
+export function ensureWritten(locale: UiLocale): Promise<void> {
+  const load = WRITTEN_LOADERS[locale];
+  if (!load || writtenLoading.has(locale)) return Promise.resolve();
+  writtenLoading.add(locale);
+  return load().then(
+    ({ default: table }) => {
+      writtenTables[locale] = table;
+      for (const [namespace, dictionary] of Object.entries(table)) {
+        const messages = registered.get(namespace);
+        if (messages && !messages[locale]) {
+          messages[locale] = dictionary;
+          translatorCaches.get(namespace)?.delete(locale);
+        }
+      }
+      revision++;
+      for (const changed of listeners) changed();
+      touchPreferences();
+    },
+    () => {
+      writtenLoading.delete(locale);
+    },
+  );
+}
 
 /** Match the enumerable own entries validated and expanded at registration. */
 function hasWrittenEntry(values: Partial<Record<string, CopyMessage>> | undefined, key: string): boolean {
@@ -92,6 +126,8 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
     }
   }
   const messages: Registered = { en, ...written };
+  for (const [locale, table] of Object.entries(writtenTables))
+    if (table?.[namespace] && !messages[locale as UiLocale]) messages[locale as UiLocale] = table[namespace];
   registered.set(namespace, messages);
   revision++;
   for (const changed of listeners) changed();
@@ -102,10 +138,12 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
     return Object.fromEntries(entries);
   };
   const cache = new Map<UiLocale, ReturnType<typeof createTranslator>>();
+  translatorCaches.set(namespace, cache as Map<UiLocale, unknown>);
   function forLocale(locale: UiLocale): LocaleCopy<T> {
     const canonical = canonicalUiLocale(locale);
     if (!canonical) throw new Error(`Unsupported interface language: ${locale}`);
     locale = canonical;
+    if (locale !== 'en' && !writtenTables[locale]) void ensureWritten(locale);
     let translator = cache.get(locale);
     if (!translator) {
       translator = createTranslator(locale, expand(messages[locale] ?? {}) as PartialCatalog, {
