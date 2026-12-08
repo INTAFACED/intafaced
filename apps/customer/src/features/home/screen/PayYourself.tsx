@@ -299,7 +299,7 @@ export default function PayYourself({
                     ? c.held
                       ? t('onItsWayWalletHeld', { amount: displayAmount(c.amount), partner: partnerName })
                       : t('onItsWayWalletLine', { amount: displayAmount(c.amount), partner: partnerName })
-                    : c.held
+                    : !c.held
                       ? t('onItsWayHeld', { amount: displayAmount(c.amount), partner: partnerName })
                       : t('onItsWayLine', { amount: displayAmount(c.amount), partner: partnerName })}{' '}
                   <At iso={c.seenAt} />
