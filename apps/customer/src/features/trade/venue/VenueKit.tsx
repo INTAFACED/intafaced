@@ -1019,7 +1019,7 @@ export function OrdersTable({
               key: 'locked',
               label: t('Locked'),
               align: 'end',
-              cell: (o) => `${amount(o.locked)} ${o.lockedAsset}`,
+              cell: (o) => `${amount(o.amount)} ${o.lockedAsset}`,
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
             {
