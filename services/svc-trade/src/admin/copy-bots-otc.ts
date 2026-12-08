@@ -208,7 +208,7 @@ export class CopyBotsOtcAdmin {
           leader: row.leader,
           // Past its expiry the copy driver no longer copies it, whatever the stored state says.
           state:
-            row.relationship_state === 'ACTIVE' && new Date(row.expires_at).getTime() <= readAt.getTime()
+            row.relationship_state === 'ACTIVE' && new Date(row.expires_at).getTime() > readAt.getTime()
               ? 'Expired'
               : (FOLLOW_STATE[row.relationship_state] ?? row.relationship_state),
           startedAt: iso(row.created_at),
