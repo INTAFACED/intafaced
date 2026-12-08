@@ -70,7 +70,8 @@ let sent = false;
 export function primeOpeningReads(api: ApiClient, where: { pathname: string; search: string } = location): void {
   if (sent || !DESK_PATHS.has(where.pathname)) return;
   sent = true;
-  for (const read of DESK_READS) void api.prime(read);
+  // The venue's markets go first: the market's own reads wait on its answer, and a browser holding six connections to a
+  // server sends the rest in turn (measured on the desk bench's phone, sent last it answered 760 ms after it left).
   const requested = new URLSearchParams(where.search).get('symbol');
   void api
     .prime({ path: '/venue/markets' })
@@ -80,6 +81,7 @@ export function primeOpeningReads(api: ApiClient, where: { pathname: string; sea
       if (symbol) for (const read of marketReads(symbol)) void api.prime(read);
     })
     .catch(() => undefined);
+  for (const read of DESK_READS) void api.prime(read);
 }
 
 /** Tests only: lets the next call send again. */
