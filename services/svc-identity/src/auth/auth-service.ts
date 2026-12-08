@@ -3192,7 +3192,7 @@ export class AuthService {
       const own = IdRow.array().parse(await tx`SELECT id FROM account_self_freezes WHERE user_id = ${input.userId} AND state = 'frozen'`);
       if (own[0]) throw new AuthError('You froze this account', 'identity.account_frozen_self');
       return IdRow.array().parse(
-        await tx`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes, domain_whitelist, expires_at, mode) VALUES (${input.userId}, ${input.name}, ${hash}, ${prefix}, ${input.scopes}, ${input.domainWhitelist ?? []}, ${input.expiresAt ?? null}, ${mode}) RETURNING id`,
+        await tx`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, scopes, domain_whitelist, expires_at, mode) VALUES (${input.userId}, ${input.name}, ${hash}, ${prefix}, ${[...input.grantorScopes]}, ${input.domainWhitelist ?? []}, ${input.expiresAt ?? null}, ${mode}) RETURNING id`,
       );
     };
     const rows = input.executor ? await insert(input.executor) : await transaction(this.sql, insert, { isolation: 'read committed' });
