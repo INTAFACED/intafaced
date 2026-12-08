@@ -437,7 +437,7 @@ function VenueCard({
     setBusy(true);
     setCheckNote(null);
     try {
-      const read = await venue.orderByClientId(owner, unknown.venueClientOrderId);
+      const read = await venue.orderByClientId(owner, unknown.actionKey);
       if (!read.ok) return setCheckNote(t('Check failed', { detail: read.message }));
       if (!read.data.value) return setCheckNote(t('Not on venue'));
       setDone({ actionKey: unknown.actionKey, order: read.data.value });
