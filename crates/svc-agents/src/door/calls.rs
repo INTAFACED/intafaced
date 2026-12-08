@@ -2484,7 +2484,7 @@ pub const CALLS: [Call; 197] = [
             person: true,
             module: true,
         }),
-        pre: Pre::PersonOnly("agents.execute_person_only"),
+        pre: Pre::None,
         post: Post {
             key: false,
             sub_account: false,
