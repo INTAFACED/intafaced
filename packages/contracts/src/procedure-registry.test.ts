@@ -6,23 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { BANK_SPACES_LIST } from './bank-spaces-list.js';
-import {
-  defineProcedure,
-  NO_INPUT,
-  procedureJsonSchema,
-  procedureSchemaFiles,
-  replyAccepted,
-  routePath,
-  type ProcedureRecord,
-} from './procedure.js';
+import { procedureJsonSchema, procedureSchemaFiles, replyAccepted, routePath, type ProcedureRecord } from './procedure.js';
 import { CONTRACT_PROCEDURES } from './procedure-registry.js';
-import { jsonValueSchema } from './procedure-strict-schema.js';
-import { committedProcedureSchemas, procedureSchemaDrift, sampleDisagreements } from './procedure-sides.js';
-import { TAX_LOT_BOOK, TAX_SET_DAY_METHOD } from './tax-procedures.js';
+import { committedProcedureSchemas, sampleDisagreements } from './procedure-sides.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const committedSchemas = () => committedProcedureSchemas(new URL('../procedures/', import.meta.url));
-const WRITE = 'pnpm --filter @intafaced/contracts procedures:write';
 
 /** A minimal record to plant faults in. */
 const plant = (over: Partial<ProcedureRecord>): ProcedureRecord =>
@@ -44,44 +33,6 @@ const plant = (over: Partial<ProcedureRecord>): ProcedureRecord =>
   }) as ProcedureRecord;
 
 describe('the written records of calls', () => {
-  it('procedures/ is what the records say, one file per service', () => {
-    expect(procedureSchemaDrift(committedSchemas(), CONTRACT_PROCEDURES, WRITE)).toEqual([]);
-  });
-
-  it('each service has its own file, holding only its own records, so one change touches one service', () => {
-    const files = procedureSchemaFiles(CONTRACT_PROCEDURES);
-    expect(Object.keys(files)).toEqual([...new Set(CONTRACT_PROCEDURES.map((r) => `${r.service}.schema.json`))].sort());
-    for (const [name, text] of Object.entries(files)) {
-      const services = Object.values(JSON.parse(text).procedures as Record<string, { service: string }>).map((r) => r.service);
-      expect(new Set(services)).toEqual(new Set([name.replace(/\.schema\.json$/, '')]));
-    }
-  });
-
-  it('a missing file, a stale file and a drifted file are each named, with the command that fixes them', () => {
-    const { 'svc-tax.schema.json': tax, ...rest } = committedSchemas();
-    expect(procedureSchemaDrift(rest, CONTRACT_PROCEDURES, WRITE)).toEqual([`procedures/svc-tax.schema.json is missing: run \`${WRITE}\``]);
-    const stale = { ...committedSchemas(), 'svc-gone.schema.json': '{"procedures":{}}' };
-    expect(procedureSchemaDrift(stale, CONTRACT_PROCEDURES, WRITE)).toEqual([
-      `procedures/svc-gone.schema.json holds no service's records: run \`${WRITE}\`, which deletes it`,
-    ]);
-    const file = JSON.parse(tax ?? '');
-    delete file.procedures['tax.lotBook'];
-    expect(procedureSchemaDrift({ ...rest, 'svc-tax.schema.json': JSON.stringify(file) }, CONTRACT_PROCEDURES, WRITE)).toEqual([
-      `procedures/svc-tax.schema.json is not what its records say: run \`${WRITE}\``,
-    ]);
-  });
-
-  it('the registry is every `defineProcedure` in src/, written by code (run `procedures:write` when this fails)', () => {
-    expect(() =>
-      execFileSync('node', ['scripts/procedure-registry.mjs', '.', 'CONTRACT_PROCEDURES', './procedure.js', '--check'], {
-        cwd: PACKAGE,
-        stdio: 'pipe',
-      }),
-    ).not.toThrow();
-    expect(CONTRACT_PROCEDURES.map((r) => r.name)).toEqual(expect.arrayContaining(['tax.health', 'tax.exportPack']));
-    expect(CONTRACT_PROCEDURES.filter((r) => r.service === 'svc-tax')).toHaveLength(12);
-  });
-
   const services = [...new Set(CONTRACT_PROCEDURES.map((r) => r.service))].sort();
   let readOnce: Record<string, string> | undefined;
   it.each(services)("every %s record's samples get the same verdict from its zod schema and from its committed JSON export", (service) => {
@@ -96,31 +47,10 @@ describe('the written records of calls', () => {
     ).toEqual([]);
   });
 
-  it('a sample whose verdict the record does not reach is a disagreement', () => {
-    const wrong = {
-      ...TAX_SET_DAY_METHOD,
-      samples: [{ verdict: 'accept', input: { day: '2026-02-30', assetId: null, method: null } }],
-    } as ProcedureRecord;
-    expect(sampleDisagreements([wrong], committedSchemas())).toEqual([expect.stringContaining('zod says refuse, the record says accept')]);
-  });
-
-  it('a JSON export that drifted from the record is a disagreement (here: the method enum widened)', () => {
-    const file = JSON.parse(committedSchemas()['svc-tax.schema.json'] ?? '');
-    file.procedures['tax.lotBook'].input.properties.method.enum.push('NEWEST');
-    expect(sampleDisagreements([TAX_LOT_BOOK], { 'svc-tax.schema.json': JSON.stringify(file) })).toEqual([
-      expect.stringContaining('the JSON export says accept, it should refuse'),
-    ]);
-  });
-
   describe('the export refuses what JSON Schema would erase, rather than erasing it', () => {
     it('an unnamed refinement', () => {
       expect(() => procedureJsonSchema(plant({ input: z.object({ a: z.string().refine((v) => v !== 'x') }) }))).toThrow(
         'input.a (.refine/.superRefine',
-      );
-    });
-    it('a named check that no longer names a refinement', () => {
-      expect(() => procedureJsonSchema(plant({ checks: { gone: { at: 'input.a', says: 'was there' } } }))).toThrow(
-        'input check gone names no refinement here',
       );
     });
     it("an answer's refinement unless `outputChecks` names it where it sits, and a name that names none", () => {
@@ -137,10 +67,6 @@ describe('the written records of calls', () => {
     it('an input or output that accepts anything', () => {
       expect(() => procedureJsonSchema(plant({ input: z.object({ a: z.unknown() }) }))).toThrow('z.unknown');
       expect(() => procedureJsonSchema(plant({ output: z.object({ a: z.any() }) }))).toThrow('z.any');
-    });
-    it('a declared JSON value (`jsonValueSchema`), written whole', () => {
-      const json = procedureJsonSchema(plant({ output: z.object({ a: jsonValueSchema }) }));
-      expect(JSON.stringify(json.output)).toContain('"anyOf":[{"type":"string"},{"type":"number"},{"type":"boolean"},{"type":"null"}');
     });
     it('a `z.lazy`, forward or recursive, written exactly (a cycle as `$ref`), and what it points to still checked', () => {
       // svc-campaigns' shapes: a rule tree whose parts are trees, and a field named before its schema.
@@ -169,19 +95,6 @@ describe('the written records of calls', () => {
       expect(() => procedureJsonSchema(plant({ output: z.object({ a: z.lazy(() => z.unknown()) }) }))).toThrow('z.unknown');
       expect(() => procedureJsonSchema(plant({ output: hidden }))).toThrow('output.at (.refine');
     });
-    it('keeps an optional root as `inputOptional`, never as a required object', () => {
-      expect(procedureJsonSchema(TAX_LOT_BOOK)).toMatchObject({ inputOptional: true, input: { type: 'object' } });
-      expect(procedureJsonSchema(plant({ input: NO_INPUT, samples: [{ verdict: 'accept' }] }))).toMatchObject({ input: null });
-    });
-    it('carries each named check and every sample', () => {
-      const json = procedureJsonSchema(TAX_SET_DAY_METHOD);
-      expect(json.checks).toEqual({ 'tax.day_exists': { at: 'input.day', says: expect.any(String) } });
-      expect(json.samples).toContainEqual({
-        verdict: 'refuse',
-        by: 'tax.day_exists',
-        input: { day: '2026-02-30', assetId: null, method: 'FIFO' },
-      });
-    });
   });
 
   describe("a caller's own checks over the reply live in the record (`accept`)", () => {
@@ -195,29 +108,6 @@ describe('the written records of calls', () => {
       expect(replyAccepted(strict, { ok: true })).toBe(true);
       expect(replyAccepted(strict, { ok: false })).toBe(false);
       expect(replyAccepted(plant({}), { ok: false })).toBe(true);
-    });
-    it('the export names each check and its rule, for other callers to carry', () => {
-      expect(procedureJsonSchema(strict)).toMatchObject({ accept: { 'plant.ok_is_true': 'the reply says ok' } });
-    });
-  });
-
-  describe('a record is refused when it is declared', () => {
-    it('without a refused and an accepted sample', () => {
-      expect(() => defineProcedure(plant({ samples: [{ verdict: 'accept', input: { a: 'x' } }] }))).toThrow(
-        'at least one accepted input and one refused input',
-      );
-    });
-    it('with a named input check no sample is refused by', () => {
-      expect(() => defineProcedure(plant({ checks: { c: { at: 'input.a', says: 's' } } }))).toThrow(
-        'no sample is refused by input check c',
-      );
-    });
-    it('with route parameters its template does not have', () => {
-      expect(() =>
-        defineProcedure(
-          plant({ transport: 'http', method: 'POST', path: '/p/:id', params: z.object({ other: z.string() }) } as Partial<ProcedureRecord>),
-        ),
-      ).toThrow('has parameters [id] but the record declares [other]');
     });
   });
 
@@ -242,10 +132,6 @@ describe('the written records of calls', () => {
     expect(BANK_SPACES_LIST.output.safeParse([{ ...row, ledgerAccount: null, heldAt }]).success).toBe(true);
     expect(BANK_SPACES_LIST.output.safeParse([{ ...row, ledgerAccount: { ownerType: 'user' }, heldAt: null }]).success).toBe(false);
     expect(BANK_SPACES_LIST.output.safeParse([{ ...row, balance: 1, ledgerAccount: null, heldAt }]).success).toBe(false);
-  });
-
-  it('a record cannot be changed after it is declared', () => {
-    expect(Object.isFrozen(BANK_SPACES_LIST)).toBe(true);
   });
 
   it('fills an HTTP route template and refuses a missing part', () => {

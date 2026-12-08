@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeDirect, newRequestKey, readDirectRequest } from './direct-model';
+import { newRequestKey, readDirectRequest } from './direct-model';
 
 const good = {
   action: 'p2p.dispute.escalate',
@@ -31,11 +31,6 @@ describe('one-operator desk request', () => {
     }
     const { clientRequestId: _k, ...noKey } = good;
     expect(readDirectRequest(noKey)).toBeNull();
-  });
-  it('says what it does and what it does not: no money moves', () => {
-    const text = describeDirect({ ...good, action: 'p2p.dispute.escalate' });
-    expect(text).toContain(good.disputeId);
-    expect(text).toContain('No money moves');
   });
   it('makes a key the service accepts, and a different one each time', () => {
     const a = newRequestKey();

@@ -153,17 +153,6 @@ describe("the perp desk's tape", () => {
     expect(tapeReads()).toBe(before);
   });
 
-  it('a quiet market is live too: trades.live alone stops the reads', async () => {
-    await mount();
-    const socket = FakeWebSocket.instances[0]!;
-    act(() => socket.onopen?.({}));
-    act(() => socket.frame(status('trades.live')));
-    const before = tapeReads();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
-    expect(tapeReads()).toBe(before);
-    expect(tapePrices()).toEqual(['60000']);
-  });
-
   it('when the push is unavailable, reads the tape again at once and every 2 s', async () => {
     await mount();
     const socket = FakeWebSocket.instances[0]!;

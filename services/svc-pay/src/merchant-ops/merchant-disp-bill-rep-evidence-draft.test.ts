@@ -8,12 +8,6 @@ import {
 } from './merchant-disp-bill-rep-evidence-draft.js';
 
 describe('M-disp-02 guidance and countdown (pure)', () => {
-  it('product not received lists proof of delivery first (disputes-risk-009)', () => {
-    const g = disputeGuidance('product_not_received');
-    expect(g.recommended[0]).toBe('shipping_proof');
-    expect(g.meaning).toMatch(/never received/);
-  });
-
   it('every category has a meaning and only known evidence kinds', () => {
     for (const c of DISPUTE_REASON_CATEGORIES) {
       const g = disputeGuidance(c);

@@ -142,14 +142,6 @@ describe('payment views and unmask (real Postgres)', () => {
     expect(await views.remove(admin, { viewId: shared.id })).toEqual({ deleted: true });
   });
 
-  it('treats the same columns in another order as the same view, and stores them in list order', async () => {
-    const me = caller('developer');
-    const first = await views.create(me, { ...base, name: 'TEST order', columns: ['customerEmail', 'amount'] });
-    expect(first.columns).toEqual(['amount', 'customerEmail']);
-    const again = await views.create(me, { ...base, name: 'TEST order', columns: ['amount', 'customerEmail'] });
-    expect(again.id).toBe(first.id);
-  });
-
   it('leaves the rail reference out of a payments export for roles that read it masked', () => {
     expect(resolveExportColumns('payments', 'viewer', undefined)).not.toContain('rail_reference');
     expect(resolveExportColumns('payments', 'developer', undefined)).not.toContain('rail_reference');

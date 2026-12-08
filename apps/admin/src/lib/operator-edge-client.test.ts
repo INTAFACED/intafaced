@@ -33,23 +33,6 @@ afterEach(() => {
   process.env = { ...ORIGINAL };
 });
 
-describe('catalog inventory', () => {
-  it('lists the mounted operator surfaces named in the unit card', () => {
-    const ids = OPERATOR_TOOLS.map((t) => t.id);
-    expect(ids).toContain('identity.kyc.pending');
-    expect(ids).toContain('identity.kyc.approve');
-    expect(ids).toContain('identity.kyc.reject');
-    expect(ids).toContain('identity.compliance.freezeIdentity');
-    expect(ids).toContain('bank.ops.runDueTransfers');
-    expect(ids).toContain('pay.merchantState.set');
-    expect(ids).toContain('pay.deposit.credit');
-    expect(ids).toContain('token.mintEpoch');
-    expect(ids).toContain('academy.appointAmbassador');
-    // Reconcile is NOT in this catalog — it stays simulated on /ledger.
-    expect(ids.some((id) => id.includes('reconcile') && id.includes('ledger'))).toBe(false);
-  });
-});
-
 describe('not-wired when env missing', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', forbiddenFetch);

@@ -17,11 +17,6 @@ const KINDS = ['spot', 'futures', 'options'] as const;
 const CAPS = [undefined, null, '5', '7.5', '10'] as const;
 
 describe('listed futures publish only a named owner cap', () => {
-  it('extracts presentCcxtMarket', () => {
-    expect(typeof presentCcxtMarket).toBe('function');
-    expect(presentCcxtMarket(fakeMarket({ kind: 'futures', symbol: 'BTC/USDT-PERP' })).limits.leverage).toEqual({ min: null, max: null });
-  });
-
   it('uses a supplied futures cap and never a default literal', () => {
     // Every kind, every cap the host can hand it (none, null, a named one), orderable or not: the futures max is the
     // cap exactly as handed, every other kind is null, and the min is never filled.

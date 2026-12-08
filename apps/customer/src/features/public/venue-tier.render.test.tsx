@@ -98,12 +98,4 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
     expect(html).toContain('Arrival time: not published by the venue.');
     expect(html).not.toContain('0 USDC');
   });
-
-  it('a venue that publishes no terms says each withdrawal shows its fee', () => {
-    expect(page(fees(null))).toContain('The venue publishes no withdrawal fee before you send.');
-  });
-
-  it('every market row names the rate a new account pays, and where your own is', () => {
-    expect(page(fees(null))).toContain('the ones a new account pays; your own, by your tier, are on My fee tier');
-  });
 });

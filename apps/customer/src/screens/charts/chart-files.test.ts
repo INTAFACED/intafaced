@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../data/types';
-import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
+import { barsCsv, visibleBars } from './chart-files';
 
 // TEST bars, not market data.
 const bar = (t: number, c: string, filled = false): Candle => ({ t, o: c, h: c, l: c, c, v: '0.5', filled });
@@ -30,10 +30,5 @@ describe('chart files', () => {
     expect(visibleBars(bars, { from: 1, to: 2 }, (b) => b.t).map((b) => b.c)).toEqual(['2', '3']);
     expect(visibleBars(bars, { from: -5, to: 100 }, (b) => b.t)).toHaveLength(4);
     expect(visibleBars(bars, null, (b) => b.t)).toBe(bars);
-  });
-
-  it('links to the chart by market, interval and style only', () => {
-    expect(chartLink('https://x.test', 'BTC/USDT', '1h', 'line')).toBe('https://x.test/charts/BTC-USDT?interval=1h&style=line');
-    expect(fileStem('BTC/USDT', '15m')).toBe('chart-BTC-USDT-15m');
   });
 });

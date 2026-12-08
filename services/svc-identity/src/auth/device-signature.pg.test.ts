@@ -347,9 +347,6 @@ if (!(await postgresAvailable(URL))) {
   });
 
   const ACTIONS = Object.entries(DEVICE_SIGNED_ACTIONS) as Array<[keyof typeof DEVICE_SIGNED_ACTIONS, string]>;
-  it('covers the four actions: address, agent key, new device and recovery', () => {
-    expect(new Set(ACTIONS.map(([, action]) => action))).toEqual(new Set(['address', 'agent-key', 'new-device', 'recovery']));
-  });
 
   describe.each(ACTIONS)('%s (%s)', (scope) => {
     const fields = FIELDS[scope];

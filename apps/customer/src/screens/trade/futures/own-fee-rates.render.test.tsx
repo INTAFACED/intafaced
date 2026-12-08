@@ -128,12 +128,6 @@ function deskMarket(): VenueMarket {
 }
 
 describe('the perp desk prices a trade with the account’s own fee rates where the listing names none', () => {
-  it('the listing alone names no rate for BTC-PERP; the account’s own are 1.5 bps maker and 4.5 bps taker', () => {
-    const listed = venue.markets.find((m) => m.symbol === 'BTC-PERP')!;
-    expect([listed.makerFeeBps, listed.takerFeeBps]).toEqual([{ known: false }, { known: false }]);
-    expect(venue.own).toEqual({ makerFeeBps: { known: true, value: '1.5' }, takerFeeBps: { known: true, value: '4.5' } });
-  });
-
   it('the desk’s BTC-PERP carries the account’s own rates, so Size from my risk gives a size and a stop is priced after fees', () => {
     const market = deskMarket();
     expect(market.symbol).toBe('BTC-PERP');

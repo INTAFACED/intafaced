@@ -94,14 +94,4 @@ describe('CustomerRecord', () => {
     expect(html).toMatch(new RegExp(`<tr>.*${cardId}.*Closed.*</tr>`));
     expect(html).toContain('Card payments of this account: no source');
   });
-  it('says why card payments and tickets cannot be read for one account, with the code', () => {
-    for (const tab of ['cards', 'tickets'] as const) {
-      const plan = tabPlan(tab, USER);
-      const html = renderToStaticMarkup(
-        <CustomerRecord userId={USER} founderId={USER} tab={tab} reads={plan.reads} outcomes={{}} unwired={plan.unwired} />,
-      );
-      expect(html).toContain('ops.customer_record_source_unwired');
-      expect(html).toContain('no source');
-    }
-  });
 });

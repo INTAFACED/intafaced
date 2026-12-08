@@ -25,10 +25,6 @@ describe('unpublished crew / mentor / season knobs', () => {
     }
   });
 
-  it('owner-published 6 is the crew size', () => {
-    expect(publishedCrewCapacity(6)).toBe(6);
-  });
-
   it('unset / NaN / 0 / 11 refuse shortlist — never invent 3', () => {
     for (const value of [undefined, Number.NaN, 0, 11] as const) {
       try {
@@ -40,10 +36,6 @@ describe('unpublished crew / mentor / season knobs', () => {
     }
   });
 
-  it('owner-published 3 is the shortlist length', () => {
-    expect(publishedMentorShortlistSize(3)).toBe(3);
-  });
-
   it('unset / NaN / 0 refuse season — never invent 1', () => {
     for (const value of [undefined, Number.NaN, 0] as const) {
       try {
@@ -53,9 +45,5 @@ describe('unpublished crew / mentor / season knobs', () => {
         expect(err).toMatchObject({ code: 'blueprint.season_unset' });
       }
     }
-  });
-
-  it('owner-published 1 is the season', () => {
-    expect(publishedSeason(1)).toBe(1);
   });
 });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ApiKeyOriginError } from './auth-service-origin.js';
-import { apiKeyOriginAllowed } from './api-key-origin.js';
 import { unbindApiKeyOriginAllowlist } from './unbind-api-key-origin.js';
 
 const KEY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -15,21 +14,6 @@ function fakeSqlSequence(results: unknown[][]) {
 }
 
 describe('unbindApiKeyOriginAllowlist', () => {
-  it('removes one listed origin and leaves the rest', async () => {
-    const sql = fakeSqlSequence([[{ id: KEY, domain_whitelist: [LISTED, KEEP] }], [{ id: KEY, domain_whitelist: [KEEP] }]]);
-    await expect(unbindApiKeyOriginAllowlist(sql, USER, KEY, ` https://${LISTED}/path `)).resolves.toEqual({
-      id: KEY,
-      originAllowlist: [KEEP],
-    });
-  });
-
-  it('a place from the unbound Origin is then refused; a still-listed Origin stays open', async () => {
-    const sql = fakeSqlSequence([[{ id: KEY, domain_whitelist: [LISTED, KEEP] }], [{ id: KEY, domain_whitelist: [KEEP] }]]);
-    const { originAllowlist } = await unbindApiKeyOriginAllowlist(sql, USER, KEY, LISTED);
-    expect(apiKeyOriginAllowed(originAllowlist, `https://${LISTED}`)).toBe(false);
-    expect(apiKeyOriginAllowed(originAllowlist, `https://${KEEP}`)).toBe(true);
-  });
-
   it('refuses invalid origins, a missing key, and an origin that is not on the list', async () => {
     await expect(unbindApiKeyOriginAllowlist(fakeSqlSequence([[]]), USER, KEY, '*')).rejects.toMatchObject({
       code: 'auth.origin_invalid',

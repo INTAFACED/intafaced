@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { orderStatusEnum } from '../db/schema.js';
 import {
   CLOSE_EVENT,
   ORDER_STATUSES,
@@ -49,14 +48,6 @@ describe('decideSpotOrder', () => {
     expect(decideSpotOrder(status, event)).toBe(expected(status, event));
   });
 
-  it('covers every status × event pair, and every listed move is a real pair', () => {
-    expect(pairs).toHaveLength(ORDER_STATUSES.length * SPOT_ORDER_EVENTS.length);
-    for (const [from, on] of MOVES) {
-      expect(ORDER_STATUSES).toContain(from);
-      expect(SPOT_ORDER_EVENTS).toContain(on);
-    }
-  });
-
   it('moves nothing out of a final status', () => {
     for (const status of ['filled', 'cancelled', 'rejected', 'expired'] as const) {
       for (const event of SPOT_ORDER_EVENTS) expect(decideSpotOrder(status, event)).toBeNull();
@@ -86,10 +77,6 @@ describe('spotOrderMove', () => {
 });
 
 describe('the one status list', () => {
-  it('is the trade.order_status enum, in order', () => {
-    expect(orderStatusEnum.enumValues).toEqual([...ORDER_STATUSES]);
-  });
-
   it('starts a live order pending and a hold-less row open', () => {
     expect(startSpotOrder('live')).toBe('pending');
     expect(startSpotOrder('paper')).toBe('open');

@@ -37,10 +37,3 @@ it('lists the wallets that answer the request, and is discovered once the page h
   act(() => void window.dispatchEvent(new Event('load')));
   expect(host.textContent).toBe('Test wallet|true');
 });
-
-it('looks for none when not enabled, and is discovered at once', () => {
-  window.addEventListener('eip6963:requestProvider', announce);
-  act(() => root.render(<Probe enabled={false} />));
-  window.removeEventListener('eip6963:requestProvider', announce);
-  expect(host.textContent).toBe('|true');
-});

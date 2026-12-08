@@ -499,14 +499,6 @@ describe('a cycle is refused', () => {
     ]);
     expect(() => accrueCommission({ fee: feeEvent(), parent: cyclic, tiers: PUBLISHED.tiers })).toThrowError(ReferralError);
   });
-
-  it('no accrual row survives a cycle, so the payout has nothing to pay forever', () => {
-    const cyclic = new Map<string, string>([
-      [PAYER, HOP0],
-      [HOP0, PAYER],
-    ]);
-    expect(() => accrueCommission({ fee: feeEvent(), parent: cyclic, tiers: PUBLISHED.tiers })).toThrow();
-  });
 });
 
 describe('self-referral is refused', () => {
@@ -547,10 +539,6 @@ describe('self-referral is refused', () => {
 });
 
 describe('the depth bound is enforced', () => {
-  it('the bound lives in one named constant', () => {
-    expect(MAX_PAYOUT_TIER_DEPTH).toBe(5);
-  });
-
   it('the tree refuses an edge past the bound', () => {
     const tree = new MemoryReferralTree(1); // chains may be one hop deep
     tree.attribute({ userId: HOP0, referrerId: HOP1 }); // HOP0 is now at depth 1

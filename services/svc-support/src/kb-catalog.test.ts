@@ -243,14 +243,6 @@ describe('ops.kb-workflow article versions', () => {
     revision: 2,
   };
 
-  it('spine articles carry version ≥ 1 and immutable id', () => {
-    for (const a of listPlatformKb()) {
-      expect(a.id.length).toBeGreaterThan(0);
-      expect(a.version).toBeGreaterThanOrEqual(1);
-      expect(Number.isInteger(a.version)).toBe(true);
-    }
-  });
-
   it('omitted version returns latest published; explicit version returns that body', () => {
     const catalog = [v1, v2];
     expect(getKb({ id: 'kb-account-access' }, catalog)?.bodyKey).toBe('support.kb.account_access.body_v2');

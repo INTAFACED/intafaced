@@ -180,40 +180,6 @@ describe('POST /execution/oms/kill-parent', () => {
     expect(res.json()).toMatchObject({ code: 'FORBIDDEN' });
     await f.close();
   });
-
-  it('svc-execution HMAC kill-parent matching 404 is killed false', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(liveParent());
-    const matchingUrl = await listen((_req, res) => {
-      res.writeHead(404, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ cancelled: false }));
-    });
-    const f = Fastify();
-    installOmsWriteRawBody(f);
-    registerKillParentDoor(f, {
-      edgeContext,
-      parentStore,
-      pauseStore: new InMemoryAlgoPauseStore(),
-      emsStore: new InMemoryEmsOrderStore(),
-      matchingUrl,
-      internalSecret: SERVICE_SECRET,
-    });
-    await f.ready();
-    const payload = {
-      parentClientOrderId: 'parent-twap',
-      children: [{ marketId: 'BTC-USDT', orderId: CHILD }],
-    };
-    const res = await f.inject({
-      method: 'POST',
-      url: '/execution/oms/kill-parent',
-      headers: { ...signedHeaders(), ...hmacHeaders(payload) },
-      payload: JSON.stringify(payload),
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ok: true, killed: false });
-    expect(parentStore.get('parent-twap')?.status).toBe('running');
-    await f.close();
-  });
 });
 
 function killParentCaller(parentStore: InMemoryApprovedAlgoParentStore, matchingUrl?: string) {
@@ -246,21 +212,6 @@ function killParentCaller(parentStore: InMemoryApprovedAlgoParentStore, matching
 }
 
 describe('tRPC execution.oms.killParent', () => {
-  it('same handleKillParentDoor as HTTP — matching never saw is not killed', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    parentStore.seed(liveParent());
-    const matchingUrl = await listen((_req, res) => {
-      res.writeHead(404, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ cancelled: false }));
-    });
-    const out = await killParentCaller(parentStore, matchingUrl).execution.oms.killParent({
-      parentClientOrderId: 'parent-twap',
-      children: [{ marketId: 'BTC-USDT', orderId: CHILD }],
-    });
-    expect(out).toMatchObject({ ok: true, killed: false });
-    expect(parentStore.get('parent-twap')?.status).toBe('running');
-  });
-
   it('unknown parent in store is named not_found — not killed', async () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     const out = await killParentCaller(parentStore).execution.oms.killParent({

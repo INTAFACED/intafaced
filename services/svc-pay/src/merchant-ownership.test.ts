@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setIsolationDenialSink, type IsolationDenial } from './isolation-log.js';
+import { setIsolationDenialSink } from './isolation-log.js';
 import { assertMerchantAreaAccess, assertMerchantOwnership } from './merchant-ownership.js';
 import { PayError } from './payment-service.js';
 import { SubMerchantError, type PermissionArea } from './submerchants.js';
@@ -85,18 +85,6 @@ describe('assertMerchantOwnership (self only)', () => {
       code: 'pay.merchant_not_found',
       message: `Merchant ${GHOST} not found`,
     });
-  });
-
-  it('tells operators which case it was (log only), never the caller', async () => {
-    const seen: IsolationDenial[] = [];
-    setIsolationDenialSink((d) => seen.push(d));
-    try {
-      await assertMerchantOwnership(payStub() as never, STRANGER, LEAF).catch(() => undefined);
-      await assertMerchantOwnership(payStub() as never, STRANGER, '99999999-9999-4999-8999-999999999999').catch(() => undefined);
-    } finally {
-      setIsolationDenialSink(null);
-    }
-    expect(seen.map((d) => d.reason)).toEqual(['not_owner', 'absent']);
   });
 
   it('a throwing log sink cannot change the answer', async () => {

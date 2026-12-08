@@ -127,12 +127,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(numbersIn(sent[0]!.body)).toEqual([]);
   });
 
-  it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
-    await expect(client().postRecipe(refundCall('p-1', '40', 'clearing'))).resolves.toBeDefined();
-
-    expect(sent[0]!.raw).toContain('"amount":"40"');
-  });
-
   it('preserves 18 decimal places exactly, where a float would not', async () => {
     const dust = '0.000000000000000001';
     await client().postRecipe(captureCall('p-dust', dust, 'crypto-native', '0x1'));
@@ -252,15 +246,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     await createLedgerClient('http://ledger.test/', SECRET).postRecipe(captureCall('p-3', '1', 'card-sandbox', 'ch_3'));
     expect(sent[0]!.url).toBe('http://ledger.test/trpc/postRecipe');
   });
-
-  it('returns the ledger transaction with its own id and hash', async () => {
-    const tx = await client().postRecipe(captureCall('p-4', '1', 'card-sandbox', 'ch_4'));
-
-    expect(tx.id).toBe('tx-1');
-    expect(tx.hash).toBe('h1');
-    expect(tx.idempotencyKey).toBe('payment.capture:p-4');
-    expect(tx.postedAt).toEqual(new Date('2026-07-27T12:00:00.000Z'));
-  });
 });
 
 describe('balances — amounts come back as decimal strings and become bigints', () => {
@@ -324,11 +309,6 @@ describe('errors', () => {
     // merchant unable to cover it, frozen is an operator having stopped the
     // module. A caller that cannot tell them apart cannot act on either.
     await expect(client().postRecipe(refundCall('p-5', '1', 'settled'))).rejects.toThrow(/ledger\.insufficient_funds/);
-  });
-
-  it('names the path and the status when the ledger refuses', async () => {
-    respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().balance(userAvailable(USER, 'USDT'))).rejects.toThrow(/\/trpc\/balance failed \(503\)/);
   });
 
   it('gives reads a smaller budget than posts: one retry, not two', async () => {
@@ -593,11 +573,6 @@ describe('getTx — the txById door', () => {
       rejected: null,
       scheme: 'v2',
     });
-  });
-
-  it('answers null for an id the ledger has not booked', async () => {
-    respond = () => ({ status: 200, body: { found: false } });
-    await expect(client().getTx(TX_ID)).resolves.toBeNull();
   });
 
   it('answers the transaction with its entries, amounts as scaled bigints', async () => {

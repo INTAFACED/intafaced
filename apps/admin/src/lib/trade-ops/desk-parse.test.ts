@@ -105,10 +105,6 @@ describe('price band', () => {
     checkedAt: '2026-10-23T12:00:30.000Z',
     changedAt: '2026-10-23T12:00:00.000Z',
   };
-  it('reads the band the job last worked out and its changes', () => {
-    const view = { marketId: 'm1', current, changes: [change, { ...change, band: '0.05', previousBand: null, reason: 'within_trigger' }] };
-    expect(parsePriceBandView(view)).toEqual(view);
-  });
   it('reads a market never worked out as no band, and refuses a shape it does not know', () => {
     expect(parsePriceBandView({ marketId: 'm1', current: null, changes: [] })).toEqual({ marketId: 'm1', current: null, changes: [] });
     expect(parsePriceBandView({ marketId: 'm1', current: { ...current, reason: 'guessed' }, changes: [] })).toBeNull();

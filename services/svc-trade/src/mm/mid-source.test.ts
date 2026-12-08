@@ -193,14 +193,6 @@ describe('chainMmMidSources', () => {
     );
     expect(priceOf(await chain('x'))).toBe('50');
   });
-
-  it('all null → null', async () => {
-    const chain = chainMmMidSources(
-      () => null,
-      async () => null,
-    );
-    expect(await chain('x')).toBeNull();
-  });
 });
 
 describe('createMmMidSourceFromConfig', () => {

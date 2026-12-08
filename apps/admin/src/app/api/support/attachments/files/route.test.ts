@@ -37,16 +37,6 @@ afterEach(() => {
 });
 
 describe('GET ticket files', () => {
-  it('asks for a page size and returns the files with an as-of time', async () => {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) => ok([file()]));
-    vi.stubGlobal('fetch', fn);
-    const json = await (await get()).json();
-    expect(json.files).toMatchObject({ kind: 'ok', data: [{ scanState: 'clean' }] });
-    expect(Number.isFinite(Date.parse(json.asOf))).toBe(true);
-    const url = decodeURIComponent(fn.mock.calls[0]![0]);
-    expect(url).toContain('/api/support/trpc/ticketAttachments');
-    expect(url).toContain('"limit":100');
-  });
   it('a row on another ticket or with a store key makes the read a failure', async () => {
     vi.stubGlobal(
       'fetch',

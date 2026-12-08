@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 95 s on CI (#14528).
 // Proves, without starting or touching anything: the living-market script refuses outside the
 // local test stack, and its synthetic price walk and quote ladder are deterministic, bounded and
 // integer-only. Run: pnpm local:market:test

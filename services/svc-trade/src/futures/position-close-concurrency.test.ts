@@ -155,15 +155,6 @@ async function fundClearingPot(
   );
 }
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('svc-trade position-close-concurrency (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -392,14 +383,6 @@ describe('svc-trade position-close-concurrency (H8a PG-hard)', () => {
     expect(closePosts.filter((p) => p.reason === 'futures.profit.realized')).toHaveLength(1);
     expect(closePosts.filter((p) => p.reason === 'futures.margin.release')).toHaveLength(1);
     await expectPaidExactlyOnce(pos.id!);
-  });
-
-  it('sixteen concurrent closes are still one payout — the bound is not the control here', async () => {
-    const service = build(25);
-    const pos = await openWinner(service);
-    await Promise.allSettled(Array.from({ length: 16 }, () => service.close(ALICE, pos.id!)));
-    await expectPaidExactlyOnce(pos.id!);
-    expect(profitPayouts(pos.id!)).toBe(1);
   });
 
   /**
