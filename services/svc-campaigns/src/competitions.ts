@@ -36,12 +36,12 @@ type Sql = postgres.Sql;
 /** One period per competition: the campaign's own time frame. */
 export const COMPETITION_PERIOD = '1';
 /** How long after the close a period waits before it is settled, so a fill the venue reports late still counts. */
-export const SETTLE_AFTER_MS = 15_000;
+const SETTLE_AFTER_MS = 15_000;
 /** The most standings one board lists. */
 const BOARD_LIMIT = 500;
 
-export const placeKeyOf = (campaignId: string, accountId: string) => `competition:${campaignId}:${COMPETITION_PERIOD}:${accountId}`;
-export const milestoneKeyOf = (campaignId: string, accountId: string, tier: number) =>
+const placeKeyOf = (campaignId: string, accountId: string) => `competition:${campaignId}:${COMPETITION_PERIOD}:${accountId}`;
+const milestoneKeyOf = (campaignId: string, accountId: string, tier: number) =>
   `competition:${campaignId}:${COMPETITION_PERIOD}:${accountId}:m${tier}`;
 
 /** One fill as svc-trade reads it from the venue. */

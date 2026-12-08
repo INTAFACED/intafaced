@@ -259,44 +259,6 @@ export function settlementStatusChip(value: string): ChipSpec {
 /** Sections whose rows are settlements, so their statuses are shown in settlement words. */
 export const SETTLEMENT_ROW_SECTIONS: readonly FounderMerchantSection[] = ['payouts', 'settlements'];
 
-const DECIMAL = /^(\d+)(?:\.(\d+))?$/;
-
-/** Exact sum of non-negative decimal strings, with no floats. Null when any value is not a plain decimal. */
-export function sumDecimals(values: readonly string[]): string | null {
-  const parts = values.map((v) => DECIMAL.exec(v));
-  if (parts.some((p) => p === null)) return null;
-  const scale = Math.max(0, ...parts.map((p) => (p![2] ?? '').length));
-  const total = parts.reduce((sum, p) => sum + BigInt(`${p![1]}${(p![2] ?? '').padEnd(scale, '0')}`), 0n);
-  if (scale === 0) return total.toString();
-  const digits = total.toString().padStart(scale + 1, '0');
-  return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
-}
-
-export interface PaidOutTotal {
-  readonly assetId: string;
-  readonly net: string;
-  readonly settlements: number;
-}
-
-/**
- * What was actually paid out, per asset: the net of settlements the rail confirmed (`paid_out`). Credited, pending and failed
- * settlements are never counted, so a merchant with nothing sent gets an empty list, which the page shows as zero.
- */
-export function paidOutTotals(rows: readonly { assetId: string; net: string; status: string }[]): PaidOutTotal[] | null {
-  const byAsset = new Map<string, string[]>();
-  for (const row of rows) {
-    if (row.status !== 'paid_out') continue;
-    byAsset.set(row.assetId, [...(byAsset.get(row.assetId) ?? []), row.net]);
-  }
-  const out: PaidOutTotal[] = [];
-  for (const [assetId, nets] of [...byAsset].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const net = sumDecimals(nets);
-    if (net === null) return null;
-    out.push({ assetId, net, settlements: nets.length });
-  }
-  return out;
-}
-
 export function statusChip(value: string): ChipSpec {
   return (
     STATUS[value] ?? {

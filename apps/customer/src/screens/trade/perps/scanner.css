@@ -228,9 +228,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.pd-own .news-link:hover .news-title {
-  text-decoration: underline;
-}
 .pd-own .news-source {
   color: var(--muted);
   font-size: var(--lit-type-label-size);

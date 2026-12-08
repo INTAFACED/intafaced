@@ -65,7 +65,7 @@ export type StartBasketDoorDeps = {
 };
 
 /** Start door only. An unconfirmed kill names the child and is not a start. */
-export type StartBasketKillUnconfirmed = {
+type StartBasketKillUnconfirmed = {
   readonly ok: false;
   readonly reason: 'kill_unconfirmed';
   readonly detail: string;

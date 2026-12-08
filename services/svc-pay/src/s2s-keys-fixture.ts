@@ -11,7 +11,7 @@ import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts
 export const SECRET = randomBytes(24).toString('hex');
 
 export type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
-export type Sent = { url: URL; method: string; headers: Record<string, string>; body: string };
+type Sent = { url: URL; method: string; headers: Record<string, string>; body: string };
 
 export function makeKeys(audience: ServiceName) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');

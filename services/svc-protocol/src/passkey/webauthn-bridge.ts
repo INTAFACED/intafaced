@@ -33,7 +33,7 @@ export function makeP256KeyPair(): {
 }
 
 /** Unpadded base64url of 32 bytes — must match PasskeyOwner.base64UrlEncode32. */
-export function base64UrlEncode32(hash: Hex | Buffer): string {
+function base64UrlEncode32(hash: Hex | Buffer): string {
   const buf = typeof hash === 'string' ? Buffer.from(hash.slice(2), 'hex') : hash;
   if (buf.length !== 32) throw new Error(`expected 32 bytes, got ${buf.length}`);
   return buf.toString('base64url');
