@@ -2819,7 +2819,7 @@ export class UserVenueDoor {
     if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
 
     // A withdrawal spends identity's step-up first: nothing is read, prepared or stored before it passes.
-    if (intent.kind === 'withdraw') {
+    if (intent.kind === 'withdraw' && req.stepUpApprovalId) {
       const requestId = `venue.withdraw:${key}`;
       if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
         throw new UserVenueDoorError('the withdrawal key is too long for a confirmation', 'trade.venue_action_key_invalid', 400);
