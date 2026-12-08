@@ -25,10 +25,10 @@ vi.mock('../session/session', () => ({ useSession: () => session }));
 import { StakingRoom } from './staking/StakingRoom';
 import { VaultsRoom } from './vaults/VaultsRoom';
 import { loadOrdersPanel } from '../money';
-import TradeDeskScreen from '../../screens/trade/desk/index';
-import FuturesScreen from '../../screens/trade/futures/index';
-import PerpsScreen from '../../screens/trade/perps/index';
-import ConvertScreen from '../../screens/trade/convert/index';
+import TradeDeskScreen from './screen/desk/index';
+import FuturesScreen from './screen/futures/index';
+import PerpsScreen from './screen/perps/index';
+import ConvertScreen from './screen/convert/index';
 
 const OrdersPanel = await loadOrdersPanel();
 const WORDS = 'Reconnecting to the trading service. This opens when it answers.';

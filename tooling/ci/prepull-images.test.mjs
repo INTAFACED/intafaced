@@ -33,13 +33,14 @@ test('it pulls every image the test infrastructure runs, and the year-ahead Post
 });
 
 test('the Tests and both year-ahead jobs start it right after checkout, each with its images', () => {
-  const job = (name) => CI.split(/\n  (?=[a-z-]+:\n)/).find((j) => j.startsWith(`${name}:`));
-  for (const [name, flag] of [
-    ['test-full', ''],
-    ['ahead', ' --ahead'],
-    ['rust-ahead', ' --postgres-ahead'],
+  const AHEAD = read('.github/workflows/year-ahead.yml');
+  const job = (text, name) => text.split(/\n  (?=[a-z-]+:\n)/).find((j) => j.startsWith(`${name}:`));
+  for (const [text, name, flag] of [
+    [CI, 'test-full', ''],
+    [AHEAD, 'tests', ' --ahead'],
+    [AHEAD, 'rust', ' --postgres-ahead'],
   ]) {
-    const steps = job(name).split('\n      - ');
+    const steps = job(text, name).split('\n      - ');
     const at = steps.findIndex((s) => s.startsWith('uses: actions/checkout@'));
     assert.match(steps[at + 1] ?? '', new RegExp(`run: bash tooling/ci/prepull-images\\.sh${flag}$`), `${name}: the step after checkout`);
   }

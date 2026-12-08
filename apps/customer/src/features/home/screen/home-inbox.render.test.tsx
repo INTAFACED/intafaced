@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InboxState } from '../../../screens/notifications/use-notifications';
+import type { InboxState } from '../../notifications';
 
 // Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {

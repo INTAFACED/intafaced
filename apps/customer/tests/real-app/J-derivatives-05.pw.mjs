@@ -131,6 +131,32 @@ async function openRoom(page, s, path = ROOM) {
   return wallet;
 }
 
+/**
+ * Frames a span of the positions panel for the step's picture: grows the window (the panel takes a share of its height)
+ * until the panel's own scrolling region holds both `first` and `last` and what lies between, then scrolls the upper one to the region's top.
+ */
+async function framePicture(page, first, last) {
+  const other = await last.elementHandle();
+  const span = () =>
+    first.evaluate((top, bottom) => {
+      let box = top.parentElement;
+      while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      const [a, b] = [top.getBoundingClientRect(), bottom.getBoundingClientRect()];
+      const need = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top) + 24;
+      return { need, have: box ? box.clientHeight : window.innerHeight };
+    }, other);
+  for (let tries = 0; tries < 4; tries += 1) {
+    const { need, have } = await span();
+    if (have >= need) break;
+    const { width, height } = page.viewportSize();
+    await page.setViewportSize({ width, height: Math.min(6000, Math.ceil(height + ((need - have) * height) / have) + 40) });
+  }
+  await first.evaluate((one, two) => {
+    const upper = one.getBoundingClientRect().top <= two.getBoundingClientRect().top ? one : two;
+    upper.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, other);
+}
+
 const cellText = async (row, name) => (await row.locator(`[data-cell="${name}"]`).innerText()).trim();
 const same = (a, b) => toUnits(String(a).trim()) === toUnits(String(b).trim());
 const sum = (values) => fromUnits(values.reduce((t, v) => t + toUnits(v), 0n));
@@ -895,7 +921,12 @@ test(`${J} #7 moves a position between main and sub-account: moved where the ven
   }).toPass({ timeout: 30_000 });
   expect((await positionsOn(v.a, s.owner, s.subAccount)).map(figures)).toEqual(heldA);
   // The step's picture: the moved position on the second venue's sub-account, the refused move and the margin moved on the first.
+  // The positions panel scrolls inside itself and takes a share of the window's height, so a 900-pixel window pictured the
+  // refusal cut off with the second venue's card and the free balances out of view (proof read BROKEN, run 48068271764).
+  // The window grows until the panel holds the first venue's sub-accounts (free balances, the margin moved, the refusal)
+  // through the second venue's sub-account card, and that span is scrolled into the panel's view.
   await expect(moveA.getByTestId('positions-move-position-refused')).toBeVisible();
+  await framePicture(page, subsA, cardB);
   await stepPicture(page);
   await ledgerUntouched(s);
 });

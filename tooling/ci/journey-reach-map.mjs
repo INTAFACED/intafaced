@@ -645,7 +645,7 @@ function mayOpen(screen, { texts, based }) {
   const id = folder
     .slice(CUSTOMER_DIR.length)
     .replace(/^(?:screens|features)\//, '')
-    .replace(/\/screen$/, '');
+    .replace(/\/screen(?=\/|$)/, ''); // features/trade/screen/perps is the screen trade/perps
   const named = new RegExp(`['"\`](?!\\.)[^'"\`\\s]*\\b${id}(?![\\w-])`);
   return [...texts].some(
     ([g, t]) =>

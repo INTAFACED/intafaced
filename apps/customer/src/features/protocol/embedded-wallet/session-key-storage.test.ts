@@ -42,8 +42,8 @@ afterEach(() => {
 });
 
 describe('the trading session key is never kept where page script can read it back', () => {
-  it('after a session starts and an order is ticketed, sessionStorage and localStorage hold no key material', () => {
-    const key = freshKey('user-1');
+  it('after a session starts and an order is ticketed, sessionStorage and localStorage hold no key material', async () => {
+    const key = await freshKey('user-1');
     const bound = bindLiveKey('user-1', live(key.address), key);
     expect(bound).not.toBeNull();
     keepKey('user-1', { ...bound!, pendingOrder: { key: 'order:user-1:session:fam.1:1', intent: { kind: 'place_order' } } });
@@ -65,8 +65,8 @@ describe('the trading session key is never kept where page script can read it ba
     expect(keysFor(left, everything(sessionStorage))).toEqual([]);
   });
 
-  it('signing out drops the key from memory', () => {
-    freshKey('user-1');
+  it('signing out drops the key from memory', async () => {
+    await freshKey('user-1');
     expect(heldKey('user-1')).not.toBeNull();
     forgetDeviceSessionKeys();
     expect(heldKey('user-1')).toBeNull();

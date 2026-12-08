@@ -4,7 +4,7 @@ import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { Button } from '@intafaced/ui/lit';
 import { Failure, Panel } from '../volt/parts';
-import { futuresRefusal } from '../../../screens/trade/futures/refusals';
+import { futuresRefusal } from '../../trade';
 import { useApi } from '../../session';
 import { conventionPath } from './portfolio-paths';
 import { portfolioCopy } from './portfolio-copy';

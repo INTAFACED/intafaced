@@ -5,7 +5,7 @@
  */
 import { useRef } from 'react';
 import type { AcademyVideoCue } from '@intafaced/contracts/academy-catalogue';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { useKeepInView } from '../../../shared/media-element';
 import { AcademyRefusal } from '../academy-refusal';
@@ -167,7 +167,9 @@ function LessonVideoPlayer(props: VideoPlayerProps) {
         </p>
       )}
       <section className="lt-stack" aria-label={t('videoTranscript')} data-transcript={transcript?.language ?? 'none'}>
-        <h3>{t('videoTranscript')}</h3>
+        <KitText as="h3" variant="label">
+          {t('videoTranscript')}
+        </KitText>
         {transcript ? (
           <TranscriptList cues={transcript.cues} language={transcript.language} current={current} seek={seekTo} />
         ) : (

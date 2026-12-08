@@ -8,7 +8,10 @@ import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const CI = read('.github/workflows/ci.yml');
-const MERGED = read('.github/workflows/bug-test-merged.yml');
+// The bug-test judges and the year-ahead tests restore only, like CI's own test jobs.
+const JUDGES = read('.github/workflows/bug-test-merged.yml');
+const AHEAD = read('.github/workflows/year-ahead.yml');
+const MERGED = `${JUDGES}\n${AHEAD}`;
 
 /** Every actions/cache step on .turbo/cache: { kind: 'restore' | 'save', key, restoreKeys, job }. */
 export function turboCacheSteps(text) {
@@ -43,8 +46,7 @@ export function cacheFault(ci, merged) {
     `        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name ${when} 'pull_request'\n` +
     `        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n` +
     `        with:\n          path: .turbo/cache\n          key: turbo-${who}-\${{ runner.os }}-\${{ github.sha }}\n`;
-  if (!ci.includes(SAVE('main', '!=')) || !ci.includes(SAVE('pr', '==')))
-    return 'a pull request and main save under prefixes of their own';
+  if (!ci.includes(SAVE('main', '!=')) || !ci.includes(SAVE('pr', '=='))) return 'a pull request and main save under prefixes of their own';
   const MAIN = 'turbo-main-${{ runner.os }}-';
   for (const s of [...steps.filter((x) => x.kind === 'restore' && x.job !== 'build'), ...turboCacheSteps(merged)])
     if (s.restoreKeys !== MAIN) return `job ${s.job} restores ${s.restoreKeys}, not main's entry`;
@@ -66,12 +68,19 @@ test('fails (planted): one shared prefix, a test job on its own branch, main bui
     CI.replace(/(actions\/cache\/save@[^\n]*\n\s+with:\n\s+path: \.turbo\/cache\n\s+key: )turbo-pr-/, '$1turbo-main-'),
     CI.replace("outputs.tasks != '0' && github.event_name != 'pull_request'", "outputs.tasks != '0'"),
     CI.replace(/(Restore main's turbo cache\n[\s\S]*?restore-keys: )turbo-main-/g, (m, a) => `${a}turbo-pr-`),
-    CI.replace("if [ \"$EVENT\" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi", ''),
-    CI.replace("      - name: Restore this pull request's turbo cache", "      - name: x\n        uses: actions/cache/save@0 # x\n        with:\n          path: .turbo/cache\n          key: a\n      - name: Restore this pull request's turbo cache"),
+    CI.replace('if [ "$EVENT" = push ]; then pnpm turbo run build \'--filter=!./apps/*\'; fi', ''),
+    CI.replace(
+      "      - name: Restore this pull request's turbo cache",
+      "      - name: x\n        uses: actions/cache/save@0 # x\n        with:\n          path: .turbo/cache\n          key: a\n      - name: Restore this pull request's turbo cache",
+    ),
   ];
   for (const text of planted) {
     assert.notEqual(text, CI);
     assert.notEqual(cacheFault(text, MERGED), '');
   }
   assert.notEqual(cacheFault(CI, MERGED.replaceAll('turbo-main-', 'turbo-pr-')), '');
+  // The year-ahead tests on the prefix #14629 left them.
+  const oldAhead = AHEAD.replaceAll('turbo-main-', 'turbo-build-');
+  assert.notEqual(oldAhead, AHEAD);
+  assert.notEqual(cacheFault(CI, `${JUDGES}\n${oldAhead}`), '');
 });

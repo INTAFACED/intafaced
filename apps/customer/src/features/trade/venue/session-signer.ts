@@ -146,7 +146,7 @@ export async function startSession(d: SessionStartDeps): Promise<SessionStartRes
   }
   const use = keyFor(d.current, d.held);
   const readBack = use !== 'pending' && d.current?.state === 'approving';
-  const key = use === 'pending' && d.held ? d.held : readBack ? null : freshKey(d.userId, d.store, d.make);
+  const key = use === 'pending' && d.held ? d.held : readBack ? null : await freshKey(d.userId, d.store, d.make);
   if (key) d.hold(key);
   const address = key?.address ?? d.current?.agentAddress ?? '';
   const started = await whenConnected(d, () => d.sessions.start(d.owner, address));

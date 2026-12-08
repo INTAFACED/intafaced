@@ -66,7 +66,9 @@
  * path no recorded run narrows, which is every journey file when the map can't say, and the CANARY), in at most 60
  * shards (journey-shards.mjs PR_MAX_SHARDS); main's full run after the merge judges the rest, as OWNER 249 (3) says.
  * The seal holds the pull request to the same set. Every pick then leaves out the journeys whose every step the proof
- * count reads below the browser, and a full change runs every browser-kept journey file instead (browserKept, #13815).
+ * count reads below the browser (browserKept, #13815). A full change never widens to every browser-kept journey file: on
+ * 8 Dec that widening ran 199 files on a change to one CI script (#14700), so a full change runs its bounded set less
+ * the below-browser journeys, and main's full run with its auto-revert judges the rest.
  *
  *   node tooling/ci/journey-touch.mjs --base origin/main     (this checkout's branch against a base; prints what to run)
  *   node tooling/ci/journey-touch.mjs --files a b c          (named paths)
@@ -341,6 +343,8 @@ const NONE_RULES = [
   // A crate's integration test, bench or example (journey-reach-map.mjs RUST_TEST, by way of isTest): never in the
   // service's binary, so no journey runs it. Before CRATE, which reads the rest of a crate as its service's product code.
   (p) => p.startsWith('crates/') && isTest(p),
+  // A look-harness path (LOOK_HARNESS): the look gate draws it, and no journey opens it.
+  (p) => LOOK_HARNESS.test(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),
@@ -355,6 +359,17 @@ const NONE_RULES = [
   // (#8321 ran all 32 shards for sdks/python/openapi/payments.openapi.json, a path no rule placed, 14 Nov 2026.)
   (p) => p.startsWith('sdks/'),
 ];
+
+/**
+ * A look-harness path: a Customer room's recorded render (`apps/customer/render-record/otc.html`, written and compared by
+ * src/app/render-record) or a file in a screen's `harness/` folder (`src/screens/notifications/harness/main.tsx`, its
+ * `index.html`), which only the screen's own Playwright test and the look gate load. The app's build never takes either
+ * (vite.config.ts), no journey opens one, and no product file imports a harness file (journey-touch.test.mjs), so the look
+ * gate judges them and they run no journeys; what a harness imports is product code the map places on its own.
+ * (Failure it prevents: #14764, 8 Dec 2026: run 48105123648 read render-record/otc.html as product code no record covers
+ * and ran all 50 shards, as did 48109320712 for screens/notifications/harness/main.tsx.)
+ */
+export const LOOK_HARNESS = /^apps\/customer\/(?:render-record\/[^/]+\.html|src\/(?:[^/]+\/)*harness\/[^/]+)$/;
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
 
@@ -852,18 +867,6 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
         .join('; ')}${touch.full.length > 3 ? `; ${touch.full.length - 3} more` : ''})`;
   const bounded = `${cause}, so it runs ${named ? `the journeys it names (${named.ids.join(', ')}), ` : ''}${own.length ? `the ${own.length} journey file(s) it changes, ` : ''}${sweep.length ? `the ${sweep.length} run file(s) with no journey steps it changes (${sweep.join(', ')}), ` : ''}${room ? `the ${room.files.length} journey file(s) the map records reaching the ${room.paths} path(s) it can narrow (it draws a Customer room or kit part: ${room.part}), ` : ''}${ranIt ? `the ${ranIt.files.length} journey file(s) recorded running ${ranIt.paths} of the files it changes${ranIt.left ? ` (${ranIt.left} more ran in too many journeys to fit ${PR_MAX_FILES})` : ''}, ` : ''}${wide ? `the ${wide.files.length} journey file(s) that could reach the ${wide.paths} product path(s) no recorded run narrows${wide.all ? ` (${wide.all} of them could reach any journey, so every journey file runs)` : ''}, ` : ''}the ${always.length} journey file(s) the map can't speak for and the CANARY; main's full run after the merge judges the rest`;
   const pick = { mode: 'files', full: [], files, bounded: printable(bounded), mainJudges: touch.full.map((x) => x.path) };
-  // A full change under the browser-kept rule runs the browser-kept set: every journey file at the head whose journey
-  // the list doesn't place below the browser, besides what it changes, names and sweeps and the CANARY (#13815).
-  if (below && touch.mode === 'full' && known) {
-    const kept = [...journeyFiles].filter((f) => !below.has(JOURNEY_TEST.exec(`apps/customer/tests/real-app/${f}`)?.[1]));
-    const out = keptPick({ ...pick, files: withSiblings([...files, ...kept], journeyFiles) }, below, keepOf(canary));
-    return {
-      ...out,
-      bounded: printable(
-        `${bounded}; under the browser-kept rule it runs the ${kept.length} browser-kept journey file(s) at the head instead`,
-      ),
-    };
-  }
   return keptPick(pick, below, keepOf(canary));
 }
 

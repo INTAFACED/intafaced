@@ -15,7 +15,7 @@ import type { RecipeName } from './index.js';
  * skips the matrix fails CI.
  */
 
-export type FeeRevenueRecipeClosure = {
+type FeeRevenueRecipeClosure = {
   kind: 'recipe';
   recipe: RecipeName;
   /** `houseFees(<module>, …)` slug when the path collects or draws a fee pot. */
@@ -23,7 +23,7 @@ export type FeeRevenueRecipeClosure = {
   note: string;
 };
 
-export type FeeRevenueSocketClosure = {
+type FeeRevenueSocketClosure = {
   kind: 'socket';
   /**
    * Tracker id (`socket.*` / product row) or a DIRECTION residual pointer
@@ -294,8 +294,6 @@ export const FEE_REVENUE_PATHS = {
     note: 'Factory is not payable; a launch fee would be a Fiat Plane recipe (§0.6) — not invented here.',
   },
 } as const satisfies Record<string, FeeRevenueClosure>;
-
-export type FeeRevenuePathId = keyof typeof FEE_REVENUE_PATHS;
 
 /**
  * Every recipe whose implementation posts `houseFees(...)`.
