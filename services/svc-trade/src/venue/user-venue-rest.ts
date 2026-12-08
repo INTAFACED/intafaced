@@ -743,9 +743,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       reply,
       async (d) => {
         const venue = await d.venue();
+        const none = () => ({ venueId: venue.venue.id, value: { known: false } as const, asOf: new Date() });
+        // An adapter reached over HTTP has every read on it; one whose venue publishes no fund refuses `not_offered`,
+        // which is the same "not published" answer, never a failed read.
         const read = venue.insuranceFund
-          ? await venue.insuranceFund()
-          : { venueId: venue.venue.id, value: { known: false }, asOf: new Date() };
+          ? await venue.insuranceFund().catch((err: unknown) => {
+              if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return none();
+              throw err;
+            })
+          : none();
         return { ...read, venueName: venue.venue.displayName };
       },
       req.query.venueId,

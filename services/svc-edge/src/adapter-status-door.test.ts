@@ -2,7 +2,6 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
 import { SERVICE_HEADER, verifyServiceHeaders } from '@intafaced/contracts';
-import { FIX_ADAPTER_STATUS } from '@intafaced/contracts/fix-procedures';
 import { WS_SBE_CONSUMERS } from '@intafaced/contracts/ws-procedures';
 import {
   ADAPTER_STATUS_EDGE_PATH,
@@ -23,26 +22,6 @@ const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const SESSION = '22222222-2222-4222-8222-222222222222';
 const KEY = 'k'.repeat(32);
 
-const FIX = {
-  service: 'svc-fix',
-  sessions: [
-    {
-      role: 'order-entry',
-      beginString: 'FIX.4.4',
-      senderCompId: 'INTAFACED',
-      targetCompId: 'CLIENT',
-      state: 'Not logged on',
-      accountId: 'acct-1',
-      nextSenderSeq: 1,
-      nextTargetSeq: 1,
-      // Not a named field: never passed on.
-      balance: '1000',
-    },
-  ],
-  compIdMapSet: true,
-  compIdMap: [{ compId: 'CLIENT', accountId: 'acct-1' }],
-  asOf: '2026-11-07T00:00:00.000Z',
-};
 const SBE = { service: 'svc-ws', codecLinked: false, consumers: [], asOf: '2026-11-07T00:00:00.000Z' };
 
 const apps: FastifyInstance[] = [];
@@ -63,7 +42,6 @@ function mount(over: Partial<AdapterStatusDeps> = {}): FastifyInstance {
   const app = Fastify({ logger: false });
   registerAdapterStatusRoute(app, {
     tokens,
-    fix: answering(FIX),
     sbe: answering(SBE),
     now: () => Date.parse('2026-11-07T00:00:01Z'),
     ...over,
@@ -72,7 +50,7 @@ function mount(over: Partial<AdapterStatusDeps> = {}): FastifyInstance {
   return app;
 }
 
-describe('adapter status door (J-cex-spot-20 #3)', () => {
+describe('adapter status door', () => {
   it('needs an operator token with admin:read', async () => {
     const app = mount();
     expect((await app.inject({ method: 'GET', url: ADAPTER_STATUS_EDGE_PATH })).statusCode).toBe(401);
@@ -84,62 +62,42 @@ describe('adapter status door (J-cex-spot-20 #3)', () => {
     expect(trader.statusCode).toBe(403);
   });
 
-  it('carries each adapter its own status, named fields only', async () => {
-    const res = await mount().inject({
+  it('carries the adapter its own status, named fields only', async () => {
+    const res = await mount({ sbe: answering({ ...SBE, balance: '1000' }) }).inject({
       method: 'GET',
       url: ADAPTER_STATUS_EDGE_PATH,
       headers: { authorization: await bearer(['admin:read']) },
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body.fix.read).toBe('ok');
-    expect(body.fix.sessions[0]).toEqual({ ...FIX.sessions[0], balance: undefined });
-    expect(body.fix.sessions[0]).not.toHaveProperty('balance');
-    expect(body.fix.compIdMap).toEqual(FIX.compIdMap);
-    expect(body.sbe).toMatchObject({ read: 'ok', codecLinked: false, consumers: [] });
+    expect(body.sbe).toEqual({ read: 'ok', codecLinked: false, consumers: [], asOf: SBE.asOf });
+    expect(body).not.toHaveProperty('fix');
     expect(JSON.stringify(body)).not.toMatch(/balance|margin|greeks/i);
   });
 
-  it('a blank key or a refusal is that half alone, by name', async () => {
-    const blocked = adapterRead(
-      'http://fix.test',
-      undefined,
-      {
-        service: 'svc-fix',
-        code: 'fix_status_unconfigured',
-        urlKey: 'FIX_STATUS_URL',
-        secretKey: 'FIX_STATUS_READ_SECRET',
-      },
-      1000,
-    );
-    const app = mount({ fix: blocked, sbe: answering({ ok: false, error: { code: 'ws_status_unconfigured', message: 'blank' } }, 503) });
-    const body = (
-      await app.inject({ method: 'GET', url: ADAPTER_STATUS_EDGE_PATH, headers: { authorization: await bearer(['admin:read']) } })
-    ).json();
-    expect(body.fix).toMatchObject({ read: 'refused', code: 'fix_status_unconfigured', key: 'FIX_STATUS_READ_SECRET' });
-    expect(body.sbe).toMatchObject({ read: 'refused', code: 'ws_status_unconfigured' });
-
-    const odd = mount({ fix: answering({ sessions: 'x' }), sbe: async () => ({ kind: 'unknown', error: 'late' }) });
-    const oddBody = (
-      await odd.inject({ method: 'GET', url: ADAPTER_STATUS_EDGE_PATH, headers: { authorization: await bearer(['admin:read']) } })
-    ).json();
-    expect(oddBody.fix).toMatchObject({ read: 'refused', code: 'adapter_status_unreadable' });
-    expect(oddBody.sbe).toMatchObject({ read: 'unknown' });
-  });
-
-  it('signs a GET of exactly the one path as svc-edge with the read key', async () => {
-    let seen: { url: string; headers: Record<string, string> } | null = null;
-    const fetchFn = (async (url: string, init: { headers: Record<string, string> }) => {
-      seen = { url, headers: init.headers };
-      return new Response(JSON.stringify(FIX), { status: 200 });
-    }) as typeof fetch;
-    const read = recordStatusRead(FIX_ADAPTER_STATUS, { baseUrl: 'http://fix.test/', secret: KEY, timeoutMs: 1000, fetchFn });
-    expect(await read()).toMatchObject({ kind: 'answered', status: 200 });
-    expect(seen!.url).toBe('http://fix.test/internal/status');
-    expect(seen!.headers['content-type']).toBeUndefined();
-    expect(seen!.headers[SERVICE_HEADER]).toBe('svc-edge');
-    const verdict = verifyServiceHeaders(seen!.headers, KEY, { mode: 'require', rawBody: { retained: true, bytes: Buffer.alloc(0) } });
-    expect(verdict.service).toBe('svc-edge');
+  it('a blank URL or key is refused by name; an odd reply as unreadable', async () => {
+    const spec = {
+      service: 'svc-ws',
+      code: 'ws_status_unconfigured',
+      urlKey: 'WS_STATUS_URL',
+      secretKey: 'WS_STATUS_READ_SECRET',
+    } as const;
+    const read = async (sbe: AdapterStatusDeps['sbe']) =>
+      (
+        await mount({ sbe }).inject({
+          method: 'GET',
+          url: ADAPTER_STATUS_EDGE_PATH,
+          headers: { authorization: await bearer(['admin:read']) },
+        })
+      ).json().sbe;
+    expect(await read(adapterRead('http://ws.test', undefined, spec, 1000))).toMatchObject({
+      read: 'refused',
+      code: 'ws_status_unconfigured',
+      key: 'WS_STATUS_READ_SECRET',
+    });
+    expect(await read(adapterRead(undefined, KEY, spec, 1000))).toMatchObject({ read: 'refused', key: 'WS_STATUS_URL' });
+    expect(await read(answering({ consumers: 'x' }))).toMatchObject({ read: 'refused', code: 'adapter_status_unreadable' });
+    expect(await read(async () => ({ kind: 'unknown', error: 'late' }))).toMatchObject({ read: 'unknown' });
   });
 });
 
@@ -227,61 +185,5 @@ describe("svc-ws's half, through its record (WS_SBE_CONSUMERS)", () => {
       }) as typeof fetch,
     });
     expect(await slow()).toEqual({ kind: 'unknown', error: 'svc-ws did not answer before 1000ms' });
-  });
-});
-
-describe("svc-fix's half, through its record (FIX_ADAPTER_STATUS)", () => {
-  const fixFetch = (body: string, status = 200) => (async () => new Response(body, { status })) as typeof fetch;
-  const fixRead = (fetchFn: typeof fetch) =>
-    recordStatusRead(FIX_ADAPTER_STATUS, { baseUrl: 'http://fix.test', secret: KEY, timeoutMs: 1000, fetchFn });
-  const shown = async (fix: AdapterStatusRead) =>
-    (
-      await mount({ fix }).inject({
-        method: 'GET',
-        url: ADAPTER_STATUS_EDGE_PATH,
-        headers: { authorization: await bearer(['admin:read']) },
-      })
-    ).json().fix;
-
-  it('carries the named fields only, never service or anything svc-fix adds', async () => {
-    const fix = await shown(fixRead(fixFetch(JSON.stringify(FIX))));
-    expect(fix.read).toBe('ok');
-    expect(fix).not.toHaveProperty('service');
-    expect(fix.sessions[0]).not.toHaveProperty('balance');
-    expect(fix.compIdMapSet).toBe(true);
-  });
-
-  it("a refusal reads as svc-fix's own code and message; one with no JSON body as unavailable", async () => {
-    const refusal = { ok: false, error: { code: 'forbidden', message: 'the adapter status is read by svc-edge only' } };
-    expect(await shown(fixRead(fixFetch(JSON.stringify(refusal), 403)))).toEqual({
-      read: 'refused',
-      code: 'forbidden',
-      error: 'the adapter status is read by svc-edge only',
-    });
-    const blank = { ok: false, error: { code: 'fix_status_unconfigured', message: 'FIX_STATUS_READ_SECRET is blank' } };
-    expect(await shown(fixRead(fixFetch(JSON.stringify(blank), 503)))).toMatchObject({ read: 'refused', code: 'fix_status_unconfigured' });
-    expect(await shown(fixRead(fixFetch('<html>', 404)))).toEqual({
-      read: 'refused',
-      code: 'adapter_status_unavailable',
-      error: 'svc-fix answered 404',
-    });
-  });
-
-  it('a reply off the record, or not JSON, reads as unreadable', async () => {
-    for (const raw of [JSON.stringify({ ...FIX, compIdMapSet: 'yes' }), JSON.stringify({ ...FIX, asOf: '' }), 'not json']) {
-      expect(await fixRead(fixFetch(raw))()).toEqual({ kind: 'answered', status: 200, body: null });
-      expect(await shown(fixRead(fixFetch(raw)))).toMatchObject({ read: 'refused', code: 'adapter_status_unreadable' });
-    }
-  });
-
-  it('no answer is unavailable, and past the timeout unknown', async () => {
-    const down = fixRead((async () => {
-      throw new TypeError('fetch failed');
-    }) as typeof fetch);
-    expect(await down()).toEqual({ kind: 'unavailable', error: 'svc-fix did not answer: fetch failed' });
-    const slow = fixRead((async () => {
-      throw new DOMException('late', 'TimeoutError');
-    }) as typeof fetch);
-    expect(await slow()).toEqual({ kind: 'unknown', error: 'svc-fix did not answer before 1000ms' });
   });
 });

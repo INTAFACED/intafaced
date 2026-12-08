@@ -646,12 +646,12 @@ test(`${J} #8 presses Flatten on a held coin: one reviewed market sell of all of
   const sheet = reviewSheet(page);
   await expect(sheet).toBeVisible({ timeout: 20_000 });
   await expect(sheet).toContainText(START_BTC);
-  const id = (await sheet.getByTestId('client-order-id').innerText()).trim();
+  const id = await sheet.getByTestId('client-order-id').getAttribute('data-order-key');
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await expect(sheet).toHaveCount(0);
   await flatten.click();
   await expect(sheet).toBeVisible({ timeout: 20_000 });
-  await expect(sheet.getByTestId('client-order-id')).toHaveText(id);
+  await expect(sheet.getByTestId('client-order-id')).toHaveAttribute('data-order-key', id);
   expect(door.of('prepare')).toHaveLength(0);
 
   // A spot sell carries our builder fee: until the wallet has approved it, the review asks for that approval first.

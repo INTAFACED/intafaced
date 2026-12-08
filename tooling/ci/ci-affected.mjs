@@ -20,7 +20,7 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` and a merge queue's commit (`merge_group`, what main becomes) always classify as full (the trunk seal).
+ * `push:main` always classifies as full (the trunk seal).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT } from './test-shards.mjs';
+import { SPLIT, shardCount, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 
 /** Run-everything list: a change here can break a consumer in any package, so the whole suite runs. */
@@ -320,21 +320,21 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/**
- * A run that tests everything whatever changed: a push to main, and a merge queue's commit (`merge_group`), which is the
- * next main itself, holding several pull requests at once, so the affected selection of any one of them says too little.
- */
+/** A run that tests everything whatever changed: a push to main. */
 export function runsEverything(env) {
-  return (env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push') || env.GITHUB_EVENT_NAME === 'merge_group';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
 }
 
-export const SHARD_COUNT = 16;
+// One shard per piece of each SPLIT package, and as many for the whole packages as keep each near WHOLE_SHARD_SECONDS
+// (test-shards.mjs shardCount, by the measured seconds in test-seconds.json; #14466, #14586). Read from this checkout's
+// own files, so the seal, which runs from main, holds a pull request to main's count.
+export const SHARD_COUNT = shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
  * the first shards, then one shard per piece of each package in its SPLIT); an affected run is one job, `changed`,
  * unless it is wide: its tests include a SPLIT package (one too slow for one job), or turbo could not say which packages
- * it tests (`tested` null). A wide run takes the sixteen shards, which run every test the `changed` job would, and the rest.
+ * it tests (`tested` null). A wide run takes all the shards, which run every test the `changed` job would, and the rest.
  * (Failure it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
  * 43594422205, 43586760106, 43599805754 and 43616068781, against 1.8 to 6.5 for the others and 6.3 to 8.8 minutes wall
  * time for all sixteen shards.) The seal reads the matrix as one job: it is green only when every shard is.
@@ -379,6 +379,12 @@ export function sealNeeded(flags, results) {
   if (flags.rust && results.rust !== 'success') problems.push(`rust was ${results.rust || 'missing'} (the change reaches Rust)`);
   // The look gate, when a pull request changes what a Customer room draws: skipped or missing is a failure then.
   if (flags.look && results.look !== 'success') problems.push(`look was ${results.look || 'missing'} (the change draws a Customer room)`);
+  // The guards that judge a pull request by main's rules (ci.yml's Rules from main job, project-state#4413), on every pull
+  // request: skipped or missing is a failure then. A run made before ci.yml had the job has none: merge origin/main and push.
+  if (flags.rules && results.rules !== 'success')
+    problems.push(
+      `rules was ${results.rules || 'missing'} (main's rules judge every pull request${results.rules ? '' : ': merge origin/main and push, so CI runs the Rules from main job'})`,
+    );
   // A job that ran and did not succeed is red whatever this classification says. The run's own `changes` job may judge
   // a different tree (the pull request merged onto main) and ask for tests this one doesn't; a red there must never
   // pass. (The CI review on 21b74e6e, 22 Nov 2026: a reader main gained after the branch point.)
@@ -387,6 +393,7 @@ export function sealNeeded(flags, results) {
     ['tests-full', testsNeeded],
     ['rust', flags.rust],
     ['look', flags.look],
+    ['rules', flags.rules],
   ]) {
     if (!needed && ranRed(results[name])) problems.push(`${name} ran and was ${results[name]} (a job that ran red stays red)`);
   }
@@ -436,7 +443,7 @@ function githubOutput(flags, tested = []) {
   const dest = process.env.GITHUB_OUTPUT;
   if (dest) writeFileSync(dest, `${lines.join('\n')}\n`, { flag: 'a' });
   for (const line of lines) console.log(line);
-  if (tested === null) console.log('turbo could not list the tested packages: the sixteen shards run');
+  if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
   const shards = `shards=${JSON.stringify(shardMatrix(flags, tested))}`;
   if (dest) writeFileSync(dest, `${shards}\n`, { flag: 'a' });
@@ -449,10 +456,12 @@ function runSeal() {
     affected: process.env.AFFECTED === 'true',
     rust: process.env.RUST === 'true',
     look: process.env.LOOK === 'true',
+    rules: process.env.RULES === 'true',
   };
   const results = {
     changes: process.env.CHANGES,
     gates: process.env.GATES,
+    rules: process.env.RULES_RESULT,
     build: process.env.BUILD,
     'tests-full': process.env.T_FULL,
     rust: process.env.RUST_RESULT,
@@ -495,7 +504,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  // Only a pull request's run: main's look is the daily look gate, and a merge queue's commit was sealed on its pull requests.
+  // Only a pull request's run: main's look is the daily look gate.
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
   if (args.includes('--github-output')) {
     githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);

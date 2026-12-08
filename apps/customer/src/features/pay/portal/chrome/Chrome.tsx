@@ -5,6 +5,7 @@ import {
   BrandBar,
   Button,
   ButtonLink,
+  Field,
   Popover,
   PopoverClose,
   PopoverContent,
@@ -195,10 +196,10 @@ function PortalSearch() {
             if (first) go(first);
           }}
         >
-          <input
+          <Field
             ref={field}
             type="search"
-            aria-label={t('searchLabel')}
+            label={t('searchLabel')}
             placeholder={t('searchPlaceholder')}
             value={query}
             maxLength={200}

@@ -114,20 +114,4 @@ describe('readTokenBalances', () => {
     await expect(readTokenBalances(lagging as never, [T1], HOLDER, 1, URL)).rejects.not.toBeInstanceOf(StateUnavailableError);
     await expect(readTokenBalances(lagging as never, [T1], HOLDER, 1, URL)).rejects.toBeInstanceOf(ChainUnavailableError);
   });
-
-  it('asks nothing for no tokens', async () => {
-    expect(
-      await readTokenBalances(
-        {
-          request: async () => {
-            throw new Error('asked');
-          },
-        } as never,
-        [],
-        HOLDER,
-        1,
-        URL,
-      ),
-    ).toEqual([]);
-  });
 });

@@ -167,7 +167,7 @@ export function AlertLevels({
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
   useEffect(() => {
     if (!host || !levels) return;
-    const colour = boxColours(host.element)('--if-fg');
+    const colour = boxColours(host.element)('--lit-text-1');
     const lines = shown.map((alert) =>
       host.main.createPriceLine({
         price: chartValue(alert.targetPrice),

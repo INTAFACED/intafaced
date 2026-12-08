@@ -348,7 +348,8 @@ export async function marketById(svc: TradeServiceInternal, marketId: string): P
            min_qty, max_qty, min_notional, status, maker_bps, taker_bps, listed_at, opening_window_ends_at, zone, zone_order_cap,
               asset_class, schedule, paper,
               futures_contract_style, futures_expiry_at, futures_settlement_fixing,
-              futures_family, futures_settle_asset, contract_size
+              futures_family, futures_settle_asset, contract_size,
+              option_type, option_strike, option_expiry_at
       FROM trade.markets WHERE id = ${marketId}
   `;
   const row = rows[0];

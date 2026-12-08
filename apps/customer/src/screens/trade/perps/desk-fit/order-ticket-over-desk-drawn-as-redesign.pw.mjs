@@ -110,7 +110,8 @@ for (const [width, height] of [
     );
 
     expect(look.card).toEqual({ radius: '4px', padding: '4px 16px 8px', blur: expect.stringContaining('blur(') });
-    expect(look.title).toEqual({ size: '16.5px', gap: '8px', market: '700' });
+    // The title takes the desk's heading role, 17px (issue 14360: every desk text is a type role; the redesign's code wrote 16.5).
+    expect(look.title).toEqual({ size: '17px', gap: '8px', market: '700' });
     expect(look.sides).toEqual({ height: 32, padding: '4px', gap: '0px', chosen: [24, '700'], other: ['400', look.text2] });
     expect(look.fields).toEqual({ gap: width < 1024 ? '0px' : '12px', name: look.text1, control: 32, radius: '4px' });
     expect(look.ring, 'the focused price wears a 2px ring').toEqual(['solid', '2px', look.focus]);

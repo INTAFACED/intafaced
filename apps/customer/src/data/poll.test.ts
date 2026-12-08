@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { classifyFailure, createPoller, RequestBudget, type Fetcher, type Outcome, type VisibilitySource } from './poll';
-import { blockingState, combine, switchMap, type Source } from './source';
-import type { Loadable } from './types';
+import { blockingState, switchMap } from './source';
 
 function visibility(): VisibilitySource & { set(visible: boolean): void } {
   let visible = true;
@@ -286,10 +285,22 @@ describe('poller: request budget', () => {
     poller.dispose();
   });
 
-  it('counts requests made outside the scheduler', () => {
-    const poller = createPoller({ visibility: visibility() });
-    poller.recordExternalRequest(3);
-    expect(poller.stats().requestsLastMinute).toBe(3);
+  it('a frozen wall clock never stops the budget refilling: a read past the burst still starts (#14326)', async () => {
+    // The demo world freezes the page's Date (page.clock.setFixedTime) while time passes; the desk's Scanner opened its
+    // chart cards after the first 20 reads and their candle reads waited forever, the cards stuck on loading.
+    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    const poller = createPoller({ visibility: visibility(), budgetPerMinute: 120 });
+    const stops: Array<() => void> = [];
+    for (let i = 0; i < 20; i += 1)
+      stops.push(poller.source(`k${i}`, async () => ok(i), { intervalMs: 60_000 }).subscribe(() => undefined));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(poller.stats().totalRequests).toBe(20);
+    const late = poller.source('chart-card', async () => ok('drawn'), { intervalMs: 60_000 });
+    stops.push(late.subscribe(() => undefined));
+    // Past the burst a read waits its turn at the budget's rate (100 more a minute: 600 ms each), then starts.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(late.getSnapshot()).toMatchObject({ status: 'ready', data: 'drawn', asOf: 1_800_000_000_000 });
+    stops.forEach((s) => s());
     poller.dispose();
   });
 
@@ -480,20 +491,6 @@ describe('poller: failures', () => {
 });
 
 describe('sources: combine and switchMap', () => {
-  const fixed = <T>(snap: Loadable<T>): Source<T> => ({ subscribe: () => () => undefined, getSnapshot: () => snap });
-
-  it('combine keeps its identity until an input changes', () => {
-    const a = fixed<number>({ status: 'ready', data: 1, asOf: 1 });
-    const b = fixed<number>({ status: 'ready', data: 2, asOf: 1 });
-    const project = vi.fn(
-      ([x, y]: [Loadable<number>, Loadable<number>]) => ({ status: 'ready', data: [x, y], asOf: 1 }) as Loadable<unknown>,
-    );
-    const both = combine([a, b] as const, project as never);
-    const first = both.getSnapshot();
-    expect(both.getSnapshot()).toBe(first);
-    expect(project).toHaveBeenCalledTimes(1);
-  });
-
   it('blockingState picks refusal over error over loading over empty', () => {
     const retry = vi.fn();
     expect(blockingState([{ status: 'loading' }, { status: 'refused', code: 'x' }])).toEqual({ status: 'refused', code: 'x' });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordReads } from './record-reply';
 import { SUPPORT_DESK_BULK_POLICY } from '@intafaced/contracts/support-desk-procedures';
-import { bulkChangeOf, bulkCodeWords, bulkGate, bulkSummary, bulkTally, emptyBulkForm, readBulkResults, type BulkForm } from './bulk';
+import { bulkChangeOf, bulkGate, bulkSummary, bulkTally, emptyBulkForm, readBulkResults, type BulkForm } from './bulk';
 import { readBulkReply } from './bulk-browser';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -77,11 +77,6 @@ describe('the answer', () => {
     const read = readBulkResults({ batchKey: 'k', results: rows }, sent)!;
     expect(bulkTally(read)).toEqual({ changed: 1, unchanged: 1, refused: 1 });
     expect(bulkSummary(read)).toBe('svc-support changed 1, found 1 already there and refused 1 of 3 requests.');
-  });
-  it('names a known refusal in words and shows an unknown code as it is', () => {
-    expect(bulkCodeWords('support.transition_illegal')).toContain('not allowed');
-    expect(bulkCodeWords('support.something_new')).toBe('support.something_new');
-    expect(bulkCodeWords(null)).toBe('');
   });
   it('the browser reply is a success only with every request sent in it', () => {
     expect(readBulkReply({ ok: true, action: 'bulk', summary: 's', results: rows }, sent)).toMatchObject({ ok: true });

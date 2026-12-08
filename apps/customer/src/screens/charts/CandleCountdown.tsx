@@ -106,7 +106,7 @@ function Countdown({ host, openMs, stepMs, offsetMs }: { host: CountdownHost; op
   const latest = useRef({ place, host });
   latest.current = { place, host };
   const [primitive] = useState(() => {
-    const blank = boxColours(host.element)('--if-bg');
+    const blank = boxColours(host.element)('--lit-page');
     const price = () => lastPlace(latest.current.host, latest.current.host.main);
     const views = [{ zOrder: () => 'top', renderer: () => ({ draw: () => latest.current.place() }) }];
     const slots = [

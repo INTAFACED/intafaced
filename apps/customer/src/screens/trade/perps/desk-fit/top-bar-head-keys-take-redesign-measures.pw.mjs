@@ -10,7 +10,7 @@ const size = async (locator) => {
 const LOOK = ['background-color', 'background-image', 'color', 'border-top-color', 'box-shadow', 'outline-style'];
 
 // Issue 13767: the top bar's layout tabs, its keys and the panel heads' keys take the redesign's own measures at its
-// 1710x985 (px, our colours): the layout tabs' padding, the tab menu glyph 24 by 24 with corners 4, New layout 32 by 32
+// 1710x985 (px, our colours): the layout tabs' padding (every tab's key 12 at its start, issue 14333), the tab menu glyph 24 by 24 with corners 4, New layout 32 by 32
 // with corners 4, Add panel padded 12 across with corners 4, every icon key in the top bar and the panel heads 32 by 32
 // with corners 4; the account key changes only its fill under the pointer and while pressed; a panel head's market search
 // is its own key.
@@ -18,15 +18,11 @@ test('desk at 1710x985: the top bar and panel-head keys take the redesign measur
   await openDesk(page, 1710, 985);
   const bar = page.getByTestId('perps-bar');
 
-  // The layout tabs: the shown one padded 12 at its start and none at its end; the others not padded.
-  expect(await sized(bar.locator('.tab-pill--active .tab-main'), 'padding-left', 'padding-right')).toEqual({
-    'padding-left': '12px',
-    'padding-right': '0px',
-  });
-  const others = bar.locator('.tab-pill:not(.tab-pill--active) .tab-main');
-  expect(await others.count()).toBeGreaterThan(0);
-  for (const one of await others.all())
-    expect(await sized(one, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '0px', 'padding-right': '0px' });
+  // The layout tabs: every tab's key, shown or not, padded 12 at its start and none at its end, as the reference's tab
+  // button is (issue 14333).
+  expect(await bar.locator('.tab-pill:not(.tab-pill--active) .tab-main').count()).toBeGreaterThan(0);
+  for (const one of await bar.locator('.tab-main').all())
+    expect(await sized(one, 'padding-left', 'padding-right')).toEqual({ 'padding-left': '12px', 'padding-right': '0px' });
 
   // A layout tab's menu glyph.
   const glyph = bar.locator('.tab-pill--active .tab-glyph');
@@ -61,6 +57,9 @@ test('desk at 1710x985: the top bar and panel-head keys take the redesign measur
   const search = page.getByTestId('perps-market-search-open');
   await expect(search).toBeVisible();
   await expect(search).not.toHaveClass(/chrome-btn/);
+  // It is 32 by 32 with corners of 4, as the reference's symbol search (issue 14333).
+  expect(await size(search)).toEqual([32, 32]);
+  expect(await sized(search, 'border-top-left-radius')).toEqual({ 'border-top-left-radius': '4px' });
 
   // The account key: under the pointer and while pressed only its fill changes, never its edge or its icon.
   await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });

@@ -22,7 +22,7 @@ import {
 } from '../../protocol';
 import { useOwner } from '../venue/VenueKit';
 import { tradingAccountCopy } from './trading-account-copy';
-import { depositRoute, routeOf } from './move-route';
+import { depositRoute, moveInRefusal, routeOf, type PartnerFree } from './move-route';
 
 /**
  * The move from spending to trading (J-derivatives-25 #2 #3), two legs, each sent once: the partner's transfer from the
@@ -39,7 +39,8 @@ import { depositRoute, routeOf } from './move-route';
  */
 
 /** The asset a move carries: TEST USDC on the stack, the venue's deposit route's own asset. */
-const ASSET = 'USDC';
+export const MOVE_ASSET = 'USDC';
+const ASSET = MOVE_ASSET;
 const READ_EVERY_MS = 3_000;
 /** The move's amount field, which a margin call's action opens (J-derivatives-26 #2). */
 export const MOVE_AMOUNT_ID = 'move-in-amount';
@@ -105,11 +106,14 @@ export function MoveIn({
   owner,
   venue,
   partner,
+  spending,
   onMoved,
 }: {
   owner: string;
   venue: { id: string | undefined; name: string };
   partner: string | null;
+  /** The partner's own free figure for the move's asset, from the spending group's read; null when not known here. */
+  spending: PartnerFree | null;
   onMoved: () => void;
 }) {
   const { t } = tradingAccountCopy.useCopy();
@@ -121,7 +125,8 @@ export function MoveIn({
   const moves = usePolled((signal) => api.call(BANK_OWN_MOVES_LIST, { limit: 20 }, { signal }), `moves:${userId}`, READ_EVERY_MS);
   const [amount, setAmount] = useState('');
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
-  const [refusal, setRefusal] = useState<{ body: string; code?: string } | null>(null);
+  /** A refusal's words, its code when it has one, and the asset to convert from when converting is what to do. */
+  const [refusal, setRefusal] = useState<{ body: string; code?: string; convertFrom?: string } | null>(null);
   const kept = useRef<{ moveId: string; amount: string; walletSignature: string; stepUpApprovalId: string | null } | null>(null);
   const inFlight = useRef(false);
   const sentHere = useRef(new Map<string, string>());
@@ -151,6 +156,22 @@ export function MoveIn({
     const decimals = route?.tokenDecimals ?? 6;
     if (sent === null || toTokenUnits(amount, decimals) === null)
       return setRefusal({ body: t('moveBadAmount', { count: String(decimals) }) });
+    // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
+    const over = moveInRefusal(sent, spending);
+    // The partner holds the money in another asset only: say which, and what to do, in plain words.
+    if (over === 'other_asset' && spending)
+      return setRefusal({
+        body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
+        convertFrom: spending.others[0]!,
+      });
+    if (over && spending)
+      return setRefusal({
+        body:
+          over === 'above'
+            ? t('moveAboveFree', { partner: spending.partner, free: spending.free ?? '', asset: ASSET, amount: sent })
+            : t('moveFreeUnreported', { partner: spending.partner, asset: ASSET, amount: sent }),
+        code: 'bank.own_move_above_free',
+      });
     setStage({ at: 'review', moveId: crypto.randomUUID(), amount: sent });
   };
 
@@ -393,6 +414,17 @@ export function MoveIn({
         <div role="alert" className="lt-refusal" data-testid="move-refusal">
           <strong>{t('moveRefusedTitle')}</strong> <span data-refusal-body>{refusal.body}</span>{' '}
           {refusal.code ? <code>{refusal.code}</code> : null}
+          {refusal.convertFrom ? (
+            <div className="lt-actions">
+              <a
+                className="lt-button lt-button-secondary"
+                data-testid="move-convert"
+                href={`/trade/convert?from=${encodeURIComponent(refusal.convertFrom)}&to=${encodeURIComponent(ASSET)}`}
+              >
+                {t('moveConvert', { held: refusal.convertFrom, asset: ASSET })}
+              </a>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {unfinished.length > 0 && !busy && stage.at !== 'review'

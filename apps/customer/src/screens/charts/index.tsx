@@ -9,7 +9,7 @@ import { findMarket, pairOf, type DeskMarket } from '../trade/desk/market';
 import '../trade/chart/chart.css';
 import './charts.css';
 import { chartsCopy } from './copy';
-import { defaultDeskPair, navigate, normalizePair, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Button, defaultDeskPair, navigate, normalizePair, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { ChartGrid } from './ChartGrid';
 import type { WidgetProps } from './MarketChartWidget';
 import { DrawingsLayer } from './drawings/DrawingsLayer';
@@ -60,16 +60,14 @@ function MarketSelect({
   onChoose: (symbol: string) => void;
 }) {
   return (
-    <label className="cw-select">
-      <span>{label}</span>
-      <select data-testid="cw-market" value={value} onChange={(event) => onChoose(event.target.value)}>
-        {markets.map((market) => (
-          <option key={market.symbol} value={market.symbol}>
-            {market.symbol}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      className="cw-select"
+      label={label}
+      data-testid="cw-market"
+      value={value}
+      onChange={onChoose}
+      options={markets.map((market) => market.symbol)}
+    />
   );
 }
 
@@ -92,7 +90,8 @@ function TradeLink({ symbol }: { symbol: string }) {
   if (refusal !== null)
     return (
       <span className="cw-link-refused">
-        <button
+        <Button
+          tone="bare"
           type="button"
           data-testid="cw-link"
           className="cw-link"
@@ -101,7 +100,7 @@ function TradeLink({ symbol }: { symbol: string }) {
           data-code="trade.chart.order_entry_refused"
         >
           {t('Trade this market')}
-        </button>
+        </Button>
         <span id="cw-trade-refusal" role="status">
           {refusal}
         </span>

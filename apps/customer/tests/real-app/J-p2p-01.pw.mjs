@@ -72,6 +72,9 @@ function journey() {
   return state;
 }
 
+/** Keeps how far the seller's TEST passkey counter went, as each confirmation signs, for the steps after. */
+const keepSellerPasskey = (saved) => run.write({ sellerPasskey: saved });
+
 /** The seller's user id, as the ad itself names its maker. */
 const sellerId = async (client, offerId) => (await client.query('offers.get', { offerId })).makerId;
 
@@ -767,8 +770,10 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
   page,
 }) => {
   const state = journey();
-  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18).
-  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey));
+  // Changing a saved account is confirmed with the seller's TEST passkey (P-ads-merchant-18). A passkey's counter only
+  // goes up: each confirmation keeps how far it went as it signs, so the release in #8 starts past it even when this
+  // step fails after a change.
+  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey }));
   await signIn(page, state.buyer);
 
   // While escrow is held: the account holder and IBAN under their labels, and the name the payment must carry.
@@ -812,8 +817,6 @@ test('J-p2p-01 #6 the payment details name the seller’s account holder and num
     instrumentId: saved.id,
     details: { account_holder: holderOf(state.seller), iban: TEST_IBAN },
   });
-  // A passkey's counter only goes up: keep how far it went for the release in #8.
-  run.write({ sellerPasskey: s.passkey().saved() });
 });
 
 test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves to Paid with the release countdown, and the seller is told once', async ({
@@ -958,7 +961,7 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   const before = await usdt();
 
   // The seller saw the money in their own bank and releases the escrow once, confirmed with their passkey.
-  const sellerPasskey = await restorePasskey(state.sellerPasskey);
+  const sellerPasskey = await restorePasskey(state.sellerPasskey, { keep: keepSellerPasskey });
   expect((await p2p(seller, sellerPasskey).mutate('trades.confirmReceived', { tradeId: state.tradeId })).status).toBe('released');
   const trade = await p2p(buyer).query('trades.get', { tradeId: state.tradeId });
   expect(trade).toMatchObject({ status: 'released', displayStatus: 'completed' });
@@ -997,7 +1000,10 @@ test('J-p2p-01 #8 the seller releases; the order says Completed with the coins a
   // The order list puts it under Completed, in the same words.
   await page.goto('/uc/order');
   const row = page.locator(`tr[data-order="${state.tradeId}"]`);
-  await expect(row).toContainText('Completed');
+  // The row's status: the Completed chip in the done tone, with the escrow settled under it.
+  await expect(row.locator('[data-status]')).toHaveText('Completed');
+  await expect(row.locator('[data-status]')).toHaveAttribute('data-status', 'done');
+  await expect(row).toContainText('Escrow settled');
   await page
     .getByTestId('order-filters')
     .getByRole('button', { name: /^Completed \(\d+\)$/ })

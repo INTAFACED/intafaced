@@ -2,8 +2,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { VenueMode } from '../use-venue-mode';
-import { tabSpecs } from '../../../app/menus';
-import { findRoom } from '../../../app/navigation';
 
 // The menus' Orders (Trade) and Order history (More) are one address, and with venue trading on it opens the desk's
 // Orders panel, which lists the trader's venue orders, or says "No orders to show" in one plain line, never a wallet
@@ -42,20 +40,8 @@ vi.mock('../../../screens/trade/desk/data', async (original) => ({
 vi.mock('../../session', () => ({ useSession: () => ({ userId: state.userId, api: { call: vi.fn() } }) }));
 
 const { TradeRoutes } = await import('../TradeRoutes');
-const { VenueOrdersPanel } = await import('./VenueOrders');
-const UP = { enabled: true, available: true, venue: { id: 'test', displayName: 'TEST venue', proofLevel: 'simulator' }, test: true };
 
 describe('Trade > Orders', () => {
-  it('opens the same page as More > Order history', () => {
-    for (const mode of ['simple', 'pro'] as const) {
-      const orders = tabSpecs(mode, true)
-        .find((tab) => tab.door === 'Trade')
-        ?.items.find((item) => item.id === 'orders');
-      expect(orders?.href).toBe('/trade/orders');
-    }
-    expect(findRoom('/trade/orders')?.title).toBe('Order history');
-  });
-
   it('with venue trading on, opens the desk (its skeleton while it loads), never the spot order history', () => {
     const html = renderToString(<TradeRoutes path="/trade/orders" />);
     expect(html).toContain('data-ghost="chart"');
@@ -73,12 +59,5 @@ describe('Trade > Orders', () => {
     } finally {
       state.userId = 'u-1';
     }
-  });
-
-  it('the desk\'s Orders panel with no wallet yet says "No orders to show", and asks for the wallet in one line', () => {
-    const html = renderToString(<VenueOrdersPanel path="/trade/orders" owner={null} status={UP as never} />);
-    expect(html).toContain('No orders to show');
-    expect(html).toContain('Connect your trading wallet to see its orders.');
-    expect(html).not.toContain('You have no past orders');
   });
 });

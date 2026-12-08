@@ -279,42 +279,17 @@ export const aliases = {
 } as const;
 
 /**
- * The customer app's older names. They lived in apps/customer/src/shared/tokens.css until 26 Oct 2026 and are
- * generated into `customer-legacy.css` (customer app only, so they never reach the founder console), with
- * today's values, so that file could go. Where a value is a kit token's in the same role (page background,
- * accent) it points at that token, so a look change reaches it; the rest keep their own value until their
- * uses move to `--if-*` names area by area. Write no new uses.
+ * The customer app's older names still read: weights, two line heights and one radius. They lived in
+ * apps/customer/src/shared/tokens.css until 26 Oct 2026 and are generated into `customer-legacy.css` (customer app
+ * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
+ * moved to the kit's roles (tooling/scripts/lit-roles-codemod.mjs, intafaced issue 14330). Write no new uses.
  */
 export const legacyVars = {
-  '--color-background': 'var(--if-bg)',
-  '--color-shell': '#111111',
-  '--color-surface': '#0D0D0D',
-  '--color-surface-raised': '#171717',
-  '--color-selected': '#202020',
-  '--color-accent': 'var(--if-lime)',
-  '--color-text': '#F5F5F5',
-  '--color-muted': '#A3A3A3',
-  '--color-unavailable-text': '#B8B8B8',
-  '--color-mix-secondary': '#858585',
-  '--color-divider': '#262626',
-  '--color-border': '#303030',
-  '--color-destination-border': '#30352B',
-  '--font-sans': 'Inter',
-  '--text-14': '14px',
-  '--text-15': '15px',
-  '--text-18': '18px',
   '--font-weight-regular': '400',
   '--font-weight-medium': '500',
   '--font-weight-semibold': '600',
   '--leading-22': '22px',
   '--leading-32': '32px',
-  '--spacing-2': '2px',
-  '--spacing-4': '4px',
-  '--spacing-8': '8px',
-  '--spacing-12': '12px',
-  '--spacing-28': '28px',
-  '--spacing-44': '44px',
-  '--spacing-72': '72px',
   '--radius-28': '28px',
 } as const;
 

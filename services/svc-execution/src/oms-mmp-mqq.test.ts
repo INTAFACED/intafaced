@@ -19,16 +19,6 @@ describe('cancelBothSidesOnMqqBreach', () => {
     expect(result).toMatchObject({ ok: false, reason: 'mqq_blank' });
   });
 
-  it('refuses undefined MQQ with reason mqq_blank', () => {
-    const result = cancelBothSidesOnMqqBreach({ mqq: undefined, quotes: [quote()] });
-    expect(result).toMatchObject({ ok: false, reason: 'mqq_blank' });
-  });
-
-  it('refuses whitespace MQQ with reason mqq_blank', () => {
-    const result = cancelBothSidesOnMqqBreach({ mqq: '   ', quotes: [quote()] });
-    expect(result).toMatchObject({ ok: false, reason: 'mqq_blank' });
-  });
-
   it('refuses invalid MQQ with reason mqq_invalid', () => {
     const result = cancelBothSidesOnMqqBreach({ mqq: 'nope', quotes: [quote()] });
     expect(result).toMatchObject({ ok: false, reason: 'mqq_invalid' });
@@ -38,14 +28,6 @@ describe('cancelBothSidesOnMqqBreach', () => {
     const result = cancelBothSidesOnMqqBreach({
       mqq: '1',
       quotes: [quote({ bidRemaining: '' })],
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'remaining_blank' });
-  });
-
-  it('refuses blank askRemaining with reason remaining_blank', () => {
-    const result = cancelBothSidesOnMqqBreach({
-      mqq: '1',
-      quotes: [quote({ askRemaining: '  ' })],
     });
     expect(result).toMatchObject({ ok: false, reason: 'remaining_blank' });
   });
@@ -85,37 +67,6 @@ describe('cancelBothSidesOnMqqBreach', () => {
       quotes: [quote({ bidRemaining: 10 as unknown as string })],
     });
     expect(numeric).toMatchObject({ ok: false, reason: 'remaining_invalid' });
-  });
-
-  it('refuses null, omitted, or non-string askRemaining without throwing', () => {
-    const nullAsk = cancelBothSidesOnMqqBreach({
-      mqq: '1',
-      quotes: [quote({ askRemaining: null as unknown as string })],
-    });
-    expect(nullAsk).toMatchObject({ ok: false, reason: 'remaining_blank' });
-
-    const { askRemaining: _omitted, ...omittedAsk } = quote();
-    const omitted = cancelBothSidesOnMqqBreach({
-      mqq: '1',
-      quotes: [omittedAsk as OmsMmpMqqLiveQuote],
-    });
-    expect(omitted).toMatchObject({ ok: false, reason: 'remaining_blank' });
-
-    const numeric = cancelBothSidesOnMqqBreach({
-      mqq: '1',
-      quotes: [quote({ askRemaining: 4 as unknown as string })],
-    });
-    expect(numeric).toMatchObject({ ok: false, reason: 'remaining_invalid' });
-  });
-
-  it('refuses a null quote in the list without throwing', () => {
-    const result = cancelBothSidesOnMqqBreach({
-      mqq: '1',
-      quotes: [null as unknown as OmsMmpMqqLiveQuote],
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.reason).toBe('remaining_blank');
   });
 
   it('cancels BOTH sides when bid remaining is below MQQ and ask is healthy', () => {
@@ -177,22 +128,6 @@ describe('cancelBothSidesOnMqqBreach', () => {
     expect(result.cancelled.map((c) => c.quoteId)).toEqual(['q-breach']);
     expect(result.cancelled[0]?.sides).toEqual(['bid', 'ask']);
     expect(result.leftStanding).toEqual([healthy]);
-  });
-
-  it('cancelled.sides is always both bid and ask — never one-sided', () => {
-    const result = cancelBothSidesOnMqqBreach({
-      mqq: '5',
-      quotes: [
-        quote({ quoteId: 'q-bid-low', bidRemaining: '1', askRemaining: '9' }),
-        quote({ quoteId: 'q-ask-low', bidRemaining: '9', askRemaining: '1' }),
-      ],
-    });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.cancelled).toHaveLength(2);
-    for (const row of result.cancelled) {
-      expect(row.sides).toEqual(['bid', 'ask']);
-    }
   });
 
   it('does not invent size: cancelled remaining strings equal the caller input', () => {

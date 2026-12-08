@@ -11,6 +11,8 @@ type SessionContext = {
   commit: (session: Session) => void;
   clear: () => void;
   logout: () => Promise<ApiResult<{ ok: true }>>;
+  /** Take a new access token now, because the account has just changed (the trading checks cleared it). */
+  renew: () => Promise<void>;
   /** True until the boot refresh has answered. A private room waits; a public room does not. */
   restoring: boolean;
   /** The boot refresh could not reach the service: show Retry, not a sign-in prompt. The cookie is untouched. */
@@ -65,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         commit: controller.commit,
         clear: controller.clear,
         logout: controller.logout,
+        renew: controller.renew,
         restoring,
         restoreFailed,
         retryRestore: () => void controller.retryRestore(),

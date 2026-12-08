@@ -2,6 +2,7 @@ import { HyperliquidWalletReads } from '@intafaced/venue-hyperliquid/wallet-read
 import {
   USER_VENUE_HISTORY_RANGES,
   VenueHistoryQueryError,
+  VenueReadsHeldError,
   VenueRefusalError,
   encodeVenueWire,
   historyPage,
@@ -14,6 +15,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { ZodType } from 'zod';
 import type { ApiResult } from '../../../shared/api';
+import { READS_HELD } from './poll';
 
 /**
  * A person's own fills, balances, positions, account mode, margin summary, value history, open orders, orders by client id, order
@@ -49,7 +51,8 @@ export type WalletRead =
   | 'leverage'
   | 'isolatedMargin'
   | 'fundingPayments'
-  | 'feeTier';
+  | 'feeTier'
+  | 'agents';
 
 /** An order-history read's filters and page marker, as the door's `/orders/history` takes them (`parseHistoryQuery`). */
 export type WalletHistoryQuery = Readonly<Record<string, string | undefined>>;
@@ -154,12 +157,15 @@ export function walletReader(
             if (!shown.ok) return shown;
             value = { ...one, value: shown.data[0] };
           }
+        } else if (read === 'agents') {
+          value = await reads.agents(account);
         } else if (read === 'feeTier') {
           value = { ...(await reads.feeStatus(account)), test: isTestVenue(reads.venue) };
         } else value = await reads.positions(account);
       } catch (err) {
         // The door answers an unusable filter or page marker 400 in the same words (user-venue-door.ts `orderHistory`).
         if (err instanceof VenueHistoryQueryError) return refused('error', err.code, err.message, 400);
+        if (err instanceof VenueReadsHeldError) return refused('unreachable', READS_HELD, '', 429);
         if (err instanceof VenueRefusalError) {
           const down = err.refusal.code === 'venue_down';
           return refused(down ? 'unreachable' : 'error', `trade.venue.${err.refusal.code}`, err.refusal.detail, down ? 503 : 422);

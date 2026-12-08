@@ -5,6 +5,7 @@ import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useSearchKey } from './trading-keys';
+import { savePreferences } from '../../../shared/preferences';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,5 +100,21 @@ describe("the desk's / key", () => {
     expect(press(document.body).defaultPrevented).toBe(false);
     expect(document.activeElement).not.toBe(named('Chart search'));
     dialog.remove();
+  });
+
+  it("with the desk's keys switched off, neither / nor Ctrl or ⌘ K moves to the search (#12966)", () => {
+    act(() => root.render(<Desk chart />));
+    savePreferences({ deskKeys: false });
+    try {
+      expect(press(document.body).defaultPrevented).toBe(false);
+      for (const chord of [{ ctrlKey: true }, { metaKey: true }])
+        expect(press(document.body, { key: 'k', code: 'KeyK', ...chord }).defaultPrevented).toBe(false);
+      expect(document.activeElement).not.toBe(named('Chart search'));
+    } finally {
+      savePreferences({ deskKeys: true });
+    }
+    // On again, Ctrl K moves there.
+    expect(press(document.body, { key: 'k', code: 'KeyK', ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(named('Chart search'));
   });
 });

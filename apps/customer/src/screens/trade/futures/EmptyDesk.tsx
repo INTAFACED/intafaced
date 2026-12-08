@@ -1,4 +1,4 @@
-import { Button } from '@intafaced/ui/lit';
+import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { DecimalInput, ListSelect } from '@intafaced/ui/lit/templates';
 import { deskCopy } from './desk-copy';
 
@@ -54,8 +54,11 @@ export function EmptyBook() {
   );
 }
 
-/** `why`: the one real reason the ticket is off; with none, that no contract is listed. */
-export function EmptyTicket({ why: reason }: { why?: string } = {}) {
+/**
+ * `why`: the one real reason the ticket is off; with none, that no contract is listed. `signIn` draws its button as "Sign in
+ * to trade" (J-cex-spot-01 #1), which opens the sign-in sheet over the desk.
+ */
+export function EmptyTicket({ why: reason, signIn = false }: { why?: string; signIn?: boolean } = {}) {
   const { t } = deskCopy.useCopy();
   const why = reason ?? t('Empty desk reason');
   return (
@@ -72,9 +75,15 @@ export function EmptyTicket({ why: reason }: { why?: string } = {}) {
       <DecimalInput label={t('Leverage')} hint={why} value="" precision={2} onValueChange={none} unit="x" disabled />
       <DecimalInput label={t('Take profit')} hint={why} value="" precision={2} onValueChange={none} disabled />
       <DecimalInput label={t('Stop loss')} hint={why} value="" precision={2} onValueChange={none} disabled />
-      <Button tone="primary" disabled>
-        {t('Open position')}
-      </Button>
+      {signIn ? (
+        <ButtonLink tone="primary" href="/login">
+          {t('Sign in to trade')}
+        </ButtonLink>
+      ) : (
+        <Button tone="primary" disabled>
+          {t('Open position')}
+        </Button>
+      )}
       <p className="lt-note">{why}</p>
     </aside>
   );

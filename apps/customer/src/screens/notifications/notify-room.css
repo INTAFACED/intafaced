@@ -6,15 +6,14 @@
  * room's own and unchanged. Every colour is a role token.
  */
 .nf-room {
-  --lit-radius-panel: var(--if-r-md);
-  --lit-radius-tile: var(--if-r-md);
-  --lit-type-title-size: var(--if-text-xl);
-  --lit-type-title-line: var(--if-leading-xl);
-  --lit-type-heading-size: var(--if-text-base);
-  --lit-type-heading-line: var(--if-leading-base);
+  --lit-radius-panel: var(--lit-radius-tile);
+  --lit-type-title-size: var(--lit-type-figure-size);
+  --lit-type-title-line: var(--lit-type-figure-line);
+  --lit-type-heading-size: 0.9286rem;
+  --lit-type-heading-line: 1.4286rem;
   --lit-type-heading-tracking: 0;
-  --lit-type-body-size: var(--if-text-sm);
-  --lit-type-body-line: var(--if-leading-sm);
+  --lit-type-body-size: var(--lit-type-label-size);
+  --lit-type-body-line: var(--lit-type-label-line);
   --lit-row-h: var(--if-space-12);
   --lit-gap-section: var(--if-space-3);
   --lit-gap-item: var(--if-space-2);

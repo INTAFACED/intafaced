@@ -269,11 +269,6 @@ describe('svc-matching — the internal book', () => {
     expect(calls[0]!.url).toContain('/markets/IFC-USD/depth?limit=25');
   });
 
-  it('is `internal`, and therefore custodial and disclosed as such', () => {
-    const { venue } = matchingVenue(() => ok({ sequence: 1, bids: [], asks: [] }));
-    expect(venue.kind).toBe('internal');
-  });
-
   it('treats a market the engine has never seen as unreachable, not as an empty book', async () => {
     // "This engine has no such market" and "this market has no bids" are
     // different facts, and only one of them is a market condition.

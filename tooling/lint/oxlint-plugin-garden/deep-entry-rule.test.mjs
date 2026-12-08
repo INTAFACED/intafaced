@@ -44,7 +44,7 @@ const journey = [
   "await page.goto('/');",
   "await page.goto('/home');",
   "await page.goto('/money/activity?tab=orders');", // a menu row, with its query
-  "await page.goto('/trade/spot/BTC-USDT');", // the Spot menu row
+  "await page.goto('/trade/journal');", // the Journal menu row
   "await page.goto('/wallet');", // listed in All services
   "await page.goto('/login');",
   "await page.goto('/completePasswordReset');", // an emailed link's room

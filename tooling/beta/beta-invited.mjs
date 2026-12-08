@@ -24,7 +24,7 @@
  *       fund id, so a restart of svc-bank (which empties the TEST partner) puts it back whether or not the person is
  *       signed in (#12441). On a stack whose svc-ledger runs custody off, as the beta's does and launch will
  *       (#11019), the ledger holds no tester's money: the grant posts nothing there (`local:fund` to a person refuses then)
- *       and is kept only at the TEST partner. An invited account holding full that has made its own embedded wallet gets
+ *       and is kept only at the TEST partner. An invited account cleared to trade that has made its own embedded wallet gets
  *       TEST USDC on Hyperliquid's TEST network in that wallet, once (beta-testnet.mjs, #10842). Prints one line per
  *       action and nothing when there is nothing to do. `--root` holds invited.json, granted.json and
  *       testnet-funded.json (default ~/.intafaced/beta); `--checkout` is the stack's checkout whose tools it runs (default: this file's own).
@@ -305,7 +305,7 @@ async function pass({ root, checkout }) {
 }
 
 /**
- * TEST USDC on the testnet to an invited, Full account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
+ * TEST USDC on the testnet to an invited, cleared-to-trade account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
  * through svc-protocol's `protocol.embeddedWallet.status` record, else its own browser wallet connected on /wallet/venue
  * (`protocol.venueWallet.status`, testnetAddress), each read as that person on their live session.
  */

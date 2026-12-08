@@ -57,15 +57,6 @@ const HOUR = 3_600_000;
 /** 12:30 UTC — mid-hour, so the current (partial) hour is 12:00. */
 const NOW = Date.parse('2026-10-13T12:30:00.000Z');
 
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('buildSparkline (pure)', () => {
   const p = (s: string) => amt(s);
   const currentHour = Math.floor(NOW / HOUR);

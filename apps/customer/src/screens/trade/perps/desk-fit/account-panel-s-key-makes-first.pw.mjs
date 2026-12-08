@@ -57,7 +57,9 @@ for (const [width, height] of [
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/no-wallet-${width}.png` });
   });
 
-  test(`desk at ${width}x${height}, not verified: the chart shows, and the account panel's key opens verification`, async ({ page }) => {
+  test(`desk at ${width}x${height}, not verified: the chart shows, and the account panel's key asks for the trading checks over the desk`, async ({
+    page,
+  }) => {
     await openNewTester(page, width, height, () => refuseUnverified(page));
     await expect(page.getByTestId('perps-chart').getByTestId('pc-host').locator('canvas').first()).toBeVisible();
     await expect(page.getByTestId('perps-chart-last')).toHaveText(/\d/);
@@ -68,7 +70,9 @@ for (const [width, height] of [
     await expect(page.getByText(/wallet to trade|Connect (the|a) wallet/)).toHaveCount(0);
     await expect(page.getByTestId('venue-read-problem')).toHaveCount(0);
     if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/unverified-${width}.png` });
+    const desk = page.url();
     await go.click();
-    await expect(page).toHaveURL(/\/verification$/);
+    await expect(page.getByTestId('way-in').getByLabel('Legal name', { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(desk);
   });
 }

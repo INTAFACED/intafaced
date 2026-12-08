@@ -50387,38 +50387,106 @@
             "maxItems": 32,
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "publicKey": {
+              "anyOf": [
+                {
                   "type": "object",
                   "properties": {
-                    "kty": {
-                      "type": "string",
-                      "const": "EC"
+                    "publicKey": {
+                      "type": "object",
+                      "properties": {
+                        "alg": {
+                          "type": "string",
+                          "enum": ["mldsa65+p256.v1"]
+                        },
+                        "mldsa": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{2603}$"
+                        },
+                        "p256": {
+                          "type": "object",
+                          "properties": {
+                            "kty": {
+                              "type": "string",
+                              "const": "EC"
+                            },
+                            "crv": {
+                              "type": "string",
+                              "const": "P-256"
+                            },
+                            "x": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{43}$"
+                            },
+                            "y": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{43}$"
+                            }
+                          },
+                          "required": ["kty", "crv", "x", "y"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["alg", "mldsa", "p256"],
+                      "additionalProperties": false
                     },
-                    "crv": {
-                      "type": "string",
-                      "const": "P-256"
-                    },
-                    "x": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{43}$"
-                    },
-                    "y": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9_-]{43}$"
+                    "signature": {
+                      "type": "object",
+                      "properties": {
+                        "alg": {
+                          "type": "string",
+                          "enum": ["mldsa65+p256.v1"]
+                        },
+                        "mldsa": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{4412}$"
+                        },
+                        "p256": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{86}$"
+                        }
+                      },
+                      "required": ["alg", "mldsa", "p256"],
+                      "additionalProperties": false
                     }
                   },
-                  "required": ["kty", "crv", "x", "y"],
+                  "required": ["publicKey", "signature"],
                   "additionalProperties": false
                 },
-                "signature": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]{86}$"
+                {
+                  "type": "object",
+                  "properties": {
+                    "publicKey": {
+                      "type": "object",
+                      "properties": {
+                        "kty": {
+                          "type": "string",
+                          "const": "EC"
+                        },
+                        "crv": {
+                          "type": "string",
+                          "const": "P-256"
+                        },
+                        "x": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{43}$"
+                        },
+                        "y": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{43}$"
+                        }
+                      },
+                      "required": ["kty", "crv", "x", "y"],
+                      "additionalProperties": false
+                    },
+                    "signature": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{86}$"
+                    }
+                  },
+                  "required": ["publicKey", "signature"],
+                  "additionalProperties": false
                 }
-              },
-              "required": ["publicKey", "signature"],
-              "additionalProperties": false
+              ]
             }
           }
         },

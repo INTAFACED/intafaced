@@ -17,7 +17,8 @@ import { percentOf } from '../positions/positions-math';
 import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
-import { MoveIn, MOVE_AMOUNT_ID, Owned } from './MoveIn';
+import { MoveIn, MOVE_AMOUNT_ID, MOVE_ASSET, Owned } from './MoveIn';
+import { partnerFreeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
 import { localeTime } from '@intafaced/i18n/display';
 
@@ -119,7 +120,13 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
         </section>
         <SpendingGroup revision={revision} spaces={spaces} />
       </div>
-      <MoveIn owner={owner} venue={primary} partner={partner} onMoved={() => setRevision((n) => n + 1)} />
+      <MoveIn
+        owner={owner}
+        venue={primary}
+        partner={partner}
+        spending={partnerFreeOf(spaces.data, MOVE_ASSET)}
+        onMoved={() => setRevision((n) => n + 1)}
+      />
       <MoveOut
         owner={owner}
         venue={primary}

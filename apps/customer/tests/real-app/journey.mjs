@@ -23,7 +23,7 @@ import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
 import { fromTop, takePicture } from './step-picture.mjs';
-import { ranWhileStuck, takeCoverage } from './coverage-read.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -187,12 +187,39 @@ async function readCoverage(page, { last = false } = {}) {
     if (error?.stuck) {
       entry.stuck = true;
       // Its script is stopped to name what froze it, so the page closes: no later step may pass on a page it freed.
-      const ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
+      // A page its script can't free is stuck in the browser's own work or blocked on a wait: its renderers say which,
+      // over the time the script is given to stop.
+      const before = await processSampleOf(page);
+      let ran = await ranWhileStuck(entry.cdp, error.asked, { where: sourceOf }).catch((e) => `not read: ${e.message}`);
+      if (ran.startsWith('its script did not stop')) ran += `; ${await processesOf(page, before)}`;
       console.error(`${path.basename(reachFile ?? '')}: a page froze; ${ran}`);
       if (!last) await page.close().catch(() => {});
     }
   }
   if (last) entry.gone = true;
+}
+/** The browser's renderers while a page is frozen outside its script (coverage-read.mjs processesWhileStuck). */
+const browserSessions = new WeakMap(); // browser -> its CDP session
+function browserSessionOf(page) {
+  const browser = page.context().browser();
+  if (!browser) throw new Error('no browser');
+  if (!browserSessions.has(browser)) browserSessions.set(browser, browser.newBrowserCDPSession());
+  return browserSessions.get(browser);
+}
+async function processSampleOf(page) {
+  try {
+    return await processSample(await browserSessionOf(page));
+  } catch (error) {
+    return { error };
+  }
+}
+async function processesOf(page, before) {
+  try {
+    if (before.error) throw before.error;
+    return `processes ${await processesWhileStuck(await browserSessionOf(page), before)}`;
+  } catch (error) {
+    return `processes not read: ${error?.message ?? error}`;
+  }
 }
 const readAll = (pages, opts) => Promise.all(pages.map((p) => readCoverage(p, opts)));
 

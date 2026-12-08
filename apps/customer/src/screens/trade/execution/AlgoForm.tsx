@@ -290,8 +290,8 @@ export function AlgoForm({
     : [];
 
   return (
-    <section aria-label={t('New schedule')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-      <h3 className="m-0 text-md font-medium text-fg">{t('New schedule')}</h3>
+    <section aria-label={t('New schedule')} className="lt-panel">
+      <h3 className="lt-panel-title">{t('New schedule')}</h3>
       <PickField
         label={t('Market')}
         value={form.symbol}
@@ -433,7 +433,7 @@ export function AlgoForm({
       {blockerKey && blocker ? <Why code={CREATE_BLOCKER_CODE[blockerKey]}>{blocker}</Why> : null}
       {!writer.signedIn ? <Why>{t('Sign in to create')}</Why> : null}
       {duplicate ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-fg">
+        <div className="lt-small flex flex-wrap items-center gap-3">
           <Tag tone="warn">{t('Already sent')}</Tag>
           <span>{t('Already sent body')}</span>
           <Button size="sm" onClick={() => onCheck(clientAlgoId)}>
@@ -459,7 +459,7 @@ export function AlgoForm({
         }}
       >
         {seed === null ? null : sizes.state === 'ready' ? (
-          <ol aria-label={t('Slice sizes')} className="m-0 flex list-decimal flex-col gap-1 ps-5 text-sm text-fg">
+          <ol aria-label={t('Slice sizes')} className="lt-small m-0 flex list-decimal flex-col gap-1 ps-5">
             {sizes.sizes.map((size, i) => (
               <li key={i}>{`${fmtAmount(size, { places: amountPlaces })} ${market?.base ?? ''}`}</li>
             ))}

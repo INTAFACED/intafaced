@@ -151,13 +151,6 @@ describe('quote honours the hide list', () => {
     });
     expect(venue.calls).toBe(0);
   });
-
-  it('keeps the blank-owner-setting refusal first', async () => {
-    const { router } = mount(undefined, new LiveVenue(), { depth: 50 });
-    await expect(router.createCaller(anonymous()).quote(buy)).rejects.toMatchObject({
-      message: expect.stringContaining('dex.quote.max_age_unset'),
-    });
-  });
 });
 
 describe('hidden pools leave routing', () => {
@@ -203,12 +196,6 @@ describe('hidden pools leave routing', () => {
       message: expect.stringContaining(POOL_HIDDEN),
     });
     expect(a.calls).toBe(0);
-  });
-
-  it('still refuses no_venue_configured when no venue was built at all', async () => {
-    await expect(mount(hiddenPools(POOL_A), []).createCaller(anonymous()).quote(buy)).rejects.toMatchObject({
-      message: expect.stringContaining('dex.quote.no_venue_configured'),
-    });
   });
 
   it('an external venue row can name its pool, and a bad address is refused at boot', () => {

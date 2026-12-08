@@ -14,7 +14,7 @@ import { useSession } from '../../../features/session/session';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import type { DeskMarket } from '../../trade/desk/market';
 import { useChartCandles, type ChartInterval } from '../../trade/chart/candles';
-import { Button } from '../deps';
+import { Button, Checkbox } from '../deps';
 import type { ChartHost } from '../chart-host';
 import { pendingCommand, type GroupCommand } from '../group-commands';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
@@ -505,9 +505,9 @@ export function StudiesBar({
     const orderIn = (now: StudyStore) =>
       now.studies.map((x) => x.id).filter((id) => subIds.includes(id) && !panesOf(now).onMain.includes(id));
     const button = (label: string, onClick: () => void, disabled = false) => (
-      <button type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      <Button tone="bare" type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
         {label}
-      </button>
+      </Button>
     );
     return (
       <span
@@ -561,7 +561,8 @@ export function StudiesBar({
         )}
         <div className="lt-actions" role="group" aria-label={t('Studies on this chart')}>
           {store.studies.map((s) => (
-            <button
+            <Button
+              tone="bare"
               key={s.id}
               type="button"
               className="st-chip"
@@ -570,23 +571,19 @@ export function StudiesBar({
               onClick={() => setEditing(s.id)}
             >
               {chipText(s, word)}
-            </button>
+            </Button>
           ))}
         </div>
-        <label className="st-check">
-          <input
-            type="checkbox"
-            checked={store.legendAlways}
-            onChange={(event) => {
-              const legendAlways = event.target.checked;
-              setStore((now) => ({ ...now, legendAlways }));
-            }}
-          />
-          <span>{t('Legend always shown')}</span>
-        </label>
-        <button type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
+        <Checkbox
+          className="st-check"
+          checked={store.legendAlways}
+          onCheckedChange={(legendAlways) => setStore((now) => ({ ...now, legendAlways }))}
+        >
+          {t('Legend always shown')}
+        </Checkbox>
+        <Button tone="bare" type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
           {t('Data window')}
-        </button>
+        </Button>
       </div>
 
       <div className="st-legend" data-testid="study-legend">
@@ -672,17 +669,17 @@ export function StudiesBar({
                       ) : null}
                     </span>
                     <div className="dw-row-actions">
-                      <button type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
                         {here
                           ? t('Hide on {interval}', { interval: intervalLabel(interval) })
                           : t('Show on {interval}', { interval: intervalLabel(interval) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => setEditing(s.id)}>
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => setEditing(s.id)}>
                         {t('Edit {name}', { name: nameOf(s) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => remove(s.id)}>
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => remove(s.id)}>
                         {t('Remove {name}', { name: nameOf(s) })}
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 );

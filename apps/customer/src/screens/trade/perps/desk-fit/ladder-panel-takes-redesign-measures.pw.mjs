@@ -9,7 +9,7 @@ useDemoNode();
 // before the Hide P&L key;
 // Long, the size and Short in three equal 32px columns 8 apart, the side keys raised with their words bold in the side's
 // colour, the size a raised track with 24px − and +; the limit key on a 32px row of its own 8 under them; a rule 12 under it; price rows every 28px, the price centred in
-// the body font at 13px; the last-price pill 21 tall and bold; the zoom keys two joined 34px boxes (the redesign's code, issue 13770).
+// the body font at 13px; the last-price pill a key 24 tall and bold with 16px ends, as the reference's code draws it (issue 13829); the zoom keys two joined 34px boxes (the redesign's code, issue 13770).
 test('desk at 1710x985: the ladder panel takes the redesign ladder picture measures', async ({ page }) => {
   await page.setViewportSize({ width: 1710, height: 985 });
   await prepareDemoPage(page, {
@@ -146,16 +146,17 @@ test('desk at 1710x985: the ladder panel takes the redesign ladder picture measu
   expect(m.price.size, at).toBeCloseTo(13, 1);
   expect(m.price.family, at).toMatch(/Manrope/);
   expect(m.price.align, at).toBe('center');
-  expect(m.pill.height, at).toBeCloseTo(21, 0);
+  expect(m.pill.height, at).toBeCloseTo(24, 0);
   expect(m.pill.weight, at).toBe('700');
-  expect(m.pill.pad, at).toBeCloseTo(8, 1);
+  expect(m.pill.pad, at).toBeCloseTo(16, 1);
 
   const [out, into] = m.zoom;
+  expect(out.width, at).toBeCloseTo(34, 0);
+  expect(into.width, at).toBeCloseTo(33, 0);
   for (const key of m.zoom) {
-    expect(key.width, at).toBeCloseTo(34, 0);
     expect(key.height, at).toBeCloseTo(34, 0);
     expect(key.border, at).toBe('1px');
   }
-  // Joined: the second box shares the first's edge.
-  expect(Math.abs(into.left - (out.right - 1)), at).toBeLessThanOrEqual(0.5);
+  // Joined: the second box draws no edge at its start and stands on the first's (issue 14333).
+  expect(Math.abs(into.left - out.right), at).toBeLessThanOrEqual(0.5);
 });

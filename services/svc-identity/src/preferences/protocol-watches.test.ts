@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Sql } from 'postgres';
-import type { Context } from '@intafaced/contracts';
-import { setPreferences } from './preferences.js';
-import { ADDRESS_WATCHES_NAMESPACE, parseAddressWatches, parseTokenWatchlist, TOKEN_WATCHLIST_NAMESPACE } from './protocol-watches.js';
+import { parseAddressWatches, parseTokenWatchlist } from './protocol-watches.js';
 
-const context = { principal: { userId: 'U-1' }, service: null } as Context;
-/** Anything that reaches the database fails the test: these paths must refuse first. */
-const noDatabase = new Proxy(() => undefined, {
-  apply() {
-    throw new Error('the database was reached');
-  },
-}) as unknown as Sql;
 const A = `0x${'a'.repeat(40)}`;
 
 describe('protocol.token-watchlist and protocol.address-watches values (D-portfolio-wallet-07, D-explorer-04)', () => {
@@ -34,12 +24,5 @@ describe('protocol.token-watchlist and protocol.address-watches values (D-portfo
       {},
     ])
       expect(() => parseAddressWatches(bad)).toThrow('identity.preferences_value_invalid');
-  });
-
-  it('checks both writes before they touch the database', async () => {
-    for (const namespace of [TOKEN_WATCHLIST_NAMESPACE, ADDRESS_WATCHES_NAMESPACE])
-      await expect(
-        setPreferences(noDatabase, context, { namespace, ifVersion: 0, clientRequestId: `${namespace}:u-1:0`, value: [A, A] }),
-      ).rejects.toMatchObject({ code: 'identity.preferences_value_invalid' });
   });
 });

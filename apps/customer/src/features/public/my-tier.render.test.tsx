@@ -108,12 +108,6 @@ describe('/fees/my-tier', () => {
     expect(html).not.toContain('From the snapshot at');
   });
 
-  it('says the benefits are not set when the owner published no table', () => {
-    expect(renderToString(<MyTierView load={ready(tier)} />)).toContain(
-      'Benefits not set: no tier has published benefits beyond its rates.',
-    );
-  });
-
   it('with no thresholds says so and shows everyone regular, and with no snapshot time says none runs', () => {
     const none = renderToString(
       <MyTierView
@@ -183,9 +177,5 @@ describe('/fees/my-tier', () => {
     expect(regular).toContain('Your VIP benefits: Regular');
     expect(regular).toContain('The regular tier’s benefits.');
     expect(regular).toContain('data-benefits="not-set"');
-  });
-
-  it('an unpublished schedule says so', () => {
-    expect(renderToString(<MyTierView load={ready(null)} />)).toContain('The trading fee schedule is not set');
   });
 });

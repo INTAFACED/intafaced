@@ -5,6 +5,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
+import { isNotOffered } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { bpsToPercent, rateShown } from '../../../features/trade/venue/fee-rates';
 import { VenueTierView } from '../../../features/public/VenueFees';
@@ -372,20 +373,31 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const fills = useVenueRead((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
   const liquidations = useVenueRead((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
   const ours = useVenueRead((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
-  const ready = funding.data && fills.data && liquidations.data && ours.data;
-  const bills = ready
-    ? billsOf({
-        funding: funding.data!.value,
-        fills: fills.data!.value,
-        liquidations: liquidations.data!.value,
-        builderFees: ours.data!.value,
-      })
-    : null;
-  const failure = funding.failure ?? fills.failure ?? liquidations.failure ?? ours.failure;
+  // A kind the venue publishes none of adds no line and is named as not published; it never blanks the others.
+  const reads = { funding, fills, liquidations, builderFees: ours };
+  const unpublished = (Object.keys(reads) as (keyof typeof reads)[]).filter((k) => !reads[k].data && isNotOffered(reads[k].failure));
+  const lines = <V,>(r: { data: { value: V[] } | null; failure: { code?: string } | null }): V[] | null =>
+    r.data ? r.data.value : isNotOffered(r.failure) ? [] : null;
+  const parts = {
+    funding: lines(funding),
+    fills: lines(fills),
+    liquidations: lines(liquidations),
+    builderFees: lines(ours),
+  };
+  const bills =
+    parts.funding && parts.fills && parts.liquidations && parts.builderFees
+      ? billsOf({ funding: parts.funding, fills: parts.fills, liquidations: parts.liquidations, builderFees: parts.builderFees })
+      : null;
+  const failure = [funding, fills, liquidations, ours].map((r) => r.failure).find((f) => f && !isNotOffered(f)) ?? null;
   return (
     <div className="lt-stack" data-testid="venue-bills">
       <ReadProblem failure={failure} venueName={venue.name} />
       <p className="lt-quiet">{t('Bills note')}</p>
+      {unpublished.map((k) => (
+        <p key={k} className="lt-quiet" data-line="bills-not-published" data-kind={k}>
+          {t(`Bills unpublished ${k}`)}
+        </p>
+      ))}
       {bills !== null && bills.length === 0 ? <p data-testid="venue-bills-none">{t('Bills none')}</p> : null}
       {bills !== null && bills.length > 0 ? (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Tab bills')}>

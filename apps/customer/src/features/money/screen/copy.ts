@@ -410,7 +410,7 @@ const messages = {
   'Missing cost unreadable': 'Lots with no cost can’t be listed right now, so no price can be entered. Try again in a minute.',
   'No trades to measure yet': 'No trades to measure yet.',
   'No trades to measure body': 'Once you buy and sell on the exchange, your result shows here.',
-  'Go to Money': 'Go to Money',
+  'Place a trade': 'Place a trade',
   'Back to Money': 'Back to Money',
   'Couldn’t load your profit and loss': 'Couldn’t load your profit and loss.',
   'Why some figures are not known': 'Why some figures are not known',

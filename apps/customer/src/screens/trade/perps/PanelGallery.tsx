@@ -7,6 +7,7 @@ import {
   ClipboardList,
   History,
   LayoutList,
+  MessagesSquare,
   ListOrdered,
   Rows3,
   ScanSearch,
@@ -40,6 +41,7 @@ export const PANEL_WORDS = {
   'closed-trades': { name: 'Closed trades', testId: 'perps-closed-trades', icon: History },
   'option-chain': { name: 'Options chain', testId: 'perps-option-chain', icon: TableProperties },
   'option-payoff': { name: 'Payoff', testId: 'perps-option-payoff', icon: ChartSpline },
+  social: { name: 'Social', testId: 'social-widget', icon: MessagesSquare },
 } as const satisfies Record<PerpPanelType, { name: string; testId: string; icon: LucideIcon }>;
 
 const focusOnOpen = (el: HTMLElement | null) => el?.focus({ preventScroll: true });

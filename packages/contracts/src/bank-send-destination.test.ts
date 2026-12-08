@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assetIdSchema } from './asset-id.js';
 import {
-  BANK_SEND_DESTINATION_CALLERS,
-  BANK_SEND_DESTINATION_PROCEDURE,
   BANK_SEND_DESTINATION_STATES,
   bankSendDestinationInputSchema,
   bankSendDestinationSchema,
   createBankSendDestinationClient,
   verifyServiceHeaders,
 } from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
 
 const SECRET = 'send-destination-secret-long-enough-0001';
 const DESTINATION = '11111111-1111-4111-8111-111111111111';
@@ -25,12 +22,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank send destination contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_SEND_DESTINATION_PROCEDURE).toBe('ramps.destinations.sendable');
-    expect(BANK_SEND_DESTINATION_CALLERS).toEqual(['svc-pay']);
-    for (const caller of BANK_SEND_DESTINATION_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a field it does not name, a malformed network and a blank address', () => {
     expect(bankSendDestinationInputSchema.safeParse(input).success).toBe(true);
     expect(bankSendDestinationInputSchema.safeParse({ ...input, tag: 'memo' }).success).toBe(false);

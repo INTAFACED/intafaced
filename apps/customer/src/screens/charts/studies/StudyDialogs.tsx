@@ -3,7 +3,7 @@
  * inputs, colour and the intervals it shows on). Apply is disabled while an input is blank: nothing is filled in for it.
  */
 import { useMemo, useState } from 'react';
-import { Button, Dialog } from '../deps';
+import { Button, Checkbox, Dialog, Field, SearchField, Select } from '../deps';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
 import type { ChartInterval } from '../../trade/chart/candles';
 import {
@@ -63,19 +63,19 @@ export function IndicatorDialog({
   return open ? (
     <Dialog title={t('Add an indicator')} closeLabel={t('Cancel')} onClose={() => onOpenChange(false)}>
       <div className="st-dialog">
-        <input
-          type="search"
+        {/* The kit's search box is a text box; the role keeps it the searchbox the dialog's readers ask for. */}
+        <SearchField
           className="st-search"
-          aria-label={t('Search indicators')}
+          role="searchbox"
+          label={t('Search indicators')}
           placeholder={t('Search indicators')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
         {groupSize > 1 && (
-          <label className="st-check">
-            <input type="checkbox" checked={toGroup} onChange={(event) => setToGroup(event.target.checked)} />
-            <span>{t('Add to every chart in this sync group ({n})', { n: String(groupSize) })}</span>
-          </label>
+          <Checkbox className="st-check" checked={toGroup} onCheckedChange={setToGroup}>
+            {t('Add to every chart in this sync group ({n})', { n: String(groupSize) })}
+          </Checkbox>
         )}
         {groups.length === 0 && <p className="st-note">{t('No indicator matches {query}.', { query })}</p>}
         {groups.map((group) => (
@@ -156,29 +156,25 @@ export function StudySettings({
           {def.inputs.map((input) => {
             if (input.kind === 'source')
               return (
-                <label key={input.key} className="st-field">
-                  <span>{t('Source')}</span>
-                  <select value={inputs[input.key] ?? ''} onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}>
-                    {SOURCES.map((name) => (
-                      <option key={name} value={name}>
-                        {word(name)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  key={input.key}
+                  className="st-field"
+                  label={t('Source')}
+                  value={inputs[input.key] ?? ''}
+                  onChange={(value) => setInputs({ ...inputs, [input.key]: value })}
+                  options={SOURCES.map((name) => ({ value: name, label: word(name) }))}
+                />
               );
             if (input.kind === 'interval')
               return (
-                <label key={input.key} className="st-field">
-                  <span>{t('Interval')}</span>
-                  <select value={inputs[input.key] ?? ''} onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}>
-                    {ALL_INTERVALS.map((id) => (
-                      <option key={id} value={id}>
-                        {intervalLabel(id)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  key={input.key}
+                  className="st-field"
+                  label={t('Interval')}
+                  value={inputs[input.key] ?? ''}
+                  onChange={(value) => setInputs({ ...inputs, [input.key]: value })}
+                  options={ALL_INTERVALS.map((id) => ({ value: id, label: intervalLabel(id) }))}
+                />
               );
             const invalid =
               input.kind === 'period'
@@ -187,45 +183,42 @@ export function StudySettings({
                   ? readValue(inputs[input.key]) === null
                   : false;
             return (
-              <label key={input.key} className="st-field">
-                <span>{fieldLabel(input)}</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={inputs[input.key] ?? ''}
-                  aria-invalid={invalid || undefined}
-                  onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
-                />
-              </label>
+              <Field
+                key={input.key}
+                className="st-field"
+                label={fieldLabel(input)}
+                type="text"
+                inputMode="decimal"
+                value={inputs[input.key] ?? ''}
+                aria-invalid={invalid || undefined}
+                onChange={(event) => setInputs({ ...inputs, [input.key]: event.target.value })}
+              />
             );
           })}
-          <label className="st-field">
-            <span>{t('Colour')}</span>
-            <select
-              className="st-colours"
-              style={{ color: `var(${colourVar(color)})` }}
-              value={color === 'lime' ? 'fg' : color}
-              onChange={(event) => setColor(event.target.value as PaletteToken)}
-            >
-              {Object.entries(COLOUR_NAMES).map(([token, name]) => (
-                <option key={token} value={token} style={{ color: `var(${colourVar(token)})` }}>
-                  {t(name)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            className="st-field st-colours"
+            label={t('Colour')}
+            style={{ color: `var(${colourVar(color)})` }}
+            value={color === 'lime' ? 'fg' : color}
+            onChange={(value) => setColor(value as PaletteToken)}
+            options={Object.entries(COLOUR_NAMES).map(([token, name]) => ({
+              value: token,
+              label: t(name),
+              style: { color: `var(${colourVar(token)})` },
+            }))}
+          />
           <fieldset className="st-shown">
             <legend>{t('Shown on')}</legend>
             {ALL_INTERVALS.map((id) => (
-              <label key={id} className="st-check">
-                <input
-                  type="checkbox"
-                  checked={!hidden.includes(id)}
-                  onChange={() => toggle(id)}
-                  aria-label={t('Shown on {interval}', { interval: intervalLabel(id) })}
-                />
-                <span>{intervalLabel(id)}</span>
-              </label>
+              <Checkbox
+                key={id}
+                className="st-check"
+                checked={!hidden.includes(id)}
+                onCheckedChange={() => toggle(id)}
+                aria-label={t('Shown on {interval}', { interval: intervalLabel(id) })}
+              >
+                {intervalLabel(id)}
+              </Checkbox>
             ))}
           </fieldset>
           {refusal !== null && (

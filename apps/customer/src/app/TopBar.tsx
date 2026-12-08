@@ -166,7 +166,8 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+/** The account key and its menu: the desk's bar and the Web3 frame's both carry it. */
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -361,7 +362,7 @@ export function TopBar({
     );
   return (
     <>
-      <header data-testid="tb" className="tb" data-obscures="top">
+      <header data-testid="tb" className="tb" data-obscures="top" data-panels="tiles">
         <a className="tb-brand" href="/home" aria-label={t('Go to Home')}>
           <BrandBar />
         </a>

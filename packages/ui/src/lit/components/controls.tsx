@@ -39,7 +39,11 @@ function itemBody(item: MenuItemSpec) {
       ) : null}
       <span className="lt-menu-words">{item.label}</span>
       {item.hint ? <span className="lt-menu-hint">{item.hint}</span> : null}
-      {item.checked !== undefined ? <span className="lit-switch lt-menu-switch" aria-hidden="true" data-on={item.checked} /> : null}
+      {item.checked !== undefined ? (
+        // Drawn as the switch it is (role and state, as the redesign's menu draws its own); hidden from assistive
+        // technology, which hears the item's own menuitemcheckbox state.
+        <span className="lit-switch lt-menu-switch" role="switch" aria-checked={item.checked} aria-hidden="true" data-on={item.checked} />
+      ) : null}
     </>
   );
 }

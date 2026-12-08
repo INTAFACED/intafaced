@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Checkbox } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { savePreferences, usePreferences } from '../../shared/preferences';
 import { parseQuickSizes, quickSizesText } from './trading-settings';
 import { tradingSettingsCopy } from './trading-settings-copy';
@@ -39,21 +39,19 @@ export function TradingSettings() {
           setNote('saved');
         }}
       >
-        <label className="lt-field">
-          <span>{t('quickSizes')}</span>
-          <input
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              setNote(null);
-            }}
-            inputMode="decimal"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby="trading-sizes-note"
-            aria-invalid={note === 'invalid' || note === 'tooMany'}
-          />
-        </label>
+        <Field
+          label={t('quickSizes')}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setNote(null);
+          }}
+          inputMode="decimal"
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby="trading-sizes-note"
+          aria-invalid={note === 'invalid' || note === 'tooMany'}
+        />
         <small id="trading-sizes-note">{note === 'invalid' || note === 'tooMany' ? t(note) : t('quickSizesHint')}</small>
         <Button type="submit" tone="secondary">
           {t('save')}

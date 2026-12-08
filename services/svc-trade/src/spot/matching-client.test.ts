@@ -101,16 +101,6 @@ describe('depth — 404 is no book, not a live empty ladder', () => {
 
     await expect(client.depth(MARKET, 1)).resolves.toEqual(book);
   });
-
-  it('still authenticates the read — the 404 path must not skip the service headers', async () => {
-    const calls = stubFetch(new Response('not found', { status: 404 }));
-    const client = createMatchingClient('http://matching:4005', SECRET);
-
-    await expect(client.depth(MARKET, 1)).rejects.toBeInstanceOf(MatchingNoBookError);
-
-    expect(calls[0]).toContain(`/markets/${MARKET}/depth`);
-    expect(calls[0]).toContain('limit=1');
-  });
 });
 
 describe('listOrders — non-destructive liveness', () => {

@@ -40,6 +40,10 @@ mod guards_pg;
 mod history_pg;
 #[path = "input_parity.rs"]
 mod input_parity;
+#[path = "invariants.rs"]
+mod invariants;
+#[path = "invariants_pg.rs"]
+mod invariants_pg;
 #[path = "metrics.rs"]
 mod metrics;
 #[path = "operator_reverse_pg.rs"]

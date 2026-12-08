@@ -98,8 +98,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   const candle = async () => (await main(page)).options;
   const looks = async (option, token) => sameColour(page, (await candle())[option], await tokenIn(host(page), token));
   expect(await candle()).toMatchObject({ borderVisible: true, wickVisible: true });
-  expect(await looks('upColor', '--if-up')).toBe(true);
-  expect(await looks('downColor', '--if-down')).toBe(true);
+  expect(await looks('upColor', '--market-up')).toBe(true);
+  expect(await looks('downColor', '--market-down')).toBe(true);
   await set(page, 'chart-display', [['candleBody', false]]);
   expect(await candle()).toMatchObject({ upColor: 'transparent', downColor: 'transparent', borderVisible: true, wickVisible: true });
   await set(page, 'chart-display', [['candleBorder', false]]);
@@ -107,17 +107,17 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await set(page, 'chart-display', [['candleWick', false]]);
   expect(await candle()).toMatchObject({ borderVisible: false, wickVisible: false });
   await set(page, 'chart-display', [['candleBody', true]]);
-  expect(await looks('upColor', '--if-up')).toBe(true);
+  expect(await looks('upColor', '--market-up')).toBe(true);
 
   // ── Each part's up and down colour, picked from its grid of the app's colours ──
   const PICKS = [
     // part, side, colour, the library's option, the role token behind the colour (chart-look.ts CANDLE_COLOUR_TOKEN)
-    ['body', 'up', 'amber', 'upColor', '--if-ma-1'],
-    ['body', 'down', 'white', 'downColor', '--if-fg'],
-    ['border', 'up', 'cyan', 'borderUpColor', '--if-ma-3'],
-    ['border', 'down', 'pink', 'borderDownColor', '--if-ma-2'],
-    ['wick', 'up', 'lime', 'wickUpColor', '--if-lime'],
-    ['wick', 'down', 'amber', 'wickDownColor', '--if-ma-1'],
+    ['body', 'up', 'amber', 'upColor', '--lit-study-1'],
+    ['body', 'down', 'white', 'downColor', '--lit-text-1'],
+    ['border', 'up', 'cyan', 'borderUpColor', '--lit-study-3'],
+    ['border', 'down', 'pink', 'borderDownColor', '--lit-study-2'],
+    ['wick', 'up', 'lime', 'wickUpColor', '--lit-text-1'],
+    ['wick', 'down', 'amber', 'wickDownColor', '--lit-study-1'],
   ];
   await settingsAt(page, 'chart-display');
   for (const [part, side, colour, option, token] of PICKS) {
@@ -134,30 +134,30 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   // and an area in their own picked colours.
   await set(page, 'chart-display', [['mode-bars', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Bar');
-  expect(await looks('upColor', '--if-up')).toBe(true);
-  expect(await looks('downColor', '--if-down')).toBe(true);
+  expect(await looks('upColor', '--market-up')).toBe(true);
+  expect(await looks('downColor', '--market-down')).toBe(true);
   await settingsAt(page, 'chart-display');
   await page.getByTestId('perps-settings-colour-other-up').click();
   await page.getByTestId('perps-settings-colour-grid').getByTestId('perps-settings-colour-cyan').click();
   await closeSettings(page);
-  await expect.poll(() => looks('upColor', '--if-ma-3')).toBe(true);
-  expect(await looks('downColor', '--if-down')).toBe(true);
+  await expect.poll(() => looks('upColor', '--lit-study-3')).toBe(true);
+  expect(await looks('downColor', '--market-down')).toBe(true);
   await set(page, 'chart-display', [['barColour-amber', true]]);
-  await expect.poll(() => looks('upColor', '--if-ma-1')).toBe(true);
-  expect(await looks('downColor', '--if-ma-1')).toBe(true);
+  await expect.poll(() => looks('upColor', '--lit-study-1')).toBe(true);
+  expect(await looks('downColor', '--lit-study-1')).toBe(true);
   await set(page, 'chart-display', [['mode-line', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Line');
-  expect(await looks('color', '--if-lime')).toBe(true);
+  expect(await looks('color', '--lit-text-1')).toBe(true);
   await set(page, 'chart-display', [['lineColour-pink', true]]);
-  await expect.poll(() => looks('color', '--if-ma-2')).toBe(true);
+  await expect.poll(() => looks('color', '--lit-study-2')).toBe(true);
   await set(page, 'chart-display', [['mode-area', true]]);
   await expect.poll(async () => (await main(page)).type).toBe('Area');
-  expect(await looks('lineColor', '--if-lime')).toBe(true);
+  expect(await looks('lineColor', '--lit-text-1')).toBe(true);
   await set(page, 'chart-display', [
     ['areaColour-cyan', true],
     ['candleBody', false],
   ]);
-  await expect.poll(() => looks('lineColor', '--if-ma-3')).toBe(true);
+  await expect.poll(() => looks('lineColor', '--lit-study-3')).toBe(true);
 
   // ── One reload: every change is kept ──
   await reload(page);
@@ -178,7 +178,7 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
     await expect(page.getByTestId(`perps-settings-colour-${part}-${side}`), `${part} ${side}`).toHaveAttribute('data-colour', colour);
   await closeSettings(page);
   expect((await main(page)).type).toBe('Area');
-  expect(await looks('lineColor', '--if-ma-3')).toBe(true);
+  expect(await looks('lineColor', '--lit-study-3')).toBe(true);
   expect(await anchored()).toBe(true);
   expect(await zoomOut()).toBeLessThan(0.01);
   expect(await grid()).toEqual([false, false]);
@@ -201,7 +201,8 @@ test('desk at 1440x900: each switch and choice on the chart Display page changes
   await closeSettings(page);
   await expect.poll(async () => (await main(page)).type).toBe('Candlestick');
   expect(await candle()).toMatchObject({ borderVisible: true, wickVisible: true });
-  for (const [, , , option] of PICKS) expect(await looks(option, /down/i.test(option) ? '--if-down' : '--if-up'), option).toBe(true);
+  for (const [, , , option] of PICKS)
+    expect(await looks(option, /down/i.test(option) ? '--market-down' : '--market-up'), option).toBe(true);
   expect(await anchored()).toBe(false);
   expect(await grid()).toEqual([true, true]);
   await notSnapped();

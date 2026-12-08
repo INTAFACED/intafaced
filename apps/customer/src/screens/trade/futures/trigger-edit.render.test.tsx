@@ -13,6 +13,8 @@ import { VenueEditOrder } from '../desk/VenueOrderChanges';
 // which on a long's stop below the mark sells the position at once.
 const moves: TriggerMoveRequest[] = [];
 const signed: string[] = [];
+/** The venue moves no trigger in place: a move is the new order placed, then the old one cancelled. */
+let placesAnew = false;
 const sent: VenueIntent[] = [];
 const run: RunAction = (intent) => {
   sent.push(intent);
@@ -29,10 +31,14 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useVenueApi: () => ({
       moveTrigger: (input: TriggerMoveRequest) => {
         moves.push(input);
-        return Promise.resolve({
-          ok: true,
-          data: { actionKey: `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}` },
-        });
+        const key = `trigger-move:${input.owner}:${input.venueClientOrderId}:${input.triggerPrice}`;
+        // In place: one move. Placed anew: the new order, then on the next call the old one's cancel.
+        const data = !placesAnew
+          ? { actionKey: key, does: 'move', next: 'done' }
+          : moves.length === 1
+            ? { actionKey: key, does: 'place', next: 'call_again' }
+            : { actionKey: `trigger-move:cancel:${key.slice('trigger-move:'.length)}`, does: 'cancel', next: 'done' };
+        return Promise.resolve({ ok: true, data });
       },
     }),
   };
@@ -83,6 +89,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   moves.length = 0;
+  placesAnew = false;
   signed.length = 0;
   sent.length = 0;
   host = document.createElement('div');
@@ -142,7 +149,8 @@ describe('a stop-loss resting on the venue', () => {
     expect(done).toBe(1);
   });
 
-  it('on a venue that moves no trigger in place, Edit says so and sends nothing', async () => {
+  it('on a venue that moves no trigger in place, Edit places the new trigger order, then cancels the old one, each signed', async () => {
+    placesAnew = true;
     await act(async () =>
       root.render(
         <VenueEditOrder
@@ -156,8 +164,13 @@ describe('a stop-loss resting on the venue', () => {
         />,
       ),
     );
-    expect(button('Move trigger')?.disabled).toBe(true);
-    expect(document.body.textContent).toContain('This venue doesn’t move a resting stop or target in place');
-    expect(moves).toEqual([]);
+    expect(document.body.textContent).not.toContain('doesn’t move a resting stop or target in place');
+    await type('Trigger price', '96');
+    expect(button('Move trigger')?.disabled).toBe(false);
+    await act(async () => button('Move trigger')!.click());
+    expect(moves).toHaveLength(2);
+    expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`, `trigger-move:cancel:${OWNER}:${STOP}:96`]);
+    expect(sent).toEqual([]);
+    expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
   });
 });

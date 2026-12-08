@@ -16,7 +16,15 @@
  * the tick refuses (`trade.ladder_unset`) — it does not flatten the book.
  */
 import { randomUUID } from 'node:crypto';
-import { formatAmount, parseAmount, positionCollateralAccount, SCALE, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  parseAmount,
+  positionCollateralAccount,
+  refusedWith,
+  SCALE,
+  type Amount,
+  type LedgerClient,
+} from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { callKey, futuresLossCall } from './close-calls.js';
 import { type LiquidationPosition } from './liquidation-planner.js';
@@ -1145,8 +1153,9 @@ async function driveRung(
       try {
         await postGuarded(deps.ledger, row, storedCall);
       } catch (err) {
-        const code = (err as { code?: unknown } | null)?.code;
-        if (code !== 'ledger.insufficient_funds') throw err;
+        // Only a shortfall that proves nothing booked may be amended under the same key: a refusal of a retried call
+        // may follow an earlier attempt that still books the stored body, so it errors and the next tick replays it.
+        if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
         // WHICH ACCOUNT IS SHORT? The ledger's refusal is not reliable about it over HTTP
         // (`accountId` arrives as 'unknown' or a ledger uuid, not an account ref), so the
         // balances are read instead.

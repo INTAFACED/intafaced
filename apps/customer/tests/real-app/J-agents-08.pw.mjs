@@ -444,14 +444,17 @@ test(`${J} #6 approves the preview: the order appears on the person's own venue 
 test(`${J} #7 revokes the allowance during a run: our copy of the agent key is dropped at once and the next admission refuses; an order already sent finishes or is read back from the venue by its client order id; the wallet is asked to sign the venue's revoke`, async ({
   page,
 }) => {
+  // The venue holds the submit past svc-trade's venue wait, so this step runs longer than most.
+  test.setTimeout(150_000);
   const testWallet = await openAllowance(page);
   const id = await agentId(page);
   const { agentAddress } = agents.run.read();
   const subA = (await subAccounts())['Sub-account A'];
   const earlier = (await trading(id, 'orders')).map((o) => o.orderId);
-  // A run in progress: the venue holds each submit for TEST 10 seconds, so the approved order is on its way to the venue
-  // while the person revokes.
-  await accountSwitch({ submitDelayMs: 10_000 });
+  // A run in progress: the venue holds each submit for TEST 16 seconds, past svc-trade's venue wait
+  // (`TRADE_USER_VENUE_TIMEOUT_MS`, under 16 seconds), so the approved order is on its way to the venue while the
+  // person revokes.
+  await accountSwitch({ submitDelayMs: 16_000 });
   const directOrder = (orderId) =>
     api(agents.account()).then((a) =>
       a.post(`/api/v1/venue/own-agents/${id}/orders`, { orderId, side: 'buy', base: 'BTC', size: '0.0001', type: 'market' }),
@@ -484,15 +487,15 @@ test(`${J} #7 revokes the allowance during a run: our copy of the agent key is d
     expect(atOnce.body.intafacedCode).toBe('agents.allowance_revoked');
     expect(await newOnes()).toEqual(['unknown']);
     expect(await sent()).toEqual(unanswered);
-    // The order already sent: the venue holds it past svc-trade's 5 second wait, so the page says it was sent with no
+    // The order already sent: the venue holds it past svc-trade's venue wait, so the page says it was sent with no
     // answer yet, and it is read back from the venue by its client order id, where it finished.
     await expect(main(page).getByRole('status')).toContainText(
       'The order was sent and the venue has not answered; it is read back by its id.',
       {
-        timeout: 15_000,
+        timeout: 20_000,
       },
     );
-    await expect.poll(newOnes, { timeout: 20_000, intervals: [250] }).toEqual(['accepted']);
+    await expect.poll(newOnes, { timeout: 30_000, intervals: [250] }).toEqual(['accepted']);
   } finally {
     await accountSwitch({ submitDelayMs: 0 });
   }

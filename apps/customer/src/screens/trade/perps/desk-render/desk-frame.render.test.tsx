@@ -63,7 +63,7 @@ describe('/trade/perps, the new perp desk', () => {
     expect(drawn.length).toBeGreaterThan(40);
   });
 
-  it('docks the account over the markets, the chart over the positions and the ticket over the recent orders, with resizable borders', () => {
+  it('docks the account over the markets, the chart, the recent orders over the positions and the ticket below them, with resizable borders', () => {
     render(perps());
     for (const id of [
       'perps-account',
@@ -84,16 +84,15 @@ describe('/trade/perps, the new perp desk', () => {
     expect(borders.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Resize Account and Markets',
       'Resize the markets column',
-      'Resize the chart and the positions',
       'Resize the order column',
-      'Resize Order and Recent orders',
+      'Resize Recent orders and Positions and orders',
     ]);
     // An arrow key moves a border, a double click puts it back.
     const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
     const before = frame.style.gridTemplateColumns;
-    act(() => borders[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    act(() => borders[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(before);
-    act(() => borders[3]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    act(() => borders[2]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
@@ -110,7 +109,7 @@ describe('/trade/perps, the new perp desk', () => {
       expect(field?.value).toBe('BTC-PERP');
       expect(labelOf(field!)).toBe('Search markets');
       expect(head.querySelector('[data-part="before"] svg')).not.toBeNull();
-      const more = head.querySelector('button[aria-haspopup="menu"]');
+      const more = head.querySelector('button[aria-haspopup="menu"]:not(.pd-link-key)');
       expect(more?.getAttribute('aria-label')).toBe('Panel menu');
       expect(more?.querySelector('svg')).not.toBeNull();
     }
@@ -138,11 +137,30 @@ describe('/trade/perps, the new perp desk', () => {
     const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
     act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(frame.style.gridTemplateColumns).not.toBe(start);
-    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]:not(.pd-link-key)')!.click());
     const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Reset layout');
     expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
     act(() => reset!.click());
     expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
+  it('makes the link square of a panel that can change its group a key opening the groups to join (#13829)', () => {
+    render(perps());
+    const ticket = () => host.querySelector('[data-testid="perps-ticket"]')!;
+    const key = ticket().querySelector<HTMLButtonElement>('.pd-panel-head button.pd-link-key');
+    expect(key).not.toBeNull();
+    expect(key!.getAttribute('aria-haspopup')).toBe('menu');
+    const group = ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group');
+    expect(key!.getAttribute('aria-label')).toBe(`Link group ${group}, on BTC-PERP`);
+    act(() => key!.click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map((el) => el.textContent)).toContain(`Link group ${group} (in use)`);
+    const join = items.find((el) => /^Link to group \d$/.test(el.textContent ?? ''))!;
+    const to = join.textContent!.slice(-1);
+    act(() => join.click());
+    expect(ticket().querySelector('.pd-panel-head .color-chip')!.getAttribute('data-group')).toBe(to);
+    // The account panel follows no market, so it has no square at all.
+    expect(host.querySelector('[data-testid="perps-account"] .pd-link-key')).toBeNull();
   });
 
   it('puts the preset back from the menu after a panel was removed and a border moved, not greyed out for good (#13358)', () => {
@@ -152,7 +170,7 @@ describe('/trade/perps, the new perp desk', () => {
     const panels = () => [...frame.querySelectorAll('section.pd-panel')].map((el) => el.getAttribute('data-testid')).sort();
     const preset = panels();
     const menuOf = (testId: string) => {
-      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]`)!.click());
+      act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${testId}"] button[aria-haspopup="menu"]:not(.pd-link-key)`)!.click());
       return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
     };
     // A border moved, then the recent orders removed from their own menu.

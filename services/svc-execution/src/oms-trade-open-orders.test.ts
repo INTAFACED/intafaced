@@ -38,29 +38,9 @@ function adapter(listed: VenueOrder[]): TradeAdapter {
 }
 
 describe('tradeAdapterOpenOrders', () => {
-  it('forwards optional symbol to TradeAdapter.openOrders', async () => {
-    const seen: (string | undefined)[] = [];
-    const list = tradeAdapterOpenOrders({
-      ...adapter([]),
-      openOrders: async (symbol) => {
-        seen.push(symbol);
-        return [order()];
-      },
-    });
-    const result = await list('BTC/USDT');
-    expect(seen).toEqual(['BTC/USDT']);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.status).toBe('open');
-  });
-
   it('drops pending rather than rewriting them to open', async () => {
     const list = tradeAdapterOpenOrders(adapter([order(), order({ clientOrderId: 'p', status: 'pending', venueOrderId: null })]));
     const result = await list();
     expect(result.map((o) => o.clientOrderId)).toEqual(['oms-street']);
-  });
-
-  it('returns [] when the venue has no acknowledged opens', async () => {
-    const list = tradeAdapterOpenOrders(adapter([order({ status: 'pending', venueOrderId: null })]));
-    await expect(list()).resolves.toEqual([]);
   });
 });

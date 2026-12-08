@@ -53,7 +53,6 @@ export const BLANK_FILTERS: ScreenFilters = {
   universe: 'all',
   listId: null,
 };
-export const DEFAULT_COLUMNS: readonly ScreenColumn[] = ['last', 'change', 'volume'];
 
 /** A bound as typed: trimmed, and blank (or not a decimal) is null, never zero. */
 export function boundOf(text: string): string | null {

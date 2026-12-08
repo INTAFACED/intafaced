@@ -57,7 +57,7 @@ function finerThanPrecision(key: Keystroke, mark: RefusedMark | null): { refuse:
   if (added <= 0) return { refuse: false, mark: null };
   const at = Math.max(0, caret - added);
   const refused = 'refused' in read ? read.refused : null;
-  if (refused === 'whole') return { refuse: true, mark: { shown, at } };
+  if (refused === 'whole' && !/[.,]/.test(shown)) return { refuse: true, mark: { shown, at } };
   if (
     mark !== null &&
     mark.shown === shown &&
@@ -67,7 +67,17 @@ function finerThanPrecision(key: Keystroke, mark: RefusedMark | null): { refuse:
   ) {
     return { refuse: true, mark };
   }
-  return { refuse: refused === 'decimals', mark: null };
+  // A box can already show more than its precision takes ("20.15" once a market's tick moves from 0.01 to 0.1, or
+  // "2.5" once its lot becomes 1). A key that makes it no finer than it was ("120.15", "12.5") is not the keystroke
+  // that adds the finer digit: it is kept and refused in words, so the person sees why it holds no value.
+  if (refused === 'decimals') return { refuse: fractionDigits(raw) > fractionDigits(shown), mark: null };
+  return { refuse: false, mark: null };
+}
+
+/** How many digits the text has after its decimal mark: 0 when it has none. */
+function fractionDigits(text: string): number {
+  const mark = Math.max(text.lastIndexOf('.'), text.lastIndexOf(','));
+  return mark < 0 ? 0 : text.length - mark - 1;
 }
 
 /** Puts the caret back where the person typed once React has drawn the refused keystroke's box back to `shown`. */

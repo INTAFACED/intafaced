@@ -45,7 +45,7 @@ async function hasBars(symbol) {
 }
 
 /** The colour tokens the chart gives its compared lines, slot by slot (CompareTools COMPARE_TOKENS). */
-const LINE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'];
+const LINE_TOKENS = ['--lit-study-1', '--lit-study-2', '--lit-study-3'];
 
 /**
  * How many pixels of the drawn chart are in each line token's colour, read from a picture of the chart itself: a compared

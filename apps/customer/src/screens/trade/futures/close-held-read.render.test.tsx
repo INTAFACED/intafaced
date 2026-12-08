@@ -227,6 +227,43 @@ describe('a close that meets a held account read waits for it and goes on by its
     expectNoRefusalWords();
   });
 
+  it("issue 13524: reads held past the close's wait: the review opens from the last figures, marked with their time", async () => {
+    rest.mockResolvedValue(HELD);
+    const { row, close } = render();
+    await act(async () => {
+      close.click();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(row.querySelector('[data-testid="venue-close-waiting"]')).not.toBeNull();
+    await act(async () => {
+      // A close waits through holds for at most 15 s (`CLOSE_HOLD_WAIT_MAX_MS`), not the five minutes a ticket's preview may.
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    // Never left waiting on a read it can't get: the review is open from the position's last figures.
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-close-review"]');
+    expect(review).not.toBeNull();
+    expect(review!.querySelector('[data-line="close-size"]')?.getAttribute('data-value')).toBe('0.02');
+    expect(review!.querySelector('[data-line="close-side"]')?.getAttribute('data-value')).toBe('sell');
+    expect(review!.querySelector('[data-line="venue-fee"]')?.textContent).toBe('not known');
+    expect(review!.querySelector('[data-testid="venue-close-last-figures"]')?.textContent).toBe(
+      'The venue’s request limit still holds its reads, so this review is from the last figures, read at the time below, and its fees are not known.',
+    );
+    // Marked with the time of the last figures: the positions read's own time.
+    expect(review!.querySelector('[data-testid="venue-as-of"]')?.textContent).toBe(
+      document.querySelector('[data-testid="venue-positions"] [data-testid="venue-as-of"]')?.textContent,
+    );
+    expect(review!.querySelector('[data-testid="venue-as-of"]')?.textContent).toBeTruthy();
+    expect(row.querySelector('[data-testid="venue-close-waiting"]')).toBeNull();
+    expect(close.disabled).toBe(false);
+    expectNoRefusalWords();
+    // Asked no more once the review is open.
+    const asked = previews().length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(previews()).toHaveLength(asked);
+  });
+
   it('a refusal that is not a hold is shown at once and never asked again', async () => {
     rest.mockResolvedValue({
       ok: false,

@@ -15,7 +15,6 @@ import {
   readLastOpen,
   securityStatus,
   tradeStatus,
-  verificationStatus,
   writeDismissed,
   writeLastOpen,
   type StepId,
@@ -23,13 +22,6 @@ import {
 } from './started';
 
 describe('Get started: each step reads real answers', () => {
-  it('verification: a held level is done, a pending record is in review, nothing is to do', () => {
-    expect(verificationStatus({ tier: 'basic', records: [] })).toBe('done');
-    expect(verificationStatus({ tier: 'none', records: [{ status: 'pending' }] })).toBe('review');
-    expect(verificationStatus({ tier: 'none', records: [{ status: 'rejected' }] })).toBe('todo');
-    expect(verificationStatus({ tier: 'none', records: [] })).toBe('todo');
-  });
-
   it('security: one passkey is done', () => {
     expect(securityStatus(0)).toBe('todo');
     expect(securityStatus(1)).toBe('done');
@@ -99,25 +91,10 @@ describe('Get started: each step reads real answers', () => {
 describe('Get started: the list', () => {
   const all = (status: StepStatus): Record<StepId, StepStatus> => ({
     register: status,
-    verify: status,
     secure: status,
     deposit: status,
     trade: status,
     alert: status,
-  });
-
-  it('has the six steps in order, each leading to a live screen', () => {
-    const steps = buildSteps(all('todo'));
-    expect(steps.map((step) => step.id)).toEqual(['register', 'verify', 'secure', 'deposit', 'trade', 'alert']);
-    expect(steps.map((step) => step.href)).toEqual([
-      '/uc/account',
-      '/verification',
-      '/uc/safe',
-      '/uc/recharge',
-      '/trade/buy',
-      '/notifications?view=alerts',
-    ]);
-    expect(steps.some((step) => step.href.startsWith('/preview'))).toBe(false);
   });
 
   it('leads every step to a room the beta shows', () => {
@@ -131,20 +108,20 @@ describe('Get started: the list', () => {
     }
   });
 
-  it('counts all six steps, and is complete only when every one is done', () => {
-    expect(progress(buildSteps(all('done')))).toEqual({ done: 6, total: 6, complete: true, settled: true });
-    expect(progress(buildSteps({ ...all('done'), alert: 'todo' }))).toMatchObject({ done: 5, total: 6, complete: false });
-    expect(progress(buildSteps(all('todo')))).toMatchObject({ done: 0, total: 6, complete: false });
+  it('counts all five steps, and is complete only when every one is done', () => {
+    expect(progress(buildSteps(all('done')))).toEqual({ done: 5, total: 5, complete: true, settled: true });
+    expect(progress(buildSteps({ ...all('done'), alert: 'todo' }))).toMatchObject({ done: 4, total: 5, complete: false });
+    expect(progress(buildSteps(all('todo')))).toMatchObject({ done: 0, total: 5, complete: false });
   });
 
   it('is not settled while an answer is on its way, and an unreadable answer is never counted as done', () => {
     expect(progress(buildSteps({ ...all('done'), trade: 'checking' }))).toMatchObject({
-      done: 5,
+      done: 4,
       settled: false,
       complete: false,
     });
     expect(progress(buildSteps({ ...all('done'), trade: 'unknown' }))).toMatchObject({
-      done: 5,
+      done: 4,
       settled: true,
       complete: false,
     });
@@ -212,41 +189,6 @@ describe('Get started: whether the list was open last time (a first-paint hint)'
     expect(() => writeLastOpen('u1', true, broken)).not.toThrow();
     expect(readLastOpen('u1', null)).toBe(true);
     expect(readLastOpen(null, store())).toBe(true);
-  });
-});
-
-describe('Home new-user words (plain words)', () => {
-  const banned = /unavailable|not connected|restricted|fixture|lifecycle/i;
-  const en = homeCopy.forLocale('en');
-  it('uses no banned word on the new-user copy', () => {
-    for (const key of [
-      'No crypto yet',
-      'Add money',
-      'Watchlist hint',
-      'No coins yet',
-      'Get started',
-      'Step register',
-      'Step register hint',
-      'Step verify',
-      'Step verify hint',
-      'Step secure',
-      'Step secure hint',
-      'Step deposit',
-      'Step deposit hint',
-      'Step trade',
-      'Step trade hint',
-      'Step alert',
-      'Step alert hint',
-      'No activity yet',
-      'No activity body',
-      'Learn basics body',
-      'Learn safety body',
-      'Learn charts body',
-    ] as const)
-      expect(en.t(key), key).not.toMatch(banned);
-  });
-  it('shows the count as plain words', () => {
-    expect(en.t('Steps done', { done: 2, total: 4 })).toBe('2 of 4 done');
   });
 });
 

@@ -104,7 +104,6 @@ function draw(hideBalances: boolean, [stop, target] = ['2850', '3200'], paneHeig
           position={position}
           openOrders={[exit('stop_loss', stop!), exit('take_profit', target!)]}
           basis={basis}
-          movesInPlace
           breakeven={vi.fn()}
           breakevenBusy={false}
           breakevenNote={null}

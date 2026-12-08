@@ -5,6 +5,12 @@
  * own dense panel with a hairline head and quieter row rules. Data, words and actions stay as they were; every colour
  * is a role token.
  */
+/* The chart's outline and its price label: mixes of the look's roles, named once here because the chart reads its
+   colours by name (CoinChart.tsx readColors), and declared on the root, where the roles they mix are. */
+:root {
+  --coin-chart-line: color-mix(in srgb, var(--lit-text-1) 24%, transparent);
+  --coin-chart-label: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg));
+}
 .coin-room {
   --lit-radius-panel: 0.5714rem;
   --lit-radius-tile: 0.5714rem;

@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { Checkbox, Select } from '@intafaced/ui/lit';
 import { Button } from '../../shared/ui';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { refusalCopy } from '../../data/refusals';
@@ -68,34 +69,36 @@ export function DepositNetworkPicker({ asset, catalogue, networkId, onNetwork, r
           : null;
   const choices = networks.length + halted.length;
   return (
-    <label className="lt-field">
-      <span>{t('network')}</span>
-      <select value={networkId} onChange={(event) => onNetwork(event.target.value)} disabled={choices === 0} aria-describedby={why}>
-        {choices === 0 ? (
-          <option value="">{t('networkNone')}</option>
-        ) : (
-          <>
-            <option value="">{t('networkPick')}</option>
-            {networks.map((network) => (
-              <option key={network.id} value={network.id}>
-                {network.label}
-              </option>
-            ))}
-            {halted.map((row) => (
-              <option key={row.networkId} value={row.networkId} data-halted="true">
-                {t('networkOffOption', { network: row.label })}
-              </option>
-            ))}
-          </>
-        )}
-      </select>
-      <small id={why}>{reason}</small>
-      {catalogue.status === 'failed' && catalogue.failure.code !== 'bank.deposit_custody_unset' && !needsVerification(catalogue) && (
-        <Button variant="ghost" onClick={reload}>
-          {t('networkRetry')}
-        </Button>
-      )}
-    </label>
+    <Select
+      label={t('network')}
+      value={networkId}
+      onChange={onNetwork}
+      disabled={choices === 0}
+      aria-describedby={why}
+      options={
+        choices === 0
+          ? [{ value: '', label: t('networkNone') }]
+          : [
+              { value: '', label: t('networkPick') },
+              ...networks.map((network) => ({ value: network.id, label: network.label })),
+              ...halted.map((row) => ({
+                value: row.networkId,
+                label: t('networkOffOption', { network: row.label }),
+                marks: { 'data-halted': 'true' },
+              })),
+            ]
+      }
+      hint={
+        <>
+          <span id={why}>{reason}</span>
+          {catalogue.status === 'failed' && catalogue.failure.code !== 'bank.deposit_custody_unset' && !needsVerification(catalogue) && (
+            <Button variant="ghost" onClick={reload}>
+              {t('networkRetry')}
+            </Button>
+          )}
+        </>
+      }
+    />
   );
 }
 
@@ -278,10 +281,9 @@ function IssuedAddress({
   return (
     <div className="bd-address">
       <NetworkNotes asset={asset} network={network} />
-      <label className="lt-field">
-        <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
-        <span>{t(hasNotes ? 'ackLabelNotes' : 'ackLabel', { asset, network: network.label })}</span>
-      </label>
+      <Checkbox checked={acknowledged} onCheckedChange={setAcknowledged}>
+        {t(hasNotes ? 'ackLabelNotes' : 'ackLabel', { asset, network: network.label })}
+      </Checkbox>
       <Button variant="primary" disabled={!acknowledged || state.kind === 'loading'} onClick={() => void show()}>
         {t('showAddress')}
       </Button>

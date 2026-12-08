@@ -44,8 +44,22 @@ test('spot desk at 390x844, by touch: every field a trader types or picks in has
   await page.goto('/trade/spot/PURR-USDC');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-  await expect.poll(async () => (await fieldsShown(page)).names).toEqual(expect.arrayContaining(['Price', 'Amount', 'Total']));
-  expect((await fieldsShown(page)).small).toEqual([]);
+  // On a phone the spot desk shows one part at a time, as the futures desk does: each part's fields, each at 16px or more.
+  for (const [part, expected] of [
+    ['Chart', ['Search markets']],
+    ['Order', ['Price', 'Amount', 'Total']],
+  ]) {
+    await showPart(page, part);
+    await expect.poll(async () => (await fieldsShown(page)).names, part).toEqual(expect.arrayContaining(expected));
+    expect((await fieldsShown(page)).small, part).toEqual([]);
+  }
+  // Every other phone part too (Markets, Positions, …): whatever fields it draws are 16px or more.
+  const parts = await page.getByTestId('perps-phone-tabs').getByRole('button').allTextContents();
+  expect(parts.length, 'the phone parts').toBeGreaterThan(2);
+  for (const part of parts.map((name) => name.trim()).filter((name) => !['Chart', 'Order'].includes(name))) {
+    await showPart(page, part);
+    expect((await fieldsShown(page)).small, part).toEqual([]);
+  }
 });
 
 test('desk at 390x844, by touch: a pinch still zooms the page', async ({ page }) => {

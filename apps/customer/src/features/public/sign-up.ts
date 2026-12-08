@@ -1,16 +1,4 @@
-import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { sessionSchema } from '../session';
-import { signUpAcceptedSchema } from '@intafaced/contracts/customer-public-sign-up';
-
-export type SignUpAccepted = z.infer<typeof signUpAcceptedSchema>;
-
-/** `auth.signUpConfirm`: the first session, and which account type was chosen so business accounts go to verification. */
-export const signUpConfirmedSchema = sessionSchema.extend({ accountType: z.enum(['individual', 'business']) });
-
-const ACCOUNT_TYPES = ['individual', 'business'] as const;
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
-export type Channel = 'email' | 'phone';
 
 /** Region codes that name no country. The service refuses the same list. */
 const NOT_COUNTRIES = new Set(['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ']);
@@ -56,7 +44,7 @@ export function todayIso(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
-/** The refusals the sign-up page words itself. Anything else falls back to the shared failure card. */
+/** The refusals "About you" words itself. Anything else falls back to the shared failure card. */
 const SIGN_UP_CODES = [
   'identity.registration_closed',
   'identity.registration_open_unset',
@@ -71,16 +59,12 @@ const SIGN_UP_CODES = [
   'identity.us_person_unanswered',
   'identity.screening_unset',
   'identity.signup_expired',
-  'identity.signup_code_invalid',
   'identity.signup_code_used',
-  'identity.resend_too_soon',
   'auth.too_many_attempts',
   'auth.password_policy',
   'auth.password_breached',
   'auth.handle_taken',
   'auth.email_taken',
-  'vendor.email',
-  'vendor.sms',
 ] as const;
 export type SignUpCode = (typeof SIGN_UP_CODES)[number];
 

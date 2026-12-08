@@ -61,6 +61,10 @@ export interface ChartApi {
   removePane(index: number): void;
   timeScale(): {
     fitContent(): void;
+    /** Sets the time scale's own options (its `barSpacing`, the space from one bar to the next, among them). */
+    applyOptions(options: Record<string, unknown>): void;
+    /** Scrolls the newest bar into view at the scale's end. */
+    scrollToRealTime(): void;
     timeToCoordinate(time: number): number | null;
     coordinateToTime(x: number): number | null;
     /** The bar number a time sits at on the chart's shared scale, which counts from the earliest bar of any series on it. */

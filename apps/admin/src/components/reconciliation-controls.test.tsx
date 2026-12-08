@@ -65,11 +65,6 @@ describe('the chosen control', () => {
     expect(html).not.toContain('data-testid="rc-form-update"');
     expect(html).toContain('RUN CONTROL 5b5b5b5b');
   });
-  it('an active one says how it stays active, with no box that looks like it could deactivate it', () => {
-    const html = render({ list: { kind: 'ready', controls: [controlView()], readAt: '2026-10-24T06:00:00.000Z' }, selectedId: CONTROL_ID });
-    expect(html).toContain('data-testid="rc-active-note"');
-    expect(html).not.toContain('Keep it active');
-  });
   it('a refused re-read keeps the earlier list on screen and says so', () => {
     const html = render({
       list: {
@@ -158,11 +153,5 @@ describe("a control's evaluations", () => {
     expect(html).toContain('rc-runs-refused');
     expect(html).toContain('(scope.denied)');
     expect(html).not.toContain('rc-run-row');
-  });
-  it('shows under the chosen control in every state', () => {
-    expect(render({ list: { kind: 'ready', controls: [retired], readAt: '2026-10-24T06:00:00.000Z' }, selectedId: CONTROL_ID })).toContain(
-      'data-testid="rc-runs"',
-    );
-    expect(render()).not.toContain('data-testid="rc-runs"');
   });
 });

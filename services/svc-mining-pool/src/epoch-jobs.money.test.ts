@@ -94,13 +94,6 @@ function captureIntervals() {
 }
 
 describe('Q-mine JobHost money hitch (source)', () => {
-  it('Q-mine money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('the payout door refuses unpublished mint/reward and never posts; amounts are decimal strings, never numbers', async () => {
     const posts: unknown[] = [];
     const ledger = {

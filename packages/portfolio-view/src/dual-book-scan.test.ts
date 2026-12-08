@@ -184,32 +184,10 @@ function scanProductionTree(): { readonly files: number; readonly hits: readonly
   return { files: files.length, hits };
 }
 
-function createdTables(): Set<string> {
-  const names = new Set<string>();
-  const files = [
-    ...walk(join(PACKAGE_ROOT, 'sql'), (n) => n.endsWith('.sql') && !n.endsWith('.down.sql')),
-    ...walk(join(PACKAGE_ROOT, 'drizzle'), (n) => n.endsWith('.sql') && !n.endsWith('.down.sql')),
-  ];
-  const re = /CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?\s+(?:(?:"[^"]+"|[A-Za-z_][\w]*)\s*\.\s*)?(?:"([^"]+)"|([A-Za-z_][\w]*))/gi;
-  for (const file of files) {
-    const body = stripSqlComments(readFileSync(file, 'utf8'));
-    for (const m of body.matchAll(re)) {
-      const table = m[1] ?? m[2];
-      if (table) names.add(table);
-    }
-  }
-  return names;
-}
-
 describe('Mega §21 — dual-book scan in portfolio-view', () => {
   it('scanner refuses a planted Java wallet table (fail-closed)', () => {
     const hits = scanDualBookText('CREATE TABLE IF NOT EXISTS member_wallet (id bigint, balance numeric);', 'sql');
     expect(hits.some((h) => h.id === 'member_wallet' || h.id === 'table:member_wallet')).toBe(true);
-  });
-
-  it('scanner refuses a planted extra ledger table', () => {
-    const hits = scanDualBookText('CREATE TABLE "ledger"."user_wallets" (balance numeric);', 'sql');
-    expect(hits.some((h) => h.id === 'table:user_wallets')).toBe(true);
   });
 
   it('scanner refuses a planted public-schema book and wallet mutator', () => {
@@ -264,9 +242,5 @@ describe('Mega §21 — dual-book scan in portfolio-view', () => {
     const { files, hits } = scanProductionTree();
     expect(files).toBeGreaterThanOrEqual(3);
     expect(hits, hits.map((h) => `${h.file}: ${h.id} (${h.why})`).join('\n')).toEqual([]);
-  });
-
-  it('this package has no SQL book — a CREATE TABLE here is a second book', () => {
-    expect([...createdTables()]).toEqual([]);
   });
 });

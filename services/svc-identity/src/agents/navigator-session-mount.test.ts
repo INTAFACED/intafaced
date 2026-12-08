@@ -26,8 +26,4 @@ describe('navigator session mount', () => {
     },
     BOOT_TIMEOUT_MS,
   );
-
-  it('exports stable path for svc-agents HTTP port', () => {
-    expect(NAVIGATOR_SESSION_PATH).toBe('/internal/agents/navigator-session');
-  });
 });

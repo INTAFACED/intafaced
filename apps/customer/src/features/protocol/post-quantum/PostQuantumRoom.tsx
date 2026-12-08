@@ -1,19 +1,24 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { FlowTemplate, type Refusal, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo } from '../../../app/location';
 import type { ApiResult } from '../../../shared/api';
+import { lazyRoom } from '../../../shared/lazy-room';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
-import { clientRefusal } from '../embedded-wallet/EmbeddedWalletRoom';
+import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
 import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { embeddedWalletClient } from '../embedded-wallet/provider-client';
 import { createPostQuantumApi } from './post-quantum-api';
 import { postQuantumCopy } from './post-quantum-copy';
+import { PqAddresses } from './PqAddresses';
 import { PqMoneyIn } from './PqMoneyIn';
 import { keysBack, POST_QUANTUM_PATH, signingLink } from './signing-link';
+
+// The trading panel reads the venue through the trade feature, which the route table must not load with this room.
+const PqTrading = lazyRoom(() => import('./PqTrading').then((m) => ({ default: m.PqTrading })));
 
 const VISIT_KEY = 'intafaced.post-quantum-visit';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -53,7 +58,8 @@ export function PostQuantumLink() {
 }
 
 /**
- * /uc/safe/post-quantum (J-wallet-27 #1, #2, #3): what the account does, turning it on, and moving money into it. The passkeys and their post-quantum
+ * /uc/safe/post-quantum (J-wallet-27 #1 to #5): what the account does, turning it on, moving money into it, trading from it,
+ * and its waited withdrawal addresses. The passkeys and their post-quantum
  * keys are made on the separate signing page; it comes back with two public keys, the person's own wallet approves them, and
  * the chain says the account is theirs.
  */
@@ -178,6 +184,12 @@ export function PostQuantumRoom() {
                 </div>
               </dl>
               {userId ? <PqMoneyIn api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
+              {userId ? (
+                <Suspense fallback={null}>
+                  <PqTrading api={api} userId={userId} account={account} onRefusal={setRefusal} />
+                </Suspense>
+              ) : null}
+              {userId ? <PqAddresses api={api} userId={userId} account={account} onRefusal={setRefusal} /> : null}
             </>
           ) : keys ? (
             <p role="status">{t('ready')}</p>

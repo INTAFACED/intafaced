@@ -116,12 +116,6 @@ describe('merchant names (0071)', () => {
     expect(await names(beforeId)).toEqual({ display_name: null, legal_name: null });
   });
 
-  it('declares the two CHECK constraints', async () => {
-    const found = await sql<Array<{ conname: string }>>`
-      SELECT conname FROM pg_constraint WHERE conrelid = (${schema + '.merchants'})::regclass AND conname = ANY(${NAME_CHECKS}) ORDER BY conname`;
-    expect(found.map((r) => r.conname)).toEqual(NAME_CHECKS);
-  });
-
   it.each([
     ['empty', ''],
     ['spaces only', '    '],

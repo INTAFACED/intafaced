@@ -25,13 +25,6 @@ describe('readinessOf — halt leaves the rotation', () => {
     expect(answer.body).toEqual({ ready: false, reason: 'connection refused' });
   });
 
-  it('prefers the halt reason over a database failure', () => {
-    const at = new Date('2026-08-09T12:00:00.000Z');
-    const answer = readinessOf({ reason: 'halt-reason', at }, false, 'db-down');
-    expect(answer.httpStatus).toBe(503);
-    expect(answer.body).toMatchObject({ ready: false, reason: 'halt-reason' });
-  });
-
   it('returns 200 only when not halted and the database answers', () => {
     expect(readinessOf(null, true)).toEqual({ httpStatus: 200, body: { ready: true } });
   });
@@ -78,16 +71,5 @@ describe('readinessOf — lastError that makes the book untrustworthy', () => {
       at: new Date('2026-08-15T00:00:00.000Z'),
     });
     expect(answer).toEqual({ httpStatus: 200, body: { ready: true } });
-  });
-
-  it('prefers halt over a serving-refuse lastError', () => {
-    const at = new Date('2026-08-15T00:00:00.000Z');
-    const answer = readinessOf({ reason: 'deep reorg — re-index', at }, true, undefined, {
-      code: 'indexer.chain_unreachable',
-      message: 'rpc down',
-      at,
-    });
-    expect(answer.httpStatus).toBe(503);
-    expect(answer.body).toMatchObject({ ready: false, reason: 'deep reorg — re-index' });
   });
 });

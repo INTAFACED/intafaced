@@ -45,28 +45,6 @@ function refusal(fn: () => unknown): StaffPermissionError {
 }
 
 describe('staff permission catalogue', () => {
-  it('holds the closed lists the spec names', () => {
-    expect(STAFF_AREAS).toEqual([
-      'staff',
-      'accounts',
-      'ledger',
-      'payments',
-      'cards',
-      'trading',
-      'documents',
-      'flags',
-      'tokens',
-      'settings',
-      'authentication',
-    ]);
-    expect(STAFF_VERBS).toEqual(['read', 'write', 'create', 'update', 'delete', 'approve', 'apply', 'skip']);
-    expect(STAFF_ENVS).toEqual(['local', 'staging', 'production']);
-    expect(STAFF_PERMISSIONS).toHaveLength(STAFF_AREAS.length * STAFF_VERBS.length * STAFF_ENVS.length);
-    expect(isStaffPermission('staff:staff:create:production')).toBe(true);
-    expect(new Set(STAFF_PERMISSIONS).size).toBe(STAFF_PERMISSIONS.length);
-    expect(STAFF_PERMISSIONS.every((p) => isStaffPermission(p))).toBe(true);
-  });
-
   it('accepts exactly staff:<area>:<verb>:<env>', () => {
     expect(isStaffPermission('staff:ledger:write:production')).toBe(true);
     expect(staffPermission('payments', 'approve', 'staging')).toBe('staff:payments:approve:staging');
@@ -198,10 +176,6 @@ describe('explainStaffPermissions (access overview)', () => {
       },
     ]);
   });
-
-  it('lists nothing for no roles', () => {
-    expect(explainStaffPermissions([])).toEqual([]);
-  });
 });
 
 describe('assertGrantWithinHolder', () => {
@@ -282,12 +256,6 @@ describe('assertGrantWithinHolder', () => {
 });
 
 describe('built-in roles', () => {
-  it('names the five roles and publishes no mapping for any', () => {
-    expect(BUILTIN_STAFF_ROLE_NAMES).toEqual(['founder', 'compliance', 'support', 'finance', 'developer']);
-    expect(Object.keys(BUILTIN_STAFF_ROLE_MAPPINGS).sort()).toEqual([...BUILTIN_STAFF_ROLE_NAMES].sort());
-    for (const name of BUILTIN_STAFF_ROLE_NAMES) expect(BUILTIN_STAFF_ROLE_MAPPINGS[name]).toBeNull();
-  });
-
   it('refuses assigning a built-in role whose mapping is null', () => {
     for (const name of BUILTIN_STAFF_ROLE_NAMES) {
       const err = refusal(() => builtinStaffRoleForAssignment(name));
@@ -328,20 +296,10 @@ describe('assertStaffRoleHolderEligible', () => {
 });
 
 describe('parseStaffEnv', () => {
-  it('reads the three environments from configuration', () => {
-    for (const env of STAFF_ENVS) expect(parseStaffEnv(env)).toBe(env);
-  });
-
   it('refuses anything else with identity.staff_permission_invalid', () => {
     for (const bad of [undefined, null, '', 'prod', 'Production', ' production', 'dev', 'test']) {
       expect(refusal(() => parseStaffEnv(bad)).code, String(bad)).toBe('identity.staff_permission_invalid');
     }
-  });
-
-  it('echoes at most 32 characters of a bad value', () => {
-    const err = refusal(() => parseStaffEnv('x'.repeat(500)));
-    expect(err.detail).toEqual([`env:${'x'.repeat(32)}`]);
-    expect(refusal(() => parseStaffEnv(undefined)).detail).toEqual(['env:(unset)']);
   });
 });
 

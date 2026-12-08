@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
-import { clientRefusal, embeddedRefusal } from './EmbeddedWalletRoom';
+import { clientRefusal, embeddedRefusal } from './use-embedded-wallet';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
 
@@ -35,19 +35,6 @@ describe('embedded wallet refusals', () => {
     expect(lost).toMatchObject({ variant: 'unreachable', reference: 'wallet.embedded_provider_down' });
     expect(lost.body).toBe(
       'TEST wallet provider stopped answering after your passkey, so whether it signed or sent anything is not known. Check your wallet before you try again.',
-    );
-  });
-
-  it('#1 a blocked region names its reason', () => {
-    const r = embeddedRefusal(failed('denied.region_blocked', 'TEST region, not served at launch'), TEST, t);
-    expect(r).toMatchObject({ title: 'Not available in your region', reference: 'denied.region_blocked' });
-    expect(r.body).toContain('TEST region, not served at launch');
-  });
-
-  it('#6 a device whose passkey check does not pass is told it cannot sign', () => {
-    expect(clientRefusal('passkey', TEST, t).title).toBe('Your passkey check did not pass');
-    expect(clientRefusal('refused', TEST, t).body).toBe(
-      'TEST wallet provider did not accept the passkey check. Nothing was signed or sent.',
     );
   });
 

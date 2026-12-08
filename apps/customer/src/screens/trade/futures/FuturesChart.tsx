@@ -51,7 +51,7 @@ export function FuturesChart({ market, positions }: Props) {
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 
-export function ContractCandles({
+function ContractCandles({
   symbol,
   tickSize,
   lines = NO_LINES,

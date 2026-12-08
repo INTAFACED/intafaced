@@ -6,7 +6,8 @@ useDemoNode();
 
 // Issue 13831: at a 390x844 phone every chart settings page (Display, Price, Data, Trading) is reached, and every switch,
 // tick, choice, colour and Reset key on it lies whole on the screen once scrolled to, with the dialog's head whole above
-// it, and takes a press; the two switches the desk's chart does not draw are shown off with why.
+// it, and takes a press; the two switches the desk's chart does not draw are shown off with why, and the option positions
+// tick, which nothing can read, is shown off with its (i) whole beside it.
 
 test('desk at 390x844: every chart settings page is reached, and every switch, tick, choice and key on it lies whole on the screen and takes a press', async ({
   page,
@@ -18,6 +19,8 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
   await set(page, 'chart-price', [['studyMarkers', true]]);
   // The two switches the desk's chart does not draw stay shown off, with why (DeskChartSettings.tsx `drawn={false}`).
   const NOT_DRAWN = new Set(['perps-settings-chart-showName', 'perps-settings-chart-orderButton']);
+  // The tick for option positions on the underlying: no option position can be read, so it is off, its (i) saying why.
+  const OFF_WITH_TIP = new Set(['perps-settings-chart-optionPositions']);
   const reached = [];
   /** Every control on the page shown now: whole on the screen once scrolled to, and pressable. */
   const whole = async (tab, also = '') => {
@@ -38,7 +41,10 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
       await expect(target, `${id}${also}`).toBeInViewport({ ratio: 1 });
       // Scrolled to, the control moves within the page's own scroll area: the dialog's head stays whole above it.
       await expect(head, `the settings' head with ${id}${also} in view`).toBeInViewport({ ratio: 1 });
-      if (NOT_DRAWN.has(id)) {
+      if (OFF_WITH_TIP.has(id)) {
+        await expect(control, id).toBeDisabled();
+        await expect(page.getByTestId(`${id}-tip`), id).toBeInViewport({ ratio: 1 });
+      } else if (NOT_DRAWN.has(id)) {
         await expect(control, id).toBeDisabled();
         await expect(control.locator('.lo-order-sublabel'), id).toBeVisible();
       } else {
@@ -99,6 +105,7 @@ test('desk at 390x844: every chart settings page is reached, and every switch, t
     'perps-settings-chart-orderKinds-trailingStop',
     'perps-settings-chart-openPositions',
     'perps-settings-chart-pnlUnit-percent',
+    'perps-settings-chart-optionPositions',
     'perps-settings-chart-stackLabels',
     'perps-settings-chart-optionOrders',
     'perps-settings-chart-orderButton',

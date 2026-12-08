@@ -18,7 +18,7 @@ for (const [width, height] of [
     await key.click();
     const menu = page.locator('.lt-menu').filter({ has: page.getByTestId('perps-menu-settings') });
     await expect(menu).toBeVisible();
-    // S04: glass with no edge, 4 under its key with their end edges lined up; rows 36; its switch 32 by 16.
+    // S04: glass with no edge, 4 under its key with their end edges lined up; rows 32 (issue 14334); its switch 32 by 16.
     const [keyBox, menuBox] = [await boxOf(key), await boxOf(menu)];
     expect(menuBox.top - keyBox.bottom).toBeCloseTo(4, 0);
     expect(Math.abs(menuBox.right - keyBox.right)).toBeLessThanOrEqual(1);
@@ -27,13 +27,13 @@ for (const [width, height] of [
       'border-top-left-radius': '8px',
     });
     expect((await sized(menu, 'backdrop-filter'))['backdrop-filter']).toContain('blur');
-    expect((await boxOf(page.getByTestId('perps-menu-settings'))).height).toBeCloseTo(36, 0);
+    expect((await boxOf(page.getByTestId('perps-menu-settings'))).height).toBeCloseTo(32, 0);
     const toggle = (await boxOf(menu.locator('.lt-menu-switch'))) ?? {};
     expect([Math.round(toggle.width), Math.round(toggle.height)]).toEqual([32, 16]);
     expect(await cutIn(menu)).toEqual([]);
 
     // S05: the dialog 154 from the top, glass, radius 8; its head 36, its title 13/700; its page list 144 wide, items 96
-    // by 24, its group heads at the list's edge; the theme list as wide as its column; Reset 32 tall.
+    // by 26 (issue 14334), its group heads at the list's edge; the theme list as wide as its column; Reset 30 tall.
     await page.getByTestId('perps-menu-settings').click();
     const dialog = page.getByTestId('perps-settings');
     await expect(page.getByTestId('perps-settings-display')).toBeVisible();
@@ -51,7 +51,7 @@ for (const [width, height] of [
     const nav = dialog.locator('.lo-settings-nav');
     expect((await boxOf(nav)).width).toBeCloseTo(144, 0);
     const item = await boxOf(page.getByTestId('perps-settings-tab-display'));
-    expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 24]);
+    expect([Math.round(item.width), Math.round(item.height)]).toEqual([96, 26]);
     // Every page's name is on one line, inside its item ("Daily loss limit" is the longest).
     const spilt = await nav
       .locator('.lo-nav-btn')
@@ -61,18 +61,18 @@ for (const [width, height] of [
     const content = await boxOf(dialog.locator('.lo-settings-content'));
     const theme = await boxOf(page.getByTestId('perps-settings-display').locator('.lo-select-wrap'));
     expect(content.right - 24 - theme.right).toBeCloseTo(0, 0);
-    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(32, 0);
+    expect((await boxOf(page.getByTestId('perps-settings-display-reset'))).height).toBeCloseTo(30, 0);
     // The accessible colours switch right after its words, not at the far edge.
     const accessible = page.getByTestId('perps-settings-accessible');
     const words = await boxOf(accessible.locator('.lo-row-label'));
     expect((await boxOf(accessible.locator('.lo-switch-track'))).left - words.right).toBeCloseTo(12, 0);
     expect(await cutIn(dialog)).toEqual([]);
 
-    // S07: a tick box 18, a radio 16, the switch 32 by 16; each page whole.
+    // S07: a tick box 16 (issue 14334), a radio 16, the switch 32 by 16; each page whole.
     await page.getByTestId('perps-settings-tab-chart-display').click();
     await expect(page.getByTestId('perps-settings-chart-display')).toBeVisible();
     const tick = await boxOf(page.getByTestId('perps-settings-chart-candleBody'));
-    expect([Math.round(tick.width), Math.round(tick.height)]).toEqual([18, 18]);
+    expect([Math.round(tick.width), Math.round(tick.height)]).toEqual([16, 16]);
     const radio = await boxOf(page.getByTestId('perps-settings-chart-zoom-right'));
     expect([Math.round(radio.width), Math.round(radio.height)]).toEqual([16, 16]);
     const track = await boxOf(page.getByTestId('perps-settings-chart-gridLines').locator('.lo-switch-track'));

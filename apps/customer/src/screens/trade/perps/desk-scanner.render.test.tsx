@@ -147,13 +147,6 @@ it('adds a filter and saves the screen; it reopens on the same markets, filter a
   expect(button('Top funding')?.getAttribute('aria-pressed')).toBe('true');
 });
 
-it('a second press on a start clears the scan', async () => {
-  await press('Top volume');
-  expect(rows()).toEqual(['BTC', 'ETH', 'SOL', 'NEW']);
-  await press('Top volume');
-  expect(rows()).toEqual([]);
-});
-
 // ---- The scan kept in the panel's own layout settings: the frame unmounts a panel on a layout switch and a reload.
 
 /** The panel's layout settings, as the frame holds them: kept across a remount. */

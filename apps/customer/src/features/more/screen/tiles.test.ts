@@ -20,21 +20,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       'Account',
     ]);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
-      [
-        'markets',
-        'spot',
-        'buy',
-        'convert',
-        'futures',
-        'trading-account',
-        'activity',
-        'pnl',
-        'orders',
-        'positions',
-        'journal',
-        'risk',
-        'downloads',
-      ],
+      ['markets', 'spot', 'buy', 'convert', 'futures', 'trading-account', 'activity', 'pnl', 'orders', 'positions', 'journal', 'risk'],
       ['academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
       ['bank', 'spaces', 'merchant', 'p2p'],

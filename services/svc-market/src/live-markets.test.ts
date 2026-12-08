@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MarketError } from './vendor-service.js';
 import {
   MARKET_LISTING_PIN_ENV,
-  MARKET_LISTING_PIN_IEEE,
   MARKET_LISTING_PIN_UNSET,
   MARKET_LISTING_SET_UNSET,
   listLiveMarkets,
@@ -28,16 +27,6 @@ describe('live markets listing pin (P0-06 SOCKET)', () => {
         expect(err).toBeInstanceOf(MarketError);
         expect((err as MarketError).code).toBe(MARKET_LISTING_PIN_UNSET);
       }
-    }
-  });
-
-  it('refuses an IEEE number pin — not a coin list', () => {
-    try {
-      listLiveMarkets({ [MARKET_LISTING_PIN_ENV]: 1 as unknown as string });
-      throw new Error('expected refuse');
-    } catch (err) {
-      expect(err).toBeInstanceOf(MarketError);
-      expect((err as MarketError).code).toBe(MARKET_LISTING_PIN_IEEE);
     }
   });
 

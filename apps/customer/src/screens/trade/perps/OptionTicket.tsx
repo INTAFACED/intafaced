@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { localeDate } from '@intafaced/i18n/display';
-import { Button, Checkbox, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, Select, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { placesOf } from '../desk/text';
 import { optionsCopy } from '../options/copy';
@@ -204,6 +204,7 @@ export function OptionTicket({
                 price: quoted(fmtAmount(sideQuote), quote?.test),
               })}
             </div>
+            {quote?.quoteSource && sideQuote ? <QuoteAge source={quote.quoteSource} /> : null}
             <div className="lo-row">
               <span className="lo-row-label">{o('Time in force')}</span>
               <span className="lo-select-wrap">
@@ -238,6 +239,9 @@ export function OptionTicket({
             <strong className="lo-est-value lt-num">{premium}</strong>
           </div>
           <div className="lo-option-est-meta">
+            {/* No live venue adapter builds an option order yet (`liveOptionsOrders` is false in the policy's own
+                schema), so every ticket says so, on a live contract too. */}
+            <span data-testid="perps-option-paper-only">{t('Paper only')}</span>
             {market.contractSize ? (
               <span>{t('Per contract', { size: ticket.figure(`${fmtAmount(market.contractSize)} ${market.base}`) })}</span>
             ) : null}
@@ -279,6 +283,21 @@ export function OptionTicket({
       {ticket.confirm}
     </div>,
     layer.current,
+  );
+}
+
+/**
+ * When the outside quote under the price was read, beside the price a paper order fills at; a last good read standing
+ * in for a failed one says so.
+ */
+function QuoteAge({ source }: { source: NonNullable<OptionQuote['quoteSource']> }) {
+  const { t } = deskOptionsCopy.useCopy();
+  const time = formatAsOf(Date.parse(source.at), { now: Date.now() });
+  if (!time) return null;
+  return (
+    <div className="lo-quote" data-testid="perps-option-quote-age" data-stale={source.stale || undefined}>
+      <time dateTime={source.at}>{t(source.stale ? 'Quote stale' : 'Quote read', { source: source.name, time })}</time>
+    </div>
   );
 }
 

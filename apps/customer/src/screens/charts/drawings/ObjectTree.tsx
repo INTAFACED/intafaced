@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Lock, LockOpen, Trash2 } from 'lucide-react';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { usePreferences } from '../../../shared/preferences';
 import { zoneName } from '../../trade/desk/time';
 import { drawingsCopy, drawingsMessages } from './copy';
@@ -59,9 +59,15 @@ export function ObjectTree({ api, onIndicatorsSlot }: { api: DrawingsApi; onIndi
                 <span className="dw-row-name">
                   {group.name} <span className="dw-note">({members})</span>
                 </span>
-                <button type="button" className="dw-link" aria-pressed={group.hidden} onClick={() => api.toggleGroupHidden(group.id)}>
+                <Button
+                  tone="bare"
+                  type="button"
+                  className="dw-link"
+                  aria-pressed={group.hidden}
+                  onClick={() => api.toggleGroupHidden(group.id)}
+                >
                   {group.hidden ? t('Show group') : t('Hide group')}
-                </button>
+                </Button>
               </li>
             );
           })}
@@ -75,9 +81,9 @@ export function ObjectTree({ api, onIndicatorsSlot }: { api: DrawingsApi; onIndi
       </ul>
 
       {api.checked.length > 0 ? (
-        <button type="button" className="dw-link" onClick={api.groupChecked}>
+        <Button tone="bare" type="button" className="dw-link" onClick={api.groupChecked}>
           {t('Group selected')} ({api.checked.length})
-        </button>
+        </Button>
       ) : null}
     </section>
   );
@@ -116,17 +122,23 @@ function DrawingRow({
       data-pane={drawing.pane ?? 0}
       {...(hasText ? { 'data-size': drawing.size ?? SIZE_DEFAULT, 'data-tone': drawing.tone } : {})}
     >
-      <label className="dw-check">
-        <input
-          type="checkbox"
-          aria-label={t('Check drawing', { name })}
-          checked={api.checked.includes(drawing.id)}
-          onChange={() => api.toggleChecked(drawing.id)}
-        />
-      </label>
-      <button type="button" className="dw-row-name" aria-pressed={selected} onClick={() => api.select(selected ? null : drawing.id)}>
+      <Checkbox
+        className="dw-check"
+        aria-label={t('Check drawing', { name })}
+        checked={api.checked.includes(drawing.id)}
+        onCheckedChange={() => api.toggleChecked(drawing.id)}
+      >
+        {null}
+      </Checkbox>
+      <Button
+        tone="bare"
+        type="button"
+        className="dw-row-name"
+        aria-pressed={selected}
+        onClick={() => api.select(selected ? null : drawing.id)}
+      >
         {name}
-      </button>
+      </Button>
       <div className="dw-keys">
         <RowKey label={drawing.hidden ? t('Show drawing') : t('Hide drawing')} onClick={() => api.setHidden(drawing.id, !drawing.hidden)}>
           {!drawing.hidden ? <Eye size={14} aria-hidden /> : <EyeOff size={14} aria-hidden />}
@@ -153,62 +165,46 @@ function DrawingRow({
           </ul>
         ) : null}
         {hasText ? (
-          <label className="dw-inline">
-            <span>{t('Text label')}</span>
-            <input
-              key={`text-${drawing.id}-${drawing.text ?? ''}`}
-              defaultValue={drawing.text ?? ''}
-              maxLength={120}
-              disabled={drawing.locked}
-              onBlur={(event) => {
-                if (event.currentTarget.value !== (drawing.text ?? '')) api.setText(drawing.id, event.currentTarget.value);
-              }}
-            />
-          </label>
+          <Field
+            key={`text-${drawing.id}-${drawing.text ?? ''}`}
+            className="dw-inline"
+            label={t('Text label')}
+            defaultValue={drawing.text ?? ''}
+            maxLength={120}
+            disabled={drawing.locked}
+            onBlur={(event) => {
+              if (event.currentTarget.value !== (drawing.text ?? '')) api.setText(drawing.id, event.currentTarget.value);
+            }}
+          />
         ) : null}
         {hasText ? (
           <div className="dw-inline">
-            <label>
-              <span>{t('Text size label')}</span>
-              <select
-                value={String(drawing.size ?? SIZE_DEFAULT)}
-                disabled={drawing.locked}
-                onChange={(event) => api.setSize(drawing.id, Number(event.target.value))}
-              >
-                {TEXT_SIZES.map((size) => (
-                  <option key={size} value={String(size)}>
-                    {t('Text size option', { size: String(size) })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <span>{t('Text colour label')}</span>
-              <select
-                value={drawing.tone}
-                disabled={drawing.locked}
-                onChange={(event) => api.setTone(drawing.id, event.target.value as Tone)}
-              >
-                {TONES.map((tone) => (
-                  <option key={tone} value={tone}>
-                    {t(`Colour ${tone}` as keyof typeof drawingsMessages)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              label={t('Text size label')}
+              value={String(drawing.size ?? SIZE_DEFAULT)}
+              disabled={drawing.locked}
+              onChange={(value) => api.setSize(drawing.id, Number(value))}
+              options={TEXT_SIZES.map((size) => ({ value: String(size), label: t('Text size option', { size: String(size) }) }))}
+            />
+            <Select
+              label={t('Text colour label')}
+              value={drawing.tone}
+              disabled={drawing.locked}
+              onChange={(value) => api.setTone(drawing.id, value as Tone)}
+              options={TONES.map((tone) => ({ value: tone, label: t(`Colour ${tone}` as keyof typeof drawingsMessages) }))}
+            />
           </div>
         ) : null}
         {hasLevels ? (
           <div className="dw-inline">
-            <label>
-              <span>{t('Levels label')}</span>
-              <input
-                value={levelText ?? (drawing.levels ?? []).join(', ')}
-                disabled={drawing.locked}
-                onChange={(event) => setLevelText(event.target.value)}
-              />
-            </label>
-            <button
+            <Field
+              label={t('Levels label')}
+              value={levelText ?? (drawing.levels ?? []).join(', ')}
+              disabled={drawing.locked}
+              onChange={(event) => setLevelText(event.target.value)}
+            />
+            <Button
+              tone="bare"
               type="button"
               className="dw-link"
               disabled={drawing.locked || levelText === null}
@@ -221,7 +217,7 @@ function DrawingRow({
               }}
             >
               {t('Save levels')}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

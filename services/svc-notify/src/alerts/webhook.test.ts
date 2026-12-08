@@ -8,7 +8,6 @@ import {
   checkWebhookUrl,
   httpPostWebhook,
   MemoryAlertWebhookStore,
-  parseNumberList,
   runWebhookTick,
   webhookTestLoopback,
   type AlertWebhookPolicy,
@@ -112,14 +111,6 @@ describe('checkWebhookUrl: at save', () => {
     expect(webhookTestLoopback(undefined, 'prod')).toBe(false);
     expect(() => webhookTestLoopback('on', 'prod')).toThrow(/APP_ENV/);
     expect(() => webhookTestLoopback('on', 'staging')).toThrow(/APP_ENV/);
-  });
-
-  it('owner lists: blank is null, a bad entry stops the boot', () => {
-    expect(parseNumberList('', 'X', 1, 10)).toBeNull();
-    expect(parseNumberList(undefined, 'X', 1, 10)).toBeNull();
-    expect(parseNumberList('5, 5,5', 'X', 1, 10)).toEqual([5, 5, 5]);
-    expect(() => parseNumberList('5,x', 'X', 1, 10)).toThrow(/X/);
-    expect(() => parseNumberList('0', 'X', 1, 10)).toThrow(/X/);
   });
 });
 

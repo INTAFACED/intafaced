@@ -45,7 +45,15 @@ export interface PollStats {
 export interface PollerOptions {
   /** Requests per rolling minute for this tab. Default 120. */
   budgetPerMinute?: number;
+  /** The wall clock, which dates an answer (`asOf`). Default `Date.now`. */
   now?: () => number;
+  /**
+   * The clock that measures time passing: the budget's refill, the next read's wait, backoff, staleness and eviction.
+   * Default `performance.now`, which only moves forward, so a wall clock set back (or frozen, as a test's page clock is)
+   * cannot stop the budget from refilling and leave reads waiting forever (intafaced issue 14326). Default `now` when
+   * only `now` is given, so a test driving one fake clock drives both.
+   */
+  elapsed?: () => number;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   visibility?: VisibilitySource;
@@ -135,7 +143,8 @@ interface Entry {
   intervals: Map<number, number>; // subscriber id -> interval
   listeners: Set<() => void>;
   snapshot: Loadable<unknown>;
-  lastGood: { data: unknown; at: number } | null;
+  /** `at` dates the answer on the wall clock; `seenAt` is when it came, on the elapsed clock. */
+  lastGood: { data: unknown; at: number; seenAt: number } | null;
   failure: Failure | null;
   fails: number;
   startedAt: number;
@@ -175,7 +184,8 @@ export function documentVisibility(): VisibilitySource {
 }
 
 export function createPoller(options: PollerOptions = {}): Poller {
-  const now = options.now ?? (() => Date.now());
+  const wall = options.now ?? (() => Date.now());
+  const now = options.elapsed ?? options.now ?? (() => performance.now());
   const setTimer = options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
   const clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const visibility = options.visibility ?? documentVisibility();
@@ -198,7 +208,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       if (entry.failure?.kind === 'refused') return { status: 'refused', code: entry.failure.code } as const;
       if (entry.lastGood) {
         const limit = Math.max(minStaleMs, staleIntervals * (Number.isFinite(interval(entry)) ? interval(entry) : minStaleMs));
-        if (!entry.failure || t - entry.lastGood.at <= limit)
+        if (!entry.failure || t - entry.lastGood.seenAt <= limit)
           return { status: 'ready', data: entry.lastGood.data, asOf: entry.lastGood.at } as const;
       }
       if (entry.failure) return { status: 'error', retry: entry.retry } as const;
@@ -328,7 +338,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       if (entry.inflight !== controller) return;
       entry.inflight = null;
       if (outcome?.ok) {
-        entry.lastGood = { data: outcome.data, at: now() };
+        entry.lastGood = { data: outcome.data, at: wall(), seenAt: now() };
         entry.failure = null;
         entry.fails = 0;
       } else {

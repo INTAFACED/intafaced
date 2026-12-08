@@ -14,8 +14,7 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     );
   const tab = (id: string) => press(host.querySelector(`[data-testid="perps-layout-${id}"] .tab-main`));
   const pair = (label: string) =>
-    [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.getAttribute('aria-pressed') === 'true')
-      ?.textContent;
+    host.querySelector(`[role="radiogroup"][aria-label="${label}"] .pdo-switch:has(> input:checked)`)?.textContent;
   const expiry = () => host.querySelector<HTMLSelectElement>('.lo-chain-controls select')!;
 
   it('a scan and its order, and the chain view, call or put, expiry and strike order, come back after a tab switch and a reload; each panel its own', () => {
@@ -59,7 +58,7 @@ describe("/trade/perps's scanner and options chain keep their choices in their o
     act(() => root!.unmount());
     setRoot(null);
     render(atAddress());
-    expect(host.querySelector('.chain-tab[aria-pressed="true"]')?.textContent).toBe('Orders');
+    expect(host.querySelector('.chain-tab:has(> input:checked)')?.textContent).toBe('Orders');
     press([...host.querySelectorAll('.chain-tab')].find((b) => b.textContent === 'Chain'));
     each();
   }, 16_000);

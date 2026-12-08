@@ -173,3 +173,14 @@ export const venueSubmittedSchema = z.object({
   readBack: z.union([z.object({ nonce: z.string() }), z.object({ venueClientOrderId: z.string() }), z.null()]),
 });
 export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
+
+/**
+ * `GET /venue/agents?owner=`: the keys the venue lists as approved to trade for the account, with when each ends, as the
+ * venue reports them (J-wallet-27 #4: the post-quantum account's trading key).
+ */
+export const venueAgentsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(z.object({ address: z.string(), name: z.string(), validUntil: z.string().nullable() })),
+});
+export type VenueAgents = z.infer<typeof venueAgentsSchema>;

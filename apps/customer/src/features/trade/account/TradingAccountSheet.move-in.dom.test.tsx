@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueUp } from '../venue-api';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 
@@ -45,9 +46,11 @@ const world = vi.hoisted(() => ({
   recorded: [] as string[],
   deposits: null as null | { ok: boolean; data?: unknown },
   balances: null as null | { ok: boolean; data?: unknown },
+  spaces: [] as unknown[],
 }));
 
 function callFor(record: unknown, input: { depositTx?: string }) {
+  if (record === BANK_SPACES_LIST) return { ok: true, data: world.spaces };
   if (record === BANK_OWN_MOVES_LIST)
     return { ok: true, data: [world.recorded.length > 0 && world.recordRefusals === 0 ? { ...MOVE, depositTx: world.recorded[0] } : MOVE] };
   if (record === BANK_OWN_MOVES_RECORD_DEPOSIT) {
@@ -142,6 +145,7 @@ beforeEach(() => {
   world.sends = 0;
   world.recordRefusals = 0;
   world.recorded = [];
+  world.spaces = [];
   world.deposits = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: [] } };
   world.balances = { ok: true, data: { venueId: 'test-venue', asOf: '2026-12-04T00:00:00.000Z', value: recorded.balances } };
   tabs = [];
@@ -257,5 +261,81 @@ describe('the move in: "credited" only from the venue', () => {
     await advance(5_000);
     expect(world.sends).toBe(1);
     expect(tab.querySelector('[data-testid="move-result"]')?.textContent).toContain('Done: TEST venue simulator credited 600.00 USDC.');
+  });
+});
+
+/** The partner's main account in an asset, as svc-bank's spaces list reads it from the partner. */
+const held = (assetId: string, balance: string) => ({
+  id: `space-${assetId}`,
+  assetId,
+  kind: 'primary',
+  name: 'Main',
+  balance,
+  ledgerAccount: null,
+  heldAt: {
+    label: 'TEST partner bank',
+    asOf: '2026-12-04T00:00:00.000Z',
+    figure: {
+      state: 'known',
+      source: 'TEST partner bank',
+      amount: balance,
+      asOf: '2026-12-04T00:00:00.000Z',
+      staleAfterMs: 60_000,
+      reason: null,
+    },
+  },
+});
+
+/** Types an amount into the move in and presses Review move. */
+async function review(host: HTMLElement, amount: string) {
+  const field = host.querySelector<HTMLInputElement>('[data-testid="move-in"] input[name="move-amount"]')!;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  await act(async () => {
+    set.call(field, amount);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const button = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="move-in"] button')].find(
+    (b) => b.textContent === 'Review move',
+  )!;
+  await act(async () => button.click());
+  await advance(10);
+}
+
+describe('the move in above what the partner reports free (J-derivatives-25 #3)', () => {
+  it('is refused at Review with the partner’s free figure, before the second factor or the wallet is asked', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    await review(tab, '5000');
+    const refusal = tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]');
+    expect(refusal?.textContent).toBe(
+      'TEST partner bank reports 1000 USDC free in your account, so 5000 USDC cannot move. Nothing was sent.',
+    );
+    expect(tab.querySelector('[data-testid="move-refusal"] code')?.textContent).toBe('bank.own_move_above_free');
+    expect(tab.querySelector('[data-testid="move-review"]'), 'no review, so no second factor is asked').toBeNull();
+    expect(world.sends).toBe(0);
+  });
+
+  // The move carries USDC and the partner holds USDT only: the trader is told which asset, and what to do, in words.
+  it('the partner holds the person’s money in another asset only: says which asset, what to do, and shows no raw code', async () => {
+    world.spaces = [held('USDT', '1000')];
+    const tab = await openTab();
+    await review(tab, '100');
+    expect(tab.querySelector('[data-testid="move-refusal"] [data-refusal-body]')?.textContent).toBe(
+      'TEST partner bank holds your money in USDT, not USDC. A move to your trading account carries only USDC, the asset TEST venue simulator takes as a deposit, so convert your USDT to USDC first, then move it here. Nothing was sent.',
+    );
+    expect(tab.querySelector('[data-testid="move-refusal"] code'), 'no raw code').toBeNull();
+    const convert = tab.querySelector<HTMLAnchorElement>('[data-testid="move-convert"]');
+    expect(convert?.textContent).toBe('Convert USDT to USDC');
+    expect(convert?.getAttribute('href')).toBe('/trade/convert?from=USDT&to=USDC');
+    expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
+    expect(world.sends).toBe(0);
+  });
+
+  it('exactly the free figure goes on to review', async () => {
+    world.spaces = [held('USDC', '1000')];
+    const tab = await openTab();
+    await review(tab, '1000');
+    expect(tab.querySelector('[data-testid="move-refusal"]')).toBeNull();
+    expect(tab.querySelector('[data-testid="move-review"]')).not.toBeNull();
   });
 });

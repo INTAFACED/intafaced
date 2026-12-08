@@ -1,6 +1,7 @@
 // World: none
 import { createHash } from 'node:crypto';
 import { test, expect } from './journey.mjs';
+import { founderDoor } from './founder-door.mjs';
 import { EDGE, ORIGIN, api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 
@@ -40,16 +41,7 @@ const myCerts = async (who) => (await read(who, 'myCerts', { limit: 50 })).filte
 const required = async (who) => (await read(who, 'certDefinitions')).find((row) => row.id === CERT).requiredItemSlugs;
 
 /** Staff act through Academy's admin door with the stack's TEST founders, the same door the ops desk uses. */
-let staffDoor;
-async function founders() {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const sessions = await gates.approverSessions(ctx);
-    return { gates, ctx, sessions, token: await sessions.a.tradeOpsToken() };
-  })();
-  return staffDoor;
-}
+const founders = founderDoor();
 async function staff(procedure, input) {
   const { ctx, token } = await founders();
   const res = await ctx.edge.mutate('academy', procedure, input, token);

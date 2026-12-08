@@ -32,3 +32,9 @@ export function rangeRead(range: ChartRange, now: number): { interval: ChartInte
 
 /** The book's zoom: how many levels each side shows, from the closest in to the most the desk reads. */
 export const BOOK_ZOOM = [3, 5, 10] as const;
+
+/**
+ * The step the futures book opens at: one in from the deepest, five levels a side, so Zoom out is live at open as in the owner's
+ * redesign; the desk still reads ten, and Zoom out shows them.
+ */
+export const BOOK_ZOOM_OPEN = BOOK_ZOOM.length - 2;

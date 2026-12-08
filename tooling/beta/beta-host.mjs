@@ -25,6 +25,11 @@
  *                                             supervisor moves the beta back to <sha>, a commit on main (default: the
  *                                             one before the commit served), and holds it there until main moves past
  *                                             the main of that moment; status names the held commit and why (#11065)
+ *   node tooling/beta/beta-host.mjs keep <sha> <until> [<by>]   move the beta to <sha>, a commit on main (or the one it
+ *                                             serves), and keep it there until <until> (an ISO time, at most KEEP_MAX_H
+ *                                             hours from the ask): the launch candidate, so a 48-hour tester starts on it,
+ *                                             ends its visits on that same build, and its count is stored for it; `move`
+ *                                             ends it, `keep <sha> now` lets it go (keptFor)
  *   node tooling/beta/beta-host.mjs check [--state <dir>]   the TEST funds check alone, on the beta stack (or another
  *                                             stack's state folder); exit 1 on any finding. `--hosted <beta-host>`
  *                                             also passes the exact hosted allow list: the test networks' hosts and the
@@ -70,6 +75,7 @@ import { fileURLToPath } from 'node:url';
 import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import {
   AGENTS_INVITE_PREFIX,
+  agentsInvite,
   INVITED_RECENT_MS,
   TOKEN_RE,
   invitedPaths,
@@ -146,6 +152,8 @@ export function betaPaths(home = os.homedir()) {
     moveNow: path.join(root, 'move-now'),
     /** Present while a move back is asked for (`beta-host.mjs back`): the commit and the bad one; the next round uses it once. */
     backTo: path.join(root, 'back-to.json'),
+    /** Present while a tester asks the beta to keep the commit it serves (`beta-host.mjs keep`): { sha, until, by, at }. */
+    keep: path.join(root, 'keep.json'),
     /** Present while one walk is opted in to the owner's wallet provider (`beta-host.mjs owner-walk <email>`): that email. */
     ownerWalk: path.join(root, 'owner-walk'),
   };
@@ -233,14 +241,22 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
  * wave opens them all again before the old ones close: 800. The TEST profile's 64 per address and 200 per hub refused
  * the room's 65th socket, and its storm ban then shut the whole network out for 20 s. Both are BETA_WS_SOCKETS; the
  * ban stays on, since the room never reaches the cap (beta-sockets.test.mjs).
+ * `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS` is BETA_VENUE_CONNECTION_TTL_SECONDS, below.
  */
 const BETA_WS_SOCKETS = '1000';
+/**
+ * A tester's signed venue connection lasts a day (TEST), not the journeys' one minute: on the minute, the room read
+ * "Connection expired" at the time it was signed (#14305). svc-protocol takes 30 s to 30 days.
+ */
+const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
 const betaStackSettings = (ceiling) =>
   Object.freeze({
     LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
     LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
     // The stack reaches the live test network only with this beside hl-testnet; builders' stacks on this box lack it (#11061).
     LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+    // The desk's public outside sources (coin facts, headlines, option quotes): the beta's alone, never a CI run's.
+    LOCAL_STACK_DESK_OUTSIDE_SOURCES: 'on',
     LOCAL_STACK_TEST_MARKETS: 'off',
     LOCAL_STACK_VALUATION_PRICES: 'test',
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
@@ -251,6 +267,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_CHAIN_HISTORY: '3600',
     LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
     LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS: BETA_WS_SOCKETS,
+    LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
   });
 const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 /** The custody switch every process of the beta stack runs (BETA_STACK_SETTINGS), as launch does. */
@@ -771,6 +788,22 @@ export function viewerRows(rows, token) {
   });
 }
 
+/** The mailed codes a tour may fill (beta-front.mjs TOUR_CODE_PATH): the sign-up, sign-in and new-device codes. */
+const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
+
+/**
+ * The one code the tour fills (#14350): of `viewer`'s own rows (viewerRows, the rows their mailbox page shows), the newest
+ * still-unexpired code mailed for one of `purposes`; null for anything else, and always null without a viewer.
+ */
+function tourCode(text, viewer, purposes, now = Date.now()) {
+  const wanted = [].concat(purposes).filter((p) => TOUR_CODE_PURPOSES.includes(p));
+  if (!viewer || wanted.length === 0) return null;
+  const row = mailboxRows(text, { now, hours: 0, max: Infinity, viewer }).find(
+    (r) => wanted.includes(r.purpose) && /^\d{4,12}$/.test(r.code ?? '') && Date.parse(r.expires) > now,
+  );
+  return row ? { purpose: row.purpose, email: row.email, code: row.code, expires: row.expires } : null;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
@@ -841,11 +874,23 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
     try {
       text = fs.readFileSync(path.join(paths.state, 'email-outbox.log'), 'utf8');
     } catch {}
+    // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
+    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
+    const url = new URL(req.url ?? '/', 'http://mailbox.invalid');
+    if (url.pathname === '/code') {
+      // The tour's one code (#14350), behind every gate above: only a named viewer's own newest code, never every row.
+      const found = viewer === undefined ? null : tourCode(text, String(viewer), (url.searchParams.get('purpose') ?? '').split(','));
+      const body = JSON.stringify(found ?? { code: null });
+      res.writeHead(viewer === undefined ? 403 : found ? 200 : 404, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
     // Through the public front, each viewer sees only their own addresses' mail (beta-front.mjs VIEWER_HEADER); on the
     // box's own loopback, without the header, every row.
-    // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
-    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
     res.end(
       mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
         status: readJson(paths.status),
@@ -863,10 +908,11 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
 /**
  * How many invited testers are on now: seen in the last INVITED_RECENT_MS on the mailbox or, on any request, through the
  * public front (beta-front.mjs seen.json), so a tester who signs in by passkey and never opens the mailbox holds the
- * beta too (#12399).
+ * beta too (#12399). The agents' own invite (agentsInvite: every walk and ready check signs in under it) is never a
+ * tester, so their walks never hold main to the daily slot (#13948).
  */
 export function testersOn(paths, now = Date.now()) {
-  return readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen }).size;
+  return [...readInvited(paths.invited, { seenSince: now - INVITED_RECENT_MS, seen: paths.seen })].filter((t) => !agentsInvite(t)).length;
 }
 
 function log(paths, line) {
@@ -1059,6 +1105,32 @@ export function askBack(paths, { sha, bad }, now = new Date()) {
   fs.writeFileSync(paths.backTo, `${JSON.stringify({ sha, bad, at: now.toISOString() })}\n`);
 }
 
+/** The longest a keep lasts from its ask: a tester's next-day visit is due 24 hours after its first (project-state
+ *  tooling/beta/tester.mjs VISITS), and a stuck asker never freezes the beta longer. */
+export const KEEP_MAX_H = 30;
+
+/**
+ * Ask the beta to move to `sha` and keep it until `until`. A tester's day spans a move otherwise: with nobody seen the
+ * beta follows each merge, and with testers on it moves at the daily slot, so every tester that passed its first visit
+ * ran its next-day visit on another build, and the build it started on was never the one served when its count and its
+ * last step were read (5 of 5, 4 to 7 Dec).
+ */
+export function askKeep(paths, { sha, until, by = null }, now = new Date()) {
+  fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.keep, `${JSON.stringify({ sha, until, by, at: now.toISOString() })}\n`);
+}
+
+/**
+ * The keep a round honours: its time hasn't come, nor KEEP_MAX_H hours from the ask, and its commit is not the one that
+ * failed to come up (`refused`). { sha, until, by } or null.
+ */
+function keptFor(keep, refused, now) {
+  if (!keep?.sha || keep.sha === refused) return null;
+  const until = Math.min(Date.parse(keep.until ?? ''), Date.parse(keep.at ?? '') + KEEP_MAX_H * 3_600_000);
+  if (!Number.isFinite(until) || until <= now) return null;
+  return { sha: keep.sha, until: new Date(until).toISOString(), by: keep.by ?? null };
+}
+
 /**
  * The hold a round keeps (#11065): a new ask sets it, with the main of this round; it lasts while main is still that
  * commit or the bad one, and a move on demand ends it. Returns the hold, or null, and a log line when it changed.
@@ -1186,7 +1258,15 @@ export async function round(paths = betaPaths(), io = {}) {
     : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   const held = hold.held;
-  const target = held ? held.sha : mainTarget;
+  // A keep (askKeep): the beta moves to the asked commit and stays there while a tester's day runs on it; a move on
+  // demand or a move back ends it.
+  const keepAsk = readJson(paths.keep, null);
+  const kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
+  if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
+  const target = held ? held.sha : kept ? kept.sha : mainTarget;
+  const keptWhy = kept
+    ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
+    : null;
   const heldWhy = held
     ? `held on ${held.sha.slice(0, 9)} (beta-host.mjs back)${held.bad ? `: ${held.bad.slice(0, 9)} broke testers` : ''}; main waits until it moves past ${held.mainAt.slice(0, 9)} (beta-host.mjs move ends the hold now)`
     : null;
@@ -1198,7 +1278,7 @@ export async function round(paths = betaPaths(), io = {}) {
     at: process.env.BETA_MOVE_AT ?? BETA_MOVE_AT,
     asked,
   });
-  const slot = held ? { due: true, why: heldWhy } : due;
+  const slot = held ? { due: true, why: heldWhy } : kept ? { due: head !== kept.sha, why: keptWhy } : due;
   const step = decide({ screening, head, target, due: slot.due, refused: held ? null : refused?.sha });
   log(paths, `round: ${step} (checkout ${head.slice(0, 9)}, main ${target.slice(0, 9)})`);
   if (step === 'blocked')
@@ -1211,13 +1291,15 @@ export async function round(paths = betaPaths(), io = {}) {
   if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
   let why = held
     ? heldWhy
-    : step === 'update'
-      ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
-      : head === target
-        ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
-        : refused
-          ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
-          : slot.why;
+    : kept
+      ? keptWhy
+      : step === 'update'
+        ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+        : head === target
+          ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+          : refused
+            ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
+            : slot.why;
   const record = () =>
     fs.writeFileSync(
       paths.served,
@@ -1226,7 +1308,7 @@ export async function round(paths = betaPaths(), io = {}) {
   const end = (status) => {
     if (status.state === 'up') good = status.sha;
     record();
-    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}) });
+    return finish(paths, { ...status, why, ...(refused ? { refused } : {}), ...(held ? { held } : {}), ...(kept ? { kept } : {}) });
   };
   const chain = anvil(paths);
   log(paths, chain.line);
@@ -1521,6 +1603,30 @@ async function backupIfDue(paths, now = Date.now()) {
   if (code !== 0) log(paths, `backup: exited ${code}; see the line above and backup.json`);
 }
 
+/** How often the wait between rounds looks for an ask. */
+const ASK_POLL_MS = 15_000;
+
+/**
+ * An ask the wait between rounds starts the next round for: a move (`beta-host.mjs move`), a move back (`back`), or a
+ * keep (`keep`) written since the last round started (#14577); a keep the last round already read stays until its time
+ * and must not wake every poll.
+ */
+function askWaiting(paths, since) {
+  if (fs.existsSync(paths.moveNow) || fs.existsSync(paths.backTo)) return true;
+  try {
+    // A file's time comes from the kernel's coarse clock, a few ms behind Date.now(): a second's slack, at worst one
+    // extra round that finds nothing to do.
+    return fs.statSync(paths.keep).mtimeMs >= since - 1000;
+  } catch {
+    return false;
+  }
+}
+
+/** The wait between rounds: `ms`, or until an ask (askWaiting), looked for every ASK_POLL_MS, so it starts within 15 seconds. */
+export async function waitForRound(paths, { ms, since, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) }) {
+  for (const until = clock() + ms; clock() < until && !askWaiting(paths, since);) await sleep(ASK_POLL_MS);
+}
+
 async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
@@ -1530,6 +1636,7 @@ async function serve(paths) {
   reportsLoop(paths);
   downLoop(paths);
   for (;;) {
+    const roundStart = Date.now();
     try {
       await round(paths);
     } catch (err) {
@@ -1576,12 +1683,7 @@ async function serve(paths) {
       } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
-    // A move asked for on demand (`beta-host.mjs move`) starts the next round within 15 seconds.
-    for (
-      const until = Date.now() + nextRoundIn(readJson(paths.status, null), everyMin);
-      Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);
-    )
-      await new Promise((r) => setTimeout(r, 15_000));
+    await waitForRound(paths, { ms: nextRoundIn(readJson(paths.status, null), everyMin), since: roundStart });
   }
 }
 
@@ -1660,7 +1762,7 @@ const FRONT_SERVICE = 'intafaced-beta-front.service';
  */
 export function frontUnitText(paths) {
   return `[Unit]
-Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, for https://beta.intafaced.com (cloudflared)
+Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
 
 [Service]
@@ -1778,6 +1880,24 @@ async function main(argv) {
   if (cmd === 'move') {
     askMove(paths);
     console.log(`asked: the supervisor moves the beta to main within 15 seconds (${paths.moveNow}); status: beta-host.mjs status`);
+    return;
+  }
+  if (cmd === 'keep') {
+    const s = readJson(paths.status, {}) ?? {};
+    const [want, when, by] = rest;
+    if (!want || !when) throw new Error('keep <sha> <until> [<by>]: name a commit on main and an ISO time (or now)');
+    if (want.startsWith('-')) throw new Error(`${want} is not a commit: name a commit, not an option`);
+    const r = git(paths.checkout, 'rev-parse', '--verify', '--quiet', `${want}^{commit}`);
+    const sha = r.stdout.trim();
+    if (r.status !== 0 || !sha) throw new Error(`${want} is not a commit in the beta checkout (${paths.checkout})`);
+    if (sha !== s.sha && git(paths.checkout, 'merge-base', '--is-ancestor', sha, 'origin/main').status !== 0)
+      throw new Error(`${sha.slice(0, 9)} is not on main: the beta keeps only a commit main has had`);
+    const until = when === 'now' ? new Date().toISOString() : when;
+    if (!Number.isFinite(Date.parse(until))) throw new Error(`${until} is not a time`);
+    askKeep(paths, { sha, until, by: by ?? null });
+    console.log(
+      `asked: the beta keeps ${sha.slice(0, 9)} until ${until} (at most ${KEEP_MAX_H} h; ${paths.keep}); status: beta-host.mjs status`,
+    );
     return;
   }
   if (cmd === 'back') {

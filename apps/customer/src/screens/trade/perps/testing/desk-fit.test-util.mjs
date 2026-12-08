@@ -11,8 +11,24 @@ export const LEAST_PLOT = 12 * 16;
  * headers, are what widen the table.
  */
 const LIVE_FIGURES = {
-  'BTC-PERP': { mark: '59990', rate: '0.0000125', openInterest: '28412.53', change: '-3813', changePct: '-0.0598', volume: '2845123456.7' },
-  'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8', change: '112.35', changePct: '0.0389', volume: '912345678.9' },
+  'BTC-PERP': {
+    mark: '59990',
+    rate: '0.0000125',
+    openInterest: '28412.53',
+    open: '63803',
+    change: '-3813',
+    changePct: '-0.0598',
+    volume: '2845123456.7',
+  },
+  'ETH-PERP': {
+    mark: '3000',
+    rate: '-0.0000125',
+    openInterest: '612345.8',
+    open: '2887.65',
+    change: '112.35',
+    changePct: '0.0389',
+    volume: '912345678.9',
+  },
 };
 
 /**
@@ -25,6 +41,7 @@ const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTG
   mark: '100',
   rate: '0.0000125',
   openInterest: '1500',
+  open: '87.5',
   change: '12.5',
   changePct: '0.1429',
   volume: '123456.7',
@@ -42,6 +59,8 @@ export async function publishLiveFigures(page, overrides = {}) {
       ...Object.fromEntries(['last', 'high', 'low', 'baseVolume', 'bid', 'ask', 'spread'].map((none) => [none, null])),
       quoteVolume: live.volume,
       mark: live.mark,
+      // As svc-trade publishes a day's move: the price 24 hours ago beside the change from it (user-venue-door.ts dayMove).
+      open: live.open,
       change: live.change,
       changePct: live.changePct,
     },
@@ -111,13 +130,16 @@ export async function routeDeskSettings(page, namespace = 'trade.desk.settings',
 
 /**
  * The venue's public chart reads, which the demo world leaves unanswered: the markets a chart may show or compare (the
- * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them.
+ * demo world's perpetuals, marked TEST) and each one's candles, the venue's own as the demo world records them. With
+ * `more`, the simulator's perpetuals (MORE_PERPS) are listed after them too, each drawn from ETH-PERP's recorded candles.
  */
-export async function routeChartMarkets(page) {
+export async function routeChartMarkets(page, { more = false } = {}) {
   await page.route(/\/api\/v1\/venue\/chart-markets(\?|$)/, (route) => {
     const listed = demoAnswer(route.request().url().replace('chart-markets', 'markets'), 'GET', null, { signedIn: true, now: DEMO_NOW });
     if (!listed || listed.status !== 200) return route.fallback();
-    const value = listed.json.value.map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
+    const template = listed.json.value.find((m) => m.symbol === 'ETH-PERP');
+    const extra = more && template ? MORE_PERPS.map((m) => ({ ...template, symbol: m.symbol, baseAsset: m.baseAsset })) : [];
+    const value = [...listed.json.value, ...extra].map(({ symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status }) => {
       return { symbol, kind, baseAsset, quoteAsset, tickSize, lotSize, status };
     });
     const intervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -126,7 +148,10 @@ export async function routeChartMarkets(page) {
     });
   });
   await page.route(/\/api\/v1\/venue\/chart-candles\?/, (route) => {
-    const answer = demoAnswer(route.request().url().replace('chart-candles', 'candles'), 'GET', null, { signedIn: true, now: DEMO_NOW });
+    const url = new URL(route.request().url().replace('chart-candles', 'candles'));
+    for (const [name, symbol] of url.searchParams)
+      if (more && MORE_PERPS.some((m) => m.symbol === symbol)) url.searchParams.set(name, 'ETH-PERP');
+    const answer = demoAnswer(url.toString(), 'GET', null, { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
     return route.fulfill({ status: answer.status, json: { ...answer.json, depth: 720 } });
   });
@@ -177,8 +202,11 @@ export async function routeDayTicker(page) {
         ask: null,
         spread: null,
         mark: '58847',
+        // As svc-trade publishes a day's move (user-venue-door.ts dayMove): the price 24 hours ago, the change from it, and
+        // their exact ratio.
+        open: '62660',
         change: '-3813',
-        changePct: '-0.0608',
+        changePct: '-0.060852218321097989',
       },
     };
     await route.fulfill({ status: answer.status ?? 200, json: body });
@@ -235,6 +263,86 @@ export function useDemoNode() {
   test.afterAll(async () => {
     await node?.close();
   });
+}
+
+/** The demo world's signed-in person, as its session answer names them. */
+const DEMO_USER = '00000000-0000-4000-8000-000000000001';
+
+/**
+ * The person's price alerts kept as svc-notify keeps them, in memory for one test: what the desk saves, edits and deletes
+ * is what the next read (a reload's included) lists. `fire` marks one fired at a mark and logs its firing, as the service
+ * does when the price reaches it. `writes` are the changes sent, in order.
+ */
+export async function routeDeskAlerts(page) {
+  const store = { items: [], triggers: [], writes: [] };
+  let made = 0;
+  const reply = (route, data) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
+  const evaluation = { markSource: 'live', canFire: true, code: null };
+  store.fire = (id, markPrice, firedAt) => {
+    const row = store.items.find((one) => one.id === id);
+    Object.assign(row, { status: 'fired', firedAt, fireCount: 1, lastFiredAt: firedAt, updatedAt: firedAt });
+    store.triggers.unshift({
+      seq: 1,
+      alertId: id,
+      marketId: row.market.symbol,
+      condition: row.condition,
+      targetPrice: row.targetPrice,
+      markPrice,
+      firedAt,
+      notificationId: null,
+      deliveries: [],
+      webhook: null,
+    });
+  };
+  await page.route(/\/api\/notify\/trpc\/notify\.(alerts|alertTriggers|createAlert|updateAlert|deleteAlert)(\?|$)/, (route) => {
+    const proc = new URL(route.request().url()).pathname.split('/').pop();
+    if (proc === 'notify.alerts') return reply(route, { items: store.items, evaluation });
+    if (proc === 'notify.alertTriggers') return reply(route, { retentionDays: 30, items: store.triggers });
+    const body = route.request().postDataJSON();
+    store.writes.push({ proc, body });
+    const at = new Date(DEMO_NOW).toISOString();
+    if (proc === 'notify.createAlert') {
+      made += 1;
+      const row = {
+        id: `00000000-0000-4000-8000-${String(made).padStart(12, '0')}`,
+        userId: DEMO_USER,
+        marketId: body.market.symbol,
+        market: body.market,
+        kind: body.kind,
+        direction: body.direction,
+        condition: body.condition,
+        targetPrice: body.targetPrice,
+        status: 'active',
+        firedAt: null,
+        createdAt: at,
+        updatedAt: at,
+        // What the service answers for a field the desk does not set.
+        name: null,
+        message: null,
+        expiresAt: null,
+        extras: [],
+        frequency: 'once',
+        source: 'mark',
+        fireCount: 0,
+        lastFiredAt: null,
+        stopReason: null,
+        channels: null,
+        webhookUrl: null,
+      };
+      store.items.unshift(row);
+      return reply(route, { alert: row, evaluation });
+    }
+    const row = store.items.find((one) => one.id === body.id);
+    if (proc === 'notify.updateAlert') {
+      const { id: _, ...edit } = body;
+      Object.assign(row, edit, { updatedAt: at });
+      return reply(route, { alert: row });
+    }
+    store.items = store.items.filter((one) => one.id !== body.id);
+    return reply(route, { deleted: Boolean(row) });
+  });
+  return store;
 }
 
 /**

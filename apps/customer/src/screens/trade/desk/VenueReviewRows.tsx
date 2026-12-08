@@ -187,9 +187,9 @@ export function VenueReviewRows({
           </div>
         ) : null}
         <div>
-          <dt>{t('Client id')}</dt>
-          <dd className="lt-num" data-line="client-id" data-testid="client-order-id">
-            {intent.clientOrderKey}
+          <dt>{t('Sent once')}</dt>
+          <dd data-line="client-id" data-testid="client-order-id" data-order-key={intent.clientOrderKey}>
+            {t('Sent once line')}
           </dd>
         </div>
         <div>

@@ -30,7 +30,8 @@ export type SignResult =
     };
 
 export type SignRequest =
-  | { kind: 'typedData'; typedData: TypedDataDocument }
+  /** `purpose`: what the signature is for, in the room's own words, above the exact data. */
+  | { kind: 'typedData'; typedData: TypedDataDocument; purpose?: string }
   | { kind: 'message'; message: string }
   | {
       kind: 'transaction';

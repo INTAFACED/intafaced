@@ -5,9 +5,7 @@ import {
   quantDisclosureCountsOutputSchema,
   quantDisclosureCurrentSchema,
   quantDisclosurePublishInputSchema,
-  quantDisclosureStatusOutputSchema,
 } from './quant-disclosure.js';
-import * as root from './index.js';
 
 describe('quant disclosure', () => {
   it('writes an acceptance under a business key, never a random one', () => {
@@ -58,21 +56,5 @@ describe('quant disclosure', () => {
       asOf: '2026-10-20T12:00:00.000Z',
     });
     expect(Object.keys(parsed.versions[0] ?? {}).sort()).toEqual(['acceptances', 'publishedAt', 'version']);
-  });
-
-  it('shows an unaccepted status with no time', () => {
-    expect(
-      quantDisclosureStatusOutputSchema.safeParse({
-        strategyId: 's',
-        strategyVersion: 1,
-        disclosure: { published: false },
-        accepted: false,
-        acceptedAt: null,
-      }).success,
-    ).toBe(true);
-  });
-
-  it('is exported from the root', () => {
-    expect(root.quantDisclosureAcceptKey).toBe(quantDisclosureAcceptKey);
   });
 });

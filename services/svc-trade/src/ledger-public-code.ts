@@ -1,4 +1,4 @@
-import { InsufficientFundsError, LedgerError, POST_ATTEMPTS_FIELD, stampPostAttempts } from '@intafaced/ledger-client';
+import { LedgerError, POST_ATTEMPTS_FIELD, stampPostAttempts } from '@intafaced/ledger-client';
 
 /**
  * The one place a ledger refusal becomes the code svc-trade publishes (DV-errors-02).
@@ -18,7 +18,20 @@ import { InsufficientFundsError, LedgerError, POST_ATTEMPTS_FIELD, stampPostAtte
 export const POSTING_FROZEN = 'posting_frozen';
 export const SETTLEMENT_PENDING = 'trade.settlement_pending';
 
-const LEDGER_FROZEN = 'ledger.frozen';
+/**
+ * What a client reads for the posting freeze, wherever it stopped a post. svc-ledger's own message carries the free-text
+ * reason the founders gave when they froze posting; that is an operator note, never published.
+ */
+export const POSTING_FROZEN_MESSAGE = 'Ledger posting is paused platform-wide';
+
+/**
+ * The ledger codes svc-trade publishes in its own words, keyed by the ledger's code: the published message, the code
+ * when the caller proved the post refused before the engine, and the code otherwise. Words only: whether a post
+ * committed is read by the caller through `post-outcome.ts`, never here.
+ */
+const OWN_WORDS: Partial<Record<string, { readonly message: string; readonly beforeEngine: string; readonly otherwise: string }>> = {
+  'ledger.frozen': { message: POSTING_FROZEN_MESSAGE, beforeEngine: POSTING_FROZEN, otherwise: SETTLEMENT_PENDING },
+};
 
 /**
  * The ledger's `ledger.frozen`, proven to have refused the order's first hold before the order reached the engine.
@@ -40,23 +53,18 @@ export class FrozenBeforeEngineError extends LedgerError {
  * deleted): a posting-freeze refusal is marked as such. Any other error comes back unchanged.
  */
 export function refusedBeforeEngine(err: unknown): unknown {
-  if (!(err instanceof LedgerError) || err instanceof InsufficientFundsError || err instanceof FrozenBeforeEngineError) return err;
-  return err.code === LEDGER_FROZEN ? new FrozenBeforeEngineError(err) : err;
+  if (!(err instanceof LedgerError) || err instanceof FrozenBeforeEngineError) return err;
+  return OWN_WORDS[err.code] ? new FrozenBeforeEngineError(err) : err;
 }
-
-/**
- * What a client reads for the posting freeze, wherever it stopped a post. svc-ledger's own message carries the free-text
- * reason the founders gave when they froze posting; that is an operator note, never published.
- */
-export const POSTING_FROZEN_MESSAGE = 'Ledger posting is paused platform-wide';
 
 /** The published message for a ledger error: the posting freeze's fixed words, every other message as thrown. */
 export function publicLedgerMessage(err: LedgerError): string {
-  return err.code === LEDGER_FROZEN ? POSTING_FROZEN_MESSAGE : err.message;
+  return OWN_WORDS[err.code]?.message ?? err.message;
 }
 
 /** The published code for a ledger error; every code but the posting freeze passes through unchanged. */
 export function publicLedgerCode(err: LedgerError): string {
-  if (err.code !== LEDGER_FROZEN) return err.code;
-  return err instanceof FrozenBeforeEngineError ? POSTING_FROZEN : SETTLEMENT_PENDING;
+  const own = OWN_WORDS[err.code];
+  if (!own) return err.code;
+  return err instanceof FrozenBeforeEngineError ? own.beforeEngine : own.otherwise;
 }

@@ -10,6 +10,8 @@ import { flowCopy } from './order-flow-copy';
 import { spreadOf, type FlowMarket } from './order-flow';
 import { scaled, type Reference } from './order-math';
 import { UNSUPPORTED_TYPES } from './tif';
+import { Select } from '@intafaced/ui/lit';
+import { TextField } from '@intafaced/ui/lit/templates';
 
 export type ChartOrderType = 'market' | 'limit' | string;
 
@@ -110,37 +112,30 @@ export const ChartTrade = memo(function ChartTrade({ market, reference, amount, 
       >
         {t('Chart buy', { price: ask === null ? t('Chart no price') : fmtPrice(ask, market.tickSize) })}
       </Button>
-      <label className="lt-field">
-        <span>{t('Order type')}</span>
-        <select
-          value={type}
-          onChange={(event) => {
-            setType(event.target.value as ChartOrderType);
-            setNote(null);
-          }}
-        >
-          <option value="market">{t('Type market')}</option>
-          <option value="limit">{t('Type limit')}</option>
-          {refusedTypes.map((kind) => (
-            <option key={kind.id} value={kind.id}>
-              {kind.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="lt-field">
-        <span>{t('Click amount', { asset: market.base })}</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={amount}
-          onChange={(event) => {
-            onAmount(event.target.value);
-            setNote(null);
-          }}
-        />
-      </label>
+      <Select
+        label={t('Order type')}
+        value={type}
+        options={[
+          { value: 'market', label: t('Type market') },
+          { value: 'limit', label: t('Type limit') },
+          ...refusedTypes.map((kind) => ({ value: kind.id, label: kind.label })),
+        ]}
+        onChange={(value) => {
+          setType(value as ChartOrderType);
+          setNote(null);
+        }}
+      />
+      <TextField
+        label={t('Click amount', { asset: market.base })}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={amount}
+        onChange={(value) => {
+          onAmount(value);
+          setNote(null);
+        }}
+      />
       {note ? (
         <p className="lt-note lt-note-bad" role="status" data-testid="of-chart-note" data-tone={note.tone} data-code={note.code}>
           {note.text}

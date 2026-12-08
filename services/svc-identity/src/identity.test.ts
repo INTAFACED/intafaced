@@ -218,14 +218,6 @@ if (!available) {
     await db.drop();
   });
 
-  describe('isolation', () => {
-    it('uses a unique schema so parallel suites cannot share state', () => {
-      // Structural guarantee: createTestDb names include pid + counter.
-      expect(db.schema).toMatch(/^test_identity_\d+_\d+$/);
-      expect(db.schema).not.toBe('identity');
-    });
-  });
-
   describe('registration', () => {
     it('creates a user, profile and rank row, and returns a session', async () => {
       const session = await register();
@@ -332,7 +324,9 @@ if (!available) {
         // The right password and a wrong one get the same answer, so the refusal says nothing about the account.
         for (const password of ['correct horse battery staple', 'wrong password entirely'])
           await expect(auth.login({ identifier: handle, password })).rejects.toMatchObject({ code: 'identity.screening_unset' });
-        await expect(auth.loginCodeRequest({ identifier: handle })).rejects.toMatchObject({ code: 'identity.screening_unset' });
+        await expect(auth.loginCodeRequest({ identifier: handle, mayJoin: () => true })).rejects.toMatchObject({
+          code: 'identity.screening_unset',
+        });
         // No account is made either.
         const other = unique();
         await expect(

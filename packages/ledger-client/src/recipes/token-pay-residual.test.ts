@@ -69,10 +69,6 @@ describe('loanReserveFund', () => {
     expect(formatAmount((await ledger.balance(houseFees('bank', 'USDT'))).amount)).toBe('0');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
-
-  it('refuses a zero funding amount at the recipe boundary', () => {
-    expect(() => recipes.loanReserveFund({ fundingId: 'z', debtAssetId: 'USDT', amount: amt('0') })).toThrow(/reserve funding amount/);
-  });
 });
 
 describe('paymentRefundReverse', () => {

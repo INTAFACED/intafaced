@@ -85,7 +85,7 @@ test('desk at 1440x900: Accessible colours, turned on in Settings, changes the l
     await routeDeskSettings(page);
     await routeDayTicker(page);
   });
-  // The chart's day change is a loss (BTC-PERP down 6.08%): drawn in the loss colour.
+  // The chart's day change is a loss (BTC-PERP down 6.09%): drawn in the loss colour.
   const loss = page.getByTestId('perps-chart-change');
   await expect(loss).toHaveAttribute('data-direction', 'down');
   const colourOf = () => loss.evaluate((el) => getComputedStyle(el).color);

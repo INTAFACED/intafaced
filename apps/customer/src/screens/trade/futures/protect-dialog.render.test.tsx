@@ -6,7 +6,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProtectionView, VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
-import type { RunAction } from '../../../features/trade/venue/VenueKit';
+import type { ActionResult, RunAction } from '../../../features/trade/venue/VenueKit';
 import { ProtectDialog } from './VenueProtect';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -445,6 +445,145 @@ describe('ProtectDialog moving a stop to the wrong side of the mark', () => {
   });
 });
 
+// A move places the new stop first and cancels the old one only once the venue took the new one, so a move never
+// leaves the position with less protection than it had.
+describe('ProtectDialog moving a stop places the new one before cancelling the old', () => {
+  const acceptedRun = (): ActionResult => ({
+    kind: 'outcome',
+    outcome: { definite: true, accepted: true, venueRef: null, order: null, asOf: '2026-12-05T00:00:00Z' },
+    reused: false,
+    clientOrderId: null,
+    nonce: '1',
+  });
+
+  function renderAndMove(run: RunAction, to: string, position: VenuePosition = POSITION) {
+    act(() => {
+      root.render(
+        <ProtectDialog
+          market={MARKET}
+          position={position}
+          side="long"
+          owner={OWNER}
+          venueName="TEST Venue"
+          run={run}
+          onClose={() => undefined}
+        />,
+      );
+    });
+    act(() => {
+      setInput(inputByLabel('New trigger price'), to);
+    });
+    return act(async () => {
+      buttonByText('Move').click();
+    });
+  }
+
+  it('submits the new stop before it cancels the old one', async () => {
+    const order: string[] = [];
+    const run = vi.fn<RunAction>(async () => {
+      order.push('cancel');
+      return acceptedRun();
+    });
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockImplementationOnce(async () => {
+      order.push('place');
+      return acceptedSubmit();
+    });
+    await renderAndMove(run, '2400');
+    await flush();
+
+    expect(order).toEqual(['place', 'cancel']);
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'stop_loss',
+      triggerPrice: '2400',
+      quantity: '0.3',
+      side: 'sell',
+      replaces: '0x01',
+    });
+    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+  });
+
+  it('moves a stop larger than what is left after a partial close onto what the position holds now', async () => {
+    const run = vi.fn<RunAction>(async () => acceptedRun());
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockResolvedValueOnce(acceptedSubmit());
+    // The stop rests for 0.3; part of the position closed since, so it holds 0.12.
+    await renderAndMove(run, '2400', { ...POSITION, size: '0.12' });
+    await flush();
+
+    expect(createProtection.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'stop_loss',
+      triggerPrice: '2400',
+      quantity: '0.12',
+      replaces: '0x01',
+    });
+    expect(run).toHaveBeenCalledWith({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'protection:stop-2300' });
+    expect(host.querySelector('[data-testid="protection-refusal"]')).toBeNull();
+  });
+
+  it('cancels nothing when the new stop is refused before signing, and says the old stop still rests', async () => {
+    const run = vi.fn<RunAction>();
+    createProtection.mockResolvedValueOnce({ ok: false, message: 'TEST venue did not answer', code: 'trade.venue_unavailable' });
+    await renderAndMove(run, '2400');
+    await flush();
+
+    expect(run).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain(
+      'The new stop loss at 2400 was not placed: TEST venue did not answer. Nothing was cancelled: your stop loss at 2300 still rests.',
+    );
+    expect(refusal).toContain('trade.venue_unavailable');
+    expect(host.querySelector('[data-testid="protection-move"]')).not.toBeNull();
+  });
+
+  it('cancels nothing when the venue refuses the new stop, and says the old stop still rests', async () => {
+    const run = vi.fn<RunAction>();
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockResolvedValueOnce({
+      ok: true,
+      data: { outcome: { definite: true, accepted: false, refusal: { code: 'venue_rejected', detail: 'TEST rejected' } } },
+    });
+    await renderAndMove(run, '2400');
+    await flush();
+
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    const refusal = host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '';
+    expect(refusal).toContain('The new stop loss at 2400 was not placed');
+    expect(refusal).toContain('Nothing was cancelled: your stop loss at 2300 still rests.');
+  });
+
+  it('says both stops rest when the new one is placed and the old one is not cancelled', async () => {
+    const run = vi.fn<RunAction>(async (): Promise<ActionResult> => ({
+      kind: 'outcome',
+      outcome: {
+        definite: true,
+        accepted: false,
+        refusal: { venueId: 'test', code: 'venue_rejected', detail: 'TEST rejected' },
+        asOf: '2026-12-05T00:00:00Z',
+      },
+      reused: false,
+      clientOrderId: null,
+      nonce: '2',
+    }));
+    createProtection.mockResolvedValueOnce(preparedVenueProtection('protection:stop-2400'));
+    submit.mockResolvedValueOnce(acceptedSubmit());
+    await renderAndMove(run, '2400');
+    await flush();
+
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '').toContain(
+      'The new stop loss at 2400 rests, and the old one at 2300 was not cancelled',
+    );
+    expect(host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? '').toContain(
+      'Both rest on the venue until you cancel the one at 2300.',
+    );
+  });
+});
+
 // A position that had a stop and lost it (cancelled at the venue or by hand while it stayed open) is said in
 // Exit orders; one with a stop armed, or whose fills are not read, says nothing.
 describe('Exit orders on a position that lost its stop', () => {
@@ -497,5 +636,78 @@ describe('Exit orders on a position that lost its stop', () => {
     mockProtections.list = [{ ...ARMED_STOP, status: 'cancelled' }];
     render(null);
     expect(warning()).toBeNull();
+  });
+});
+
+// J-derivatives-03 #1 on Hyperliquid's test network (daily run 47598039495): the take profit's submit got no definite
+// answer while the box's venue weight was spent, the venue listed it armed a moment later, and the dialog still said
+// "Not known" beside it. An answer read back from the venue's own list settles it.
+describe('ProtectDialog reading back a trigger order the venue gave no definite answer for', () => {
+  const SENT_AS = '0xAB02';
+  const takeProfit = (status: ProtectionView['status']): ProtectionView => ({
+    ...ARMED_STOP,
+    id: 'prot-tp-1',
+    role: 'take_profit',
+    kind: 'take_profit',
+    triggerPrice: '3000',
+    status,
+    clientOrderId: 'prot-client-2',
+    venueClientOrderId: SENT_AS.toLowerCase(),
+  });
+
+  const dialog = () => (
+    <ProtectDialog
+      market={MARKET}
+      position={POSITION}
+      side="long"
+      owner={OWNER}
+      venueName="TEST Venue"
+      run={vi.fn()}
+      onClose={() => undefined}
+    />
+  );
+
+  async function armUnanswered() {
+    const prepared = preparedVenueProtection('protection:tp-3000');
+    createProtection.mockResolvedValueOnce({
+      ...prepared,
+      data: { ...prepared.data, prepared: { ...prepared.data.prepared, venueClientOrderId: SENT_AS } },
+    });
+    submit.mockResolvedValueOnce({ ok: true, data: { outcome: { definite: false } } });
+    act(() => root.render(dialog()));
+    act(() => setInput(inputByLabel('Trigger price'), '3000'));
+    await act(async () => {
+      buttonByText('Arm exit order').click();
+    });
+    await flush();
+  }
+  const outcome = () => host.querySelector('[data-testid="protection-outcome"]')?.textContent ?? null;
+  const refusal = () => host.querySelector('[data-testid="protection-refusal"]')?.textContent ?? null;
+  /** The dialog's poll of the venue's list answers again, now holding `list`. */
+  const venueLists = (list: ProtectionView[]) => {
+    mockProtections.list = list;
+    act(() => root.render(dialog()));
+  };
+
+  it('says "Armed on the venue." once the venue lists the order resting under the client id it was sent with', async () => {
+    await armUnanswered();
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
+
+    venueLists([ARMED_STOP, takeProfit('armed')]);
+    expect(outcome()).toBe('Armed on the venue.');
+    expect(refusal()).toBeNull();
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps "Not known" while the venue lists no such order, or lists it cancelled', async () => {
+    await armUnanswered();
+    venueLists([ARMED_STOP]);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
+    venueLists([ARMED_STOP, takeProfit('cancelled')]);
+    expect(outcome()).toBeNull();
+    expect(refusal()).toContain('Not known: the venue gave no definite answer.');
   });
 });
