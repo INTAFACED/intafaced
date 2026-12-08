@@ -3364,7 +3364,11 @@ export class UserVenueDoor {
     try {
       const venue = await this.venue();
       const sent = signed.signature as VenueSignature;
-      answered = await venue.submit(signed.prepared, sent);
+      // A cancel is safe to send twice (the second finds the order gone), so its answer is taken as given.
+      answered =
+        p.intent.kind === 'cancel_order'
+          ? { definite: true, accepted: true, venueRef: null, order: null, asOf: this.deps.now() }
+          : await venue.submit(signed.prepared, sent);
       answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent }, answered);
     } catch (error) {
       // The venue is down for this attempt. If these bytes were already sent once, the action may be live: answer with
