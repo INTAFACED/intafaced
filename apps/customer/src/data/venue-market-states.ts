@@ -88,7 +88,6 @@ export type VenueModeKey = 'OPEN' | 'PRELAUNCH' | 'LIMIT_ONLY' | 'HALTED' | 'CAN
 export function venueModeOf(m: VenueMarketState): VenueModeKey | null {
   if (m.listing.delisted || m.status === 'delisted') return 'DELISTING';
   if (m.listing.routing === 'stop') return 'HALTED';
-  if (!m.listing.open) return 'PRELAUNCH';
   if (m.status === null) return null;
   if (m.status === 'halted') return 'HALTED';
   if (m.status === 'cancel_only') return 'CANCEL_ONLY';
