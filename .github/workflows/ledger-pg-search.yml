@@ -4,8 +4,9 @@
 # CI's `Rust (svc-ledger)` searches 5,000 cases inside its budget; a case costs about 8 ms on a runner, so a million take
 # about two hours and run here, nightly on main and on a pull request that changes this search, each run on a new seed
 # (its run id; a dispatch may name one) so the nights search different cases. A failure names its seed, worker and case.
+# The count is fixed: a run passes only on the reading for a million cases, so a smaller run can't close the issue.
 #
-# A red run on main opens one `bug` issue with the counterexample (or comments on the open one); the next green run on
+# A red run on main opens one `bug` issue with the counterexample (or comments it on the open one); the next green run on
 # main closes it. A pull request's run only reports: it never writes.
 name: Ledger Postgres search
 
@@ -16,11 +17,11 @@ on:
     paths:
       - .github/workflows/ledger-pg-search.yml
       - crates/svc-ledger/tests/invariants_pg.rs
+      - crates/svc-ledger/tests/invariants.rs
+      - crates/svc-ledger/tests/it.rs
+      - crates/svc-ledger/tests/support/mod.rs
   workflow_dispatch:
     inputs:
-      cases:
-        description: Cases to search (at least 5,000)
-        default: '1000000'
       seed:
         description: Seed (decimal, or hex after 0x); empty takes the run id
         default: ''
@@ -60,6 +61,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
+      LEDGER_PG_INVARIANT_CASES: '1000000'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,10 +73,11 @@ jobs:
         run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Build the test binary
         run: cargo test -p svc-ledger --locked --test it --no-run
+      # The step's own deadline, inside the job's, so a run that hangs ends red, not cancelled, and the report sees it.
       - name: Search
         id: search
+        timeout-minutes: 300
         env:
-          LEDGER_PG_INVARIANT_CASES: ${{ inputs.cases || '1000000' }}
           LEDGER_PG_INVARIANT_SEED: ${{ inputs.seed || github.run_id }}
         run: |
           set -o pipefail
@@ -89,7 +92,7 @@ jobs:
           found=$(grep -m1 -E "I12: counterexample|panicked at|assertion" -A3 "$log" | tr '\n' ' ' | cut -c1-3000 || true)
           echo "counterexample=$found" >> "$GITHUB_OUTPUT"
           # A run that passed but searched fewer cases than asked proves nothing about the rest.
-          if [ "$status" = 0 ] && ! grep -q "I12 Postgres book: $LEDGER_PG_INVARIANT_CASES cases" "$log"; then
+          if [ "$status" = 0 ] && ! grep -qF "I12 Postgres book: $LEDGER_PG_INVARIANT_CASES cases at seed" "$log"; then
             echo "::error::the search passed without its reading for $LEDGER_PG_INVARIANT_CASES cases (did the test skip?)"
             exit 1
           fi
@@ -114,22 +117,22 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --search "in:title \"$ISSUE_TITLE\"" \
+          # The repository's open `bug` issues from the listing, not the search index, which lags a just-opened issue.
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label bug --limit 1000 \
             --json number,title --jq "[.[] | select(.title == env.ISSUE_TITLE) | .number] | first // empty")
           if [ "$RESULT" = success ]; then
             if [ -n "$open" ]; then gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "Green again ($READING): $RUN_URL"; fi
             exit 0
           fi
+          printed=${FOUND:-nothing captured, see the Search step}
+          fence='```'
           if [ -n "$open" ]; then
-            gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Still red ($RESULT): $RUN_URL"
+            printf 'Still red (%s): %s\n\n%s\n%s\n%s\n' "$RESULT" "$RUN_URL" "$fence" "$printed" "$fence" \
+              | gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body-file -
             exit 0
           fi
-          body="The ledger's Postgres search (I12, crates/svc-ledger/tests/invariants_pg.rs) ended $RESULT on main: $RUN_URL
-
-          What it printed:
-          \`\`\`
-          ${FOUND:-nothing: read the run's Search step}
-          \`\`\`
-
-          Reproduce with \`LEDGER_PG_INVARIANT_SEED\` and \`LEDGER_PG_INVARIANT_CASES\` from the run's Search step on a local Postgres, fix the cause in its own bug PR (money behaviour changes only to fix this), and dispatch .github/workflows/ledger-pg-search.yml on main once merged. The next green run closes this issue. Part of project-state#4569."
-          gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label bug --body "$body"
+          printf '%s\n' \
+            "The ledger's Postgres search (I12, crates/svc-ledger/tests/invariants_pg.rs) ended $RESULT on main: $RUN_URL" \
+            '' 'What it printed:' "$fence" "$printed" "$fence" '' \
+            "Reproduce with LEDGER_PG_INVARIANT_SEED and LEDGER_PG_INVARIANT_CASES from the run's Search step on a local Postgres, fix the cause in its own bug PR (money behaviour changes only to fix this), and dispatch .github/workflows/ledger-pg-search.yml on main once merged. The next green run closes this issue. Part of project-state#4569." \
+            | gh issue create -R "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --label bug --body-file -
