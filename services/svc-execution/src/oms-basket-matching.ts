@@ -16,13 +16,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
 export const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
-export const MATCHING_SERVICE_NAME = 'svc-execution';
 
-export type BasketMatchingOrderType = 'market' | 'limit';
-export type BasketMatchingSide = 'buy' | 'sell';
-export type BasketMatchingTif = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'GTD' | 'GTT';
+type BasketMatchingOrderType = 'market' | 'limit';
+type BasketMatchingSide = 'buy' | 'sell';
+type BasketMatchingTif = 'GTC' | 'IOC' | 'FOK' | 'PO' | 'GTD' | 'GTT';
 
-export type OmsBasketMatchingRefuseReason =
+type OmsBasketMatchingRefuseReason =
   | 'matching_unconfigured'
   | 'matching_service_auth_unconfigured'
   | 'matching_unavailable'
@@ -43,7 +42,7 @@ export type OmsBasketMatchingRefuseReason =
   | 'paper_unsupported'
   | 'flatten_remaining_refused';
 
-export type OmsBasketMatchingRefusal = {
+type OmsBasketMatchingRefusal = {
   readonly ok: false;
   readonly reason: OmsBasketMatchingRefuseReason;
   readonly detail: string;
@@ -74,7 +73,7 @@ export type OmsBasketMatchingChildAck = {
   readonly matching: { readonly accepted: true; readonly sequence: number | null };
 };
 
-export type OmsBasketMatchingOk = OmsBasketStartOk & {
+type OmsBasketMatchingOk = OmsBasketStartOk & {
   readonly children: readonly OmsBasketMatchingChildAck[];
 };
 
@@ -92,7 +91,7 @@ export type OmsBasketMatchingKillOutcome = {
   readonly reason?: string;
 };
 
-export type OmsBasketMatchingKillOk = {
+type OmsBasketMatchingKillOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly children: readonly OmsBasketMatchingKillOutcome[];

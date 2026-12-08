@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetBuyingPower, type OmsBuyingPowerRefusal } from './oms-buying-power.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-export type OmsBuyingPowerDoorBody = {
+type OmsBuyingPowerDoorBody = {
   readonly buyingPower?: unknown;
 };
 
@@ -19,12 +19,12 @@ function buyingPowerDoorBody(raw: unknown): OmsBuyingPowerDoorBody {
   return { buyingPower: record.buyingPower };
 }
 
-export type OmsBuyingPowerDoorOk = {
+type OmsBuyingPowerDoorOk = {
   readonly ok: true;
   readonly buyingPower: string;
 };
 
-export type OmsBuyingPowerDoorResult = OmsBuyingPowerDoorOk | OmsBuyingPowerRefusal;
+type OmsBuyingPowerDoorResult = OmsBuyingPowerDoorOk | OmsBuyingPowerRefusal;
 
 export type OmsBuyingPowerDoorDeps = {
   readonly edgeContext: (req: { headers: FastifyRequest['headers']; id: string }) => {
@@ -35,7 +35,7 @@ export type OmsBuyingPowerDoorDeps = {
 };
 
 /** Pure door — tests call this. Missing/blank/invalid buying power refuses. Never slices. */
-export function handleOmsBuyingPowerDoor(body: OmsBuyingPowerDoorBody): OmsBuyingPowerDoorResult {
+function handleOmsBuyingPowerDoor(body: OmsBuyingPowerDoorBody): OmsBuyingPowerDoorResult {
   return refuseUnsetBuyingPower(body.buyingPower);
 }
 
