@@ -89,7 +89,7 @@ export class SelfFreezeLift {
       const open = await tx<Array<{ id: string; available_at: Date; due: boolean; seconds_left: number }>>`
         SELECT id,
                since + make_interval(secs => ${wait}) AS available_at,
-               since + make_interval(secs => ${wait}) <= now() AS due,
+               since + make_interval(mins => ${wait}) <= now() AS due,
                ceil(extract(epoch FROM since + make_interval(secs => ${wait}) - now()))::int AS seconds_left
           FROM account_self_freezes WHERE user_id = ${userId} AND state = 'frozen'`;
       const row = open[0];
