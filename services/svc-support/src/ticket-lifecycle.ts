@@ -41,7 +41,6 @@ export class MemoryLifecycleBook implements LifecycleBook {
 
   async markFirstPublicReply(ticketId: string, at: string): Promise<void> {
     const prior = await this.get(ticketId);
-    if (prior.firstPublicReplyAt !== null) return;
     this.rows.set(ticketId, { ...prior, firstPublicReplyAt: at });
   }
 
@@ -114,7 +113,7 @@ export class SqlLifecycleBook implements LifecycleBook {
       INSERT INTO support.ticket_lifecycle (ticket_id, first_public_reply_at, updated_at)
       VALUES (${ticketId}, ${at}, ${at})
       ON CONFLICT (ticket_id) DO UPDATE SET
-        first_public_reply_at = COALESCE(support.ticket_lifecycle.first_public_reply_at, EXCLUDED.first_public_reply_at),
+        first_public_reply_at = COALESCE(EXCLUDED.first_public_reply_at, support.ticket_lifecycle.first_public_reply_at),
         updated_at = EXCLUDED.updated_at
     `;
   }
