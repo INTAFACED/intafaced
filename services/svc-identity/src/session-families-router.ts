@@ -60,7 +60,7 @@ export function createSessionFamiliesRouter(sql: Sql) {
         if (!known) throw new TRPCError({ code: 'NOT_FOUND', message: 'auth.not_found' });
         const ended = await sql<Array<{ id: string }>>`
           UPDATE sessions SET revoked = true
-          WHERE user_id = ${ctx.principal.userId} AND family_id = ${input.familyId} AND revoked = false
+          WHERE user_id = ${ctx.principal.userId} AND revoked = false
           RETURNING id
         `;
         await closeNavigatorRows(
