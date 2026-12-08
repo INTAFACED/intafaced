@@ -497,7 +497,7 @@ export function journalTrade(
     mfe = excursion(best, max(ZERO, long ? sub(best, entry) : sub(entry, best)));
   }
 
-  const risk = levels.stop === null ? null : mul(abs(sub(entry, levels.stop)), size);
+  const risk = levels.stop === null ? null : mul(abs(sub(exit, levels.stop)), size);
   const rMultiple = risk === null || isZero(risk) || net === null ? null : roundTo(div(net, risk), 4);
   const rMissing =
     levels.stop === null
