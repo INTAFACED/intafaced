@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { failedInAnnotations, failedInLog, freed, newest, testsAdded } from './test-catches.mjs';
+import { casesAdded, casesInAnnotations, casesOf, failedInAnnotations, failedInLog, freed, newest, testsAdded } from './test-catches.mjs';
 
 // A held failure is this change's catch; one main already fails ("Excused") is not (run 47871 on #14581, 7 Dec).
 test('annotations: a held vitest failure counts, an excused one does not', () => {
@@ -83,5 +83,63 @@ test('free: never a listed test, a journey file, a journey-step test or a skippe
   assert.deepEqual(
     freed(files, { 'a.test.ts': {} }, (p) => text[p] ?? '', new Set(['f.test.ts'])),
     ['b.test.ts'],
+  );
+});
+
+// Annotations as GitHub keeps them (check run 147480864174, #14722, 8 Dec): vitest's title names the case.
+test("cases from annotations: the case after the file in vitest's title; a file failed with no case is whole", () => {
+  const ann = [
+    {
+      path: 'packages/venue-adapter/src/latency-mount-vs-tracker.test.ts',
+      title: 'src/latency-mount-vs-tracker.test.ts > connect.latency-grading mount vs tracker (D26-P1-X1) > backend done bar met on tip',
+      message: 'AssertionError',
+    },
+    { path: 'packages/x/src/load.test.ts', title: '', message: 'Failed to load' },
+    {
+      path: '.github',
+      title: 'Held',
+      message: '@intafaced/venue-adapter › packages/venue-adapter/src/latency-mount-vs-tracker.test.ts › c: why',
+    },
+    { path: 'services/svc-pay/src/a.test.ts', title: 'src/a.test.ts > b', message: 'x' },
+    { path: '.github', title: 'Excused: main fails it too', message: '@intafaced/svc-pay › services/svc-pay/src/a.test.ts › b: reason' },
+  ];
+  const c = casesInAnnotations(ann);
+  assert.deepEqual([...c.keys()].sort(), ['packages/venue-adapter/src/latency-mount-vs-tracker.test.ts', 'packages/x/src/load.test.ts']);
+  assert.deepEqual(
+    [...c.get('packages/venue-adapter/src/latency-mount-vs-tracker.test.ts')],
+    ['connect.latency-grading mount vs tracker (D26-P1-X1) > backend done bar met on tip'],
+  );
+  assert.equal(c.get('packages/x/src/load.test.ts'), null);
+});
+
+test('cases a fix adds: each plain title; a created file, or a title built at run time, is whole', () => {
+  const patch = [
+    'diff --git a/a/y.test.ts b/a/y.test.ts',
+    '+++ b/a/y.test.ts',
+    "+  it('refuses a doubled post', () => {",
+    '+  test("keeps the \\"first\\" one", async () => {',
+    "+  it.each([1, 2])('pays %s', (n) => {",
+    'diff --git a/a/z.test.ts b/a/z.test.ts',
+    'new file mode 100644',
+    "+  it('anything', () => {",
+    'diff --git a/a/t.test.ts b/a/t.test.ts',
+    '+  it(`pays ${n}`, () => {',
+  ].join('\n');
+  const c = casesAdded(patch);
+  assert.deepEqual([...c.get('a/y.test.ts')], ['refuses a doubled post', 'keeps the "first" one', 'pays %s']);
+  assert.equal(c.get('a/z.test.ts'), null);
+  assert.equal(c.get('a/t.test.ts'), null);
+});
+
+test("cases per file: the union of the window's catches; any catch naming none keeps the file whole", () => {
+  assert.deepEqual(
+    casesOf([
+      { file: 'a.test.ts', cases: new Set(['x']) },
+      { file: 'a.test.ts', cases: new Set(['y']) },
+      { file: 'b.test.ts', cases: new Set(['x']) },
+      { file: 'b.test.ts', cases: null },
+      { file: 'c.test.ts', cases: null },
+    ]),
+    { 'a.test.ts': ['x', 'y'] },
   );
 });

@@ -94,6 +94,81 @@ export function failedInAnnotations(ann) {
   return [...files];
 }
 
+/**
+ * The cases one failed check run's annotations name, by file: vitest's annotation title is `<file in its package> >
+ * <describe> > <case>`, so its case is what follows the first ` > `. A file the annotations name with no case (a suite
+ * that failed to load) maps to null: the whole file caught it. Excused files are left out as in failedInAnnotations.
+ */
+export function casesInAnnotations(ann) {
+  const files = new Set(failedInAnnotations(ann));
+  const out = new Map();
+  for (const f of files) out.set(f, null);
+  const named = new Map();
+  for (const a of ann) {
+    if (!files.has(a.path)) continue;
+    const i = (a.title ?? '').indexOf(' > ');
+    if (i < 0) continue;
+    if (!named.has(a.path)) named.set(a.path, new Set());
+    named.get(a.path).add(a.title.slice(i + 3).trim());
+  }
+  for (const [f, set] of named) out.set(f, set);
+  return out;
+}
+
+/**
+ * The cases a fix's patch (-U0) adds, by file: each added `it('<title>'`/`test('<title>'` line's title. A file the
+ * patch creates maps to null (every case in it is the fix's), as does one whose added case title is not a plain string.
+ */
+export function casesAdded(patch) {
+  const out = new Map();
+  let file = null;
+  for (const l of String(patch).split('\n')) {
+    const d = /^diff --git a\/(\S+) b\/(\S+)/.exec(l);
+    if (d) {
+      file = TEST_FILE.test(d[2]) ? d[2] : null;
+      continue;
+    }
+    if (!file) continue;
+    if (l.startsWith('new file mode')) {
+      out.set(file, null);
+      file = null;
+      continue;
+    }
+    const m = /^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(l);
+    if (!m) {
+      if (/^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(/.test(l)) out.set(file, null);
+      continue;
+    }
+    if (out.has(file) && out.get(file) === null) continue;
+    if (m[1] === '`' && m[2].includes('${')) {
+      out.set(file, null);
+      continue;
+    }
+    if (!out.has(file)) out.set(file, new Set());
+    out.get(file).add(m[2].replace(/\\(.)/g, '$1'));
+  }
+  return out;
+}
+
+/**
+ * Per file, the cases its catches name: the union over every catch of the window, or nothing (the whole file stays)
+ * when any catch named none. `found`: [{ file, cases: Set|null }].
+ */
+export function casesOf(found) {
+  const by = new Map();
+  for (const { file, cases } of found) {
+    if (by.has(file) && by.get(file) === null) continue;
+    if (cases === null) by.set(file, null);
+    else by.set(file, new Set([...(by.get(file) ?? []), ...cases]));
+  }
+  return Object.fromEntries(
+    [...by]
+      .filter(([, c]) => c && c.size)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([f, c]) => [f, [...c].sort()]),
+  );
+}
+
 /** The newest catch per file, one line each: `<time> <caught|regression> #<pr>[ run <id>][ bug #<issue>]`. */
 export function newest(catches) {
   const out = {};
@@ -320,10 +395,13 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     opt,
     'ann',
   );
+  const found = [];
   ann.forEach((a, i) => {
     const { r } = tests[i];
-    for (const file of failedInAnnotations(a?.annotations?.nodes ?? []))
+    for (const [file, cases] of casesInAnnotations(a?.annotations?.nodes ?? [])) {
       catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+      found.push({ file, cases });
+    }
   });
   const steps = await nodesOf(
     STEPS_Q,
@@ -338,7 +416,10 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
   log(`job logs to read (node:test jobs with no annotation): ${logJobs.length}`);
   await pool(logJobs, 6, async ({ r, job }) => {
     const text = await gh(['api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${job}/logs`], { ...opt, key: `log-${job}` });
-    for (const file of failedInLog(text)) catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+    for (const file of failedInLog(text)) {
+      catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+      found.push({ file, cases: null });
+    }
   });
 
   const fixes = merged.filter((p) => p.bugs.length);
@@ -350,8 +431,12 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       unread++;
       continue;
     }
-    for (const file of testsAdded(git(['show', '--format=', '--no-renames', '-U0', sha])))
+    const patch = git(['show', '--format=', '--no-renames', '-U0', sha]);
+    const added = casesAdded(patch);
+    for (const file of testsAdded(patch)) {
       catches.push({ file, at: p.mergedAt, kind: 'regression', pr: p.number, issue: p.bugs[0] });
+      found.push({ file, cases: added.has(file) ? added.get(file) : null });
+    }
   }
   log(`merged fixes of bugs: ${fixes.length}; ${unread} with no squash commit on main to read`);
 
@@ -374,6 +459,9 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     },
     // A file gone from main since its catch decides nothing (a service removed since).
     catches: Object.fromEntries(Object.entries(newest(catches)).filter(([f]) => have.has(f))),
+    // The cases of a listed file that caught or that a fix added (vitest's names, `<describe> > <case>`, or a case's
+    // own title): the rest of that file may go (REVIEW.md's 2026-12-08 entry). A file not here stays whole.
+    cases: Object.fromEntries(Object.entries(casesOf(found)).filter(([f]) => have.has(f))),
   };
 }
 

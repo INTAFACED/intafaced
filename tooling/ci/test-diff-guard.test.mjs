@@ -562,3 +562,45 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
+
+test('check 8: a listed file cut down to the cases its catches name may lose its other cases; deleted, or a case gone, it stays', async () => {
+  const { stillCatching, casesStand } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-08T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z caught #1 run 2', 'b.test.ts': '2026-11-30T00:00:00Z regression #3 bug #4' },
+    cases: { 'a.test.ts': ['pays > refuses a doubled post'], 'b.test.ts': ['keeps the first'] },
+  });
+  const text = {
+    'a.test.ts': "describe('pays', () => {\n  it('refuses a doubled post', () => {});\n});\n",
+    'b.test.ts': "it('keeps the second', () => {});\n",
+  };
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, (p) => text[p] ?? null);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['b.test.ts'],
+  );
+  assert.match(got[0].why, /in cases "keeps the first", and not all of them still stand/);
+  assert.deepEqual(
+    stillCatching(['a.test.ts'], list, list, now, () => null).map((g) => g.path),
+    ['a.test.ts'],
+    'deleted whole: it stays',
+  );
+  const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, (p) => text[p])[0].why, /names other cases than main's list/);
+  assert.equal(casesStand(['x > y'], "describe('x', () => it(`y`, f))"), true);
+  assert.equal(casesStand(['pays 1'], "it.each([1])('pays %s', f)"), true, 'an .each row stands by its source title');
+  assert.equal(casesStand(['pays 1'], 'it(`pays ${n}`, f)'), false, 'a title built by a template does not stand: the file is whole');
+  assert.equal(casesStand([], 'x'), false);
+});
+
+test('check 8: an .each case vitest names by its row stands when the source title prints it', async () => {
+  const { casesStand, titleMatches } = await import('./test-diff-guard.mjs');
+  assert.equal(titleMatches('%s for a signed-in user redirects', '/merchants for a signed-in user redirects'), true);
+  assert.equal(titleMatches('pays $amount', 'pays 5'), true);
+  assert.equal(titleMatches('a.b %s', 'axb 1'), false, 'the rest of the title is literal');
+  assert.equal(titleMatches('plain', 'plain 2'), false);
+  const text = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
+  assert.equal(casesStand(['G6 > /merchants redirects to /login'], text), true);
+  assert.equal(casesStand(['G6 > /merchants reads data'], text), false);
+});
