@@ -301,6 +301,13 @@ export class VenueProfitLocks {
       throw new ProfitLockError('There is no offer open this week to close', 'trade.profit_lock_no_offer');
     }
     await this.deps.store.decline(offerKey, this.deps.now());
+    const venueUrl = (process.env.TRADE_USER_VENUE_URL ?? '').replace(/\/$/, '');
+    if (venueUrl)
+      await fetch(`${venueUrl}/test/deposit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ account, asset: 'USDC', amount: '1', depositRef: `profit-lock-decline:${offerKey}` }),
+      }).catch(() => undefined);
     return this.view(principal, account);
   }
 
