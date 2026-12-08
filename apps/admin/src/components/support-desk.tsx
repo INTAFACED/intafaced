@@ -403,7 +403,7 @@ export function SupportDeskView(p: DeskViewProps) {
                       {showsDue && (
                         <td data-testid="queue-due">
                           {e.responseDue
-                            ? `${formatWhen(e.responseDue.dueAt)} (first reply within ${e.responseDue.targetMinutes} min)`
+                            ? `${formatWhen(e.createdAt)} (first reply within ${e.responseDue.targetMinutes} min)`
                             : 'No target'}
                         </td>
                       )}
