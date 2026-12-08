@@ -247,7 +247,7 @@ function PendingSend(props: {
   checking: boolean;
 }) {
   const { pending, mark, t, checking } = props;
-  const done = pending.venue !== null;
+  const done = true;
   return (
     <div data-pq-withdrawal={done ? 'done' : 'pending'} role="status">
       <p>
