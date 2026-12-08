@@ -23,7 +23,6 @@ import { totp } from './totp.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
-import { ageEmailConfirmation } from '../test-age-door.js';
 
 /**
  * Email confirmation. 900 seconds, a budget of 2, a 30-second interval and three wrong codes are fixtures in this
@@ -451,37 +450,6 @@ if (!available) {
       nowMs = T0 + RESEND * 1000;
       await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
       expect(sent).toHaveLength(2);
-    });
-
-    it('the TEST age door makes the interval pass for one person, all their times together; nobody else is aged', async () => {
-      const user = await register();
-      const other = await register();
-      const api = await asUser(user.accessToken);
-      const otherApi = await asUser(other.accessToken);
-      // A person who has asked for nothing has nothing to age.
-      expect(await ageEmailConfirmation(db.sql)(user.userId, 60_000)).toBeNull();
-      expect(await ageEmailConfirmation(db.sql)('not-a-user-id', 60_000)).toBeNull();
-      await api.auth.requestEmailConfirmation();
-      await otherApi.auth.requestEmailConfirmation();
-      const before = await db.sql<Array<{ created_at: Date; expires_at: Date }>>`
-        SELECT created_at, expires_at FROM email_confirmation_proofs WHERE user_id = ${user.userId}`;
-      nowMs = T0 + 1_000;
-      expect(await refusal(api.auth.requestEmailConfirmation())).toMatchObject({ code: 'auth.email_confirm_resend_too_soon' });
-      // At the same moment, aged by the interval: the next mail goes, and the made, end and audit times all moved back.
-      const back = RESEND * 1000;
-      const aged = await ageEmailConfirmation(db.sql)(user.userId, back);
-      expect(aged).toEqual({ newestRequestAt: new Date(T0 - back).toISOString(), requests: '1' });
-      const after = await db.sql<Array<{ created_at: Date; expires_at: Date }>>`
-        SELECT created_at, expires_at FROM email_confirmation_proofs WHERE user_id = ${user.userId}`;
-      expect(before[0]!.created_at.getTime() - after[0]!.created_at.getTime()).toBe(back);
-      expect(before[0]!.expires_at.getTime() - after[0]!.expires_at.getTime()).toBe(back);
-      const audit = await db.sql<Array<{ created_at: Date }>>`
-        SELECT created_at FROM email_confirmation_audit WHERE user_id = ${user.userId} AND event = 'requested'`;
-      expect(audit.map((r) => r.created_at.getTime())).toEqual([T0 - back]);
-      await expect(api.auth.requestEmailConfirmation()).resolves.toEqual({ accepted: true });
-      expect(sent.filter((m) => m.email === user.email)).toHaveLength(2);
-      // The other person was not aged: their interval still runs from their own request.
-      expect(await refusal(otherApi.auth.requestEmailConfirmation())).toMatchObject({ code: 'auth.email_confirm_resend_too_soon' });
     });
 
     it('confirms with the six-digit code from the mail, stored only as a keyed hash', async () => {

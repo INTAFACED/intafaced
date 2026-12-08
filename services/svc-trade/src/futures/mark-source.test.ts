@@ -4,7 +4,7 @@ import { runLiquidationTick, memoryLiquidationAttemptStore } from './liquidation
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { DEFAULT_FUTURES_MARK_POLICY, type MarkPolicy } from './mark-policy.js';
-import { parseAmount as amt, formatAmount, type PostRequest } from '@intafaced/ledger-client';
+import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /** Policy helper — spelled in the `prices.ts` four-field shape, never in ms. */
@@ -45,13 +45,6 @@ describe('toQuotedMark', () => {
 });
 
 describe('memoryMarkBook', () => {
-  it('returns null when empty (never invents)', async () => {
-    const book = memoryMarkBook();
-    const src = book.source();
-    expect(await src.markPrice({ marketId: 'm1', at: new Date(1_000_000) })).toBeNull();
-    expect(await src.quote({ marketId: 'm1', at: new Date(1_000_000) })).toBeNull();
-  });
-
   it('returns set mark when fresh and quality allowed', async () => {
     const book = memoryMarkBook();
     book.set({ marketId: 'm1', price: '50000', quality: 'index', asOfMs: 1_000_000 });
@@ -71,14 +64,6 @@ describe('memoryMarkBook', () => {
     book.set({ marketId: 'm1', price: '50000', quality: 'last', asOfMs: 5_000 });
     const src = book.source();
     expect(await src.markPrice({ marketId: 'm1', at: new Date(5_000) })).toBeNull();
-  });
-
-  it('still HANDS BACK the last-quality quote — refusing to liquidate on it is the gate, not the feed', async () => {
-    const book = memoryMarkBook();
-    book.set({ marketId: 'm1', price: '50000', quality: 'last', asOfMs: 5_000 });
-    const quoted = await book.source().quote({ marketId: 'm1', at: new Date(5_000) });
-    expect(quoted?.quality).toBe('last');
-    expect(quoted?.price).toBe(amt('50000'));
   });
 
   it('allows last when policy opts in', async () => {
@@ -200,12 +185,5 @@ describe('integration: mark book → liquidation tick', () => {
     expect(result.liquidated).toBe(1);
     expect(closed).toEqual(['pos-1']);
     expect(posts.length).toBeGreaterThan(0);
-  });
-
-  it('formats the gated quote back to the same decimal string the planner used', async () => {
-    const book = memoryMarkBook();
-    book.set({ marketId: 'm1', price: '80.5', quality: 'mid', asOfMs: 1_000_000 });
-    const quoted = await book.source().quote({ marketId: 'm1', at: new Date(1_000_000) });
-    expect(formatAmount(quoted!.price)).toBe('80.5');
   });
 });

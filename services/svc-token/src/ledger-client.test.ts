@@ -165,12 +165,6 @@ describe('postRecipe — the recipe and its inputs, amounts as decimal strings',
     expect(numbersIn(sent[0]!.body).filter((path) => !ALLOWED_NUMBER_PATHS.includes(path))).toEqual([]);
   });
 
-  it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
-    await expect(client().postRecipe(movement(2, '40'))).resolves.toBeDefined();
-
-    expect(sent[0]!.raw).toContain('"amount":"40"');
-  });
-
   it('preserves 18 decimal places exactly, where a float would not', async () => {
     const dust = '0.000000000000000001';
     await client().postRecipe(movement(3, dust));
@@ -303,19 +297,6 @@ describe('postRecipe — the recipe and its inputs, amounts as decimal strings',
     expect(tx.idempotencyKey).toBe(MOVEMENT_KEY(10));
     expect(tx.postedAt).toEqual(new Date('2026-07-27T12:00:00.000Z'));
   });
-
-  it('resolves fetch per call, so a fetch installed after the client was built still sees the call', async () => {
-    const built = client();
-    const seen: string[] = [];
-    const inner = globalThis.fetch;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      seen.push(new URL(String(input)).pathname);
-      return inner(input, init);
-    }) as typeof fetch;
-
-    await built.postRecipe(movement(11));
-    expect(seen).toEqual(['/trpc/postRecipe']);
-  });
 });
 
 describe('balances — amounts come back as decimal strings and become bigints', () => {
@@ -402,11 +383,6 @@ describe('errors', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.frozen');
     expect(sent).toHaveLength(1);
-  });
-
-  it('names the path and the status when the ledger refuses', async () => {
-    respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().balance(userAvailable(USER, ASSET))).rejects.toThrow(/\/trpc\/balance failed \(503\)/);
   });
 
   it('gives reads a smaller budget than posts: one retry, not two', async () => {

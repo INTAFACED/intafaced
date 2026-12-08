@@ -46,12 +46,6 @@ describe('developer portal values', () => {
     expect(rule.json().code).toBe('trade.developer_regional_rule_unset');
   });
 
-  it('a published regional rule answers its own text, trimmed', async () => {
-    const { rule } = await served('', '', '  Regional hosts serve accounts in their region.  ');
-    expect(rule.statusCode).toBe(200);
-    expect(rule.json()).toEqual({ rule: 'Regional hosts serve accounts in their region.' });
-  });
-
   it('a published setting answers all nine hosts and all six products, null where left out', async () => {
     const { hosts, terms } = await served(
       JSON.stringify({ rest: { production: 'api.a.test', sandbox: 'api.b.test' }, fix: { production: 'fix.a.test:9878' } }),

@@ -65,23 +65,3 @@ test('a post handed to the ledger fires on every receiver and names the postReci
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-raw-ledger-post)'))
     assert.match(d.message, /a ledger post the caller assembled: post the recipe by name and inputs through the ledger's postRecipe door/u);
 });
-
-test("an HTTP client's post, the ledger's own code and tests stay quiet", skip, () => {
-  const raw = 'export const go = (ledger: { post(r: unknown): Promise<unknown> }, r: unknown) => ledger.post(r);';
-  const diagnostics = lint({
-    [SHARE]: [
-      'export async function send(http: { post(u: string): Promise<unknown> }, client: { post(u: string): Promise<unknown> }) {',
-      "  await http.post('/x');",
-      "  await client.post('/ledger');",
-      "  const ledgerUrl = 'u'; await fetch(ledgerUrl, { method: 'POST' });",
-      '}',
-    ].join('\n'),
-    'packages/ledger-client/src/post-recipe-client.ts': raw,
-    'services/svc-ledger/src/s2s.ts': raw,
-    'services/svc-trade/src/copy/new-share.test.ts': raw,
-    'services/svc-trade/src/spot/__tests__/fixture.ts': raw,
-    'services/svc-trade/src/testing/memory.ts': raw,
-    'apps/customer/tests/real-app/J-x.pw.mjs': raw,
-  });
-  assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
-});

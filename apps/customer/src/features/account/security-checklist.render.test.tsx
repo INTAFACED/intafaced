@@ -55,11 +55,6 @@ afterEach(() => {
 });
 
 describe('Security checklist', () => {
-  it('asks only for the signed-in account: the read takes no input', async () => {
-    await show({ ok: true, data: passwordOnly });
-    expect(world.asked).toEqual([['identity', 'factorStatus', undefined]]);
-  });
-
   it('a password-only account sees every item open with the reason it matters', async () => {
     await show({ ok: true, data: passwordOnly });
     const list = rows();

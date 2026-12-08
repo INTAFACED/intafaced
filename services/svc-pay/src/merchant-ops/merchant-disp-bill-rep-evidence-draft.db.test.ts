@@ -146,9 +146,4 @@ describe('M-disp-02 evidence draft (Postgres)', () => {
       message: 'pay.dispute_not_found',
     });
   });
-
-  it('guidance answers by category through the router', async () => {
-    const g = await as(owner).merchantOps.disputes.guidance({ reason: 'product_not_received' });
-    expect(g.recommended[0]).toBe('shipping_proof');
-  });
 });

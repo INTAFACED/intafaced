@@ -162,6 +162,9 @@ jobs:
       - name: Review
         id: review
         env:
+          # One call, minutes long: its cache is written at the 5-minute price ($5/M), not the subscription default of
+          # 1 hour ($8/M), which no later call reads (project-state#4480: $947 of 6 Dec's $1,075 here was 1-hour writes).
+          CLAUDE_CODE_PROMPT_CACHE_TTL: 5m
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
           CLAUDE_CODE_OAUTH_TOKEN_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}
@@ -446,6 +449,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PROJECT_STATE_READ_TOKEN: ${{ steps.ps-token.outputs.token }}
+          # One call, minutes long: its cache is written at the 5-minute price ($5/M), not the subscription default of
+          # 1 hour ($8/M), which no later call reads (project-state#4480: $947 of 6 Dec's $1,075 here was 1-hour writes).
+          CLAUDE_CODE_PROMPT_CACHE_TTL: 5m
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CODE_OAUTH_TOKEN_2: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_2 }}
           CLAUDE_CODE_OAUTH_TOKEN_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}

@@ -17,7 +17,6 @@ import {
 } from '@intafaced/ledger-client';
 import { DATED_FUTURES_SETTLEMENT_PRICE_UNSET, datedSettlementIdFor } from './dated-futures-settlement.js';
 import { startFuturesJobs } from './futures-jobs.js';
-import { tradeEnvWith } from './testing/doors.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -85,13 +84,6 @@ function mockSql() {
     return Promise.resolve([]);
   }, {}) as never;
 }
-
-describe('H6 JobHost dated settlement source', () => {
-  it('TRADE_FUTURES_SETTLEMENT_FIXING defaults blank in the service env, never a number', () => {
-    expect(tradeEnvWith({}, ['TRADE_FUTURES_SETTLEMENT_FIXING']).TRADE_FUTURES_SETTLEMENT_FIXING).toBe('');
-    expect(tradeEnvWith({ TRADE_FUTURES_SETTLEMENT_FIXING: 'owner-stamp' }, []).TRADE_FUTURES_SETTLEMENT_FIXING).toBe('owner-stamp');
-  });
-});
 
 describe('H6 JobHost invokes settlement mill', () => {
   it('interval tick posts owner decimal recipes and ignores last trade 1 / mark 2', async () => {

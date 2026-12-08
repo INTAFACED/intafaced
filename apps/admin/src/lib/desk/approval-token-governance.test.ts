@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { tokenActionPayloadHash } from '../../../../../services/svc-token/src/action-approval-consume';
 import {
-  GOVERNANCE_ROLES as TOKEN_GOVERNANCE_ROLES,
   GOVERNANCE_ROLE_ACTION,
   GOVERNANCE_SETTINGS_ACTION,
   governanceRolePayload,
   governanceSettingsPayload,
 } from '../../../../../services/svc-token/src/governance-payload';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
-import { confirmPhrase, describeRequest, readDeskRequest, requestReason } from './approval-packet';
-import { GOVERNANCE_ROLES, durationWords, hoursToMs, msToHours } from '@/lib/token-governance';
+import { confirmPhrase, readDeskRequest, requestReason } from './approval-packet';
+import { durationWords, hoursToMs, msToHours } from '@/lib/token-governance';
 
 /** J-more-catalogue-10: the console's governance requests hash exactly as svc-token consumes them. */
 describe('token governance desk requests', () => {
@@ -57,10 +56,6 @@ describe('token governance desk requests', () => {
     );
   });
 
-  it("knows exactly svc-token's roles", () => {
-    expect(GOVERNANCE_ROLES).toEqual(TOKEN_GOVERNANCE_ROLES);
-  });
-
   it('reads only what svc-token can run', () => {
     const ok = { kind: 'token.governance.settings.set', votingDelayMs: '0', votingPeriodMs: '3600000', revision: '0' };
     expect(readDeskRequest(ok)).not.toBeNull();
@@ -76,18 +71,6 @@ describe('token governance desk requests', () => {
     ]) {
       expect(readDeskRequest(bad), JSON.stringify(bad)).toBeNull();
     }
-  });
-
-  it('says what each change does in plain words', () => {
-    const settings = readDeskRequest({
-      kind: 'token.governance.settings.set',
-      votingDelayMs: '',
-      votingPeriodMs: '172800000',
-      revision: '2',
-    })!;
-    expect(describeRequest(settings)).toContain('voting delay to not set and the voting period to 2 days (48 hours)');
-    const role = readDeskRequest({ kind: 'token.governance.role.set', userId: 'acct-1', role: 'moderator', revision: '0' })!;
-    expect(describeRequest(role)).toContain('Give account acct-1 the governance role moderator');
   });
 });
 

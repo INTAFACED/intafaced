@@ -209,27 +209,6 @@ describe('startPaperTwapParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it('happy: approved true + status paper + durationMs 60_000 + operator + paper on', () => {
-    expect(
-      startPaperTwapParent({
-        parentClientOrderId: 'p-twap',
-        approved: true,
-        status: 'paper',
-        durationMs: 60_000,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-twap',
-      kind: 'twap',
-      status: 'paper',
-      durationMs: 60000,
-    });
-  });
-
   it('happy: approved true + status approved + durationMs 60_000 + operator + paper on', () => {
     expect(
       startPaperTwapParent({

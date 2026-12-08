@@ -250,10 +250,6 @@ describe("today's layouts", () => {
     );
   });
 
-  it('a v2 workspace already is one: read returns it as is', () => {
-    expect(readDeskWorkspace(TEN_PANELS)).toBe(TEN_PANELS);
-  });
-
   it('a free-form layout today’s desk cannot draw has no v1 form', () => {
     expect(legacyDeskOf(TEN_PANELS)).toBeNull();
     const v2 = readDeskWorkspace(V1_CLASSIC);

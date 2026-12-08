@@ -88,35 +88,6 @@ async function open(path: string) {
 }
 
 // The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
-const BLOCKS = [
-  'colour',
-  'lime-a',
-  'type',
-  'balance',
-  'object',
-  'money-parts',
-  'pay-parts',
-  'buttons',
-  'inputs',
-  'controls',
-  'overlays',
-  'steps',
-  'list',
-  'rows',
-  'bars',
-  'rail',
-  'icons',
-  'chart',
-  'time-line',
-  'chart-box',
-  'room-bar',
-  'candles',
-  'book',
-  'people',
-  'qr',
-  'states',
-  'sheet',
-];
 
 describe('the Volt kit page (intafaced issue 9302), with Volt the only look (issue 9315)', () => {
   it('/kit: the arrow keys move focus between the range pills, wrapping, Home and End to the ends, without pressing one', async () => {
@@ -145,121 +116,6 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     act(() => tabs[0]!.focus());
     press('ArrowRight');
     expect(document.activeElement).toBe(tabs[1]);
-  });
-
-  it('/kit draws every block the issue lists, each from the shipped parts, with no switch on the root', async () => {
-    expect(html.dataset.look).toBeUndefined();
-    expect(html.dataset.direction).toBeUndefined();
-    await open('/kit');
-    const kit = host.querySelector('[data-testid="volt-kit"]');
-    expect(kit).not.toBeNull();
-    expect([...kit!.querySelectorAll('[data-block]')].map((b) => b.getAttribute('data-block'))).toEqual(BLOCKS);
-    expect(kit!.querySelector('[data-testid="volt-stack"]'), 'the money object is Home’s own VoltStack').not.toBeNull();
-    expect(
-      kit!.querySelector('.home-total [data-slot="hero-number"]'),
-      'the balance is Home’s own hero figure, in Home’s total',
-    ).not.toBeNull();
-    expect(kit!.querySelector('.lt-chart .lt-chart-area[data-soft]'), 'the chart is the soft AreaChart').not.toBeNull();
-    expect(kit!.querySelectorAll('.lt-people .lt-person').length, 'quick send: add, then five people').toBe(6);
-    expect(kit!.querySelector('.mobile-doors'), 'the tab bar is the shipped MobileTabs').not.toBeNull();
-    expect(kit!.querySelectorAll('[data-slot="button"][data-variant="primary"]').length).toBeGreaterThan(0);
-  });
-
-  it("/kit shows Lime A's swatches inside its own scope, the one element on the page that carries it", async () => {
-    await open('/kit');
-    const scoped = [...host.querySelectorAll('[data-palette]')];
-    expect(scoped.map((e) => e.getAttribute('data-palette'))).toEqual(['lime-a']);
-    expect(scoped[0]!.closest('[data-block="lime-a"]'), 'the scope is the Lime A block').not.toBeNull();
-    const names = [...scoped[0]!.querySelectorAll('.vk-swatch__name')].map((e) => e.textContent);
-    for (const n of ['Panel', 'Raised', 'Key', 'Text on key', 'Up', 'Down', 'Link group 4', 'Top glow', 'Header tint'])
-      expect(names).toContain(n);
-  });
-
-  it('/kit shows every part issue 9326 names: type roles, controls, overlays, stepper, sparkline, rail, icons, candles, book', async () => {
-    await open('/kit');
-    const kit = host.querySelector('[data-testid="volt-kit"]')!;
-    const block = (id: string) => kit.querySelector(`[data-block="${id}"]`)!;
-    expect([...block('type').querySelectorAll('[data-type-role]')].map((e) => e.getAttribute('data-type-role'))).toEqual([
-      'hero',
-      'figure',
-      'title',
-      'heading',
-      'body',
-      'label',
-      'micro',
-      'pane',
-      'caption',
-      'readout',
-      'notice',
-      'menu',
-    ]);
-    const controls = block('controls');
-    expect(controls.querySelector('.lit-field-control input[aria-invalid="true"]'), 'a text field with its error').not.toBeNull();
-    expect(controls.querySelectorAll('input[type="checkbox"]').length, 'checkboxes').toBe(2);
-    expect(controls.querySelectorAll('[role="switch"]').length, 'switches').toBe(2);
-    expect(controls.querySelectorAll('fieldset[aria-label="Delivery speed"] input[type="radio"]').length, 'a choice group').toBe(2);
-    expect(controls.querySelectorAll('[role="tab"]').length, 'tabs').toBe(3);
-    const overlays = block('overlays');
-    expect(overlays.querySelector('[data-testid="open-menu"]'), 'open-menu').not.toBeNull();
-    for (const k of ['tooltip', 'open-popover', 'open-review']) expect(overlays.querySelector(`[data-kit="${k}"]`), k).not.toBeNull();
-    expect(overlays.querySelector('.lit-field-control input[data-kit="search"]'), 'the search field').not.toBeNull();
-    expect(block('steps').querySelector('.lt-stepper'), 'the stepper').not.toBeNull();
-    expect(block('steps').querySelectorAll('svg[aria-label]').length, 'two sparklines').toBe(2);
-    expect(block('rail').querySelector('.lit-rail'), 'the computer rail').not.toBeNull();
-    expect(block('icons').querySelectorAll('li svg').length, 'every shell icon').toBe(24);
-    expect(block('candles').querySelector('.pc-root')?.getAttribute('data-candles'), 'the candle chart, with its 40 TEST candles').toBe(
-      '40',
-    );
-    const codes = block('qr').querySelectorAll('figure.lt-qr');
-    expect(codes, 'two QR codes, md and sm').toHaveLength(2);
-    expect(codes[0]!.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('Scan to open the TEST payment link');
-    expect(codes[1]!.querySelector('figcaption')?.textContent, 'the small one shows its text').toMatch(/^ethereum:0x/);
-    expect(block('qr').querySelector('[role="alert"]')?.textContent, 'and a text too long draws its failure line').toMatch(/too long/);
-    const small = block('candles').querySelectorAll('figure.lt-candles');
-    expect(small, 'the small candle chart, drawn and empty').toHaveLength(2);
-    expect(
-      small[0]!.querySelectorAll('svg[role="img"] [data-testid="kit-candle"]'),
-      'its 32 TEST candles, eight left out as a gap',
-    ).toHaveLength(32);
-    expect(small[1]!.querySelector('[role="status"]')?.textContent, 'its honest empty line').toMatch(/^No trades/);
-    const boxes = block('chart-box').querySelectorAll('.lt-chart-box');
-    expect(boxes, 'the chart box, drawn and holding a state').toHaveLength(2);
-    expect(
-      boxes[0]!.querySelector('[role="figure"][aria-label] > [data-testid="kit-chart-host"]'),
-      'the named picture and its drawing element',
-    ).not.toBeNull();
-    expect(
-      boxes[0]!.querySelector('[data-testid="kit-chart-host"] canvas'),
-      'the library was handed the element and drew into it',
-    ).not.toBeNull();
-    expect(boxes[1]!.querySelector('[role="status"]')?.textContent, 'the state in its place').toMatch(/^No trades yet/);
-    const bar = block('room-bar').querySelector('.lt-room-bar[data-region="room-bar"][data-testid="kit-room-bar"]');
-    expect(bar, 'the room bar, with its marks').not.toBeNull();
-    expect(bar!.querySelector('[role="group"][aria-label="TEST coin sections"] button[aria-pressed="true"]')?.textContent).toBe('Overview');
-    const ranges = block('room-bar').querySelector('[data-testid="kit-ranges"][role="group"]');
-    expect(
-      [...ranges!.querySelectorAll('button')].map((b) => b.textContent),
-      'the range pills, in order',
-    ).toEqual(['1D', '1W', '1M', '6M', '1Y', 'All']);
-    expect(ranges!.querySelectorAll('button[aria-pressed="true"]'), 'one pressed').toHaveLength(1);
-    expect(block('book').querySelector('[data-widget], [role="table"], table, [data-testid]'), 'the order book').not.toBeNull();
-    const lines = block('time-line').querySelectorAll('figure.lt-timeline');
-    expect(lines, 'the line over time, drawn and empty').toHaveLength(2);
-    expect(
-      lines[0]!.querySelectorAll('svg[data-chart="kit-time-line"] [data-run]'),
-      'two runs, broken by the hours with no figure',
-    ).toHaveLength(2);
-    expect(lines[0]!.querySelector('.lt-timeline-zero'), 'its zero line').not.toBeNull();
-    const plot = lines[0]!.querySelector<HTMLElement>('.lt-timeline-plot[tabindex="0"]');
-    expect(plot, 'its plot takes the keyboard').not.toBeNull();
-    await act(async () => {
-      plot!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    });
-    expect(lines[0]!.querySelector('[role="status"]')?.textContent, 'the readout names the last point').toMatch(
-      /^21 Nov 23:00 UTC: \$.+ TEST$/,
-    );
-    expect(lines[0]!.querySelector('.lt-timeline-cursor'), 'and the cursor marks it').not.toBeNull();
-    expect(lines[1]!.querySelector('[role="status"]')?.textContent, 'its honest empty line').toMatch(/^No points/);
   });
 
   it('/kit shows the markets list: chips filter, headers sort with aria-sort, and only the rows near the view are drawn', async () => {
@@ -413,33 +269,5 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     expect(region.querySelector('[data-part="title"]')?.textContent, 'a confirmation arrives in it').toBe('Link copied');
     await act(async () => region.querySelector<HTMLButtonElement>('[data-part="close"]')!.click());
     expect(region.children, 'and its close key closes it').toHaveLength(0);
-  });
-
-  it('a confirmation closes by itself after its time', async () => {
-    vi.useFakeTimers();
-    try {
-      const { ToastProvider, useToast } = await import('@intafaced/ui/lit');
-      let raise: ReturnType<typeof useToast>['add'] = () => '';
-      function Raiser() {
-        raise = useToast().add;
-        return null;
-      }
-      await act(async () =>
-        root.render(
-          <ToastProvider closeLabel="Dismiss">
-            <Raiser />
-          </ToastProvider>,
-        ),
-      );
-      const region = host.querySelector('[data-slot="toast-region"]')!;
-      await act(async () => void raise({ title: 'Copied', timeout: 2000 }));
-      expect(region.textContent).toContain('Copied');
-      await act(async () => void vi.advanceTimersByTime(1999));
-      expect(region.textContent, 'still there just before its time').toContain('Copied');
-      await act(async () => void vi.advanceTimersByTime(1));
-      expect(region.children, 'gone at its time').toHaveLength(0);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

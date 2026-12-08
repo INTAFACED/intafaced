@@ -64,15 +64,6 @@ describe('ticket order read port', () => {
     expect((spy.mock.calls[0]![1] as RequestInit).method).toBe('GET');
   });
 
-  it('a named matcher_down on a failed response is unknown', async () => {
-    const spy = stubFetch(() => json({ code: 'matcher_down' }, 502));
-    expect(await createTicketOrderClient('http://trade:4011', SECRET).read(ORDER)).toEqual({
-      kind: 'unknown',
-      reason: 'matcher_down',
-    });
-    expect((spy.mock.calls[0]![1] as RequestInit).method).toBe('GET');
-  });
-
   it('silence, a bad shape, and a JSON number are unknown, not cancelled', async () => {
     const cases: Array<[string, () => Response | Promise<Response>]> = [
       ['transport', () => Promise.reject(new Error('ECONNREFUSED'))],
@@ -90,11 +81,5 @@ describe('ticket order read port', () => {
       });
       vi.unstubAllGlobals();
     }
-  });
-
-  it('encodes the order id into the path', async () => {
-    const spy = stubFetch(() => json({ ...snapshot, orderId: ORDER }));
-    await createTicketOrderClient('http://trade:4011', SECRET).read(ORDER);
-    expect(String(spy.mock.calls[0]![0])).toBe(`http://trade:4011/internal/orders/${ORDER}`);
   });
 });

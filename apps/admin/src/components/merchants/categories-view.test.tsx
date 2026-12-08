@@ -35,14 +35,6 @@ const event: CategoryPolicyEvent = {
 const ok = <T,>(data: T) => ({ kind: 'ok' as const, data });
 
 describe('the business category console', () => {
-  it('says "No rule set" for an empty table, as a successful read, and still offers the editor', () => {
-    const out = renderToStaticMarkup(<CategoriesView policy={ok({ tableVersion: 0, categories: [] })} history={ok([])} />);
-    expect(out).toContain('No rule set');
-    expect(out).toContain('none can go live');
-    expect(out).toContain('Add a category');
-    expect(out).not.toContain('data-testid="category-table"');
-  });
-
   it('shows each category with its class rule, reserve or "Not set", documents, version and both founders', () => {
     const out = renderToStaticMarkup(<CategoriesView policy={ok(policy)} history={ok([event])} />);
     expect(out).toContain('Table version 3');

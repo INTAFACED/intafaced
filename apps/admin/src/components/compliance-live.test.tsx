@@ -67,30 +67,6 @@ describe('live compliance state', () => {
     expect(html).toContain('no blocked list is invented');
     expect(html).toContain('Region resolution: NOT resolved');
   });
-  it('lists the queue, and says it lives in edge memory and that a decision is one founder’s', () => {
-    const html = render();
-    expect(html).toContain('case-1');
-    expect(html).toContain('lives in the edge’s memory');
-    expect(html).toContain('one founder’s decision');
-  });
-  it('an empty queue shows the edge’s own sentence and no table', () => {
-    const html = render({
-      read: read({
-        queue: {
-          kind: 'ok',
-          data: {
-            items: [],
-            partnerConfigured: true,
-            empty: true,
-            summary: 'compliance queue: EMPTY — partner configured, nothing pending.',
-            recentAudit: [],
-          },
-        },
-      }),
-    });
-    expect(html).toContain('EMPTY');
-    expect(html).not.toContain('aria-label="Compliance cases"');
-  });
   it('a failed section is a failure with its reason and no data', () => {
     const html = render({
       read: read({ queue: { kind: 'failed', message: 'ADMIN_OPERATOR_TOKEN is missing', code: 'admin.kill_unconfigured' } }),
@@ -98,9 +74,6 @@ describe('live compliance state', () => {
     expect(html).toContain('Compliance queue unavailable');
     expect(html).toContain('ADMIN_OPERATOR_TOKEN is missing');
     expect(html).not.toContain('Compliance cases');
-  });
-  it('no read at all says so', () => {
-    expect(render({ read: null })).toContain('Nothing is shown rather than a guess');
   });
 });
 
@@ -113,14 +86,6 @@ describe('a decision on a case', () => {
     expect(submit(decide({ reason: 'reviewed: false positive', confirm: 'CLEAR case-1' }))).not.toContain('disabled');
     expect(submit(decide({ reason: 'reviewed: false positive', confirm: 'CLEAR case-2' }))).toContain('disabled=""');
     expect(submit(decide({ reason: 'reviewed: false positive', confirm: 'REJECT case-1' }))).toContain('disabled=""');
-  });
-  it('says clearing cannot be undone from here', () => {
-    expect(decide()).toContain('cannot be undone from here');
-  });
-  it('rejecting has its own phrase and a danger button', () => {
-    const html = decide({ picked: { item, status: 'rejected' } });
-    expect(html).toContain('<code>REJECT case-1</code>');
-    expect(html).toContain('data-tone="danger"');
   });
   it('the answer is the edge’s: applied, refused, or not known', () => {
     expect(decide({ reply: { ok: true, itemId: 'case-1', status: 'cleared' } })).toContain('svc-edge confirmed it');

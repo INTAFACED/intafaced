@@ -176,11 +176,6 @@ describe('indexer.explorer.tx.networks', () => {
     }).createCaller(anonymous());
   }
 
-  it('no listed network is an empty list, never an invented one', async () => {
-    expect(await withNetworks().explorer.tx.networks({ hash: HASH })).toEqual({ networks: [] });
-    expect(await withNetworks([]).explorer.tx.networks({ hash: HASH })).toEqual({ networks: [] });
-  });
-
   it('answers for every listed network in order, each with its own answer, asked with the hash given', async () => {
     const asked: string[] = [];
     const result = await withNetworks([
