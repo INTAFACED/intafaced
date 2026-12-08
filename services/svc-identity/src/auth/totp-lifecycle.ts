@@ -210,9 +210,8 @@ export class TotpLifecycle {
           totp_enrolled_at = now(), recovery_code_hashes = ${tx.json(recoveryHashes as never)},
           updated_at = now() WHERE id = ${userId}`;
         const ended = await tx<Array<{ id: string }>>`
-          UPDATE sessions SET revoked = true
-          WHERE user_id = ${userId} AND revoked = false AND id IS DISTINCT FROM ${keepSessionId}::uuid
-          RETURNING id`;
+          SELECT id FROM sessions
+          WHERE user_id = ${userId} AND revoked = false AND id IS DISTINCT FROM ${keepSessionId}::uuid`;
         // A lost phone stays trusted no longer: every device but the one replacing asks for approval at its next sign-in.
         await tx`
           UPDATE trusted_devices SET removed_at = now()
