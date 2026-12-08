@@ -263,7 +263,7 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
       }
       const answer = await ask(
         { kind: 'replace_order', symbol: order.symbol, venueClientOrderId: cloid, order: review.intent },
-        { actionKey: review.key },
+        { actionKey: keys.replace(owner, draftId()) },
       );
       if (answer.kind === 'outcome') draft.current = null;
       const placed = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.legs?.[1] : undefined;
