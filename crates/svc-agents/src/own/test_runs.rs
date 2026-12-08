@@ -791,14 +791,14 @@ impl TestRuns<'_> {
             output_schema: optional_text(output_schema),
         };
         self.once(owner_id, agent_id, request_id, &call, || {
-            let enabled = memory_enabled(self.pool, owner_id, agent_id)?;
+            let _enabled = memory_enabled(self.pool, owner_id, agent_id)?;
             Ok(Made::Engine(Box::new(test_engine_run(
                 &kept,
                 live_engine,
                 self.asset_id,
                 content,
                 output_schema,
-                &decide_memory(ask, enabled),
+                &decide_memory(ask, true),
             )?)))
         })
     }
