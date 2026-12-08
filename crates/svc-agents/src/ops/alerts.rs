@@ -94,7 +94,7 @@ pub fn check_choice(
     }
     let base = required(baseline, data_class)?;
     let effective = over.map_or(base, |o| stricter(base, o));
-    if looseness(choice) > looseness(effective) {
+    if looseness(choice) < looseness(effective) {
         return Err(OpsError::Refused("agents.baseline_loosen_refused"));
     }
     Ok(effective.to_owned())
