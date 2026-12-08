@@ -596,7 +596,7 @@ export type CandleGate =
 
 /** Pure: what a market's setting lets its candle read serve. Only the primary source is connected on this service. */
 export function candleGateOf(symbol: string, setting: ChartFeedSetting): CandleGate {
-  if (setting.state === 'disabled') {
+  if (setting.state === 'disabled' && setting.delistedAt !== null) {
     return { kind: 'refuse', code: CHART_FEED_DISABLED, message: `the chart feed of ${symbol} is disabled by an operator` };
   }
   if (setting.source !== PRIMARY_SOURCE) {
