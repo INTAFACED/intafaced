@@ -17,7 +17,6 @@ use crate::errors::Refusal;
 fn due_for(due: Option<i64>, extended: Option<i64>) -> (Json, bool) {
     match (due, extended) {
         (None, _) => (Json::Null, false),
-        (Some(d), Some(e)) if e > d => (Json::String(iso(e)), true),
         (Some(d), _) => (Json::String(iso(d)), false),
     }
 }
