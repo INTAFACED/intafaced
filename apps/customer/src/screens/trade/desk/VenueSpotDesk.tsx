@@ -144,14 +144,11 @@ export function VenueSpotDesk({
   const openingWindowActive = !Number.isNaN(openingWindowEndsMs) && openingWindowEndsMs > Date.now();
   const higherRisk = market.zone === 'higher_risk';
   const maintenance = maintenanceOf(market.upcomingMaintenance);
-  const marketDisabledReason =
-    market.status === 'limit_only'
-      ? t('Mode limit only reason')
-      : openingWindowActive
-        ? t('Opening window reason')
-        : higherRisk
-          ? t('Higher risk zone reason')
-          : null;
+  const marketDisabledReason = openingWindowActive
+    ? t('Opening window reason')
+    : higherRisk
+      ? t('Higher risk zone reason')
+      : null;
   const offeredTypes = market.orderTypes.filter(
     (x): x is VenueOrderType => (x === 'limit' || x === 'market') && !(x === 'market' && marketDisabledReason !== null),
   );
