@@ -147,7 +147,7 @@ export function assertWithinUploadCaps(caps: KycProfileUploadCaps | null, rawCon
   const contentType = rawContentType.trim().toLowerCase();
   if (!caps.contentTypes.includes(contentType))
     throw new KycProfileError('That file type is not accepted', 'kyc.upload_type', { contentTypes: caps.contentTypes });
-  if (bytes.length === 0 || bytes.length > caps.maxBytes)
+  if (bytes.length === 0 || bytes.length > caps.maxBytes * 1024)
     throw new KycProfileError(`The file is over the ${caps.maxBytes}-byte limit`, 'kyc.upload_too_large', { maxBytes: caps.maxBytes });
   return contentType;
 }
