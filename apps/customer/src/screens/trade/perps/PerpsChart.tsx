@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { afterPrice } from '../../../shared/after-price';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
@@ -68,7 +69,7 @@ import { under } from './redesign/place';
 import { MENU_WIDTH_REM, PERP_DESK, type DeskChartMenu } from './chart-menus';
 
 /** The chart's studies, drawings and comparisons draw over it once the price is up: their code is not on the first paint's path. */
-const DeskChartTools = lazy(() => import('./DeskChartTools').then((m) => ({ default: m.DeskChartTools })));
+const DeskChartTools = lazy(afterPrice(() => import('./DeskChartTools').then((m) => ({ default: m.DeskChartTools }))));
 import type { ChartOwn } from './desk-chart-record';
 import { useDeskChartSwitches } from './desk-chart-switches';
 import { OLDER_PAGE, useOlderCandles } from './older-candles';

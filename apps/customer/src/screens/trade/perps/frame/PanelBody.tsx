@@ -1,4 +1,5 @@
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
+import { afterPrice } from '../../../../shared/after-price';
 import { PortalContainer } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../../features/trade/venue-api';
 import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
@@ -15,17 +16,19 @@ import { WIDE } from './frame-fit';
 import { lazy, Suspense } from 'react';
 
 // Panels a layout may not hold load when one is drawn, not with the desk (project proof: the phone's first price).
-const AccountDailyLoss = lazy(() => import('../DeskAccount').then((m) => ({ default: m.AccountDailyLoss })));
-const AccountInfo = lazy(() => import('../DeskAccount').then((m) => ({ default: m.AccountInfo })));
-const DeskMarkets = lazy(() => import('../DeskMarkets').then((m) => ({ default: m.DeskMarkets })));
-const AccountPnl = lazy(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
-const ClosedTrades = lazy(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
-const DeskAsset = lazy(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
-const OptionChain = lazy(() => import('../DeskOptions').then((m) => ({ default: m.OptionChain })));
-const OptionPayoff = lazy(() => import('../DeskOptions').then((m) => ({ default: m.OptionPayoff })));
-const DeskScanner = lazy(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
-const SocialPanel = lazy(() => import('../DeskSocial').then((m) => ({ default: m.SocialPanel })));
-const VenueOrdersPanel = lazy(() => import('../../../../features/trade/orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
+const AccountDailyLoss = lazy(afterPrice(() => import('../DeskAccount').then((m) => ({ default: m.AccountDailyLoss }))));
+const AccountInfo = lazy(afterPrice(() => import('../DeskAccount').then((m) => ({ default: m.AccountInfo }))));
+const DeskMarkets = lazy(afterPrice(() => import('../DeskMarkets').then((m) => ({ default: m.DeskMarkets }))));
+const AccountPnl = lazy(afterPrice(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl }))));
+const ClosedTrades = lazy(afterPrice(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades }))));
+const DeskAsset = lazy(afterPrice(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset }))));
+const OptionChain = lazy(afterPrice(() => import('../DeskOptions').then((m) => ({ default: m.OptionChain }))));
+const OptionPayoff = lazy(afterPrice(() => import('../DeskOptions').then((m) => ({ default: m.OptionPayoff }))));
+const DeskScanner = lazy(afterPrice(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner }))));
+const SocialPanel = lazy(afterPrice(() => import('../DeskSocial').then((m) => ({ default: m.SocialPanel }))));
+const VenueOrdersPanel = lazy(
+  afterPrice(() => import('../../../../features/trade/orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel }))),
+);
 
 /** What a panel of the layout holds under its head, by the panel's type. */
 export function PanelBody({

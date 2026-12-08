@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useContext, useMemo, useState } from 'react';
+import { afterPrice } from '../../../shared/after-price';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -56,10 +57,10 @@ import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
 import { lazyRoom } from '../../../shared/lazy-room';
 
 /** Panels the layout may not draw on the first paint load when drawn. */
-const AllVenuesPositions = lazyRoom(() =>
-  import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
+const AllVenuesPositions = lazyRoom(
+  afterPrice(() => import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions }))),
 );
-const VenueAccountPanel = lazyRoom(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
+const VenueAccountPanel = lazyRoom(afterPrice(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount }))));
 
 /** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {

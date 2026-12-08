@@ -8,6 +8,7 @@
  * Colours come from the app's role tokens at mount (`--lit-*`, and `--market-*` for gain and loss), never from literals here.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { usePriceShown } from '../../../shared/after-price';
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
@@ -526,6 +527,7 @@ export function PriceChart({
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
+  usePriceShown(legend !== null);
 
   const readout = (
     <div role="img" aria-label={labels.chart}>

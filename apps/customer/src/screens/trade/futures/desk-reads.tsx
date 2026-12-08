@@ -1,4 +1,5 @@
 import { Button } from '@intafaced/ui/lit';
+import { afterPrice } from '../../../shared/after-price';
 import { parseAmount } from '../../../shared/money';
 import { holdInView } from '../../../shared/hold-in-view';
 import { useWhenSet } from '../../../shared/outside';
@@ -28,9 +29,9 @@ import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';
 
 /** The ticket, the blotter and the recent orders load when the layout draws them: a phone opens on the chart. */
-const Ticket = lazyRoom(() => import('./VenueTicket').then((m) => ({ default: m.Ticket })));
-const Blotter = lazyRoom(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
-const RecentOrders = lazyRoom(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
+const Ticket = lazyRoom(afterPrice(() => import('./VenueTicket').then((m) => ({ default: m.Ticket }))));
+const Blotter = lazyRoom(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter }))));
+const RecentOrders = lazyRoom(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders }))));
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
 export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
