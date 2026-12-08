@@ -43,7 +43,7 @@ export function createPasskeyManageRouter(sql: Sql, stepUp: SecurityStepUp, limi
       IDENTITY_LIST_PASSKEYS,
       async ({ ctx, input }) => {
         try {
-          return { ...(await passkeySettings(sql, ctx.principal.userId, input.limit)), maxPerAccount: limits.maxPerAccount ?? null };
+          return { ...(await passkeySettings(sql, ctx.principal.userId, input.limit)), maxPerAccount: limits.maxPerAccount ?? 0 };
         } catch (err) {
           return mapManage(err);
         }
