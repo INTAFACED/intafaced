@@ -504,7 +504,7 @@ pub fn curve(
                 rejected.iter().map(bad_json).collect(),
             ));
         }
-        if !rejected.is_empty() {
+        if planned.is_empty() && !rejected.is_empty() {
             return refuse(
                 format!(
                     "{} row(s) of this file are refused; a curve applies whole, so run the dry run and correct them",
