@@ -71,7 +71,7 @@ export function NoticeList({ notices }: { notices: readonly Notice[] }) {
         <FirstState
           level={2}
           icon={<Megaphone size={24} />}
-          title={t('none')}
+          title={t('detailNone')}
           body={t('noneBody')}
           points={[t('firstPointAnnouncements'), t('firstPointMaintenance'), t('firstPointIncidents')]}
           action={{ label: t('firstAction'), href: '/status' }}
