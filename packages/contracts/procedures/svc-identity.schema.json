@@ -44200,7 +44200,7 @@
       "kind": "query",
       "path": "social.feed",
       "access": {
-        "caller": "signedIn"
+        "caller": "person"
       },
       "refusals": {
         "identity.social_not_joined": "FORBIDDEN",
@@ -44271,7 +44271,7 @@
       "kind": "mutation",
       "path": "social.post",
       "access": {
-        "caller": "signedIn"
+        "caller": "person"
       },
       "refusals": {
         "identity.social_not_joined": "FORBIDDEN",

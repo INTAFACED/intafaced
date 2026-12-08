@@ -133,7 +133,7 @@ if (!(await postgresAvailable(URL))) {
         code: 'BAD_REQUEST',
         cause: { code: 'identity.social_post_invalid' },
       });
-      await expect((await as(ADA, true)).social.feed({})).rejects.toMatchObject({ cause: { code: 'identity.social_delegated' } });
+      await expect((await as(ADA, true)).social.feed({})).rejects.toMatchObject({ code: 'FORBIDDEN' });
       expect(await db.sql`SELECT 1 FROM social_posts`).toHaveLength(0);
     });
   });

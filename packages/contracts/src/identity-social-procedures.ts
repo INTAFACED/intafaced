@@ -35,13 +35,13 @@ const refusals = {
   'identity.social_delegated': 'FORBIDDEN',
 } as const;
 
-/** The newest posts of people who joined Social. Refused to a person who has not joined, and to an API key or a sub-account. */
+/** The newest posts of people who joined Social. Refused to a person who has not joined; an API key or a sub-account is refused before it runs. */
 export const IDENTITY_SOCIAL_FEED = defineProcedure({
   ...base,
   name: 'identity.social.feed',
   kind: 'query',
   path: 'social.feed',
-  access: { caller: 'signedIn' },
+  access: { caller: 'person' },
   refusals,
   input: z.object({}).strict().optional(),
   output: socialFeedSchema,
@@ -60,7 +60,7 @@ export const IDENTITY_SOCIAL_POST = defineProcedure({
   name: 'identity.social.post',
   kind: 'mutation',
   path: 'social.post',
-  access: { caller: 'signedIn' },
+  access: { caller: 'person' },
   refusals: {
     ...refusals,
     'identity.social_post_invalid': 'BAD_REQUEST',
