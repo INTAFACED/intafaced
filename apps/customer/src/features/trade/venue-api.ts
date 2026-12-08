@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
-import { walletReader, type WalletRead, type WalletReader } from './venue/wallet-reads';
+import type { WalletRead, WalletReader } from './venue/wallet-reads';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema } from '@intafaced/contracts/protocol-venue-account';
@@ -372,15 +372,21 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   const kept = walletReaders.get(api);
   if (kept && now - kept.at < kept.ttl) return kept.reader;
   const entry = { at: now, ttl: WALLET_READS_KEPT_MS, reader: Promise.resolve<WalletReader | null>(null) };
-  entry.reader = api.rest('/venue/status', venueStatusSchema).then((status) => {
+  entry.reader = api.rest('/venue/status', venueStatusSchema).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return null;
     }
     const s = status.data;
     if (!s.enabled || !s.available || !s.walletReads) return null;
-    // The person's own order labels come from the door's record, which reads nothing at the venue (J-derivatives-04 #2).
-    return walletReader(
+    // The venue's own read code loads only for a door that names the endpoint; while it cannot load, reads go through the
+    // door. The person's own order labels come from the door's record, which reads nothing at the venue (J-derivatives-04 #2).
+    const code = await import('./venue/wallet-reads').catch(() => null);
+    if (!code) {
+      entry.ttl = WALLET_READS_RETRY_MS;
+      return null;
+    }
+    return code.walletReader(
       { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs },
       undefined,
       async (owner) => {
