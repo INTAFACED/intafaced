@@ -285,7 +285,7 @@ export const aliases = {
  * The customer app's older names still read: weights, two line heights and one radius. They lived in
  * apps/customer/src/shared/tokens.css until 26 Oct 2026 and are generated into `customer-legacy.css` (customer app
  * only, so they never reach the founder console). The colour, font, text-size and spacing names went when the app
- * moved to the kit's roles (tooling/scripts/lit-roles-codemod.mjs, intafaced issue 14330). Write no new uses.
+ * moved to the kit's roles (intafaced issue 14330). Write no new uses.
  */
 export const legacyVars = {
   '--font-weight-regular': '400',
