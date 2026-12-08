@@ -161,7 +161,7 @@ async function adapterFor(setting: EmbeddedWalletSetting, forwarded: Record<stri
 function readyAdapter(setting: EmbeddedWalletSetting) {
   if (setting.kind === 'unset')
     throw new EmbeddedWalletRefusedError(
-      EMBEDDED_PROVIDER_UNSET,
+      EMBEDDED_PROVIDER_UNWIRED,
       'No embedded-wallet provider is set, so no wallet can be made. Nothing was made.',
     );
   if (setting.kind === 'unwired')
