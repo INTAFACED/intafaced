@@ -3578,7 +3578,7 @@ test('#13585: the wait ends at its hour by the clock, even when a spent budget h
     if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
     if (path.includes('/runs/47381946555/jobs'))
       return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
-    if (path.includes('/files')) return [{ filename: 'apps/customer/src/screens/charts/CandleCountdown.render.test.tsx' }];
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/features/charts/screen/CandleCountdown.render.test.tsx' }];
     throw new Error(path);
   };
   const start = t;

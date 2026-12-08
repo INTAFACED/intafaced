@@ -1,7 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The orders room's futures half: open orders, history and executions. English source; curly apostrophes on purpose.
-// An order's state and origin are worded by the futures desk's own catalogue (screens/trade/futures/tabs-copy.ts), so an
+// An order's state and origin are worded by the futures desk's own catalogue (features/trade/screen/futures/tabs-copy.ts), so an
 // order reads the same on the desk and here.
 const messages = {
   productLabel: 'Which orders',

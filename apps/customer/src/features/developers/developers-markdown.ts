@@ -8,7 +8,7 @@ import { AUTH_ERRORS_PATH } from '@intafaced/contracts/auth-errors';
 import { TRADE_ERROR_CATALOGUE } from '@intafaced/contracts/trade-errors';
 import { spotOrderTypes } from '@intafaced/contracts/spot-order-types';
 import { ALGO_API_STATES } from '@intafaced/contracts/trade-call-schemas';
-import { deskCopy } from '../../screens/trade/desk/copy';
+import { deskCopy } from '../trade';
 import { acceptedCells, refusedName } from './trading/order-types-view';
 import { tradingApiCopy } from './trading/trading-api-copy';
 import { idempotencyCopy } from './idempotency/idempotency-copy';

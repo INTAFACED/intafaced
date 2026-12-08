@@ -640,7 +640,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot', 'infra.ui-tokens', 'ws.depth'],
-    requires: ['apps/customer/src/screens/trade/desk/OrderBook.tsx', 'apps/customer/src/screens/trade/desk/book-math.ts'],
+    requires: ['apps/customer/src/features/trade/screen/desk/OrderBook.tsx', 'apps/customer/src/features/trade/screen/desk/book-math.ts'],
     note:
       '**Done 2026-08-22:** depth feed wired in the customer desk. Evidence here covers depth only. ' +
       'Residuals: brand drain / depth number refuse / snapshot provenance (Nitro craft L11).',

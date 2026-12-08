@@ -2,7 +2,7 @@
  * The spot order types the trading REST API accepts, in the order the spot ticket shows them (SP-order-entry-01;
  * J-cex-spot-15 #4). One list feeds three readers, so they cannot drift apart:
  *
- * - the ticket's type tabs and its "More order types" menu (`apps/customer/src/screens/trade/desk`);
+ * - the ticket's type tabs and its "More order types" menu (`apps/customer/src/features/trade/screen/desk`);
  * - svc-trade's `GET /api/v1/order-types`, the list a bot reads;
  * - the developer portal's `/developers/order-types` page, drawn from that read.
  *

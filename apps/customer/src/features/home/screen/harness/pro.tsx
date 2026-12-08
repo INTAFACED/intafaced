@@ -6,7 +6,7 @@ import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
-import { StrictMode, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../session';
@@ -14,7 +14,9 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
 import { TopBar } from '../../../../app/TopBar';
 import Home from '../index';
-import Markets from '../../../../screens/trade/markets';
+import { loadMarketsScreen } from '../../../trade';
+
+const Markets = lazy(loadMarketsScreen);
 
 const screen = new URLSearchParams(location.search).get('screen') === 'trade' ? 'trade' : 'home';
 
@@ -32,7 +34,15 @@ function Page() {
       <TooltipProvider>
         <div className="if-app">
           <TopBar door={screen === 'trade' ? 'Trade' : 'Home'} path={screen === 'trade' ? '/trade' : '/home'} onSignOut={() => undefined} />
-          <main id="main">{screen === 'trade' ? <Markets path="/trade" search="" params={{}} /> : <Home />}</main>
+          <main id="main">
+            {screen === 'trade' ? (
+              <Suspense fallback={null}>
+                <Markets path="/trade" search="" params={{}} />
+              </Suspense>
+            ) : (
+              <Home />
+            )}
+          </main>
         </div>
       </TooltipProvider>
     </HideBalancesProvider>
