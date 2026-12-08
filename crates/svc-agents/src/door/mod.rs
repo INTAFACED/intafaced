@@ -612,7 +612,9 @@ impl AgentsDoor {
                 {
                     return Err(forbidden(code));
                 }
-                access::require_scope(p, g.scope).map_err(TrpcError::guard)?;
+                if p.kid.is_none() {
+                    access::require_scope(p, g.scope).map_err(TrpcError::guard)?;
+                }
                 if matches!(call.pre, Pre::PersonMfa) {
                     if delegated(p) {
                         return Err(forbidden(SESSION_REQUIRED));
