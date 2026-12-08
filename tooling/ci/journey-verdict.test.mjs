@@ -19,6 +19,7 @@ import {
   moneyCodeDirs,
   moneyRule,
   passesSince,
+  strongerPassesOnly,
   priorSetAside,
   readReport,
   notOnBeta,
@@ -239,6 +240,37 @@ test('red: an unbuilt step that passed on main after the named run fails now', (
   assert.deepEqual(passedSince, { 'J-a-01#2': 101 });
   const v = run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { passedSince });
   assert.match(v.red[0].why, /called unbuilt, but passed on main in run 101/);
+});
+
+test('a strengthenedBy entry counts only passes from runs that contain that commit (project-state#4562: a stricter TEST venue)', () => {
+  // 7 Dec 2026: J-derivatives-07 #6 passed in run 20933 on ae74dc2e63, before #14444 (f5d9dee22d) made the TEST venue
+  // refuse what the real venue can't serve; every run since holds the commit and fails it.
+  const C = 'f'.repeat(40);
+  const entry = (extra = {}) => ({ step: 'J-a-01#2', state: 'unbuilt', money: true, strengthenedBy: C, ...extra });
+  const base = { steps: [entry()] };
+  const passedSince = { 'J-a-01#2': 101, 'J-a-01#1': 101 };
+  const shas = { 101: 'a'.repeat(40) };
+  const lacks = () => false;
+  assert.deepEqual(strongerPassesOnly(passedSince, base, shas, lacks), { 'J-a-01#1': 101 });
+  // Planted: a pass in a run that holds the commit, an unread compare, an entry with no strengthenedBy, a regression
+  // entry, a run whose commit isn't known: each keeps the pass, so the step stays red.
+  assert.deepEqual(
+    strongerPassesOnly(passedSince, base, shas, () => true),
+    passedSince,
+  );
+  assert.deepEqual(
+    strongerPassesOnly(passedSince, base, shas, () => undefined),
+    passedSince,
+  );
+  assert.deepEqual(strongerPassesOnly(passedSince, { steps: [entry({ strengthenedBy: undefined })] }, shas, lacks), passedSince);
+  assert.deepEqual(strongerPassesOnly(passedSince, { steps: [entry({ state: 'regression' })] }, shas, lacks), passedSince);
+  assert.deepEqual(strongerPassesOnly(passedSince, base, {}, lacks), passedSince);
+  // Through the verdict: the entry stands once the earlier pass is set aside, and is red while it counts.
+  assert.match(run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { passedSince }).red[0].why, /called unbuilt, but passed on main in run 101/);
+  assert.deepEqual(
+    run(report(ok('J-a-01 #1'), bad('J-a-01 #2')), { passedSince: strongerPassesOnly(passedSince, base, shas, lacks) }).red,
+    [],
+  );
 });
 
 // A run off main is held only to main's runs on commits its head contains (branchRuns). Built from intafaced #8284 at
