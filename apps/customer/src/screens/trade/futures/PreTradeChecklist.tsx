@@ -95,7 +95,7 @@ export function ChecklistTicks({
     <section aria-label={t('Checklist title')} data-testid="pre-trade-checklist" className="lt-callout lt-stack-tight">
       <h3 className="lt-strong">{t('Tick before')}</h3>
       {checklist.items.map((item, i) => (
-        <Checkbox key={`${i}:${item}`} checked={ticked.has(i)} onCheckedChange={(c) => onTick(i, c)}>
+        <Checkbox key={`${i}:${item}`} checked={!ticked.has(i)} onCheckedChange={(c) => onTick(i, c)}>
           {item}
         </Checkbox>
       ))}
