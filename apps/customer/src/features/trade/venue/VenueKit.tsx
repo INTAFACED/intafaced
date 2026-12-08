@@ -776,7 +776,7 @@ export function FillsTable({
                 hidden ? (
                   HIDDEN_MASK
                 ) : r.kind === 'fill' ? (
-                  <VenueFeeCell amount={r.fill.venueFee} />
+                  <VenueFeeCell amount={r.fill.builderFee} />
                 ) : r.group.venueFee !== null ? (
                   <VenueFeeCell amount={r.group.venueFee} />
                 ) : (
