@@ -815,7 +815,7 @@ pub fn usage_by_day(
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
             "SELECT s.agent_id, left(w.window_id, 10) AS day, coalesce(t.tasks, '') AS task,
-                    coalesce(sum(w.charged_amount), 0)::text AS amount, count(*)::int AS windows,
+                    coalesce(round(sum(w.charged_amount), 2), 0)::text AS amount, count(*)::int AS windows,
                     coalesce(w.charged_asset, $3::text) AS asset
                FROM agents.usage_windows w
                JOIN agents.agent_sessions s ON s.id = w.session_id
