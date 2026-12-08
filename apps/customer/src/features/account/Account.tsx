@@ -336,7 +336,7 @@ export function Account() {
             <section id="account-id" className="lt-title-row" aria-label={t('owner')}>
               <div>
                 <span className="lt-hint">{t('owner')}</span>
-                <p data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
+                <p data-testid="subaccounts__ref" className="lt-strong" lang="zxx">
                   {userId}
                 </p>
               </div>
