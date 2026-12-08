@@ -121,6 +121,9 @@ function FundingNow({ market, test }: { market: VenueMarket; test: boolean }) {
 /** The amount without its sign, as the venue wrote it: the direction says who paid. */
 const unsigned = (amount: string) => (amount.startsWith('-') ? amount.slice(1) : amount);
 
+/** The period a payment belongs to: the hour it covers, which starts an hour before the venue books it. */
+const periodOf = (at: string) => new Date(Date.parse(at) - 3_600_000).toISOString();
+
 function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
   const { timeZone } = usePreferences();
   const { t } = venueFundingCopy.useCopy();
@@ -146,12 +149,12 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
               key={p.paymentId}
               data-payment={p.paymentId}
               data-symbol={p.symbol}
-              data-period={p.periodAt}
+              data-period={periodOf(p.periodAt)}
               data-amount={hideBalances ? undefined : p.amount}
             >
               <td>{p.symbol}</td>
               <td data-cell="period">
-                <time dateTime={p.periodAt}>{stamp(p.periodAt, timeZone)}</time>
+                <time dateTime={periodOf(p.periodAt)}>{stamp(periodOf(p.periodAt), timeZone)}</time>
               </td>
               <td className="lt-num" data-cell="position">
                 {t('Position value', { side: t(`side_${p.side}`), size: shown(p.size) })}
