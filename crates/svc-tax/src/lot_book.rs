@@ -697,7 +697,7 @@ pub(crate) fn movements_of(
                 asset_id: paid.asset_id.clone(),
                 qty: paid.amount,
                 side: Side::Dispose {
-                    proceeds_usd: received_par.then_some(received.amount),
+                    proceeds_usd: Some(received.amount),
                     moved_out: false,
                     space: space.map(str::to_owned),
                 },
