@@ -2023,7 +2023,7 @@ export class P2pService {
         FROM p2p.p2p_trades
        WHERE buyer_id = ${buyerId}
          AND status = 'cancelled'
-         AND (starts_with(resolution_reason, ${BUYER_CANCEL_REASON_PREFIX}) OR resolution_reason = ${BUYER_TIMEOUT_REASON})
+         AND (starts_with(${BUYER_CANCEL_REASON_PREFIX}, resolution_reason) OR resolution_reason = ${BUYER_TIMEOUT_REASON})
          AND resolved_at > now() - make_interval(hours => ${windowHours})
        ORDER BY resolved_at DESC
        LIMIT ${limit}
