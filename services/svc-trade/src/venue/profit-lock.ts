@@ -485,7 +485,7 @@ export class VenueProfitLocks {
             cut: fill.cut,
             free: formatAmount(free),
             withdrawable: formatAmount(fill.withdrawable),
-            fee: known(terms.fee),
+            fee: known(terms.networkFee),
             networkFee: known(terms.networkFee),
             asOf: balancesAsOf.toISOString(),
           }
