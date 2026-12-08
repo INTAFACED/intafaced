@@ -105,7 +105,9 @@ export function VenueCollateral({
                     <tr key={c.asset} data-asset={c.asset}>
                       <td>{c.asset}</td>
                       <td className="lt-num" data-cell="haircut">
-                        {c.haircut.known ? `${percentOf(c.haircut.value)}%` : t('Haircut not published', { venue: venueName })}
+                        {c.haircut.known
+                          ? `${percentOf(formatAmount(parseAmount('1') - parseAmount(c.haircut.value)))}%`
+                          : t('Haircut not published', { venue: venueName })}
                       </td>
                       <td className="lt-num" data-cell="free">
                         {shown(displayAmount(free))}
