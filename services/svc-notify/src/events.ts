@@ -197,7 +197,7 @@ export interface PositionNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_POSITION_NOTIFY_POLICY: PositionNotifyPolicy = {
+const DEFAULT_POSITION_NOTIFY_POLICY: PositionNotifyPolicy = {
   statuses: ['liquidated'],
   severity: 'critical',
 };
@@ -221,7 +221,7 @@ export interface OrderTerminalNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
+const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
   statuses: ['cancelled', 'rejected', 'expired'],
   severity: 'info',
 };
@@ -261,7 +261,7 @@ export interface AgentActionCompletedNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPolicy = {
+const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPolicy = {
   kinds: ['completion', 'session_close'],
   severity: 'info',
 };
