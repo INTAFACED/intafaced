@@ -1715,7 +1715,7 @@ export class CampaignService {
       await this.sql`
       SELECT * FROM campaigns.campaign_rows
       WHERE state <> 'archived' AND starts_at IS NOT NULL AND ends_at IS NOT NULL
-      ORDER BY starts_at ASC, id ASC LIMIT 500`,
+      ORDER BY ends_at ASC, id ASC LIMIT 500`,
     );
     const now = this.now();
     return {
