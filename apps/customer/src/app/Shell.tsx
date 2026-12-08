@@ -12,6 +12,16 @@ import { currentReturnLocation, navigate } from './location';
 import { AlertPopups } from '../screens/notifications/AlertPopups';
 
 /**
+ * The rooms whose panels are the desk's flat tiles, as the redesign draws them (issue 14306): Home, Activity, Notifications
+ * and More. Their `main` carries the kit's tile mode (`data-panels="tiles"`, packages/ui/src/lit/tokens.ts), which re-values
+ * the panel and tile corners and takes the rim off for everything inside, as the desk's tiles have.
+ */
+export function drawsDeskTiles(path: string): boolean {
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  return ['/home', '/more', '/notifications', '/money/activity'].some((room) => pathname === room || pathname.startsWith(room + '/'));
+}
+
+/**
  * Sign-out from a frame's account menu. A confirmed sign-out leaves the signed-in rooms for the public home (J-home-ia-07 #4),
  * unless the person has already moved on while the server answered; one the server did not confirm stays here and says so,
  * since its cookie would sign this browser back in.
@@ -47,7 +57,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               {t('Skip to content')}
             </a>
             <TopBar door={door} path={path} onSignOut={signOut} />
-            <main id="main" tabIndex={-1}>
+            <main id="main" tabIndex={-1} data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
               {logoutNote === 'not-confirmed' && (
                 // The server did not confirm: its cookie still signs this browser in on reload, so do not say "signed out".
                 <p className="tb-note" role="status">

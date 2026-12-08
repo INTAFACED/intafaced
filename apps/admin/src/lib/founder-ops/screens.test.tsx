@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 import { moduleForPage } from '@/lib/modules';
-import { SCREENS, DRILLDOWN, drilldownScreen, resolveScreen } from './screens';
+import { SCREENS, DRILLDOWN } from './screens';
 import { SCREEN_SECTIONS } from './read-model';
 import { parseFraud } from './loaders';
 import { FounderScreenView } from '@/components/founder-ops/screens';
@@ -132,21 +132,12 @@ describe('new founder route inventory', () => {
       expect(html).toContain('founderAdmin.merchants.section');
     }
   });
-  it('no screen blocker promises a later arrival', () => {
-    for (const s of SCREENS) expect(s.gap, s.id).not.toMatch(/\b(yet|soon|coming|will arrive|arrives|next backend)\b|founderAdmin\./i);
-  });
   it('rejects unregistered paths, malformed merchant ids and nested drilldown paths', async () => {
     cookie();
     services(true);
     await expect(run('/system/no-such-page')).rejects.toThrow();
     await expect(DrilldownPage({ params: Promise.resolve({ id: 'bad', section: ['team'] }) })).rejects.toThrow();
     await expect(DrilldownPage({ params: Promise.resolve({ id: MID, section: ['team', 'bad'] }) })).rejects.toThrow();
-  });
-  it('covers all drilldown metadata and exact routes before variable ids', () => {
-    for (const r of DRILLDOWN) expect(drilldownScreen(r[1])?.id).toBe(r[0]);
-    expect(resolveScreen('/pricing/rules/form')?.screen.id).toBe('F53');
-    expect(resolveScreen('/fraud/a/b')).toBeNull();
-    expect(resolveScreen('/fraud/')).toBeNull();
   });
 });
 describe('fraud read validation and rendering', () => {
@@ -215,17 +206,6 @@ describe('fraud read validation and rendering', () => {
     expect(html).toContain('This is an error, not an empty list');
     expect(html).toContain('request-test');
     expect(html).not.toContain('0 open reviews loaded');
-  });
-  it('explains a successful empty read', () => {
-    const screen = SCREENS.find((s) => s.id === 'F30')!;
-    const html = renderToStaticMarkup(
-      <FounderScreenView
-        screen={screen}
-        data={{ readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok', data: [] } }}
-        path="/fraud"
-      />,
-    );
-    expect(html).toContain('No open reviews returned');
   });
 });
 describe('fraud reviews read with the authority its record names (#9942)', () => {

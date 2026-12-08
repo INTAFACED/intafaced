@@ -3,6 +3,8 @@ import { createApiClient, type ApiClient, type ApiResult } from '../../shared/ap
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
+import { primeOpeningReads } from '../../app/early-reads';
+import { useWhenSet } from '../../shared/outside';
 
 export { sessionSchema, type Session };
 type SessionContext = {
@@ -58,6 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }),
     [accessToken, controller],
   );
+  // The page's first session sends the opening desk's reads together (app/early-reads.ts).
+  useWhenSet(accessToken ? api : null, primeOpeningReads);
   const profiles = useProfiles(api, session?.userId ?? null);
   return (
     <Context.Provider

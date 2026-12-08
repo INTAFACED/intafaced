@@ -5,7 +5,7 @@ import type { Part } from '@/lib/part';
  * The Academy course desk (AC-course-structure-01): the courses staff created, one course with its history, and the
  * create and publish steps. Pure, so the server loader, the route and the browser components share it.
  */
-export type { AcademyCourse, AcademyCourseDetail, AcademyCourseList };
+export type { AcademyCourse, AcademyCourseDetail };
 
 export const COURSE_PAGE = 100;
 

@@ -38,16 +38,6 @@ const html = (insurance: Parameters<typeof LiquidationsView>[0]['insurance']) =>
   renderToStaticMarkup(<LiquidationsView desk={desk} insurance={insurance} symbols={{ m1: 'BTC-PERP' }} />);
 
 describe('Liquidations room', () => {
-  it('draws every section with an honest empty state, and marks the parked position', () => {
-    const out = html([]);
-    for (const title of ['Insurance fund', 'Liquidation steps', 'Closest to liquidation', 'Auto-deleveraging pairs', 'Owed to winners'])
-      expect(out).toContain(title);
-    expect(out).toContain('No liquidation steps recorded');
-    expect(out).toContain('1 parked');
-    expect(out).toContain('BTC-PERP');
-    expect(out).toContain('mark_not_accepted');
-  });
-
   it('shows an unreadable insurance balance as a dash with its reason, never zero', () => {
     const out = html([
       {

@@ -108,3 +108,15 @@ export function useDeskSettingsRecord(): DeskSettingsRecord {
   if (!record) throw new Error('useDeskSettingsRecord outside DeskSettingsProvider');
   return record;
 }
+
+/**
+ * Every App Display choice as shipped, as the redesign's App Display page opens (`desk-defaults.test.ts`): Display's own
+ * Reset and Reset settings put these back.
+ */
+export const DISPLAY_DEFAULTS = {
+  accessibleColours: false,
+  hideBalances: false,
+  soundLoading: true,
+  soundTrading: false,
+  deskKeys: true,
+} as const;

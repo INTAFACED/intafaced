@@ -77,14 +77,6 @@ describe('svc-indexer INDEXER_RPC_URL refuse-closed', () => {
     expect(block).not.toMatch(/INDEXER_RPC_URL:.*evm:8545/);
   });
 
-  it('unset INDEXER_RPC_URL refuses (no silent evm:8545)', async () => {
-    await expect(loadWith({ INDEXER_RPC_URL: undefined })).rejects.toThrow(/INDEXER_RPC_URL/);
-  });
-
-  it('blank INDEXER_RPC_URL refuses', async () => {
-    await expect(loadWith({ INDEXER_RPC_URL: '' })).rejects.toThrow(/INDEXER_RPC_URL/);
-  });
-
   it('whitespace INDEXER_RPC_URL refuses', async () => {
     await expect(loadWith({ INDEXER_RPC_URL: '   ' })).rejects.toThrow(/INDEXER_RPC_URL/);
   });

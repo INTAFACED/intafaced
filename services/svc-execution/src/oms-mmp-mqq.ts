@@ -9,7 +9,7 @@
  */
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 
-export type OmsMmpMqqLiveQuote = Readonly<{
+type OmsMmpMqqLiveQuote = Readonly<{
   quoteId: string;
   symbol: string;
   bidQuoteId: string;
@@ -26,7 +26,7 @@ export type OmsMmpMqqInput = Readonly<{
   quotes: readonly OmsMmpMqqLiveQuote[];
 }>;
 
-export type OmsMmpMqqCancelled = Readonly<{
+type OmsMmpMqqCancelled = Readonly<{
   quoteId: string;
   symbol: string;
   bidQuoteId: string;
@@ -37,15 +37,15 @@ export type OmsMmpMqqCancelled = Readonly<{
   askRemaining: string;
 }>;
 
-export type OmsMmpMqqRefuseReason = 'mqq_blank' | 'mqq_invalid' | 'remaining_blank' | 'remaining_invalid';
+type OmsMmpMqqRefuseReason = 'mqq_blank' | 'mqq_invalid' | 'remaining_blank' | 'remaining_invalid';
 
-export type OmsMmpMqqRefusal = {
+type OmsMmpMqqRefusal = {
   readonly ok: false;
   readonly reason: OmsMmpMqqRefuseReason;
   readonly detail: string;
 };
 
-export type OmsMmpMqqAccepted = {
+type OmsMmpMqqAccepted = {
   readonly ok: true;
   readonly mqq: string;
   readonly cancelled: readonly OmsMmpMqqCancelled[];

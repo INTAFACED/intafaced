@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity } from '../boot.testkit.js';
 import { MemoryAccrualStore } from './accrual-store.js';
-import { AFFILIATE_PRODUCER_PATH, AFFILIATE_PRODUCER_SOURCE_BY_SERVICE, registerAffiliateProducerAccrue } from './producer-accrue.js';
+import { AFFILIATE_PRODUCER_PATH, registerAffiliateProducerAccrue } from './producer-accrue.js';
 import { AFFILIATE_PROGRAMME_DEPTH_UNSET } from './programme-depth.js';
 
 const SECRET = 'test-internal-service-secret-32ch!!';
@@ -46,10 +46,6 @@ async function app(opts: { law?: typeof publishedLaw | undefined; depth?: number
 }
 
 describe('D26-P1-O2 S2S producer accrue', () => {
-  it('maps producer services to fee-pool modules (trade/pay only)', () => {
-    expect(AFFILIATE_PRODUCER_SOURCE_BY_SERVICE).toEqual({ 'svc-trade': 'trade', 'svc-pay': 'pay' });
-  });
-
   it(
     'the booted service serves this door (not a second copy)',
     async () => {

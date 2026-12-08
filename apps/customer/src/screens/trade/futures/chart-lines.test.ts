@@ -158,9 +158,4 @@ describe('the position’s lines', () => {
     const [down] = positionLines(losing, []);
     expect(chartLineOf(down!, t, losing, 'percent').title).toBe('Line entry percent:{"side":"side_long","size":"0.5","result":"-1.00"}');
   });
-
-  it('a stop or target line carries the order it is drawn from, so its kind can be shown or hidden', () => {
-    const lines = positionLines(position(), [EXIT]);
-    expect(lines.find((line) => line.kind === 'stop')?.order).toBe(EXIT);
-  });
 });

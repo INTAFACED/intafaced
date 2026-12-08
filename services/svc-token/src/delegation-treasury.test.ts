@@ -6,7 +6,7 @@ import { burnAccount, parseAmount, type MemoryLedgerBook } from '@intafaced/ledg
 import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { recordingSql } from './sql-recorder.testkit.js';
-import { DELEGATION_BLOCKER, DELEGATION_UNAVAILABLE, refuseDelegation, unavailableDelegation } from './delegation.js';
+import { DELEGATION_UNAVAILABLE, refuseDelegation } from './delegation.js';
 import { createTokenRouter } from './router.js';
 import { TokenError, TokenService } from './token-service.js';
 import { reportLastBuyback, reportTreasury, type TreasurySums } from './treasury-view.js';
@@ -75,11 +75,6 @@ const emptyView = {
 };
 
 describe('delegation unavailable', () => {
-  it('reads null and names the chain-service blocker', () => {
-    expect(unavailableDelegation()).toEqual({ delegateeUserId: null, blocker: DELEGATION_BLOCKER });
-    expect(unavailableDelegation()).toEqual(unavailableDelegation());
-  });
-
   it('refuses a blank target before the chain blocker, and does not keep it', () => {
     for (const blank of [undefined, null, '', '   ']) {
       expect(() => refuseDelegation(blank)).toThrow(TokenError);

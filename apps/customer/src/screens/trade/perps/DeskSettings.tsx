@@ -15,6 +15,7 @@ import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { optionsCopy } from '../options/copy';
 import { futuresVenueCopy } from '../futures/venue-copy';
 import {
+  DISPLAY_DEFAULTS,
   keptSettings,
   useDeskSettingsRecord,
   withOrderDefault,
@@ -39,6 +40,9 @@ import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
 import './desk-settings.css';
 
 type Page = 'display' | 'orders' | 'daily-loss' | ChartPage | 'social-privacy' | 'social-account' | 'reset';
+
+/** The settings menu as the redesign draws it: the kit's menu, over 100ms, with the desk's own knob (overlays.css). */
+const SETTINGS_MENU_LOOK = { list: 'lt-menu lo-settings-menu', item: 'lt-menu-item', knob: 'lo-switch-knob' };
 
 /**
  * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
@@ -107,6 +111,7 @@ export function DeskSettingsKey({
         className="topbar-icon"
         container={container}
         testId="perps-settings-key"
+        look={SETTINGS_MENU_LOOK}
         items={[
           {
             key: 'settings',
@@ -358,9 +363,6 @@ function DisplayPage() {
     </div>
   );
 }
-
-/** Every App Display choice as shipped: Display's own Reset and Reset settings put these back. */
-const DISPLAY_DEFAULTS = { accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false, deskKeys: true };
 
 /**
  * Reset settings, for the whole desk: what it puts back and what it keeps, then a confirm. Confirmed, the desk settings go back first

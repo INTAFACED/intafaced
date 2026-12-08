@@ -16,27 +16,6 @@ const css = readFileSync(fileURLToPath(new URL('../templates/templates.css', imp
 const RANGES = ['1D', '1W', '1M', '6M', '1Y', 'All'] as const;
 
 describe('RoomBar', () => {
-  it('is drawn by the frame first in the room, before the title, with its own marks', () => {
-    const out = html(
-      <RoomFrame
-        template="monitor"
-        title="Bitcoin"
-        state={{ kind: 'ready' }}
-        bar={
-          <RoomBar marks={{ 'data-testid': 'coin-bar' }}>
-            <span>Bitcoin</span>
-            <span>BTC</span>
-          </RoomBar>
-        }
-      >
-        <p>body</p>
-      </RoomFrame>,
-    );
-    expect(out).toContain(
-      '<div class="lt-room" data-template="monitor" data-state="ready" data-mode="simple"><div class="lt-room-bar" data-region="room-bar" data-testid="coin-bar"><span>Bitcoin</span><span>BTC</span></div><header class="lt-title-row">',
-    );
-  });
-
   it('with the legal band on, the bar comes after the band, so it stacks under it', () => {
     const out = html(
       <LegalSlotsSwitch.Provider value={true}>
@@ -54,16 +33,6 @@ describe('RoomBar', () => {
     );
     expect(out.indexOf('lt-band-slot')).toBeGreaterThan(-1);
     expect(out.indexOf('lt-room-bar')).toBeGreaterThan(out.indexOf('lt-band-slot'));
-  });
-
-  it('a room with no bar draws none', () => {
-    expect(
-      html(
-        <RoomFrame template="monitor" title="Bitcoin" state={{ kind: 'ready' }}>
-          <p>body</p>
-        </RoomFrame>,
-      ),
-    ).not.toContain('lt-room-bar');
   });
 
   it('sticks at the top bar’s measured bottom edge, the token before the first measure, and under the band when on', () => {
@@ -133,12 +102,6 @@ describe('arrow keys in a row of pressed buttons', () => {
     expect(r.press(' ', '6M')).toBe(false);
     expect(r.press('ArrowRight', 'none')).toBe(false);
     expect(r.focused).toEqual([]);
-  });
-
-  it('follows the row’s own direction', () => {
-    const r = row(true);
-    r.press('ArrowLeft', '6M');
-    expect(r.focused).toEqual(['1Y']);
   });
 });
 

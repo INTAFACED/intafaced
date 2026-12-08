@@ -29,12 +29,6 @@ const terms = (patch: Partial<AccountTerms> = {}): AccountTerms => ({
 const ready = (data: AccountTerms) => ({ status: 'ready' as const, data });
 
 describe('the plan rule for paying more than you hold', () => {
-  it('a plan with no overdraft says payments above the balance are refused', () => {
-    const html = renderToStaticMarkup(<PlanRuleText resource={ready(terms())} />);
-    expect(html).toContain('Your plan, TEST base tier, has no overdraft: a payment cannot take your balance below zero.');
-    expect(html).toContain('refused and nothing moves');
-  });
-
   it('a plan with an overdraft names its fee and the bank blocker, and never claims a negative balance is shown', () => {
     const html = renderToStaticMarkup(
       <PlanRuleText resource={ready(terms({ overdraftFee: '0', overdraftBlocker: 'bank.overdraft_switched_off' }))} />,

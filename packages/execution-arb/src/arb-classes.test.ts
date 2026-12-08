@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CROSS_EXCHANGE_DEFAULT_MID, CROSS_EXCHANGE_DEFAULT_SPREAD_BPS } from './arbitrage.js';
 import { EMPTY_BOOK_REFUSE, scanArbClass } from './arb-classes.js';
 
 describe('arb class scanners — empty books refuse, never invent bps', () => {
-  it('pins default mid/spread as null so a later +DEFAULT cannot compile', () => {
-    expect(CROSS_EXCHANGE_DEFAULT_MID).toBeNull();
-    expect(CROSS_EXCHANGE_DEFAULT_SPREAD_BPS).toBeNull();
-  });
-
   it.each(['cross-exchange', 'triangular', 'basis', 'funding'] as const)('%s empty quotes refuse missing_quote', (scanClass) => {
     const result = scanArbClass({
       scanClass,

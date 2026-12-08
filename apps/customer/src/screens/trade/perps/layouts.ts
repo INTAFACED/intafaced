@@ -314,9 +314,33 @@ export function phoneTabs(desk: DeskWorkspaceV2, stepFirst = false): { tab: Phon
   return PHONE_TABS.map((tab) => ({ tab, panels: stack.filter((panel) => tabOf(panel) === tab) })).filter((one) => one.panels.length > 0);
 }
 
-/** The part a layout opens on: its chart, else its positions, else its first. */
-export const firstTab = (tabs: readonly { tab: PhoneTab }[]): PhoneTab =>
-  (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ?? tabs[0]?.tab ?? 'chart';
+/** The part a layout made for one panel opens on: the Scanner layout on its scanner, the Options layout on its chain. */
+const LEAD_TAB: Partial<Record<DeskPerpPresetId, PhoneTab>> = { scanner: 'markets', options: 'options' };
+
+type TabsOfDesk = readonly { tab: PhoneTab; panels: readonly DeskPanel[] }[];
+
+/**
+ * The part a layout opens on: the part its preset is made for (issue 14541: on a phone the Scanner layout opened on its
+ * chart and showed no scanner), else the one holding its scanner (a layout made around a scanner is for scanning,
+ * intafaced issues 14560 and 14561), else its chart, else its positions, else its first.
+ */
+export const firstTab = (tabs: TabsOfDesk, desk?: DeskWorkspaceV2): PhoneTab => {
+  const lead = desk ? LEAD_TAB[presetOf(desk) ?? 'trade'] : undefined;
+  if (lead && tabs.some((one) => one.tab === lead)) return lead;
+  return (
+    tabs.find((one) => one.panels.some((panel) => panel.type === 'scanner'))?.tab ??
+    (['chart', 'positions'] as const).find((tab) => tabs.some((one) => one.tab === tab)) ??
+    tabs[0]?.tab ??
+    'chart'
+  );
+};
+
+/** A phone part the person picked, in the layout they picked it in. */
+export type PickedPart = { layout: string; tab: PhoneTab };
+
+/** The part shown: the one picked in this layout while the layout still has it, else the part the layout opens on. */
+export const shownTab = (picked: PickedPart | null, layout: string, tabs: TabsOfDesk, desk: DeskWorkspaceV2): PhoneTab =>
+  picked && picked.layout === layout && tabs.some((one) => one.tab === picked.tab) ? picked.tab : firstTab(tabs, desk);
 
 /** The part a panel of this type is shown in. */
 export const phoneTabOf = (desk: DeskWorkspaceV2, type: string, stepFirst = false): PhoneTab =>
@@ -461,20 +485,48 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
 }
 
 /**
- * The border at `path` moved to grid line `to`, as far as every panel either side keeps `MIN_CELLS`: the panels that end
- * on it grow or shrink, the ones that start on it move with it; nothing else changes.
+ * The least width a panel keeps beside a border, where its own parts need more than `MIN_CELLS`: the length property
+ * frame.css gives it (32rem for a spot desk's chart panel, whose chart, ticket strip and book run into each other narrower
+ * than that: issue 14563; a perpetual desk's chart panel sets none). The browser resolves it to pixels on the grid.
  */
-export function moveBorder(desk: DeskWorkspaceV2, path: string, to: number): DeskWorkspaceV2 {
+const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
+
+/**
+ * The least each panel beside a column border keeps, in grid columns, for a grid `cellPx` wide a column, where
+ * `leastPx(property)` reads a `LEAST_PANEL_PROPERTY` in pixels: `MIN_CELLS`, or more for a panel that names one.
+ * Unmeasured (no layout, or the property unread), `MIN_CELLS` alone.
+ */
+export function leastCellsAt(cellPx: number, leastPx: (property: string) => number): (panel: DeskPanel) => number {
+  return (panel) => {
+    const property = LEAST_PANEL_PROPERTY[panel.type];
+    const px = property ? leastPx(property) : 0;
+    if (!(px > 0) || !(cellPx > 0)) return MIN_CELLS;
+    return Math.max(MIN_CELLS, Math.ceil(px / cellPx));
+  };
+}
+
+/**
+ * The border at `path` moved to grid line `to`, as far as every panel either side keeps its least size (`least`, in grid
+ * cells; `MIN_CELLS` when none is given): the panels that end on it grow or shrink, the ones that start on it move with
+ * it; nothing else changes. A panel already narrower than its least keeps what it has, never squeezed further.
+ */
+export function moveBorder(
+  desk: DeskWorkspaceV2,
+  path: string,
+  to: number,
+  least: (panel: DeskPanel) => number = () => MIN_CELLS,
+): DeskWorkspaceV2 {
   const split = findSplit(treeOf(desk), path);
   if (!split || !Number.isFinite(to)) return desk;
   const cols = split.axis === 'cols';
   const start = (p: DeskPanel) => (cols ? p.grid.x : p.grid.y);
   const size = (p: DeskPanel) => (cols ? p.grid.w : p.grid.h);
+  const keeps = (p: DeskPanel) => Math.max(MIN_CELLS, Math.min(least(p), size(p)));
   const near = desk.panels.filter((p) => inside(p, split.region));
   const ending = near.filter((p) => start(p) + size(p) === split.at);
   const starting = near.filter((p) => start(p) === split.at);
-  const low = Math.max(...ending.map((p) => start(p) + MIN_CELLS));
-  const high = Math.min(...starting.map((p) => start(p) + size(p) - MIN_CELLS));
+  const low = Math.max(...ending.map((p) => start(p) + keeps(p)));
+  const high = Math.min(...starting.map((p) => start(p) + size(p) - keeps(p)));
   const at = Math.min(high, Math.max(low, Math.round(to)));
   const d = at - split.at;
   if (d === 0) return desk;

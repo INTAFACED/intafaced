@@ -131,6 +131,7 @@ export const personCopy = areaCopy({
 /** The person area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const personRooms = areaRooms('person', personCopy, [
   { path: '/uc', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
+  { path: '/account', title: 'Account', description: 'Your account and security', area: 'person', alias: '/uc/account' },
   {
     path: '/oauth/authorize',
     title: 'Authorise an app',

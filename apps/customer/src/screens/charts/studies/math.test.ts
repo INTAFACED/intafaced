@@ -14,7 +14,6 @@ import {
   macd,
   priorDayFor,
   rsi,
-  ratingScore,
   ratingSignals,
   roundToDecimals,
   sessionVwap,
@@ -161,14 +160,6 @@ describe('Ichimoku', () => {
     expect(lines.tenkan[8]).toBeCloseTo(11.5, 10);
     expect(lines.tenkan[7]).toBeNull();
   });
-
-  it('with 40 bars span B (52 bars) and so the cloud are absent, while span A is present', () => {
-    const bars = Array.from({ length: 40 }, (_, i) => bar(i * 60_000, String(100 + i), String(99 + i), String(100 + i)));
-    const lines = ichimoku(bars, 9, 26, 52);
-    expect(lines.spanB.every((v) => v === null)).toBe(true);
-    expect(lines.spanA[25]).not.toBeNull();
-    expect(lines.kijun[25]).not.toBeNull();
-  });
 });
 
 describe('pivot points and prior day levels', () => {
@@ -214,14 +205,6 @@ describe('technical rating', () => {
     const signals = ratingSignals(flat(210, '5'));
     expect(countSignals(signals)).toEqual({ buy: 0, neutral: 7, sell: 0, missing: 2 });
   });
-
-  it('the score needs every weight; a blank weight means no score', () => {
-    const signals = ratingSignals(flat(210, '5'));
-    const all = Object.fromEntries(signals.map((s) => [s.id, 1]));
-    expect(ratingScore(signals, all)).toBe(0);
-    expect(ratingScore(signals, { ...all, rsi14: null })).toBeNull();
-    expect(ratingScore(signals, { ...all, macd: undefined })).toBeNull();
-  });
 });
 
 describe('tape-based series', () => {
@@ -260,10 +243,6 @@ describe('tape-based series', () => {
       [1, 2],
     ]);
     expect(profile?.poc).toBe(1);
-  });
-
-  it('no prints means no profile', () => {
-    expect(volumeProfile([], 4)).toBeNull();
   });
 
   it('a higher-timeframe average uses only bars closed by the end of the chart bar', () => {

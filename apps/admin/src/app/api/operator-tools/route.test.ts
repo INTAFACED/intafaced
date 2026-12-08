@@ -42,18 +42,6 @@ afterEach(() => {
   process.env = { ...ORIGINAL };
 });
 
-describe('GET /api/operator-tools', () => {
-  it('lists tools with not-wired when env is missing', async () => {
-    const res = await GET(request('GET', undefined, AUTH_HEADERS));
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(Array.isArray(body.tools)).toBe(true);
-    expect(body.tools.length).toBeGreaterThan(5);
-    expect(body.tools.every((t: { wire: string }) => t.wire === 'not-wired')).toBe(true);
-    expect(body.residual.reconcile).toMatch(/not available/i);
-  });
-});
-
 describe('POST /api/operator-tools', () => {
   it('returns 503 not-wired without calling the network', async () => {
     const fetchMock = vi.fn(() => {

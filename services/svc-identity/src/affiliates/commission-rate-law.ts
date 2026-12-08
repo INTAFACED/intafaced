@@ -132,9 +132,3 @@ export function resolveAccrualTiers(input: {
 export function accrualTierLawIsPublished(law: AccrualTierLaw): boolean {
   return law.published === true;
 }
-
-/** Status line for ops boards — never invents rates into the string. */
-export function accrualTierLawStatusLine(law: AccrualTierLaw): string {
-  if (!law.published) return 'published=0 tiers=0';
-  return `published=1 tiers=${law.tiers.length}`;
-}

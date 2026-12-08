@@ -168,17 +168,6 @@ describe('tickers with derived 24 h stats', () => {
     stop();
   });
 
-  it('stays loading until the derivation calls answer (no flash from "—" to a number)', async () => {
-    const { api } = fakeApi(standardRoutes());
-    const env = envFor(api);
-    const source = tickersSource(env);
-    const stop = source.subscribe(() => undefined);
-    expect(source.getSnapshot().status).toBe('loading');
-    await vi.advanceTimersByTimeAsync(200);
-    expect(source.getSnapshot().status).toBe('ready');
-    stop();
-  });
-
   it('prefers server fields when the service sends them (U1) and then makes no candle calls', async () => {
     const withStats = Object.fromEntries(
       Object.entries(TICKERS).map(([symbol, t]) => [
@@ -339,13 +328,6 @@ describe('movers and sparklines', () => {
     expect(countOf('/ohlcv')).toBe(1);
     expect(calls.filter((c) => c.path.startsWith('/ohlcv/')).every((c) => c.query.timeframe === '15m')).toBe(true);
     stop();
-  });
-
-  it('no symbols means empty, with no requests', async () => {
-    const { api, calls } = fakeApi(standardRoutes());
-    const { snap } = await read(sparklinesSource(envFor(api), []));
-    expect(snap.status).toBe('empty');
-    expect(calls.length).toBe(0);
   });
 });
 

@@ -20,7 +20,7 @@ export type OmsArbExecuteLegsInput = OmsArbPlanLegsInput & {
   readonly sellLimitPrice: string;
 };
 
-export type OmsArbExecuteLegsOk = {
+type OmsArbExecuteLegsOk = {
   readonly ok: true;
   readonly parentClientOrderId: string;
   readonly executionGroupId: string;
@@ -28,14 +28,14 @@ export type OmsArbExecuteLegsOk = {
   readonly children: readonly OmsChildExecution[];
 };
 
-export type OmsArbExecuteLegsPlanRefuse = Extract<OmsArbPlanLegsResult, { readonly ok: false }> & {
+type OmsArbExecuteLegsPlanRefuse = Extract<OmsArbPlanLegsResult, { readonly ok: false }> & {
   readonly parentClientOrderId: string;
   readonly executionGroupId: string;
   readonly executions: readonly VenueExecution[];
   readonly children: readonly OmsChildExecution[];
 };
 
-export type OmsArbExecuteLegsSubmitFailed = {
+type OmsArbExecuteLegsSubmitFailed = {
   readonly ok: false;
   readonly reason: 'submit_failed';
   readonly detail: string;
@@ -52,7 +52,7 @@ export type OmsArbExecuteLegsSubmitFailed = {
   readonly commandOutcome: ExecutionCommandOutcome;
 };
 
-export type OmsArbExecuteLegsIdentityRefuse = {
+type OmsArbExecuteLegsIdentityRefuse = {
   readonly ok: false;
   readonly reason: 'missing_identity';
   readonly detail: string;
@@ -62,7 +62,7 @@ export type OmsArbExecuteLegsIdentityRefuse = {
   readonly children: readonly OmsChildExecution[];
 };
 
-export type OmsArbExecuteLegsLimitRefuse = {
+type OmsArbExecuteLegsLimitRefuse = {
   readonly ok: false;
   readonly reason: 'invalid_limit';
   readonly detail: string;

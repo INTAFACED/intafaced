@@ -403,7 +403,7 @@ export async function loadBulkPolicy(ctx: FounderCallContext, now: Date = new Da
  * A reply's business key: the request, the trail row the agent read and the text. Sent again after an unknown outcome it
  * is the same key, so svc-support answers the stored reply and writes no second one; a different reply is a new key.
  */
-export function replyKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
+function replyKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
   return deskKey('admin-reply', ticketId, agentId, expectedSequence, sent, body);
 }
 
@@ -416,7 +416,7 @@ function deskKey(kind: string, ticketId: string, agentId: string, expectedSequen
  * An internal note's business key, built as a reply's is and kept apart from it (svc-support also keeps a note's keys
  * apart from a reply's). Sent again after an unknown outcome it is the same key, so svc-support answers the stored note.
  */
-export function noteKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
+function noteKey(ticketId: string, agentId: string, expectedSequence: number, sent: number, body: string): string {
   return deskKey('admin-note', ticketId, agentId, expectedSequence, sent, body);
 }
 

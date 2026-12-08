@@ -5,6 +5,7 @@
  *
  *   127.0.0.1:6211 -> 127.0.0.1:6210  the Customer app, served to https://beta.intafaced.com
  *   127.0.0.1:6291 -> 127.0.0.1:6290  the TEST mailbox, served to https://beta-mail.intafaced.com
+ *   127.0.0.1:6221 -> 127.0.0.1:6220  the invitation site (the join host), served to https://join.intafaced.com
  *
  * The stack only knows its loopback origin (http://localhost:6210): its Host check, Edge's and svc-ws's origin lists,
  * passkeys. Nothing in the stack's environment changes (beta-host.mjs check stays green); this front translates instead:
@@ -74,11 +75,16 @@ const MAIL = { listen: 6291, upstream: 6290, upstreamHost: 'localhost:6290' };
 /** The site a new tester starts from, where TOUR_ON_PATH sends the viewer when it names no beta path. */
 export const SITE_ORIGIN = 'https://intafaced.com';
 const LOOPBACK_ORIGINS = ['http://localhost:6210', 'http://127.0.0.1:6210'];
+/** The join host: the stack's invitation site, behind the same Access sign-in as the beta (project-state decision PR #4539). */
+export const JOIN_PUBLIC_ORIGIN = 'https://join.intafaced.com';
+const JOIN = { listen: 6221, upstream: 6220, upstreamHost: 'localhost:6220', upstreamOrigin: 'http://localhost:6220' };
+const JOIN_LOOPBACK_ORIGINS = ['http://localhost:6220', 'http://127.0.0.1:6220'];
 const HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade']);
 
 const servedHosts = (publicHost, port) => new Set([publicHost, `localhost:${port}`, `127.0.0.1:${port}`]);
 const APP_HOSTS = servedHosts(new URL(PUBLIC_ORIGIN).host, APP.listen);
 const MAIL_HOSTS = servedHosts(MAIL_PUBLIC_HOST, MAIL.listen);
+const JOIN_HOSTS = servedHosts(new URL(JOIN_PUBLIC_ORIGIN).host, JOIN.listen);
 
 export const VIEWER_HEADER = 'x-beta-viewer';
 
@@ -285,7 +291,7 @@ function callerAddress(headers, peer) {
  * Request headers for the app upstream. `upgrade` keeps Connection/Upgrade for a WebSocket handshake; `peer` is this
  * front's TCP peer (cloudflared's address), the caller's address when Cloudflare named none.
  */
-export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}) {
+export function appRequestHeaders(headers, { upgrade = false, peer = null, site = APP, publicOrigin = PUBLIC_ORIGIN } = {}) {
   const out = {};
   for (const [k, v] of Object.entries(headers)) {
     const lk = k.toLowerCase();
@@ -296,10 +302,10 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}
   }
   const caller = callerAddress(out, peer);
   if (caller) out['x-forwarded-for'] = caller;
-  out.host = APP.upstreamHost;
-  if (out.origin === PUBLIC_ORIGIN) out.origin = APP.upstreamOrigin;
-  if (typeof out.referer === 'string' && (out.referer === PUBLIC_ORIGIN || out.referer.startsWith(`${PUBLIC_ORIGIN}/`)))
-    out.referer = APP.upstreamOrigin + out.referer.slice(PUBLIC_ORIGIN.length);
+  out.host = site.upstreamHost;
+  if (out.origin === publicOrigin) out.origin = site.upstreamOrigin;
+  if (typeof out.referer === 'string' && (out.referer === publicOrigin || out.referer.startsWith(`${publicOrigin}/`)))
+    out.referer = site.upstreamOrigin + out.referer.slice(publicOrigin.length);
   if (out.cookie !== undefined) {
     const c = withoutAccessCookie(Array.isArray(out.cookie) ? out.cookie.join('; ') : out.cookie);
     if (c) out.cookie = c;
@@ -309,18 +315,18 @@ export function appRequestHeaders(headers, { upgrade = false, peer = null } = {}
 }
 
 /** A Location on the loopback origin points at the public origin; anything else is left as it is. */
-export function publicLocation(location) {
-  for (const o of LOOPBACK_ORIGINS) {
-    if (location === o || location.startsWith(`${o}/`)) return PUBLIC_ORIGIN + location.slice(o.length);
+export function publicLocation(location, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
+  for (const o of loopbacks) {
+    if (location === o || location.startsWith(`${o}/`)) return publicOrigin + location.slice(o.length);
   }
   return location;
 }
 
-function responseHeaders(ur) {
+function responseHeaders(ur, loopbacks = LOOPBACK_ORIGINS, publicOrigin = PUBLIC_ORIGIN) {
   const out = {};
   for (const [k, v] of Object.entries(ur.headers)) {
     if (HOP.has(k)) continue;
-    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v) : v;
+    out[k] = k === 'location' && typeof v === 'string' ? publicLocation(v, loopbacks, publicOrigin) : v;
   }
   return out;
 }
@@ -679,6 +685,19 @@ function refuseLiveFilesUnderTest(files) {
     );
 }
 
+/**
+ * Why a front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call.
+ * The app and join fronts both run it, so a tester removed with `beta-host.mjs revoke` (whose Access seat stays) reaches
+ * the stack through neither host.
+ */
+const refusalFrom = (invited) => (req) => {
+  const viewer = viewerFromAccess(req.headers);
+  if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
+  if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
+  if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
+  return null;
+};
+
 export function frontApp({
   upstream = APP.upstream,
   dir = LIVE_DIR,
@@ -704,14 +723,7 @@ export function frontApp({
   const markSeen = seenRecorder(seenFile);
   const record = eventLogger(eventsFile);
   const beacons = new Map();
-  /** Why the front refuses this request before reading it further, or null: a removed tester, an odd path, a refused call. */
-  const refusalOf = (req) => {
-    const viewer = viewerFromAccess(req.headers);
-    if (viewer && Object.hasOwn(invited()?.revoked ?? {}, viewer)) return [403, 'text/plain; charset=utf-8', REVOKED_COPY];
-    if (!normalPath(req.url)) return [400, 'text/plain; charset=utf-8', ODD_PATH_COPY];
-    if (refusedCall(req.url)) return [400, 'application/json; charset=utf-8', REGISTER_REFUSAL];
-    return null;
-  };
+  const refusalOf = refusalFrom(invited);
   const server = http.createServer((req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
@@ -934,12 +946,44 @@ export function frontMail({ upstream = MAIL.upstream } = {}) {
   });
 }
 
+/**
+ * The join host's front: the stack's invitation site at JOIN_PUBLIC_ORIGIN, with the same request rewrites as the app
+ * (Host, an Origin and Referer of exactly the public origin, the Access token dropped, the caller's own address).
+ */
+export function frontJoin({
+  upstream = JOIN.upstream,
+  dir = LIVE_DIR,
+  /** The invite list: a removed tester is refused here as on the app (refusalFrom). */
+  invitedFile = path.join(dir, 'invited.json'),
+  cacheMs = 1000,
+} = {}) {
+  refuseLiveFilesUnderTest({ invitedFile });
+  const refusalOf = refusalFrom(statusReader(invitedFile, cacheMs));
+  return http.createServer((req, res) => {
+    if (!JOIN_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
+    const refused = refusalOf(req);
+    if (refused) {
+      req.resume();
+      return send(res, ...refused);
+    }
+    const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress, site: JOIN, publicOrigin: JOIN_PUBLIC_ORIGIN });
+    const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
+      res.writeHead(ur.statusCode ?? 502, responseHeaders(ur, JOIN_LOOPBACK_ORIGINS, JOIN_PUBLIC_ORIGIN));
+      ur.pipe(res);
+    });
+    up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'the join site is not up')));
+    req.pipe(up);
+  });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const app = frontApp();
   const mail = frontMail();
+  const join = frontJoin();
   for (const [s, name] of [
     [app, 'app'],
     [mail, 'mailbox'],
+    [join, 'join'],
   ]) {
     s.on('error', (err) => {
       console.error(`front ${name}: ${err.message}`);
@@ -948,4 +992,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   }
   app.listen(APP.listen, '127.0.0.1', () => console.error(`front: app on 127.0.0.1:${APP.listen} -> ${APP.upstream}`));
   mail.listen(MAIL.listen, '127.0.0.1', () => console.error(`front: mailbox on 127.0.0.1:${MAIL.listen} -> ${MAIL.upstream}`));
+  join.listen(JOIN.listen, '127.0.0.1', () => console.error(`front: join on 127.0.0.1:${JOIN.listen} -> ${JOIN.upstream}`));
 }

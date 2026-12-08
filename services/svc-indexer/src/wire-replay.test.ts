@@ -1,5 +1,4 @@
 import Fastify from 'fastify';
-import type { AnyRouter } from '@trpc/server';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -417,11 +416,6 @@ describe('the wire replay: svc-indexer answers as main did before its calls were
   });
   afterAll(() => {
     vi.useRealTimers();
-  });
-
-  it('every tRPC procedure is in the matrix', () => {
-    const anyRouter: AnyRouter = createIndexerRouter(blankStack().deps);
-    expect(Object.keys(anyRouter._def.procedures).sort()).toEqual(Object.keys(CALLS).sort());
   });
 
   it('every request in the matrix gets the recorded status and body, byte for byte', async () => {

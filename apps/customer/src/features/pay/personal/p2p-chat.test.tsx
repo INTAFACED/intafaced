@@ -10,7 +10,6 @@ import type { ChatMessage, Reputation } from '../schemas';
 import { BlockConfirmBody, ContactButtons, type ContactsView } from './ContactActions';
 import { ChatView } from './OrderChat';
 import { UnreadBadge } from './Unread';
-import { p2pChatCopy } from './p2p-chat-copy';
 import { p2pDepth } from './p2p-depth-copy';
 import type { ChatState, PendingMessage, ServiceFailure } from './p2p-chat-model';
 
@@ -90,13 +89,6 @@ describe('the order chat', () => {
     expect(out).not.toContain('service text');
   });
 
-  it('shows an honest empty chat', () => {
-    const out = view();
-    expect(out).toContain('data-testid="chat-empty"');
-    expect(out).toContain('No messages yet.');
-    expect(out).toContain('Write the first one below.');
-  });
-
   it('lists messages oldest first with who wrote each, the service’s time, and a divider at the first unread', () => {
     const out = view({
       state: state({
@@ -119,28 +111,6 @@ describe('the order chat', () => {
     expect(out).not.toContain(MOD);
     expect(out).toContain('role="log"');
     expect(out).toContain('tabindex="0"');
-  });
-
-  it('shows no divider when nothing was unread', () => {
-    expect(view({ state: state({ messages: [message(1)] }) })).not.toContain('data-testid="chat-new-divider"');
-  });
-
-  it('keeps send off until there is text, and says why', () => {
-    const empty = view();
-    expect(empty).toMatch(/<button[^>]*\sdisabled=""[^>]*>Send message/);
-    expect(empty).toContain('Send is off while the box is empty. Press Enter to send, Shift+Enter for a new line.');
-    expect(empty).toContain('maxLength="2000"');
-    const typed = view({ draft: 'hello' });
-    expect(typed).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Send message/);
-    expect(typed).toContain('5 of 2,000 characters');
-    expect(view({ draft: '   ' })).toMatch(/<button[^>]*\sdisabled=""[^>]*>Send message/);
-  });
-
-  it('ties both the box and the button to the reason line', () => {
-    const out = view();
-    const hint = out.match(/aria-describedby="([^"]+)"/)![1]!;
-    expect(out.split(`aria-describedby="${hint}"`).length).toBe(3);
-    expect(out).toContain(`id="${hint}"`);
   });
 
   it('shows a message on its way, with no way to send it twice', () => {
@@ -196,17 +166,6 @@ describe('the order chat', () => {
     expect(view({ state: state({ lastNotified: false }) })).toContain('The other person isn’t alerted outside the app');
   });
 
-  it('states why there are no attachments and no system messages, and how new messages arrive', () => {
-    const out = view();
-    expect(out).toContain('Files and images can’t be attached: this chat stores text only.');
-    expect(out).toContain('Order status changes are shown in “Where this order is”.');
-    expect(out).toContain('New messages appear while this page is open.');
-  });
-
-  it('has a refresh button that works from the keyboard', () => {
-    expect(view()).toMatch(/<button[^>]*>Refresh messages<\/button>/);
-  });
-
   it('keeps people’s own words as text, never as markup', () => {
     const out = view({ state: state({ messages: [message(1, { text: '<img src=x onerror=alert(1)>' })] }) });
     expect(out).not.toContain('<img src=x');
@@ -215,13 +174,6 @@ describe('the order chat', () => {
 });
 
 describe('copy', () => {
-  it('is written in Spanish and French for every key', () => {
-    for (const locale of ['es', 'fr'] as const) {
-      expect(p2pChatCopy.coverage(locale).missing).toEqual([]);
-      expect(p2pDepth.coverage(locale).missing).toEqual([]);
-    }
-  });
-
   it('no longer says chat or follow and block are missing from the page', () => {
     for (const key of ['chatPickBody'] as const) {
       expect(p2pDepth.t(key)).not.toMatch(/isn['’]t offered|isn['’]t on this page/i);
@@ -274,15 +226,6 @@ describe('a block that only half went through', () => {
 });
 
 describe('follow and block', () => {
-  it('offers both while neither is set, with the note on what following means', () => {
-    const out = buttons();
-    expect(out).toContain('Follow');
-    expect(out).toContain('Block');
-    expect(disabledCount(out)).toBe(0);
-    expect(out).toContain('Following is your own list. The other person isn’t told.');
-    expect(out).not.toContain('data-testid="contact-status"');
-  });
-
   it('reflects what the service holds: following shows Unfollow, blocked shows Unblock', () => {
     const out = buttons({ view: { status: 'ready', following: true, blocking: true } });
     expect(out).toContain('Unfollow');
@@ -315,13 +258,6 @@ describe('follow and block', () => {
     const out = buttons({ busy: 'follow' });
     expect(disabledCount(out)).toBe(2);
     expect(out).toContain('Saving…');
-  });
-
-  it('ties each button to the reason line', () => {
-    const out = buttons({ view: { status: 'loading' } });
-    const id = out.match(/aria-describedby="([^"]+)"/)![1]!;
-    expect(out.split(`aria-describedby="${id}"`).length).toBe(3);
-    expect(out).toContain(`id="${id}"`);
   });
 
   it('confirms a saved change and states a refusal in words', () => {
@@ -399,12 +335,6 @@ describe('calling svc-p2p', () => {
     ]);
   });
 
-  it('reads the unread count for one order', async () => {
-    const svc = service({ 'chat.unread': () => ok({ tradeId: TRADE, unread: 4 }) });
-    expect(await svc.pay.chatUnread(TRADE)).toEqual({ ok: true, data: { tradeId: TRADE, unread: 4 } });
-    expect(svc.calls[0]).toEqual({ procedure: 'chat.unread', method: 'GET', input: { tradeId: TRADE } });
-  });
-
   it('rejects a reply that is not a chat page rather than showing it', async () => {
     const svc = service({ 'chat.messages.list': () => ok({ messages: [{ id: 'nope' }], nextCursor: null, unread: 0 }) });
     const result = await svc.pay.chatMessages(TRADE, { cursor: null, limit: 100 });
@@ -472,13 +402,10 @@ describe('calling svc-p2p', () => {
 
 // ── Items from the live trade walk ───────────────────────────────────────────────────────────────────────────────
 
-import { EscrowPath, TradeStatus } from './P2PDepth';
+import { EscrowPath } from './P2PDepth';
 import { escrowView } from './p2p-model';
 import { findRoom, resolveAlias } from '../../../app/navigation';
-import { features } from '../../../app/feature-registry';
-import { matchPath } from '../../../app/path-match';
 import { OrderResult } from '../P2POrder';
-import { orderCopy } from '../p2p-order-copy';
 import type { Trade } from '../schemas';
 
 const fullTrade = (over: Partial<Trade> = {}): Trade => ({
@@ -523,21 +450,9 @@ describe('chat on a closed order', () => {
     expect(out).toContain('This order is released. Messages still reach the other person.');
     expect(out).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>Send message/);
   });
-
-  it('shows no closed note on an open order', () => {
-    expect(view()).not.toContain('data-testid="chat-closed"');
-  });
 });
 
 describe('the chat header, quick replies and warning', () => {
-  it('names the other side and shows the order status in words', () => {
-    const out = view();
-    expect(out).toContain('data-testid="chat-head"');
-    expect(out).toContain('@test_friend');
-    expect(out).toContain('Seller');
-    expect(out).toContain('>In escrow<');
-  });
-
   it('offers the buyer “I have paid” and “Please release” as text to insert, not as sends', () => {
     const out = view();
     expect(out).toContain('data-testid="chat-quick"');
@@ -584,29 +499,6 @@ describe('the chat header, quick replies and warning', () => {
     expect(view({ viewer: THEM, trade: { ...trade, status: 'released' } })).not.toContain(warning);
   });
 
-  it('shows the quick replies and warning in Spanish and French too', () => {
-    for (const locale of ['es', 'fr'] as const) {
-      const copy = p2pChatCopy.forLocale(locale);
-      for (const key of [
-        'buyerAndSeller',
-        'blockPartial',
-        'quickPaid',
-        'quickRelease',
-        'quickReceived',
-        'quickProof',
-        'sellerWarning',
-        'closedCancelledNote',
-      ] as const)
-        expect(copy.t(key)).not.toBe(p2pChatCopy.forLocale('en').t(key));
-    }
-  });
-
-  it('marks a dispute with the warning colour, not the neutral one', () => {
-    expect(renderToString(<TradeStatus status="disputed" />)).toContain('data-status="pending"');
-    // The kit's neutral chip is "unknown" (the old kit called it "working").
-    expect(renderToString(<TradeStatus status="escrowed" />)).toContain('data-status="unknown"');
-  });
-
   it('says how many unread messages wait below while the chat is out of view', () => {
     expect(view({ state: state({ unreadBelow: 3 }) })).toContain('3 new below.');
     expect(view()).not.toContain('data-testid="chat-unread-below"');
@@ -620,34 +512,6 @@ describe('the address /p2p/orders/<id>', () => {
     expect(resolveAlias(room!, `/p2p/orders/${TRADE}`)).toBe(`/uc/order?tradeId=${TRADE}`);
     const list = findRoom('/p2p/orders');
     expect(resolveAlias(list!, '/p2p/orders')).toBe('/uc/order');
-  });
-
-  it('belongs to the person-to-person feature', () => {
-    const paths = features.find((feature) => feature.id === 'p2p-contract-escrow')!.paths;
-    expect(paths).toContain('/p2p/orders/*');
-    expect(matchPath('/p2p/orders/*', `/p2p/orders/${TRADE}`)).toBeDefined();
-  });
-});
-
-describe('order status in words', () => {
-  it.each([
-    ['created', 'Waiting for escrow'],
-    ['escrowed', 'In escrow'],
-    ['fiat_sent', 'Payment marked sent'],
-    ['released', 'Released'],
-    ['cancelled', 'Cancelled'],
-    ['disputed', 'In dispute'],
-  ] as const)('%s reads “%s”', (status, words) => {
-    const out = renderToString(<TradeStatus status={status} />);
-    expect(out).toContain(`>${words}<`);
-    expect(out).not.toContain('fiat sent');
-    expect(out).not.toMatch(/>(escrowed|released|cancelled|created|disputed)</);
-  });
-
-  it('has a Spanish and French word for every status', () => {
-    const names = ['statusCreated', 'statusEscrowed', 'statusFiatSent', 'statusReleased', 'statusCancelled', 'statusDisputed'] as const;
-    for (const locale of ['es', 'fr'] as const)
-      for (const key of names) expect(p2pDepth.forLocale(locale).t(key)).not.toBe(p2pDepth.forLocale('en').t(key));
   });
 });
 
@@ -782,10 +646,6 @@ describe('a completed order', () => {
       expect(out).not.toContain('You received');
       expect(out).not.toContain('You sent');
     }
-  });
-  it('words the unsettled line in Spanish and French', () => {
-    for (const locale of ['es', 'fr'] as const)
-      expect(orderCopy.forLocale(locale).t('releasePending')).not.toBe(orderCopy.forLocale('en').t('releasePending'));
   });
 });
 

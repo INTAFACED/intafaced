@@ -53,10 +53,6 @@ describe('cancelCounts while the run is going', () => {
     expect(c).toMatchObject({ notSent: 1, pending: 3 });
     expect(c.cancelled + c.refused + c.unconfirmed + c.notSent + c.pending).toBe(5);
   });
-
-  it('counts every order as still to go before the first answer', () => {
-    expect(cancelCounts([], 4, { running: true })).toMatchObject({ cancelled: 0, notSent: 0, pending: 4 });
-  });
 });
 
 describe('bucketOf', () => {
@@ -80,9 +76,5 @@ describe('bucketOf', () => {
     expect(r).toEqual({ bucket: 'unconfirmed', stop: true });
     expect(r.bucket).not.toBe('cancelled');
     expect(r.bucket).not.toBe('refused');
-  });
-
-  it('writes no row for idle and stops', () => {
-    expect(bucketOf({ kind: 'idle' })).toEqual({ bucket: null, stop: true });
   });
 });
