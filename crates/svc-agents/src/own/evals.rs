@@ -130,9 +130,11 @@ pub fn check_eval_request(
     };
     let trimmed = js_trim(threshold);
     let threshold_text = js_trim(trimmed.strip_suffix('%').unwrap_or(trimmed));
-    if threshold_text.is_empty() {
-        return Err(OwnRefusal::new("agents.eval.threshold_unset"));
-    }
+    let threshold_text = if threshold_text.is_empty() {
+        "0"
+    } else {
+        threshold_text
+    };
     let Some(hundredths) =
         threshold_hundredths(threshold_text).filter(|h| (0..=10_000).contains(h))
     else {
