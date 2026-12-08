@@ -187,7 +187,7 @@ export class AgentDesk {
       keyId,
       userId: c.userId,
       accountId: c.accountId,
-      operatorId: operator.userId,
+      operatorId: c.userId,
       reason,
       requestId,
       at: this.deps.now(),
