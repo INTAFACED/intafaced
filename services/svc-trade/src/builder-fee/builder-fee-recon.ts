@@ -416,7 +416,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     .filter((b) => b.account.kind === 'available' && b.amount !== 0n)
     .map((b) => ({
       assetId: b.account.assetId,
-      amount: formatAmount(-b.amount),
+      amount: formatAmount(b.amount),
       state: b.amount < 0n ? ('owed' as const) : ('overpaid' as const),
     }))
     .sort((a, b) => a.assetId.localeCompare(b.assetId));
