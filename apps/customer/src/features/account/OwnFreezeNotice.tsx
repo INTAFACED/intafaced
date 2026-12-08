@@ -27,7 +27,7 @@ export function OwnFreezeNotice() {
       lang={languageFor('walletTitle')}
     >
       <h2>{t('walletTitle')}</h2>
-      <p>{t('walletBody')}</p>
+      <p>{t('walletLift')}</p>
       <p>
         <a className="lt-link" href="/uc/safe">
           {t('walletLift')}
