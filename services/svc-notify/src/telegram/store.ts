@@ -219,7 +219,7 @@ export class PostgresTelegramStore implements TelegramStore {
   async unlink(userId: string): Promise<boolean> {
     const gone: boolean = await this.sql.begin(async (tx): Promise<boolean> => {
       await tx`DELETE FROM notify.telegram_alerts WHERE user_id = ${userId} AND sent_at IS NULL`;
-      const rows = await tx`DELETE FROM notify.telegram_links WHERE user_id = ${userId}`;
+      const rows = await tx`DELETE FROM notify.telegram_links WHERE chat_id = ${userId}`;
       return rows.count > 0;
     });
     return gone;
