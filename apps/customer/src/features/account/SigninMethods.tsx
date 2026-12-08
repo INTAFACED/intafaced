@@ -178,7 +178,6 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
       if (!mounted.current) return;
       const target = answer.ok ? new URL(answer.data.authorizationUrl) : null;
       if (target?.protocol === 'https:') return leaveTo(target.href);
-      if (!answer.ok && answer.code === 'idp.social') return setOff({ code: 'idp.social', action: t('socialSignIn') });
       if (!answer.ok) setFailure(answer);
     } finally {
       if (mounted.current) setBusy(false);
