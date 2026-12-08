@@ -191,7 +191,7 @@ function OrgArea({ orgId, at }: { orgId: string; at: (iso: string) => ReactNode 
                       {!key.revoked && (
                         <Button
                           tone="secondary"
-                          disabled={refusal !== null || sheet !== null}
+                          disabled={sheet !== null}
                           aria-describedby={refusal ? reasonId : undefined}
                           onClick={() => {
                             setNotice(null);
