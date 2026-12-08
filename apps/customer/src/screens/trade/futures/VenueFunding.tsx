@@ -162,7 +162,7 @@ function Payments({ payments }: { payments: readonly VenueFundingPayment[] }) {
               <td className="lt-num" data-cell="rate">
                 {percentOf(p.rate)}%
               </td>
-              <td data-cell="direction">{parseAmount(p.amount) < 0n ? t('paid') : t('received')}</td>
+              <td data-cell="direction">{p.side === 'long' ? t('paid') : t('received')}</td>
               <td className="lt-num" data-cell="amount">
                 {t('Amount value', { amount: shown(unsigned(p.amount)), asset: p.asset })}
               </td>
