@@ -74,8 +74,8 @@ export function streamHostsView(
   const { endpoints } = read.data;
   return {
     kind: 'table',
-    host: (endpoint, role) => {
-      const host = endpoints.find((row) => row.endpoint === endpoint && row.role === role)?.host?.trim();
+    host: (endpoint, _role) => {
+      const host = endpoints.find((row) => row.endpoint === endpoint)?.host?.trim();
       return host ? { state: 'set', url: `wss://${host}` } : { state: 'unset' };
     },
     unsetCode: null,
