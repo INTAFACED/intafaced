@@ -9,9 +9,9 @@ import { randomInt } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { ReferralError } from './referral-tree.js';
 
-export const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const REFERRAL_CODE_MIN_LENGTH = 4;
-export const REFERRAL_CODE_MAX_LENGTH = 16;
+const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REFERRAL_CODE_MIN_LENGTH = 4;
+const REFERRAL_CODE_MAX_LENGTH = 16;
 /** Fresh draws before a create gives up; at the published lengths a second draw is already rare. */
 const DRAWS = 8;
 
@@ -28,7 +28,7 @@ export function parseReferralCodeLength(raw: string | undefined): number | undef
   return length;
 }
 
-export function drawReferralCode(length: number, pick: (max: number) => number = randomInt): string {
+function drawReferralCode(length: number, pick: (max: number) => number = randomInt): string {
   let code = '';
   for (let i = 0; i < length; i++) code += REFERRAL_CODE_ALPHABET[pick(REFERRAL_CODE_ALPHABET.length)];
   return code;
