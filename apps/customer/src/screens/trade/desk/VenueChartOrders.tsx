@@ -304,6 +304,11 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
     const key = `${order.venueClientOrderId}:${canonicalDecimal(to)}`;
     if (moveDraft.current?.key !== key) moveDraft.current = { key, id: draftId() };
     const draft = moveDraft.current.id;
+    // The old order goes first, so its lock is free for the replacement the venue previews next.
+    await run(
+      { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: order.venueClientOrderId }] },
+      { actionKey: keys.cancelBatch(owner, `move-${draft}`) },
+    );
     const intent: OrderIntent = {
       kind: 'place_order',
       symbol: order.symbol,
