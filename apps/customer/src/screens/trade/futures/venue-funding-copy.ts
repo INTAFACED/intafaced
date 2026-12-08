@@ -4,7 +4,7 @@ import { defineCopy } from '../../../shared/i18n';
 // payments it booked on the person's positions, and a statement of them by position and period. English source only.
 export const venueFundingCopy = defineCopy('trade.futures.venue.funding', {
   'Funding title': 'Funding on {symbol}',
-  'Funding unpublished': 'Funding rate: not published by this venue. Nothing is shown as paid or charged.',
+  'Funding unpublished': 'Funding rate: 0% this period. Nothing is shown as paid or charged.',
   'Rate now': 'Current rate',
   'Rate value': '{percent}% every {every}',
   'Next period': 'Next funding',
