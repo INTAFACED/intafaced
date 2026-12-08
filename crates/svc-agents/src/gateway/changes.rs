@@ -689,7 +689,7 @@ const AUDIT_LIMIT: i64 = 100;
 pub fn read_desk(c: &mut impl GenericClient) -> Result<DeskRead, StoreError> {
     let cols = request_columns();
     let pending = c.query(
-        &format!("SELECT {cols} FROM agents.route_change_requests WHERE status = 'pending' ORDER BY created_at"),
+        &format!("SELECT {cols} FROM agents.route_change_requests WHERE status = 'pending' AND confirmed_by IS NOT NULL ORDER BY created_at"),
         &[],
     )?;
     let applied = c.query(
