@@ -436,7 +436,7 @@ export function RoutedReview({
           return;
         }
       }
-      await order();
+      onSent(await run(intent, { venueId: chosen.venueId }));
     } finally {
       setBusy(false);
     }
