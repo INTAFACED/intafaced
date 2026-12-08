@@ -801,7 +801,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
 
 // J-derivatives-03 #9: the person's own trading session key signs orders together (a split, a reverse), each order
 // still checked and counted on its own; every other agent key still signs one order at a time.
-describe("orders signed together by the person's own trading session key (#13121)", () => {
+describe("orders signed together by the person's own trading session key, the desk's one signer (J-wallet-22 #8, J-derivatives-03 #9 'signed once where the venue takes them together', project-state decision PR #4333)", () => {
   let n = 0;
   const together = (parts = 2): PlaceUserOrdersIntent => {
     const actionKey = `split:${USER}:together-${++n}`;
