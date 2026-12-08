@@ -237,7 +237,7 @@ export class CopyBotsOtcAdmin {
     const quotes = await this.deps.sql<QuoteRow[]>`
       SELECT quote_id, user_id, lifecycle::text AS lifecycle, side, base_asset, quote_asset, qty::text AS qty, created_at, settled_at, expires_at
         FROM trade.otc_desk_quotes
-       WHERE lifecycle IN ('open', 'bound', 'settled')
+       WHERE lifecycle IN ('open', 'bound')
        ORDER BY created_at DESC, quote_id DESC
        LIMIT ${LIST_LIMIT}`;
     // The deadline as `otcSettleDeadline` reads it: the owner window from the accept, or the quote's expiry when blank.
