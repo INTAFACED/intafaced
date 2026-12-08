@@ -83,7 +83,7 @@ export function buildStatusPage(input: {
     };
   });
   const overall =
-    components.length === 0 ? 'none_defined' : components.reduce<StatusPageState>((acc, c) => worse(acc, c.state), 'operational');
+    components.length === 0 ? 'none_defined' : components.reduce<StatusPageState>((acc, c) => (c.state === 'no_data' ? acc : worse(acc, c.state)), 'operational');
   return {
     asOf: at.toISOString(),
     revision: definition.revision,
