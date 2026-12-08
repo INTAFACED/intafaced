@@ -131,7 +131,7 @@ export async function readVenueOrder(
     const read = await venue.orderByClientId(account, cloid);
     const order = read.value;
     const fills = order
-      ? (await venue.fills(account, new Date(row.createdAt.getTime() - FILLS_LEAD_MS))).value
+      ? (await venue.fills(account, new Date(row.createdAt.getTime() + FILLS_LEAD_MS))).value
           .filter((f) => f.venueClientOrderId?.toLowerCase() === cloid)
           .sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime() || a.fillId.localeCompare(b.fillId))
       : [];
