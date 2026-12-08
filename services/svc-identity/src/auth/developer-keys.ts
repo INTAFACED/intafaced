@@ -183,7 +183,7 @@ export function checkCreate(input: Omit<ApiKeyCreateInput, 'requestId'>, session
   if (!NAME.test(name))
     throw new DeveloperKeyError('Use a key name of 1 to 64 characters, with no control characters', 'identity.key_name_invalid');
   const scopes = [...new Set(input.scopes)].sort();
-  if (scopes.length === 0) throw new DeveloperKeyError('Choose at least one permission for the key', 'auth.scope_empty');
+  if (scopes.length === 0 && input.kind === 'agent') throw new DeveloperKeyError('Choose at least one permission for the key', 'auth.scope_empty');
   if (scopes.some((scope) => !isScope(scope))) throw new DeveloperKeyError('A permission on this key does not exist', 'auth.scope_unknown');
   const kind: ApiKeyKind = input.kind ?? 'personal';
   // An agent key is restricted (DV-keys-05): it never holds a refund, payout, withdrawal or settings scope. Named before
