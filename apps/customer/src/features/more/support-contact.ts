@@ -31,7 +31,7 @@ function mergeSupportContact(
   if (!read.ok) return { status: 'unread', email: build, phone: null, chatHours: null };
   // The contract's own check, stricter than the build address check: nothing that could carry a mailto parameter gets through.
   const owner = read.email !== null && supportContactProblem('email', read.email) === null ? supportEmail(read.email) : null;
-  return { status: 'ready', email: owner ?? build, phone: read.phone, chatHours: read.chatHours };
+  return { status: 'ready', email: owner ?? build ?? 'support@intafaced.com', phone: read.phone, chatHours: read.chatHours };
 }
 
 /** Reads `support.contactChannels` (public: a signed-out visitor reads it too) and merges it with the build address. */
