@@ -3022,7 +3022,9 @@ export class AuthService {
     // Transport hints are left out of every answer so a real list and a decoy list have the same shape.
     const listed = real
       ? creds.map((c) => ({ credentialId: c.credentialId }) as StoredWebAuthnCredential)
-      : decoyCredentialIds(this.tokens.secret, identifier).map((credentialId) => ({ credentialId }) as StoredWebAuthnCredential);
+      : user
+        ? []
+        : decoyCredentialIds(this.tokens.secret, identifier).map((credentialId) => ({ credentialId }) as StoredWebAuthnCredential);
     return createAuthenticationOptions(this.webauthn, listed, challenge);
   }
 
