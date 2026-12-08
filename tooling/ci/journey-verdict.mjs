@@ -932,7 +932,7 @@ export function passesSince(reports) {
 /**
  * The pass history with each `strengthenedBy` entry's passes kept only from runs that contain that commit: the runbook's
  * "test ahead of code" item 4 ("no completed run on main from `strengthenedBy` on passed the step"), and the stricter
- * TEST venue Nino's yes on project-state#4562 adds (8 Dec 2026): a pass the TEST venue gave before it refused what the
+ * TEST venue Nino's decision adds (8 Dec 2026, project-state decision PR #4573): a pass the TEST venue gave before it refused what the
  * real venue cannot serve proved nothing the step now asks. `contains(sha, runSha)` is true, false or undefined
  * (unread); `shas` maps a run number to its commit. Main's runs are in commit order, so when the newest pass's run lacks
  * the commit, no earlier pass has it either. An unread compare keeps the pass, so the step stays red (fail closed).
