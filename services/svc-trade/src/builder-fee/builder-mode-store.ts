@@ -51,7 +51,7 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
   async clear(a: Parameters<BuilderModeAlertStore['clear']>[0]): Promise<BuilderModeAlert | null> {
     const rows = await this.sql`
       UPDATE trade.builder_mode_alerts
-         SET cleared_at = ${a.at}, cleared_mode = ${a.mode}, updated_at = now()
+         SET cleared_at = opened_at, cleared_mode = ${a.mode}, updated_at = now()
        WHERE venue_id = ${a.venueId} AND builder = ${a.builder} AND cleared_at IS NULL
       RETURNING id::text, venue_id, builder, mode_seen, required_mode, contact, opened_at, cleared_at, cleared_mode`;
     return firstAlert(rows);
