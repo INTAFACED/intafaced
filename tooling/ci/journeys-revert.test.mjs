@@ -668,7 +668,7 @@ test("spent: a revert of main's CI red closes once main's CI passes on its first
     'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
     '',
     '- Red run: https://github.com/o/r/actions/runs/46641399870 on `main`',
-    '- Failing: `apps/customer/src/screens/trade/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
+    '- Failing: `apps/customer/src/features/trade/screen/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
     '- Culprit: #12121, commit `8db5c193dc` fix(customer): x (#12121)',
   ].join('\n');
   const pr = (over = {}) => ({

@@ -25,7 +25,7 @@ on:
       # Trade journeys (pnpm journeys:trade) run in the same job, after the smoke.
       - 'apps/customer/src/features/trade/**'
       - 'apps/customer/src/shared/api.ts'
-      - 'apps/customer/src/screens/trade/desk/resend.ts'
+      - 'apps/customer/src/features/trade/screen/desk/resend.ts'
       - 'apps/customer/tests/journeys/**'
       - 'apps/customer/vitest.journeys.config.ts'
       - 'tooling/scripts/journey-fund.mjs'

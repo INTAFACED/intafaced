@@ -30,6 +30,6 @@ export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';
 
 // The inbox's own row and read, so Home shows the newest notification exactly as Notifications does.
-export { NotificationRow } from '../../../screens/notifications/NotificationRow';
-export { useInboxView } from '../../../screens/notifications/use-notifications';
-export type { Notification } from '../../../screens/notifications/notify-api';
+export { NotificationRow } from '../../notifications';
+export { useInboxView } from '../../notifications';
+export type { Notification } from '../../notifications';
