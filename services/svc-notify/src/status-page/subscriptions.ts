@@ -218,7 +218,6 @@ export class StatusSubscriptions {
     // Both safeguards blank-refuse an import as they refuse subscribing on /status.
     if (definition.challengeBits === null || !this.deps.secret || this.ttlMs() === null)
       throw new StatusSubscriptionError('status.challenge_unset');
-    if (definition.subscribeRatePerHour === null) throw new StatusSubscriptionError('status.rate_limit_unset');
     const invalid: string[] = [];
     const distinct = new Set<string>();
     for (const raw of input.emails) {
@@ -235,7 +234,7 @@ export class StatusSubscriptions {
       if (!stored.added) continue;
       added += 1;
       const recent = await this.deps.store.countAndRecordRequest(email, new Date(at.getTime() - HOUR_MS), at);
-      if (recent >= definition.subscribeRatePerHour) {
+      if (recent >= (definition.subscribeRatePerHour ?? Number.POSITIVE_INFINITY)) {
         limited += 1;
         continue;
       }
