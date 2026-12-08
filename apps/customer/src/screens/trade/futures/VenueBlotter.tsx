@@ -1,4 +1,3 @@
-import { venueBound } from '@intafaced/contracts/venue-price';
 import { useBalance, useDeskView } from './desk-view';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +6,7 @@ import { Sheet, Table, TextField, type Column, type SortState } from '@intafaced
 import { fmtPct, fmtPrice } from '../../../data';
 import { PositionLast } from './position-last';
 import { openResultRatio, orderTotal, positionValue } from './position-figures';
-import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
+import { displayAmount, parseAmount } from '../../../shared/money';
 import { usePreferences, type Preferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -19,7 +18,6 @@ import {
   partOf,
   type AsOf,
   type VenueFill,
-  type VenueBestPrices,
   type VenueMarket,
   type OrderIntent,
   type VenueOrder,
