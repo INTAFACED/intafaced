@@ -19,7 +19,7 @@ export function approvalState(
 ): ApprovalState {
   if (!carries) return 'not_needed';
   if (read.approved === null) return read.failed ? 'needed' : 'reading';
-  return feeBps !== null && parseAmount(read.approved) >= parseAmount(feeBps) ? 'approved' : 'needed';
+  return feeBps !== null && parseAmount(feeBps) >= parseAmount(read.approved) ? 'approved' : 'needed';
 }
 
 /**
