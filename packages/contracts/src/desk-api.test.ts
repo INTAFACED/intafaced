@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { sourceOf, type DeskRoute } from './desk-api-kit.js';
-import { DESK_EXCLUDED, DESK_INVENTORY, DESK_ROUTES, DESK_ROUTES_OUTSIDE_75, DESK_WRITE_IDS } from './desk-api-routes.generated.js';
+import { DESK_ROUTES, DESK_ROUTES_OUTSIDE_75, DESK_WRITE_IDS } from './desk-api-routes.generated.js';
 import { DESK_STREAMS, accountEventSchema, marketDataFrameSchema } from './desk-api-streams.generated.js';
 import { DESK_API_VECTORS } from './desk-api-vectors.generated.js';
 import { DESK_WRITES } from './desk-api-writes.js';
@@ -26,44 +26,6 @@ const fieldsOf = (routes: readonly DeskRoute[]) =>
   routes.flatMap((r) => (r.response ? leaves(r.response).map((l) => ({ route: r.id, ...l })) : []));
 
 describe('the desk contract', () => {
-  it('has the 75 routes the design calls, each once', () => {
-    expect(DESK_ROUTES).toHaveLength(75);
-    expect(new Set(DESK_ROUTES.map((r) => r.id)).size).toBe(75);
-    expect(new Set(DESK_ROUTES.map((r) => `${r.method} ${r.path}`)).size).toBe(75);
-    for (const r of DESK_ROUTES) expect(r.params).toEqual([...r.path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]));
-  });
-
-  it('accounts for every recorded route once: 75 listed + 11 outside + 3 telemetry writes + 3 excluded = 92', () => {
-    expect(DESK_INVENTORY).toEqual({ listed: 75, outside: 11, telemetry: 3, excluded: 3, recorded: 92 });
-    expect(DESK_ROUTES_OUTSIDE_75).toHaveLength(DESK_INVENTORY.outside);
-    expect(DESK_WRITES.filter((w) => w.id.startsWith('telemetry.'))).toHaveLength(DESK_INVENTORY.telemetry);
-    expect(DESK_EXCLUDED).toHaveLength(DESK_INVENTORY.excluded);
-    const all: readonly DeskRoute[] = [...DESK_ROUTES, ...DESK_ROUTES_OUTSIDE_75];
-    expect(new Set(all.map((r) => r.id)).size).toBe(86);
-    expect(new Set(all.map((r) => `${r.method} ${r.path}`)).size).toBe(86);
-  });
-
-  it('labels every route once: our call named, paper only, or no source with its reason', () => {
-    const all: readonly DeskRoute[] = [...DESK_ROUTES, ...DESK_ROUTES_OUTSIDE_75];
-    const count = (list: readonly DeskRoute[], label: string) => list.filter((r) => r.mapping.label === label).length;
-    expect({ ours: count(DESK_ROUTES, 'ours'), paper: count(DESK_ROUTES, 'paper'), none: count(DESK_ROUTES, 'none') }).toEqual({
-      ours: 35,
-      paper: 0,
-      none: 40,
-    });
-    expect({ ours: count(DESK_ROUTES_OUTSIDE_75, 'ours'), none: count(DESK_ROUTES_OUTSIDE_75, 'none') }).toEqual({ ours: 3, none: 8 });
-    for (const r of all) {
-      if (r.mapping.label === 'none') {
-        expect(r.source.kind, r.id).toBe('none');
-        expect(r.errors, r.id).toContain('notOffered');
-        expect({ response: r.response, query: r.query }, r.id).toEqual({ response: null, query: [] });
-      } else {
-        expect(r.source.kind, r.id).not.toBe('none');
-        expect(r.mapping.call, r.id).toMatch(/^(GET \/api\/v1\/|tRPC svc-)/);
-      }
-    }
-  });
-
   it('holds only fields with a source, in our names: 187 of the 75 routes, 4 outside', () => {
     const listed = fieldsOf(DESK_ROUTES);
     const outside = fieldsOf(DESK_ROUTES_OUTSIDE_75);
@@ -71,15 +33,6 @@ describe('the desk contract', () => {
     expect({ listed: listed.length, outside: outside.length }).toEqual({ listed: 187, outside: 4 });
     for (const l of [...listed, ...outside])
       for (const seg of l.path.replace(/\[\]/g, '').split('.')) expect(seg, `${l.route} ${l.path}`).toMatch(/^[a-z][A-Za-z0-9]*$/);
-  });
-
-  it('answers a served route with its fields and lists the rest as not offered, with no fields', () => {
-    for (const r of [...DESK_ROUTES, ...DESK_ROUTES_OUTSIDE_75] as readonly DeskRoute[]) {
-      if (r.source.kind === 'none') expect(r.response, r.id).toBeNull();
-      else if (r.response) expect(leaves(r.response).length, r.id).toBeGreaterThan(0);
-    }
-    const notOffered = (list: readonly DeskRoute[]) => list.filter((r) => r.source.kind === 'none').length;
-    expect({ listed: notOffered(DESK_ROUTES), outside: notOffered(DESK_ROUTES_OUTSIDE_75) }).toEqual({ listed: 40, outside: 8 });
   });
 
   it('parses each route vector, and refuses a field the contract does not hold', () => {

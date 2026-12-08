@@ -313,6 +313,9 @@ export const moreCopy = areaCopy({
 });
 
 /** The more area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
+/** The More index rooms below that draw only with the desk's kit parts, so render outside the old wrapper (issue 14327). */
+const KIT_INDEX_ROOMS: ReadonlySet<string> = new Set(['agents', 'mining']);
+
 export const moreRooms = areaRooms('more', moreCopy, [
   { path: '/more', title: 'More', description: 'Explore the rest of Intafaced', door: 'More', area: 'more', screen: 'more' },
   // Academy tabs and the progress page (AC-order-01, IA-SPEC 2.9). Exact rows win over the reader pattern below them.
@@ -482,6 +485,8 @@ export const moreRooms = areaRooms('more', moreCopy, [
     description,
     door: 'More' as const,
     area: 'more' as const,
+    // Drawn only with the desk's kit parts (issue 14327), so outside the old wrapper.
+    ...(KIT_INDEX_ROOMS.has(slug) ? { kit: true as const } : {}),
   })),
   // Sections and records of the six More rooms (MC-order-01). Never offered in search; `features/more/more-room-routes.ts` is the matching table.
   {
@@ -555,7 +560,15 @@ export const moreRooms = areaRooms('more', moreCopy, [
     area: 'more',
     hidden: true,
   },
-  { path: '/agents/:agentId', title: 'Your agent', description: 'An agent of your own', door: 'More', area: 'more', hidden: true },
+  {
+    path: '/agents/:agentId',
+    title: 'Your agent',
+    description: 'An agent of your own',
+    door: 'More',
+    area: 'more',
+    hidden: true,
+    kit: true,
+  },
   { path: '/launch/new', kit: true, title: 'New launch', description: 'Issue and list an asset', door: 'More', area: 'more', hidden: true },
   {
     path: '/launch/check',

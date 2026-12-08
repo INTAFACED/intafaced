@@ -32,7 +32,7 @@ import { ConfirmStep, Failed } from './support-action-parts';
  * reads again after every answer so what it shows is what is stored. Only a staff lead can save; others read.
  */
 
-export interface ContactForm {
+interface ContactForm {
   readonly drafts: ContactDrafts;
   readonly reason: string;
 }

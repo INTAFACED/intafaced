@@ -79,7 +79,7 @@ export function createEvaluationFeedClient(options: {
 type Cursor = { finishedAt: string; id: string };
 
 /** Microseconds since the epoch, so two runs finished in the same millisecond still order as the ledger orders them. */
-export function micros(iso: string): bigint {
+function micros(iso: string): bigint {
   const fraction = (/\.(\d+)/.exec(iso)?.[1] ?? '').slice(0, 6);
   const sub = fraction ? BigInt(fraction) * 10n ** BigInt(6 - fraction.length) : 0n;
   return BigInt(Date.parse(iso.replace(/\.\d+/, ''))) * 1000n + sub;

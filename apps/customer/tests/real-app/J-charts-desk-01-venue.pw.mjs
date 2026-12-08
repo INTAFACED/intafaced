@@ -248,6 +248,7 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   page,
   stepPicture,
 }) => {
+  await spyOnCharts(page);
   // Signed out on /charts/BTC-PERP: draws the TEST venue's own bars (never our engine's).
   await openChart(page);
   await expect(title(page)).toHaveText(`${SYMBOL} · 15m`);
@@ -273,10 +274,95 @@ test(`${J} #1 opens /charts/BTC-PERP on the launch model and sees the last bars 
   await expect.poll(async () => (await drawn(page)).heldLast, { timeout: 30_000 }).toBe((await expectedWindow('1h')).last);
   await stepPicture();
 
-  // The spot desk shows the same chart body, for the venue's BTC spot market: real canvas, 1m library bars matching the
-  // TEST venue's own BTC-USDC 1m candle window and OHLC, and newest close matching its newest 1m close.
+  // One workspace (issue 13043): the same checks on the desk's Chart focus layout, the place `/charts/:symbol` is to
+  // forward to (`chartFocusHref`, places.ts) once the room's other journeys have moved; until then the room above keeps
+  // its own checks. Here with no `&interval=`, so the chart opens at the interval this device saved; what is drawn is
+  // read back from the drawing library's own chart (chart-drawn.mjs), checked against the TEST venue's own candles.
   const { account } = run.read();
   await signIn(page, account);
+  const focus = async (path, symbol) => {
+    await page.goto(path);
+    await expect(page.getByTestId('perps-layouts').getByRole('button', { name: 'Chart focus', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    const desk = page.getByTestId('perps-chart').first();
+    await expect(desk.getByTestId('venue-market')).toHaveAttribute('data-market', symbol);
+    await expect
+      .poll(async () => Number(await desk.getByTestId('pc-host').getAttribute('data-bars')), { timeout: 30_000 })
+      .toBeGreaterThan(0);
+    return desk;
+  };
+  /** The chart panel's header names the market and the interval it draws, both visible there. */
+  const namesBoth = async (desk, symbol, interval) => {
+    const header = desk.locator('header').first();
+    await expect(header.getByRole('combobox').first()).toBeVisible();
+    await expect(header.getByRole('combobox').first()).toHaveValue(symbol);
+    await expect(header.getByTestId('perps-chart-head-interval')).toBeVisible();
+    await expect(header.getByTestId('perps-chart-head-interval')).toHaveText(interval);
+    await expect.poll(async () => ((await desk.getByTestId('perps-chart-interval').textContent()) ?? '').trim()).toBe(interval);
+  };
+  /** The library draws exactly the venue's last bars at `interval`: the last 240 buckets up to its current one. */
+  const drawsLastBars = async (host, interval, symbol = SYMBOL) => {
+    let want = null;
+    let plotted = [];
+    await expect
+      .poll(
+        async () => {
+          want = await expectedWindow(interval, symbol);
+          const series = mainSeries(await drawnChart(host));
+          plotted = series?.bars ?? [];
+          return [
+            series?.type === 'Candlestick',
+            plotted.length === want.bars,
+            plotted[0]?.time * 1000 === want.first,
+            plotted[plotted.length - 1]?.time * 1000 === want.last,
+            Number(await host.getAttribute('data-bars')) === want.bars,
+          ];
+        },
+        { timeout: 30_000, message: `the library draws the venue's last ${interval} bars of ${symbol}` },
+      )
+      .toEqual([true, true, true, true, true]);
+    const rows = (await venueCandles(symbol, interval, 240)).value;
+    const byTime = new Map(rows.map((row) => [Math.floor(Date.parse(row.openAt) / 1000), row]));
+    const shared = plotted.slice(0, -1).filter((b) => byTime.has(b.time));
+    expect(shared.length, `TEST venue serves ${symbol} ${interval} candles among the bars drawn`).toBeGreaterThan(0);
+    for (const b of shared) {
+      const row = byTime.get(b.time);
+      expect([b.open, b.high, b.low, b.close], `${symbol} ${interval} candle at ${b.time}`).toEqual([
+        Number(row.openPrice),
+        Number(row.highPrice),
+        Number(row.lowPrice),
+        Number(row.closePrice),
+      ]);
+    }
+    return want;
+  };
+  const pick = async (desk, interval) => {
+    await desk.getByTestId('perps-chart-interval').click();
+    await page.getByTestId(`perps-chart-interval-${interval}`).click();
+    await expect.poll(async () => ((await desk.getByTestId('perps-chart-interval').textContent()) ?? '').trim()).toBe(interval);
+  };
+  const FOCUS = '/trade/futures?symbol=BTC-PERP&open=chart';
+
+  // The saved interval is what this device last picked: 15m picked, then the address opened again with no interval.
+  let focused = await focus(FOCUS, SYMBOL);
+  await pick(focused, '15m');
+  focused = await focus(FOCUS, SYMBOL);
+  await namesBoth(focused, SYMBOL, '15m');
+  await expect(focused.getByTestId('venue-test').first()).toBeVisible();
+  // The seeded history is 90 hours deep, so 15m draws the full last 240 bars.
+  expect((await drawsLastBars(focused.getByTestId('pc-host'), '15m')).bars).toBe(240);
+  await expect(focused.getByTestId('pc-host').locator('canvas').first()).toBeVisible();
+
+  // A new pick is the saved one next time: 1h, header and bars both, after the address is opened again.
+  await pick(focused, '1h');
+  focused = await focus(FOCUS, SYMBOL);
+  await namesBoth(focused, SYMBOL, '1h');
+  await drawsLastBars(focused.getByTestId('pc-host'), '1h');
+
+  // The spot desk shows the same chart body, for the venue's BTC spot market: real canvas, 1m library bars matching the
+  // TEST venue's own BTC-USDC 1m candle window and OHLC, and newest close matching its newest 1m close.
   await page.goto(DESK);
   const venueChart = page.getByTestId('venue-chart').first();
   const desk = venueChart.getByRole('img', { name: `Price chart of ${SPOT}`, exact: true }).first();

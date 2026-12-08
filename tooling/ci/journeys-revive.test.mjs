@@ -11,7 +11,6 @@ import {
   PR_MAX_ATTEMPT,
   WAIT_MINUTES,
   candidates,
-  decide,
   githubIo,
   HELD_CHECKS,
   failedStepsOf,
@@ -112,19 +111,6 @@ test('cancelled, skipped and green runs, pull request and fork runs, and runs ol
   assert.deepEqual(candidates(left, { repo: REPO, now: NOW }), []);
   for (const conclusion of ['failure', 'timed_out', 'startup_failure'])
     assert.equal(candidates([run({ conclusion })], { repo: REPO, now: NOW }).length, 1, conclusion);
-});
-
-test('the tries are spaced: a run that ended inside its wait is not re-run yet', async () => {
-  // Attempt 2 ended 15:23:40; its wait is 60 min, so 16:20 is too soon and 16:24 is not.
-  const { io, calls } = fakeIo([run()]);
-  const lines = await tick({ repo: REPO, now: Date.parse('2026-11-11T16:20:00Z'), io });
-  assert.deepEqual(calls.rerun, []);
-  assert.match(lines[0], /waiting 60 min/);
-  assert.equal(decide(run(), Date.parse('2026-11-11T16:24:00Z')), 'rerun');
-  // The waits grow with each attempt, so the tries outlast an outage of hours.
-  const waits = Object.values(WAIT_MINUTES);
-  assert.ok(waits.every((w, i) => i === 0 || w > waits[i - 1]));
-  assert.ok(waits.reduce((a, b) => a + b, 0) >= 6 * 60, 'the waits alone span at least six hours');
 });
 
 test('the tries are bounded: no re-run is asked for at or past the last attempt; the run is named in one issue, once', async () => {

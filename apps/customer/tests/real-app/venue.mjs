@@ -159,12 +159,22 @@ const JOURNEY_READS = new Set(['/best-prices']);
  */
 const JOURNEY_CALLER = { 'x-test-venue-caller': 'journey' };
 
+/**
+ * On Hyperliquid's live test network the box's venue server weighs every read against the one address's minute
+ * (packages/venue-hyperliquid budget.ts): a read that names no lane is background, and the desk's watches, posters and
+ * recons spend that share. The journey waits on its own reads as a person waits on the desk, so they go in the person
+ * lane (`VENUE_LANE_HEADER`, venue-contracts), counted against the account they read, never refused because the
+ * box's background share is spent. The simulator ignores the lane.
+ */
+const JOURNEY_LANE = { 'x-venue-lane': 'person' };
+
 /** One call to either TEST venue by its base URL. */
 export async function testVenueAt(base, path, body) {
   const res = await venueFetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       ...JOURNEY_CALLER,
+      ...JOURNEY_LANE,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(JOURNEY_READS.has(path) ? { 'x-hl-journey-read': '1' } : {}),
     },

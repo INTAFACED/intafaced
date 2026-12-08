@@ -2,7 +2,7 @@
 import { betaDropsLink } from '../../app/beta-links';
 import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import {
   CheckField,
   KeyValue,
@@ -93,7 +93,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
         state={{ kind: 'ready' }}
         body={
           <section aria-labelledby="agent-run-missing">
-            <h2 id="agent-run-missing">{t('notFound')}</h2>
+            <Text as="h2" variant="heading" id="agent-run-missing">
+              {t('notFound')}
+            </Text>
             <p>{t('notFoundBody')}</p>
           </section>
         }
@@ -142,7 +144,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
       state={{ kind: 'ready' }}
       body={
         <section aria-label={t('run')}>
-          <h2>{t('run')}</h2>
+          <Text as="h2" variant="heading">
+            {t('run')}
+          </Text>
           <KeyValue
             rows={[
               { label: t('status'), value: <span data-testid="run-status">{t(`state_${run.state}`)}</span> },
@@ -188,7 +192,9 @@ export function AgentRunPage({ runId }: { runId: string }) {
             </table>
           </div>
           <section role="region" aria-label={t('reply')}>
-            <h3>{t('reply')}</h3>
+            <Text as="h3" variant="label">
+              {t('reply')}
+            </Text>
             {run.state === 'completed' && run.reply ? <p lang="und">{run.reply}</p> : <p>{t('noReply')}</p>}
           </section>
           {run.state === 'stopped' ? (

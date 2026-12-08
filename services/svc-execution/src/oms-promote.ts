@@ -9,7 +9,7 @@
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { AlgoJobsGate, AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsPromoteOk = {
+type OmsPromoteOk = {
   readonly ok: true;
   readonly promoted: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -17,7 +17,7 @@ export type OmsPromoteOk = {
   readonly residual: { readonly remaining: string; readonly released: false };
 };
 
-export type OmsPromoteRefuse =
+type OmsPromoteRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

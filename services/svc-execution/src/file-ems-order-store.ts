@@ -9,10 +9,10 @@ import { dirname } from 'node:path';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore, EmsListFilter } from './oms-ems-store.js';
 
-export const EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED = 'execution.ems_client_order_id_required' as const;
+const EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED = 'execution.ems_client_order_id_required' as const;
 
 /** Blank clientOrderId — the venue ack is not stored, and the caller can see the refusal. */
-export class EmsClientOrderIdRequiredError extends Error {
+class EmsClientOrderIdRequiredError extends Error {
   readonly code = EXECUTION_EMS_CLIENT_ORDER_ID_REQUIRED;
 
   constructor() {

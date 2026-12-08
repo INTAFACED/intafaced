@@ -87,8 +87,8 @@ test('desk settings and shortcuts: the close key, Theme list, ticks and group ta
   expect(list.x + list.width - (words.x + words.width)).toBeGreaterThanOrEqual(24);
   await expect(theme).toBeEnabled();
   const picked = await reactions(page, theme);
-  // Held, its edge too, as the redesign's (issue 14334's parity reading).
-  expect([changes(picked.rest, picked.over), changes(picked.rest, picked.down)]).toEqual([['fill'], ['fill', 'edge']]);
+  // Held, its layer alone, as the redesign's.
+  expect([changes(picked.rest, picked.over), changes(picked.rest, picked.down)]).toEqual([['fill'], ['fill']]);
   // The press opened the list, Dark its one choice; a second shuts it.
   await expect(page.getByTestId('perps-settings-display').getByRole('option')).toHaveText(['Dark']);
   await theme.click();

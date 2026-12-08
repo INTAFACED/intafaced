@@ -9,7 +9,7 @@
 
 export const SEARCH_MISS_DAYS = 14;
 
-export interface SearchMissDay {
+interface SearchMissDay {
   readonly day: string;
   readonly count: number;
 }

@@ -4,7 +4,6 @@ import type { TRADE_BUILDER_ACCOUNT_MODE } from '@intafaced/contracts/trade-buil
 /** The builder account view as svc-trade's record answers it (J-ops-console-28). */
 export type BuilderAccountView = ProcedureOutput<typeof TRADE_BUILDER_ACCOUNT_MODE>;
 export type BuilderAccountVenue = BuilderAccountView['venues'][number];
-export type BuilderAccountAlert = BuilderAccountView['alerts'][number];
 
 /** What each verdict means for our builder fees, in the console's words. */
 export const VERDICT_TEXT: Record<BuilderAccountVenue['verdict'], string> = {

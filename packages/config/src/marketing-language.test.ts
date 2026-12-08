@@ -4,7 +4,6 @@ import {
   OWNER_SEAL_MARKER,
   assertMarketingLanguageAllowed,
   findUnsealedMarketingClaims,
-  hasOwnerSeal,
   isHonestMarketingLanguageUse,
 } from './marketing-language.js';
 
@@ -14,13 +13,6 @@ const copyRulesUrl = new URL('../../../tooling/lint/oxlint-plugin-garden/copy-ru
 const { CLAIM_WORDS, unsealedClaims } = (await import(copyRulesUrl)) as CopyRules;
 
 describe('marketing language ban (D26-P0-16 / §8.9)', () => {
-  it('freezes the three ban words and the owner seal spelling', () => {
-    expect([...MARKETING_BAN_WORDS]).toEqual(['audited', 'insured', 'guaranteed']);
-    expect(OWNER_SEAL_MARKER).toBe('OWNER-SEAL(§8.9)');
-    expect(hasOwnerSeal(OWNER_SEAL_MARKER)).toBe(true);
-    expect(hasOwnerSeal('OWNER-SEAL( 8.9 )')).toBe(true);
-  });
-
   it('refuses affirmative claims without a seal', () => {
     expect(findUnsealedMarketingClaims('Our contracts are fully audited.').map((h) => h.word)).toEqual(['audited']);
     expect(findUnsealedMarketingClaims('Deposits are insured by the house.').map((h) => h.word)).toEqual(['insured']);

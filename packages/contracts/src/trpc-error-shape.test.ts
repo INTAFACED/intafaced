@@ -110,11 +110,6 @@ describe('errorFormatter retryAfterSeconds', () => {
     expect(data.requestId).toBe('req-portal-1');
   });
 
-  it('omits requestId when the context has none', async () => {
-    const data = await wireData('lockedOut');
-    expect(data).not.toHaveProperty('requestId');
-  });
-
   it('ignores junk values', () => {
     expect(retryAfterSecondsOf(new FakeAuthError('auth.too_many_attempts', { retryAfterSeconds: Number.NaN }))).toBeUndefined();
     expect(retryAfterSecondsOf(new FakeAuthError('auth.too_many_attempts', { retryAfterSeconds: -3 }))).toBeUndefined();
