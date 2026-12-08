@@ -877,7 +877,7 @@ export class SupportService implements SupportContract {
       if (input.asOperator === true && ticket.userId !== input.userId) {
         return this.store.listComments(input.ticketId, { limit, withInternal: true });
       }
-      return this.store.listComments(input.ticketId, { limit });
+      return this.store.listComments(input.ticketId, { limit, withInternal: true });
     });
   }
 
