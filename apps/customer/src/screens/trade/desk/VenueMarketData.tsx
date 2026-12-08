@@ -226,7 +226,7 @@ export function VenueMarketPanel({
               ) : (
                 <PriceChart
                   candles={chart}
-                  mode="candles"
+                  mode="line"
                   interval={interval}
                   resetKey={`${market.symbol}:${interval}`}
                   tickSize={market.tickSize}
