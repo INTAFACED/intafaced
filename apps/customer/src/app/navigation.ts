@@ -154,7 +154,8 @@ export function searchRooms(query: string, mode: 'Personal' | 'Business', locale
       room.area !== 'team' &&
       // Public marketing pages are not part of the signed-in app; Help and the public extras customers once could not reach are.
       (room.area !== 'public' || publicSearchable.has(room.path)) &&
-      !isHiddenPath(room.path) &&
+      // A parked Web3 room opens to its blockers, so search still offers it.
+      (room.area === 'web3' || !isHiddenPath(room.path)) &&
       (!room.business || mode === 'Business' || room.path === '/pay/merchant') &&
       words.every((word) =>
         `${room.title} ${room.description} ${room.door ?? ''} ${roomTitle(room, locale)} ${roomDescription(room, locale)} ${room.door ? doorLabel(room.door, locale) : ''}`
