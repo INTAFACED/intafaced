@@ -80,63 +80,125 @@ export const PRIMED_GLOBAL = '__ifcPrimed';
 const BOOT_WAIT_MS = 5000;
 
 /**
- * On the desk's addresses, the boot script sends the page's boot refresh itself, then, with its token, the desk's
- * opening reads (app/early-reads.ts): measured on the desk bench's phone, the refresh waited behind the desk's 80 files
- * and the reads behind the app's start, about 2 s warm and 3.7 s cold. It sends what the app would: the refresh under
- * the same cross-tab lock, which the app's first refresh then takes (EARLY_REFRESH_GLOBAL); each read keyed as the API
- * client keys it, so the one part that asks for it takes it once, within the client's 10 s (PRIMED_GLOBAL). It keeps no
- * token beyond those calls, writes nothing, and on any error of its own sends nothing more: the app sends as always.
+ * On the desk's addresses, the boot script has a worker send the page's boot refresh, then, with its token, the desk's
+ * opening reads (app/early-reads.ts). Measured on the desk bench's phone, the refresh waited behind the desk's 80 files
+ * (cold) and the app's start (warm), and the reads behind it; and the page's own thread is busy for about a second
+ * while the entry runs, so only a worker sends them at once. It sends what the app would: the refresh under the same
+ * cross-tab lock, whose answer the app's first refresh takes (EARLY_REFRESH_GLOBAL); each read with that token, its
+ * answer kept as the API client keys it, so the one part that asks for it takes it once (PRIMED_GLOBAL). On any failure
+ * it sends nothing more, and what it has not answered goes out from the app as always.
  */
-export function deskReadsScript(): string {
+export function deskReadsWorker(): string {
+  const urls = bootReadUrls();
+  return `self.onmessage = function (event) {
+  self.onmessage = null;
+  var wanted = event.data && event.data.wanted;
+  var timed = function (url, init) {
+    var stop = new AbortController();
+    var wait = setTimeout(function () { stop.abort(); }, ${BOOT_WAIT_MS});
+    init.signal = stop.signal;
+    return fetch(url, init).then(function (answer) {
+      return answer.text().then(function (body) {
+        clearTimeout(wait);
+        return { status: answer.status, type: answer.headers.get('content-type'), id: answer.headers.get('x-request-id'), body: body };
+      });
+    }).catch(function () { clearTimeout(wait); return null; });
+  };
+  var send = function () {
+    return timed(${JSON.stringify(callUrl(IDENTITY_AUTH_REFRESH, undefined))}, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+  };
+  var locks = self.navigator && self.navigator.locks;
+  var refresh = locks && typeof locks.request === 'function'
+    ? new Promise(function (resolve) {
+        var ran = false;
+        locks.request(${JSON.stringify(REFRESH_LOCK)}, function () { ran = true; var answer = send(); resolve(answer); return answer; })
+          .catch(function () { if (!ran) resolve(send()); });
+      })
+    : send();
+  refresh.then(function (answer) {
+    var token = null;
+    try {
+      var data = answer && answer.status === 200 && JSON.parse(answer.body).result.data;
+      if (data && typeof data.accessToken === 'string' && data.accessToken !== '') token = data.accessToken;
+    } catch (e) {}
+    self.postMessage({ kind: 'refresh', answer: answer, token: token });
+    if (!token) return self.close();
+    var get = function (url) {
+      return timed(url, { method: 'GET', credentials: 'same-origin', headers: { authorization: 'Bearer ' + token } }).then(function (answer) {
+        self.postMessage({ kind: 'read', url: url, answer: answer });
+        return answer;
+      });
+    };
+    var reads = ${JSON.stringify(urls.reads)};
+    for (var i = 0; i < reads.length; i++) get(reads[i]);
+    get(${JSON.stringify(urls.markets)}).then(function (answer) {
+      var pick = null;
+      try {
+        var rows = answer && answer.status === 200 ? JSON.parse(answer.body).value : [];
+        var perps = (Array.isArray(rows) ? rows : []).filter(function (m) { return m && m.kind === 'perpetual' && typeof m.symbol === 'string'; });
+        pick = (perps.filter(function (m) { return m.symbol === wanted; })[0] || perps[0] || {}).symbol || null;
+      } catch (e) {}
+      if (!pick) return;
+      var slot = new URLSearchParams({ s: pick }).toString().slice(2);
+      var market = ${JSON.stringify(urls.market)}.map(function (url) { return url.split(${JSON.stringify(SYMBOL_SLOT)}).join(slot); });
+      self.postMessage({ kind: 'market', urls: market });
+      for (var j = 0; j < market.length; j++) get(market[j]);
+    });
+  });
+};
+`;
+}
+
+/** The page's side: starts the worker on the desk's addresses and keeps each answer where the app looks for it. */
+export function deskReadsScript(workerUrl: string): string {
   const urls = bootReadUrls();
   return `(function () {
   try {
-    if (${JSON.stringify(DESK_PATH_LIST)}.indexOf(location.pathname) < 0 || typeof fetch !== 'function' || typeof Map !== 'function') return;
+    if (${JSON.stringify(DESK_PATH_LIST)}.indexOf(location.pathname) < 0 || typeof Worker !== 'function' || typeof Map !== 'function') return;
     var page = window;
     var primed = page[${JSON.stringify(PRIMED_GLOBAL)}] || (page[${JSON.stringify(PRIMED_GLOBAL)}] = new Map());
-    var timed = function (url, init) {
-      var stop = new AbortController();
-      var wait = setTimeout(function () { stop.abort(); }, ${BOOT_WAIT_MS});
-      init.signal = stop.signal;
-      return fetch(url, init).then(
-        function (answer) { clearTimeout(wait); return answer; },
-        function () { clearTimeout(wait); return null; }
-      );
+    var settle;
+    page[${JSON.stringify(EARLY_REFRESH_GLOBAL)}] = new Promise(function (resolve) { settle = resolve; });
+    var waiting = {};
+    var token = null;
+    var response = function (answer) {
+      if (!answer) return null;
+      var headers = {};
+      if (answer.type) headers['content-type'] = answer.type;
+      if (answer.id) headers['x-request-id'] = answer.id;
+      return new Response(answer.body, { status: answer.status, headers: headers });
     };
-    var send = function () {
-      return timed(${JSON.stringify(callUrl(IDENTITY_AUTH_REFRESH, undefined))}, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
+    var expect = function (url) {
+      var entry = { at: performance.now() };
+      entry.response = new Promise(function (resolve) { entry.resolve = resolve; });
+      waiting[url] = entry;
+      primed.set('same-origin ' + token + ' ' + url, { at: entry.at, response: entry.response });
     };
-    var locks = navigator.locks;
-    var refresh = locks && typeof locks.request === 'function'
-      ? new Promise(function (resolve) {
-          var ran = false;
-          locks.request(${JSON.stringify(REFRESH_LOCK)}, function () { ran = true; var answer = send(); resolve(answer); return answer; })
-            .catch(function () { if (!ran) resolve(send()); });
-        })
-      : send();
-    page[${JSON.stringify(EARLY_REFRESH_GLOBAL)}] = refresh;
-    refresh.then(function (answer) { return answer && answer.ok ? answer.clone().json() : null; }).then(function (body) {
-      var token = body && body.result && body.result.data && body.result.data.accessToken;
-      if (typeof token !== 'string' || token === '') return;
-      var get = function (url) {
-        var answer = timed(url, { method: 'GET', credentials: 'same-origin', headers: { authorization: 'Bearer ' + token } });
-        primed.set('same-origin ' + token + ' ' + url, { at: performance.now(), response: answer });
-        return answer;
-      };
-      var reads = ${JSON.stringify(urls.reads)};
-      for (var i = 0; i < reads.length; i++) get(reads[i]);
-      page[${JSON.stringify(BOOT_READS_GLOBAL)}] = true;
-      get(${JSON.stringify(urls.markets)}).then(function (answer) { return answer && answer.ok ? answer.clone().json() : null; }).then(function (list) {
-        var rows = list && Array.isArray(list.value) ? list.value : [];
-        var wanted = new URLSearchParams(location.search).get('symbol');
-        var perps = rows.filter(function (m) { return m && m.kind === 'perpetual' && typeof m.symbol === 'string'; });
-        var pick = perps.filter(function (m) { return m.symbol === wanted; })[0] || perps[0];
-        if (!pick) return;
-        var slot = new URLSearchParams({ s: pick.symbol }).toString().slice(2);
-        var market = ${JSON.stringify(urls.market)};
-        for (var j = 0; j < market.length; j++) get(market[j].split(${JSON.stringify(SYMBOL_SLOT)}).join(slot));
-      }).catch(function () {});
-    }).catch(function () {});
+    var giveUp = function () {
+      settle(null);
+      for (var url in waiting) waiting[url].resolve(null);
+      waiting = {};
+    };
+    var worker = new Worker(${JSON.stringify(workerUrl)});
+    worker.onerror = giveUp;
+    worker.onmessage = function (event) {
+      var m = event.data || {};
+      if (m.kind === 'refresh') {
+        token = m.token;
+        if (token) {
+          page[${JSON.stringify(BOOT_READS_GLOBAL)}] = true;
+          var reads = ${JSON.stringify([...urls.reads, urls.markets])};
+          for (var i = 0; i < reads.length; i++) expect(reads[i]);
+        }
+        settle(response(m.answer));
+      } else if (m.kind === 'market' && token) {
+        for (var j = 0; j < m.urls.length; j++) expect(m.urls[j]);
+      } else if (m.kind === 'read' && waiting[m.url]) {
+        waiting[m.url].resolve(response(m.answer));
+        delete waiting[m.url];
+      }
+    };
+    worker.postMessage({ wanted: new URLSearchParams(location.search).get('symbol') });
   } catch (e) {}
 })();
 `;
@@ -157,7 +219,10 @@ export function homeBoot(): Plugin {
       base = config.base;
     },
     generateBundle(_options, bundle) {
-      const source = BOOT_SCRIPT + deskReadsScript();
+      const worker = deskReadsWorker();
+      const workerName = `assets/boot-reads-${createHash('sha256').update(worker).digest('hex').slice(0, 10)}.js`;
+      this.emitFile({ type: 'asset', fileName: workerName, source: worker });
+      const source = BOOT_SCRIPT + deskReadsScript(base + workerName);
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       const html = bundle['index.html'];

@@ -7,6 +7,11 @@ import { DESK_SETTINGS_NAMESPACE } from '@intafaced/contracts/desk-settings-pref
 import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
+import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { ACCOUNT_DISPLAY_NAMESPACE } from '@intafaced/contracts/identity-preferences-procedures';
+import { UI_VIEW_NAMESPACE } from '@intafaced/contracts/ui-view-preferences';
+import { createEmbeddedWalletApi } from '../features/protocol/embedded-wallet/embedded-wallet-api';
+import { listNotifications, unreadCount, inboxPolicy } from '../screens/notifications/notify-api';
 import { createApiClient } from '../shared/api';
 import { venueApi } from '../features/trade/venue-api';
 import { openingMarket, primeOpeningReads, resetOpeningReadsForTest } from './early-reads';
@@ -96,7 +101,7 @@ describe('the desk opening reads (app/early-reads.ts)', () => {
   it("sends each read at the address the desk's own parts read it at, so none of them goes out twice", async () => {
     const { api, sent } = counted('t-desk', (url) => (url.startsWith('/api/v1/venue/markets') ? listing : {}));
     primeOpeningReads(api, { pathname: '/trade/futures', search: '?symbol=BTC-PERP' });
-    await vi.waitFor(() => expect(sent).toHaveLength(17));
+    await vi.waitFor(() => expect(sent).toHaveLength(24));
     const primed = sent.length;
     const venue = venueApi(api);
     await Promise.all([
@@ -111,6 +116,13 @@ describe('the desk opening reads (app/early-reads.ts)', () => {
         api.call(IDENTITY_PREFERENCES_GET, { namespace }),
       ),
       api.call(NOTIFY_ALERTS, { limit: 100 }),
+      createEmbeddedWalletApi(api).status(),
+      listNotifications(api, { limit: 10, unreadOnly: true }),
+      unreadCount(api),
+      inboxPolicy(api),
+      api.call(IDENTITY_KYC_STATUS, { limit: 1 }),
+      api.call(IDENTITY_PREFERENCES_GET, { namespace: UI_VIEW_NAMESPACE }),
+      api.call(IDENTITY_PREFERENCES_GET, { namespace: ACCOUNT_DISPLAY_NAMESPACE }),
       api.rest('/charts/owner-values', z.unknown()),
       api.rest('/venue/chart-markets', z.unknown()),
       api.rest('/venue/tickers', z.unknown()),
@@ -127,7 +139,7 @@ describe('the desk opening reads (app/early-reads.ts)', () => {
     const desk = counted('t-twice');
     primeOpeningReads(desk.api, { pathname: '/trade/futures', search: '' });
     primeOpeningReads(desk.api, { pathname: '/trade/futures', search: '' });
-    await vi.waitFor(() => expect(desk.sent).toHaveLength(13));
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(20));
     expect(home.sent).toEqual([]);
   });
 });
