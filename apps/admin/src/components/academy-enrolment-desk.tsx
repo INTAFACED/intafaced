@@ -155,7 +155,7 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
               {bulkResult.replayed
                 ? 'This upload was already made: these are its stored answers, and nothing was changed.'
                 : `${bulkResult.rows.filter((r) => r.outcome === 'enrolled').length} enrolled in ${courseTitle(bulkResult.path)}.`}{' '}
-              No mail was sent.
+              A welcome mail was sent to each person enrolled.
             </p>
             <table className="dk-table">
               <thead>
