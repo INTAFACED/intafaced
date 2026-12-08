@@ -49,7 +49,7 @@ export function missingAttachmentKey(desk: AttachmentDesk): string | null {
   if (desk.store == null) return ATTACHMENT_STORE_KEY;
   if (desk.scanner == null) return ATTACHMENT_SCANNER_KEY;
   if (desk.maxBytes == null || !Number.isInteger(desk.maxBytes) || desk.maxBytes < 1) return ATTACHMENT_MAX_BYTES_KEY;
-  if (desk.allowedTypes == null || desk.allowedTypes.length === 0) return ATTACHMENT_ALLOWED_TYPES_KEY;
+  if (desk.allowedTypes?.length === 0) return ATTACHMENT_ALLOWED_TYPES_KEY;
   return null;
 }
 
