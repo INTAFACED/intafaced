@@ -85,7 +85,7 @@ export class PerIpGuard {
     this.#addresses.set(key, state);
 
     if (state.bannedUntil > now) return { ok: false, code: IP_BANNED };
-    if (state.open >= max) {
+    if (state.open > max) {
       this.#storm(state, now);
       return { ok: false, code: PER_IP_CAP };
     }
