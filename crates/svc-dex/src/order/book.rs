@@ -1,10 +1,17 @@
-//! The price-trigger book (`order/order-book.ts`): resting orders and the keeper's attempt log, kept in two JSON files
-//! beside the process (`dex.orders.json`, `dex.order_attempts.json`), each rewritten whole, fsynced and renamed into
-//! place on every change, as the TypeScript writes them, byte for byte. The directory holds orders and attempts, never a
-//! balance.
+//! The price-trigger book (`order/order-book.ts`): resting orders and the keeper's attempt log, kept beside the process
+//! (`dex.orders.json`, `dex.order_attempts.json`) in the TypeScript's format, byte for byte. The directory holds orders
+//! and attempts, never a balance.
+//!
+//! The TypeScript rewrites and fsyncs the whole order file on every change, so an order costs more as the book grows.
+//! Here a change appends the changed row, as it is stored, to `dex.orders.journal` and syncs it before the call answers:
+//! as durable, and the same cost at any size. Opening the book replays the journal over `dex.orders.json` and folds it
+//! in. The journal is also folded in whenever it outgrows the order file, and at a clean shutdown (`compact`), so the
+//! order file is then exactly what the TypeScript would have written and the TypeScript service can read it. Until a
+//! fold, the order file lags the journal: a process that reads only `dex.orders.json` must not run on this directory
+//! while the journal holds lines.
 //!
 //! One lock holds the whole book, as the TypeScript's one thread does: a write and its file land before the next call
-//! reads. Each row's stored JSON is kept beside it, so a write joins the rows rather than formatting every one again.
+//! reads. Each row's stored JSON is kept beside it, so a fold joins the rows rather than formatting every one again.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -261,9 +268,17 @@ pub fn atomic_write(path: &Path, body: &str) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
+/// The journal is folded in once it is larger than the order file and than this.
+const FOLD_AT_LEAST: u64 = 64 * 1024;
+
 /// The book: rows in the order they were added, each with its stored JSON.
 pub struct Book {
     orders_path: PathBuf,
+    journal_path: PathBuf,
+    /// Open for appending; `None` until the book is opened.
+    journal: Option<fs::File>,
+    journal_bytes: u64,
+    orders_bytes: u64,
     attempts_path: PathBuf,
     rows: Vec<(Row, String)>,
     by_hash: HashMap<String, usize>,
@@ -422,6 +437,10 @@ impl Book {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let mut book = Book {
             orders_path: dir.join("dex.orders.json"),
+            journal_path: dir.join("dex.orders.journal"),
+            journal: None,
+            journal_bytes: 0,
+            orders_bytes: 0,
             attempts_path: dir.join("dex.order_attempts.json"),
             rows: Vec::new(),
             by_hash: HashMap::new(),
@@ -433,12 +452,77 @@ impl Book {
             attempts_dirty: false,
         };
         book.load()?;
+        let replayed = book.replay()?;
+        if replayed {
+            book.compact()?;
+        }
+        let journal = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&book.journal_path)
+            .map_err(|e| e.to_string())?;
+        book.journal_bytes = journal.metadata().map_err(|e| e.to_string())?.len();
+        book.journal = Some(journal);
         Ok(book)
+    }
+
+    /// Replays the journal's complete lines over the rows read from the order file: a known hash is replaced where it
+    /// stands, a new one is added. A last line with no newline was never acknowledged (its sync had not returned) and is
+    /// dropped. `true` when any line was read.
+    fn replay(&mut self) -> Result<bool, String> {
+        if !self.journal_path.exists() {
+            return Ok(false);
+        }
+        let text = fs::read_to_string(&self.journal_path).map_err(|e| e.to_string())?;
+        let complete = text
+            .rfind('\n')
+            .map_or("", |end| text.get(..end).unwrap_or(""));
+        let mut any = false;
+        for line in complete.split('\n').filter(|l| !l.is_empty()) {
+            let parsed = json::parse(line)
+                .map_err(|e| format!("dex.orders.journal is unreadable: {}", e.message))?;
+            let row = load_order(&parsed)?;
+            match self.by_hash.get(&row.order_hash) {
+                Some(&i) => {
+                    if let Some(slot) = self.rows.get_mut(i) {
+                        *slot = (row.clone(), stored(&row));
+                    }
+                }
+                None => self.push(row),
+            }
+            any = true;
+        }
+        Ok(any || !text.is_empty())
+    }
+
+    /// At a clean shutdown: folds a journal that holds lines into the order file, so it is the TypeScript's again.
+    pub fn close(&mut self) -> Result<(), String> {
+        if self.journal_bytes > 0 {
+            self.compact()
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Folds the journal into the order file: writes every row as the TypeScript does, then empties the journal. A
+    /// crash between the two replays the same rows over the same file, which changes nothing.
+    pub fn compact(&mut self) -> Result<(), String> {
+        self.write_orders()?;
+        let f = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&self.journal_path)
+            .map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+        self.journal_bytes = 0;
+        Ok(())
     }
 
     fn load(&mut self) -> Result<(), String> {
         if self.orders_path.exists() {
             let text = fs::read_to_string(&self.orders_path).map_err(|e| e.to_string())?;
+            self.orders_bytes = u64::try_from(text.len()).unwrap_or(u64::MAX);
             let parsed = json::parse(&text).map_err(|e| e.message)?;
             let Some(Json::Array(orders)) = parsed.get("orders") else {
                 return Err("dex.orders is unreadable".to_owned());
@@ -542,7 +626,7 @@ impl Book {
             return Ok(false);
         }
         *s = stored(row);
-        self.persist()?;
+        self.persist(i)?;
         Ok(true)
     }
 
@@ -585,7 +669,7 @@ impl Book {
         };
         let v = view(&row);
         self.push(row);
-        self.persist()?;
+        self.persist(self.rows.len().saturating_sub(1))?;
         Ok(v)
     }
 
@@ -813,10 +897,35 @@ impl Book {
         atomic_write(&self.attempts_path, &body)
     }
 
-    fn persist(&mut self) -> Result<(), String> {
+    /// Appends row `i` as stored to the journal and syncs it; folds the journal in once it outgrows the order file.
+    fn persist(&mut self, i: usize) -> Result<(), String> {
         if self.attempts_dirty {
             self.persist_attempts()?;
         }
+        let Some((_, line)) = self.rows.get(i) else {
+            return Ok(());
+        };
+        let mut buf = String::with_capacity(line.len() + 1);
+        buf.push_str(line);
+        buf.push('\n');
+        let Some(journal) = self.journal.as_mut() else {
+            return Err("dex.orders.journal is not open".to_owned());
+        };
+        journal
+            .write_all(buf.as_bytes())
+            .map_err(|e| e.to_string())?;
+        journal.sync_data().map_err(|e| e.to_string())?;
+        self.journal_bytes = self
+            .journal_bytes
+            .saturating_add(u64::try_from(buf.len()).unwrap_or(u64::MAX));
+        if self.journal_bytes > FOLD_AT_LEAST && self.journal_bytes > self.orders_bytes {
+            self.compact()?;
+        }
+        Ok(())
+    }
+
+    /// The order file, as the TypeScript writes it: `{"orders":[...]}`, written whole, fsynced and renamed.
+    fn write_orders(&mut self) -> Result<(), String> {
         let len: usize = self.rows.iter().map(|(_, s)| s.len() + 1).sum();
         let mut body = String::with_capacity(len + 16);
         body.push_str("{\"orders\":[");
@@ -827,6 +936,8 @@ impl Book {
             body.push_str(s);
         }
         body.push_str("]}");
-        atomic_write(&self.orders_path, &body)
+        atomic_write(&self.orders_path, &body)?;
+        self.orders_bytes = u64::try_from(body.len()).unwrap_or(u64::MAX);
+        Ok(())
     }
 }

@@ -2,6 +2,8 @@
 //! module here, so a test build links one binary, not one per file (intafaced#9589). Written by
 //! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.
 
+#[path = "order_journal.rs"]
+mod order_journal;
 #[path = "wire_replay.rs"]
 mod wire_replay;
 

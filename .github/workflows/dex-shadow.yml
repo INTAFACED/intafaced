@@ -69,10 +69,11 @@ jobs:
             $DRIVE --requests floor.jsonl --target 127.0.0.1:45999 | grep ALL | sed 's/^/node-floor /'
             $DRIVE --requests mix.jsonl --target 127.0.0.1:45473 --target 127.0.0.1:45474 --warmup 900 --diffs "diffs-$round.txt"
             echo "memory peak (VmHWM): TypeScript $(grep VmHWM /proc/$TS/status | tr -s ' ' | cut -f2) Rust $(grep VmHWM /proc/$RS/status | tr -s ' ' | cut -f2)"
+            # SIGTERM: the Rust book folds its journal into dex.orders.json, which must then be the TypeScript's, byte for byte.
+            kill "$TS" "$RS"; wait "$TS" "$RS" 2>/dev/null || true
             if cmp -s "$TS_DIR/dex.orders.json" "$RS_DIR/dex.orders.json"; then echo "order files identical"; else echo "order files DIFFER"; fi
             ls -la "$TS_DIR" "$RS_DIR"
-            kill "$TS" "$RS"; wait "$TS" "$RS" 2>/dev/null || true
             head -c 4000 "diffs-$round.txt"
           done
           for size in 1000 100000 1000000; do $DRIVE --fsync-floor "$RUNNER_TEMP" --n 1000 --size $size; done
-          tail -3 ts-1.log rs-1.log
+          tail -n 3 ts-1.log rs-1.log

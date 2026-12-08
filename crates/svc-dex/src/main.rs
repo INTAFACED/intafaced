@@ -181,6 +181,18 @@ fn serve(
     }
     server::serve(&server, &app, log, telemetry, &stop);
     stop_keeper.store(true, Ordering::Relaxed);
+    // The order file is the TypeScript's own format again once the journal is folded in.
+    let closed = trigger
+        .book
+        .lock()
+        .map_err(|_| "the order book lock is poisoned".to_owned())
+        .and_then(|mut b| b.close());
+    if let Err(e) = closed {
+        log.error(
+            vec![("err", Json::str(e))],
+            "the order journal could not be folded in",
+        );
+    }
     log.info(Vec::new(), "svc-dex stopped");
     Ok(())
 }
