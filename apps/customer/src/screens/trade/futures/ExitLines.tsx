@@ -102,6 +102,8 @@ export function ExitLines({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
+  // Where each line was let go, shown until the venue's answer.
+  const [dropped, setDropped] = useState<Partial<Record<'stop' | 'target', string>>>({});
   const working = useRef(false);
   const counter = useRef(0);
   // Each drawn mark's size, measured, so a label near another price is set beside it, never over its figures.
@@ -179,6 +181,7 @@ export function ExitLines({
     void work(async () => {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
+      setDropped((was) => ({ ...was, [kind]: to }));
       const moved = await moveTrigger({
         owner,
         symbol: market.symbol,
@@ -186,7 +189,10 @@ export function ExitLines({
         triggerPrice: to,
         signer: chosen.signer,
       });
-      if (moved.ok) return answered(null, t(kind === 'stop' ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }));
+      if (moved.ok) {
+        setDropped((was) => ({ ...was, [kind]: undefined }));
+        return answered(null, t(kind === 'stop' ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }));
+      }
       if (moved.by === 'unfinished') return setNote({ tone: 'bad', text: t('No answer'), code: null });
       setNote({
         tone: 'bad',
@@ -263,8 +269,8 @@ export function ExitLines({
     const held = order?.trigger?.price ?? null;
     if (!held) return null;
     const moving = drag?.kind === kind;
-    const at = moving && dragged ? dragged : held;
-    const y = moving ? drag.y : yOf(held);
+    const at = moving && dragged ? dragged : (dropped[kind] ?? held);
+    const y = moving ? drag.y : yOf(at);
     if (y === null) return null;
     const f = figures(at);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
