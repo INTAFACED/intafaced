@@ -2660,7 +2660,7 @@ export class UserVenueDoor {
         : Promise.resolve(null),
     ]);
     if (gates) {
-      if (isOrder && gates.restricted) {
+      if (isOrder && gates.selfFrozen) {
         throw new UserVenueDoorError(
           'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
           'trade.account_restricted',
