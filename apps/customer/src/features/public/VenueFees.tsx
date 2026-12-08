@@ -374,7 +374,7 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
         <div>
           <dt>{t('yourSpotRates')}</dt>
           <dd data-cell="spot-rates">
-            <RatesLine rates={a?.spot ?? null} t={t} />
+            <RatesLine rates={a?.perpetual ?? null} t={t} />
           </dd>
         </div>
         <div>
