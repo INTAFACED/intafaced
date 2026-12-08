@@ -1,7 +1,7 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
-import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
+import { configureStatusPage, failingNonce, findSubscriber, passingNonce, recordReading, statusDefinition } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
 // J-support-public-07, in the running app (docs/roadmap/journeys.json): a signed-out visitor checks /status and sees
@@ -458,6 +458,22 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   expect(JSON.stringify(failed.json)).toContain('status.challenge_failed');
   expect(await findSubscriber(other)).toBeNull();
   expect(statusMail(other)).toHaveLength(0);
+  // Not even a rate-limit count: as many failed checks as the hourly limit allows, and the address still subscribes.
+  for (let i = 1; i < TEST_SAFEGUARDS.subscribeRatePerHour; i += 1) {
+    const more = await publicMutate('statusPage.subscriptions.subscribe', {
+      email: other,
+      componentIds: ['trading'],
+      challenge: { token, nonce: failingNonce(token, bits) },
+    });
+    expect(JSON.stringify(more.json)).toContain('status.challenge_failed');
+  }
+  const solved = await publicMutate('statusPage.subscriptions.subscribe', {
+    email: other,
+    componentIds: ['trading'],
+    challenge: { token, nonce: passingNonce(token, bits) },
+  });
+  expect(JSON.stringify(solved.json)).not.toContain('status.rate_limited');
+  expect(solved.status).toBe(200);
   await page.context().close();
   await again.context().close();
 });
