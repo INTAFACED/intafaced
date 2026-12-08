@@ -275,7 +275,7 @@ pub fn request_revoke(
     let rows = query(
         pool,
         &format!(
-            "UPDATE agents.navigator_onchain_bindings SET revoke_requested_at = COALESCE(revoke_requested_at, now())
+            "UPDATE agents.navigator_onchain_bindings SET updated_at = now()
               WHERE user_id = $1 AND bind_key = $2 RETURNING {}",
             binding_columns()
         ),
