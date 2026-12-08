@@ -6,7 +6,8 @@ vi.mock('../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { TeamDeskView, ownAnswer, teamConsoleHref } from './TeamDesk';
+import { TeamDeskView, ownAnswer } from './TeamDesk';
+import { teamConsoleHref } from './team-console-href';
 
 describe('console address', () => {
   it('is read from the configured address and joined to the room path', () => {

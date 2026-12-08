@@ -14,12 +14,9 @@ import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type 
 import { ShellIcon } from './icons';
 import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs, type MenuItem, type TabSpec } from './menus';
 import { shellCopy } from './shell-copy';
-import { AccountMenuBody } from './AccountMenu';
 import { ProfileChip } from './ProfileChip';
-import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { groups } from '../features/pay/portal/home-layout/groups';
-import { ShellSwitch } from '../features/protocol/ShellSwitch';
 import { lazyRoom } from '../shared/lazy-room';
 
 /** Marks generic menu clicks to the default spot pair so VenueSpotGate opens the active venue's default spot market. */
@@ -31,6 +28,9 @@ const onSpotMenuClick = (href: string) => {
 // The merchant portal's chrome and menu load only when a merchant page or the Pay menu needs them.
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
+const AccountMenuBody = lazyRoom(() => import('./AccountMenu').then((m) => ({ default: m.AccountMenuBody })));
+const TopSearch = lazyRoom(() => import('./TopSearch').then((m) => ({ default: m.TopSearch })));
+const ShellSwitch = lazyRoom(() => import('../features/protocol/ShellSwitch').then((m) => ({ default: m.ShellSwitch })));
 const GroupedMenu = lazyRoom(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
 /** Closes a popup on Escape, an outside press and focus leaving it. */
@@ -200,7 +200,9 @@ export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
       </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>
-          <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
+          <Suspense fallback={null}>
+            <AccountMenuBody close={() => setOpen(false)} onSignOut={onSignOut} />
+          </Suspense>
         </div>
       )}
     </div>
@@ -255,7 +257,9 @@ function AppLinks({
       </Button>
       {open ? (
         <div className="tb-popover tb-account-menu tb-links" id={id}>
-          <TopSearch />
+          <Suspense fallback={null}>
+            <TopSearch />
+          </Suspense>
           <nav aria-label={t('Main navigation')}>
             <ul>
               {tabs.map((tab) => (
@@ -276,7 +280,9 @@ function AppLinks({
             </ul>
           </nav>
           <ModeControl />
-          <ShellSwitch current="exchange" here={here} />
+          <Suspense fallback={null}>
+            <ShellSwitch current="exchange" here={here} />
+          </Suspense>
         </div>
       ) : null}
     </div>
@@ -375,8 +381,12 @@ export function TopBar({
         </nav>
         <div data-testid="tb-right" className="tb-right">
           {/* The bar has room for the switch from 1280 px; narrower, it is in the account menu, or signed out in the row below. */}
-          <ShellSwitch current="exchange" here={here} className="max-[1280px]:hidden" />
-          <TopSearch />
+          <Suspense fallback={null}>
+            <ShellSwitch current="exchange" here={here} className="max-[1280px]:hidden" />
+          </Suspense>
+          <Suspense fallback={null}>
+            <TopSearch />
+          </Suspense>
           {session ? (
             <>
               <ModeSwitch />
@@ -400,7 +410,9 @@ export function TopBar({
       </header>
       {session || restoring ? null : (
         <div className="tb-switch-row min-[1280px]:hidden">
-          <ShellSwitch current="exchange" here={here} />
+          <Suspense fallback={null}>
+            <ShellSwitch current="exchange" here={here} />
+          </Suspense>
         </div>
       )}
     </>

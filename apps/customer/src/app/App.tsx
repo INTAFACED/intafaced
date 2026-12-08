@@ -24,7 +24,7 @@ import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { rememberShellRoute } from '../features/protocol/shell-state';
-import { TeamDesk, teamConsoleHref } from './TeamDesk';
+import { teamConsoleHref } from './team-console-href';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
 import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
@@ -38,6 +38,7 @@ const loadWeb3Shell = () => import('./Web3Shell').then((m) => ({ default: m.Web3
 const PublicRoutes = lazyRoom(loadPublic);
 // A backtest result shared by link (AL-report-03) loads only when one is opened.
 const SharedResultRoute = lazyRoom(() => import('../features/quant/SharedResultRoute'));
+const TeamDesk = lazyRoom(() => import('./TeamDesk').then((m) => ({ default: m.TeamDesk })));
 const WayInSheet = lazyRoom(() => import('../features/public/way-in/WayInSheet'));
 const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
@@ -309,7 +310,9 @@ export function App() {
     // The app header stays so a founder who landed here can get back; the console itself is a separate deployment.
     <Shell door={undefined} path={path}>
       {ribbon}
-      <TeamDesk href={teamHref} />
+      <Suspense fallback={null}>
+        <TeamDesk href={teamHref} />
+      </Suspense>
     </Shell>
   ) : room?.area === 'web3' ? (
     // Web3 rooms have their own frame and stay out of customerRoomHref, so they are never a sign-in return target. The
