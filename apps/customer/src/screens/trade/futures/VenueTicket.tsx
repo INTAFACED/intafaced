@@ -1420,7 +1420,7 @@ export function Ticket({
           owner={owner}
           run={run}
           confirmLabel={review.intent.side === 'buy' ? t('Open long') : t('Open short')}
-          confirmDisabled={(needsTierConfirm && !tierAccepted) || (needsLossConfirm && !lossAccepted)}
+          confirmDisabled={(needsTierConfirm && !tierAccepted) || (needsLossConfirm && lossAccepted)}
           beforeConfirm={
             <>
               {needsTierConfirm && reviewTier && perp ? (
