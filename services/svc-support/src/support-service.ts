@@ -775,7 +775,6 @@ export class SupportService implements SupportContract {
   }): Promise<SupportComment> {
     return withSupportSpan('support.comment', { op: 'comment', ticketId: input.ticketId }, async () => {
       if (input.clientRequestId !== undefined) this.requireClientRequestId(input.clientRequestId);
-      refuseCommentSecret(input.body);
       await this.getTicket({
         userId: input.userId,
         ticketId: input.ticketId,
@@ -794,6 +793,7 @@ export class SupportService implements SupportContract {
         ...(!input.asOperator ? { userCap: this.commentCap } : {}),
         ...(input.expectedSequence !== undefined ? { expectedSequence: input.expectedSequence } : {}),
       });
+      refuseCommentSecret(input.body);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
         if (result.reason === 'stale') throw staleTicket(result.newer);
