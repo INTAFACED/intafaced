@@ -341,7 +341,15 @@ async function meter(context, page) {
   const urls = new Map();
   let current = tally();
   const largest = [];
+  const wf = new Map();
   cdp.on('Network.requestWillBeSent', (e) => {
+    wf.set(e.requestId, {
+      url: e.request.url,
+      type: e.type,
+      start: e.timestamp,
+      init: e.initiator?.type,
+      initUrl: e.initiator?.url ?? e.initiator?.stack?.callFrames?.[0]?.url,
+    });
     types.set(e.requestId, e.type);
     urls.set(e.requestId, e.request.url);
   });
@@ -352,13 +360,26 @@ async function meter(context, page) {
   cdp.on('Network.loadingFinished', (e) => {
     const kind = kindOf(types.get(e.requestId), urls.get(e.requestId));
     current.add(kind, e.encodedDataLength);
+    {
+      const w = wf.get(e.requestId);
+      if (w) {
+        w.end = e.timestamp;
+        w.bytes = e.encodedDataLength;
+      }
+    }
     largest.push({ kind, bytes: e.encodedDataLength, url: urls.get(e.requestId) ?? '' });
   });
   cdp.on('Network.webSocketCreated', () => current.add('ws', 0));
   cdp.on('Network.webSocketFrameReceived', (e) => current.add('ws', e.response?.payloadData?.length ?? 0, false));
   return {
     cdp,
+    waterfall: () => {
+      const all = [...wf.values()];
+      const t0 = Math.min(...all.map((w) => w.start));
+      return all.map((w) => ({ ...w, start: Math.round((w.start - t0) * 1000), end: w.end ? Math.round((w.end - t0) * 1000) : null }));
+    },
     reset() {
+      wf.clear();
       current = tally();
       largest.length = 0;
     },
@@ -487,14 +508,38 @@ async function main(opts) {
             });
           }
           await seedVenue(t.venue);
+          const probe = process.env.PROBE_DIR && run === 0;
+          if (probe) {
+            await m.cdp.send('Profiler.enable');
+            await m.cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+            await m.cdp.send('Profiler.start');
+            await m.cdp.send('Profiler.startPreciseCoverage', { callCount: false, detailed: false });
+          }
           const cold = await openDesk(page, m, opts, t.origin);
+          if (probe) {
+            const coverage = await m.cdp.send('Profiler.takePreciseCoverage');
+            await m.cdp.send('Profiler.stopPreciseCoverage');
+            fs.writeFileSync(
+              path.join(process.env.PROBE_DIR, `${size}-cold-coverage.json`),
+              JSON.stringify(coverage.result.filter((r) => /\/assets\//.test(r.url))),
+            );
+            const { profile } = await m.cdp.send('Profiler.stop');
+            fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-cold.cpuprofile`), JSON.stringify(profile));
+            fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-cold-waterfall.json`), JSON.stringify(m.waterfall(), null, 1));
+          }
           if (size === opts.sizes[0] && run === 0) largest = m.largest();
           opens.cold.push(cold);
           // The app sleeps: its page is gone, the browser keeps what it cached; then the desk is opened again.
           await page.goto('about:blank');
           await pause(opts.pauseMs);
           await seedVenue(t.venue);
+          if (probe) await m.cdp.send('Profiler.start');
           opens.warm.push(await openDesk(page, m, opts, t.origin));
+          if (probe) {
+            const { profile } = await m.cdp.send('Profiler.stop');
+            fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-warm.cpuprofile`), JSON.stringify(profile));
+            fs.writeFileSync(path.join(process.env.PROBE_DIR, `${size}-warm-waterfall.json`), JSON.stringify(m.waterfall(), null, 1));
+          }
           say(
             `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
           );

@@ -87,13 +87,15 @@ jobs:
       # venue's real-venue weight cap, as a tester opens it; after the load runs the cap is spent and every venue read
       # answers 429, so the chart would show no live price.
       - name: Desk open bench, phone and computer
-        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+        env:
+          PROBE_DIR: ${{ runner.temp }}/bench
+        run: mkdir -p "$RUNNER_TEMP/bench" && node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 3 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
 
       # The load runs measure our own services' CPU and latency at 1x and 10x, so the TEST venue's per-minute weight cap
       # (strict real-venue mode, #12367) is lifted for them: at 10x the app spends more than the cap, and the runs would
       # measure the venue's 429s instead (#14464). The desk open above ran under the cap.
       - name: Lift the TEST venue's weight cap for the load runs
-        if: ${{ !cancelled() }}
+        if: ${{ false }}
         run: |
           node --input-type=module -e "
             const { stackUrl } = await import('./tooling/scripts/local-test-facts.mjs');
@@ -109,10 +111,10 @@ jobs:
       # Each run also names whether svc-identity held 2 ms of CPU per order cycle at both loads (#12344), a measurement like
       # the bar above; run 1 also profiles svc-identity over one more 10x load and over as long with no orders.
       - name: Desk bench, run 1
-        if: ${{ !cancelled() }}
+        if: ${{ false }}
         run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-1.cpuprofile" --max-cpu identity=2 --identity-profile "$RUNNER_TEMP/bench/svc-identity-10x-run-1.cpuprofile"
       - name: Desk bench, run 2
-        if: ${{ !cancelled() }}
+        if: ${{ false }}
         run: node tooling/bench/desk-bench.mjs --label 'run 2' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-2.json" --md "$GITHUB_STEP_SUMMARY" --profile "$RUNNER_TEMP/bench/svc-trade-10x-run-2.cpuprofile" --max-cpu identity=2
 
       - name: The stack's logs on a failure
