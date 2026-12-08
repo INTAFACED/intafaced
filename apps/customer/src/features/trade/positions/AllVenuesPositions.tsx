@@ -1203,7 +1203,6 @@ export function SubAccounts({
     setPositionRefusal(null);
     setPositionResult(null);
     if (!sub || !symbolToMove) return;
-    if (!v.moves) return setPositionRefusal(t('positionMoveRefused', words));
     const of = `${sub}|${positionDirection}|${symbolToMove}`;
     if (!positionDraft.current || positionDraft.current.of !== of) positionDraft.current = { id: draftId(), of };
     const moveKey = keys.positionMove(owner, positionDraft.current.id);
