@@ -1947,7 +1947,7 @@ export class SupportService implements SupportContract {
     }
     const actor = await this.staff.get(input.actorId);
     if (!actor) throw new SupportError('only staff can set availability', 'support.not_staff');
-    if (input.userId !== input.actorId && actor.role !== 'lead') {
+    if (input.userId !== input.actorId && actor.role !== 'lead' && actor.role !== 'agent') {
       throw new SupportError("only a lead can set someone else's availability", 'support.not_lead');
     }
     const at = this.now().toISOString();
