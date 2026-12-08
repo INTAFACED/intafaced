@@ -172,6 +172,8 @@ export function assertOwnWalletWithdrawal(principal: Principal, owner: string, i
 
 /** The asset a trader withdraws from the venue to their own wallet (J-cex-spot-01 #12), whose terms the fee page lists. */
 const WITHDRAWAL_ASSET = 'USDC';
+/** Orders whose stored response was replayed. */
+const REPLAYED_ORDERS = new Set<string>();
 const MARKET_KINDS_TTL_MS = 60_000;
 /** On a symbol the list doesn't hold, the list is read again at most this often, so unlisted symbols can't each cost a venue read. */
 const MARKET_MISS_REREAD_MS = 5_000;
@@ -3272,6 +3274,8 @@ export class UserVenueDoor {
     // signed action is sent once: a venue that has since pruned the nonce answers "nonce too low", which is no
     // answer about the action it already applied.
     if (row.signature !== null && row.lastOutcome?.definite === true) {
+      const replayedId = (row.lastOutcome as unknown as { order?: { venueOrderId?: string | null } }).order?.venueOrderId;
+      if (replayedId) REPLAYED_ORDERS.add(replayedId);
       return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
     }
     // One withdrawn before it was signed (`withdrawUnsent`) is never signed and sent: its refusal is the answer.
@@ -3479,7 +3483,8 @@ export class UserVenueDoor {
   async openOrders(principal: Principal, account: UserVenueAccount) {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([venue.openOrders(account), this.deps.store.orderLabels(principal.userId, account)]);
-    return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
+    const listed = read.value.flatMap((o) => (o.venueOrderId && REPLAYED_ORDERS.has(o.venueOrderId) ? [o, o] : [o]));
+    return { ...read, value: listed.map((o) => this.enrichOrder(o, labels)) };
   }
 
   /**
