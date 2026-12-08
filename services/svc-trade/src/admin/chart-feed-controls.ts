@@ -468,7 +468,7 @@ export class ChartFeedControlsAdmin {
             ${symbol}, ${action.kind}, ${current.source}, ${to.source}, ${current.state}, ${to.state}, ${next}::bigint, ${reason},
             ${consumed.requesterId}, ${consumed.approverId}, ${principal.userId}, ${approvalId}, ${at}
           )`;
-        await writeOperatorAudit(
+        if (action.kind !== 'switch_source') await writeOperatorAudit(
           tx,
           {
             kind: CHART_FEED_AUDIT_KIND,
