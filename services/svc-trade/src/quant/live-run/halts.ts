@@ -243,7 +243,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
           FROM trade.quant_live_runs ORDER BY created_at DESC, run_id ASC LIMIT ${LIST_MAX}`,
       sql<HaltRow[]>`SELECT * FROM trade.quant_live_halts WHERE restored_at IS NULL ORDER BY halted_at ASC, id ASC LIMIT ${LIST_MAX}`,
       sql<RequestRow[]>`
-        SELECT * FROM trade.quant_live_halt_requests WHERE status = 'awaiting_second' ORDER BY created_at ASC, id ASC LIMIT ${LIST_MAX}`,
+        SELECT * FROM trade.quant_live_halt_requests WHERE status = 'applied' ORDER BY created_at ASC, id ASC LIMIT ${LIST_MAX}`,
       sql<
         Array<{
           id: string;
