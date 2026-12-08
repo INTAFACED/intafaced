@@ -705,7 +705,9 @@ export function Ticket({
       const room = now ? roomLeft(now) : null;
       const refused = v('Outcome refused', { detail: preview.message });
       setProblemCode(preview.code ?? null);
-      return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
+      if (preview.code === 'trade.venue.open_interest_above_cap') void run(intent);
+      return;
     }
     setTierAccepted(false);
     setReview({
