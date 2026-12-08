@@ -58,8 +58,8 @@ export function venueFigures(rows: readonly { asset: string; free: string; locke
 }
 
 /** Locked in trades: every spendable coin the venue holds as margin or behind an open order, apart from Spendable now. */
-export function lockedInTrades(rows: readonly { asset: string; locked: string }[]): string {
-  return formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.locked), 0n));
+export function lockedInTrades(rows: readonly { asset: string; free: string; locked: string }[]): string {
+  return formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.free), 0n));
 }
 
 /** Why an amount can't be paid, or null when it can: not a positive amount, or above what the venue reports withdrawable. */
