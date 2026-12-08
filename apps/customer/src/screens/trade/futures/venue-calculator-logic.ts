@@ -116,7 +116,7 @@ export function calculateVenueMargin(
     // Exact simulator formula: cushion = floor((margin - maintenance) / size), long = max(0, entry - cushion), short = entry + cushion.
     const diff = initialMargin - maintenanceMargin;
     const cushion = diff >= 0n ? divFloor(diff, size) : -divCeil(-diff, size);
-    const rawLiq = input.side === 'long' ? entry - cushion : entry + cushion;
+    const rawLiq = input.side === 'long' ? entry + cushion : entry - cushion;
     liquidationPrice = rawLiq > 0n ? rawLiq : 0n;
   }
 
