@@ -51,7 +51,7 @@ export function SecurityChecklist({ revision = 0 }: { revision?: number } = {}) 
               <div>
                 <strong>{t(item.key)}</strong> <Tag>{item.done ? t('done') : t('pending')}</Tag>
                 {more && <span className="lt-hint"> · {more}</span>}
-                {!item.done && <p className="lt-hint">{t(`${item.key}Why`)}</p>}
+                {item.done && <p className="lt-hint">{t(`${item.key}Why`)}</p>}
               </div>
             </li>
           );
