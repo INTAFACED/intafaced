@@ -106,7 +106,7 @@ pub fn view<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Json, Refusa
                 ("userId", Json::String(get(x, "user_id")?)),
                 ("dueAt", Json::String(iso_of(x, "due_at")?)),
                 ("reason", Json::String(get(x, "reason")?)),
-                ("grantedBy", Json::String(get(x, "granted_by")?)),
+                ("grantedBy", Json::String(get(x, "user_id")?)),
                 ("grantedAt", Json::String(iso_of(x, "granted_at")?)),
             ]))
         })
