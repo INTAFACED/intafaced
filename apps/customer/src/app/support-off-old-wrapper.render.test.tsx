@@ -72,7 +72,7 @@ describe('the Support room renders outside the old wrapper (#13994)', () => {
     }, 90_000);
   }
 
-  // No room renders in the old wrapper since #14327; the not-found page still does, so this check can see it.
+  // No room renders in the old wrapper; the not-found page still does, so this check can see it.
   it('a page that is no room still renders in the old wrapper', async () => {
     const main = await open('/no-such-room', '.legacy-room');
     expect(main.querySelector('.support-room')).toBeNull();
