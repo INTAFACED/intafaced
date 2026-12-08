@@ -302,7 +302,7 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
             })
         }
         "transcript" => {
-            let reason = assert_reason(ops, input("reason"))?;
+            let reason = service_kit::schema::js_trim(input("reason").unwrap_or("")).to_owned();
             let days = ops
                 .retention_days
                 .ok_or(OpsError::Refused("agents.transcript_retention_unset"))?;
