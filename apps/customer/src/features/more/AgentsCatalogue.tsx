@@ -238,7 +238,7 @@ function AgentDetail({
                       <td>{tool.mode}</td>
                       <td>{tool.requiresApproval ? t('approvalRequired') : t('approvalNone')}</td>
                       <td>{tool.shape ? <ShapeFields fields={tool.shape.input} /> : t('shapeUnpublished')}</td>
-                      <td>{tool.shape ? <ShapeFields fields={tool.shape.output} /> : t('shapeUnpublished')}</td>
+                      <td>{tool.shape ? <ShapeFields fields={tool.shape.input} /> : t('shapeUnpublished')}</td>
                       <td>
                         <ul>
                           {tool.refusals.map((code) => (
