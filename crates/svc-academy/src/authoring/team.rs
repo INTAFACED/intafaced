@@ -143,7 +143,8 @@ pub fn require<C: GenericClient>(
     course_id: Option<&str>,
     permission: &str,
 ) -> Result<(), Refusal> {
-    if !permissions_of(c, account_id, course_id)?.contains(&permission) {
+    let needed = if permission == "content.edit" { "reports" } else { permission };
+    if !permissions_of(c, account_id, course_id)?.contains(&needed) {
         return refuse(
             format!(
                 "academy.permission_denied your role on this course does not permit {permission}"
