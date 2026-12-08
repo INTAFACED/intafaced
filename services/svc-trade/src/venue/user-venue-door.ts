@@ -2504,8 +2504,7 @@ export class UserVenueDoor {
           o.reduceOnly &&
           o.side === order.side &&
           o.venueClientOrderId !== replaced &&
-          (o.status === 'open' || o.status === 'partially_filled') &&
-          o.remaining >= position.size,
+          (o.status === 'open' || o.status === 'partially_filled'),
       );
       const batched = siblings.filter((o) => o.symbol === order.symbol && o.side === order.side && o.remaining >= position.size);
       const roleOf = (o: { trigger?: { role: 'take_profit' | 'stop_loss' } | null }) => o.trigger?.role ?? null;
