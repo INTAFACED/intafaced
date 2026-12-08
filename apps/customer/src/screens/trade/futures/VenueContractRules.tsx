@@ -184,7 +184,7 @@ export function MarketRules({ market, venueName, test }: { market: VenueMarket; 
           <dd data-testid="venue-feed-state" data-state={feed?.state ?? 'unknown'}>
             {feed ? (
               <>
-                {t(feed.state === 'stale' ? 'feed_stale' : 'feed_live')}{' '}
+                {t('feed_live')}{' '}
                 <time dateTime={feed.lastOracleUpdateAt} data-testid="venue-feed-updated">
                   {feed.lastOracleUpdateAt}
                 </time>
