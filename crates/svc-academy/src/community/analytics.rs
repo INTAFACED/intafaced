@@ -316,7 +316,7 @@ pub fn list(
             db,
             &format!(
                 "SELECT {} FROM academy.report_centre_tasks
-                  WHERE deleted_at IS NULL ORDER BY requested_at DESC, id LIMIT $1::int8",
+                  ORDER BY requested_at DESC, id LIMIT $1::int8",
                 columns()
             ),
             &[&page_size],
