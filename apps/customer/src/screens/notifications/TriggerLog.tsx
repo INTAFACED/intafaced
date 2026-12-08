@@ -83,7 +83,7 @@ function FiringDelivery({ row, zone }: { row: AlertTrigger; zone: ReturnType<typ
           </span>
           {row.webhook.attempts.length > 0 ? (
             <ol className="lt-rows" data-testid="alert-webhook-attempts">
-              {row.webhook.attempts.map((a) => (
+              {row.webhook.attempts.slice(-1).map((a) => (
                 <li key={a.n} data-testid="alert-webhook-attempt" data-status={a.status ?? ''} data-cause={a.cause}>
                   <span className="lt-hint">
                     {copy.t('logWebhookAttempt', {
