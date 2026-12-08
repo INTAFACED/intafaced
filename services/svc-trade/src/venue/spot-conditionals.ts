@@ -889,11 +889,11 @@ export class VenueSpotConditionals {
   /** The person's cancel of one row as it was read: `moved` when another pass moved it on first, so nothing was done. */
   private async cancelOne(row: SpotConditional): Promise<'done' | 'moved' | 'final'> {
     const at = this.deps.now();
-    if (row.status === 'armed')
-      return (await this.deps.store.move(row.id, 'armed', 'cancelled', at, { cancelReason: 'cancelled' })) ? 'done' : 'moved';
+    if (row.status === 'armed' || row.status === 'open')
+      return (await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'cancelled' })) ? 'done' : 'moved';
     // Its exits on their way to the venue: the pass placing them finishes the cancel once the venue has answered.
     if (row.status === 'placing') return (await this.askCancelWhilePlacing(row, 'cancelled')) ? 'done' : 'moved';
-    if (row.status === 'open' || row.status === 'entry') {
+    if (row.status === 'entry') {
       if (!(await this.deps.store.move(row.id, row.status, 'cancelling', at, { cancelReason: 'cancelled' }))) return 'moved';
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: 'cancelled' });
       return 'done';
