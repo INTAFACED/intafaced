@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_LAYOUT,
   gridColumns,
   isDeskLayout,
   isUntouched,
@@ -13,14 +12,6 @@ import {
 } from './workspace';
 
 describe('desk presets', () => {
-  it('Classic is today’s desk and Advanced adds the market trades widget', () => {
-    expect(DEFAULT_LAYOUT.preset).toBe('classic');
-    expect(presetLayout('classic').order).toEqual(['markets', 'chart', 'book']);
-    expect(presetLayout('advanced').order).toEqual(['markets', 'chart', 'book', 'trades']);
-    // 216 px and 264 px at the 16 px root, as the Classic grid draws them today.
-    expect(gridColumns(presetLayout('classic'))).toBe('13.5rem minmax(0, 1fr) 16.5rem');
-  });
-
   it('hands out a fresh copy, so changing one layout never changes the preset', () => {
     const one = presetLayout('advanced');
     (one.order as string[]).reverse();

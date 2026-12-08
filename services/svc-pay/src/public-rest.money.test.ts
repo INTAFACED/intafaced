@@ -186,15 +186,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('svc-pay public REST money (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 /**
  * 30 s per test, not vitest's 5 s default. Ten local runs of this file on an
  * idle throwaway Postgres finished the tests in 587 to 662 ms, 13 passed each

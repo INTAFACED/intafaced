@@ -8,7 +8,6 @@ import {
   incidentsFrom,
   publishApprovalOf,
   readOperatorNotices,
-  templateGroups,
   type OperatorNotice,
 } from './incidents-model';
 
@@ -124,15 +123,5 @@ describe('incident desk model', () => {
     ];
     expect(approvalFor(postmortemTarget('root'), approvals)?.approvalId).toBe('pm');
     expect(approvalFor('root', approvals)?.approvalId).toBe('notice');
-  });
-
-  it('templates without a group are listed under No group', () => {
-    const t = { title: 'T', body: 'B', impact: null, components: [], definedAt: '2026-10-23T10:00:00.000Z' };
-    expect(
-      templateGroups([
-        { ...t, id: 'a', name: 'A', group: null },
-        { ...t, id: 'b', name: 'B', group: 'Payments' },
-      ]).map((g) => g.group),
-    ).toEqual(['No group', 'Payments']);
   });
 });

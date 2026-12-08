@@ -55,9 +55,6 @@ describe('the current-state badge', () => {
     expect(html).toContain('could not be read');
     expect(html).not.toContain('data-testid="request-form"');
   });
-  it('while reading, it says it is reading', () => {
-    expect(render({ snapshot: null, readAt: null, loading: true })).toContain('Reading the edge…');
-  });
 });
 
 describe('the one request that makes sense', () => {

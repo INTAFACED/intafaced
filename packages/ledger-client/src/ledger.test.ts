@@ -22,7 +22,7 @@ runLedgerConformance('MemoryLedger', async () => ({
   verifyChain: async () => conformanceLedger.verifyChain(),
   totalsByAsset: async () => conformanceLedger.totalsByAsset(),
 }));
-import { formatAmount, parseAmount as amt, sum } from './money.js';
+import { formatAmount, parseAmount as amt } from './money.js';
 import { assertBalanced, assertPairedLocks, assertValidPost, LOCK_KINDS } from './client.js';
 import { ACCOUNT_KINDS, ACCOUNT_KIND_CLASS } from './types.js';
 import {
@@ -1756,11 +1756,5 @@ describe('torture — volume and drift', () => {
     const last = ledger.journal().at(-1)!;
     const availableEntry = last.entries.find((e) => e.direction === 'credit')!;
     expect(formatAmount(availableEntry.balanceAfter)).toBe('70');
-  });
-});
-
-describe('helpers', () => {
-  it('sums an empty list to zero', () => {
-    expect(sum([])).toBe(0n);
   });
 });

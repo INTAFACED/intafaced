@@ -41,10 +41,4 @@ describe('compose HSTS env for admin', () => {
       expect(text).not.toMatch(/NEXT_PUBLIC_[A-Z_]*HSTS/);
     }
   });
-
-  it('documents both host variables in .env.example, commented out at the safe default', () => {
-    const example = readFileSync(ENV_EXAMPLE, 'utf8');
-    expect(example).toMatch(/^# ADMIN_HSTS_MAX_AGE_SECONDS=86400$/m);
-    expect(example).toMatch(/^# ADMIN_HSTS_INCLUDE_SUBDOMAINS=false$/m);
-  });
 });

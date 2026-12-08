@@ -13,7 +13,7 @@ export const dexAuthTtlField = (name: string) =>
   });
 
 /** JSON array of `{ token, symbol, max }`; a malformed or empty schedule refuses to boot rather than reading as no cap. */
-export function parseCapSchedule(raw: string): DexOrderCap[] {
+function parseCapSchedule(raw: string): DexOrderCap[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

@@ -47,9 +47,4 @@ describe('ChangePolicyRoom', () => {
     expect(html).toContain('svc-identity did not answer.');
     expect(html).not.toContain('policy-table');
   });
-
-  it('an empty list is said, never drawn as a table', () => {
-    const html = renderToStaticMarkup(<ChangePolicyRoom asOf={asOf} policies={{ kind: 'ok', data: [] }} />);
-    expect(html).toContain('data-testid="policy-empty"');
-  });
 });

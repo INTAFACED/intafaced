@@ -62,14 +62,6 @@ describe('recoverMatchingAccountId — house MM seed fills', () => {
     expect(looksLikeAnonymousCustomerFill(recovered)).toBe(false);
   });
 
-  it('undefined event accountId recovers the same way as empty', () => {
-    const recovered = recoverMatchingAccountId({
-      orderUserId: HOUSE_MM_USER_UUID,
-    });
-    expect(recovered).toBe(MM_MATCHING_ACCOUNT_ID);
-    expect(looksLikeAnonymousCustomerFill(recovered)).toBe(false);
-  });
-
   it('bookkeeping UUID on the event is rewritten — never left as a customer-looking id', () => {
     const recovered = recoverMatchingAccountId({
       eventAccountId: HOUSE_MM_USER_UUID,

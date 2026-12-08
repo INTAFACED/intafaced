@@ -83,7 +83,8 @@ export function unreadMarketTerms(): Omit<UserVenueMarket, ReadMarketTerm> {
     tradingHours: { known: false },
     feed: { known: false },
     session: { known: false },
-    // A HIP-3 deployer's own margin account is not read by this adapter yet: not known.
+    // A market on the main DEX, and spot, draws on the main account: no margin account of its own. A HIP-3 market's is
+    // read with the listing (`marginAccountOf` in reads.ts), as who listed it is.
     marginAccount: { known: false },
     // A deployer's halt or a split, with the settlement it made, is not read by this adapter yet: not known.
     lastEvent: { known: false },

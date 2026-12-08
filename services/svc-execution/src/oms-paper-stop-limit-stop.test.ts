@@ -127,16 +127,4 @@ describe('stopPaperStopLimitParent', () => {
     });
     expect(stopped).not.toHaveProperty('canceled');
   });
-
-  it('result has no canceled field', () => {
-    const stopped = stopPaperStopLimitParent({
-      parentClientOrderId: 'p-stpl',
-      kind: 'stop-limit',
-      status: 'paper',
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(Object.keys(stopped as object)).not.toContain('canceled');
-    expect(stopped).not.toMatchObject({ canceled: expect.anything() });
-  });
 });

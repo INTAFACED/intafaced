@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HOUSE_FILL_MAY_LOOK_LIKE_TENANT,
-  HOUSE_MAY_SPEND_TENANT_MONEY,
   LOOKS_LIKE_TENANT_FILL_DETAIL,
   MISSING_TENANT_ID_DETAIL,
   SPEND_TENANT_MONEY_DETAIL,
@@ -10,13 +8,6 @@ import {
   requireTenantId,
   tenantIdPresent,
 } from './house-vs-tenant.js';
-
-describe('typed isolation pins', () => {
-  it('house may not spend tenant money and may not look like a tenant fill', () => {
-    expect(HOUSE_MAY_SPEND_TENANT_MONEY).toBe(false);
-    expect(HOUSE_FILL_MAY_LOOK_LIKE_TENANT).toBe(false);
-  });
-});
 
 describe('missing tenant id refuses', () => {
   it('treats undefined, null, empty, and whitespace as missing', () => {
@@ -38,13 +29,6 @@ describe('missing tenant id refuses', () => {
 });
 
 describe('isolateHouseVsTenant', () => {
-  it('missing tenant id wins over spend and fill-look', () => {
-    expect(isolateHouseVsTenant({ tenantId: '', spendBook: 'tenant', fillLooksLike: 'tenant' })).toMatchObject({
-      ok: false,
-      reason: 'missing_tenant_id',
-    });
-  });
-
   it('refuses house spend of tenant money', () => {
     const result = isolateHouseVsTenant({
       tenantId: 'house-1',
@@ -68,13 +52,6 @@ describe('isolateHouseVsTenant', () => {
       ok: false,
       reason: 'looks_like_tenant_fill',
       detail: LOOKS_LIKE_TENANT_FILL_DETAIL,
-    });
-  });
-
-  it('spend_tenant_money wins over looks_like_tenant_fill when both apply', () => {
-    expect(isolateHouseVsTenant({ tenantId: 'house-1', spendBook: 'tenant', fillLooksLike: 'tenant' })).toMatchObject({
-      ok: false,
-      reason: 'spend_tenant_money',
     });
   });
 

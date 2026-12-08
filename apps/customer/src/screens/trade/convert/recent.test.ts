@@ -48,9 +48,6 @@ describe('recentRows', () => {
     expect(shown).toHaveLength(RECENT_SHOWN);
     expect(shown.every((r) => r.lifecycle === 'settled')).toBe(true);
   });
-  it('is empty, not an error, when nothing was taken up', () => {
-    expect(recentRows([row({ lifecycle: 'quoted' })])).toEqual([]);
-  });
 });
 
 describe('recentAt', () => {

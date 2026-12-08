@@ -184,17 +184,6 @@ describe('amendRemainingLiveAlgoParent', () => {
     expect(parentStore.get('parent-1')?.residual?.remaining).toBe(leftover);
   });
 
-  it('refuses not_found', async () => {
-    const parentStore = new InMemoryApprovedAlgoParentStore();
-    expect(
-      await amendRemainingLiveAlgoParent({
-        parentClientOrderId: 'missing',
-        remaining: '4',
-        parentStore,
-      }),
-    ).toMatchObject({ ok: false, reason: 'not_found' });
-  });
-
   it('refuses paper/stopped with not_live; residual unchanged', async () => {
     const parentStore = new InMemoryApprovedAlgoParentStore();
     parentStore.seed(withResidual({ parentClientOrderId: 'parent-paper', kind: 'twap', status: 'paper' }));

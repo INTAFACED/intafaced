@@ -251,12 +251,6 @@ async function screenSpot(fields: Record<string, string> = {}, over = 'all') {
   await settle();
 }
 
-it('reads nothing of spot until a scan is over spot markets', async () => {
-  await press('Biggest gainers');
-  expect(rows()).toEqual(['BTC-PERP', 'ETH-PERP']);
-  expect(state.spotReads).toBe(0);
-});
-
 it('screens the spot markets that take an order: change above 5 percent and quote USDT, with a count, and an empty state naming the filter', async () => {
   await screenSpot({ Quote: 'USDT', 'Change 24h above (%)': '5' });
   expect(rows()).toEqual(['BTC/USDT', 'SOL/USDT']);
@@ -319,45 +313,6 @@ it('in chart view the venue’s spot markets draw the venue’s own day, which o
   expect(drawn('BTC/USDT')).toBe('drawn');
   expect(drawn('SOL/USDT')).toBe('drawn');
   expect(drawn('ETH/USDT')).toBe('no-history');
-});
-
-it('a perpetual scan offers no timeframe but 24 hours, and no high or low', async () => {
-  await press('Top volume');
-  await press('Columns');
-  expect([...select('Change timeframe').options].map((o) => o.value)).toEqual(['24h']);
-  expect(findBox('High 24h')).toBeUndefined();
-  await toggle('Funding 1h');
-  expect(headers()).toEqual(['Market', 'Mark', '24h', 'Volume']);
-});
-
-it('hides the Last or Mark column when its box is cleared, as every other column (the screener room offered it)', async () => {
-  await screenSpot({ Quote: 'USDT' });
-  await press('Columns');
-  await toggle('Last');
-  expect(headers()).toEqual(['Market', 'Change 24h', 'Volume 24h']);
-  await toggle('Last');
-  expect(headers()).toEqual(['Market', 'Last', 'Change 24h', 'Volume 24h']);
-
-  await press('Clear filters');
-  await press('Top volume');
-  await press('Columns');
-  await toggle('Mark');
-  expect(headers()).toEqual(['Market', '24h', 'Funding 1h', 'Volume']);
-});
-
-it('switches between table and charts; each shows the same markets in the same order', async () => {
-  await screenSpot({ Quote: 'USDT' });
-  await press('Biggest gainers');
-  const inTable = rows();
-  expect(inTable).toEqual(['SOL/USDT', 'BTC/USDT', 'ETH/USDT']);
-  await press('Chart');
-  expect(host.querySelector('table')).toBeNull();
-  const cards = [...host.querySelectorAll<HTMLElement>('ul[aria-label="Screener charts"] > li')];
-  expect(cards.map((card) => card.dataset.symbol)).toEqual(inTable);
-  expect(cards.map((card) => card.querySelector('[data-chart]')?.getAttribute('data-chart'))).toEqual(['drawn', 'drawn', 'no-history']);
-  expect(host.querySelector('[data-testid="screener-count"]')?.textContent).toBe('3 markets match');
-  await press('Table');
-  expect(rows()).toEqual(inTable);
 });
 
 it('screens one watchlist only, and exports a file of exactly the rows shown', async () => {

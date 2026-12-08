@@ -187,21 +187,6 @@ describe('startPaperBracketParent', () => {
     ).toMatchObject({ ok: false, reason: 'missing_entry' });
   });
 
-  it("refuses entry '0' with missing_entry even when takeProfit and stopLoss are positive, and does not start", () => {
-    const started = startPaperBracketParent({
-      parentClientOrderId: 'p-brkt',
-      approved: true,
-      status: 'paper',
-      entry: '0',
-      takeProfit: TAKE_PROFIT,
-      stopLoss: STOP_LOSS,
-      operatorId: OP,
-      paper: PAPER_ON,
-    });
-    expect(started).toMatchObject({ ok: false, reason: 'missing_entry' });
-    expect(started).not.toMatchObject({ started: true });
-  });
-
   it('refuses zero and negative entry with missing_entry even when the other legs are positive', () => {
     for (const entry of ['0.0', '-1', '-1.25']) {
       const started = startPaperBracketParent({

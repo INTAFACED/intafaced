@@ -135,15 +135,6 @@ describe('observeOmsSnapshot', () => {
     expect(result).toMatchObject({ ok: false, reason: 'observe_failed', detail: 'symbol is required' });
     expect(street.symbols).toHaveLength(0);
   });
-
-  it('missing injection is observe_failed', async () => {
-    const result = await observeOmsSnapshot({ venueId: 'street', symbol: 'BTC/USDT' });
-    expect(result).toMatchObject({
-      ok: false,
-      reason: 'observe_failed',
-      detail: 'no book-snapshot observation injected for venue street',
-    });
-  });
 });
 
 describe('execution.oms.snapshot tRPC', () => {

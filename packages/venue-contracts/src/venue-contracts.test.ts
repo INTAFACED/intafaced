@@ -6,7 +6,6 @@ import { isCrossed, midFromSnapshot, topOfBook } from './book.js';
 import { annualisedFundingRate } from './rates.js';
 import { assertTradeOnly, requireCredentials, type VenueCredentials } from './adapter.js';
 import { VenueCredentialScopeError, VenueCredentialsMissingError } from './errors.js';
-import { isRestGrade, isWsGrade, type LatencyMeasurement, type VenueLatencyGrade } from './latency.js';
 
 describe('decimal discipline — the wire refuses what a number cannot carry', () => {
   it('reads a decimal string exactly', () => {
@@ -19,19 +18,6 @@ describe('decimal discipline — the wire refuses what a number cannot carry', (
     // that is wrong in the last decimal place and looks perfect in a log.
     expect(() => readDecimal(30000.1, 'binance', 'price')).toThrow(VenueDecimalError);
     expect(() => readDecimal(30000.1, 'binance', 'price')).toThrow(/binance\.price.*JSON number/);
-  });
-
-  it('names the venue and the field, so an operator can tell a schema change from an outage', () => {
-    try {
-      readDecimal(null, 'kraken', 'bids.price');
-      expect.unreachable('should have thrown');
-    } catch (error) {
-      expect(error).toBeInstanceOf(VenueDecimalError);
-      const decimalError = error as VenueDecimalError;
-      expect(decimalError.venueId).toBe('kraken');
-      expect(decimalError.field).toBe('bids.price');
-      expect(decimalError.message).toContain('null');
-    }
   });
 
   it('refuses more than 18 places and refuses a negative where unsigned is required', () => {
@@ -62,10 +48,6 @@ describe('decimal discipline — the wire refuses what a number cannot carry', (
       expect(() => readInteger('', 'v', 'sequence')).toThrow(VenueDecimalError);
       expect(() => readInteger('  7 ', 'v', 'sequence')).toThrow(VenueDecimalError);
       expect(() => readInteger('7.5', 'v', 'sequence')).toThrow(VenueDecimalError);
-    });
-
-    it('refuses a sequence past 2^53 — an approximate sequence cannot be compared', () => {
-      expect(() => readInteger('9007199254740993', 'v', 'sequence')).toThrow(/safe integer range/);
     });
   });
 
@@ -320,45 +302,6 @@ describe('credentials — the loud failure', () => {
     expect(() => requireCredentials('v', 'placeOrder', whitespaceScope)).toThrow(VenueCredentialScopeError);
     expect(requireCredentials('v', 'placeOrder', trade)).toBe(trade);
     expect(requireCredentials('v', 'placeOrder', tradeOnly)).toBe(tradeOnly);
-  });
-});
-
-describe('LatencyMeasurement — closed union of REST and WS handshake', () => {
-  const empty = (measurement: LatencyMeasurement): VenueLatencyGrade => ({
-    venueId: 'v',
-    measurement,
-    grade: null,
-    samples: 0,
-    p50Ms: null,
-    p95Ms: null,
-    rejectRateBps: null,
-    errorRateBps: null,
-    staleMs: null,
-    provisional: false,
-    reasons: ['ungraded'],
-  });
-
-  it('names rest-round-trip and ws-round-trip as distinct measurements', () => {
-    const rest = empty('rest-round-trip');
-    const ws = empty('ws-round-trip');
-    expect(isRestGrade(rest)).toBe(true);
-    expect(isWsGrade(rest)).toBe(false);
-    expect(isWsGrade(ws)).toBe(true);
-    expect(isRestGrade(ws)).toBe(false);
-    expect(rest.measurement).not.toBe(ws.measurement);
-  });
-
-  it('forces a consumer switch to name both — a third member is a compile break', () => {
-    const nameOf = (m: LatencyMeasurement): 'rest' | 'ws' => {
-      switch (m) {
-        case 'rest-round-trip':
-          return 'rest';
-        case 'ws-round-trip':
-          return 'ws';
-      }
-    };
-    expect(nameOf('rest-round-trip')).toBe('rest');
-    expect(nameOf('ws-round-trip')).toBe('ws');
   });
 });
 

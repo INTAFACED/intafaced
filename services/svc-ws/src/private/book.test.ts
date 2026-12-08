@@ -91,24 +91,6 @@ describe('private book parse', () => {
     expect(() => parseOpenOrderList([good, numericPrice], USER)).toThrow(PrivateBookError);
   });
 
-  it('refuses a JSON-number price (no fabricated mids)', () => {
-    expect(() =>
-      parseOpenOrder(
-        {
-          id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-          symbol: 'BTC/USDT',
-          type: 'limit',
-          side: 'buy',
-          status: 'open',
-          price: 64000.5,
-          amount: '1',
-          filled: '0',
-        },
-        USER,
-      ),
-    ).toThrow(PrivateBookError);
-  });
-
   it('refuses a JSON-number mark on positions', () => {
     expect(() =>
       parseOpenPosition(

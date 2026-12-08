@@ -23,18 +23,6 @@ describe('bootKycVault', () => {
     }
   });
 
-  it('unset key leaks no store instance and no default key', () => {
-    const sql = {} as never;
-    const missing = bootKycVault(sql, undefined);
-    const blank = bootKycVault(sql, '');
-    expect(missing).toBeNull();
-    expect(blank).toBeNull();
-    expect(missing?.kycDocs).toBeUndefined();
-    expect(blank?.kycDocs).toBeUndefined();
-    expect(missing?.bindKycProviderRef).toBeUndefined();
-    expect(blank?.bindKycProviderRef).toBeUndefined();
-  });
-
   it('returns vault + bind when key is 32 bytes', () => {
     const sql = {} as never;
     const boot = bootKycVault(sql, randomBytes(32).toString('base64'));

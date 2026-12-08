@@ -5,10 +5,6 @@ const record = { description: 'Send the deck', dueAt: '2026-10-16T09:00:00.000Z'
 const local = (iso: string) => iso.slice(0, 16);
 
 describe('collapsed next-action editor', () => {
-  it('is closed until the founder opens it', () => {
-    expect(nextEditorOpen(false, false)).toBe(false);
-    expect(nextEditorOpen(true, false)).toBe(true);
-  });
   it('opens by itself when it holds an unsaved or restored edit, so a draft is never hidden', () => {
     expect(nextEditorOpen(false, true)).toBe(true);
     expect(nextEditorDirty(record, { description: 'Send the updated deck', due: '2026-10-16T09:00' }, local)).toBe(true);

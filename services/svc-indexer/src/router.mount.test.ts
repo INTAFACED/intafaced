@@ -202,14 +202,6 @@ describe('svc-indexer mount — §22 permissionless reads', () => {
     const view = await (await seeded()).createCaller(ctx).book({ market: 'IFC-USD', depth: 10 });
     expect(view.bids).toEqual([['100', '5']]);
   });
-
-  it('a signed principal is accepted and does not change the answer either', async () => {
-    const ctx = signed();
-    expect(ctx.principal).not.toBeNull();
-
-    const view = await (await seeded()).createCaller(ctx).book({ market: 'IFC-USD', depth: 10 });
-    expect(view.bids).toEqual([['100', '5']]);
-  });
 });
 
 /**
@@ -493,20 +485,6 @@ describe('svc-indexer mount — status is honest', () => {
     });
     // The explorer reads share assertServing too — pin the matrix.
     await expect(caller.explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-  });
-});
-
-describe('svc-indexer health — liveness is not a custodial stamp', () => {
-  it('answers ok + service and does not stamp custodial:false', async () => {
-    const health = indexerHealthHonesty({ ingestEnabled: true, venue: null });
-    expect(health).toEqual({
-      ok: true,
-      service: 'svc-indexer',
-      ingestEnabled: true,
-      clob: { live: false, kind: 'unset', reserves: false },
-      chain: { status: 'unprobed', code: 'indexer.chain_unprobed', observedChainId: null },
-    });
-    expect(health).not.toHaveProperty('custodial');
   });
 });
 

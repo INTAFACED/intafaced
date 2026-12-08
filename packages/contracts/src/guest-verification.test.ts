@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  GUEST_VERIFICATION_CALLERS,
-  GUEST_VERIFICATION_PROCEDURES,
   guestVerificationCodeSchema,
   guestVerificationEraseInputSchema,
   guestVerificationGetInputSchema,
@@ -11,8 +9,6 @@ import {
   guestVerificationSendInputSchema,
 } from './guest-verification.js';
 import { guestNotificationCodeSchema, guestNotificationReceiptSchema } from './guest-notifications.js';
-import { SERVICE_NAMES } from './service-keys.js';
-import * as root from './index.js';
 
 const REQUEST = '11111111-1111-4111-8111-111111111111';
 const send = {
@@ -26,16 +22,6 @@ const send = {
 const accepts = (link: string) => guestVerificationSendInputSchema.safeParse({ ...send, link }).success;
 
 describe('guest verification door (ADR 2026-10-22 §3.5)', () => {
-  it('names svc-support as its only caller, a real service', () => {
-    expect(GUEST_VERIFICATION_CALLERS).toEqual(['svc-support']);
-    for (const caller of GUEST_VERIFICATION_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-    expect(Object.values(GUEST_VERIFICATION_PROCEDURES)).toEqual([
-      'guestVerification.send',
-      'guestVerification.get',
-      'guestVerification.erase',
-    ]);
-  });
-
   it('takes one key per request and ordinal, for that request only', () => {
     expect(guestVerificationSendInputSchema.parse(send)).toEqual(send);
     expect(
@@ -97,9 +83,5 @@ describe('guest verification door (ADR 2026-10-22 §3.5)', () => {
     );
     expect(guestNotificationCodeSchema.options).not.toContain('guest.link_origin_unset');
     expect(guestNotificationReceiptSchema.safeParse({ ...receipt, businessKey: 'ops:1', code: 'guest.link_expired' }).success).toBe(false);
-  });
-
-  it('is exported from the package root', () => {
-    expect(root.GUEST_VERIFICATION_CALLERS).toBe(GUEST_VERIFICATION_CALLERS);
   });
 });

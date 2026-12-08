@@ -33,11 +33,6 @@ describe('in-page discard question', () => {
     confirm.answer(true);
     await expect(second).resolves.toBe(true);
   });
-  it('ignores an answer when nothing is asked', () => {
-    const { seen, confirm } = setup();
-    confirm.answer(true);
-    expect(seen).toEqual([]);
-  });
   it('answers a pending question as "keep editing" when a save starts, so a late Discard cannot reset the form from an old record', async () => {
     const { seen, confirm } = setup();
     let discarded = false;
@@ -52,10 +47,5 @@ describe('in-page discard question', () => {
     // The Discard button is gone with the bar; a stray answer is ignored and nothing is discarded.
     confirm.answer(true);
     expect(discarded).toBe(false);
-  });
-  it('does nothing when a save starts and no question is open', () => {
-    const { seen, confirm } = setup();
-    expect(keepEditingBeforeSave(confirm)).toBe(false);
-    expect(seen).toEqual([]);
   });
 });

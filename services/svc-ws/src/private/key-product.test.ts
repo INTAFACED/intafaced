@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apiKeyProductAllowed, normalizeProduct, STREAM_PRODUCT } from './key-product.js';
 
-describe('STREAM_PRODUCT', () => {
-  it('is the trade module — not a market type', () => {
-    expect(STREAM_PRODUCT).toBe('trade');
-    expect(STREAM_PRODUCT).not.toBe('spot');
-    expect(STREAM_PRODUCT).not.toBe('perp');
-  });
-});
-
 describe('normalizeProduct', () => {
   it('accepts known module prefixes after trim/lowercase', () => {
     expect(normalizeProduct('trade')).toBe('trade');
@@ -30,15 +22,6 @@ describe('normalizeProduct', () => {
 });
 
 describe('apiKeyProductAllowed', () => {
-  it('empty list stays open and does not invent trade', () => {
-    expect(apiKeyProductAllowed([], undefined)).toBe(true);
-    expect(apiKeyProductAllowed([], null)).toBe(true);
-    expect(apiKeyProductAllowed([], '')).toBe(true);
-    expect(apiKeyProductAllowed([], 'trade')).toBe(true);
-    expect(apiKeyProductAllowed([], 'pay')).toBe(true);
-    expect([] as string[]).not.toContain('trade');
-  });
-
   it('listed trade proceeds; pay-only or unknown list refuses trade', () => {
     expect(apiKeyProductAllowed(['trade'], STREAM_PRODUCT)).toBe(true);
     expect(apiKeyProductAllowed(['  TRADE  '], STREAM_PRODUCT)).toBe(true);

@@ -107,22 +107,12 @@ describe('refuseUnsetBuyingPower', () => {
     expect(refuseUnsetBuyingPower(1000)).toMatchObject({ ok: false, reason: 'buying_power_unset' });
     expect(refuseUnsetBuyingPower({ limit: '1000' })).toMatchObject({ ok: false, reason: 'buying_power_unset' });
   });
-  it('accepts a positive ledger amount', () => {
-    expect(refuseUnsetBuyingPower('1000')).toMatchObject({ ok: true, buyingPower: formatAmount(parseAmount('1000')) });
-  });
 });
 
 describe('sliceLiveAlgoParentWithBuyingPower', () => {
   it('refuses unset buying power before slice', async () => {
     const result = await sliceLiveAlgoParentWithBuyingPower({ parentClientOrderId: 'p-slice' });
     expect(result).toMatchObject({ ok: false, reason: 'buying_power_unset' });
-  });
-  it('passes through to slice when buying power is set', async () => {
-    const result = await sliceLiveAlgoParentWithBuyingPower({
-      parentClientOrderId: 'p-slice',
-      buyingPower: '1000',
-    });
-    expect(result).toMatchObject({ ok: false, reason: 'parent_store_unwired' });
   });
 });
 

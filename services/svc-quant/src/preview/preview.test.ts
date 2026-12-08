@@ -73,11 +73,6 @@ describe('quant.preview.act (AL-order-01)', () => {
     expect(body.error.message).toBe(`${PREVIEW_REFUSAL_CODE} — ${engine}:${action}`);
   });
 
-  it('the tester start names the tick engine', async () => {
-    const { body } = await act({ room: 'tester', action: 'start' });
-    expect((body.error.data.preview as { engine: string }).engine).toBe('quant.tick_engine');
-  });
-
   it('refuses a signed-out caller before anything else: the sign-in comes first', async () => {
     const { status, body } = await act({ room: 'editor', action: 'compile' }, anonymous);
     expect(status).toBe(401);

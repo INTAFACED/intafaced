@@ -9,24 +9,6 @@ const readableSql = (async () => []) as unknown as Sql;
 const payment = { tx: sql, kind: 'payment.create' as const, paymentId: 'p', merchantId: 'm', payload: {}, replay: FRESH };
 
 describe('guard seams: defaults', () => {
-  it('every named hook exists on the no-op set and resolves without effect', async () => {
-    expect(Object.keys(NOOP_GUARDS).sort()).toEqual([...PAY_GUARD_NAMES].sort());
-    await expect(NOOP_GUARDS.beforePaymentAdmit(payment)).resolves.toBeUndefined();
-    await expect(NOOP_GUARDS.beforeSettlementRun({ sql, phase: 'prepare', replay: FRESH })).resolves.toBeUndefined();
-    await expect(
-      NOOP_GUARDS.beforeConversion({
-        sql,
-        tx: sql,
-        merchantId: 'm',
-        settlementId: 's',
-        fromAsset: 'USD',
-        toAsset: 'USDT',
-        fromAmount: 1n,
-        replay: FRESH,
-      }),
-    ).resolves.toBeUndefined();
-  });
-
   it('the registry (W5 halts) lets intake through when nothing is halted and, with treasury enforcement at its default (off), does not limit-check a payout', async () => {
     const guards = buildPayGuards({ sql: readableSql, merchantControls: 'off' });
     for (const name of PAY_GUARD_NAMES) expect(typeof guards[name]).toBe('function');

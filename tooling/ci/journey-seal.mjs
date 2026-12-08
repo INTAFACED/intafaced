@@ -53,14 +53,12 @@
  * path the map couldn't narrow needed a clean full run here: 174 of 233 merged pull requests in 48 hours, about 1,400
  * runner-minutes each, and no such run on record catching a break outside its change's reach in the 7 days before.)
  *
- * A red step a pull request's run inherited from main stops only a pull request in its area (splitInherited; owner
- * decision 180, "only the broken area stops"): inherited means main's newest finished full run that the head contains is
- * red on that step too, by the same verdict; its area is its journey (a test file of it, a step of it in the title or on
- * a Left-or-replaced line) and the packages the commits since it last passed on main changed. A red new on the head
- * always stops it, and a red that can't be bounded (no such main run, an unreadable input, a break range that can't be
- * read or is wider than RANGE_MAX commits) stops every pull request it reaches. (Failure it prevents: a red main
- * blocked every product pull request, so on 8 Nov 2026 20 of 29 ready pull requests sat BLOCKED; project-state
- * research/factory-2026-11-08 R3 C1.) Fixing or reverting a main red within 2 hours stays the owners' job.
+ * A red step a pull request's run inherited from main stops it only when it is new on its head, money steps included
+ * (splitInherited; Nino, 8 Dec 2026, project-state decision PR #4578: "Yes, money steps too"): inherited means main's
+ * newest finished full run that the head contains is red on that step too, by the same verdict. A red that can't be read
+ * against main (no such main run, an unreadable input) stops every pull request it reaches. Main's own red keeps its
+ * revert-or-fix path: the automatic revert (journeys-revert.mjs) and its `regression` issue, a builder's work item until
+ * the step passes on main again.
  *
  *   REPO=owner/name HEAD_SHA=... PR_NUMBER=... node tooling/ci/journey-seal.mjs
  *   REPO=... node tooling/ci/journey-seal.mjs --dry-run <pr> [<sha>] [--main <sha>]   (any pull request, closed too; read only)
@@ -95,6 +93,7 @@ import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
   SHARD_JOB,
+  belowBrowserAt,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -1030,11 +1029,9 @@ export function makeIo(repo, token) {
     // Whether `head` holds `sha`: GitHub's compare says the head is ahead of it or the same commit.
     contains: async (sha, head) =>
       ['ahead', 'identical'].includes((await api(`/repos/${repo}/compare/${sha}...${head}?per_page=1`, token))?.status),
-    // The files changed and the commit count from `from` to `to` on main; GitHub lists at most 300 files.
-    // The newest commit of the base branch (its tip when the pull request was read) the head holds.
+    // The newest commit of the base branch (its tip when the pull request was read) the head holds (reachInputs).
     mergeBase: async (base, head) =>
       (await api(`/repos/${repo}/compare/${base}...${head}?per_page=1`, token))?.merge_base_commit?.sha ?? null,
-    rangeOf: (from, to) => rangeFromCommits((path) => api(path, token), repo, from, to),
     files: (n) => pullFiles((path) => api(path, token), repo, n),
     // A folder's entry names at a commit (journey-reach-map.mjs loadersReach): the contents API lists up to 1,000.
     dirNames: async (dir, ref) => {
@@ -1060,6 +1057,9 @@ export function makeIo(repo, token) {
       if (!res.ok) throw new Error(`GET ${url}: HTTP ${res.status}`);
       return res.text();
     },
+    // The browser-kept rule's list (journey-touch.mjs browserKept): the default branch's checkout this seal runs from,
+    // never the pull request's own copy, as the run's touch job reads the default branch's.
+    belowBrowser: belowBrowserAt(BASE_ROOT),
     // The head's .mjs files in the real-app folder, name to text, for a change to a stack file (journey-touch.mjs
     // stackImporters): the folder's listing, then its files 100 to a GraphQL query (one REST read each would be 300 a seal).
     journeyTexts: async (ref) => {
@@ -1650,26 +1650,11 @@ export async function touchedSteps({ paths, head, base, text, journeyFiles = nul
   return out;
 }
 
-// ---- Reds inherited from main (owner decision 180: only the broken area stops) ----
+// ---- Reds inherited from main (project-state decision PR #4578: only a red new on the head stops) ----
 
 /** How many of main's newest runs the seal reads to find the one this head's history holds. */
 export const MAIN_LOOKBACK = 10;
-/** A break range wider than this many commits (or one GitHub's compare can't list whole) can't be bounded; each commit
- *  in it is read on its own (rangeFromCommits), so this also caps the seal's reads. */
-export const RANGE_MAX = 40;
 export const journeyOf = (step) => String(step).split('#')[0];
-/** The package a path is in (`services/svc-pay`), or the path itself outside one. */
-export const packageOf = (path) => /^(?:apps|services|packages|tooling)\/[^/]+(?=\/)/.exec(String(path))?.[0] ?? String(path);
-/**
- * The areas a changed path is in: always its package (a breaking commit blocks merges into the packages it touches,
- * AGENTS.md floor 5; REVIEW.md's record of owner decision 180, "the packages the commits on main since the step last
- * passed there changed"), and for a journey test file its journey too (`journey J-bank-13`). Every path counts, a unit
- * test or a CI file included (CI review on e288d257: dropping them narrowed the area past the decision).
- */
-export function areasOf(path) {
-  const m = JOURNEY_TEST.exec(String(path));
-  return m ? [packageOf(path), `journey ${m[1]}`] : [packageOf(path)];
-}
 /** A verdict line without its run numbers, so the same red read from two runs compares equal. */
 const reasonOf = (why) => String(why).replace(/\d+/g, 'N');
 /** Main's runs in creation order, newest first: a re-run attempt of an older run is not newer than a later run. */
@@ -1701,25 +1686,18 @@ export async function mainReference({ repo, mainRuns, contains, reportOf, verdic
 }
 
 /**
- * Which of a head's red steps (`red`: [{ step, why }]) stop this pull request. A red step is inherited when main's
- * reference run (mainReference) is red on it too, with the same verdict line (run numbers aside: the verdict names the
- * kind of red, "failing, not in the baseline", not the failure itself). An inherited red stops only a pull request in
- * its area (owner decision 180: "the failing steps' journeys and the code paths the bisected PR touched"):
- *   - one that touches its journey: a journey test file of it, or a step of it in the title or on a Left-or-replaced
- *     line (`touches.journeys`);
- *   - one whose paths share an area (areasOf) with a commit on main from where the step last passed to the newest main
- *     commit the head holds (`upTo`): the commits one of which broke it, and any that tried to fix it since
- *     (`rangeOf(from, to)` → { files, commits } from GitHub's compare).
- * With no such run in the head's history, main's newest finished full run (`latest`) is the reference run instead.
- * A pull request that changes the journey stack's shared setup (`touches.shared`: it reaches every journey) is in every
- * red's area, so nothing it inherited is passed over. A money step's red (the verdict's
- * money rule) is never passed over, for any pull request. (A pass on the retry is no longer a red at all: the lead's
- * decision of 12 Nov 2026 under OWNER 296 and 297, journey-verdict.mjs.)
- * A red that can't be bounded stops every pull request it reaches: an unreadable input, main's reference run with an
- * input problem, no finished full run on main at all, or a break range that can't be read, is wider than RANGE_MAX commits or lists files
- * short, or a step that never passed on main (no commit bounds where it broke; council review G1). A step that last
- * passed on the commit it now fails on (a flake: no commit between) has its journey as its whole area. Every other red
- * (new on this head) stops it as before. Returns { blocking, passed, notes }.
+ * Which of a head's red steps (`red`: [{ step, why }]) stop this pull request: only the reds new on its head, money
+ * steps included (Nino, 8 Dec 2026, project-state decision PR #4578: "Yes, money steps too", to "Should a PR merge past
+ * a failure already on main that it didn't cause, as long as it adds no new failure and main's own failure gets reverted
+ * or fixed fast?"). A red step is main's when main's reference run (mainReference: its newest finished full run the head
+ * contains, else its newest, `latest`) is red on it too, of the same kind (sameOnMain); main's red keeps its own
+ * revert-or-fix path (journeys-revert.mjs), and main's full run after the merge judges the step again. A red that can't be
+ * read against main stops every pull request it reaches: no finished full run on main at all, or a reference run with
+ * an unreadable input. (Failure it prevents: on 7 Dec 2026 #14444 turned money steps red on main, its revert couldn't
+ * land, and this rule's money clause, "but it is a money step, so it stops every pull request", held each of the three
+ * repairs on the other two's reds, the seal's own repair #14645 and about 30 armed pull requests for over 18 hours.
+ * Until then an inherited red also stopped a pull request in its area, owner decision 180.) Returns { blocking, passed,
+ * notes }.
  */
 /** Whether main's reference run is red on this step with the same verdict line (run numbers aside). */
 /** The kind of red a full verdict's line names: a step that passed and is skipped or missing now, else a failure. */
@@ -1745,109 +1723,22 @@ export const kindTitle = (kinds, title) => {
   return k.length ? `${k.join(' + ')}: ${title}` : title;
 };
 
-export async function splitInherited({ red, main: inHistory, latest, touches, upTo, rangeOf }) {
+export async function splitInherited({ red, main: inHistory, latest }) {
   // No finished full run on main in the head's history: main's newest finished full run (`latest`, mainReference read
-  // whatever the head holds) stands in, so a red main already has is not counted against this pull request (project-state
-  // #3754: 5 of 24 sampled seal holds were this case). Its commit is outside the head, so the break range below reaches
-  // past it and the area only widens. With neither, every red counts.
+  // whatever the head holds) stands in (project-state #3754). With neither, every red counts.
   const main = inHistory ?? latest ?? null;
   if (!main) return { blocking: red, passed: [], notes: [`no finished full run on main is in this head's history, so every red counts`] };
   const at = `main's ${inHistory ? '' : 'newest '}run ${main.run.id} on ${String(main.run.head_sha).slice(0, 10)}${inHistory ? '' : " (none is in this head's history)"}`;
   if (main.problems.length)
     return { blocking: red, passed: [], notes: [`${at} has unreadable inputs (${main.problems[0]}), so every red counts`] };
-  if (touches.shared)
-    return {
-      blocking: red.map((x) => (sameOnMain(main, x) ? { ...x, onMain: true } : x)),
-      passed: [],
-      notes: [
-        `this pull request changes the journey stack's shared setup, which reaches every journey, so every red counts, inherited or not`,
-      ],
-    };
-  const mine = new Set([...touches.paths].flatMap(areasOf));
   const blocking = [];
   const passed = [];
-  const ranges = new Map();
   for (const x of red) {
-    if (!sameOnMain(main, x)) {
-      blocking.push(x);
-      continue;
-    }
-    const journey = journeyOf(x.step);
-    const stop = (why) => blocking.push({ step: x.step, why: `${x.why}; inherited from ${at}, ${why}`, onMain: true });
-    // A money step is never passed over (REVIEW.md item 3: setting a money step aside is a quarantine); a red the verdict
-    // didn't mark either way counts as money.
-    if (x.money !== false) {
-      stop(`but it is a money step, so it stops every pull request`);
-      continue;
-    }
-    if (touches.journeys.has(journey) || mine.has(`journey ${journey}`)) {
-      stop(`and this pull request touches ${journey}`);
-      continue;
-    }
-    const from = main.lastPass[x.step];
-    if (from === null || from === undefined) {
-      stop(`but it never passed on main, so no commit bounds where it broke and it can't be bounded`);
-      continue;
-    }
-    if (!SHA40.test(String(from))) {
-      stop(`but where it last passed can't be read, so it can't be bounded`);
-      continue;
-    }
-    if (!SHA40.test(String(upTo))) {
-      stop(`but the newest main commit this head holds can't be read, so it can't be bounded`);
-      continue;
-    }
-    // The commits from where it last passed to main's reference run (one of them broke it), and on to the newest main
-    // commit the head holds (any fix tried since); the base read for the latter may be older than the run, so both.
-    const one = (to) => {
-      const key = `${from}...${to}`;
-      if (!ranges.has(key))
-        ranges.set(
-          key,
-          from === to
-            ? Promise.resolve({ files: [], commits: 0, short: false })
-            : Promise.resolve()
-                .then(() => rangeOf(from, to))
-                .catch((e) => ({ error: e.message })),
-        );
-      return ranges.get(key);
-    };
-    const ends = [...new Set([main.run.head_sha, upTo])];
-    const parts = await Promise.all(ends.map(one));
-    const bad = parts.find((r) => r?.error || !Array.isArray(r?.files) || !Number.isSafeInteger(r?.commits));
-    const range = bad
-      ? bad.error
-        ? bad
-        : {}
-      : {
-          files: [...new Set(parts.flatMap((r) => r.files))],
-          commits: Math.max(...parts.map((r) => r.commits)),
-          short: parts.some((r) => r.short),
-        };
-    const span = `${from.slice(0, 10)}..${ends.map((e) => e.slice(0, 10)).join('/')}`;
-    const wide =
-      range?.error ??
-      (!Array.isArray(range?.files) || !Number.isSafeInteger(range?.commits)
-        ? 'not readable'
-        : range.commits > RANGE_MAX
-          ? `${range.commits} commits, more than ${RANGE_MAX}`
-          : range.short
-            ? 'its files are not listed whole'
-            : null);
-    if (wide) {
-      stop(`but its break range ${span} can't be bounded (${wide})`);
-      continue;
-    }
-    const broke = new Set(range.files.flatMap(areasOf));
-    const hit = [...touches.paths].find((f) => areasOf(f).some((x) => broke.has(x)));
-    if (hit)
-      stop(
-        `and this pull request changes ${printable(hit)} (${printable(areasOf(hit).find((x) => broke.has(x)))}), which a commit in ${span} (where it broke) changed too`,
-      );
+    if (!sameOnMain(main, x)) blocking.push(x);
     else
       passed.push({
         step: x.step,
-        why: `${at} has it red too; its area is ${journey} and what ${range.commits} commit(s) in ${span} changed (${[...broke].slice(0, 5).map(printable).join(', ') || 'nothing'}${broke.size > 5 ? `, ${broke.size - 5} more` : ''}), none of which this pull request touches`,
+        why: `${at} has it red too${x.money !== false ? ', a money step' : ''}; it is main's, which this pull request adds no new red to (project-state decision PR #4578)`,
       });
   }
   return { blocking, passed, notes: passed.length ? [`reds inherited from main are read against ${at}`] : [] };
@@ -1863,9 +1754,9 @@ export async function splitInherited({ red, main: inHistory, latest, touches, up
  * mainReference whatever the head holds) is red on it with the same verdict line, an open issue tracks it (labelled
  * `regression` and titled "Journey broken on main: <journey>", or labelled `flaky` and titled "Flaky step on main:
  * <journey> #<n>…"), and the pull request touches neither its journey nor any test file
- * (MAINS_TEST_PATHS). A money step's red (or one the verdict didn't mark either way) is never main's here: as in
- * splitInherited, a money step is never passed over (REVIEW.md item 3). Anything else stays as it was. Never for a pull request that changes the journey stack's shared
- * setup (every red counts there). Returns { blocking, passed }.
+ * (MAINS_TEST_PATHS). A money step's red is main's here too (project-state decision PR #4578: "Yes, money steps too").
+ * Anything else stays as it was. Never for a pull request that changes the journey stack's shared setup: its head lacks
+ * main's red, so a red it carries there may be its own. Returns { blocking, passed }.
  */
 export const MAINS_TEST_PATHS = ['apps/customer/tests/', 'apps/customer/playwright'];
 const FLAKY_TITLE = /^Flaky (?:money )?step on main: (J-[\w-]+)((?: #\d+)+)\s*$/;
@@ -1887,7 +1778,7 @@ export function mainsOwn({ blocking, latest, issues, touches }) {
   const out = { blocking: [], passed: [] };
   for (const x of blocking) {
     const journey = journeyOf(x.step);
-    const issue = x.money === false && sameOnMain(latest, x) ? trackingIssue(issues, x.step) : null;
+    const issue = sameOnMain(latest, x) ? trackingIssue(issues, x.step) : null;
     if (!issue) out.blocking.push(x);
     else if (touches.journeys.has(journey) || tests)
       out.blocking.push({
@@ -1933,7 +1824,7 @@ export const inheritedLines = (split) => [
  * the red is not theirs from the seal's own verdict, never a second definition of main's (project-state#4141: main's
  * recording break was in 18 of 22 red journeys runs on open PRs on 27-28 Nov, and builders debugged them). Its title is
  * MAINS_TITLE and the step; at most MAINS_NOTICES (GitHub keeps 10 notices a step), so a step past them is read as the
- * pull request's own. A money step is never among them: neither splitInherited nor mainsOwn passes one over.
+ * pull request's own. A money step is among them (project-state decision PR #4578).
  */
 export const MAINS_TITLE = "main's: ";
 export const MAINS_NOTICES = 10;
@@ -1946,34 +1837,6 @@ export function mainsNotices(lines) {
     if (m && !seen.has(m[1])) seen.set(m[1], m[2]);
   }
   return [...seen].slice(0, MAINS_NOTICES).map(([step, why]) => `::notice title=${MAINS_TITLE}${step}::${escapeData(why)}`.slice(0, 1000));
-}
-
-/**
- * The paths each commit from `from` (exclusive) to `to` on main changed, unioned, renames by both names: what the
- * commits one of which broke a step touched. Each commit is read on its own, not the net diff, so a package a breaking
- * commit changed and a later one restored still counts (council review G2). `get(path)` is a GitHub GET. A range wider
- * than RANGE_MAX commits is returned with its count and no reads; a commit list or a commit's files GitHub lists short
- * (250 commits, 300 files) marks it short.
- */
-export async function rangeFromCommits(get, repo, from, to) {
-  const c = await get(`/repos/${repo}/compare/${from}...${to}?per_page=100`);
-  if (c?.status === 'identical') return { files: [], commits: 0, short: false };
-  if (c?.status !== 'ahead') throw new Error(`${String(to).slice(0, 10)} is ${c?.status} of ${String(from).slice(0, 10)}`);
-  const commits = c.total_commits;
-  if (!Number.isSafeInteger(commits)) throw new Error('the compare has no commit count');
-  if (commits > RANGE_MAX) return { files: [], commits, short: true };
-  const list = Array.isArray(c.commits) ? c.commits : [];
-  if (list.length !== commits) return { files: [], commits, short: true };
-  const files = new Set();
-  let short = false;
-  for (const { sha } of list) {
-    if (!SHA40.test(String(sha))) throw new Error('a commit in the range has no sha');
-    const one = await get(`/repos/${repo}/commits/${sha}`);
-    if (!Array.isArray(one?.files)) throw new Error(`commit ${String(sha).slice(0, 10)}'s files: not a list`);
-    if (one.files.length >= 300) short = true;
-    for (const f of pullFilePaths(one.files)) files.add(f);
-  }
-  return { files: [...files], commits, short };
 }
 
 /**
@@ -2177,7 +2040,13 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     ? { mode: 'none', full: [], files: [] }
     : auto?.ok
       ? { mode: 'files', full: [], files: auto.files, reach: [auto.why] }
-      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), { atHead: touchAt, reach: inputs, named });
+      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
+          atHead: touchAt,
+          reach: inputs,
+          named,
+          // The browser-kept rule (journey-touch.mjs browserKept), from the default branch's list, as the run's pick read it.
+          below: io.belowBrowser ?? null,
+        });
   // A stack file narrowed to the journeys using it (theo-01 part 2) no longer needs the full run as shared setup.
   const narrowed = new Set(reach.stack ?? []);
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));
@@ -2269,7 +2138,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     shared: shared.length > 0,
   };
   let main;
-  let upTo;
   let latest;
   let issues;
   // `full`: the pull request runs its bounded set (pullPick's `bounded`, where a full run stood before 20 Nov 2026), the
@@ -2283,10 +2151,9 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
       reportOf,
       verdictOf,
     }));
-  // What that run's run files with no journey steps did, for the touched ones this head ran red (judgeTouchedRun). A pull
-  // request that changes the journey stack's shared setup reaches every test, so every red counts, as splitInherited says.
+  // What that run's run files with no journey steps did, for the touched ones this head ran red (judgeTouchedRun). As in
+  // splitInherited, a test main's run in this head's history fails the same way is main's, shared setup changed or not.
   const mainRunTests = async () => {
-    if (touches.shared) return { none: "this pull request changes the journey stack's shared setup, so every red counts" };
     if (!io.mainRuns) return { none: "main's runs can't be read here" };
     const ref = await inHistory();
     if (!ref) return { none: "no finished full run on main is in this head's history" };
@@ -2310,11 +2177,6 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
                   reportOf,
                   verdictOf,
                 })),
-            touches,
-            upTo: await (upTo ??= Promise.resolve()
-              .then(() => io.mergeBase(pull.base?.sha, head))
-              .catch(() => null)),
-            rangeOf: io.rangeOf,
           }).then(async (split) => {
             // A red main already has on its newest run and tracks in an open issue is main's (mainsOwn).
             if (!full || !io.mainIssues || touches.shared || !split.blocking.length) return split;

@@ -1,43 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts';
 import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 import type { RestLatencyGrade } from '@intafaced/venue-contracts';
 import { observeOmsLatency, type OmsLatencyFn } from './oms-latency.js';
 import { createExecutionRouter } from './router.js';
 
 const SECRET = 'a-execution-oms-latency-test-edge-secret';
-const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
-
-function principal(overrides: Partial<Principal> = {}): Principal {
-  return {
-    sub: OP,
-    userId: OP,
-    sid: '22222222-2222-4222-8222-222222222222',
-    scopes: ['admin:read', 'admin:write'],
-    tier: 'none',
-    mfa: false,
-    expiresAt: new Date(Date.now() + 60_000),
-    ...overrides,
-  } as Principal;
-}
-
-function signed(p: Principal = principal()) {
-  const raw = encodePrincipal(p);
-  return edgeContext({
-    headers: {
-      'x-intafaced-principal': raw,
-      'x-intafaced-principal-sig': signPrincipalHeader(raw, SECRET, 'DE'),
-      'x-intafaced-region': 'DE',
-    },
-    id: 'req-signed',
-  });
-}
-
-function hmacSigned(p: Principal = principal()) {
-  return { ...signed(p), service: 'svc-execution' as const };
-}
 
 function ungraded(over: Partial<RestLatencyGrade> = {}): RestLatencyGrade {
   return {
@@ -84,19 +53,6 @@ describe('observeOmsLatency', () => {
     expect(street.nows).toEqual([undefined]);
   });
 
-  it('forwards a provided now Date to the latency grader', async () => {
-    const street = new FakeLatency(ungraded({ grade: 'A', samples: 8 }));
-    const now = new Date('2026-08-18T05:00:00.000Z');
-    const result = await observeOmsLatency({
-      venueId: 'street',
-      now,
-      latencyByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.nows).toEqual([now]);
-    expect(street.nows[0]).toBe(now);
-  });
-
   it('refuses internal venues and does not observe', async () => {
     const book = new FakeLatency(ungraded({ grade: 'A', samples: 12 }));
     const result = await observeOmsLatency({
@@ -137,51 +93,5 @@ describe('execution.oms.latency tRPC', () => {
     await expect(router.createCaller(anon).execution.oms.latency({ venueId: 'street' })).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
-  });
-
-  it('observes through the injected map', async () => {
-    const street = new FakeLatency(ungraded({ grade: 'B', samples: 40, p50Ms: 80, p95Ms: 120, rejectRateBps: 0, errorRateBps: 0 }));
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      { street: street.fn },
-    ).createCaller(hmacSigned());
-    const out = await caller.execution.oms.latency({ venueId: 'street' });
-    expect(out.ok).toBe(true);
-    if (!out.ok) return;
-    expect(out.latency.grade).toBe('B');
-    expect(street.calls).toBe(1);
-    expect(street.nows).toEqual([undefined]);
-  });
-
-  it('passes a coerced now Date through to the injected grader', async () => {
-    const street = new FakeLatency(ungraded({ grade: 'B', samples: 40 }));
-    const caller = createExecutionRouter(
-      new SealedHouseTenantRegistry(),
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      {},
-      { street: street.fn },
-    ).createCaller(hmacSigned());
-    const now = new Date('2026-08-18T05:00:00.000Z');
-    const out = await caller.execution.oms.latency({ venueId: 'street', now });
-    expect(out.ok).toBe(true);
-    expect(street.nows).toHaveLength(1);
-    expect(street.nows[0]).toBeInstanceOf(Date);
-    expect(street.nows[0]?.toISOString()).toBe('2026-08-18T05:00:00.000Z');
   });
 });

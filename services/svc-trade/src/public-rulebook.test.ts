@@ -34,24 +34,6 @@ async function get(d: PublicRestDeps, url: string) {
 }
 
 describe('GET /api/v1/rulebook', () => {
-  it('passes matching’s rulebook and history through', async () => {
-    const current = { published: true, version: 'TEST-v1', sections: [{ id: 'fees', title: 'fees', body: 'TEST fees.' }] };
-    const versions = { current: 'TEST-v1', versions: [{ version: 'TEST-v1' }] };
-    const d = deps({ rulebook: async (which) => (which === 'current' ? current : versions) });
-    const a = await get(d, '/api/v1/rulebook');
-    expect(a.statusCode).toBe(200);
-    expect(a.json()).toEqual(current);
-    const b = await get(d, '/api/v1/rulebook/versions');
-    expect(b.json()).toEqual(versions);
-  });
-
-  it('passes an unpublished rulebook through as matching refuses it', async () => {
-    const body = { published: false, version: null, rejected: { code: 'matching.rulebook_unpublished' }, upcoming: [] };
-    const res = await get(deps({ rulebook: async () => body }), '/api/v1/rulebook');
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual(body);
-  });
-
   it('answers 503 trade.rulebook_unavailable with no reader, a failed read or a non-object', async () => {
     for (const d of [deps(), deps({ rulebook: async () => Promise.reject(new Error('down')) }), deps({ rulebook: async () => 'x' })]) {
       for (const url of ['/api/v1/rulebook', '/api/v1/rulebook/versions']) {

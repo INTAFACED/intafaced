@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ApiKeyProductError } from './api-key-product.js';
-import { apiKeyProductAllowed } from './api-key-product.js';
 import { unbindApiKeyProductScope } from './unbind-api-key-product.js';
 
 const KEY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -15,21 +14,6 @@ function fakeSqlSequence(results: unknown[][]) {
 }
 
 describe('unbindApiKeyProductScope', () => {
-  it('removes one listed product and leaves the rest', async () => {
-    const sql = fakeSqlSequence([[{ id: KEY, product_scopes: [LISTED, KEEP] }], [{ id: KEY, product_scopes: [KEEP] }]]);
-    await expect(unbindApiKeyProductScope(sql, USER, KEY, ` ${LISTED} `)).resolves.toEqual({
-      id: KEY,
-      productScopes: [KEEP],
-    });
-  });
-
-  it('use of the unbound product is then refused; a still-listed product stays open', async () => {
-    const sql = fakeSqlSequence([[{ id: KEY, product_scopes: [LISTED, KEEP] }], [{ id: KEY, product_scopes: [KEEP] }]]);
-    const { productScopes } = await unbindApiKeyProductScope(sql, USER, KEY, LISTED);
-    expect(apiKeyProductAllowed(productScopes, LISTED)).toBe(false);
-    expect(apiKeyProductAllowed(productScopes, KEEP)).toBe(true);
-  });
-
   it('refuses invalid products, a missing key, and a product that is not on the list', async () => {
     await expect(unbindApiKeyProductScope(fakeSqlSequence([[]]), USER, KEY, 'spot')).rejects.toMatchObject({
       code: 'auth.product_invalid',

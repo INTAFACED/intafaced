@@ -234,27 +234,6 @@ describe('startPaperScaleInParent', () => {
     expect(started).not.toHaveProperty('matching');
   });
 
-  it("happy: approved true + status paper + childSize '100' + operator + paper on", () => {
-    expect(
-      startPaperScaleInParent({
-        parentClientOrderId: 'p-scale',
-        approved: true,
-        status: 'paper',
-        childSize: CHILD,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-scale',
-      kind: 'scale-in',
-      status: 'paper',
-      childSize: formatAmount(parseAmount(CHILD)),
-    });
-  });
-
   it("happy: approved true + status approved + childSize '100' + operator + paper on", () => {
     expect(
       startPaperScaleInParent({

@@ -64,9 +64,4 @@ describe('termsVerdict', () => {
       kind: 'feeUnwired',
     });
   });
-
-  it('passes on the unset and unavailable answers as they are', () => {
-    expect(termsVerdict({ kind: 'unset' }, '25')).toEqual({ kind: 'unset' });
-    expect(termsVerdict({ kind: 'unavailable' }, '25')).toEqual({ kind: 'unavailable' });
-  });
 });

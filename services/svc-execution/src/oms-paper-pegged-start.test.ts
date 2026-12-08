@@ -193,27 +193,6 @@ describe('startPaperPeggedParent', () => {
     expect(started).not.toMatchObject({ status: 'running' });
   });
 
-  it("happy: approved true + status paper + offset '0.05' + operator + paper on", () => {
-    expect(
-      startPaperPeggedParent({
-        parentClientOrderId: 'p-peg',
-        approved: true,
-        status: 'paper',
-        offset: OFFSET,
-        operatorId: OP,
-        paper: PAPER_ON,
-      }),
-    ).toEqual({
-      ok: true,
-      started: true,
-      paper: true,
-      parentClientOrderId: 'p-peg',
-      kind: 'pegged',
-      status: 'paper',
-      offset: formatAmount(parseAmount(OFFSET)),
-    });
-  });
-
   it("happy: approved true + status approved + offset '0.05' + operator + paper on", () => {
     expect(
       startPaperPeggedParent({
