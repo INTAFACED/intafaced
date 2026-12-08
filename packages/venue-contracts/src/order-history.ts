@@ -118,7 +118,6 @@ export function parseHistoryQuery(raw: Record<string, string | undefined>): Venu
 export function historyPage(read: AsOf<readonly UserVenueOrderRecord[]>, q: VenueHistoryQuery, venueName?: string): VenueHistoryPage {
   const matching = read.value.filter(
     ({ order, placedAt }) =>
-      (q.side === null || order.side === q.side) &&
       (q.status === null || order.status === q.status) &&
       (q.symbol === null || order.symbol === q.symbol) &&
       (q.origin === null || orderOriginOf(order) === q.origin) &&
