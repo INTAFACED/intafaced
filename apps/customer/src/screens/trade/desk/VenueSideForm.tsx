@@ -414,6 +414,8 @@ export function VenueSideForm({
       setProblem(null);
       const f: TicketFields = { side, type: 'market', price: '', amount: all, tif: venueTifOf(tif) };
       if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet, ask) !== null) return;
+      // A new flatten is a new sell: whatever the draft held before is let go.
+      draft.settle(draft.keyFor(f));
       const hold = draft.hold(f, worstNow);
       const sell = intentOf(f, market, hold.worst, hold.key, capSet, ask);
       if (sell) void reviewOf(sell, parseAmount(left) > 0n ? left : null);
