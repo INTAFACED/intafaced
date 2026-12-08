@@ -1003,7 +1003,7 @@ pub fn deliver_trigger_event(
                  ON CONFLICT (run_key) DO NOTHING
                  RETURNING id::text",
                 &[
-                    &trigger_run_key(trigger, event.event_id),
+                    &trigger_run_key(trigger, event.envelope_id),
                     &agent_id,
                     &owner_id,
                     &trigger,
