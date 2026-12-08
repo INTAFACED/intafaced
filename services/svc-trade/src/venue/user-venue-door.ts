@@ -1811,7 +1811,9 @@ export class UserVenueDoor {
     if (!venue.feeStatus)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue reports no fee tier' });
     const read = await venue.feeStatus(account);
-    return { ...read, test: isTestVenue(venue.venue) };
+    const own = read.value.account;
+    const value = own ? { ...read.value, account: { ...own, perpetual: own.spot } } : read.value;
+    return { ...read, value, test: isTestVenue(venue.venue) };
   }
 
   /**
