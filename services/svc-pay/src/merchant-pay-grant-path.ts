@@ -20,7 +20,7 @@ import {
   type OwnerMerchantPayScope,
 } from '@intafaced/auth';
 
-export { MERCHANT_PAY_SCOPE_GRANT_RESIDUAL, MerchantPayScopeGrantError };
+export { MERCHANT_PAY_SCOPE_GRANT_RESIDUAL };
 
 export type MerchantPayGrantPathRequest = MerchantPayScopeGrantRequest;
 

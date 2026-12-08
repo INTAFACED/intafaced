@@ -52,14 +52,14 @@ export type DeliveryStatus =
  * by hand. The env schema caps the timeout at `MAX_GATEWAY_TIMEOUT_MS` (25s)
  * so every legal value still has a covering lease under `ack_wait`.
  */
-export const DEFAULT_CLAIM_LEASE_MS = 15_000;
+const DEFAULT_CLAIM_LEASE_MS = 15_000;
 
 /**
  * JetStream bus `ack_wait` default (packages/events jetstream-bus).
  * A claim lease must stay strictly under this or redelivery naks forever while
  * the holder is still alive.
  */
-export const BUS_ACK_WAIT_MS = 30_000;
+const BUS_ACK_WAIT_MS = 30_000;
 
 /**
  * Slack under `ack_wait` so a redelivery of a crashed holder can reclaim before
@@ -128,7 +128,7 @@ export const DELIVERY_REAP_INTERVAL_MS = 60_000;
  * Paired with `DEFAULT_CLAIM_LEASE_MS` / the configured lease: a live lease is
  * never touched; only dead leases past this grace are candidates.
  */
-export const STUCK_PENDING_GRACE_MS = 5 * 30_000;
+const STUCK_PENDING_GRACE_MS = 5 * 30_000;
 
 export interface ReapExhaustedOptions {
   /**
@@ -581,7 +581,7 @@ export type ReapDecision =
  * budget is the accurate story. Arm 2 is only for rows that still have
  * attempts left but nobody is coming back to spend them.
  */
-export function reapDecision(
+function reapDecision(
   record: Pick<DeliveryRecord, 'status' | 'attempts' | 'leaseUntil' | 'updatedAt'> & {
     /** Pending + set means a receipt is held and `accepted` is not written yet. */
     readonly attemptedAt?: Date | null;

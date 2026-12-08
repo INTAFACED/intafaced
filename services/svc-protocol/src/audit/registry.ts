@@ -13,7 +13,7 @@ import { PROTOCOL_AUDIT_PRODUCTS } from '@intafaced/contracts/protocol-blockers'
 import { evaluatePackage, INTERNAL_SMART_ACCOUNTS, type AuditRecord, type PackageClaim } from './pipeline.js';
 
 /** Repo-relative intake. Empty `claims` is the shipped state. */
-export const EXTERNAL_CLAIMS_PATH = 'services/svc-protocol/src/audit/external-claims.json';
+const EXTERNAL_CLAIMS_PATH = 'services/svc-protocol/src/audit/external-claims.json';
 
 const HASH = /^0x[0-9a-f]{64}$/;
 

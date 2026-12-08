@@ -51,7 +51,7 @@ export function quoteBestExactIn(input: {
 export const MAX_UINT256 = (1n << 256n) - 1n;
 
 /** `approve(spender, amount)` on `token`. The owner signs it; this service never does. */
-export function buildApprove(token: Address, spender: Address, amount: bigint, unlimited = false): UnsignedAmmCall {
+function buildApprove(token: Address, spender: Address, amount: bigint, unlimited = false): UnsignedAmmCall {
   const value = unlimited ? MAX_UINT256 : amount;
   return {
     to: token,

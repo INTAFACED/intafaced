@@ -81,32 +81,6 @@ function quoteFromParts(row: {
   };
 }
 
-/** In-memory store for unit tests. Share one instance across two services to prove restart. */
-export class MemoryConvertQuoteStore implements ConvertQuoteStore {
-  private readonly byId = new Map<string, ConvertStoredQuote>();
-
-  async saveOpen(quote: FirmConvertQuote): Promise<void> {
-    this.byId.set(quote.quoteId, { lifecycle: 'open', quote: { ...quote, source: { ...quote.source } } });
-  }
-
-  async saveBound(quote: FirmConvertQuote, bound: BoundConvertFill): Promise<void> {
-    this.byId.set(quote.quoteId, { lifecycle: 'bound', quote: { ...quote }, bound: { ...bound, quote } });
-  }
-
-  async saveSettled(quote: FirmConvertQuote, bound: BoundConvertFill, settledAt: Date): Promise<void> {
-    this.byId.set(quote.quoteId, {
-      lifecycle: 'settled',
-      quote: { ...quote },
-      bound: { ...bound, quote },
-      settledAt: settledAt.toISOString(),
-    });
-  }
-
-  async load(quoteId: string): Promise<ConvertStoredQuote | null> {
-    return this.byId.get(quoteId) ?? null;
-  }
-}
-
 type QuoteRow = {
   quote_id: string;
   user_id: string;

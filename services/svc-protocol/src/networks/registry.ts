@@ -3,12 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { NetworkEntry, ProtocolDeploymentsOutput } from '@intafaced/contracts';
-import {
-  FORBIDDEN_NETWORK_KINDS,
-  NETWORK_KIND_FORBIDDEN,
-  networkEntrySchema,
-  routerIsSunset,
-} from '@intafaced/contracts/protocol-networks';
+import { FORBIDDEN_NETWORK_KINDS, NETWORK_KIND_FORBIDDEN, networkEntrySchema } from '@intafaced/contracts/protocol-networks';
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { parseDeploymentRegistry } from '../deployments/registry.js';
 
@@ -20,7 +15,7 @@ import { parseDeploymentRegistry } from '../deployments/registry.js';
  * a label is never unlocked by editing a line in a data file. Every field the owner has not published stays null.
  */
 const deploymentsDir = join(dirname(fileURLToPath(import.meta.url)), '../../deployments');
-export const networksRegistryPath = join(deploymentsDir, 'networks.json');
+const networksRegistryPath = join(deploymentsDir, 'networks.json');
 export const routerVersionsPath = join(deploymentsDir, 'router-versions.json');
 export const baseSepoliaDeploymentPath = join(deploymentsDir, 'base-sepolia.json');
 
@@ -49,7 +44,7 @@ export function rpcUrlCarriesCredential(raw: string): boolean {
   return url.pathname.split('/').some((segment) => /^[A-Za-z0-9_-]{20,}$/.test(segment));
 }
 
-export function parseNetworkRegistry(json: unknown): NetworkEntry[] {
+function parseNetworkRegistry(json: unknown): NetworkEntry[] {
   if (!Array.isArray(json)) throw new NetworkRegistryError('protocol.network_registry_invalid', 'the registry must be a list');
   for (const row of json) {
     const kind = (row as { kind?: unknown } | null)?.kind;
@@ -110,8 +105,7 @@ export function networksRegistryPathFromSetting(raw: string | undefined, rawAppE
 
 export const loadNetworkRegistry = (path = networksRegistryPath): NetworkEntry[] =>
   parseNetworkRegistry(JSON.parse(readFileSync(path, 'utf8')));
-export const loadRouterVersions = (path = routerVersionsPath): RouterVersionRow[] =>
-  parseRouterVersions(JSON.parse(readFileSync(path, 'utf8')));
+const loadRouterVersions = (path = routerVersionsPath): RouterVersionRow[] => parseRouterVersions(JSON.parse(readFileSync(path, 'utf8')));
 
 /** The deployed-contract registry for a chain, in the wire shape. Null when no deployment is recorded for that chain. */
 export function deploymentsFor(
@@ -150,17 +144,6 @@ export function deploymentsFor(
     })),
     routers,
   };
-}
-
-/** True when the owner has published a sunset date for this router version and it has passed. */
-export function routerVersionIsSunset(
-  chainId: number,
-  name: string,
-  now: Date,
-  routers: RouterVersionRow[] = loadRouterVersions(),
-): boolean {
-  const row = routers.find((r) => r.chainId === chainId && r.name === name);
-  return row !== undefined && routerIsSunset(row, now);
 }
 
 /**

@@ -21,7 +21,7 @@ import { BUYBACK_CALLER, BUYBACK_INVALID } from './buyback-order.js';
 import type { BuybackIocBuyInput, BuybackIocBuyResult } from './trade-service/buyback.js';
 import { ORDER_FINAL } from './order-status.js';
 
-export const BUYBACK_IOC_BUY_PATH = '/internal/buyback/ioc-buy';
+const BUYBACK_IOC_BUY_PATH = '/internal/buyback/ioc-buy';
 
 export interface BuybackDoorDeps {
   readonly internalSecret: string;

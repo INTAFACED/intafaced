@@ -58,7 +58,7 @@ export class SupportTradeSummaryError extends Error {
  * The audit id of one read: UUID-shaped, derived from what the read was. A hash of the business key, never `randomUUID()`.
  * `readAt` is the instant the read took, so each read is its own record and an identical write is the same row.
  */
-export function supportTradeSummaryAuditId(input: {
+function supportTradeSummaryAuditId(input: {
   readonly caseId: string;
   readonly agentId: string;
   readonly userId: string;

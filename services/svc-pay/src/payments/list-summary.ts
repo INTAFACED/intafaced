@@ -14,7 +14,7 @@ export interface PaymentListSummary {
   successRate: string | null;
 }
 
-export function paymentListSummary(matched: bigint, succeeded: bigint, failed: bigint): PaymentListSummary {
+function paymentListSummary(matched: bigint, succeeded: bigint, failed: bigint): PaymentListSummary {
   if (matched < 0n || succeeded < 0n || failed < 0n || succeeded + failed > matched) {
     throw new Error('payment list counts are inconsistent');
   }
