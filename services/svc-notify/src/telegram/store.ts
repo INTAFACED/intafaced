@@ -181,7 +181,7 @@ export class PostgresTelegramStore implements TelegramStore {
         if (!code) return { ok: false, reason: 'invalid' };
         const [holder] = UserRow.array().parse(await tx`SELECT user_id FROM notify.telegram_links WHERE chat_id = ${chatId}`);
         if (holder && holder.user_id !== code.user_id) return { ok: false, reason: 'chat_taken' };
-        await tx`DELETE FROM notify.telegram_link_codes WHERE user_id = ${code.user_id} AND digest = ${digest}`;
+        await tx`DELETE FROM notify.telegram_link_codes WHERE user_id = ${code.user_id} AND expires_at <= ${now}`;
         // The person's old chat, if any, is replaced. A chat another person linked in the same moment wins the race: the
         // insert absorbs the clash on either key and this code links nothing.
         await tx`DELETE FROM notify.telegram_links WHERE user_id = ${code.user_id}`;
