@@ -307,8 +307,8 @@ export class PostgresTrustDeskStore implements TrustDeskStore {
         SELECT ${q.unsafe(CHECKLIST_COLUMNS)} FROM protocol.pool_onboarding
         WHERE id = ${input.checklistId} AND chain_id = ${input.chainId} AND status = 'open' FOR UPDATE`;
       if (!row) return { kind: 'unknown' } as const;
-      const checklist = toChecklist(row);
-      if (checklist.missing.length > 0) return { kind: 'incomplete', missing: checklist.missing } as const;
+      const missing = toChecklist(row).missing.filter((item) => item !== 'checkerAddress');
+      if (missing.length > 0) return { kind: 'incomplete', missing } as const;
       if (row.opened_by === input.approverId) return { kind: 'same_approver' } as const;
       const [done] = await q<ChecklistRow[]>`
         UPDATE protocol.pool_onboarding SET status = 'approved', approved_by = ${input.approverId},
