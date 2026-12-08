@@ -35,7 +35,7 @@ type Outcome = { listened: boolean; exitCode: number | null; output: string };
  * Loaded into the child before `server.ts`: when one of the child's own HTTP servers is bound, it says so on the IPC
  * channel with the port it holds. "Listened" is that word from the child, never a /health answer on a port this test
  * only probed free: between the probe closing and the child binding, another test's server can take the port and
- * answer (issue #14789).
+ * answer.
  */
 const REPORT_LISTENING = `data:text/javascript,${encodeURIComponent(`
 import net from 'node:net';
@@ -82,12 +82,8 @@ async function boot(extra: Record<string, string | undefined>, port?: number): P
     });
     void exited.then(() => resolve(false));
   });
-  let timer: NodeJS.Timeout | undefined;
-  const timedOut = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), 60_000);
-  });
-  let listened = await Promise.race([bound, timedOut]);
-  clearTimeout(timer);
+  // The child either binds or exits; the test's own timeout bounds a child that does neither.
+  let listened = await bound;
   if (listened) {
     // The child holds the port now, so this answer is its own.
     const res = await fetch(`http://127.0.0.1:${httpPort}/health`).catch(() => null);
