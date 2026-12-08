@@ -266,7 +266,7 @@ export function OrderActions({
         )}
         {trade.sellerId === userId && trade.status === 'fiat_sent' && <ValidatePayment trade={trade} pay={pay} onChecked={reload} />}
         {trade.sellerId === userId && trade.status === 'fiat_sent' && <ReportMismatch trade={trade} pay={pay} onReported={reload} />}
-        {trade.escrowKind !== 'contract' && trade.sellerId === userId && trade.status === 'fiat_sent' && <RequestCancel />}
+        {trade.escrowKind !== 'contract' && trade.sellerId === userId && trade.status === 'escrowed' && <RequestCancel />}
       </div>
       {trade.escrowKind !== 'contract' && ['created', 'escrowed'].includes(trade.status) && (
         <details className="lt-stack">
