@@ -231,7 +231,7 @@ export class VenueMarketsAdmin {
         // The venue's own word: null where it reports none, and `listed: false` once the venue no longer lists it.
         venue: {
           listed: m !== null,
-          status: m?.status ?? null,
+          status: current?.routing === 'stop' ? null : (m?.status ?? null),
           maxOrderQty: dec(m?.maxOrderQty ?? null),
           maxOrderNotional: dec(m?.maxOrderNotional ?? null),
         },
