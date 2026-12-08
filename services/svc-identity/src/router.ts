@@ -1990,10 +1990,6 @@ export function createIdentityRouter(
               cause: Object.assign(new Error('auth.person_session_required'), { code: 'auth.person_session_required' }),
             });
           }
-          if (token) await auth.logout(token);
-          if (ctx.principal && !delegated) {
-            await auth.logoutSession(ctx.principal.userId, ctx.principal.sid);
-          }
           ctx.refreshCookie?.clear();
           return { ok: true as const };
         },
