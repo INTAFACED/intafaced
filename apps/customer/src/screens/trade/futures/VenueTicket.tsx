@@ -1028,7 +1028,7 @@ export function Ticket({
             value={type}
             options={[
               ...(['limit', 'market'] as const)
-                .filter((x) => offered.includes(x))
+                .filter((x) => offered.includes(x) && x !== type)
                 .map((x) => ({ value: x, label: word(v, 'type', x), data: { 'data-type': x } })),
               ...RESTING_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
                 value: x,
