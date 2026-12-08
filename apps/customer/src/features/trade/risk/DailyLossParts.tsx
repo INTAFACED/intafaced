@@ -177,7 +177,7 @@ function RuleForm({
   onCancel: (() => void) | null;
 }) {
   const { t } = dailyLossCopy.useCopy();
-  const [mode, setMode] = useState<DailyLossMode>(initial?.mode ?? 'advisory');
+  const [mode, setMode] = useState<DailyLossMode>(initial?.mode ?? 'blocking');
   const [limit, setLimit] = useState(initial?.limit ?? '');
   const [busy, setBusy] = useState(false);
   const [invalid, setInvalid] = useState(false);
