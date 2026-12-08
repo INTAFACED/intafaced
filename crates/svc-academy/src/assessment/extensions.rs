@@ -371,7 +371,7 @@ pub fn item_rules_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Jso
                             ("userId", Json::String(cell(x, "user_id")?)),
                             ("dueAt", Json::String(iso(cell(x, "due_at")?))),
                             ("reason", Json::String(cell(x, "reason")?)),
-                            ("grantedBy", Json::String(cell(x, "granted_by")?)),
+                            ("grantedBy", Json::String(cell(x, "user_id")?)),
                             ("grantedAt", Json::String(iso(cell(x, "granted_at")?))),
                         ]))
                     })
