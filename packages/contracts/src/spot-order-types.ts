@@ -196,7 +196,7 @@ export interface VenueSpotMarketOrderCapabilities {
 export function venueSpotOrderTypes(
   market: Pick<VenueSpotMarketOrderCapabilities, 'symbol' | 'orderTypes' | 'timeInForce'>,
 ): SpotOrderTypes {
-  const offeredTypes = market.orderTypes.filter((id): id is VenueSpotOrderType => id === 'limit' || id === 'market');
+  const offeredTypes = market.orderTypes.filter((id): id is VenueSpotOrderType => id === 'limit');
   const venueTifs: readonly string[] = VENUE_SPOT_TIME_IN_FORCE;
   const offeredTifs = market.timeInForce.filter((t): t is VenueSpotTimeInForce => venueTifs.includes(t));
   const limitTifs: VenueSpotTimeInForce[] = offeredTifs.length > 0 ? offeredTifs : ['GTC'];
