@@ -76,7 +76,7 @@ export async function readKycAttempts(sql: Queryable, limit: KycAttemptLimit | n
     SELECT now() AS now,
       (SELECT count(*)::int FROM kyc_case_events e JOIN kyc_cases c ON c.id = e.case_id
         WHERE c.user_id = ${userId} AND e.state = 'rejected' AND e.at > now() - ${window}::interval) AS in_window,
-      CASE WHEN span.n >= ${limit.maxDenials} AND span.newest - span.oldest <= ${window}::interval
+      CASE WHEN span.n > ${limit.maxDenials} AND span.newest - span.oldest <= ${window}::interval
         AND span.newest + ${`${limit.lockoutHours} hours`}::interval > now()
         THEN span.newest + ${`${limit.lockoutHours} hours`}::interval END AS locked_until
     FROM span`;
