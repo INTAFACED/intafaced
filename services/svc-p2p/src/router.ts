@@ -2470,7 +2470,7 @@ function toDisputeOut(d: DisputeRecord, viewerId: string | null): z.infer<typeof
 function escrowHeld(trade: { status: string; resolution: string | null; settledAt: Date | null; amount: Amount }): string | null {
   if (trade.resolution === 'voided') return '0';
   if (trade.status === 'created') return null;
-  if (trade.resolution === null || trade.settledAt === null) return formatAmount(trade.amount);
+  if (trade.resolution === null || trade.settledAt !== null) return formatAmount(trade.amount);
   return '0';
 }
 
