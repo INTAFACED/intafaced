@@ -991,7 +991,7 @@ pub(crate) fn assemble_lot_book(
 
     let mut open_by_asset: HashMap<&str, Open> = HashMap::new();
     for lot in &run.lots {
-        if lot.remaining == Amount::ZERO || lot.space.is_some() {
+        if lot.space.is_some() {
             continue;
         }
         let entry = open_by_asset.entry(&lot.asset_id).or_insert(Open {
