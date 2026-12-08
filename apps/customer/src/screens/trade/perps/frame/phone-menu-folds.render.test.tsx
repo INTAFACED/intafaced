@@ -8,6 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeskParts } from '../../futures/VenueFuturesDesk';
 import { DeskSettingsProvider, type DeskSettingsRecord } from '../desk-settings';
 import { TopBar } from './TopBar';
+import { preloadSettingsDialogs } from '../DeskSettings';
+
+// The settings dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
+await preloadSettingsDialogs();
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

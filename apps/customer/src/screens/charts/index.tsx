@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ScreenProps } from '../../app/screen-types';
-import { useEventListener } from '../../shared/outside';
+import { useEventListener, useWhenSet } from '../../shared/outside';
 import { useDeviceSetting } from '../../features/trade/hooks';
 import { useSession } from '../../features/session/session';
 import type { ChartInterval } from '../trade/chart/candles';
@@ -134,19 +134,16 @@ function Page({
   const [setting, setSetting] = useDeviceSetting<WorkbenchSetting>(settingKey(userId, id), DEFAULT_SETTING, isWorkbenchSetting);
   // An interval in the address opens the workbench at that interval, once; after that the person's choice stands.
   // A shared link also names the style (`?style=line`), applied the same way.
-  const fromAddress = useRef(intervalFromSearch(search, offeredIntervals));
-  const styleFromAddress = useRef(new URLSearchParams(search).get('style'));
-  useEffect(() => {
-    const wanted = fromAddress.current;
-    const style = styleFromAddress.current;
-    fromAddress.current = undefined;
-    styleFromAddress.current = null;
+  const [fromAddress] = useState(() => ({
+    interval: intervalFromSearch(search, offeredIntervals),
+    style: new URLSearchParams(search).get('style'),
+  }));
+  useWhenSet(fromAddress, ({ interval: wanted, style }) => {
     const next = { ...setting };
     if (wanted) next.interval = wanted;
     if (isChartStyle(style)) next.mode = style;
     if (next.interval !== setting.interval || next.mode !== setting.mode) setSetting(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
   const setInterval = useCallback((interval: ChartInterval) => setSetting((now) => ({ ...now, interval })), [setSetting]);
   const setMode = useCallback((mode: ChartMode) => setSetting((now) => ({ ...now, mode })), [setSetting]);
   const setScheme = useCallback((scheme: ColourScheme) => setSetting((now) => ({ ...now, scheme })), [setSetting]);
