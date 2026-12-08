@@ -544,7 +544,7 @@ export class AgentAccounts {
       }
       // 2. The agent permission on the sub-account.
       if (a.status === 'opening' && a.subAccount !== null && next === null) {
-        const agents = (await venue.agents(this.subOf(a))).value;
+        const agents = (await venue.agents(main)).value;
         if (!agents.some((x) => x.address.toLowerCase() === a.agentAddress)) {
           const stored = await this.deps.door.stored(principal, approveKey(a.accountId));
           const o = stored?.lastOutcome ?? null;
@@ -560,7 +560,7 @@ export class AgentAccounts {
               principal,
               a,
               'approve_agent',
-              this.subOf(a),
+              main,
               { kind: 'approve_agent', agentAddress: a.agentAddress, agentName: ASSISTANT_AGENT_NAME, validUntil },
               approveKey(a.accountId),
             );
