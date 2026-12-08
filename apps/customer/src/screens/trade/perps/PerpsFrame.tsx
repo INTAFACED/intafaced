@@ -9,14 +9,14 @@ import { useSyncedCharts, type SyncChartHost } from '../../../shared/chart-sync'
 import { layoutsCopy, refusalKey } from '../desk/saved-layouts-copy';
 import { navigate, useLocation } from '../../../app/location';
 import { useEventListener, useMediaQuery, useWhenSet } from '../../../shared/outside';
-import { useVenueOrdersTitle } from '../../../features/trade/orders/VenueOrders';
+import { useVenueOrdersTitle } from '../../../features/trade/orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountSheet } from './DeskAccount';
 import { accountSheetAsked } from './account-sheet-address';
-import { useDeskOptions } from './DeskOptions';
+import { useDeskOptions } from './options-state';
 import { FloatingTicket, useFloatingTicket } from './FloatingTicket';
 import { PanelGallery } from './PanelGallery';
 import { useLayoutsDesk } from './layouts-book';
