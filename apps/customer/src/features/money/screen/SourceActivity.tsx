@@ -770,7 +770,7 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
           ) : null}
           {record && OPEN.has(record.status) ? (
             <p className="lt-hint" data-label="still-held">
-              {t('Still held', { amount: exact(record.locked), asset: record.lockedAsset })}
+              {t('Still held', { amount: exact(record.remaining), asset: record.lockedAsset })}
             </p>
           ) : null}
           <table className="lt-table">
