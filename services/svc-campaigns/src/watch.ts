@@ -343,7 +343,7 @@ export class WatchService {
 
   /** Switches one alert on or off. On refuses while its owner threshold is blank: blank never means "no limit". */
   async setAlert(input: { kind: AlertKind; enabled: boolean; actor: string }): Promise<WatchAlert> {
-    if (input.enabled && this.limits().alerts[input.kind] === null) {
+    if (!input.enabled && this.limits().alerts[input.kind] === null) {
       throw new CampaignsError(
         'campaigns.alert_threshold_unset',
         `The ${ALERT_TITLE[input.kind].toLowerCase()} alert cannot be switched on: its threshold (${ALERT_SETTING[input.kind]}) is not set`,
