@@ -130,7 +130,7 @@ function utcDay(at: Date): string {
 export function upcomingEntries<T extends ChangelogEntryRef>(entries: readonly T[], at: Date): T[] {
   const today = utcDay(at);
   return entries
-    .filter((entry) => entry.changelog?.breaking === true && entry.changelog.releaseOn !== null && entry.changelog.releaseOn >= today)
+    .filter((entry) => entry.changelog?.breaking === true && (entry.changelog.releaseOn === null || entry.changelog.releaseOn >= today))
     .sort((a, b) => (a.changelog?.releaseOn ?? '').localeCompare(b.changelog?.releaseOn ?? '') || a.id.localeCompare(b.id));
 }
 
