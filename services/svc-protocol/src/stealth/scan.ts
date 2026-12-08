@@ -18,7 +18,7 @@ import { publicKeyToAddress } from 'viem/accounts';
 import { STEALTH_SCHEME_ID } from './presentation.js';
 
 /** ERC-5564 secp256k1. Same integer as `STEALTH_SCHEME_ID`. */
-export const EIP5564_SECP256K1_SCHEME_ID = STEALTH_SCHEME_ID;
+const EIP5564_SECP256K1_SCHEME_ID = STEALTH_SCHEME_ID;
 
 export type StealthMetaAddress = Hex;
 export type StealthAnnouncement = {
@@ -91,16 +91,6 @@ function viewTagFromMetadata(metadata: Hex): number | null {
   return bytes.length === 0 ? null : bytes[0]!;
 }
 
-/** Compressed spending pub || compressed viewing pub (66 bytes), or 33 bytes when they are the same key. */
-export function stealthMetaAddress(spendingPub: Hex, viewingPub: Hex): StealthMetaAddress {
-  const spend = hexToBytes(compressPub(spendingPub));
-  const view = hexToBytes(compressPub(viewingPub));
-  const out = new Uint8Array(spend.length + view.length);
-  out.set(spend, 0);
-  out.set(view, spend.length);
-  return bytesToHex(out);
-}
-
 export function parseStealthMetaAddress(meta: StealthMetaAddress): { spendingPub: Hex; viewingPub: Hex } {
   const bytes = hexToBytes(meta);
   if (bytes.length === COMPRESSED_PUB_LEN) {
@@ -116,26 +106,7 @@ export function parseStealthMetaAddress(meta: StealthMetaAddress): { spendingPub
   throw new Error('stealth.bad_meta_address');
 }
 
-export function publicKeyFromPrivate(privateKey: Hex, compressed = true): Hex {
-  return bytesToHex(secp256k1.getPublicKey(requirePriv(privateKey), compressed));
-}
-
-export function generateStealthAddress(meta: StealthMetaAddress, ephemeralPrivateKey?: Hex): GeneratedStealthAddress {
-  const { spendingPub, viewingPub } = parseStealthMetaAddress(meta);
-  const ephPriv = ephemeralPrivateKey ? requirePriv(ephemeralPrivateKey) : secp256k1.utils.randomSecretKey();
-  const ephemeralPubKey = bytesToHex(secp256k1.getPublicKey(ephPriv, true));
-  const { scalar, viewTag } = hashSharedPoint(sharedFromPrivAndPub(ephPriv, viewingPub));
-  const stealthAddress = stealthFromSpendAndScalar(spendingPub, scalar);
-  return {
-    schemeId: EIP5564_SECP256K1_SCHEME_ID,
-    stealthAddress,
-    ephemeralPubKey,
-    viewTag,
-    metadata: bytesToHex(Uint8Array.of(viewTag)),
-  };
-}
-
-export function checkStealthAddress(announcement: StealthAnnouncement, viewingPrivateKey: Hex, spendingPub: Hex): boolean {
+function checkStealthAddress(announcement: StealthAnnouncement, viewingPrivateKey: Hex, spendingPub: Hex): boolean {
   if (announcement.schemeId !== EIP5564_SECP256K1_SCHEME_ID) return false;
   let shared: Uint8Array;
   try {
@@ -168,13 +139,4 @@ export function scanAnnouncements(
     });
   }
   return hits;
-}
-
-export function computeStealthKey(announcement: StealthAnnouncement, viewingPrivateKey: Hex, spendingPrivateKey: Hex): Hex {
-  if (!checkStealthAddress(announcement, viewingPrivateKey, publicKeyFromPrivate(spendingPrivateKey))) {
-    throw new Error('stealth.not_for_viewer');
-  }
-  const { scalar } = hashSharedPoint(sharedFromPrivAndPub(requirePriv(viewingPrivateKey), announcement.ephemeralPubKey));
-  const stealth = (BigInt(spendingPrivateKey) + scalar) % CURVE_N;
-  return `0x${stealth.toString(16).padStart(64, '0')}` as Hex;
 }
