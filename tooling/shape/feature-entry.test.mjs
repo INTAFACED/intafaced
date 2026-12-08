@@ -75,7 +75,8 @@ test("rewrites a scratch copy of main's kinds of site, leaves the unsafe one by 
     const first = findings(dir, paths);
     assert.equal(first.length, 5, JSON.stringify(first));
     const p = plan(first, dir);
-    assert.deepEqual(p.hand, [
+    // The linter's findings come in no fixed order across files.
+    assert.deepEqual([...p.hand].sort(), [
       'apps/admin/src/lib/ops-desk/direct-model.ts: `@/lib/desk/approval-packet`: a value from the server-only entry of `lib/desk` into a file the browser may load',
       'apps/customer/src/features/coin/coin.pw.mjs: `../trade/buy/trade.mock.mjs`: a plain-JavaScript module cannot read the TypeScript entry: move what both use into shared/',
     ]);
