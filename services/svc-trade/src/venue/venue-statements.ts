@@ -181,7 +181,7 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
       amount: money(part.size),
       fee: money(part.fee),
       fee_asset: part.feeAsset,
-      source_ref: l.liquidationId,
+      source_ref: part.partId,
     });
   }
   const movements = [
