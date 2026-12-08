@@ -120,7 +120,7 @@ export async function routingReport(deps: RoutingReportDeps, from: Date, to: Dat
           fills += 1;
           filledOrders.add(f.venueClientOrderId);
           addTo(volume, quoteOf.get(f.symbol) ?? f.feeAsset, mul(f.price, f.amount));
-          if (f.builderFee > ZERO) addTo(fees, f.feeAsset, f.builderFee);
+          if (f.builderFee > ZERO) addTo(fees, f.feeAsset, f.venueFee);
         }
       }
       for (const [k, v] of volume) addTo(allVolume, k, v);
