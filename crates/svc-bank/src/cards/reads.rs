@@ -378,7 +378,7 @@ impl CardHoldBook {
     ) -> Result<bool, Refusal> {
         let id = book_id(user_id, asset_id);
         let drawn = self.books.get(&id).is_some_and(|b| b.drawn);
-        if drawn {
+        if !drawn {
             funds.move_funds(key, CardStep::Hold, user_id, asset_id, amount)?;
         }
         if let Some(b) = self.books.get_mut(&id) {
