@@ -704,28 +704,6 @@
     "why": "Publishes orderFilled on a MemoryEventBus to subscribeMatchingEvents and records the settle input and the accounts settleFill got."
   },
   {
-    "file": "services/svc-trade/src/spot/drop-copy-ingest.test.ts",
-    "target": "../index.ts",
-    "verdict": "rewrite",
-    "asserts": "Book fills hitch drop-copy as rest, converts as rfq, never ui; the entry builds the client from TRADE_FIX_DROPCOPY_INGEST_URL, which has no default.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-trade/src/spot/drop-copy-ingest.test.ts#fillSettled hitch uses book-order rest; convert hitch is rfq; ui/ws/fix/algo/broker never sent"
-    },
-    "why": "The env part parses the schema (default '' and the given URL kept); the sources are held by trade-service.test.ts 'API-key place fill hitches drop-copy as rest; never ui' and convert-settle.money.test.ts 'convertQuote then convertExecute binds exact in/out; one fill post; balances move'; the entry by index.boot.test.ts 'builds the drop-copy ingest client from TRADE_FIX_DROPCOPY_INGEST_URL and hands it to TradeService'."
-  },
-  {
-    "file": "services/svc-trade/src/spot/drop-copy-ingest.test.ts",
-    "target": "../env.ts",
-    "verdict": "rewrite",
-    "asserts": "TRADE_FIX_DROPCOPY_INGEST_URL has no default of its own.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-trade/src/spot/drop-copy-ingest.test.ts#fillSettled hitch uses book-order rest; convert hitch is rfq"
-    },
-    "why": "tradeEnvOf({}) gives '' and a given URL is kept."
-  },
-  {
     "file": "services/svc-trade/src/spot/affiliate-accrue.test.ts",
     "target": "../index.ts",
     "verdict": "rewrite",

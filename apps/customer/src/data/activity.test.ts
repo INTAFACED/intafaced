@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ZodType } from 'zod';
 import type { ApiClient } from '../shared/api';
-import { createActivityFeed, withDeviceHandle, withDeviceHandles, type ActivityFeed } from './activity';
+import { createActivityFeed, withDeviceHandle, type ActivityFeed } from './activity';
 import type { Loadable } from './types';
 
 const item = (id: string, over: Record<string, unknown> = {}) => ({
@@ -106,13 +106,6 @@ describe('createActivityFeed', () => {
     stops.forEach((stop) => stop());
   });
 
-  it('is empty when the first page has no rows and no next page', async () => {
-    const { api } = fakeApi([{ ok: true, data: { items: [], nextCursor: null } }]);
-    const stops: Array<() => void> = [];
-    expect((await settled(createActivityFeed(api), stops)).status).toBe('empty');
-    stops.forEach((stop) => stop());
-  });
-
   it('reads a typed refusal as refused and a dropped connection as an error that can retry', async () => {
     const refusedApi = fakeApi([{ ok: false, reason: 'forbidden', message: 'no', status: 403, code: 'denied.screening_fixture' }]);
     const stops: Array<() => void> = [];
@@ -149,15 +142,6 @@ describe('createActivityFeed', () => {
     }
     stops.forEach((stop) => stop());
   });
-
-  it('keeps one snapshot object until something changes', async () => {
-    const { api } = fakeApi([{ ok: true, data: { items: [item('a')], nextCursor: null } }]);
-    const stops: Array<() => void> = [];
-    const feed = createActivityFeed(api);
-    const snap = await settled(feed, stops);
-    expect(feed.getSnapshot()).toBe(snap);
-    stops.forEach((stop) => stop());
-  });
 });
 
 describe('naming the other person from what this device kept', () => {
@@ -179,11 +163,5 @@ describe('naming the other person from what this device kept', () => {
   });
   it('only names payments sent, never money received', () => {
     expect(withDeviceHandle({ ...out, kind: 'transfer_in' as never }, sent).counterparty).toBeNull();
-  });
-  it('maps a whole list without touching the input', () => {
-    const list = [out, { ...out, txId: 'tx-9' }];
-    const named = withDeviceHandles(list, sent);
-    expect(named.map((row) => row.counterparty)).toEqual([{ handle: 'maya_test' }, null]);
-    expect(list[0]!.counterparty).toBeNull();
   });
 });

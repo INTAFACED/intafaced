@@ -1,7 +1,7 @@
 import { ACTIVITY_KINDS, type ActivityKind } from './deps';
 
 /** The tax effects the screen has words for. An effect the owner names that is not here shows as it was named. */
-export const KNOWN_EFFECTS = ['income', 'disposal', 'neutral'] as const;
+const KNOWN_EFFECTS = ['income', 'disposal', 'neutral'] as const;
 export type KnownEffect = (typeof KNOWN_EFFECTS)[number];
 
 export interface EffectGroup {

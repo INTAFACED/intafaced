@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type Dispatch, type SetStateAction } from 'react';
+import { useId, useState, type Dispatch, type SetStateAction } from 'react';
 import { Button, Segmented, Switch, formatAsOf } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog, KeyValue } from '@intafaced/ui/lit/templates';
 import { dec, fmtAmount, type Loadable } from '../rooms/ui';
@@ -13,16 +13,9 @@ import { placesOf } from '../desk/text';
 import type { OptionTimeInForce } from '@intafaced/contracts/desk-settings-preferences';
 import { optionsCopy } from './copy';
 import { isComplete, isOpen } from './ChainTab';
-import { ticketBlock, ticketCost, timeLeft, type Side } from './model';
+import { BLANK_ENTRY, ticketBlock, ticketCost, timeLeft, type Side, type TicketEntry } from './model';
 import { kvRows, PickField, useFigure } from './shared';
 
-/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
-export interface TicketEntry {
-  side: Side;
-  size: string;
-  price: string;
-}
-export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 interface Review {
   draft: Draft;
   preview: Preview;
@@ -61,13 +54,19 @@ export function useOptionTicket({ market, hasContracts = true, policy, writer, e
 
   const symbol = market?.symbol ?? null;
   // Any edit, or another contract, makes the reviewed numbers stale: review again, and the next send is a new intent with a new id.
-  useEffect(() => {
+  const edit = JSON.stringify([symbol, side, size, price, tif, postOnly]);
+  const [edited, setEdited] = useState(edit);
+  if (edited !== edit) {
+    setEdited(edit);
     setReview(null);
     setFailure(null);
-  }, [symbol, side, size, price, tif, postOnly]);
-  useEffect(() => {
+  }
+  // Post-only is a resting order's: another time in force drops it.
+  const [tifSeen, setTifSeen] = useState(tif);
+  if (tifSeen !== tif) {
+    setTifSeen(tif);
     if (tif !== 'GTC') setPostOnly(false);
-  }, [tif]);
+  }
 
   const allowed = policy.status === 'ready' ? policy.data.allowed : null;
   const block = ticketBlock({
@@ -253,8 +252,8 @@ export function Ticket(props: TicketProps) {
   const quote = market?.quote ?? '';
 
   return (
-    <section aria-label={t('Order ticket')} className="flex flex-col gap-3 rounded-sm border border-line bg-panel p-4">
-      <h2 className="m-0 text-md font-medium text-fg">{t('Order ticket')}</h2>
+    <section aria-label={t('Order ticket')} className="lt-panel">
+      <h2 className="lt-panel-title">{t('Order ticket')}</h2>
       {market ? (
         <KeyValue
           rows={kvRows([
@@ -324,7 +323,7 @@ export function Ticket(props: TicketProps) {
       </div>
 
       {block ? (
-        <p role="status" className="m-0 text-sm text-warn">
+        <p role="status" className="lt-note lt-note-warn">
           {block}
         </p>
       ) : null}
@@ -332,7 +331,7 @@ export function Ticket(props: TicketProps) {
 
       {review ? (
         <div className="lt-stack">
-          <h3 className="m-0 text-base font-medium text-fg">{t('Cost before you confirm')}</h3>
+          <h3 className="lt-text lt-strong">{t('Cost before you confirm')}</h3>
           <KeyValue rows={kvRows(ticket.rows)} />
           <p className="lt-hint">{ticket.paperNothingHeld ? t('Paper cost note') : t('Cost note')}</p>
         </div>

@@ -12,8 +12,7 @@ import {
   type ProposeInput,
 } from './approvals';
 import { parseApproval } from './approvals-parse';
-import { parseHistory, parseResult, parseState } from './restrictions-parse';
-import type { RestrictionChange } from './restrictions';
+import { parseHistory, parseState } from './restrictions-parse';
 import { refused, type Outcome } from './outcome';
 
 /**
@@ -28,8 +27,6 @@ function withServiceCode<T>(o: Outcome<T>): Outcome<T> {
   const code = serviceCode(o.code, o.message);
   return code === o.code ? o : { ...o, code };
 }
-
-// ── svc-trade accountControls ───────────────────────────────────────────────
 
 export interface RestrictionState {
   /** null = the service has no trading account for that user id. */
@@ -56,34 +53,6 @@ export async function readRestrictionHistory(ctx: TradeCtx, userId: string, limi
     ),
   );
 }
-
-/** accountControls.change: only reachable once the two-person action type exists (blocker restriction_no_four_eyes). Kept ready, not wired to any button. */
-export async function changeRestriction(
-  ctx: TradeCtx,
-  change: RestrictionChange,
-  requestId: string,
-): Promise<Outcome<AccountControlResult>> {
-  return withServiceCode(
-    await edgeCall(
-      ctx,
-      trpcSpec(
-        'trade',
-        'accountControls.change',
-        'mutation',
-        {
-          requestId,
-          target: { area: 'trading', userId: change.userId },
-          action: change.action,
-          reason: change.reason,
-          expectedVersion: change.expectedVersion,
-        },
-        parseResult,
-      ),
-    ),
-  );
-}
-
-// ── svc-identity actionApproval ─────────────────────────────────────────────
 
 /**
  * The hash identity stores for a restriction proposal and an approver must repeat. Same canonical function the

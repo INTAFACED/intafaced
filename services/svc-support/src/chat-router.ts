@@ -81,8 +81,6 @@ export function chatProcedures(chat: SupportChat | undefined, mapError: (err: un
       supportRefusal,
     ),
 
-    // The desk ---------------------------------------------------------------------------------------------------
-
     chatInbox: scopedProcedure('support:ops')
       .input(supportChatInboxInputSchema)
       .output(z.array(supportChatDeskSessionSchema))

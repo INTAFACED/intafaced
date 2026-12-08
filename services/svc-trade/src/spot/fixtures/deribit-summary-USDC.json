@@ -1,0 +1,30 @@
+{
+  "jsonrpc": "2.0",
+  "result": [
+    {
+      "instrument_name": "XRP_USDC-25DEC26-0d95-C",
+      "base_currency": "XRP",
+      "volume": 27000
+    },
+    {
+      "instrument_name": "SOL_USDC-25DEC26-144-C",
+      "base_currency": "SOL",
+      "volume": 10
+    },
+    {
+      "instrument_name": "SOL_USDC-25DEC26-58-P",
+      "base_currency": "SOL",
+      "volume": 850
+    },
+    {
+      "instrument_name": "SOL_USDC-18DEC26-59-C",
+      "base_currency": "SOL",
+      "volume": 500
+    },
+    {
+      "instrument_name": "SOL_USDC-6DEC26-62-P",
+      "base_currency": "SOL",
+      "volume": 10
+    }
+  ]
+}

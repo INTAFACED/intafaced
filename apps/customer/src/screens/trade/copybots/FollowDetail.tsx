@@ -47,10 +47,10 @@ export function stateWord(state: string): string {
   };
   return word[state.toUpperCase()] ?? 'Unknown state';
 }
-export const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
+const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
 
 /** Which actions the follow's state allows, and the reason for the ones it does not (kept on screen, never hidden). */
-export function allowedActions(follow: Follow): Record<FollowAction, string | null> {
+function allowedActions(follow: Follow): Record<FollowAction, string | null> {
   const state = follow.relationshipState.toUpperCase();
   const live = state === 'ACTIVE';
   const paused = state === 'PAUSED';
@@ -93,7 +93,7 @@ const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect:
 const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** `showFailure` is off while Edit limits is open: that form shows the shared guard's refusal itself, once. */
-export function FollowActions({
+function FollowActions({
   follow,
   api,
   guard,
@@ -194,7 +194,7 @@ export function FollowActions({
 }
 
 /** Whether this follow can have automatic copying turned on or off, and the reason when it cannot. */
-export function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
+function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
   const on = follow.sessionKeyGranted && !follow.sessionKeyRevoked;
   const state = follow.relationshipState.toUpperCase();
   if (on) return { on, blocked: null };

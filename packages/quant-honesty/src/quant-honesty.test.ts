@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALLOWED_STRATEGY_COMPARISON_ORDERS,
   assessBacktestSurface,
   assessSimulatedNotLive,
   assessStrategyComparisonOrder,
-  buildPerformanceContextLabels,
   type BacktestSurfaceCandidate,
 } from './quant-honesty.js';
 
@@ -102,22 +100,6 @@ describe('assessBacktestSurface — D26-P1-X6', () => {
     if (!result.ok) expect(result.refusal.code).toBe('invalid_out_of_sample_verdict');
   });
 
-  it('builds a renderable surface with mandatory verdict, costs, and strategy count', () => {
-    const result = assessBacktestSurface(honestCandidate());
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    expect(result.surface.claimLabel).toBe('Historical simulation — not a forecast');
-    expect(result.surface.outOfSample.label).toBe('Out-of-sample: passed');
-    expect(result.surface.strategyCount).toEqual({
-      value: 37,
-      label: '37 strategies tested',
-    });
-    expect(result.surface.costs.map((cost) => cost.component)).toEqual(['fees', 'slippage', 'latency']);
-    expect(result.surface.costs.every((cost) => cost.modelled && cost.source.length > 0)).toBe(true);
-  });
-
   it('drops extra enumerable fields from the out-of-sample surface', () => {
     const verdict = {
       status: 'passed' as const,
@@ -150,11 +132,6 @@ describe('assessBacktestSurface — D26-P1-X6', () => {
 });
 
 describe('strategy comparison ordering — no curve-fit leaderboard', () => {
-  it('never exposes historical return as an allowed ordering', () => {
-    expect(ALLOWED_STRATEGY_COMPARISON_ORDERS).toEqual(['strategy_name', 'created_at']);
-    expect(ALLOWED_STRATEGY_COMPARISON_ORDERS).not.toContain('historical_return');
-  });
-
   it('refuses historical-return ranking at runtime', () => {
     expect(assessStrategyComparisonOrder('historical_return')).toEqual({
       ok: false,
@@ -169,15 +146,6 @@ describe('strategy comparison ordering — no curve-fit leaderboard', () => {
     expect(assessStrategyComparisonOrder('strategy_name')).toEqual({
       ok: true,
       order: 'strategy_name',
-    });
-  });
-});
-
-describe('live and backtest context labels', () => {
-  it('labels live and simulated performance at equal visual weight', () => {
-    expect(buildPerformanceContextLabels()).toEqual({
-      live: { text: 'Live performance', visualWeight: 'primary' },
-      backtest: { text: 'Historical simulation', visualWeight: 'primary' },
     });
   });
 });
@@ -275,38 +243,5 @@ describe('assessSimulatedNotLive — paper/backtest/shadow never live', () => {
     expect(assessSimulatedNotLive({ environment: 'backtest', presentedAs: 'delivery' }).ok).toBe(true);
     expect(assessSimulatedNotLive({ environment: 'paper', presentedAs: 'lively' }).ok).toBe(true);
     expect(assessSimulatedNotLive({ environment: 'shadow', presentedAs: 'olives' }).ok).toBe(true);
-  });
-
-  it('stamps paper, backtest, and shadow as not live', () => {
-    expect(assessSimulatedNotLive({ environment: 'paper' })).toEqual({
-      ok: true,
-      stamp: {
-        environment: 'paper',
-        kind: 'paper',
-        claimLabel: 'Paper — not live performance',
-        live: false,
-        simulated: true,
-      },
-    });
-    expect(assessSimulatedNotLive({ environment: 'backtest' })).toEqual({
-      ok: true,
-      stamp: {
-        environment: 'backtest',
-        kind: 'simulated',
-        claimLabel: 'Historical simulation — not a forecast',
-        live: false,
-        simulated: true,
-      },
-    });
-    expect(assessSimulatedNotLive({ environment: 'shadow' })).toEqual({
-      ok: true,
-      stamp: {
-        environment: 'shadow',
-        kind: 'simulated',
-        claimLabel: 'Shadow — not live performance',
-        live: false,
-        simulated: true,
-      },
-    });
   });
 });

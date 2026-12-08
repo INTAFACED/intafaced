@@ -4,9 +4,7 @@
  * docs/adr/2026-10-20-futures-matched-traders.md sections 1 and 8. Nothing here posts, reads a row or calls the
  * engine: it turns a mark, a band, a limit and a fill into the amounts the margin book posts.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE ROUNDING IS CHOSEN SO A HOLD CAN NEVER BE SHORT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * An order's margin need is a function of its CUMULATIVE filled quantity `F` and its cumulative adverse
  * distance `N` (the sum of `qty × adverse(fillPrice)`, kept exact at scale 10^36):
@@ -30,8 +28,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { proportionalCloseFigures } from './desk-quantity.js';
 import { initialMargin } from './initial-margin.js';
-
-export { SCALE };
 
 export type OrderSide = 'buy' | 'sell';
 
@@ -147,7 +143,7 @@ export function correctToBand(limit: Amount, band: PriceBand): Amount {
 }
 
 /** How far a price is worse than the mark for this side. Zero when it is at or better than the mark. */
-export function adverseDistance(side: OrderSide, price: Amount, mark: Amount): Amount {
+function adverseDistance(side: OrderSide, price: Amount, mark: Amount): Amount {
   if (side === 'buy') return price > mark ? price - mark : 0n;
   return mark > price ? mark - price : 0n;
 }
@@ -158,7 +154,7 @@ export function fillWithinLimit(side: OrderSide, price: Amount, limit: Amount): 
 }
 
 /** `qty × adverse(price)`, exact, at scale 10^36. */
-export function adverseNumerator(side: OrderSide, qty: Amount, price: Amount, mark: Amount): bigint {
+function adverseNumerator(side: OrderSide, qty: Amount, price: Amount, mark: Amount): bigint {
   return qty * adverseDistance(side, price, mark);
 }
 
@@ -179,9 +175,7 @@ export function marginNeed(input: MarginNeedInput): Amount {
   return initial + adverse;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // TRADING FEES (migration 0099)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /** Which side of a fill an order was on. The engine names it: the order that arrived and crossed is the taker. */
 export type FeeRole = 'maker' | 'taker';
@@ -278,9 +272,7 @@ export function weightedEntry(position: { size: Amount; entryPrice: Amount }, fi
   return (position.size * position.entryPrice + fill.qty * fill.price) / (position.size + fill.qty);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // REDUCE-ONLY ORDERS (futures ADR slice 6b)
-// ─────────────────────────────────────────────────────────────────────────────
 
 export type PositionSide = 'long' | 'short';
 
@@ -484,9 +476,7 @@ export function reduceFillProfitId(fillKey: string): string {
   return `${reduceFillRoot(fillKey)}:profit`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // LIQUIDATION ORDERS (futures ADR slice 7)
-// ─────────────────────────────────────────────────────────────────────────────
 
 /**
  * The limit of a liquidation's reduce-only IOC (ADR section 5): the position's bankruptcy price, widened by what the

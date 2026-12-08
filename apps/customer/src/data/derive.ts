@@ -35,7 +35,7 @@ export interface RawTicker {
 }
 
 export const HOUR_MS = 3_600_000;
-export const DAY_MS = 24 * HOUR_MS;
+const DAY_MS = 24 * HOUR_MS;
 
 export const TIMEFRAME_MS: Readonly<Record<Timeframe, number>> = {
   '1m': 60_000,
@@ -50,8 +50,6 @@ export const TIMEFRAME_MS: Readonly<Record<Timeframe, number>> = {
 export const DERIVATION_MARKET_CAP = 20;
 
 const bucketStart = (t: number, stepMs: number) => t - (((t % stepMs) + stepMs) % stepMs);
-
-// ── Candles ──────────────────────────────────────────────────────────────────
 
 export interface ForwardFillOptions {
   stepMs: number;
@@ -104,8 +102,6 @@ export function forwardFill(rows: readonly OhlcvRow[], options: ForwardFillOptio
   }
   return out;
 }
-
-// ── 24 h stats ───────────────────────────────────────────────────────────────
 
 export interface Stats24h {
   open24h: Decimal;
@@ -229,12 +225,10 @@ export function sparklineFor(raw: RawTicker | undefined, stats: Stats24h | null,
   return stats && stats.sparkline.length >= 2 ? stats.sparkline : null;
 }
 
-// ── Markets ─────────────────────────────────────────────────────────────────
-
 const PRICE_QUOTES = ['USDT', 'USDC'] as const;
 
 /** Markets to look at for a coin's USD price, best first: its USDT market, then its USDC market. */
-export function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[] {
+function priceSymbolsFor(asset: string, markets: readonly MarketRow[]): string[] {
   const base = asset.trim().toUpperCase();
   return PRICE_QUOTES.flatMap((quote) =>
     markets
@@ -257,8 +251,6 @@ export function classOf(asset: string): 'cash' | 'crypto' {
   const code = asset.trim().toUpperCase();
   return PAR_ASSETS.has(code) || fiat(code) !== undefined ? 'cash' : 'crypto';
 }
-
-// ── Movers ───────────────────────────────────────────────────────────────────
 
 /**
  * Biggest 24 h moves among open markets. One row per coin (its USDT market wins
@@ -288,8 +280,6 @@ export function computeMovers(tickers: Readonly<Record<string, TickerRow>>, mark
     .map((x) => x.row);
   return { gainers, losers };
 }
-
-// ── Portfolio ────────────────────────────────────────────────────────────────
 
 export interface BalanceEntry {
   free: Decimal;

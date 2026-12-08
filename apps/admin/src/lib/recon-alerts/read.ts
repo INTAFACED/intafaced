@@ -24,7 +24,7 @@ const labels = {
   refusedMessage: refusalWords,
 } as const;
 
-export const ALERT_PAGE = 50;
+const ALERT_PAGE = 50;
 
 export interface AlertsRoom {
   readonly asOf: string;

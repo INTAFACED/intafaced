@@ -1,18 +1,10 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The positions room (J-derivatives-05). English source; curly apostrophes on purpose. No venue brand is written here: a
+// The desk's Positions panel, its All venues tab (J-derivatives-05). English source; curly apostrophes on purpose. No venue brand is written here: a
 // venue's name is the one its own status names. Every figure on the page is the venue's own, with its time.
 export const positionsCopy = defineCopy('trade.positions', {
-  explain:
-    'Each figure is the venue’s own report, with the time it gave it. The venue holds the margin and liquidates under its own rules; INTAFACED holds none of it.',
-  title: 'Positions',
-  lead: 'Your futures positions on every connected venue, as each venue reports them. The venue holds the margin; INTAFACED holds none of it.',
-  signedOutTitle: 'Sign in to see your positions',
-  signedOutBody: 'Positions belong to your account.',
-  signIn: 'Sign in',
-  venueOff: 'Trading on your own venue account isn’t switched on here, so there are no venue positions to show.',
+  lead: 'Your futures positions on every connected venue, as each venue reports them, each figure with the time the venue gave it. The venue holds the margin and liquidates under its own rules; INTAFACED holds none of it.',
   connectFirst: 'Connect the wallet that owns your venue accounts to see their positions.',
-  deskLink: 'Open the futures desk',
   allTitle: 'All positions',
   none: 'No open positions on any connected venue.',
   venueDown: '{venue} is down: {reason}. Its positions can’t be read now.',
@@ -28,7 +20,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   hMargin: 'Margin',
   hUnrealised: 'Unrealised P&L',
   hLeverage: 'Leverage',
-  totalRow: 'Total ({count} positions)',
+  totalRow: { one: 'Total ({count} position)', other: 'Total ({count} positions)' },
   product_perpetual: 'Perpetual',
   product_stock_perpetual: 'Stock perpetual',
   product_unknown: 'Not published',
@@ -101,6 +93,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   subsLead:
     'Each sub-account’s positions, read as its owner: your main wallet. Margin moves between accounts as one signed venue transfer.',
   subsNotOffered: '{venue} offers no sub-accounts: {detail}',
+  subsNotPublished: '{venue} offers no sub-accounts.',
   subsNone: 'No sub-accounts on {venue}.',
   subTitle: 'Sub-account {name}',
   subFree: 'Free USDC on this account',
@@ -275,7 +268,7 @@ export const positionsCopy = defineCopy('trade.positions', {
   fundBalance: 'Balance',
   fundWhere: 'Where to read it',
   fundRule: 'Its rule',
-  fundNotPublished: 'Not published by this venue.',
+  notPublished: 'Not published by this venue.',
   fundFailed: '{venue}: the insurance fund couldn’t be read: {detail}',
   adlTitle: 'Auto-deleveraging',
   adlLead:

@@ -2,9 +2,10 @@
  * Small pieces the five tabs share: a gate for polled reads, a labelled pick list, the confirm dialog that repeats the
  * numbers, and a one-sentence reason placed next to a disabled control (never a tooltip alone).
  */
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { dayTime } from '../desk/time';
 import { Refusal } from '../rooms/RoomNotices';
 import { roomWords } from '../rooms/refusals';
@@ -51,7 +52,7 @@ export function SignInState() {
 /** The sentence that says why a control is off, right beside it. */
 export function Why({ children, code }: { children: ReactNode; code?: string }) {
   return (
-    <p role="note" data-code={code} className="m-0 text-sm text-warn">
+    <p role="note" data-code={code} className="lt-note lt-note-warn">
       {children}
     </p>
   );
@@ -179,15 +180,10 @@ export function useWhen(): (value: string | number | null | undefined) => string
 /** Ids this device remembers for a room, kept in step with other tabs and with `rememberId`. */
 export function useStoredIds(kind: RoomKind, userId: string | null): string[] {
   const [ids, setIds] = useState(() => readIds(kind, userId));
-  useEffect(() => {
-    const sync = () => setIds(readIds(kind, userId));
-    sync();
-    window.addEventListener('trade-room-ids-change', sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener('trade-room-ids-change', sync);
-      window.removeEventListener('storage', sync);
-    };
-  }, [kind, userId]);
+  const sync = () => setIds(readIds(kind, userId));
+  useEventListener(window, 'trade-room-ids-change', sync);
+  useEventListener(window, 'storage', sync);
+  // Read again once listening, and for another room or person: a change made before the listeners were on is not missed.
+  useWhenSet(`${kind}|${userId ?? ''}`, sync);
   return ids;
 }

@@ -97,12 +97,21 @@ export function useClock(): (iso: string) => string {
   };
 }
 
-/** All of `free` on the venue's lot, or null when less than one lot is free: what Flatten sells. */
-export function flattenable(free: string, lot: string): string | null {
+export function flattenSplit(free: string, lot: string): { sell: string; left: string } | null {
   const f = parseAmount(free);
   const l = parseAmount(lot);
   if (l <= 0n || f < l) return null;
-  return formatAmount((f / l) * l);
+  const sell = (f / l) * l;
+  return { sell: formatAmount(sell), left: formatAmount(f - sell) };
+}
+
+/** All of `free` on the venue's lot, or null when less than one lot is free: what Flatten sells. */
+export function flattenable(free: string, lot: string): string | null {
+  return flattenSplit(free, lot)?.sell ?? null;
+}
+
+function aboveZero(amount: string): boolean {
+  return parseAmount(amount) > 0n;
 }
 
 /** The person's venue account, the venue's figures only. */
@@ -121,7 +130,7 @@ export function VenueAccountPanel({
   onDeposit: () => void;
   onWithdraw: () => void;
   /** Sell all of the free base asset in one reviewed market sell (J-cex-spot-05 #8), on the lot. */
-  onFlatten: (amount: string) => void;
+  onFlatten: (amount: string, left: string) => void;
   withdrawal: ReactNode;
 }) {
   const { t } = spotVenueCopy.useCopy();
@@ -143,7 +152,7 @@ export function VenueAccountPanel({
       {owner && balances
         ? [market.quoteAsset, market.baseAsset].map((asset) => {
             const row = rowOf(asset);
-            const flattenAmount = asset === market.baseAsset ? flattenable(row?.free ?? '0', market.lotSize) : null;
+            const flatten = asset === market.baseAsset ? flattenSplit(row?.free ?? '0', market.lotSize) : null;
             return (
               <Fragment key={asset}>
                 <dl className="lt-kv" data-asset={asset}>
@@ -173,12 +182,21 @@ export function VenueAccountPanel({
                     <dd className="lt-num">{clock(balancesAt ?? balances.asOf)}</dd>
                   </div>
                 </dl>
-                {flattenAmount ? (
+                {flatten ? (
                   <>
                     {/* Stacked below the key/value list so the note and button fit the narrow ticket column. */}
-                    <p className="lt-note">{t('Flatten note', { asset })}</p>
+                    <p className="lt-note" data-testid="venue-flatten-note">
+                      {aboveZero(flatten.left)
+                        ? t('Flatten note part', {
+                            asset,
+                            sell: balance(displayAmount(flatten.sell)),
+                            left: balance(displayAmount(flatten.left)),
+                            lot: displayAmount(market.lotSize),
+                          })
+                        : t('Flatten note', { asset })}
+                    </p>
                     <p>
-                      <Button tone="secondary" onClick={() => onFlatten(flattenAmount)}>
+                      <Button tone="secondary" onClick={() => onFlatten(flatten.sell, flatten.left)}>
                         {t('Flatten', { asset })}
                       </Button>
                     </p>
@@ -276,7 +294,7 @@ export function DepositDialog({ route, test, onClose }: { route: DepositRoute | 
     if (wallet.chainId !== null && wallet.chainId !== route.chainId)
       return setNote({ good: false, text: t('Deposit wrong network', { chainId: String(route.chainId) }) });
     const transfer = depositTransfer(route, amount, places);
-    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, places: String(places) }) });
+    if (!transfer) return setNote({ good: false, text: t('Deposit amount bad', { asset, count: String(places) }) });
     setBusy(true);
     const sent = await wallet.sign({ kind: 'transaction', to: transfer.to, data: transfer.data });
     setBusy(false);
@@ -381,7 +399,7 @@ export function WithdrawDialog({
     if (places === null) return;
     const next = withdrawStep(amount, null, places);
     if (next.step === 'refuse' || !canonical)
-      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, places: String(places) }));
+      return setProblem(amount.trim() === '' ? t('Withdraw amount bad') : t('Withdraw places bad', { asset, count: String(places) }));
     setStepUp(true);
   }
 

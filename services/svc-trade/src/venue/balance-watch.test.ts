@@ -244,6 +244,73 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     expect(balanceCalls).toBe(5);
   });
 
+  it('a read the venue budget refused is no reading: nothing is published and the cursor stays as it was (#13672)', async () => {
+    let now = Date.UTC(2026, 11, 5, 8, 0, 0);
+    const clock = () => new Date(now);
+    const VENUE_ID = 'hyperliquid-testnet';
+    const owner = '0x00000000000000000000000000000000000000c1';
+    const account: UserVenueAccount = { venueId: VENUE_ID, owner, subAccount: null };
+    // The refusal `readOnce` (packages/venue-hyperliquid/src/core.ts) gives a read it held back without sending it.
+    const budgetRefused = (what: string) =>
+      new VenueRefusalError({
+        venueId: VENUE_ID,
+        code: 'venue_down',
+        detail: `info ${what} not sent: the venue's rate limit holds reads for 8 s more`,
+      });
+    let total = a('100');
+    let refuse: 'balances' | 'fills' | null = null;
+    const asOf = <T>(value: T): AsOf<T> => ({ venueId: VENUE_ID, value, asOf: clock() });
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID }),
+      markets: async () => asOf([]),
+      fills: async () => {
+        if (refuse === 'fills') throw budgetRefused('userFillsByTime');
+        return asOf([]);
+      },
+      balances: async () => {
+        if (refuse === 'balances') throw budgetRefused('spotClearinghouseState');
+        return asOf([{ asset: 'USDC', free: total, locked: a('0'), total }]);
+      },
+    });
+    const store = new InMemoryBalanceWatchStore();
+    const published: VenueBalanceChange[] = [];
+    const watch = new VenueBalanceWatch({
+      venue: async () => venue,
+      accounts: async () => [{ userId: USER, owner, subAccount: null }],
+      store,
+      publish: async (_userId, change) => {
+        published.push(change);
+      },
+      now: clock,
+    });
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 0 });
+    const cursor = await store.read(account);
+    expect(cursor?.totals.get('USDC')).toBe(a('100'));
+
+    // The balance read refused: no reading this round, nothing published, the cursor untouched.
+    total = a('125');
+    refuse = 'balances';
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
+    expect(published).toEqual([]);
+    expect(await store.read(account)).toEqual(cursor);
+
+    // A held read names the rate limit, so the watch holds its reads too (30 s, then 60 s) rather than keep asking.
+    expect(await watch.tick()).toMatchObject({ read: 0 });
+    now += 30_000;
+
+    // The totals moved but the records' read refused: the change is not published as `other` from a part reading.
+    refuse = 'fills';
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 1, published: 0 });
+    expect(published).toEqual([]);
+    expect(await store.read(account)).toEqual(cursor);
+
+    // The next round reads again and publishes the change once, from the venue's own totals.
+    now += 60_000;
+    refuse = null;
+    expect(await watch.tick()).toMatchObject({ read: 1, failed: 0, published: 1 });
+    expect(published).toMatchObject([{ asset: 'USDC', source: 'other', change: '25', total: '125' }]);
+  });
+
   it('tells each person whose wallet signed for the account, and no one else', async () => {
     const w = await world();
     w.setUsers([USER, OTHER_USER]);

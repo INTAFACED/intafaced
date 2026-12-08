@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { fractionDigits } from '../../../data/decimal';
 import type { DeskStatus, OtcMakers } from '../rooms/api';
 import { Refusal } from '../rooms/RoomNotices';
@@ -66,9 +66,8 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
 
   const options = pairs.status === 'ready' ? pairs.data : [];
   const chosen = options.find((p) => p.symbol === pair);
-  useEffect(() => {
-    if (!pair && options[0]) setPair(options[0].symbol);
-  }, [pair, options]);
+  // The first pair is chosen until the person chooses one.
+  if (!pair && options[0]) setPair(options[0].symbol);
   const items = useMemo(() => options.map((p) => ({ value: p.symbol, label: p.symbol })), [options]);
   const pairLabel = useId();
 
@@ -102,8 +101,8 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
   }
 
   return (
-    <section aria-label={t('Request a price')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-      <h2 className="m-0 text-md font-medium text-fg">{t('Request a price')}</h2>
+    <section aria-label={t('Request a price')} className="lt-panel">
+      <h2 className="lt-panel-title">{t('Request a price')}</h2>
       {pairs.status === 'loading' ? <Skeleton shape="form" count={1} /> : null}
       {pairs.status === 'refused' ? <Refusal words={roomWords({ code: pairs.code })} size="inline" /> : null}
       {pairs.status === 'error' ? (
@@ -137,7 +136,7 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
             placeholder="0"
           />
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-            <legend className="text-sm text-fg">{t('Providers')}</legend>
+            <legend className="lt-small">{t('Providers')}</legend>
             {makers.status === 'loading' ? <Skeleton shape="text" count={2} /> : null}
             {makers.status === 'refused' ? <Refusal words={roomWords({ code: makers.code })} size="inline" /> : null}
             {makers.status === 'error' ? (
@@ -175,7 +174,7 @@ export function RequestForm({ api, writer, desk, pairs, makers, picked, onPick, 
         </>
       ) : null}
       {mismatch ? (
-        <p role="alert" className="m-0 text-sm text-warn">
+        <p role="alert" className="lt-note lt-note-warn">
           {t('Quote mismatch')}
         </p>
       ) : null}

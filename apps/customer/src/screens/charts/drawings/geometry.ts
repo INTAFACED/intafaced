@@ -26,7 +26,7 @@ export interface Pt {
 
 export const FIB_LEVELS: readonly Decimal[] = ['0', '0.236', '0.382', '0.5', '0.618', '0.786', '1'];
 export const EXTENSION_LEVELS: readonly Decimal[] = ['0', '0.618', '1', '1.618', '2.618'];
-export const GANN_FAN_RATIOS: readonly Decimal[] = ['0.125', '0.25', '0.5', '1', '2', '4', '8'];
+const GANN_FAN_RATIOS: readonly Decimal[] = ['0.125', '0.25', '0.5', '1', '2', '4', '8'];
 
 export type Refusal = 'degenerate' | 'collinear' | 'wrong-side' | 'no-risk' | 'bad-levels' | 'bad-price' | 'bad-tick' | 'outside-bars';
 
@@ -157,7 +157,7 @@ export function measureFigures(a: Pt, b: Pt, tick: Decimal, indexOf: (time: numb
 }
 
 /** A whole-second span as "2d 04h 30m" (days, hours, minutes). */
-export function formatSpan(seconds: number): string {
+function formatSpan(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
   const d = Math.floor(total / 86_400);
   const h = Math.floor((total % 86_400) / 3_600);

@@ -140,7 +140,7 @@ export function StrategyTab({
         {legs.map((leg, i) => {
           const g = greeks?.[i];
           return (
-            <li key={i} className="flex flex-col gap-2 rounded-sm border border-line bg-panel p-3">
+            <li key={i} className="lt-panel">
               <div className="flex flex-wrap items-start gap-3">
                 <Segmented<Leg['side']>
                   label={t('Leg side', { n: String(i + 1) })}
@@ -206,12 +206,12 @@ export function StrategyTab({
         })}
       </ul>
 
-      {legs.length > 0 && analysis === null ? <p className="m-0 text-sm text-warn">{t('Finish the legs')}</p> : null}
+      {legs.length > 0 && analysis === null ? <p className="lt-note lt-note-warn">{t('Finish the legs')}</p> : null}
 
       {analysis ? <PayoffResult analysis={analysis} /> : null}
 
       <section aria-label={t('Greeks')} className="lt-stack">
-        <h3 className="m-0 text-md font-medium text-fg">{t('Greeks')}</h3>
+        <h3 className="lt-panel-title">{t('Greeks')}</h3>
         <p className="lt-hint">{t('Greeks intro')}</p>
         <div className="lt-field-row">
           <DecimalInput

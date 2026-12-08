@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
-import { mockState, host, root, render, today, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
+import { mockState, host, root, render, perps, typeInto, setRoot } from '../testing/desk-render.test-util';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import PerpsScreen from '..';
 import { betaHides, betaRoomList } from '../../../../app/beta-volt';
-import { findRoom, rooms } from '../../../../app/navigation';
+import { findRoom, resolveAlias, rooms } from '../../../../app/navigation';
 import { tabSpecs } from '../../../../app/menus';
 import betaScreens from '../../../../app/beta-screens.json';
 
-describe('/trade/perps, the new perp desk', () => {
+describe('the perp desk and its addresses', () => {
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
     render(perps());
@@ -21,10 +21,10 @@ describe('/trade/perps, the new perp desk', () => {
     history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
     act(() => root!.render(perps()));
     expect(host.querySelector('[data-state="refused"]')?.textContent).toContain('Perpetuals trade on your own venue account');
-    // Back to the address they are on: the beta hides /trade/perps.
+    // Back to the address they are on.
     expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Ffutures%3Fsymbol%3DETH-PERP');
     history.replaceState(null, '', '/');
-    // No house desk: neither the venue ticket nor today's own-book desk.
+    // No house desk: neither the venue ticket nor the old own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
 
@@ -131,16 +131,60 @@ describe('/trade/perps, the new perp desk', () => {
     expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
   });
 
+  // The beta walk: Markets, its cards, the top search and a chart's Trade this market all link to
+  // `/trade/futures/<the venue's symbol>`, and the router writes that symbol in capitals; the desk opened on BTC-PERP for
+  // every market whose venue symbol has a small letter. Each kind Markets lists: a crypto perpetual, one whose coin keeps
+  // a small letter (kPEPE), a stock and a commodity a HIP-3 deployer lists (`xyz:`).
+  it.each(['ETH-PERP', 'kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'])(
+    'a link to %s opens the desk, its chart and its ticket on that market, never another (#13503)',
+    (symbol) => {
+      const like = mockState.markets[0]!;
+      mockState.markets = [
+        ...mockState.markets,
+        ...['kPEPE-PERP', 'xyz:TSLA-PERP', 'xyz:GOLD-PERP'].map((s) => ({ ...like, symbol: s, baseAsset: s.split('-')[0]! })),
+      ];
+      // The address the router opens for the link Markets draws (`entryTarget`), as `resolveAlias` writes it.
+      const link = `/trade/futures/${encodeURIComponent(symbol)}`;
+      const room = findRoom(link)!;
+      const opened = resolveAlias(room, link)!;
+      expect(opened).toBe(`/trade/futures?symbol=${encodeURIComponent(symbol.toUpperCase())}`);
+      history.replaceState(null, '', opened);
+      const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+      render(atAddress());
+      const ticketMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+      const chartMarket = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value;
+      expect(ticketMarket).toBe(symbol);
+      expect(chartMarket).toBe(symbol);
+      expect(host.querySelector('[data-testid="venue-market-unlisted"]')).toBeNull();
+      // The address names it as the venue does, so a reload, a shared link and Back open it too.
+      expect(new URLSearchParams(location.search).get('symbol')).toBe(symbol);
+      act(() => root!.unmount());
+      setRoot(null);
+      render(atAddress());
+      expect(host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value).toBe(symbol);
+    },
+  );
+
+  it('an address two markets match only in case opens neither: it says the market is not listed (#13503)', () => {
+    const like = mockState.markets[0]!;
+    mockState.markets = [...mockState.markets, { ...like, symbol: 'xyz:TSLA-PERP' }, { ...like, symbol: 'XYZ:tsla-PERP' }];
+    history.replaceState(null, '', '/trade/perps?symbol=XYZ:TSLA-PERP');
+    render(<PerpsScreen path={location.pathname} search={location.search} params={{}} />);
+    expect(host.querySelector('[data-testid="venue-market-unlisted"]')?.textContent).toContain(
+      'XYZ:TSLA-PERP isn’t listed now. Showing BTC-PERP.',
+    );
+  });
+
   // Past its age limit the markets read has no data; the desk stays, its live figures go and the failure shows.
   it('a markets read gone stale keeps the desk and what is typed, with the mark price gone and the silence named (#12925)', () => {
     mockState.markets = mockState.markets.map((m) => ({ ...m, mark: { known: true, value: '61234.5' } }));
-    render(today());
+    render(perps());
     const size = () =>
       host.querySelector<HTMLInputElement>('[data-testid="venue-ticket"] input[name="size"], [data-testid="venue-ticket"] input')!;
     typeInto(size(), '0.3');
     expect(host.textContent).toContain('61,234.5');
     mockState.marketsStale = true;
-    act(() => root!.render(today()));
+    act(() => root!.render(perps()));
     expect(host.querySelector('[data-testid="venue-ticket"]')).not.toBeNull();
     expect(size().value).toBe('0.3');
     expect(host.textContent).not.toContain('61,234.5');
@@ -153,9 +197,9 @@ describe('/trade/perps, the new perp desk', () => {
     expect(host.querySelector('[data-testid="perps-book-as-of"]')?.textContent).toMatch(/24 Nov 2026/);
   });
 
-  it('is hidden from the beta build and from every menu', () => {
-    expect(findRoom('/trade/perps')?.screen).toBe('trade/perps');
-    expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(true);
+  it('forwards to /trade/futures, in the beta build too, and no menu links it', () => {
+    expect(findRoom('/trade/perps')?.alias).toBe('/trade/futures');
+    expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(false);
     const links = (['simple', 'pro'] as const).flatMap((mode) =>
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );

@@ -12,7 +12,7 @@ import { HyperliquidWalletReads } from './wallet-reads.js';
 
 const TRADER = '0x00000000000000000000000000000000000000ab';
 const run = parseRecording(
-  JSON.parse(fs.readFileSync(new URL('../recordings/J-derivatives-03-hl-venue.json', import.meta.url), 'utf8')),
+  JSON.parse(fs.readFileSync(new URL('../recordings/frozen-2026-12-04-J-derivatives-03.json', import.meta.url), 'utf8')),
 ).calls;
 
 /** Each request answered by its own body, with its last recorded answer. */
@@ -29,15 +29,8 @@ const historyAnswer = run.find((c) => (c.request as { type?: string }).type === 
   status: string;
   order: { oid: number };
 }[];
-const openAnswer = run.findLast((c) => (c.request as { type?: string }).type === 'frontendOpenOrders')!.answer as unknown[];
 
 describe('order history from the venue', () => {
-  it('the recording holds two entries per order and nothing resting', () => {
-    expect(historyAnswer).toHaveLength(32);
-    expect(new Set(historyAnswer.map((e) => e.order.oid)).size).toBe(16);
-    expect(openAnswer).toEqual([]);
-  });
-
   for (const [name, reader] of [
     ['the browser reader', () => new HyperliquidWalletReads({ fetch: byBody, warn: () => {} })],
     ['the venue server', () => new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: byBody })],

@@ -57,7 +57,7 @@ export async function subscribeBlueprintProfileEvents(
 /**
  * EVENT WIRING — xpEarned → rank_state (§10). THE CONSUMER THAT DID NOT EXIST.
  *
- * ── What was broken ─────────────────────────────────────────────────────────
+ * ── What was broken
  *
  * svc-p2p and svc-trade both publish `xpEarned`, and both say in their own
  * comments that svc-identity is the way into `rank_state`. svc-identity
@@ -70,7 +70,7 @@ export async function subscribeBlueprintProfileEvents(
  * rank or an XP total was wrong for everyone who earned it through P2P or
  * trading. That is what made it a Class B defect rather than a socket.
  *
- * ── Why this is nine lines and not a project ────────────────────────────────
+ * ── Why this is nine lines and not a project
  *
  * The handshake was already agreed on both sides. `AwardXpInput` is the
  * `xpEarned` payload field-for-field plus `idempotencyKey`, and the producers
@@ -86,7 +86,7 @@ export async function subscribeBlueprintProfileEvents(
  * svc-p2p and svc-trade publish INTO our stream. There is no attach-when-it-
  * exists dance to do, because we are the owner.
  *
- * ── The one decision: an award for a user we do not have ────────────────────
+ * ── The one decision: an award for a user we do not have
  *
  * `xp_events.user_id` references `identity.users`, so an award for an unknown
  * or deleted user raises an FK violation, which throws, which NAKs, which parks

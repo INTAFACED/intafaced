@@ -12,6 +12,10 @@
  *                                      already red before this job existed, or an issue closed by hand), open one
  *                                      naming the last green run and the commits since, if one is within 100 runs
  *   green                              close that check's issue when this commit includes every red it names
+ *   Customer Money browser checks only, on the break: start main-bisect.yml between the last green run's commit and this
+ *   one with the failed steps' Playwright configs (bisect-main.mjs BROWSER_CHECK), so the commit that broke it is found
+ *   and its revert opens with no hand, as a red CI's is (intafaced#13596). A failed step that runs no config (the build,
+ *   the browser) probes every config the workflow runs.
  *
  * Real-app journeys (per journey step; the run's own conclusion is its verdict against the baseline of steps not built
  * yet, tooling/ci/journey-verdict.mjs, and this job compares steps whatever that verdict is):
@@ -38,6 +42,11 @@
  *   money step or not, by the lead's decision of 12 Nov 2026 under OWNER 296 and 297): open one "Flaky step on main:
  *   <step>" issue, labelled `flaky`, naming its area, unless one is open already (or the older "Flaky money step on
  *   main" one): then comment once per run on that one, naming the run and its attempt (#8838). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
+ *   A run file with no journey steps (a look sweep, a `*.pw.mjs` beside the journeys) whose test fails on every try:
+ *   open one "Run file red on main: <file>" issue, labelled `regression`, naming the run and its failing tests, unless
+ *   one is open already; it closes on the first run where that file ran and every test in it passed. The run's verdict
+ *   counts only journey steps, so without this such a file stayed red on main unseen until the seal held a PR that
+ *   edited it (#14166, #13712).
  *   An open `flaky` issue one of whose steps fails outright in this run and in the run before it, both on commits newer
  *   than the one it was filed on, also gets `regression`, so it goes out first (#11160; flakyPromotions).
  *
@@ -50,10 +59,10 @@
  */
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readReport } from './journey-verdict.mjs';
+import { isJourneyFile, readReport } from './journey-verdict.mjs';
 import { countCall } from './api-count.mjs';
 
 export const JOURNEYS_WORKFLOW = 'Real-app journeys';
@@ -117,6 +126,62 @@ export function stepChanges(before, now) {
   return { newlyPassing: sortKeys(newlyPassing), newlyFailing: sortKeys(newlyFailing) };
 }
 
+/** The issue for a run file with no journey steps that is red on main (#14166). */
+export const RUN_FILE_ISSUE_PREFIX = 'Run file red on main: ';
+export const runFileIssueTitle = (file) => `${RUN_FILE_ISSUE_PREFIX}${file}`;
+
+/**
+ * Each run file with no journey steps in a report, by the verdict's reading (journey-verdict.mjs readReport `runTests`):
+ * { red: [{ file, failing: [{ title, status, first }] }], green: [file] }. A file is green only when every test in it
+ * passed (a pass on the retry counts, as it does for the seal); a file the run did not hold is neither. Pure, sorted.
+ */
+export function runFileStates(report) {
+  const red = [];
+  const green = [];
+  for (const [file, byTitle] of Object.entries(readReport(report).runTests ?? {})) {
+    // A journey file's tests with no step title (`part of #n`, a blocked clause) are the verdict's to judge, once they
+    // have passed on main; one that never passed is work not built yet, never a regression (#14211).
+    if (isJourneyFile(file)) continue;
+    const failing = Object.entries(byTitle)
+      .filter(([, x]) => x !== 'passed')
+      .map(([title, x]) => ({ title, status: x.status, first: x.first }));
+    if (failing.length) red.push({ file, failing: failing.sort((a, b) => a.title.localeCompare(b.title, 'en')) });
+    else green.push(file);
+  }
+  const byName = (a, b) => a.localeCompare(b, 'en');
+  return { red: red.sort((a, b) => byName(a.file, b.file)), green: green.sort(byName) };
+}
+
+/**
+ * Which "Run file red on main" issues to open and which to close, against the open ones. An open one on a journey file
+ * closes as filed in error (`journey: true`): journey files are no run files (#14211). Pure.
+ */
+export function runFileIssueActions({ red, green }, issues) {
+  const openBy = new Map(
+    issues.filter((i) => i.title.startsWith(RUN_FILE_ISSUE_PREFIX)).map((i) => [i.title.slice(RUN_FILE_ISSUE_PREFIX.length), i]),
+  );
+  const journey = [...openBy].filter(([file]) => isJourneyFile(file)).map(([file, issue]) => ({ file, issue, journey: true }));
+  return {
+    open: red.filter((r) => !openBy.has(r.file)),
+    close: [...green.filter((f) => openBy.has(f)).map((file) => ({ file, issue: openBy.get(file) })), ...journey],
+  };
+}
+
+/** The body of a "Run file red on main" issue. Pure. */
+export function runFileIssueBody({ file, failing }, { sha, runId, runUrl }, max = 20) {
+  const line = (t) => `- \`${t.title}\` (${t.status})${t.first ? `: ${t.first.slice(0, 200)}` : ''}`;
+  return [
+    `\`${file}\` has ${failing.length} failing test${failing.length === 1 ? '' : 's'} on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})), each on every try. It holds no journey step, so the run's verdict does not count it and the run can read green.`,
+    '',
+    ...failing.slice(0, max).map(line),
+    ...(failing.length > max ? [`- and ${failing.length - max} more (the run's report has them all)`] : []),
+    '',
+    'Until it is green, the seal holds every pull request that edits this file. Fix the file or the code it reads; never skip a test to get past it.',
+    '',
+    '_Opened by tooling/ci/post-merge-trust.mjs. It closes itself on the first run on main where every test in this file passes._',
+  ].join('\n');
+}
+
 /** What to do with a finished whole-run check. `previous` is the conclusion of the finished run before it. */
 export function decideCheck({ conclusion, attempt, previous }) {
   if (conclusion === 'success') return 'green';
@@ -141,6 +206,64 @@ const OUTSIDE_CAUSES = {
 export const outsideCause = (check) => (OUTSIDE_CAUSES[check] ? ['', OUTSIDE_CAUSES[check]] : []);
 
 export const checkIssueTitle = (check) => `Broken on main: ${check}`;
+
+/** The whole-run check whose break is bisected and reverted, and the workflow its steps come from. */
+export const MONEY_CHECK = 'Customer Money browser checks';
+export const MONEY_WORKFLOW_FILE = '.github/workflows/customer-money-browser.yml';
+/** The roll-up job's one step (#14094): red whenever a part is, never a red of its own, so it names no config. */
+export const MONEY_ROLLUP_STEP = 'Every part passed';
+
+/** Each step of the money check's workflow that runs one Playwright config, step name -> config path. Pure. */
+export function browserCheckSteps(workflowText) {
+  const steps = new Map();
+  let name = null;
+  for (const line of String(workflowText).split('\n')) {
+    const n = /^\s*- name:\s*(.+?)\s*$/.exec(line);
+    if (n) {
+      name = n[1].replace(/^(['"])(.*)\1$/, '$2');
+      continue;
+    }
+    const r = /^\s*run:\s*pnpm exec playwright test --config (\S+)\s*$/.exec(line);
+    if (r && name) steps.set(name, r[1]);
+  }
+  return steps;
+}
+
+/**
+ * The configs a red money run is bisected on: its failed steps' configs, the roll-up's aside. When a failed step runs no config (the build,
+ * the browser, the install) or no step is marked failed (a time limit), every config the workflow runs: the probe builds
+ * first, so a build break is found too. `jobs` the run's latest jobs with their steps. Pure.
+ */
+export function failingBrowserChecks(jobs, steps) {
+  const all = [...new Set(steps.values())];
+  const failed = (jobs ?? [])
+    .flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name))
+    .filter((n) => n !== MONEY_ROLLUP_STEP);
+  const named = failed.map((n) => steps.get(n));
+  return failed.length && named.every(Boolean) ? [...new Set(named)] : all;
+}
+
+/** main-bisect.yml's dispatch for a money break between `good` and `bad`. Pure. */
+export const moneyBisectDispatch = ({ good, bad, configs, runId }) => ({
+  ref: 'main',
+  inputs: { good, bad, tests: configs.join('\n'), red_run: String(runId) },
+});
+
+/** Start the bisect of a money break, which opens the culprit's revert (main-bisect.yml revert-open). Says what it did. */
+async function startMoneyBisect({ repo, runId, sha }, good) {
+  const steps = browserCheckSteps(readFileSync(MONEY_WORKFLOW_FILE, 'utf8'));
+  const jobs = await runJobs(`/repos/${repo}/actions/runs/${runId}/jobs?filter=latest`, async (p) => (await gh('GET', p)).json);
+  const configs = failingBrowserChecks(jobs, steps);
+  if (!configs.length) return `bisect not started: ${MONEY_WORKFLOW_FILE} runs no Playwright config`;
+  const r = await gh(
+    'POST',
+    `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`,
+    moneyBisectDispatch({ good, bad: sha, configs, runId }),
+  );
+  return [204, 0].includes(r.status)
+    ? `bisect started between ${good.slice(0, 10)} and ${sha.slice(0, 10)} on ${configs.join(', ')}`
+    : `bisect not started: HTTP ${r.status}`;
+}
 export const timeLimitIssueTitle = (check) => `Broken on main: ${check} (time limit)`;
 export const journeyIssueTitle = (journey) => `Journey broken on main: ${journey}`;
 export const setAsideIssueTitle = (row) => `Set aside on main until ${String(row.until).slice(0, 10)}: ${row.step.replace('#', ' #')}`;
@@ -601,10 +724,14 @@ async function wholeRunCheck(ctx) {
       '',
       ...breakingCommitLines(commits, url),
       ...outsideCause(name),
+      ...(name === MONEY_CHECK
+        ? ['', 'Main bisect searches these commits for the one that broke it and opens its revert, which merges by itself.']
+        : []),
       '',
       '_Opened by tooling/ci/post-merge-trust.mjs. Nothing is skipped or blocked; fix or revert the commit._',
     ].join('\n');
     console.log(await upsertIssue(repo, checkIssueTitle(name), body, ISSUE_LABELS.break));
+    if (name === MONEY_CHECK) console.log(await startMoneyBisect(ctx, prev.head_sha));
     return;
   }
   if (action === 'still-red') {
@@ -802,6 +929,41 @@ async function promoteFlaky({ repo, runId, sha, createdAt }, now, prev, prevRun)
   return lines;
 }
 
+/** Opens a "Run file red on main" issue for each red run file with no journey steps; closes one whose file is green. */
+async function runFileCheck({ repo, runId, sha, runUrl }, report) {
+  const states = runFileStates(report);
+  if (!states.red.length && !states.green.length) return null;
+  const { json: issues } = await gh(
+    'GET',
+    `/search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open in:title "${RUN_FILE_ISSUE_PREFIX.trim()}"`)}&per_page=100`,
+  );
+  if (!Array.isArray(issues?.items)) return ['- Open run-file issues not read, so none was opened or closed.'];
+  const { open, close } = runFileIssueActions(states, issues.items);
+  const lines = [];
+  for (const row of open) {
+    const { json } = await gh(
+      'POST',
+      `/repos/${repo}/issues`,
+      newIssuePayload(runFileIssueTitle(row.file), runFileIssueBody(row, { sha, runId, runUrl }), ISSUE_LABELS.break),
+    );
+    lines.push(`- ${row.file}: ${row.failing.length} failing, opened #${json?.number}`);
+  }
+  const tracked = new Set(issues.items.map((i) => i.title));
+  for (const row of states.red)
+    if (tracked.has(runFileIssueTitle(row.file))) lines.push(`- ${row.file}: ${row.failing.length} failing, its issue is open`);
+  for (const { file, issue, journey } of close) {
+    await closeIssue(
+      repo,
+      issue,
+      journey
+        ? `\`${file}\` is a journey file: the verdict judges its tests with no step title once they have passed on main, and one that never passed is work not built yet (#14211). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`
+        : `Every test in \`${file}\` passes on \`${sha.slice(0, 10)}\` ([run ${runId}](${runUrl})). Closing.\n\n_Closed by tooling/ci/post-merge-trust.mjs._`,
+    );
+    lines.push(journey ? `- ${file}: a journey file, closed #${issue.number}` : `- ${file}: green again, closed #${issue.number}`);
+  }
+  return lines;
+}
+
 async function journeysCheck(ctx) {
   const timeLine = await timeLimitCheck(ctx);
   if (timeLine) summary(['### Journeys time limit', '', timeLine]);
@@ -854,6 +1016,9 @@ async function journeysCheck(ctx) {
   if (!now)
     return summary([`### Journeys against earlier runs`, '', `Run ${runId} kept no journey report, so there is nothing to compare.`]);
   const nowStates = stepStates(now);
+  // Run files with no journey steps: the verdict leaves them out, so their red is told here (#14166).
+  const fileLines = await runFileCheck(ctx, now);
+  if (fileLines?.length) summary(['### Run files with no journey steps', '', ...fileLines]);
   const [prevRun] = earlier;
   const prev = prevRun ? await journeyReport(repo, prevRun.id) : null;
   const lines = ['### Journeys against earlier runs', ''];

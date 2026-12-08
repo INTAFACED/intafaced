@@ -122,7 +122,7 @@ function Approvers({ part }: { part: Part<readonly CustodyApprover[]> }) {
 }
 
 /** Open custody items: why custody and the ledger differ right now. Read-only; resolving one is done where its deposit is handled. */
-export function OpenItemsList({ part }: { part: Part<OpenItems> }) {
+function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   if (part.kind === 'failed') return <PartFailed name="Open custody items" part={part} />;
   const { items, sums } = part.data;
   if (part.data.total === 0)
@@ -169,7 +169,7 @@ export function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   );
 }
 
-export interface TaskPanelProps {
+interface TaskPanelProps {
   readonly task: CustodyTaskDetail;
   readonly userId: string;
   readonly now: Date;
@@ -179,7 +179,7 @@ export interface TaskPanelProps {
   readonly onClose: () => void;
 }
 
-export function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
+function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
   const [typed, setTyped] = useState('');
   const [decision, setDecision] = useState<Decision | null>(null);
   const gates = (['approve', 'reject', 'cancel'] as const).map((d) => [d, decisionGate(d, task, userId, now)] as const);
@@ -308,7 +308,7 @@ function Refusal({ refusal }: { refusal: RefusalView }) {
   );
 }
 
-export interface CustodyOpsViewProps {
+interface CustodyOpsViewProps {
   readonly read: CustodyOpsRead;
   readonly userId: string;
   readonly now: Date;
@@ -318,7 +318,7 @@ export interface CustodyOpsViewProps {
   readonly detail: React.ReactNode;
 }
 
-export function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
+function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
   return (
     <div className="co-page">
       <header className="co-row">

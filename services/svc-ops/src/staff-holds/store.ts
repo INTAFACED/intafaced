@@ -162,8 +162,6 @@ export const expiryBlocked = (movements: readonly MovementRow[]) =>
       !movements.some((m) => m.status === 'posted' && m.settledAt !== null && e.settledAt !== null && m.settledAt > e.settledAt),
   );
 
-/* ------------------------------------------------------------------ memory */
-
 export class MemoryStaffHoldStore implements StaffHoldStore {
   private holds = new Map<string, HoldRow>();
   private movements: MovementRow[] = [];
@@ -306,8 +304,6 @@ export class MemoryStaffHoldStore implements StaffHoldStore {
       .map((m) => ({ holdNo: m.holdNo, requestKey: m.requestKey }));
   }
 }
-
-/* -------------------------------------------------------------------- sql */
 
 type HoldDb = {
   hold_no: string;

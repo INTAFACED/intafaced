@@ -367,7 +367,6 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       killMutateDualControl: honesty.killMutateDualControl,
       // Reminder for operators reading JSON at 3am — full path list is in the runbook.
       releaseRule: 'reads and cancels pass under a kill; new commitments refuse (503 edge.module_killed)',
-      // ── ops.compliance / ops.analytics residual (wave 10 + 13) ────────────
       // #1551 mechanisms at the door: unset≠clear, invent freeze refuse,
       // partner_cleared refuse, warehouse dark — never silent green ticks.
       // Wave 13: region source honesty + network fail-closed on /api path.

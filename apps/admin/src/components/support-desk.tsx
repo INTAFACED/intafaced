@@ -37,7 +37,7 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
  * the founder who pressed it; there is no release from here, so it takes a second click.
  */
 
-export function QueueMetricsView({ read }: { read: QueueRead }) {
+function QueueMetricsView({ read }: { read: QueueRead }) {
   const m = queueMetrics(read);
   return (
     <div className="dk-stack" data-testid="queue-metrics">
@@ -66,7 +66,7 @@ export function QueueMetricsView({ read }: { read: QueueRead }) {
   );
 }
 
-export interface DeskViewProps {
+interface DeskViewProps {
   readonly queue: SupportQueueView | null;
   readonly ticket: SupportTicketView | null;
   readonly ticketId: string | null;
@@ -313,7 +313,7 @@ function TicketHistory({ rows, anyFailed }: { rows: readonly HistoryRow[]; anyFa
   );
 }
 
-export function SupportDeskView(p: DeskViewProps) {
+function SupportDeskView(p: DeskViewProps) {
   const q = p.queue;
   // A due time shows only once a response target is active and a request on this page started a clock under it.
   const showsDue = q?.queue.kind === 'ok' && q.queue.data.entries.some((e) => e.responseDue !== null);
@@ -435,7 +435,7 @@ export function SupportDeskView(p: DeskViewProps) {
 }
 
 /** The request id an address names (`/support/<id>`), or null for the desk itself. */
-export function addressTicketId(pathname: string): string | null {
+function addressTicketId(pathname: string): string | null {
   const match = /\/support\/([0-9a-fA-F-]{36})$/.exec(pathname);
   return match ? match[1]! : null;
 }

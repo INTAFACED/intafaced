@@ -162,10 +162,11 @@ export const TRADE_BOTS_GRID_GET = defineProcedure({
   path: 'bots.grid.get',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
   refusals: {},
-  input: z.object({ botId: z.string().min(1).max(64) }),
+  input: z.object({ botId: z.string().min(1).max(64), prepare: z.boolean().optional() }),
   output: gridAnswer,
   samples: [
     { verdict: 'accept', input: { botId: 'USDC' } },
+    { verdict: 'accept', input: { botId: 'USDC', prepare: true } },
     { verdict: 'refuse', input: 42 },
   ],
 });

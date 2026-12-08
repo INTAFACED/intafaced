@@ -4,7 +4,6 @@ import type { StepUpBegin } from './security-step-up';
 const closureBlocker = z.object({ code: z.string(), count: z.number().int() });
 const closureBalance = z.object({ assetId: z.string(), amount: z.string() });
 export const closureCheck = z.object({ blockers: z.array(closureBlocker), balances: z.array(closureBalance) });
-export type ClosureCheck = z.infer<typeof closureCheck>;
 
 const closureView = z.object({
   id: z.string().guid(),
@@ -18,7 +17,7 @@ const closureView = z.object({
 export type ClosureView = z.infer<typeof closureView>;
 export const closureStatus = z.object({ closure: closureView.nullable() });
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_SCOPE = 'identity.step_up.close_account';
 
 /** The body of `stepUp.begin` for closing or cancelling: the three fields the service re-hashes, the request id as target. */
 export function closeStepUp(intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin {

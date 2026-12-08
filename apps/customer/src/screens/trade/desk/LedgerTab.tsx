@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { BalanceEntry } from '../../../data/derive';
-import type { LedgerEntry, StatementJob } from '../../../features/trade/trade-api';
+import type { LedgerEntry, LedgerPage, StatementJob } from '../../../features/trade/trade-api';
 import { usePreferences } from '../../../shared/preferences';
+import { useResource, type Resource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { Amount, Button, StateBlock, DateInput } from '@intafaced/ui/lit';
@@ -30,52 +32,50 @@ export function LedgerTab({ balances }: { balances: Loadable<Record<string, Bala
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const api = useDeskApi();
-  const [read, setRead] = useState<Read>({ status: 'loading' });
+  // The first page, read on arrival and on Reload; older pages are read onto it.
+  const { resource, reload } = useResource((signal) => api.ledger({ limit: PAGE }, signal), `desk-ledger:${keyOf(api)}`);
+  const [paged, setPaged] = useState<{ first: Resource<LedgerPage>; read: Read } | null>(null);
+  const read: Read =
+    paged?.first === resource
+      ? paged.read
+      : resource.status === 'loading'
+        ? resource
+        : resource.status === 'failed'
+          ? { status: 'error' }
+          : { status: 'ready', entries: resource.data.entries, next: resource.data.nextCursor, more: false, failed: false };
   // Only the newest request may answer: a Reload makes any older page that lands later moot.
   const latest = useRef(0);
-  useEffect(() => {
-    const mounted = latest;
-    return () => void (mounted.current += 1);
-  }, []);
+  const again = () => {
+    latest.current += 1;
+    reload();
+  };
 
-  const load = useCallback(
-    async (after: LedgerEntry[] | null, cursor: string | null) => {
-      const mine = (latest.current += 1);
-      if (after) setRead({ status: 'ready', entries: after, next: cursor, more: true, failed: false });
-      else setRead({ status: 'loading' });
-      const result = await api.ledger({ limit: PAGE, ...(cursor ? { cursor } : {}) });
-      if (latest.current !== mine) return;
-      if (!result.ok) {
-        // An older page that fails keeps the lines already shown, and says so.
-        if (after) return setRead({ status: 'ready', entries: after, next: cursor, more: false, failed: true });
-        return setRead({ status: 'error' });
-      }
-      setRead({
-        status: 'ready',
-        entries: [...(after ?? []), ...result.data.entries],
-        next: result.data.nextCursor,
-        more: false,
-        failed: false,
-      });
-    },
-    [api],
-  );
-  useEffect(() => {
-    void load(null, null);
-  }, [load]);
+  const older = async (after: LedgerEntry[], cursor: string) => {
+    const mine = (latest.current += 1);
+    const first = resource;
+    setPaged({ first, read: { status: 'ready', entries: after, next: cursor, more: true, failed: false } });
+    const result = await api.ledger({ limit: PAGE, cursor });
+    if (latest.current !== mine) return;
+    // An older page that fails keeps the lines already shown, and says so.
+    if (!result.ok) return setPaged({ first, read: { status: 'ready', entries: after, next: cursor, more: false, failed: true } });
+    setPaged({
+      first,
+      read: { status: 'ready', entries: [...after, ...result.data.entries], next: result.data.nextCursor, more: false, failed: false },
+    });
+  };
 
   return (
     <div className="lt-stack">
       <div className="lt-row lt-row-between">
         <Statement />
-        <Button tone="secondary" size="sm" onClick={() => void load(null, null)}>
+        <Button tone="secondary" size="sm" onClick={again}>
           {t('Ledger reload')}
         </Button>
       </div>
       {read.status === 'loading' ? (
         <StateBlock kind="loading" label={t('Ledger loading')} />
       ) : read.status === 'error' ? (
-        <StateBlock kind="error" title={t('Ledger unreadable')} onRetry={() => void load(null, null)} retryLabel={t('Try again')} />
+        <StateBlock kind="error" title={t('Ledger unreadable')} onRetry={again} retryLabel={t('Try again')} />
       ) : read.entries.length === 0 ? (
         <StateBlock kind="empty" title={t('Ledger empty')} />
       ) : (
@@ -115,7 +115,7 @@ export function LedgerTab({ balances }: { balances: Loadable<Record<string, Bala
             </p>
           ) : null}
           {read.next ? (
-            <Button busy={read.more} tone="secondary" size="sm" onClick={() => void load(read.entries, read.next)}>
+            <Button busy={read.more} tone="secondary" size="sm" onClick={() => read.next && void older(read.entries, read.next)}>
               {t('Ledger more')}
             </Button>
           ) : (
@@ -271,7 +271,12 @@ function Statement() {
           {job ? (
             <p data-testid={job.status === 'failed' ? 'dk-note--bad' : undefined} className={NOTE[job.status]} role="status">
               {job.status === 'finished' && job.rows
-                ? t('Statement ready', { orders: job.rows.orders, trades: job.rows.trades, ledger: job.rows.ledger, id: job.id })
+                ? t('Statement ready', {
+                    orders: t('Statement orders', { count: job.rows.orders }),
+                    trades: t('Statement trades', { count: job.rows.trades }),
+                    ledger: t('Statement balance changes', { count: job.rows.ledger }),
+                    id: job.id,
+                  })
                 : job.status === 'failed'
                   ? t('Statement too large')
                   : t('Statement pending')}

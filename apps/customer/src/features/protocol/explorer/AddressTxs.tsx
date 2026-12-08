@@ -15,7 +15,7 @@ type AddressTxRow = ExplorerAddressTxsPage['rows'][number];
 type Transfer = AddressTxRow['transfers'][number];
 
 /** A transfer's amount in the token's own decimals, or its raw base units when the contract did not say. No float. */
-export function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
+function transferWords(transfer: Transfer, t: ExplorerTranslate): string {
   const { decimals, symbol, address } = transfer.token;
   const token = symbol ?? short(address);
   const amount = decimals === null ? t('rawUnits', { amount: transfer.amount }) : formatUnits(BigInt(transfer.amount), decimals);

@@ -65,8 +65,6 @@ const ID = '22222222-2222-4222-8222-222222222222';
 const uuid = z.guid();
 const ref = z.string().min(1);
 
-// ── Rooms ────────────────────────────────────────────────────────────────────
-
 /** The room kinds svc-academy holds (`roomKind`). */
 export const ACADEMY_ROOM_KINDS = ['general', 'futures', 'options', 'meme_war_room', 'forex', 'defi_lab', 'merchant_clinic'] as const;
 const roomKind = z.enum(ACADEMY_ROOM_KINDS);
@@ -406,8 +404,6 @@ export const ACADEMY_UPDATE_SCENE = defineProcedure({
   ],
 });
 
-// ── Course discussions ───────────────────────────────────────────────────────
-
 const COURSE = { 'academy.course_not_found': 'NOT_FOUND', 'academy.enrolment_required': 'FORBIDDEN' } as const;
 const POST = { 'academy.post_not_found': 'NOT_FOUND', 'academy.conversation_not_found': 'NOT_FOUND' } as const;
 const WRITING = {
@@ -630,8 +626,6 @@ export const ACADEMY_REPORT_DISCUSSION_POST = defineProcedure({
   ],
 });
 
-// ── The reader and its certificates ─────────────────────────────────────────
-
 /** One curriculum item as the reader opens it, in the locale asked for or its fallback. */
 export const academyLocalizedItemSchema = academyCurriculumSummarySchema.extend({
   body: z.string(),
@@ -832,8 +826,6 @@ export const ACADEMY_GRANT_CERT = defineProcedure({
   ],
 });
 
-// ── Quizzes ──────────────────────────────────────────────────────────────────
-
 const QUIZ = {
   'academy.access_code_invalid': 'FORBIDDEN',
   'academy.assessment_invalid': 'BAD_REQUEST',
@@ -936,8 +928,6 @@ export const ACADEMY_ASSESSMENT_REVIEW = defineProcedure({
     { verdict: 'refuse', input: { attemptId: ID, slug: 'perps-quiz' } },
   ],
 });
-
-// ── Progress and the planner ─────────────────────────────────────────────────
 
 const TODO = { 'academy.todo_not_found': 'NOT_FOUND' } as const;
 const GOAL = { 'academy.goal_invalid': 'BAD_REQUEST' } as const;

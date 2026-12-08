@@ -32,7 +32,6 @@ export {
   networkLabel,
   plainReason,
   PROTOCOL_ACTIONS,
-  standingBlockers,
 };
 export type { Blocker, BlockerCode, ProtocolAction, ProtocolSnapshot, Source };
 

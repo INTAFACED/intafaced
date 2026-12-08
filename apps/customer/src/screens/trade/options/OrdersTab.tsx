@@ -31,7 +31,7 @@ function Section({
   return (
     <section aria-label={title} className="lt-stack">
       <div className="flex items-center justify-between">
-        <h3 className="m-0 text-md font-medium text-fg">{title}</h3>
+        <h3 className="lt-panel-title">{title}</h3>
         <Freshness asOf={asOfOf(load)} now={now} />
       </div>
       {load.status === 'loading' || load.status === 'empty' ? (
@@ -135,7 +135,7 @@ export function OrdersTab({
       key: 'symbol',
       label: t('Contract'),
       ltr: true,
-      cell: (o) => <span className="font-mono">{o.symbol}</span>,
+      cell: (o) => <span className="lt-mono">{o.symbol}</span>,
     },
     { key: 'side', label: t('Side'), cell: (o) => (o.side === 'buy' ? t('Buy') : t('Sell')) },
     { key: 'type', label: t('Type'), cell: () => t('Limit') },
@@ -189,13 +189,9 @@ export function OrdersTab({
         </div>
       ) : null}
       {batch ? (
-        <section
-          aria-label={t('Cancel all result title')}
-          aria-live="polite"
-          className="flex flex-col gap-1 rounded-sm border border-line bg-panel p-3"
-        >
-          <h3 className="m-0 text-base font-medium text-fg">{t('Cancel all result title')}</h3>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm text-fg">
+        <section aria-label={t('Cancel all result title')} aria-live="polite" className="lt-panel">
+          <h3 className="lt-text lt-strong">{t('Cancel all result title')}</h3>
+          <ul className="lt-small m-0 flex list-none flex-col gap-0.5 p-0">
             {CANCEL_BUCKET_ORDER.map((bucket) => {
               const counts = cancelCounts(batch.rows, batch.total, { running: batch.running });
               if (bucket !== 'cancelled' && counts[bucket] === 0) return null;
@@ -214,10 +210,10 @@ export function OrdersTab({
               </li>
             ) : null}
           </ul>
-          <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-xs text-fg-2">
+          <ul className="lt-label m-0 flex list-none flex-col gap-0.5 p-0">
             {batch.rows.map((r) => (
               <li key={r.id}>
-                <span className="font-mono text-fg">{r.symbol}</span> {r.text}
+                <span className="lt-mono">{r.symbol}</span> {r.text}
               </li>
             ))}
           </ul>

@@ -4,8 +4,6 @@ import { asset, campaignDecimal, campaignRewardSchema, id, iso } from './campaig
 /** The refusals a referral programme (J-campaigns-06) names; `campaigns-kinds.ts` adds them to `CAMPAIGN_REFUSAL_CODES`. */
 export const REFERRAL_REFUSAL_CODES = ['campaigns.referral_invalid', 'campaigns.criteria_unset'] as const;
 
-// ── Referral programmes (CM-referral-02, J-campaigns-06) ─────────────────────────────────────────────────────────────
-
 /**
  * What makes an invitee qualified under a referral programme (ENGINE EL-8, RF-5): the verification tier they reach, a
  * crypto deposit of at least `depositMin` and spot trades worth at least `tradeVolumeMin` (in fills quoted in `asset`),

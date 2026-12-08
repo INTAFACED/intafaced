@@ -1,0 +1,86 @@
+# A merged bug fix's own test, shown failing on the code before the fix, after the merge.
+#
+# CI's Bug test on the base job (ci.yml `bug-test`) shows a fix's test failing on the code before the fix while its pull
+# request is open. A fix that merged before that job existed, or whose pull request was not linked to its bug, was never
+# shown so, though its test catches the bug. This replays one such fix, started by hand on the default branch with the
+# bug and the merged pull request. Main's copy of tooling/ci/bug-test-base.mjs checks that the pull request merged into
+# the default branch and that the bug's last close, as GitHub recorded it, names that pull request or its merge commit
+# (`--merged`; its body and branch are never read), and refuses a fix that changes `.github/`. The same run as the open
+# pull request's then judges the merge commit against its first parent.
+#
+# Nothing of the fix runs as a step of this job: the merge commit's install, build and tests run only inside the judge's
+# step, their output fenced (#12345). There is no database, bus or chain: the test databases would come from today's
+# schemas, not the code before the fix, so a test that needs one is not replayed. With CI=true, the one sanctioned
+# probe (packages/db/src/testing.ts postgresAvailable) throws a plain Error where Postgres is missing, never an
+# assertion, so such a test is never shown failing here. The job keeps the open pull request's job
+# name, and the run is named after the bug and the pull request, so a reader of its notices can tell what it proved. A
+# run on any other branch does nothing: the code that judges is main's, never a branch's.
+name: Bug test on a merged fix
+run-name: 'Bug test on the base: #${{ inputs.issue }} by #${{ inputs.pr }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: The bug issue the merged pull request fixed
+        required: true
+        type: string
+      pr:
+        description: The merged pull request whose tests are judged on the commit before its merge
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  bug-test:
+    name: Bug test on the base
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30 # as ci.yml's bug-test: the install and one package's tests, about 5 min
+    permissions:
+      contents: read
+      issues: read # the bug's labels and its close
+      pull-requests: read # the merged pull request and its files
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merged code under test runs in this checkout: no token stays in .git/config for it to read. The repository
+          # is public, so the fetch of the merge commit below needs none.
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No pnpm store cache: the merge commit's install must not save a store that main's own runs restore.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Which merged fix this replays (rules from main)
+        id: fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ISSUE: ${{ inputs.issue }}
+          PR: ${{ inputs.pr }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rules" HEAD
+          script="$RUNNER_TEMP/rules/tooling/ci/bug-test-base.mjs"
+          echo "script=$script" >> "$GITHUB_OUTPUT"
+          node "$script" --merged "$PR" --issue "$ISSUE"
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
+      - name: The fix's merge commit and the commit before it
+        env:
+          SHA: ${{ steps.fix.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=2 origin "$SHA"
+          git checkout -q --detach "$SHA"
+      # The last step: the fix's install, build and tests run only inside it, fenced, so none can write a later step's
+      # environment or a notice of this job.
+      - name: The test for issue ${{ inputs.issue }} on the code before the fix
+        env:
+          ISSUE: ${{ inputs.issue }}
+          SCRIPT: ${{ steps.fix.outputs.script }}
+        run: node "$SCRIPT" --issue "$ISSUE" --base HEAD^1 --install

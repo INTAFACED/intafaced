@@ -267,8 +267,6 @@ export interface PayCustodyDepositPort {
   records(input: PayCustodyDepositRecordsInput): Promise<PayCustodyDepositRecordsResult>;
 }
 
-// ── Open custody items: what custody received or lost that the ledger does not show (founder, OPS-reconciliation-02) ─────
-
 /**
  * The statuses of a deposit custody received but the ledger has not credited: each is held until a rule or a person lets it
  * through, and posts nothing while held (`custody/deposits/book.ts`). A row that ever started a credit is never one of these.
@@ -362,8 +360,6 @@ export const payCustodyOpenItemsReplySchema = z
   })
   .strict();
 export type PayCustodyOpenItemsReply = z.infer<typeof payCustodyOpenItemsReplySchema>;
-
-// ── Inbound travel rule on a deposit (W-deposit-07, W-compliance-notices-05) ───────────────────────────────────────────────
 
 /** Where a deposit held for the travel rule stands. `released` is the one state that lets it be credited. */
 export const PAY_DEPOSIT_TRAVEL_RULE_STATES = [

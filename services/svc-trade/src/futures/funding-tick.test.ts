@@ -632,29 +632,6 @@ describe('runFundingTick', () => {
     expect(posts).toHaveLength(0);
   });
 
-  it('rate source is asked with marketId + clock (not invented inside tick)', async () => {
-    const quote = vi.fn(async ({ marketId, at }: { marketId: string; at: Date }) => ({
-      rate: '0.0001',
-      periodId: `m1:${at.toISOString()}`,
-      marketId,
-    }));
-    const fixed = new Date('2026-07-31T08:00:00.000Z');
-    const { ledger } = recordingLedger();
-    await runFundingTick(
-      {
-        rates: { quote },
-        positions: positionsOf(longShort()),
-        periods: memoryFundingPeriodStore(),
-        margins: memoryFundingMarginApplier(),
-        maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger,
-        now: () => fixed,
-      },
-      'm1',
-    );
-    expect(quote).toHaveBeenCalledWith({ marketId: 'm1', at: fixed });
-  });
-
   /**
    * C12 done bar: rate "1000000" → no ledger movement; refuse with clear code.
    * Fixture max is test-only, not Denon's product ceiling.

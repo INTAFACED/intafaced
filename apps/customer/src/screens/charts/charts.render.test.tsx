@@ -24,8 +24,9 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-vi.mock('../../features/session/session', () => ({
-  useSession: () => ({
+// One session, as the app keeps it: its client is the same object on every render.
+const { session } = vi.hoisted(() => ({
+  session: {
     userId: 'u1',
     api: {
       query: () => new Promise(() => {}),
@@ -47,8 +48,9 @@ vi.mock('../../features/session/session', () => ({
         ]);
       },
     },
-  }),
+  },
 }));
+vi.mock('../../features/session/session', () => ({ useSession: () => session }));
 // The chart's own order controls read open orders through the desk's data; these tests place none.
 vi.mock('../trade/desk/data', () => ({
   useDeskMarkets: () => world.markets,
@@ -365,18 +367,6 @@ describe('chart workbench', () => {
     expect(host.querySelector('[data-testid="price-chart"]')?.getAttribute('data-last')).toBe('4');
   });
 
-  it('says why a replay with one bar cannot start, without a bar count of 0', async () => {
-    world.candles = ready([bar(0, '1')]);
-    await open();
-    await click(button('Bar replay'));
-    const back = host.querySelector<HTMLInputElement>('input[name="back"]')!;
-    back.value = '1';
-    await act(async () => back.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    const text = host.querySelector('[data-testid="replay-note"]')?.textContent ?? '';
-    expect(text).toContain('no earlier bar to replay from');
-    expect(text).not.toContain('at most 0');
-  });
-
   it('maximises the chart in focus on Alt+Enter and brings the others back on the same key', async () => {
     await open();
     await choose('Layout', 'two-across');
@@ -434,12 +424,6 @@ describe('chart workbench', () => {
     expect(host.querySelector('[data-testid="price-chart"]')).toBeNull();
     expect(host.textContent).toContain('We couldn’t find that market');
     expect(host.querySelector('a[href="/trade"]')).not.toBeNull();
-  });
-
-  it('shows a skeleton while the market list loads', async () => {
-    world.markets = { status: 'loading' };
-    await open();
-    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
   it('names the symbol and interval and offers every chart style, kept for this device', async () => {

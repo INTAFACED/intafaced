@@ -1,3 +1,4 @@
+// Two checks of the shell's top bar on the demo world: its menus at phone size, and its fit at computer widths (below).
 // At phone size the bottom dock (Home, Money, Trade, Pay, More) floats over the foot of every room. A menu the top bar
 // opens must stay reachable above it: every control in the menu, scrolled into view, is what a tap at its centre reaches,
 // and the menu itself ends above the dock. The account menu's Sign out once sat under the dock, so a tester could not tap
@@ -72,4 +73,36 @@ for (const phone of PHONES) {
       expect(hidden, `controls in the ${key} a tap cannot reach`).toEqual([]);
     });
   }
+}
+
+// On a computer the same bar fits the window at every width: the search gives up its room first, so the bell and the
+// account menu stay in view and no page scrolls sideways (issue 13387: 77 px too wide at 1024).
+const ROOMS = ['/home', '/trade', '/coin/HYPE', '/trade/spot/PURR-USDC', '/charts', '/trade/screener'];
+for (const path of ROOMS) {
+  test(`${path} from 1024 px wide: the bell and the account menu are in view and the page does not scroll sideways`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'top_bar_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto(path);
+    const bar = page.getByRole('banner').first();
+    await expect(bar.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible();
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+    const over = [];
+    for (let width = 1024; width <= 1440; width += 8) {
+      await page.setViewportSize({ width, height: 768 });
+      const seen = await page.evaluate(() => {
+        const edge = document.documentElement.clientWidth;
+        const keys = [...document.querySelectorAll('header button')].filter((el) =>
+          /^(Account menu|Notifications)/.test(el.getAttribute('aria-label') ?? ''),
+        );
+        return { edge, page: document.documentElement.scrollWidth, keys: keys.map((el) => Math.ceil(el.getBoundingClientRect().right)) };
+      });
+      expect(seen.keys, `the bell and the account menu at ${width} px`).toHaveLength(2);
+      if (Math.max(seen.page, ...seen.keys) > seen.edge) over.push({ width, ...seen });
+    }
+    expect(over, 'widths where the page or the bar is wider than the window').toEqual([]);
+  });
 }

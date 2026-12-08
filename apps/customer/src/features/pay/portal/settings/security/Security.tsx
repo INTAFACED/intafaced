@@ -36,7 +36,7 @@ export function Security() {
 }
 
 /** `kybStatus` is the business check as the service reports it; null when it could not be read. */
-export function SecurityView({
+function SecurityView({
   role,
   interactive,
   kybStatus,

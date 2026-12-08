@@ -62,7 +62,7 @@ export function BlotterTable({
             key: 'order',
             label: t('Order'),
             ltr: true,
-            cell: (r: BlotterRow) => <span className="font-mono text-xs">{orderIdOf(r)}</span>,
+            cell: (r: BlotterRow) => <span className="lt-mono lt-label">{orderIdOf(r)}</span>,
           } satisfies Column<BlotterRow>,
         ]
       : []),
@@ -146,7 +146,7 @@ export function useCancelFlow(onDone: () => void) {
       <>
         <WriteNotice writer={writer} onCheck={(id) => void check(id)} done={t('Order cancelled')} />
         {note ? (
-          <p role="status" className="m-0 text-sm text-fg">
+          <p role="status" className="lt-text lt-small">
             {note}
           </p>
         ) : null}

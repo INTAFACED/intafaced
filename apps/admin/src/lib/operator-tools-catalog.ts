@@ -35,7 +35,7 @@ import {
 /**
  * OPERATOR TOOLS ALREADY MOUNTED ON THE EDGE — inventory, not invention.
  *
- * ── Why this file exists ────────────────────────────────────────────────────
+ * ── Why this file exists
  *
  * `apps/admin` only reached kill-switches and ledger freeze. Roughly twenty
  * genuine operator procedures were already mounted behind `/api/*` with admin
@@ -47,7 +47,7 @@ import {
  * here invents a backend. If a row is wrong, the edge returns a real error —
  * never a local green success for a money or compliance mutation.
  *
- * ── Authority mapping ───────────────────────────────────────────────────────
+ * ── Authority mapping
  *
  *   · `module`   → `ADMIN_OPERATOR_TOKEN`  (admin:write / admin:read / admin:compliance)
  *   · `treasury` → `ADMIN_TREASURY_TOKEN`  (admin:treasury — money plane)
@@ -68,16 +68,16 @@ export function usesAccountConsole(toolId: string): boolean {
   return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity', 'pay.merchantState.set'].includes(toolId);
 }
 
-export type ToolKind = 'query' | 'mutation';
+type ToolKind = 'query' | 'mutation';
 
 /** Edge module prefix under `/api/<module>/trpc/...`. */
-export type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
+type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
 export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
-export type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
+type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
-export interface ToolField {
+interface ToolField {
   readonly name: string;
   readonly type: FieldType;
   /** Shown next to the control. */
@@ -112,14 +112,13 @@ export interface OperatorTool {
 }
 
 /** A tool's edge module, path and kind, from the call's record in @intafaced/contracts. */
-export const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
+const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
   edgeModule: record.module,
   procedure: record.path,
   kind: record.kind,
 });
 
 export const OPERATOR_TOOLS: readonly OperatorTool[] = [
-  // ── Identity / compliance ─────────────────────────────────────────────────
   {
     id: 'identity.kyc.pending',
     group: 'identity',
@@ -278,7 +277,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     fields: [{ name: 'userId', type: 'uuid', label: 'User id', required: true }],
   },
 
-  // ── Bank ops (admin:treasury) ──────────────────────────────────────────────
   {
     id: 'bank.ops.runDueTransfers',
     group: 'bank',
@@ -349,7 +347,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     fields: [{ name: 'debtAssetId', type: 'string', label: 'Debt asset id', required: true, placeholder: 'USDT' }],
   },
 
-  // ── Pay ────────────────────────────────────────────────────────────────────
   {
     id: 'pay.merchantState.history',
     group: 'pay',
@@ -403,7 +400,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Token ──────────────────────────────────────────────────────────────────
   {
     id: 'token.mintEpoch',
     group: 'token',
@@ -437,7 +433,6 @@ export const OPERATOR_TOOLS: readonly OperatorTool[] = [
     ],
   },
 
-  // ── Academy ────────────────────────────────────────────────────────────────
   {
     id: 'academy.ambassadors',
     group: 'academy',

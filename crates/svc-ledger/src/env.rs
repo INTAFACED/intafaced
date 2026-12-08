@@ -32,6 +32,8 @@ pub struct LedgerEnv {
     pub clock_skew_bound_ms: Option<i64>,
     /// `idempotencyConflictMode`: `refuse` in production posture whatever is set.
     pub idempotency_conflict_mode: &'static str,
+    /// `isProductionPosture(env)`: a name claimed under the shared secret binds (`Posting::binding_claimed_names`).
+    pub production_posture: bool,
     /// `railStatementUrls`: rail id to its statement address.
     pub rail_statement_urls: BTreeMap<String, String>,
     /// `openItemsUrls`: rail id to its open-items address.
@@ -274,7 +276,8 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     } else {
         "detect"
     };
-    let idempotency_conflict_mode = if service_kit::posture::is_production_posture(source) {
+    let production_posture = service_kit::posture::is_production_posture(source);
+    let idempotency_conflict_mode = if production_posture {
         "refuse"
     } else {
         configured
@@ -283,6 +286,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
         json,
         clock_skew_bound_ms,
         idempotency_conflict_mode,
+        production_posture,
         rail_statement_urls,
         open_items_urls,
         report_urls,

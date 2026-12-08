@@ -316,8 +316,6 @@ function Payouts({ portal, merchantId }: { portal: PortalApi; merchantId: string
   );
 }
 
-// ---- detail ---------------------------------------------------------------------------------------------
-
 /** `/pay/payouts/:id` (the id is the settlement's): who asked, who approved, your limit, and what happened to the money. */
 function PayoutDetailPage({
   portal,

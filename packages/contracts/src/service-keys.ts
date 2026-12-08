@@ -19,7 +19,6 @@ export const SERVICE_NAMES = [
   'svc-campaigns',
   'svc-edge',
   'svc-execution',
-  'svc-fix',
   'svc-identity',
   'svc-ledger',
   'svc-market',

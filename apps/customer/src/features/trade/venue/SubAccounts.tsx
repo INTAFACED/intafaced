@@ -1,7 +1,7 @@
 import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { canonicalDecimal, draftId, keys, type AsOf, type VenueBalance } from '../venue-api';
+import { canonicalDecimal, draftId, isNotOffered, keys, type AsOf, type VenueBalance } from '../venue-api';
 import {
   AsOfLine,
   BalanceTable,
@@ -92,7 +92,11 @@ export function SubAccountsPanel({
         {t('Sub-accounts')} <TestMark test={test} />
       </h2>
       <p className="lt-quiet">{t('Sub-accounts why')}</p>
-      {subs.failure ? (
+      {isNotOffered(subs.failure) ? (
+        <p className="lt-quiet" data-line="not-published">
+          {t('Sub-accounts not published')}
+        </p>
+      ) : subs.failure ? (
         <p className="lt-note lt-note-bad" role="alert" data-refusal={subs.failure.code}>
           {t('Sub-accounts not offered', { detail: subs.failure.message })}
         </p>
@@ -101,13 +105,19 @@ export function SubAccountsPanel({
       {list.map((s) => (
         <SubAccountBalances key={s.subAccount} owner={owner} subAccount={s.subAccount} name={s.name} />
       ))}
-      <label className="lt-field">
-        <span>{t('Sub-account name')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
-      </label>
-      <Button tone="secondary" onClick={() => void open()}>
-        {t('Open sub-account')}
-      </Button>
+      {/* Opening one is offered only once the venue answers its sub-accounts: a venue that publishes none refuses the
+          opening too (packages/venue-hyperliquid/src/not-offered.ts), so nothing here asks a person to sign it. */}
+      {subs.data ? (
+        <>
+          <label className="lt-field">
+            <span>{t('Sub-account name')}</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} aria-label={t('Sub-account name')} />
+          </label>
+          <Button tone="secondary" onClick={() => void open()}>
+            {t('Open sub-account')}
+          </Button>
+        </>
+      ) : null}
       {list.length > 0 ? (
         <>
           <label className="lt-field">

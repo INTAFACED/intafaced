@@ -20,7 +20,7 @@ const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
 };
 
 /** A signed percent to two places, rounded half up, for display only: "-10.004" is "−10.00%". */
-export function percentText(value: string): string {
+function percentText(value: string): string {
   const negative = value.startsWith('-');
   const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
   let cents = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));

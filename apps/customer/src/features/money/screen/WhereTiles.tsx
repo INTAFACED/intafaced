@@ -5,7 +5,7 @@ import type { PartnerWithdrawable } from '..';
 import { displayAmount } from '../../../shared/money';
 import { fmtPct } from './deps';
 import { Shown, usdParts } from './money-parts';
-import type { Standing } from './standing';
+import { collateralPar, type Standing } from './standing';
 import type { VenueRead } from './standing-data';
 import type { WalletRead } from './where-it-sits';
 import { tilesOf, type LockedPart, type Tile } from './where-tiles';
@@ -35,6 +35,9 @@ function joined(items: readonly string[], t: T): string {
  * each a figure and one sentence, over one bar of their shares. Each figure is worked out from what the page already
  * reads (`where-tiles.ts`), at the prices the total uses; a source not read says so in words, never as zero.
  */
+/** An asset as a person reads it: the perp account's `USDC-PERP` is USDC. */
+const shownAsset = (asset: string): string => collateralPar(asset) ?? asset;
+
 export function WhereTiles({
   standing,
   venue,
@@ -76,7 +79,7 @@ export function WhereTiles({
   const free = [
     ...new Set([
       ...(wallet.data?.ok ? wallet.data.rows.filter((r) => /[1-9]/.test(r.amount)).map((r) => r.symbol) : []),
-      ...(venue.data?.rows ?? []).filter((r) => /[1-9]/.test(r.withdrawable)).map((r) => r.asset),
+      ...(venue.data?.rows ?? []).filter((r) => /[1-9]/.test(r.withdrawable)).map((r) => shownAsset(r.asset)),
       ...(partner.state === 'read' ? partner.rows.filter((r) => r.amount !== null && /[1-9]/.test(r.amount)).map((r) => r.asset) : []),
     ]),
   ];
@@ -98,7 +101,7 @@ export function WhereTiles({
     locked:
       tiles.lockedParts.length > 0
         ? `${joined(
-            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: displayAmount(p.amount), asset: p.asset })),
+            tiles.lockedParts.map((p) => t(LOCKED_WORD[p.kind], { amount: displayAmount(p.amount), asset: shownAsset(p.asset) })),
             t,
           )}.`
         : t('Tile locked none'),

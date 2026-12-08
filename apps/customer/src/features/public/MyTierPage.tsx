@@ -1,5 +1,6 @@
 // volt-room: /fees/my-tier
 import { useMemo, type ReactNode } from 'react';
+import { Button } from '@intafaced/ui/lit';
 import { FirstState, ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { BadgePercent } from 'lucide-react';
 import { useDataEnv, useSource } from '../../data/hooks';
@@ -91,9 +92,9 @@ export function MyTierView({
             {load.status === 'error' ? (
               <p role="alert">
                 {copy.t('failed')}{' '}
-                <button type="button" className="lt-link" onClick={load.retry}>
+                <Button tone="quiet" onClick={load.retry}>
                   {copy.t('retry')}
-                </button>
+                </Button>
               </p>
             ) : null}
             {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}

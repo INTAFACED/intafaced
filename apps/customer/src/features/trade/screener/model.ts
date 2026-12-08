@@ -53,7 +53,6 @@ export const BLANK_FILTERS: ScreenFilters = {
   universe: 'all',
   listId: null,
 };
-export const DEFAULT_COLUMNS: readonly ScreenColumn[] = ['last', 'change', 'volume'];
 
 /** A bound as typed: trimmed, and blank (or not a decimal) is null, never zero. */
 export function boundOf(text: string): string | null {
@@ -120,7 +119,7 @@ export function orderRows(rows: readonly Row[], sort: ScreenSort | undefined, ki
 }
 
 /** The filter steps in the order they are applied; the empty state names the first that leaves nothing. */
-export type FilterStep = 'universe' | 'quote' | 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
+type FilterStep = 'universe' | 'quote' | 'changeMin' | 'changeMax' | 'volumeMin' | 'lastMin' | 'lastMax';
 const STEPS: readonly FilterStep[] = ['universe', 'quote', 'changeMin', 'changeMax', 'volumeMin', 'lastMin', 'lastMax'];
 
 /** A 24 h change ratio ("0.0512") in percent points as a scaled bigint, so it compares with a typed "5". */
@@ -198,7 +197,7 @@ export function screen(
 /** The open hour/day bar's start for a timeframe, in epoch ms. */
 const TIMEFRAME_MS: Record<Exclude<ScreenTimeframe, '24h'>, number> = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 export const isCandleTimeframe = (tf: ScreenTimeframe): tf is Exclude<ScreenTimeframe, '24h'> => tf !== '24h';
-export const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
+const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
 
 /** [time, open, high, low, close, volume] as the candle read sends it. */
 export type CandleRow = readonly [number, string, string, string, string, string];

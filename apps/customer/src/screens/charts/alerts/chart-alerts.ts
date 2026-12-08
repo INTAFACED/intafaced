@@ -31,3 +31,41 @@ export function alertsOnMarket(
   if (!market || !userId) return [];
   return alerts.filter((alert) => alert.userId === userId && isOpenPriceAlert(alert) && alert.marketId === market.id);
 }
+
+/** A label already on the chart, in pixels from the overlay's inline start and top. */
+export interface TakenBox {
+  start: number;
+  end: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Where each alert handle starts along the line, from the overlay's inline start: at `first`, or just past the
+ * end of every label it would otherwise cover at its height (an order's handle, the preview, another alert). Handles are
+ * placed in order, each taking its room before the next, so two alerts close together sit side by side, never stacked.
+ */
+export function alertHandleStarts(
+  handles: readonly { top: number; bottom: number; width: number }[],
+  taken: readonly TakenBox[],
+  first: number,
+  gap: number,
+): number[] {
+  const boxes = [...taken];
+  return handles.map((handle) => {
+    let start = first;
+    for (let moved = true; moved;) {
+      moved = false;
+      for (const box of boxes) {
+        const sameHeight = box.top < handle.bottom && handle.top < box.bottom;
+        const sameRun = box.start < start + handle.width && start < box.end;
+        if (sameHeight && sameRun) {
+          start = box.end + gap;
+          moved = true;
+        }
+      }
+    }
+    boxes.push({ start, end: start + handle.width, top: handle.top, bottom: handle.bottom });
+    return start;
+  });
+}

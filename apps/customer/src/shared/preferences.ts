@@ -18,9 +18,17 @@ const fields = z.object({
   hideBalances: z.boolean().default(false),
   /** Gains and losses drawn in a pair told apart without red and green (the account's `ui.view.accessibleColours`). */
   accessibleColours: z.boolean().default(false),
-  /** Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Off until the person turns one on. */
-  soundLoading: z.boolean().default(false),
+  /**
+   * Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Loading starts on and Trading off,
+   * as the redesign's App Display page opens (`desk-defaults.test.ts`).
+   */
+  soundLoading: z.boolean().default(true),
   soundTrading: z.boolean().default(false),
+  /**
+   * The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`; the account's `ui.view.deskKeys`). On until the
+   * person turns them off, so speech input or a stray press can't open an order review or start the flatten hold (WCAG 2.1.4).
+   */
+  deskKeys: z.boolean().default(true),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),
   upColor: z.enum(['green', 'red']).default('green'),
@@ -211,7 +219,7 @@ function remembered<T extends string>(search: string, param: string, key: string
 }
 
 /** `light` only when the light preview (`?scheme=light`) was asked for on this device; dark otherwise. */
-export function resolvePreviewScheme(search: string = typeof location === 'undefined' ? '' : location.search): 'light' | 'dark' {
+function resolvePreviewScheme(search: string = typeof location === 'undefined' ? '' : location.search): 'light' | 'dark' {
   return remembered(search, 'scheme', SCHEME_KEY, ['light'] as const, 'dark') ?? 'dark';
 }
 

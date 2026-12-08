@@ -15,9 +15,7 @@ import type { Candle } from '../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TOKENS = ['--if-bg', '--if-fg-2', '--if-grid', '--if-line', '--if-up', '--if-down', '--if-lime'];
-const UP = 'rgb(4, 4, 4)';
-const DOWN = 'rgb(5, 5, 5)';
+const TOKENS = ['--lit-page', '--lit-text-2', '--lit-line', '--lit-line-strong', '--market-up', '--market-down', '--lit-text-1'];
 
 interface Series {
   kind: unknown;
@@ -28,6 +26,8 @@ let series: Series[];
 let chartApplied: Record<string, unknown>[];
 let crosshairMoves: Array<(param: unknown) => void>;
 let setCrosshair: ReturnType<typeof vi.fn>;
+let ranges: Array<{ from: number; to: number }>;
+let rangeMoves: Array<(range: { from: number; to: number }) => void>;
 
 function fakeSeries(kind: unknown): Series & Record<string, unknown> {
   let data: unknown[] = [];
@@ -61,11 +61,16 @@ beforeEach(() => {
   chartApplied = [];
   crosshairMoves = [];
   setCrosshair = vi.fn();
+  ranges = [];
+  rangeMoves = [];
   const timeScale = {
     fitContent: () => undefined,
-    subscribeVisibleLogicalRangeChange: () => undefined,
+    subscribeVisibleLogicalRangeChange: (f: (range: { from: number; to: number }) => void) => void rangeMoves.push(f),
     unsubscribeVisibleLogicalRangeChange: () => undefined,
     getVisibleLogicalRange: () => null,
+    setVisibleLogicalRange: (range: { from: number; to: number }) => void ranges.push(range),
+    // A compared market's history is 100 hourly bars longer than the main market's, whose first bar is at 3600 s.
+    timeToIndex: (time: number) => 99 + time / 3600,
   };
   win.LightweightCharts = {
     createChart: () => ({
@@ -104,7 +109,7 @@ const BARS: Candle[] = [
   { t: 7_200_000, o: '60030', h: '60250.5', l: '59800', c: '60200', v: '1', filled: false },
 ];
 
-async function draw(look: ChartLook, style: ChartStyle = 'candles') {
+async function draw(look: ChartLook, style: ChartStyle = 'candles', more: Partial<Parameters<typeof WorkbenchChart>[0]> = {}) {
   await act(async () =>
     root.render(
       <ChartLookContext.Provider value={look}>
@@ -117,6 +122,7 @@ async function draw(look: ChartLook, style: ChartStyle = 'candles') {
           tickSize="0.01"
           timeZone="UTC"
           labels={{ open: 'O', high: 'H', low: 'L', close: 'C', change: 'Chg', chart: 'TEST chart', keys: 'keys' }}
+          {...more}
         />
       </ChartLookContext.Provider>,
     ),
@@ -131,24 +137,6 @@ const lastMain = () => main().applied[main().applied.length - 1]!;
 const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
 
 describe('the full chart draws the account’s chart look', () => {
-  it('with the default look, draws as before and adds no line', async () => {
-    await draw(DEFAULT_CHART_LOOK);
-    expect(lastChart()).toMatchObject({
-      crosshair: { mode: 0 },
-      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
-      timeScale: { rightBarStaysOnScroll: false },
-    });
-    expect(lastMain()).toMatchObject({
-      priceLineVisible: true,
-      lastValueVisible: true,
-      title: '',
-      upColor: UP,
-      downColor: DOWN,
-      wickVisible: true,
-    });
-    expect(main().lines).toEqual([]);
-  });
-
   it.each([
     ['horizontal gridlines only', { gridMode: 'horizontal' }, { grid: { vertLines: { visible: false }, horzLines: { visible: true } } }],
     ['zoom to the right edge', { zoom: 'right' }, { timeScale: { rightBarStaysOnScroll: true } }],
@@ -220,5 +208,23 @@ describe('the full chart draws the account’s chart look', () => {
     await draw(look({ snap: true, snapTo: 'high' }), 'line');
     for (const move of crosshairMoves) move({ time: 3600, seriesData: new Map([[main(), { value: 60030 }]]) });
     expect(setCrosshair.mock.calls).toEqual([[60030, 3600, main()]]);
+  });
+});
+
+describe('with a comparison whose history is longer than the main market’s (#13381)', () => {
+  it('Go to date centres the main market’s bar', async () => {
+    await draw(DEFAULT_CHART_LOOK);
+    await draw(DEFAULT_CHART_LOOK, 'candles', { focus: { index: 1, nonce: 1 } });
+    expect(ranges).toEqual([{ from: 101 - 60, to: 101 + 60 }]);
+  });
+
+  it('older bars are asked for as the main market’s first bar comes into view', async () => {
+    const onReachStart = vi.fn();
+    await draw(DEFAULT_CHART_LOOK, 'candles', { onReachStart });
+    host.querySelector('[data-testid="wc-host"]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    for (const move of rangeMoves) move({ from: 110, to: 200 });
+    expect(onReachStart).not.toHaveBeenCalled();
+    for (const move of rangeMoves) move({ from: 104, to: 194 });
+    expect(onReachStart).toHaveBeenCalledOnce();
   });
 });

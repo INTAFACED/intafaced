@@ -10,15 +10,12 @@
  * refuse only.
  */
 
-export const P0_12_SEAL_TOKEN = 'P0-12-ATTESTATION-THREAT-SEALED' as const;
-export const THREAT_MODEL_RELATIVE_PATH = 'docs/THREAT-MODEL-BLUEPRINT-ATTESTATIONS.md' as const;
-
-export const ATTESTATION_THREAT_MODEL_UNMET = 'blueprint.attestation_threat_model_unmet' as const;
-export const ATTESTATION_PII_IDENTITY = 'blueprint.attestation_pii_identity' as const;
-export const ATTESTATION_PII_KYC = 'blueprint.attestation_pii_kyc' as const;
-export const ATTESTATION_PII_CUSTODIAL_USER_ID = 'blueprint.attestation_pii_custodial_user_id' as const;
-export const ATTESTATION_PII_CROSS_PLANE_ADDRESS = 'blueprint.attestation_pii_cross_plane_address' as const;
-export const ATTESTATION_ON_CHAIN_UNBUILT = 'blueprint.attestation_on_chain_unbuilt' as const;
+const ATTESTATION_THREAT_MODEL_UNMET = 'blueprint.attestation_threat_model_unmet' as const;
+const ATTESTATION_PII_IDENTITY = 'blueprint.attestation_pii_identity' as const;
+const ATTESTATION_PII_KYC = 'blueprint.attestation_pii_kyc' as const;
+const ATTESTATION_PII_CUSTODIAL_USER_ID = 'blueprint.attestation_pii_custodial_user_id' as const;
+const ATTESTATION_PII_CROSS_PLANE_ADDRESS = 'blueprint.attestation_pii_cross_plane_address' as const;
+const ATTESTATION_ON_CHAIN_UNBUILT = 'blueprint.attestation_on_chain_unbuilt' as const;
 
 export type AttestationPiiRefuseCode =
   | typeof ATTESTATION_PII_IDENTITY
@@ -27,29 +24,6 @@ export type AttestationPiiRefuseCode =
   | typeof ATTESTATION_PII_CROSS_PLANE_ADDRESS;
 
 export type AttestationRefuseCode = typeof ATTESTATION_THREAT_MODEL_UNMET | AttestationPiiRefuseCode | typeof ATTESTATION_ON_CHAIN_UNBUILT;
-
-export const THREAT_MODEL_REQUIRED_HEADINGS = [
-  '## Assets',
-  '## Adversaries',
-  '## Trust boundaries',
-  '## Zero-PII bar',
-  '## Product Done',
-] as const;
-
-/** Keys that may appear on a share-card DTO (`cardRenderSchema`). */
-export const CARD_RENDER_ALLOWED_KEYS = ['size', 'width', 'height', 'svg', 'raster', 'shareMode'] as const;
-
-/** Nested raster object keys. `url` is a PNG rail URL, not a chain address. */
-export const CARD_RASTER_ALLOWED_KEYS = ['status', 'url', 'contentType', 'bytes', 'code', 'reason'] as const;
-
-/** Keys that may appear on the compose subject. */
-export const CARD_SUBJECT_ALLOWED_KEYS = ['profile', 'crewName', 'season'] as const;
-
-/**
- * Rank-attestation payload allow-list (Fiat-plane DTO). Rank/standing only —
- * never a person. On-chain encoding of this object is Shehzad, not this file.
- */
-export const ATTESTATION_PAYLOAD_ALLOWED_KEYS = ['schemaVersion', 'kind', 'rank', 'crewRole', 'season', 'commitment'] as const;
 
 type PiiCategory = 'identity' | 'kyc' | 'custodial_user_id' | 'cross_plane_address';
 
@@ -112,16 +86,16 @@ const CAMEL_CASE_PII_FOLDS: Readonly<Record<string, string>> = {
   dateofbirth: 'birthdate',
 };
 
-export function normalizeSurfaceKey(key: string): string {
+function normalizeSurfaceKey(key: string): string {
   const flat = key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   return CAMEL_CASE_PII_FOLDS[flat] ?? flat;
 }
 
-export function piiCategoryForKey(key: string): PiiCategory | null {
+function piiCategoryForKey(key: string): PiiCategory | null {
   return FORBIDDEN_NORMALIZED[normalizeSurfaceKey(key)] ?? null;
 }
 
-export function refuseCodeForPiiKey(key: string): AttestationPiiRefuseCode | null {
+function refuseCodeForPiiKey(key: string): AttestationPiiRefuseCode | null {
   const category = piiCategoryForKey(key);
   return category ? CATEGORY_CODE[category] : null;
 }
@@ -141,22 +115,6 @@ export type ThreatModelBar =
   | { readonly met: true }
   | { readonly met: false; readonly code: typeof ATTESTATION_THREAT_MODEL_UNMET; readonly missing: readonly string[] };
 
-/**
- * P0-12 bar: headings present AND owner seal token. Absence of the file is
- * passed as empty markdown → unmet.
- */
-export function evaluateThreatModelBar(markdown: string): ThreatModelBar {
-  const missing: string[] = [];
-  if (!markdown.includes(P0_12_SEAL_TOKEN)) missing.push('seal');
-  for (const heading of THREAT_MODEL_REQUIRED_HEADINGS) {
-    if (!markdown.includes(heading)) missing.push(heading);
-  }
-  if (missing.length > 0) {
-    return { met: false, code: ATTESTATION_THREAT_MODEL_UNMET, missing };
-  }
-  return { met: true };
-}
-
 export type ProductDoneDecision =
   | { readonly status: 'ok' }
   | {
@@ -165,21 +123,6 @@ export type ProductDoneDecision =
       readonly message: string;
       readonly trackerMayFlipDone: false;
     };
-
-/** Product Done for blueprint.attestations — refuse while P0-12 is unmet. */
-export function decideAttestationProductDone(threatModelMarkdown: string): ProductDoneDecision {
-  const bar = evaluateThreatModelBar(threatModelMarkdown);
-  if (!bar.met) {
-    return {
-      status: 'refuse',
-      code: ATTESTATION_THREAT_MODEL_UNMET,
-      message:
-        'blueprint.attestations product Done is refused — P0-12 threat-model bar unmet (no seal and/or missing required headings). Tracker stays not done.',
-      trackerMayFlipDone: false,
-    };
-  }
-  return { status: 'ok' };
-}
 
 function walkKeys(value: unknown, into: string[]): void {
   if (value === null || value === undefined) return;
@@ -194,7 +137,7 @@ function walkKeys(value: unknown, into: string[]): void {
   }
 }
 
-export function collectKeys(value: unknown): string[] {
+function collectKeys(value: unknown): string[] {
   const keys: string[] = [];
   walkKeys(value, keys);
   return keys;
@@ -209,7 +152,7 @@ export type ZeroPiiRefuse = {
 };
 
 /** Fail closed if identity / KYC / custodial userId / cross-plane address keys appear. */
-export function inspectZeroPiiPayload(payload: unknown): ZeroPiiOk | ZeroPiiRefuse {
+function inspectZeroPiiPayload(payload: unknown): ZeroPiiOk | ZeroPiiRefuse {
   for (const field of collectKeys(payload)) {
     const code = refuseCodeForPiiKey(field);
     if (code) {
@@ -251,45 +194,3 @@ export type RankAttestationIssue =
       readonly message: string;
       readonly leftover: 'on-chain Shehzad';
     };
-
-/**
- * Fiat-plane issuer door. Never succeeds: P0-12 unmet → refuse; PII → named
- * refuse; otherwise on-chain unbuilt (Shehzad). No Solidity, no svc-protocol.
- */
-export function issueRankAttestation(input: { readonly threatModelMarkdown: string; readonly payload: unknown }): RankAttestationIssue {
-  const done = decideAttestationProductDone(input.threatModelMarkdown);
-  if (done.status === 'refuse') {
-    return {
-      status: 'refuse',
-      code: done.code,
-      message: done.message,
-      leftover: 'on-chain Shehzad',
-    };
-  }
-  const pii = inspectZeroPiiPayload(input.payload);
-  if (!pii.ok) {
-    return {
-      status: 'refuse',
-      code: pii.code,
-      field: pii.field,
-      message: pii.message,
-      leftover: 'on-chain Shehzad',
-    };
-  }
-  return {
-    status: 'refuse',
-    code: ATTESTATION_ON_CHAIN_UNBUILT,
-    message:
-      'Rank attestation on-chain issuance is unbuilt — leftover for Shehzad (protocol/INTACHAIN). Fiat plane will not invent a chain write.',
-    leftover: 'on-chain Shehzad',
-  };
-}
-
-export const ATTESTATION_REFUSE_CODES = [
-  ATTESTATION_THREAT_MODEL_UNMET,
-  ATTESTATION_PII_IDENTITY,
-  ATTESTATION_PII_KYC,
-  ATTESTATION_PII_CUSTODIAL_USER_ID,
-  ATTESTATION_PII_CROSS_PLANE_ADDRESS,
-  ATTESTATION_ON_CHAIN_UNBUILT,
-] as const;

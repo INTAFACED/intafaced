@@ -2,6 +2,7 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import type { ProcedureRecord, TrpcTransport } from '@intafaced/contracts/procedure';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 import { PROTOCOL_VENUE_WALLET_CHECK, PROTOCOL_VENUE_WALLET_SCREEN } from '@intafaced/contracts/protocol-wallet-procedures';
+import { PROTOCOL_PQ_ACCOUNT_OF } from '@intafaced/contracts/protocol-pq-account-procedures';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { VenueIntent } from '@intafaced/venue-contracts';
 import { z } from 'zod';
@@ -11,11 +12,14 @@ import { UserVenueDoorError, type UserVenueDoorCode } from './user-venue-door.js
  * Venue-wallet connection and wallet sanctions gate: before the user-venue door prepares or first-submits a signed
  * action on `owner`, it asks svc-protocol's service-only `venueWallet.check`, signed as `svc-trade`. For a withdrawal
  * whose destination differs from `owner`, it also asks `venueWallet.screen` so a listed destination is refused without
- * requiring it to be connected to the caller.
+ * requiring it to be connected to the caller. Before a send, it asks `pqAccount.of` for the owner's own post-quantum
+ * account (J-wallet-27 #3), the one place the door sends money to.
  */
 export interface VenueWalletConnectionGate {
   assertLive(userId: string, owner: string): Promise<void>;
   screenAddress(address: string): Promise<void>;
+  /** The post-quantum account `owner` owns, as the chain reports it; null when it has none. */
+  ownPqAccount(owner: string): Promise<string | null>;
 }
 
 const TIMEOUT_MS = 5_000;
@@ -40,6 +44,7 @@ export function createUnconfiguredWalletConnectionGate(): VenueWalletConnectionG
   return {
     assertLive: refuse,
     screenAddress: refuse,
+    ownPqAccount: refuse,
   };
 }
 
@@ -121,6 +126,12 @@ export function createVenueWalletConnectionGate(
       const address = rawAddress.trim().toLowerCase();
       const reply = await callProtocol(PROTOCOL_VENUE_WALLET_SCREEN, { address });
       if (!reply.clear || reply.address.toLowerCase() !== address) throw unavailable();
+    },
+    async ownPqAccount(rawOwner) {
+      const owner = rawOwner.trim().toLowerCase();
+      const reply = await callProtocol(PROTOCOL_PQ_ACCOUNT_OF, { owner });
+      if (reply.owner.toLowerCase() !== owner) throw unavailable();
+      return reply.account;
     },
   };
 }

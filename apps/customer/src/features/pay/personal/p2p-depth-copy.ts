@@ -43,14 +43,12 @@ const en = {
   deadlineLeft: '{hours} h {minutes} min left',
   deadlinePast: '{hours} h {minutes} min past the deadline',
   deadlinePastHint: 'The deadline has passed. Check the order status, or open a dispute if the payment is stuck.',
-  // Dispute progress
   disputeProgress: 'Dispute progress',
   stageOpened: 'Opened',
   stageEvidence: 'Evidence',
   stageReview: 'Moderator review',
   stageRuled: 'Ruling',
   disputeOverdue: 'This dispute is past its deadline.',
-  // Chat
   chatEmpty: 'No messages yet.',
   chatPickTitle: 'Choose an order',
   chatPickBody:

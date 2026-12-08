@@ -27,7 +27,7 @@ import { staffChangeApprovalSubject, staffChangePayloadText } from '@intafaced/c
 import type { DeskRequest } from './approval-packet';
 
 /** The subject identity binds an invite to: the named person, no roles yet. */
-export function staffInviteSubject(request: Extract<DeskRequest, { kind: 'identity.staff.invite' }>) {
+function staffInviteSubject(request: Extract<DeskRequest, { kind: 'identity.staff.invite' }>) {
   return staffChangeApprovalSubject('identity.staff.invite', {
     requestId: request.requestId,
     email: request.email,
@@ -37,20 +37,20 @@ export function staffInviteSubject(request: Extract<DeskRequest, { kind: 'identi
 }
 
 /** The verb svc-identity binds a waitlist wave release to (`waitlist.waves.release`). */
-export const WAVE_RELEASE_TARGET = 'waitlist.wave.release';
+const WAVE_RELEASE_TARGET = 'waitlist.wave.release';
 /** svc-pay's action type for lifting a deposit address freeze (`DEPOSIT_ADDRESS_UNFREEZE_ACTION`). */
-export const DEPOSIT_ADDRESS_UNFREEZE = 'pay.deposit_address_unfreeze';
+const DEPOSIT_ADDRESS_UNFREEZE = 'pay.deposit_address_unfreeze';
 /** svc-token governance founder doors (`services/svc-token/src/router.ts`, MC-token-02). */
-export const GOVERNANCE_SETTINGS_SET = 'token.governance.settings.set';
-export const GOVERNANCE_ROLE_SET = 'token.governance.role.set';
+const GOVERNANCE_SETTINGS_SET = 'token.governance.settings.set';
+const GOVERNANCE_ROLE_SET = 'token.governance.role.set';
 /** svc-token launch founder doors (`services/svc-token/src/launch/router.ts`). */
-export const LAUNCH_ISSUER_SET = 'token.launch.issuer.set';
-export const LAUNCH_EVENT_CREATE = 'token.launch.event.create';
-export const LAUNCH_EVENT_MOVE = 'token.launch.event.move';
+const LAUNCH_ISSUER_SET = 'token.launch.issuer.set';
+const LAUNCH_EVENT_CREATE = 'token.launch.event.create';
+const LAUNCH_EVENT_MOVE = 'token.launch.event.move';
 /** The verb svc-identity binds a KYC document read to (`kyc.getDocument`). */
-export const KYC_DOCUMENT_GET = 'kyc.doc.get';
+const KYC_DOCUMENT_GET = 'kyc.doc.get';
 /** The verb svc-identity binds a selfie decision to (`kyc.selfie.decide`). */
-export const KYC_SELFIE_DECIDE = 'kyc.selfie.decide';
+const KYC_SELFIE_DECIDE = 'kyc.selfie.decide';
 /** The verb svc-identity binds a verification approval to (`kyc.approve`). */
 const KYC_APPROVE = 'kyc.approve';
 

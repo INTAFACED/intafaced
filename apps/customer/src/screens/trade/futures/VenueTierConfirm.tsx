@@ -16,7 +16,8 @@ export function VenueTierConfirm({
 }: {
   symbol: string;
   tier: ProjectedVenueTier;
-  leverageTimes: number;
+  /** The account's leverage on the market; null when the review's preview has none, and the leverage line is left out. */
+  leverageTimes: number | null;
   accepted: boolean;
   onAccept: (checked: boolean) => void;
 }) {
@@ -32,14 +33,16 @@ export function VenueTierConfirm({
           : t('Tier confirm moves', { from: String(tier.current), tier: String(tier.projected) })}
       </p>
       <p>{t('Tier confirm rate', { tier: String(tier.projected), rate, symbol })}</p>
-      <p>
-        {t('Tier confirm leverage', {
-          leverage: String(leverageTimes),
-          tier: String(tier.projected),
-          maxLeverage,
-          symbol,
-        })}
-      </p>
+      {leverageTimes === null ? null : (
+        <p>
+          {t('Tier confirm leverage', {
+            leverage: String(leverageTimes),
+            tier: String(tier.projected),
+            maxLeverage,
+            symbol,
+          })}
+        </p>
+      )}
       <Checkbox checked={accepted} onCheckedChange={(checked) => onAccept(checked)}>
         {t('Tier confirm accept', { tier: String(tier.projected) })}
       </Checkbox>

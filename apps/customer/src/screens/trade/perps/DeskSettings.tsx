@@ -1,67 +1,117 @@
-import { useState } from 'react';
-import { Button, Menu } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
-import {
-  DESK_MARKET_KINDS,
-  OPTION_TIMES_IN_FORCE,
-  type DeskMarketKind,
-  type OptionTimeInForce,
-} from '@intafaced/contracts/desk-settings-preferences';
-import { timeInForce, type VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+import { Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useWhenSet } from '../../../shared/outside';
+import { lazyPart } from '../../../shared/lazy-room';
+import { Menu } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { optionsCopy } from '../options/copy';
-import { futuresVenueCopy } from '../futures/venue-copy';
-import {
-  keptSettings,
-  useDeskSettingsRecord,
-  withOrderDefault,
-  withoutOrderDefaults,
-  type DeskSettingsRecord,
-  type DeskSettingsValue,
-} from './desk-settings';
+import { useDeskSettingsRecord } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
-import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
-import { ShortcutsDialog } from './DeskShortcuts';
-import { CheckRow, OverlayIcon, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
+import { OverlayIcon } from './overlay-parts';
 import { useSettingsKey, useShortcutsKey } from './trading-keys';
 import { DeskIcon } from './desk-icons';
 import { askedToOpen } from './popover';
+import { useDeskPlace } from './places';
+import { ConnectDevice } from '../../../features/account';
+import { MODIFIERS } from './modifier-keys';
+import type { Page } from './DeskSettingsDialog';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders' | ChartPage;
+/** The settings dialog and the shortcuts sheet load the first time either is opened: the desk opens without them. */
+const SettingsDialog = lazyPart(() => import('./DeskSettingsDialog'));
+const ShortcutsDialog = lazyPart(() => import('./DeskShortcuts').then((m) => ({ default: m.ShortcutsDialog })));
+
+/** Loads both ahead of a press (a test that opens them as a browser does once they arrived). */
+export const preloadSettingsDialogs = () => Promise.all([SettingsDialog.preload(), ShortcutsDialog.preload()]);
+
+/** The settings menu as the redesign draws it: the kit's menu, over 100ms, with the desk's own knob (overlays.css). */
+const SETTINGS_MENU_LOOK = { list: 'lt-menu lo-settings-menu', item: 'lt-menu-item', knob: 'lo-switch-knob' };
 
 /**
- * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
- * it opens, a list of pages at the start and the chosen page beside it, and the keyboard shortcuts. Display and privacy
+ * The top bar's settings key: a small menu (Settings, Connect mobile device, Privacy mode, Keyboard shortcuts, Help), the
+ * settings dialog it opens, a list of pages at the start and the chosen page beside it, the phone pairing dialog
+ * (features/account ConnectDevice) and the keyboard shortcuts. Display and privacy
  * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
- * settings in its desk settings (`trade.desk.settings`).
+ * settings in its desk settings (`trade.desk.settings`). The daily loss limit is the venue account's own rule, kept by
+ * svc-trade (J-derivatives-35): its page is where `/trade/risk/rules` opens, once the wallet that owns the account is
+ * connected, so the desk's own Connect stays in reach until then; closed there, the address becomes the desk's own, so
+ * a reload doesn't open it again.
  */
-/** `container`: the desk's own layer, so the menu keeps the desk's palette. */
-export function DeskSettingsKey({ container }: { container?: React.RefObject<HTMLElement | null> }) {
+/**
+ * `container`: the desk's own layer, so the menu keeps the desk's palette. `owner`: the connected wallet, or null.
+ * `keyMarket`: the market the trading keys act on now, which the shortcuts sheet names.
+ */
+export function DeskSettingsKey({
+  container,
+  owner = null,
+  keyMarket,
+  folded,
+}: {
+  container?: React.RefObject<HTMLElement | null>;
+  owner?: string | null;
+  keyMarket: string;
+  /**
+   * On a phone the key sits in the top bar's folded menu: a choice that opens a window or leaves the desk folds that menu
+   * away (issue 14399, it stayed open over the part tabs once the window closed), and focus goes back to the menu's key.
+   */
+  folded?: { close: () => void; key: () => HTMLElement | null };
+}) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
   const [open, setOpen] = useState<Page | null>(() => (askedToOpen('settings') ? 'display' : null));
+  const rules = useDeskPlace() === 'rules';
+  const connected = owner !== null;
+  useWhenSet<Page>(rules && connected ? 'daily-loss' : null, setOpen);
+  const close = () => {
+    setOpen(null);
+    if (rules) navigate(`/trade/futures${location.search}`, true);
+  };
   const [shortcuts, setShortcuts] = useState(false);
+  const [pairing, setPairing] = useState(false);
   useSettingsKey(() => setOpen('display'));
   useShortcutsKey(shortcuts, setShortcuts);
+  const key = useRef<HTMLButtonElement | null>(null);
+  const fold = useRef(folded);
+  fold.current = folded;
+  const keyBack = useCallback(() => fold.current?.key() ?? key.current, []);
+  const folding = (choose: () => void) => () => {
+    fold.current?.close();
+    choose();
+  };
+  /**
+   * The dialogs are drawn in the desk's layer, not beside the key: on a phone the key sits in the top bar's folded menu,
+   * which is hidden while folded, so the comma and Ctrl or ⌘ with / opened a dialog nobody could see.
+   */
+  const inLayer = (dialog: ReactNode) => {
+    const held = <Suspense fallback={null}>{dialog}</Suspense>;
+    return container?.current ? createPortal(held, container.current) : held;
+  };
   return (
     <>
       <Menu
+        triggerRef={key}
         label={<DeskIcon name="gear" size={18} />}
         triggerLabel={t('Settings key')}
         tone="bare"
         className="topbar-icon"
         container={container}
         testId="perps-settings-key"
+        look={SETTINGS_MENU_LOOK}
         items={[
           {
             key: 'settings',
             icon: <OverlayIcon name="gear" />,
             label: t('Menu settings'),
-            onSelect: () => setOpen('display'),
+            onSelect: folding(() => setOpen('display')),
             testId: 'perps-menu-settings',
+          },
+          {
+            key: 'connect-device',
+            icon: <OverlayIcon name="phone" />,
+            label: t('Menu connect device'),
+            onSelect: () => setPairing(true),
+            testId: 'perps-menu-connect-device',
           },
           {
             key: 'privacy',
@@ -75,251 +125,24 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
             key: 'shortcuts',
             icon: <OverlayIcon name="keyboard" />,
             label: t('Menu shortcuts'),
-            hint: t('Menu shortcuts key'),
-            onSelect: () => setShortcuts(true),
+            hint: `${MODIFIERS.mod} /`,
+            onSelect: folding(() => setShortcuts(true)),
             testId: 'perps-menu-shortcuts',
           },
           {
             key: 'help',
             icon: <OverlayIcon name="help" />,
             label: t('Menu help'),
-            onSelect: () => navigate('/support'),
+            onSelect: folding(() => navigate('/support')),
             testId: 'perps-menu-help',
           },
         ]}
       />
-      {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
-      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
+      {open
+        ? inLayer(<SettingsDialog page={open} setPage={setOpen} onClose={close} record={record} owner={owner} returnTo={keyBack} />)
+        : null}
+      {pairing ? inLayer(<ConnectDevice onClose={() => setPairing(false)} returnTo={keyBack} />) : null}
+      {shortcuts ? inLayer(<ShortcutsDialog keyMarket={keyMarket} onClose={() => setShortcuts(false)} returnTo={keyBack} />) : null}
     </>
-  );
-}
-
-type PageLabel = 'Page display' | 'Page orders' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
-const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id: Page; label: PageLabel }[] }[] = [
-  {
-    group: 'Group app',
-    items: [
-      { id: 'display', label: 'Page display' },
-      { id: 'orders', label: 'Page orders' },
-    ],
-  },
-  {
-    group: 'Group chart',
-    items: [
-      { id: 'chart-display', label: 'Page chart display' },
-      { id: 'chart-price', label: 'Page chart price' },
-      { id: 'chart-data', label: 'Page chart data' },
-      { id: 'chart-trading', label: 'Page chart trading' },
-    ],
-  },
-];
-const labelOf = (page: Page): PageLabel => PAGES.flatMap((group) => group.items).find((item) => item.id === page)!.label;
-
-function SettingsDialog({
-  page,
-  setPage,
-  onClose,
-  record,
-}: {
-  page: Page;
-  setPage: (p: Page) => void;
-  onClose: () => void;
-  record: DeskSettingsRecord;
-}) {
-  const { t } = perpsSettingsCopy.useCopy();
-  return (
-    <Dialog title={t('Dialog title')} closeLabel={t('Close')} onClose={onClose} pressOutside data-testid="perps-settings">
-      <div className="lo-settings-body">
-        <nav className="lo-settings-nav" aria-label={t('Pages')}>
-          {PAGES.map((group) => (
-            <div key={group.group} className="lo-nav-group">
-              <p className="lo-nav-head">{t(group.group)}</p>
-              {group.items.map((item) => (
-                <Button
-                  key={item.id}
-                  tone="bare"
-                  className={item.id === page ? 'lo-nav-btn is-active' : 'lo-nav-btn'}
-                  aria-current={item.id === page ? 'page' : undefined}
-                  data-testid={`perps-settings-tab-${item.id}`}
-                  onClick={() => setPage(item.id)}
-                >
-                  {t(item.label)}
-                </Button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <section className="lo-settings-content" aria-label={t(labelOf(page))}>
-          {page === 'display' ? <DisplayPage /> : page === 'orders' ? <OrdersPage record={record} /> : <ChartSettingsPage page={page} />}
-        </section>
-      </div>
-    </Dialog>
-  );
-}
-
-/** Display: the theme (dark only in the beta), accessible colours, the sounds and privacy mode, all in the account's view record. */
-function DisplayPage() {
-  const { t } = perpsSettingsCopy.useCopy();
-  const view = usePreferences();
-  return (
-    <div data-testid="perps-settings-display">
-      <div className="lo-field">
-        <div className="lo-field-label">{t('Theme')}</div>
-        <OverlaySelect
-          label={t('Theme')}
-          value="dark"
-          options={[{ value: 'dark', label: t('Theme dark') }]}
-          disabled
-          title={t('Theme note')}
-          testId="perps-settings-theme"
-        />
-      </div>
-      <div className="lo-stack-gap" />
-      <SwitchRow
-        label={t('Accessible colours')}
-        help={t('Accessible colours note')}
-        checked={view.accessibleColours}
-        onChange={(next) => savePreferences({ accessibleColours: next })}
-        testId="perps-settings-accessible"
-      />
-      <SwitchRow
-        label={t('Privacy mode')}
-        help={t('Privacy mode note')}
-        checked={view.hideBalances}
-        onChange={(next) => savePreferences({ hideBalances: next })}
-        testId="perps-settings-privacy"
-      />
-      <div className="lo-stack-gap" />
-      <div role="group" aria-label={t('Sounds')}>
-        <div className="lo-section-title">{t('Sounds')}</div>
-        <CheckRow
-          standalone
-          checked={view.soundLoading}
-          onChange={(checked) => savePreferences({ soundLoading: checked })}
-          testId="perps-settings-sound-loading"
-        >
-          {t('Sound loading')}
-        </CheckRow>
-        <CheckRow
-          standalone
-          checked={view.soundTrading}
-          onChange={(checked) => savePreferences({ soundTrading: checked })}
-          testId="perps-settings-sound-trading"
-        >
-          {t('Sound trading')}
-        </CheckRow>
-      </div>
-      <ResetKey
-        testId="perps-settings-display-reset"
-        onClick={() => savePreferences({ accessibleColours: false, hideBalances: false, soundLoading: false, soundTrading: false })}
-      >
-        {t('Reset')}
-      </ResetKey>
-    </div>
-  );
-}
-
-const OPTION_TIF_WORDS = { GTC: 'Good till cancelled', IOC: 'Fill now or cancel', FOK: 'Fill all or cancel' } as const;
-const NOT_CHOSEN = '';
-/** Every market kind the venue trades, the desk's own first. */
-const KINDS: readonly DeskMarketKind[] = [...DESK_MARKET_KINDS].sort((a, b) => Number(b === 'perpetual') - Number(a === 'perpetual'));
-
-/**
- * Orders: one block per market kind the venue trades, each with its default time in force and amount type, then options
- * with theirs. The tickets on this desk, the spot desk's and the options room's start from them. Only the perpetual ticket
- * takes its size in dollars. Signed out, they are kept on this device.
- */
-function OrdersPage({ record }: { record: DeskSettingsRecord }) {
-  const { t } = perpsSettingsCopy.useCopy();
-  const tif = futuresVenueCopy.useCopy().t;
-  const option = optionsCopy.useCopy().t;
-  const [problem, setProblem] = useState<string | null>(null);
-  const write = async (update: (value: DeskSettingsValue) => DeskSettingsValue) => {
-    setProblem(null);
-    const done = await record.change(update);
-    if (!done.ok) setProblem(t('Not saved', { code: done.code }));
-  };
-  const { record: held } = record;
-  if (held.status === 'loading') return <p role="status">{t('Loading')}</p>;
-  if (held.status === 'failed')
-    return (
-      <div role="alert">
-        <p>{t('Read failed')}</p>
-        <Button size="sm" onClick={held.reload}>
-          {t('Retry')}
-        </Button>
-      </div>
-    );
-  const value = keptSettings(held);
-  const options = [
-    { value: NOT_CHOSEN, label: t('Not chosen') },
-    ...timeInForce.options.map((one) => ({ value: one, label: tif(`tif_${one}`) })),
-  ];
-  return (
-    <div data-testid="perps-settings-orders">
-      {KINDS.map((kind) => {
-        const name = t(kind === 'perpetual' ? 'Kind perpetual' : 'Kind spot');
-        return (
-          <section key={kind} className="lo-order-section" aria-label={name} data-kind={kind}>
-            <h3 className="lo-order-title">{name}</h3>
-            <div className="lo-order-row">
-              <div className="lo-order-label">{t('Time in force')}</div>
-              <OverlaySelect
-                label={`${t('Time in force')}, ${name}`}
-                value={value.orders?.[kind]?.timeInForce ?? NOT_CHOSEN}
-                options={options}
-                testId={`perps-settings-tif-${kind}`}
-                onChange={(next) =>
-                  void write((v) =>
-                    withOrderDefault(v, kind, { timeInForce: next === NOT_CHOSEN ? undefined : (next as VenueTimeInForce) }),
-                  )
-                }
-              />
-            </div>
-            <div className="lo-order-row">
-              <div className="lo-order-label">{t('Amount type')}</div>
-              <OverlaySelect
-                label={`${t('Amount type')}, ${name}`}
-                value={kind === 'perpetual' && value.orders?.perpetual?.sizeUnit === 'quote' ? 'quote' : 'base'}
-                options={[
-                  { value: 'base', label: t('Unit base') },
-                  ...(kind === 'perpetual' ? [{ value: 'quote', label: t('Unit quote') }] : []),
-                ]}
-                disabled={kind !== 'perpetual'}
-                testId={`perps-settings-unit-${kind}`}
-                onChange={(next) => void write((v) => withOrderDefault(v, kind, { sizeUnit: next === 'quote' ? 'quote' : 'base' }))}
-              />
-            </div>
-          </section>
-        );
-      })}
-      <section className="lo-order-section" aria-label={t('Kind option')} data-kind="option">
-        <h3 className="lo-order-title">{t('Kind option')}</h3>
-        <div className="lo-order-row">
-          <div className="lo-order-label">{t('Time in force')}</div>
-          <OverlaySelect
-            label={`${t('Time in force')}, ${t('Kind option')}`}
-            value={value.orders?.option?.timeInForce ?? 'GTC'}
-            options={OPTION_TIMES_IN_FORCE.map((one) => ({ value: one, label: option(OPTION_TIF_WORDS[one]) }))}
-            testId="perps-settings-tif-option"
-            onChange={(next) => void write((v) => withOrderDefault(v, 'option', { timeInForce: next as OptionTimeInForce }))}
-          />
-        </div>
-      </section>
-      <p className="lo-disclosure">{t('Orders note')}</p>
-      {held.status === 'signed-out' ? (
-        <p className="lo-disclosure" data-testid="perps-settings-orders-signed-out">
-          {t('Signed out')}
-        </p>
-      ) : null}
-      {problem ? (
-        <p role="alert" className="lo-disclosure" data-testid="perps-settings-orders-problem">
-          {problem}
-        </p>
-      ) : null}
-      <ResetKey testId="perps-settings-orders-reset" onClick={() => void write(withoutOrderDefaults)}>
-        {t('Reset')}
-      </ResetKey>
-    </div>
   );
 }

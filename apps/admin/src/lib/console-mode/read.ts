@@ -12,7 +12,7 @@ export interface ConsoleModeRead {
  * How long the console waits for svc-ops' answer. The read sits in front of every page (the banner) and every write (the
  * hold), so a hung svc-ops costs each of them this much at most, and then the mode reads as not known.
  */
-export const CONSOLE_MODE_READ_TIMEOUT_MS = 2_000;
+const CONSOLE_MODE_READ_TIMEOUT_MS = 2_000;
 
 /**
  * svc-ops `consoleMode.get` as the signed-in founder (`admin:read`): the one reader of the mode, used by the banner, the

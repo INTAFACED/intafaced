@@ -3,8 +3,6 @@ import { asset, campaignDecimal, id, iso, signedDecimal } from './campaigns-base
 import { DISTRIBUTION_STANDINGS } from './campaigns-distribution.js';
 import { REWARD_STATES, redemptionAttemptSchema } from './campaigns-rewards.js';
 
-// ── The payout board (J-campaigns-19 #1 #2, CM-payouts-ledger-02) ─────────────────────────────────────────────────
-
 /**
  * Where a reward intent stands on its way to the customer's own wallet, as finance reads it:
  *
@@ -67,8 +65,6 @@ export const payoutBoardSchema = z
   })
   .strict();
 export type PayoutBoard = z.infer<typeof payoutBoardSchema>;
-
-// ── An airdrop's plan, account by account (J-campaigns-19 #5 #6, CM-airdrop-campaigns-01) ───────────────────────────
 
 /**
  * One account at an airdrop's snapshot, as the operator reads it: counted with its equity and share, excluded for a

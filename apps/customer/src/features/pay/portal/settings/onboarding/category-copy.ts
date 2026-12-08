@@ -37,7 +37,6 @@ const en = {
   rule_prohibited: 'INTAFACED doesn’t take this kind of business: every payment and checkout is refused.',
   allCategories: 'Every category',
 
-  // ---- plain words for refusals
   rUnset: 'INTAFACED has published no business categories, so none can be chosen.',
   rChanged: 'INTAFACED changed the categories while you were choosing. Look again and choose.',
   rNotFound: 'That category no longer exists. Look again and choose.',

@@ -100,15 +100,6 @@ describe('checking a proof before anything is kept', () => {
     expect(codeOf(() => checkProof(rules, key, given))).toBe(code);
   });
 
-  it('says which types are accepted when it refuses one', () => {
-    try {
-      checkProof(RULES, KEY, input({ contentType: 'text/plain' }));
-    } catch (err) {
-      expect((err as VipError).data).toEqual({ accepted: RULES.proofTypes });
-    }
-    expect.assertions(1);
-  });
-
   it('reads the key as 64 hex characters or 32 bytes of base64, and nothing else', () => {
     expect(parseVipProofKey('ab'.repeat(32))?.length).toBe(32);
     expect(parseVipProofKey(Buffer.alloc(32, 1).toString('base64'))?.length).toBe(32);

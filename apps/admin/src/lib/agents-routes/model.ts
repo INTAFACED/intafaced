@@ -66,7 +66,7 @@ export function parseRoutesAction(body: unknown): RoutesAction | null {
 }
 
 /** The service's refusals in words. */
-export const ROUTE_WORDS: Record<string, string> = {
+const ROUTE_WORDS: Record<string, string> = {
   'agents.route_not_found': 'svc-agents serves no such task.',
   'agents.route_change_invalid': 'The ceiling must be a whole number from 1 to 1,000,000, and the rates both set or both blank.',
   'agents.route_change_unchanged': 'This is the route as it stands. Nothing was asked.',

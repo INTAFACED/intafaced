@@ -37,7 +37,7 @@ export class ReorgTooDeepError extends Error {
  * Usually a mid-read reorg race (header and successor observed from different
  * branches). Never a silent batch spin.
  */
-export class ParentUnlinkError extends Error {
+class ParentUnlinkError extends Error {
   readonly code = 'indexer.parent_unlink' as const;
 
   constructor(
@@ -58,7 +58,7 @@ export class ParentUnlinkError extends Error {
  * The chain named a height we could not read. Missing is not caught-up, not a
  * reorg, and not a fill: unknown ≠ success (PTX-M06 gap / PTX-M22-R07).
  */
-export class MissingBlockError extends Error {
+class MissingBlockError extends Error {
   readonly code = 'indexer.block_missing' as const;
 
   constructor(
@@ -77,7 +77,7 @@ export class MissingBlockError extends Error {
  * Cold start configured past the live tip. An empty projection that claims
  * caught-up is a lie — refuse with a typed error so status/lastError name it.
  */
-export class StartHeightAboveTipError extends Error {
+class StartHeightAboveTipError extends Error {
   readonly code = 'indexer.start_height_above_tip' as const;
 
   constructor(
@@ -98,7 +98,7 @@ export class StartHeightAboveTipError extends Error {
  * INDEXER_START_HEIGHT below the chain's real first height (MemoryChainSource
  * with a non-zero start). Silent `caughtUp` + empty store would look healthy.
  */
-export class StartHeightUnavailableError extends Error {
+class StartHeightUnavailableError extends Error {
   readonly code = 'indexer.start_height_unavailable' as const;
 
   constructor(
@@ -288,8 +288,6 @@ export class Indexer {
         continue;
       }
 
-      // ── (1) Is the branch we projected still the chain? ───────────────────
-      //
       // Asked every pass, before anything else. A reorg that replaces the tip
       // without extending it — the common shape — is invisible to any check
       // that only looks forward.
@@ -392,8 +390,6 @@ export class Indexer {
     this.#halted = { reason: err.message, at: new Date() };
     throw err;
   }
-
-  // ── Loop ──────────────────────────────────────────────────────────────────
 
   start(intervalMs: number): void {
     if (this.#timer) return;

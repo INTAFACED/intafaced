@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useReveal } from '../../../shared/reveal';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { useDataEnv } from '../../../data/hooks';
 import { useSession } from '../../../features/session/session';
@@ -61,13 +62,13 @@ export function precisionOf(markets: readonly DeskMarket[], fallback?: DeskMarke
 
 export const byNewest = <T extends { timestamp: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => b.timestamp - a.timestamp);
 
-export function Side({ side }: { side: 'buy' | 'sell' }) {
+function Side({ side }: { side: 'buy' | 'sell' }) {
   const { t } = deskCopy.useCopy();
   return <span data-side={side}>{side === 'buy' ? t('Side buy') : t('Side sell')}</span>;
 }
 
 /** "Post only", "IOC" or "FOK" beside the order kind; a plain limit or market order carries no tag. */
-export function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> }) {
+function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> }) {
   const { t } = deskCopy.useCopy();
   const tag = orderTag(order);
   if (tag === null) return null;
@@ -75,7 +76,7 @@ export function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOn
 }
 
 /** The linked take-profit and stop-loss of an OCO, or of the exit a bracket placed, under the order kind. Nothing on a plain order. */
-export function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | undefined }) {
+function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | undefined }) {
   const { t } = deskCopy.useCopy();
   const exit = order.exit;
   if (!exit) return null;
@@ -94,7 +95,7 @@ export function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: st
  * An OTO buy names its close (waiting for the fill, or placed, with a link to it); the close links back to its buy.
  * Nothing on any other order.
  */
-export function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: string | undefined; quote: string }) {
+function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: string | undefined; quote: string }) {
   const { t } = deskCopy.useCopy();
   const link = order.linked;
   if (!link) return null;
@@ -174,7 +175,7 @@ export function LoadState<T>({
   return <>{children(load.data)}</>;
 }
 
-export function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
+function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
   const { t } = deskCopy.useCopy();
   const env = useDataEnv();
   const api = useDeskApi();
@@ -457,12 +458,11 @@ export function FillsTable({
   const label = activity ? { time: t('Time'), trade: t('Trade'), price: t('Price'), total: t('Total'), fee: t('Fee') } : null;
   // Ids are UUIDs, which a stored link may carry in either case.
   const isCurrent = (id: string) => current !== null && id.toLowerCase() === current.toLowerCase();
-  const currentRow = useRef<HTMLTableRowElement | null>(null);
   // Scrolled to once when the link opens, or when its row first arrives with a later poll; not on every re-render.
   const currentShown = rows.some((fill) => isCurrent(fill.id));
-  useEffect(() => {
-    if (currentShown) currentRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [current, currentShown]);
+  const [arrivals, setArrivals] = useState({ shown: currentShown, count: 0 });
+  if (arrivals.shown !== currentShown) setArrivals({ shown: currentShown, count: arrivals.count + (currentShown ? 1 : 0) });
+  const currentRow = useReveal<HTMLTableRowElement>(`${current ?? ''}:${arrivals.count}`, { onMount: true });
   const fillRow = (fill: Trade, of: string | null, typeWord: string | null) => {
     // The sentence in Activity never rounds a fill: it shows the amount's own digits (up to 8). The desk keeps the lot's.
     const amount = fmtAmount(fill.amount, { places: activity ? 8 : precision.lotOf(fill.symbol) });

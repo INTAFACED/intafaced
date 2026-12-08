@@ -8,7 +8,7 @@ import { isActiveMerchant, type MerchantStatus } from './merchant-programme.js';
  * shipped the membership record; this is the first thing membership BUYS, and
  * it is what makes the badge more than decoration.
  *
- * ── WHY THE DEFAULT IS NO LIMIT ──────────────────────────────────────────
+ * ── WHY THE DEFAULT IS NO LIMIT
  *
  * The numbers are open product law. The spec's own §5 asks "badge tiers and
  * numeric limits — product law?" and the research pack forbids inventing them.
@@ -25,7 +25,7 @@ import { isActiveMerchant, type MerchantStatus } from './merchant-programme.js';
  * refuse-first probe. When an operator sets a figure it takes effect
  * immediately and only `approved` standing earns the merchant slot.
  *
- * ── WHY A CAP AT ALL ─────────────────────────────────────────────────────
+ * ── WHY A CAP AT ALL
  *
  * A P2P offer is a promise to complete a trade of that size. An account with no
  * record promising a very large one is the shape of most exit scams: the offer

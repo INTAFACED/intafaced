@@ -19,22 +19,16 @@ import {
   type DeskLayoutsValue,
   type SavedDeskLayout,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import {
-  useAccountRecord,
-  type AccountRecord,
-  type AccountRecordKind,
-  type RecordWrite,
-} from '../../../features/preferences/account-record';
+import { useAccountRecord, type AccountRecordKind, type RecordWrite } from '../../../features/preferences/account-record';
 import type { DeskLayout } from './workspace';
 
 export type { SavedDeskLayout, DeskLayoutsValue };
 
-export type SavedLayouts = AccountRecord<DeskLayoutsValue>;
 /** How a write ended: saved, or refused by the account with its code (`reply.unknown`: the reply was lost; the list was read again). */
 export type LayoutWrite = RecordWrite;
 
 /** An id from the name and the time: lower-case letters, digits and dashes, unique enough for one person's list. */
-export function layoutId(name: string, now: Date): string {
+function layoutId(name: string, now: Date): string {
   const slug = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -151,4 +145,3 @@ export function useSavedLayouts() {
   const { record, change } = useAccountRecord(DESK_LAYOUTS_RECORD);
   return { layouts: record, change };
 }
-export type SavedLayoutsState = ReturnType<typeof useSavedLayouts>;

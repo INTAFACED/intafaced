@@ -12,13 +12,13 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { useLiveSocket, type OpenSocket } from '../../shared/live-socket';
 
 /** The intervals the stream serves (services/svc-ws/src/mux/protocol.ts MUX_INTERVALS). Every other interval is polled. */
-export const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
+const STREAM_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 export const isStreamInterval = (interval: ChartInterval): boolean => (STREAM_INTERVALS as readonly string[]).includes(interval);
 
-export type StreamMode = 'stream' | 'poll';
+type StreamMode = 'stream' | 'poll';
 export const RECONNECT_MS = 5_000;
 
-export interface CandleFrame {
+interface CandleFrame {
   marketId: string;
   interval: string;
   candle: Candle;
@@ -83,7 +83,7 @@ export function mergeLive(polled: readonly Candle[], live: Candle | null): reado
   return [...polled, live];
 }
 
-export const streamUrl = (): string => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
+const streamUrl = (): string => `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/stream`;
 
 export interface CandleStream {
   mode: StreamMode;

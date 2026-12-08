@@ -6,7 +6,7 @@ import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../trade/ch
 import { isChartStyle, isColourScheme, type ChartStyle, type ColourScheme } from './chart-style';
 
 export const ALL_INTERVALS: readonly ChartInterval[] = [...CHART_INTERVALS, ...MORE_INTERVALS];
-export const DEFAULT_INTERVAL: ChartInterval = '15m';
+const DEFAULT_INTERVAL: ChartInterval = '15m';
 /** The chart style. Kept under its first name (`mode`) so a setting saved before the other styles existed still reads. */
 export type ChartMode = ChartStyle;
 export interface WorkbenchSetting {
@@ -16,7 +16,7 @@ export interface WorkbenchSetting {
   scheme?: ColourScheme;
 }
 export const DEFAULT_SETTING: WorkbenchSetting = { interval: DEFAULT_INTERVAL, mode: 'candles', scheme: 'standard' };
-export const DEFAULT_WORKBENCH = 'main';
+const DEFAULT_WORKBENCH = 'main';
 
 export const isChartInterval = (value: unknown): value is ChartInterval => (ALL_INTERVALS as readonly unknown[]).includes(value);
 /** A stored setting that is not in the offered set is ignored (the default stands), with no error. */

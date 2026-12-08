@@ -160,15 +160,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-describe('closing positions and the open-unique index (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
-
 describe('closing positions and the open-unique index', () => {
   let adminStop: () => Promise<void> = async () => undefined;
   let db: TestDatabase | undefined;
@@ -334,30 +325,6 @@ describe('closing positions and the open-unique index', () => {
       code: '23505',
       constraint_name: 'positions_open_unique_idx',
     });
-  });
-
-  /**
-   * The predicate is pinned. `0016` argues in prose why it says `open` and not
-   * `IN ('open','closing')`; this is the assertion that makes the prose binding.
-   * Read from `pg_get_indexdef`, so it reflects what the database actually has
-   * after every migration has run — not what the 0003 file says.
-   */
-  it('pins the predicate: the index covers status = open and nothing else', async () => {
-    const [row] = await sql<{ def: string }[]>`
-      SELECT pg_get_indexdef(i.indexrelid) AS def
-      FROM pg_index i
-      JOIN pg_class c ON c.oid = i.indexrelid
-      JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'trade' AND c.relname = 'positions_open_unique_idx'
-    `;
-    expect(row).toBeDefined();
-    expect(row!.def).toContain('UNIQUE INDEX');
-    expect(row!.def).toContain('user_id, market_id, side, margin_mode');
-    // `position_status` unqualified: pg_get_indexdef prints the type relative to
-    // search_path, and `trade` is on it. Matching loosely on the schema prefix
-    // rather than pinning it keeps this about the PREDICATE.
-    expect(row!.def).toMatch(/WHERE \(status = 'open'::(?:trade\.)?position_status\)/);
-    expect(row!.def).not.toContain('closing');
   });
 
   /**

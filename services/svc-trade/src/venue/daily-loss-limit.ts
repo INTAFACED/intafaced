@@ -31,8 +31,9 @@ import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
  * partly looser counts as looser) waits 24 hours from when it was asked, then applies; until then the terms in force
  * stay. Asking again for the terms in force cancels a waiting loosening.
  *
- * Fail closed: with a blocking limit in force and the venue's fills unreadable, an opening order is refused
- * `trade.daily_loss_unreadable`; an advisory one is prepared with a warning that today's loss could not be read.
+ * Fail closed: with a blocking limit in force and the venue's fills unreadable, or a fill today whose fee can't be valued
+ * (`dailyLossOf` is null), an opening order is refused `trade.daily_loss_unreadable`; an advisory one is prepared with a
+ * warning that today's loss can't be checked.
  */
 
 export const LOOSENING_WAIT_MS = 24 * 60 * 60 * 1000;
@@ -255,16 +256,24 @@ export class DailyLossGuard {
     if (!rec || active === null) return [];
     const since = startOfUtcDay(now);
     const limit = formatAmount(active.limit);
-    let loss: Amount;
+    let loss: Amount | null;
+    let why: string;
+    let status = 422;
     try {
       loss = dailyLossOf((await venue.fills(account, since)).value, rec.asset);
+      why = `today's loss on this account can't be counted in ${rec.asset}: a fill today paid its fee in an asset with no ${rec.asset} price here`;
     } catch {
-      const message = `today's loss on this account could not be read from ${venue.venue.displayName} just now, so your daily loss limit of ${limit} ${rec.asset} can't be checked`;
+      loss = null;
+      status = 503;
+      why = `today's loss on this account could not be read from ${venue.venue.displayName} just now`;
+    }
+    if (loss === null) {
+      const message = `${why}, so your daily loss limit of ${limit} ${rec.asset} can't be checked`;
       if (active.mode === 'blocking') {
         throw new UserVenueDoorError(
           `${message}; this opening order is refused. Closing (reduce-only) orders still go through`,
           'trade.daily_loss_unreadable',
-          503,
+          status,
         );
       }
       return [{ code: 'trade.daily_loss_unreadable', message, asset: rec.asset, limit, loss: null, since: since.toISOString() }];

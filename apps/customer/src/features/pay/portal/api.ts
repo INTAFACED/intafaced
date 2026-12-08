@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../../shared/api';
 import { coreApi } from './api-core';
-import { PAGE_SIZE, portalTools } from './api-tools';
+import { portalTools } from './api-tools';
 import { moneyApi } from './money/api';
 import { settlementAssetsApi } from './money/settlement-assets-api';
 import { partnerTermsApi } from './money/partner-terms-api';
@@ -22,8 +22,6 @@ import { walletApi } from './payments/wallet-api';
  * so `api-registry.test.ts` fails on a duplicate.
  */
 export type PortalApi = ReturnType<typeof createPortalApi>;
-
-export { PAGE_SIZE };
 
 export function createPortalApi(api: ApiClient, userId: string | null) {
   const tools = portalTools(api, userId);

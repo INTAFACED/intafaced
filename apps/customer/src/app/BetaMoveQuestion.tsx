@@ -48,15 +48,10 @@ function putAwayBefore(): boolean {
   }
 }
 
-export function BetaMoveQuestion({ strip = false }: { strip?: boolean }) {
+export function BetaMoveQuestion() {
   const { t } = copy.useCopy();
   const [away, setAway] = useState(putAwayBefore);
-  const bringOnScreen = useCallback(
-    (el: HTMLElement | null) => {
-      if (strip && el) el.scrollIntoView?.({ block: 'nearest' });
-    },
-    [strip],
-  );
+  const bringOnScreen = useCallback((el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' }), []);
   const earlier = useResource(async (signal) => ({ ok: true as const, data: await readKept(signal) }), 'beta-move-answer');
   const [acted, setState] = useState<State | null>(null);
   const read = earlier.resource.status === 'ready' ? earlier.resource.data : null;
@@ -87,12 +82,7 @@ export function BetaMoveQuestion({ strip = false }: { strip?: boolean }) {
     }
   }
   return (
-    <section
-      ref={bringOnScreen}
-      className={strip ? 'lt-panel lt-stack bmq-strip' : 'lt-panel lt-stack'}
-      aria-label={t('question')}
-      data-testid="beta-move-question"
-    >
+    <section ref={bringOnScreen} className="lt-panel lt-stack bmq-strip" aria-label={t('question')} data-testid="beta-move-question">
       <div className="lt-row lt-row-between">
         <h2>{t('question')}</h2>
         <Button type="button" tone="quiet" size="sm" onClick={putAway} data-testid="beta-move-away">
@@ -133,7 +123,7 @@ export function BetaMoveQuestion({ strip = false }: { strip?: boolean }) {
             name="beta-move-why"
             value={state.why}
             maxLength={WHY_MAX}
-            rows={strip ? 1 : 3}
+            rows={1}
             onChange={(why) => setState({ ...state, why })}
           />
           {state.failed && (

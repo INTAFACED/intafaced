@@ -1,25 +1,11 @@
-import type { z } from 'zod';
-import {
-  stepUpBegunSchema,
-  stepUpDoneSchema,
-  totpDisabledSchema,
-  totpReplacedSchema,
-  totpReplaceStartedSchema,
-  totpStatusSchema,
-} from '@intafaced/contracts/identity-account-room';
-
-/** Answer shapes for the `totpManage` procedures and the step-up that gates turning off or replacing. */
-export const totpStatus = totpStatusSchema;
-export type TotpStatus = z.infer<typeof totpStatus>;
+import { stepUpBegunSchema, stepUpDoneSchema, totpReplacedSchema } from '@intafaced/contracts/identity-account-room';
 
 export const stepUpBegun = stepUpBegunSchema;
 export const stepUpDone = stepUpDoneSchema;
-export const disabledAnswer = totpDisabledSchema;
-export const replaceStarted = totpReplaceStartedSchema;
 export const replacedAnswer = totpReplacedSchema;
 
 export type StepUpScope = 'identity.step_up.totp_disable' | 'identity.step_up.totp_replace';
-export const STEP_UP_PURPOSE: Record<StepUpScope, string> = {
+const STEP_UP_PURPOSE: Record<StepUpScope, string> = {
   'identity.step_up.totp_disable': 'account.totp.disable',
   'identity.step_up.totp_replace': 'account.totp.replace',
 };

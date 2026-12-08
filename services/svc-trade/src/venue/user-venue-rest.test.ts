@@ -161,6 +161,8 @@ describe('/api/v1/venue/*', () => {
       label: 'TEST',
       chainId: 84532,
       builder: null,
+      // The in-process simulator names no chain it pays a withdrawal on.
+      withdrawalChainId: null,
     });
     const intent = { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' };
     const prep = await app.inject({
@@ -180,6 +182,55 @@ describe('/api/v1/venue/*', () => {
     expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
     const lev = await app.inject({ method: 'GET', url: `/api/v1/venue/leverage?owner=${owner}&symbol=BTC-PERP` });
     expect(lev.json().value).toEqual({ symbol: 'BTC-PERP', leverageBps: 50_000, marginMode: 'isolated' });
+  });
+
+  it('J-wallet-08 #2 (#13167): withdrawals lists each one the person signed, as the venue reports it; one prepared and never signed is not listed', async () => {
+    await mount(door());
+    const me = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue rest withdrawals')));
+    const mine = me.address.toLowerCase();
+    const venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
+    sim.deposit({ venueId, owner: mine, subAccount: null }, 'USDC', parseAmount('10'), 'chain:rest-withdrawals:1');
+    const empty = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().value).toEqual([]);
+
+    const prepare = (n: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/venue/prepare',
+        payload: {
+          owner: mine,
+          signer: { role: 'owner', address: mine },
+          intent: { kind: 'withdraw', asset: 'USDC', amount: '2.5', destination: mine, withdrawalKey: `withdraw:${USER.userId}:list:${n}` },
+        },
+      });
+    const prep = await prepare(1);
+    expect(prep.statusCode).toBe(200);
+    const { actionKey, prepared } = prep.json();
+    const t = prepared.typedData as TestVenueTypedData;
+    const signature = await me.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    const sub = await app.inject({
+      method: 'POST',
+      url: '/api/v1/venue/submit',
+      payload: { actionKey, signature: { digest: prepared.digest, signature, signedBy: mine } },
+    });
+    expect(sub.json().outcome).toMatchObject({ definite: true, accepted: true });
+    // A second one prepared and never signed: nothing reached the venue, so nothing is listed for it.
+    expect((await prepare(2)).statusCode).toBe(200);
+
+    const list = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(list.statusCode).toBe(200);
+    const one = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals/${prepared.nonce}?owner=${mine}` });
+    expect(list.json().venueId).toBe(venueId);
+    expect(list.json().value).toHaveLength(1);
+    // The venue's own record, word for word, with when the person asked for it.
+    const { askedAt, ...record } = list.json().value[0];
+    expect(record).toEqual(one.json().value);
+    expect(record).toMatchObject({ nonce: prepared.nonce, asset: 'USDC', amount: '2.5', destination: mine });
+    expect(Number.isNaN(Date.parse(askedAt))).toBe(false);
+    // Another wallet's account lists none of them.
+    const other = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${owner}` });
+    expect(other.json().value.map((w: { nonce: string }) => w.nonce)).not.toContain(prepared.nonce);
   });
 
   it("J-agents-08 #2: sub-accounts lists the owner's own sub-accounts as the venue records them, read on the main account only", async () => {
@@ -264,7 +315,7 @@ describe('/api/v1/venue/*', () => {
   it("J-derivatives-05 #3 #4: status names each venue's position modes; leverage-change states the margin difference by the venue's rule", async () => {
     await mount(door());
     const status = (await app.inject({ method: 'GET', url: '/api/v1/venue/status' })).json();
-    expect(status.venues).toEqual([expect.objectContaining({ positionModes: ['one_way'] })]);
+    expect(status.venues).toEqual([expect.objectContaining({ positionModes: ['one_way'], marginAsset: 'USDC' })]);
     const res = await app.inject({
       method: 'GET',
       url: `/api/v1/venue/leverage-change?owner=${owner}&symbol=BTC-PERP&leverageBps=50000&marginMode=isolated`,
@@ -1056,6 +1107,35 @@ describe('/api/v1/venue/arrivals (J-portfolio-06 #3)', () => {
   });
 });
 
+describe('/api/v1/venue/departures (J-wallet-27 #6)', () => {
+  it('returns the sends out the venue recorded for the account, the opening fee named, with decimal amounts and ISO times', async () => {
+    const account = { venueId: sim.venue.id, owner, subAccount: null };
+    const to = '0x00000000000000000000000000000000000000d6';
+    sim.deposit(account, 'USDC', parseAmount('50'), 'chain:rest-departures:1');
+    expect(
+      sim.coreWriterAction(owner, { kind: 'spot_send', destination: to, token: '0', wei: '2000000000' }, 'rest-departures:log'),
+    ).toEqual({
+      taken: true,
+      refused: null,
+    });
+
+    await mount(door());
+    const res = await app.inject({ method: 'GET', url: `/api/v1/venue/departures?owner=${owner}` });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().value).toEqual([
+      {
+        departureId: 'core-send:rest-departures:log',
+        kind: 'transfer_out',
+        asset: 'USDC',
+        amount: '20',
+        destination: to,
+        leftAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        accountFee: '1',
+      },
+    ]);
+  });
+});
+
 describe('/api/v1/venue/* requestDeadline (J-cex-spot-04 #7)', () => {
   it('refuses an expired requestDeadline on preview, prepare and submit before any venue lock, admits a future one, and waives replays', async () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
@@ -1308,5 +1388,51 @@ describe('/api/v1/venue/submit refused before anything is sent (#13001)', () => 
     expect(unknown.statusCode, unknown.body).toBe(503);
     expect(unknown.json().intafacedCode).toBe('trade.venue.venue_down');
     expect(unknown.json()).not.toHaveProperty('sent');
+  });
+});
+
+describe('/api/v1/venue/preview while the venue is busy (#13613)', () => {
+  const intent = {
+    kind: 'place_order',
+    symbol: 'BTC-USDC',
+    side: 'buy',
+    type: 'limit',
+    amount: '0.001',
+    price: '1000',
+    timeInForce: 'GTC',
+    reduceOnly: false,
+    clientOrderKey: `order:${USER.userId}:rest:busy`,
+    builderFee: null,
+  };
+  /** A door whose venue refuses every preview with `refusal`, as a venue whose rate limit holds reads does. */
+  function busyDoor(refusal: { detail: string; retryAfterSeconds?: unknown }) {
+    return new UserVenueDoor({
+      ...doorDeps(),
+      connect: async () => {
+        const v = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+        return Object.assign(Object.create(v) as typeof v, {
+          preview: () => Promise.reject(new VenueRefusalError({ venueId: v.venue.id, code: 'venue_down', ...refusal } as never)),
+        });
+      },
+    });
+  }
+
+  it("sends the venue's own wait as a typed field and the Retry-After header, not only in its words", async () => {
+    await mount(busyDoor({ detail: "TEST info userFees not sent: the venue's rate limit holds reads for 8 s more", retryAfterSeconds: 8 }));
+    const res = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent } });
+    expect(res.statusCode, res.body).toBe(503);
+    expect(res.json()).toMatchObject({ intafacedCode: 'trade.venue.venue_down', retryAfterSeconds: 8 });
+    expect(res.headers['retry-after']).toBe('8');
+  });
+
+  it('a venue_down with no wait named, or one that is not a whole positive number, sends no wait', async () => {
+    for (const retryAfterSeconds of [undefined, 0, 2.5, '8']) {
+      await mount(busyDoor({ detail: 'TEST no answer', retryAfterSeconds }));
+      const res = await app.inject({ method: 'POST', url: '/api/v1/venue/preview', payload: { owner, intent } });
+      expect(res.statusCode, res.body).toBe(503);
+      expect(res.json()).not.toHaveProperty('retryAfterSeconds');
+      expect(res.headers['retry-after']).toBeUndefined();
+      await app.close();
+    }
   });
 });

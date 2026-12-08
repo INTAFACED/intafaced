@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DepositTerms, DepositsOnTheirWay, WithdrawalView, depositStatusText, readFailedState } from './VenueWalletRoom';
+import {
+  DepositTerms,
+  DepositsOnTheirWay,
+  WithdrawalView,
+  depositStatusText,
+  readFailedState,
+  readVenueFigure,
+  type SummaryRead,
+} from './VenueWalletRoom';
 import { venueRefusal } from './connect-wallet';
 import {
   canonicalAmount,
+  createVenueAccountApi,
   doorAtPress,
   outcomeUnknown,
   plainDecimal,
@@ -35,13 +44,6 @@ describe('venue room refusals', () => {
       reference: 'protocol.wallet_sanctioned',
     });
     expect(venueRefusal(failed('protocol.wallet_sanctions_unset'), t).title).toBe('No wallet can be screened');
-  });
-
-  it('a blocked region names its reason, the owner’s words on the per-country switch', () => {
-    const r = venueRefusal(failed('denied.region_blocked', 'Not served in US (sanctions screening, §24 Lane A)'), t);
-    expect(r.title).toBe('Not available in your region');
-    expect(r.body).toContain('Not served in US');
-    expect(r.reference).toBe('denied.region_blocked');
   });
 
   it('a connections read refused for the region says the region refusal in words and keeps Connect; any other failure is a failed read', () => {
@@ -289,5 +291,48 @@ describe('the venue door as a press finds it', () => {
     expect(await doorAtPress({ status: 'ready', data: down }, read)).toEqual(down);
     expect(calls).toHaveLength(0);
     expect(await doorAtPress({ status: 'loading' }, reader(null).read)).toBeNull();
+  });
+});
+
+describe('the asset the room moves is the venue’s own (#13164)', () => {
+  // Shaped like Hyperliquid: spot USDC beside the perpetual account's USDC-PERP, the asset its account summary names.
+  const answers: Record<string, unknown> = {
+    '/venue/account-summary': {
+      venueId: 'hyperliquid-testnet',
+      asOf: '2026-12-05T00:00:00.000Z',
+      value: { asset: 'USDC-PERP', equity: '40' },
+    },
+    '/venue/balances': {
+      venueId: 'hyperliquid-testnet',
+      asOf: '2026-12-05T00:00:01.000Z',
+      value: [
+        { asset: 'USDC', free: '3', locked: '0', total: '3' },
+        { asset: 'USDC-PERP', free: '40', locked: '0', total: '40' },
+      ],
+    },
+  };
+  const client = (down: string | null = null) => {
+    const rest: ApiClient['rest'] = async (path, schema) =>
+      path === down ? { ok: false, reason: 'unreachable', message: 'down' } : { ok: true, data: schema.parse(answers[path]) };
+    return { rest } as ApiClient;
+  };
+
+  const summaryOf =
+    (down: string | null = null): SummaryRead =>
+    async () =>
+      down === '/venue/account-summary'
+        ? { ok: false, reason: 'unreachable', message: 'down' }
+        : { ok: true, data: answers['/venue/account-summary'] as { value: { asset: string } } };
+
+  it('the figure is the free balance of the asset the venue withdraws, never spot USDC', async () => {
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf(), '0xabc')).toEqual({
+      asset: 'USDC-PERP',
+      free: '40',
+      asOf: '2026-12-05T00:00:01.000Z',
+    });
+  });
+
+  it('a summary that can’t be read leaves the figure unread, never a guessed asset or 0', async () => {
+    expect(await readVenueFigure(createVenueAccountApi(client()), summaryOf('/venue/account-summary'), '0xabc')).toBeNull();
   });
 });

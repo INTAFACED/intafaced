@@ -3,7 +3,7 @@
  * (`convert.quote`, `convert.accept`). A quote is firm for 15 seconds; this refreshes it on expiry, never accepts a
  * quote the customer has not seen, and never sends an accept twice by itself.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { RefusalCopy } from '../../../data/types';
 import {
   classifyRefusal,
@@ -19,6 +19,9 @@ import { isNetworkFailure, plainRefusal } from '../buy/quote-flow';
 import { refinedQty, steppedDownQty } from './convert-model';
 import { dec, str } from '../buy/trade-math';
 import { runGuarded, type BlockReason, type Pending } from '../buy/write-lock';
+import { useEventListener, useInterval, useWhenSet } from '../../../shared/outside';
+import { keyOf } from '../../../shared/resource-key';
+import { useSettledRead } from '../../../shared/settled-read';
 import type { z } from 'zod';
 
 export type Quote = z.infer<typeof convertQuoteSchema>;
@@ -179,61 +182,55 @@ function toState(result: ApiResult<Quote>, request: QuoteRequest, receivedAt: nu
  */
 export function useQuote(tools: ToolApi, request: QuoteRequest | null) {
   const [held, setHeld] = useState<{ key: string; state: QuoteState }>({ key: '', state: { status: 'idle' } });
-  const [now, setNow] = useState(() => Date.now());
   const [refreshKey, setRefreshKey] = useState(0);
   const key = request ? `${request.symbol}|${request.side}|${request.qty}|${request.typed}|${request.cap}|${request.spend ?? ''}` : '';
-  const requestRef = useRef(request);
-  requestRef.current = request;
+  // One ask per input, client and refresh. As it starts, an expiring quote stays on screen (marked expired) until its
+  // replacement arrives; anything else shows loading. The request is the one on screen as the ask starts.
+  const ask = `${keyOf(tools)}|${key}|${refreshKey}`;
+  const [asked, setAsked] = useState<{ ask: string; request: QuoteRequest | null } | null>(null);
+  if (asked?.ask !== ask) {
+    setAsked({ ask, request });
+    if (request)
+      setHeld((previous) =>
+        previous.key === key && previous.state.status === 'ready' && refreshKey > 0 ? previous : { key, state: { status: 'loading' } },
+      );
+  }
+  const answer = useSettledRead(request ? ask : null, refreshKey > 0 ? 0 : DEBOUNCE_MS, async () => {
+    const current = asked?.request ?? request;
+    if (!current) return { key, state: { status: 'idle' } as QuoteState };
+    let result: ApiResult<Quote>;
+    try {
+      result = await fetchQuote(tools, current);
+    } catch {
+      result = { ok: false, reason: 'unreachable', message: 'No answer.' };
+    }
+    return { key, state: toState(result, current, Date.now()) };
+  });
+  // The answer stays held for the next ask's start (an expiring quote is kept while its replacement is asked for).
+  const answered = answer === 'loading' ? null : answer;
+  useWhenSet(answered, setHeld);
   // A quote belongs to the input it was asked for: for any other input there is nothing to show.
-  const state: QuoteState = !request ? { status: 'idle' } : held.key === key ? held.state : { status: 'loading' };
+  const state: QuoteState = !request
+    ? { status: 'idle' }
+    : answered
+      ? answered.state
+      : held.key === key
+        ? held.state
+        : { status: 'loading' };
 
-  useEffect(() => {
-    const current = requestRef.current;
-    if (!current) return;
-    let stale = false;
-    // An expiring quote stays on screen (marked expired) until its replacement arrives; anything else shows loading.
-    setHeld((previous) =>
-      previous.key === key && previous.state.status === 'ready' && refreshKey > 0 ? previous : { key, state: { status: 'loading' } },
-    );
-    const timer = setTimeout(
-      () => {
-        void (async () => {
-          let result: ApiResult<Quote>;
-          try {
-            result = await fetchQuote(tools, current);
-          } catch {
-            result = { ok: false, reason: 'unreachable', message: 'No answer.' };
-          }
-          if (!stale) setHeld({ key, state: toState(result, current, Date.now()) });
-        })();
-      },
-      refreshKey > 0 ? 0 : DEBOUNCE_MS,
-    );
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [tools, key, refreshKey]);
-
-  // A clock ticks while a quote is held; it also drives the refresh on expiry.
+  // A clock ticks while a quote is held, read afresh the moment a new one arrives; it also drives the refresh on expiry.
   const heldUntil = state.status === 'ready' ? state.heldUntil : null;
-  useEffect(() => {
-    if (heldUntil === null) return;
-    setNow(Date.now());
-    const tick = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(tick);
-  }, [heldUntil]);
+  const [clock, setClock] = useState(() => ({ heldUntil, now: Date.now() }));
+  if (clock.heldUntil !== heldUntil) setClock({ heldUntil, now: heldUntil === null ? clock.now : Date.now() });
+  useInterval(() => setClock({ heldUntil, now: Date.now() }), heldUntil === null ? null : 250);
+  const now = clock.now;
 
   const expired = heldUntil !== null && now >= heldUntil;
-  useEffect(() => {
-    if (!expired) return;
-    const refresh = () => {
-      if (document.visibilityState === 'visible') setRefreshKey((value) => value + 1);
-    };
-    refresh();
-    document.addEventListener('visibilitychange', refresh);
-    return () => document.removeEventListener('visibilitychange', refresh);
-  }, [expired]);
+  const refresh = () => {
+    if (expired && document.visibilityState === 'visible') setRefreshKey((value) => value + 1);
+  };
+  useWhenSet(expired ? heldUntil : null, refresh);
+  useEventListener(document, 'visibilitychange', refresh);
 
   const secondsLeft = heldUntil === null ? null : Math.max(0, Math.ceil((heldUntil - now) / 1000));
   const retry = useCallback(() => setRefreshKey((value) => value + 1), []);
@@ -317,7 +314,7 @@ export function convertRefusal(
 }
 
 /** The answer names the quote we accepted and the assets we showed; anything else is not a receipt for this conversion. The amounts on the receipt are always the service's own. */
-export function sameConversion(fill: Fill, quote: AcceptRef): boolean {
+function sameConversion(fill: Fill, quote: AcceptRef): boolean {
   return (
     fill.quoteId === quote.quoteId &&
     fill.symbol === quote.symbol &&
@@ -325,5 +322,3 @@ export function sameConversion(fill: Fill, quote: AcceptRef): boolean {
     (quote.outAsset === null || fill.outAsset === quote.outAsset)
   );
 }
-
-export { refusalCopy };

@@ -17,7 +17,7 @@ import { identitySecretSet } from './identity-grounding-honesty.js';
  */
 
 /** Statuses svc-trade already stores. `recovery_required` is one of them. */
-export const SUPPORT_ORDER_STATUSES = [
+const SUPPORT_ORDER_STATUSES = [
   'pending',
   'open',
   'filled',
@@ -102,7 +102,7 @@ export class DarkTicketOrderSource implements TicketOrderSource {
   }
 }
 
-export const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
+const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
 
 /**
  * GET one order from svc-trade. Never POST, PATCH, or DELETE.

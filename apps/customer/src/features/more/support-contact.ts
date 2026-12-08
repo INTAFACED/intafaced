@@ -8,7 +8,7 @@ import { supportEmail } from './support-desk';
  * The address owned by the build, or `null` while none is published. `VITE_SUPPORT_EMAIL` is read at call time so a screen
  * never holds a stale answer. There is no fallback address: every reader says "not set".
  */
-export function supportContactEmail(): string | null {
+function supportContactEmail(): string | null {
   return supportEmail(import.meta.env.VITE_SUPPORT_EMAIL as string | undefined);
 }
 
@@ -24,7 +24,7 @@ export type SupportContact = {
  * The details to show a visitor. The owner-set value from the support service wins; the build-time address is used only
  * when the service holds none or could not be read. A value that is not an address is "not set", never a guess.
  */
-export function mergeSupportContact(
+function mergeSupportContact(
   read: { ok: true; email: string | null; phone: string | null; chatHours: string | null } | { ok: false },
   build: string | null,
 ): SupportContact {

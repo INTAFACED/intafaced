@@ -3,8 +3,6 @@ import { ACADEMY_MY_CERTS } from '@intafaced/contracts/academy-my-certs-procedur
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
 import { pendingSchema, grantRecord } from '@intafaced/contracts/customer-more-academy-grant-api';
-export { grantRecord } from '@intafaced/contracts/customer-more-academy-grant-api';
-
 export type AcademyPending = { id: string; title: string; reference?: string; kind?: string };
 export type GrantRecord = { userId: string; certId: string; grantedAt: string; idempotencyKey: string };
 export type AcademyKnown = Readonly<{ raw: string; result: ApiResult<unknown>; grant: Readonly<GrantRecord> | null }>;
@@ -13,15 +11,15 @@ export type AcademySnapshot =
   | { status: 'unreadable'; problem: string; known: AcademyKnown | null }
   | { status: 'grant' | 'other'; raw: string; marker: AcademyPending; certId: string | null; known: AcademyKnown | null };
 export type GrantOperation = { certId: string; dispatched: () => boolean };
-export const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
-export function grantCertificate(marker: AcademyPending, owner: string): string | null {
+const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
+function grantCertificate(marker: AcademyPending, owner: string): string | null {
   if (marker.kind !== undefined && marker.kind !== 'grant') return null;
   const prefix = `cert:${owner}:`;
   if (!marker.reference?.startsWith(prefix)) return null;
   const certId = marker.reference.slice(prefix.length);
   return certId.length > 0 && certId.length <= 64 && !/[\r\n]/.test(certId) ? certId : null;
 }
-export function recordsFor(owner: string, limit: number) {
+function recordsFor(owner: string, limit: number) {
   return z
     .array(grantRecord)
     .max(limit)
@@ -38,7 +36,7 @@ function refuse(code: string): Extract<ApiResult<never>, { ok: false }> {
 /** The original journal delegates to the existing Academy lock, including older
  * common.useAction callers. No global lock patch, alternate lease or second key.
  */
-export function academyJournalPorts(owner: string): JournalPorts {
+function academyJournalPorts(owner: string): JournalPorts {
   const key = academyPendingKey(owner);
   return {
     durable: () => globalThis.localStorage,
@@ -179,4 +177,3 @@ export function createAcademyGrantApi(api: ApiClient, owner: string, ports = aca
   }
   return { inspect, readRecords, execute, checkOriginal, cleanupKnown };
 }
-export type AcademyGrantApi = ReturnType<typeof createAcademyGrantApi>;

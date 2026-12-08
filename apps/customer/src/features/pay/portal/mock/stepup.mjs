@@ -10,11 +10,11 @@
 import { NOT_MINE, ok, refuse } from './shared.mjs';
 
 export const TEST_TOTP_CODE = '000000';
-export const STEP_UP_TOKEN_PREFIX = 'TEST-stepup.';
+const STEP_UP_TOKEN_PREFIX = 'TEST-stepup.';
 const TEN_MINUTES = 600_000;
 
 /** The money calls that must carry the confirmation token, and the scope each one needs. */
-export const MONEY_CALL_SCOPE = {
+const MONEY_CALL_SCOPE = {
   'payment.refund': 'pay:refund',
   'settlement.payout': 'pay:payout',
   'merchantControl.approvals.request': 'pay:payout',

@@ -3,7 +3,7 @@ import { exportKinds } from './schemas';
 import { portalCopy } from '../../copy';
 
 /** The columns each report can carry. This mirrors the service's allowlist: anything else is refused there. */
-export const kindColumns: Record<ExportKind, readonly string[]> = {
+const kindColumns: Record<ExportKind, readonly string[]> = {
   payments: [
     'payment_id',
     'created_at',
@@ -45,8 +45,6 @@ export function statusesFor(kind: ExportKind): readonly string[] | null {
         ? disputeStatuses
         : null;
 }
-/** Which filters a kind accepts, so the form shows only controls that do something. */
-export const hasAssetFilter = (_kind: ExportKind) => true;
 /** The ledger statement is a balance at one moment, so a date range does not apply to it. */
 export const hasDateRange = (kind: ExportKind) => kind !== 'ledger_statement';
 

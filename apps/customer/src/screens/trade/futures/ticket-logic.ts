@@ -39,7 +39,7 @@ export const sameForm = (a: FormKey, b: FormKey): boolean =>
   a.priceCorrection === b.priceCorrection;
 
 /** The max-order refusal a split answers. */
-export const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
+const MAX_ORDER_REFUSAL = 'trade.limit_max_order';
 
 /**
  * The review as a split would see it: the same preview without the max-order line, when the service named a split and
@@ -58,7 +58,7 @@ export function contractsAllowed(market: Pick<FuturesListing, 'linear' | 'contra
 }
 
 /** Contracts to base amount by exact multiplication. Null when the unit is not allowed or either number is not a decimal. */
-export function contractsToBase(contracts: string, market: Pick<FuturesListing, 'linear' | 'contractSize'>): string | null {
+function contractsToBase(contracts: string, market: Pick<FuturesListing, 'linear' | 'contractSize'>): string | null {
   if (!contractsAllowed(market)) return null;
   const n = dec(contracts);
   const unit = dec(market.contractSize);
@@ -116,7 +116,7 @@ export function previewLiquidationDistance(preview: Pick<PositionPreview, 'markP
 }
 
 /** The service left a key figure out, or said no. Either way the trader may not open on this preview. */
-export function missingFigures(preview: PositionPreview): boolean {
+function missingFigures(preview: PositionPreview): boolean {
   return (
     preview.markPrice === null ||
     preview.orderValue === null ||
@@ -128,7 +128,7 @@ export function missingFigures(preview: PositionPreview): boolean {
 }
 
 /** Leverage above the published cap would be refused; saying so before sending saves a round trip. Unknown cap is not over. */
-export const overCap = (leverage: string, cap: string | null): boolean => {
+const overCap = (leverage: string, cap: string | null): boolean => {
   const l = dec(leverage);
   const c = dec(cap);
   return l !== null && c !== null && compare(l, c) > 0;

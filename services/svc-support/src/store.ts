@@ -198,10 +198,7 @@ export type TicketMergeRecord = {
 };
 
 /** Both requests below resolved and held by the same requester account. Nothing else allows a merge. */
-export function mergeAllowed(
-  source: Pick<SupportTicket, 'status' | 'userId'>,
-  survivor: Pick<SupportTicket, 'status' | 'userId'>,
-): boolean {
+function mergeAllowed(source: Pick<SupportTicket, 'status' | 'userId'>, survivor: Pick<SupportTicket, 'status' | 'userId'>): boolean {
   const live = (status: SupportTicketStatus) => status === 'open' || status === 'pending' || status === 'on_hold';
   return live(source.status) && live(survivor.status) && source.userId === survivor.userId;
 }
@@ -447,10 +444,10 @@ export type PutKbRevisionInput =
     };
 
 /** Event-trail note bound (`supportTicketEventSchema.note`). A rating note uses the same bound. */
-export const RATING_NOTE_MAX = 500;
+const RATING_NOTE_MAX = 500;
 /** No customer rating range exists on this service. Integers 1 through 5. */
-export const RATING_SCORE_MIN = 1;
-export const RATING_SCORE_MAX = 5;
+const RATING_SCORE_MIN = 1;
+const RATING_SCORE_MAX = 5;
 
 export type TicketRating = {
   ticketId: string;

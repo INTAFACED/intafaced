@@ -1,4 +1,5 @@
 import type { ApiResult } from '../../shared/api';
+import { canTryAgain, RAW_CODE } from '../../shared/failure-words';
 
 /** The token a link carries after `#<name>=`, read once; the address bar keeps no token. */
 function takeLinkToken(name: 'token' | 'access'): string {
@@ -32,10 +33,19 @@ export function refusalCode(refusal: Refusal): string | null {
  */
 export type GuestRefusalWords =
   | { kind: 'not-connected'; code: 'vendor.email' }
-  | { kind: 'sentence'; code: string | null; key: 'rateLimited' | 'deliveryUnknown' | 'categoryUnknown' | 'fraudUnset' | 'failed' }
-  | { kind: 'sentence'; code: string | null; key: 'unset'; setting: string };
+  | { kind: 'sentence'; code: string | null; key: 'rateLimited' | 'deliveryUnknown' | 'categoryUnknown' | 'fraudUnset' }
+  | { kind: 'sentence'; code: string | null; key: 'unset'; setting: string }
+  | { kind: 'failed'; code: string | null; key: GuestFailedKey; retry: boolean };
 
-export function guestRefusalWords(refusal: Refusal): GuestRefusalWords {
+/** What the guest was doing when a call failed: sending a request, reading their request, or opening it from the link. */
+export type GuestFailedKey = 'failed' | 'readFailed' | 'openFailed';
+
+/**
+ * `failed` names what failed, so a read never says "send". A failure the service named keeps its dotted code; a transport
+ * code (`INTERNAL_SERVER_ERROR`) is no words for a person and is not shown. `retry` is whether trying again can help; a read changes nothing, so a read
+ * the gateway calls uncertain is only a failed read.
+ */
+export function guestRefusalWords(refusal: Refusal, failed: GuestFailedKey = 'failed'): GuestRefusalWords {
   const code = refusalCode(refusal);
   if (code === 'vendor.email') return { kind: 'not-connected', code };
   const unset = /support\.guest_(link_ttl|rate_limit|retention|address_key)_unset/.exec(code ?? '');
@@ -44,5 +54,6 @@ export function guestRefusalWords(refusal: Refusal): GuestRefusalWords {
   if (code === 'support.guest_delivery_unknown') return { kind: 'sentence', code, key: 'deliveryUnknown' };
   if (code === 'support.category_unknown') return { kind: 'sentence', code, key: 'categoryUnknown' };
   if (code === 'support.fraud_route_unset' || code === 'support.fraud_route_missing') return { kind: 'sentence', code, key: 'fraudUnset' };
-  return { kind: 'sentence', code, key: 'failed' };
+  const asRead = failed === 'readFailed' && refusal.reason === 'uncertain' ? { ...refusal, reason: 'error' as const } : refusal;
+  return { kind: 'failed', code: code && RAW_CODE.test(code) ? code : null, key: failed, retry: canTryAgain(asRead) };
 }

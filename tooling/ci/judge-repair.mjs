@@ -22,6 +22,8 @@
  * It imports none of the scripts it can repair (only run-jobs.mjs, the one way to read a run's jobs), so a bug in them
  * never stops it. Any error here passes nothing: the
  * step is continue-on-error, prints why, and the seal's other steps judge the change as before.
+ * A judge-only pull request whose seal has no verdict once its checks have finished: re-run the newest seal run on its
+ * head.
  */
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

@@ -6,7 +6,9 @@
  * It needs the chart's host (`ChartHost`, from the workbench chart) and the bars the chart draws. It draws nothing until
  * the host is ready, and every value it shows comes from `computeStudy`.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useChartMoves } from '../../../shared/chart-moves';
+import { useWhenSet } from '../../../shared/outside';
 import { createPortal } from 'react-dom';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import type { Candle, Loadable } from '../../../data/types';
@@ -14,11 +16,11 @@ import { useSession } from '../../../features/session/session';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import type { DeskMarket } from '../../trade/desk/market';
 import { useChartCandles, type ChartInterval } from '../../trade/chart/candles';
-import { Button } from '../deps';
+import { Button, Checkbox } from '../deps';
 import type { ChartHost } from '../chart-host';
 import { pendingCommand, type GroupCommand } from '../group-commands';
 import { ALL_INTERVALS, intervalLabel } from '../workbench';
-import { studyDef, type StudyKind } from './catalogue';
+import { colourVar, studyDef, type StudyKind } from './catalogue';
 import { computeStudy, type Refusal, type SeriesOut, type StudyContext, type StudyResult } from './compute';
 import {
   FRESH_STORE,
@@ -46,7 +48,7 @@ import { IndicatorDialog, StudySettings, type StudyChanges } from './StudyDialog
 import { useStudyDraw } from './useStudyDraw';
 import { useWords, type StudiesWords } from './words';
 import type { Print } from './math';
-import { PaneLabels } from './PaneLabels';
+import { PaneLabels, type PaneLabel } from './PaneLabels';
 import './studies.css';
 
 export interface StudiesBarProps {
@@ -68,12 +70,17 @@ export interface StudiesBarProps {
   treeSlot?: HTMLElement | null;
   /** Kept with the account instead of on this device (the perp desk): the studies as it holds them, and a change to them. */
   account?: AccountStudies;
-  /** What a chart nobody has studied yet starts with; absent, Volume. */
-  fresh?: StudyStore;
-  /** The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing. */
+  /** How this chart reads the studies kept on this device (a function that never changes); absent, as they are kept. */
+  read?: (store: StudyStore) => StudyStore;
+  /** The indicators this chart does not offer (`ChartFeatureset.studiesLeftOut`): not in the dialog, and a kept one draws nothing. */
+  leftOut?: readonly StudyKind[];
+  /**
+   * The perp desk's Indicators menu: its own rows in place of the bar's keys; the values and panes show while managing.
+   * Each row's `note` is why its study draws nothing (a refusal, or not offered here), so the reason shows without managing.
+   */
   menu?: {
     managing: boolean;
-    rows: (studies: ReadonlyArray<{ id: string; name: string; open: () => void }>, add: () => void) => ReactNode;
+    rows: (studies: ReadonlyArray<{ id: string; name: string; note: string | null; open: () => void }>, add: () => void) => ReactNode;
   };
 }
 
@@ -195,9 +202,8 @@ function HigherFeed({
   onData: (key: string, id: string, data: Loadable<Candle[]>) => void;
 }) {
   const data = useChartCandles(symbol, interval);
-  useEffect(() => {
-    onData(feedKey, id, data);
-  }, [feedKey, id, data, onData]);
+  // The bar keys each feed by its feed key and study, so every new answer is told under them.
+  useWhenSet(data, (answer) => onData(feedKey, id, answer));
   return null;
 }
 
@@ -212,9 +218,7 @@ function TapeFeed({
   onData: (key: string, data: Loadable<Print[]>) => void;
 }) {
   const data = useTape(symbol);
-  useEffect(() => {
-    onData(feedKey, data);
-  }, [feedKey, data, onData]);
+  useWhenSet(data, (answer) => onData(feedKey, answer));
   return null;
 }
 
@@ -229,9 +233,7 @@ function FundingFeedReader({
   onData: (key: string, data: Loadable<FundingFeed>) => void;
 }) {
   const data = useFunding(base);
-  useEffect(() => {
-    onData(feedKey, data);
-  }, [feedKey, data, onData]);
+  useWhenSet(data, (answer) => onData(feedKey, answer));
   return null;
 }
 
@@ -325,6 +327,8 @@ function StudyRow({
   );
 }
 
+const asKept = (store: StudyStore): StudyStore => store;
+
 export function StudiesBar({
   host,
   market,
@@ -336,30 +340,32 @@ export function StudiesBar({
   group,
   treeSlot = null,
   account,
-  fresh = FRESH_STORE,
+  read = asKept,
   menu,
+  leftOut,
 }: StudiesBarProps) {
   const words = useWords();
   const { t, word } = words;
   const { userId } = useSession();
-  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), fresh, isStudyStore);
-  const deviceCurrent = useMemo(() => currentKeys(deviceStore), [deviceStore]);
+  const [deviceStore, setDeviceStore] = useDeviceSetting<StudyStore>(storeKey(userId, workbench), FRESH_STORE, isStudyStore);
+  const deviceCurrent = useMemo(() => read(currentKeys(deviceStore)), [read, deviceStore]);
   const store = account?.store ?? deviceCurrent;
   const changeDevice = useCallback(
-    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(currentKeys(now))),
-    [setDeviceStore],
+    (update: (now: StudyStore) => StudyStore) => setDeviceStore((now) => update(read(currentKeys(now)))),
+    [read, setDeviceStore],
   );
   const setStore = account?.change ?? changeDevice;
   const [adding, setAdding] = useState(false);
   // A group command is applied once per chart. The grid keeps the nonce each chart has applied, so a chart whose studies
   // bar mounts after the command fired still applies it, and a remount does not add it again.
-  useEffect(() => {
-    if (!group) return;
-    const pending = pendingCommand(group.command, group.appliedNonce());
-    if (!pending) return;
+  const owed = group ? pendingCommand(group.command, group.appliedNonce()) : null;
+  useWhenSet(owed?.nonce ?? null, () => {
+    // Read again when applied: the grid's count of what this chart applied is the one that holds.
+    const pending = group ? pendingCommand(group.command, group.appliedNonce()) : null;
+    if (!group || !pending) return;
     group.onApplied(pending.nonce);
     setStore((now) => addStudy(now, pending.kind));
-  }, [group, setStore]);
+  });
   const [editing, setEditing] = useState<string | null>(null);
   const [showWindow, setShowWindow] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -368,7 +374,8 @@ export function StudiesBar({
   const [feedState, setFeedState] = useState<FeedState>({ key: feedKey, higher: NO_HIGHER });
   const feeds: FeedState | null = feedState.key === feedKey ? feedState : null;
 
-  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval)), [store.studies, interval]);
+  const offered = useCallback((s: StudyInstance) => !(leftOut ?? []).includes(s.kind), [leftOut]);
+  const shown = useMemo(() => store.studies.filter((s) => shownOn(s, interval) && offered(s)), [store.studies, interval, offered]);
   const hiddenHere = useMemo(() => store.studies.filter((s) => !shownOn(s, interval)), [store.studies, interval]);
   const needsTape = shown.some((s) => studyDef(s.kind).needs === 'tape');
   const needsFunding = shown.some((s) => studyDef(s.kind).needs === 'funding');
@@ -430,12 +437,9 @@ export function StudiesBar({
   const paneOrder = subIds.filter((id) => !layout.onMain.includes(id));
 
   // The pointer's bar. With the legend always shown and no pointer, the last bar is read.
-  useEffect(() => {
-    if (!host) return;
-    const handler = (param: { time?: number }) => setHover(typeof param.time === 'number' ? param.time : null);
-    host.chart.subscribeCrosshairMove(handler);
-    return () => host.chart.unsubscribeCrosshairMove(handler);
-  }, [host]);
+  useChartMoves([host?.chart ?? null], {
+    onCrosshair: (_chart, param) => setHover(typeof param.time === 'number' ? param.time : null),
+  });
   const lastTime = bars && bars.length > 0 ? Math.floor(bars[bars.length - 1]!.t / 1000) : null;
   const cursor = hover ?? (store.legendAlways ? lastTime : null);
   const barAt = cursor === null || bars === null ? undefined : bars.find((b) => Math.floor(b.t / 1000) === cursor);
@@ -452,6 +456,12 @@ export function StudiesBar({
     setEditing(null);
   };
 
+  const noteOf = (s: StudyInstance): string | null => {
+    if (!offered(s)) return t('Not offered on this chart: its market has no such data.');
+    if (!shownOn(s, interval)) return word('Hidden on this interval');
+    const result = resultFor(s.id);
+    return result?.status === 'refused' ? reasonText(result, t, word) : null;
+  };
   const nameOf = (s: StudyInstance) => [word(studyDef(s.kind).name), studyValues(s)].filter((v) => v !== '').join(' ');
   // Flips this interval in the study as it is now in the store, so a quick second click or a dialog change is not lost.
   const toggleHere = (id: string) =>
@@ -462,6 +472,21 @@ export function StudiesBar({
         hiddenOn: shownOn(s, interval) ? [...s.hiddenOn, interval] : s.hiddenOn.filter((v) => v !== interval),
       });
     });
+
+  const labelOf = (id: string, pane: 'price' | 'own'): PaneLabel[] => {
+    const study = store.studies.find((x) => x.id === id);
+    const result = resultFor(id);
+    if (!study || result?.status !== 'ready') return [];
+    const at = cursor ?? lastTime;
+    const lines = result.series
+      .filter((x) => (x.pane === 'sub' && !layout.onMain.includes(id) ? 'own' : 'price') === pane)
+      .map((x) => ({
+        name: word(x.name),
+        text: (at === null ? null : valueAt(x, at)) ?? '—',
+        color: x.style === 'line' ? `var(${colourVar(x.color)})` : undefined,
+      }));
+    return lines.length === 0 ? [] : [{ id, name: chipText(study, word), color: lines[0]!.color, values: lines }];
+  };
 
   const paneControls = (s: StudyInstance) => {
     const name = nameOf(s);
@@ -475,9 +500,9 @@ export function StudiesBar({
     const orderIn = (now: StudyStore) =>
       now.studies.map((x) => x.id).filter((id) => subIds.includes(id) && !panesOf(now).onMain.includes(id));
     const button = (label: string, onClick: () => void, disabled = false) => (
-      <button type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      <Button tone="bare" type="button" className="st-pane-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
         {label}
-      </button>
+      </Button>
     );
     return (
       <span
@@ -531,7 +556,8 @@ export function StudiesBar({
         )}
         <div className="lt-actions" role="group" aria-label={t('Studies on this chart')}>
           {store.studies.map((s) => (
-            <button
+            <Button
+              tone="bare"
               key={s.id}
               type="button"
               className="st-chip"
@@ -540,23 +566,19 @@ export function StudiesBar({
               onClick={() => setEditing(s.id)}
             >
               {chipText(s, word)}
-            </button>
+            </Button>
           ))}
         </div>
-        <label className="st-check">
-          <input
-            type="checkbox"
-            checked={store.legendAlways}
-            onChange={(event) => {
-              const legendAlways = event.target.checked;
-              setStore((now) => ({ ...now, legendAlways }));
-            }}
-          />
-          <span>{t('Legend always shown')}</span>
-        </label>
-        <button type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
+        <Checkbox
+          className="st-check"
+          checked={store.legendAlways}
+          onCheckedChange={(legendAlways) => setStore((now) => ({ ...now, legendAlways }))}
+        >
+          {t('Legend always shown')}
+        </Checkbox>
+        <Button tone="bare" type="button" className="st-toggle" aria-pressed={showWindow} onClick={() => setShowWindow((now) => !now)}>
           {t('Data window')}
-        </button>
+        </Button>
       </div>
 
       <div className="st-legend" data-testid="study-legend">
@@ -642,17 +664,17 @@ export function StudiesBar({
                       ) : null}
                     </span>
                     <div className="dw-row-actions">
-                      <button type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => toggleHere(s.id)}>
                         {here
                           ? t('Hide on {interval}', { interval: intervalLabel(interval) })
                           : t('Show on {interval}', { interval: intervalLabel(interval) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => setEditing(s.id)}>
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => setEditing(s.id)}>
                         {t('Edit {name}', { name: nameOf(s) })}
-                      </button>
-                      <button type="button" className="dw-link" onClick={() => remove(s.id)}>
+                      </Button>
+                      <Button tone="bare" type="button" className="dw-link" onClick={() => remove(s.id)}>
                         {t('Remove {name}', { name: nameOf(s) })}
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 );
@@ -665,25 +687,12 @@ export function StudiesBar({
         <PaneLabels
           element={host.element}
           heights={() => host.chart.panes().map((pane) => pane.getHeight())}
-          labels={paneOrder.flatMap((id) => {
-            const study = store.studies.find((x) => x.id === id);
-            const result = resultFor(id);
-            if (!study || result?.status !== 'ready') return [];
-            const at = cursor ?? lastTime;
-            return [
-              {
-                id,
-                name: chipText(study, word),
-                values: result.series
-                  .filter((x) => x.pane === 'sub')
-                  .map((x) => ({ name: word(x.name), text: (at === null ? null : valueAt(x, at)) ?? '—' })),
-              },
-            ];
-          })}
+          labels={paneOrder.flatMap((id) => labelOf(id, 'own'))}
+          onPrice={shown.flatMap((s) => labelOf(s.id, 'price'))}
         />
       ) : null}
       {menu?.rows(
-        store.studies.map((s) => ({ id: s.id, name: nameOf(s), open: () => setEditing(s.id) })),
+        store.studies.map((s) => ({ id: s.id, name: nameOf(s), note: noteOf(s), open: () => setEditing(s.id) })),
         () => setAdding(true),
       )}
       {menu ? (
@@ -696,6 +705,7 @@ export function StudiesBar({
 
       <IndicatorDialog
         open={adding}
+        leftOut={leftOut}
         onOpenChange={setAdding}
         groupSize={group?.size ?? 0}
         onAdd={(kind: StudyKind, toGroup: boolean) =>

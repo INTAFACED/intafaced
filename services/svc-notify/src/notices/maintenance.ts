@@ -13,17 +13,17 @@
  */
 import type { NoticeRow } from './board.js';
 
-export const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_STATES = ['scheduled', 'in_progress', 'verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceState = (typeof MAINTENANCE_STATES)[number];
 
 /** The states an operator moves a window to; scheduled and in progress follow from the clock. */
-export const MAINTENANCE_MOVES = ['verifying', 'completed', 'cancelled'] as const;
+const MAINTENANCE_MOVES = ['verifying', 'completed', 'cancelled'] as const;
 export type MaintenanceMoveState = (typeof MAINTENANCE_MOVES)[number];
 
 /** What the desk asks for: a move, or putting a finished window back in progress (always refused). */
 export type MaintenanceTarget = MaintenanceMoveState | 'in_progress';
 
-export const REMINDER_LEASE_MS = 120_000;
+const REMINDER_LEASE_MS = 120_000;
 /** How often the reminder sweep runs: a due reminder goes out within this of its time. An operating interval, not a promise. */
 export const MAINTENANCE_SWEEP_INTERVAL_MS = 15_000;
 const REMINDERS_PER_SWEEP = 50;
@@ -216,69 +216,5 @@ export class MaintenanceLifecycle {
       sent += 1;
     }
     return { sent, skipped, retrying };
-  }
-}
-
-export class MemoryMaintenanceStore implements MaintenanceStore {
-  private readonly allMoves: MaintenanceMove[] = [];
-  private readonly reminders = new Map<string, ReminderRow & { claimedUntil: Date | null }>();
-  private key = (noticeId: string, offset: number) => `${noticeId}:${offset}`;
-
-  async moves(noticeId: string) {
-    return this.allMoves.filter((m) => m.noticeId === noticeId);
-  }
-  async movesOf(noticeIds: readonly string[]) {
-    return this.allMoves.filter((m) => noticeIds.includes(m.noticeId));
-  }
-  async closedAmong(noticeIds: readonly string[]) {
-    return new Set(
-      this.allMoves
-        .filter((m) => noticeIds.includes(m.noticeId) && (m.state === 'completed' || m.state === 'cancelled'))
-        .map((m) => m.noticeId),
-    );
-  }
-  async applyMove(move: MaintenanceMove, allowed: (moves: readonly MaintenanceMove[]) => MaintenanceCode | 'replay' | null) {
-    // No await between the read and the write: two moves at once are decided one after the other, as under the row lock.
-    const current = this.allMoves.filter((m) => m.noticeId === move.noticeId);
-    const verdict = allowed(current);
-    if (verdict === 'replay') return current;
-    if (verdict) return verdict;
-    this.allMoves.push(move);
-    return [...current, move];
-  }
-  async schedule(noticeId: string, reminders: readonly { offsetMinutes: number; dueAt: Date; skipped: 'published_late' | null }[]) {
-    for (const r of reminders) {
-      const key = this.key(noticeId, r.offsetMinutes);
-      if (!this.reminders.has(key))
-        this.reminders.set(key, {
-          noticeId,
-          offsetMinutes: r.offsetMinutes,
-          dueAt: r.dueAt,
-          sentAt: null,
-          skipped: r.skipped,
-          claimedUntil: null,
-        });
-    }
-  }
-  async remindersOf(noticeIds: readonly string[]) {
-    return [...this.reminders.values()].filter((r) => noticeIds.includes(r.noticeId)).map(({ claimedUntil: _c, ...row }) => row);
-  }
-  async claimDue(at: Date, until: Date, limit: number) {
-    const due = [...this.reminders.values()]
-      .filter((r) => r.sentAt === null && r.skipped === null && r.dueAt <= at && (r.claimedUntil === null || r.claimedUntil <= at))
-      .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
-      .slice(0, limit);
-    for (const r of due) this.reminders.set(this.key(r.noticeId, r.offsetMinutes), { ...r, claimedUntil: until });
-    return due.map(({ claimedUntil: _c, ...row }) => row);
-  }
-  async settle(noticeId: string, offsetMinutes: number, outcome: { sentAt: Date } | { skipped: NonNullable<ReminderRow['skipped']> }) {
-    const key = this.key(noticeId, offsetMinutes);
-    const row = this.reminders.get(key);
-    if (!row || row.sentAt !== null || row.skipped !== null) return;
-    this.reminders.set(key, {
-      ...row,
-      ...('sentAt' in outcome ? { sentAt: outcome.sentAt } : { skipped: outcome.skipped }),
-      claimedUntil: null,
-    });
   }
 }

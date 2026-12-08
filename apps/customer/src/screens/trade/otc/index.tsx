@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
@@ -40,11 +40,14 @@ function Room({ linkedId }: { linkedId: string | null }) {
   const [askedBy, setAskedBy] = useState<Readonly<Record<string, string[]>>>({});
   const listed = makers.status === 'ready' ? makers.data.makers.map((m) => m.id).join('\n') : null;
   // A provider the owner took off the list leaves the pick: it has no box left to untick.
-  useEffect(() => {
-    if (listed === null) return;
-    const ids = listed.split('\n');
-    setProviders((pick) => (pick.every((id) => ids.includes(id)) ? pick : pick.filter((id) => ids.includes(id))));
-  }, [listed]);
+  const [listedSeen, setListedSeen] = useState(listed);
+  if (listedSeen !== listed) {
+    setListedSeen(listed);
+    if (listed !== null) {
+      const ids = listed.split('\n');
+      setProviders((pick) => (pick.every((id) => ids.includes(id)) ? pick : pick.filter((id) => ids.includes(id))));
+    }
+  }
   const [selected, setSelected] = useState<string | null>(linkedId);
   const [tab, setTab] = useState<Tab>('quotes');
   const tabsId = useId();
@@ -95,7 +98,7 @@ function Room({ linkedId }: { linkedId: string | null }) {
         <DeskStatusStrip desk={desk} />
         <WriteNotice writer={writer} onCheck={(id) => void check(id)} />
         {checkNote ? (
-          <p role="status" className="m-0 text-sm text-fg">
+          <p role="status" className="lt-text lt-small">
             {checkNote}
           </p>
         ) : null}
@@ -129,7 +132,7 @@ function Room({ linkedId }: { linkedId: string | null }) {
             />
             <TabPanel id={tabsId} value="quotes" current={tab} className="lt-stack">
               {kept ? null : (
-                <p role="alert" className="m-0 text-sm text-warn">
+                <p role="alert" className="lt-note lt-note-warn">
                   {t('Not remembered')}
                 </p>
               )}

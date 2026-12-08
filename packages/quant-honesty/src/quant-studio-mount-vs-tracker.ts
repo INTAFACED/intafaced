@@ -12,22 +12,22 @@ export const QUANT_STUDIO_TRACKER_ID = 'quant.studio' as const;
 
 export const QUANT_STUDIO_HONEST_GAPS = ['gap.sandbox_escape_suite'] as const;
 
-export const QUANT_STUDIO_CONTRACT_FILES = ['quant-honesty.ts', 'quant-honesty.test.ts'] as const;
+const QUANT_STUDIO_CONTRACT_FILES = ['quant-honesty.ts', 'quant-honesty.test.ts'] as const;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-export function connectDataLakeTrackerDone(): boolean {
+function connectDataLakeTrackerDone(): boolean {
   const src = readFileSync(join(ROOT, 'tooling/tracker/features.mjs'), 'utf8');
   const match = src.match(/f\('connect\.data-lake'[\s\S]*?status:\s*'([^']+)'/);
   return match?.[1] === 'done';
 }
 
-export function quantStudioContractFilesPresent(): boolean {
+function quantStudioContractFilesPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return QUANT_STUDIO_CONTRACT_FILES.every((file) => existsSync(join(here, file)));
 }
 
-export function quantStudioRefusalBoundaryInSource(): boolean {
+function quantStudioRefusalBoundaryInSource(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'quant-honesty.ts'), 'utf8');
   return /assessBacktestSurface/.test(src) && /missing_out_of_sample_verdict/.test(src);

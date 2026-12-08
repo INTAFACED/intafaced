@@ -7,16 +7,16 @@
  */
 import type { Chip, Tab } from './select';
 
-export type StatusFilter = 'open' | 'all';
+type StatusFilter = 'open' | 'all';
 export type Density = 'comfortable' | 'compact';
 /** Same shape as the kit's sort state, so it goes straight to the Table. */
-export interface ViewSort {
+interface ViewSort {
   columnId: SortColumnId;
   direction: 'asc' | 'desc';
 }
 
 // Pro's bid and ask share one column, as do the 24h high and low, sorted by bid and by high.
-export const SORT_COLUMNS = ['name', 'last', 'change', 'bid', 'spread', 'high', 'volume'] as const;
+const SORT_COLUMNS = ['name', 'last', 'change', 'bid', 'spread', 'high', 'volume'] as const;
 export type SortColumnId = (typeof SORT_COLUMNS)[number];
 
 export const isSortColumn = (id: string): id is SortColumnId => (SORT_COLUMNS as readonly string[]).includes(id);

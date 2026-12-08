@@ -30,7 +30,7 @@ export interface KbForm {
   readonly tags: string;
 }
 
-export const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
+const emptyKbForm: KbForm = { id: '', titleKey: '', bodyKey: '', baseRevision: '0', category: '', tags: '' };
 
 export type KbStep =
   | { readonly kind: 'publish' }
@@ -38,15 +38,15 @@ export type KbStep =
   | { readonly kind: 'audience'; readonly id: string; readonly revision: number; readonly audience: SupportKbAudience };
 
 /** The words for who may read an article. An article with no audience on the wire is public. */
-export const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
+const KB_AUDIENCE_WORDS: Record<SupportKbAudience, string> = {
   public: 'Everyone',
   signed_in: 'Signed-in customers only',
   staff: 'Staff only',
 };
 
-export const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
+const kbAudienceOf = (a: SupportKbArticle): SupportKbAudience => a.audience ?? 'public';
 
-export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
+function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   const base = form.baseRevision.trim() === '' ? NaN : Number(form.baseRevision);
   const tags = form.tags
     .split(',')
@@ -65,7 +65,7 @@ export function kbPublishRequest(form: KbForm): SupportActionRequest | null {
   };
 }
 
-export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
+function kbPublishWhy(form: KbForm, busy: boolean): string | null {
   if (busy) return 'A step is already in progress.';
   if (!form.id.trim()) return 'Give the article an id.';
   if (!form.titleKey.trim() || !form.bodyKey.trim()) return 'Give both the title key and the body key.';
@@ -75,13 +75,13 @@ export function kbPublishWhy(form: KbForm, busy: boolean): string | null {
 }
 
 /** The English words behind a catalogue key, or null when the catalogue has no text for it. */
-export function kbEnglishText(key: string): string | null {
+function kbEnglishText(key: string): string | null {
   if (!Object.prototype.hasOwnProperty.call(en, key)) return null;
   const text: unknown = (en as Record<string, unknown>)[key];
   return typeof text === 'string' && text.trim() !== '' ? text : null;
 }
 
-export interface KbPanelViewProps {
+interface KbPanelViewProps {
   readonly kb: SupportKbView | null;
   readonly loading: boolean;
   readonly form: KbForm;
@@ -95,7 +95,7 @@ export interface KbPanelViewProps {
   readonly onSend: () => void;
 }
 
-export function KbPanelView(p: KbPanelViewProps) {
+function KbPanelView(p: KbPanelViewProps) {
   const why = kbPublishWhy(p.form, p.busy);
   const articles = p.kb?.articles;
   const editing = p.step !== null;

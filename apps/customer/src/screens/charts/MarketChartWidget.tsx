@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { usePreferences } from '../../shared/preferences';
 import type { Candle } from '../../data/types';
 import { CANDLE_POLL_MS, CHART_INTERVALS, MORE_INTERVALS, useChartCandles, type ChartInterval } from '../trade/chart/candles';
@@ -27,7 +27,7 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Menu, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Button, Field, Menu, refusalCopy, Select, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
 import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
@@ -190,15 +190,13 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   const [replayOpen, setReplayOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(toolsOpenAtFirst);
   const [replayNote, setReplayNote] = useState<string | null>(null);
-  useEffect(() => {
-    if (command?.kind === 'replay') setReplayOpen((open) => !open);
-  }, [command]);
-  // A replay belongs to one market and interval.
-  useEffect(() => {
-    replay.exit();
-    setReplayNote(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [market.symbol, interval]);
+  // Each command from the workbench's keys toggles the replay panel once.
+  const asked = command ?? null;
+  const [seenCommand, setSeenCommand] = useState<WidgetProps['command']>(null);
+  if (asked !== seenCommand) {
+    setSeenCommand(asked);
+    if (asked?.kind === 'replay') setReplayOpen((open) => !open);
+  }
   /** The words for a replay that cannot start: each reason states its own fact, so a count is never read as a bar back. */
   const replayRefusal = (reason: ReplayRefusal, most: number, bars: number): string =>
     reason === 'whole'
@@ -223,11 +221,18 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   };
   const [focus, setFocus] = useState<{ index: number; nonce: number } | null>(null);
   const [dateNote, setDateNote] = useState<string | null>(null);
-  // A date asked for on one interval or style is not carried to the next one.
-  useEffect(() => {
+  // A replay belongs to one market and interval, and a date asked for on one interval or style is not carried to the next
+  // one: both start fresh in the render that shows the next one.
+  const [shownFor, setShownFor] = useState({ symbol: market.symbol, interval, mode });
+  if (shownFor.symbol !== market.symbol || shownFor.interval !== interval || shownFor.mode !== mode) {
+    if (shownFor.symbol !== market.symbol || shownFor.interval !== interval) {
+      replay.exit();
+      setReplayNote(null);
+    }
     setFocus(null);
     setDateNote(null);
-  }, [market.symbol, interval, mode]);
+    setShownFor({ symbol: market.symbol, interval, mode });
+  }
   const day = useCallback(
     (ms: number) =>
       dateTimeFormatter(
@@ -392,9 +397,9 @@ export const MarketChartWidget = memo(function MarketChartWidget({
       <div className="cw-bar">
         <div className="cw-chips" role="group" aria-label={t('Chart intervals')}>
           {primaryIntervals.map((id) => (
-            <button key={id} type="button" aria-pressed={interval === id} onClick={() => onInterval(id)}>
+            <Button tone="bare" key={id} type="button" aria-pressed={interval === id} onClick={() => onInterval(id)}>
               {intervalLabel(id)}
-            </button>
+            </Button>
           ))}
           {extraIntervals.length > 0 && (
             <Menu
@@ -415,9 +420,9 @@ export const MarketChartWidget = memo(function MarketChartWidget({
         </div>
         <div className="cw-chips" role="group" aria-label={t('Chart style')}>
           {CHART_STYLES.map((id) => (
-            <button key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)}>
+            <Button tone="bare" key={id} type="button" aria-pressed={mode === id} onClick={() => onMode(id)}>
               {t(STYLE_LABEL[id])}
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -429,50 +434,49 @@ export const MarketChartWidget = memo(function MarketChartWidget({
         </summary>
         <div className="cw-bar cw-bar--options">
           {onScheme && (
-            <label className="cw-select cw-select--inline">
-              <span>{t('Colours')}</span>
-              <select value={scheme} onChange={(event) => onScheme(event.target.value as ColourScheme)}>
-                {COLOUR_SCHEMES.map((id) => (
-                  <option key={id} value={id}>
-                    {t(SCHEME_LABEL[id])}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="cw-select cw-select--inline"
+              label={t('Colours')}
+              value={scheme}
+              onChange={(value) => onScheme(value as ColourScheme)}
+              options={COLOUR_SCHEMES.map((id) => ({ value: id, label: t(SCHEME_LABEL[id]) }))}
+            />
           )}
-          <label className="cw-select cw-select--inline">
-            <span>{t('Price source')}</span>
-            <select
-              value={basis}
-              onChange={(event) => {
-                const picked = event.target.value as PriceBasis;
-                const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
-                setBasisRefused(served ? null : picked);
-                setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
-              }}
-            >
-              {PRICE_BASES.map((id) => (
-                <option key={id} value={id}>
-                  {t(BASIS_LABEL[id])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
+          <Select
+            className="cw-select cw-select--inline"
+            label={t('Price source')}
+            value={basis}
+            onChange={(value) => {
+              const picked = value as PriceBasis;
+              const served = PUBLISHED_BASES.includes(picked) || (picked === 'mark' && perpetual);
+              setBasisRefused(served ? null : picked);
+              setBasisPick({ symbol: market.symbol, basis: served ? picked : 'last' });
+            }}
+            options={PRICE_BASES.map((id) => ({ value: id, label: t(BASIS_LABEL[id]) }))}
+          />
+          <Button tone="bare" type="button" className="cw-option" aria-pressed={replayOpen} onClick={() => setReplayOpen((open) => !open)}>
             {t('Bar replay')}
-          </button>
-          <button type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
+          </Button>
+          <Button tone="bare" type="button" className="cw-option" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
             {t('Chart settings')}
-          </button>
-          <button type="button" className="cw-option" aria-pressed={priceLineOpen} onClick={() => setPriceLineOpen((open) => !open)}>
+          </Button>
+          <Button
+            tone="bare"
+            type="button"
+            className="cw-option"
+            aria-pressed={priceLineOpen}
+            onClick={() => setPriceLineOpen((open) => !open)}
+          >
             {t('Price line')}
-          </button>
+          </Button>
           <form className="cw-date" onSubmit={(event) => void goToDate(event)}>
             <label className="cw-select cw-select--inline">
               <span>{t('Go to date')}</span>
               <DateInput type="datetime-local" name="date" required />
             </label>
-            <button type="submit">{t('Go')}</button>
+            <Button tone="bare" type="submit">
+              {t('Go')}
+            </Button>
           </form>
         </div>
         {markets && (
@@ -523,44 +527,50 @@ export const MarketChartWidget = memo(function MarketChartWidget({
                 {t('Replay position', { bar: String(replay.replay.position + 1), bars: String(replay.replay.bars.length) })}
               </span>
               {replay.replay.playing ? (
-                <button type="button" onClick={replay.pause}>
+                <Button tone="bare" type="button" onClick={replay.pause}>
                   {t('Pause')}
-                </button>
+                </Button>
               ) : (
-                <button type="button" onClick={replay.play}>
+                <Button tone="bare" type="button" onClick={replay.play}>
                   {t('Play')}
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={replay.step}>
+              <Button tone="bare" type="button" onClick={replay.step}>
                 {t('Step')}
-              </button>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Replay speed')}</span>
-                <select value={replay.replay.speed} onChange={(event) => replay.speed(Number(event.target.value) as ReplaySpeed)}>
-                  {REPLAY_SPEEDS.map((x) => (
-                    <option key={x} value={x}>{`${x}x`}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="button" onClick={replay.exit}>
+              </Button>
+              <Select
+                className="cw-select cw-select--inline"
+                label={t('Replay speed')}
+                value={String(replay.replay.speed)}
+                onChange={(value) => replay.speed(Number(value) as ReplaySpeed)}
+                options={REPLAY_SPEEDS.map((x) => ({ value: String(x), label: `${x}x` }))}
+              />
+              <Button tone="bare" type="button" onClick={replay.exit}>
                 {t('Exit replay')}
-              </button>
+              </Button>
             </>
           ) : (
             <form className="cw-date" onSubmit={startReplay}>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Bars back')}</span>
-                <input type="number" name="back" min={1} step={1} defaultValue={100} required />
-              </label>
-              <label className="cw-select cw-select--inline">
-                <span>{t('Replay speed')}</span>
-                <select name="speed" defaultValue="1">
-                  {REPLAY_SPEEDS.map((x) => (
-                    <option key={x} value={x}>{`${x}x`}</option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit">{t('Start replay')}</button>
+              <Field
+                className="cw-select cw-select--inline"
+                label={t('Bars back')}
+                type="number"
+                name="back"
+                min={1}
+                step={1}
+                defaultValue={100}
+                required
+              />
+              <Select
+                className="cw-select cw-select--inline"
+                label={t('Replay speed')}
+                name="speed"
+                defaultValue="1"
+                options={REPLAY_SPEEDS.map((x) => ({ value: String(x), label: `${x}x` }))}
+              />
+              <Button tone="bare" type="submit">
+                {t('Start replay')}
+              </Button>
             </form>
           )}
           <span className="lt-muted">{t('Replay note')}</span>

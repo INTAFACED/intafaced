@@ -15,9 +15,7 @@ import type { Address } from 'viem';
  *     INTAFACED. It does not, and must not, stop anyone deploying the same
  *     template themselves — that is what §22 means on this plane.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * NO MONEY IN A `number`
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `totalSupply` arrives as a DECIMAL STRING of whole tokens ("1000000",
  * "21000000.5") and becomes a scaled `bigint` here and nowhere else. It is
@@ -28,7 +26,7 @@ import type { Address } from 'viem';
  */
 
 /** Mirrors `TokenFactory.MAX_DECIMALS`. */
-export const MAX_DECIMALS = 18;
+const MAX_DECIMALS = 18;
 /** Mirrors `TokenFactory.MAX_NAME_BYTES` / `MAX_SYMBOL_BYTES`. */
 const MAX_NAME_BYTES = 64;
 const MAX_SYMBOL_BYTES = 16;
@@ -50,7 +48,7 @@ const MAX_SYMBOL_BYTES = 16;
  * widening this constant is a deliberate decision that also needs the listing
  * path to refuse those tokens instead.
  */
-export const MAX_WHOLE_SUPPLY = 10n ** 20n - 1n;
+const MAX_WHOLE_SUPPLY = 10n ** 20n - 1n;
 
 export type TokenParamsRefusalCode =
   | 'launch.invalid_name'
@@ -60,7 +58,7 @@ export type TokenParamsRefusalCode =
   | 'launch.supply_out_of_range'
   | 'launch.invalid_recipient';
 
-export class TokenParamsError extends Error {
+class TokenParamsError extends Error {
   constructor(
     readonly code: TokenParamsRefusalCode,
     message: string,

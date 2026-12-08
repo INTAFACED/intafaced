@@ -31,8 +31,7 @@ export const hasExits = (type: OrderType): boolean => type === 'oco' || type ===
 export const isPriced = (type: OrderType): boolean => type !== 'market' && type !== 'bracket' && type !== 'stop_market';
 
 /** True when the typed price is what the order is judged and held at (a bracket entry with no price is a market entry). */
-export const usesTypedPrice = (type: OrderType, price: string): boolean =>
-  isPriced(type) || (type === 'bracket' && positive(price) !== null);
+const usesTypedPrice = (type: OrderType, price: string): boolean => isPriced(type) || (type === 'bracket' && positive(price) !== null);
 
 /** The order type the service is asked for: a bracket with an entry price is a limit entry, without one a market entry. */
 export const serviceType = (type: OrderType, price: string): 'market' | 'limit' | 'stop_limit' | 'stop' =>
@@ -351,14 +350,19 @@ export function scaleStep(step: string, places: number): string {
   return formatAmount(parsed * 10n ** BigInt(places));
 }
 
-/** Does `value` sit on a whole step? Used by the steppers' consumers and tests. */
-export function onStep(value: string, step: string): boolean {
-  const v = scaled(value);
-  const s = positive(step);
-  return v !== null && s !== null && v % s === 0n;
+/** Cut an amount down to a whole number of lots (a book click must never fill an off-step amount). */
+/**
+ * What a Flatten of `free` sells and what it leaves: `sell` is every whole lot in it, `left` the part under one lot, which
+ * the market can't take (null when `free` is whole lots). Null when less than one lot is free: nothing to sell.
+ */
+export function flattenSplit(free: string, lotSize: string): { sell: string; left: string | null } | null {
+  const value = positive(free);
+  const lot = positive(lotSize);
+  if (value === null || lot === null) return null;
+  const sold = (value / lot) * lot;
+  return sold <= 0n ? null : { sell: formatAmount(sold), left: value > sold ? formatAmount(value - sold) : null };
 }
 
-/** Cut an amount down to a whole number of lots (a book click must never fill an off-step amount). */
 export function floorToLot(amount: string, lotSize: string): string | null {
   const value = positive(amount);
   const lot = positive(lotSize);

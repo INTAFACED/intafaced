@@ -60,15 +60,10 @@ import type { Severity } from './store.js';
 
 /** A paper strategy fill under a fill alert (AL-alerts-01). */
 export const QUANT_FILL_KIND = 'quant.fill';
-import {
-  NOTIFY_EVENT_CONSUMERS,
-  SKIPPED_NOTIFY_SUBJECTS,
-  notifyEventConsumerCount,
-  notifyEventDurableNames,
-} from './event-wiring-matrix.js';
+import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
 /** Class B matrix — re-exported so production graph reaches the pin (reachability gate). */
-export { NOTIFY_EVENT_CONSUMERS, SKIPPED_NOTIFY_SUBJECTS, notifyEventConsumerCount, notifyEventDurableNames };
+export { notifyEventConsumerCount };
 
 /**
  * EVENT WIRING — fan-out.
@@ -202,7 +197,7 @@ export interface PositionNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_POSITION_NOTIFY_POLICY: PositionNotifyPolicy = {
+const DEFAULT_POSITION_NOTIFY_POLICY: PositionNotifyPolicy = {
   statuses: ['liquidated'],
   severity: 'critical',
 };
@@ -226,7 +221,7 @@ export interface OrderTerminalNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
+const DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY: OrderTerminalNotifyPolicy = {
   statuses: ['cancelled', 'rejected', 'expired'],
   severity: 'info',
 };
@@ -266,7 +261,7 @@ export interface AgentActionCompletedNotifyPolicy {
   readonly severity: Severity;
 }
 
-export const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPolicy = {
+const DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY: AgentActionCompletedNotifyPolicy = {
   kinds: ['completion', 'session_close'],
   severity: 'info',
 };

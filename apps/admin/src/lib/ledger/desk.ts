@@ -12,7 +12,7 @@ export type LedgerDeskRead = 'transactions' | 'accounts' | 'stats';
 export const LEDGER_DESK_READS: readonly LedgerDeskRead[] = ['transactions', 'accounts', 'stats'];
 
 /** The query keys each read takes, as svc-edge forwards them. */
-export const DESK_KEYS: Record<LedgerDeskRead, readonly string[]> = {
+const DESK_KEYS: Record<LedgerDeskRead, readonly string[]> = {
   transactions: ['assetId', 'from', 'to', 'before'],
   accounts: ['prefix', 'after'],
   stats: [],
@@ -24,11 +24,11 @@ const SEQ_CURSOR = /^[1-9]\d{0,18}$/;
 /** The largest log sequence the ledger can hold (Postgres `bigint`). */
 const INT8_MAX = 9223372036854775807n;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const OWNER_TYPES = ['user', 'subaccount', 'module', 'house', 'treasury'] as const;
+const OWNER_TYPES = ['user', 'subaccount', 'module', 'house', 'treasury'] as const;
 /** `<owner type>:<first 1 to 128 characters of the owner id>`, as svc-ledger checks it. */
 export const ADDRESS_PREFIX = new RegExp(`^(${OWNER_TYPES.join('|')}):(.{1,128})$`);
 
-export interface DeskTransactionRow {
+interface DeskTransactionRow {
   readonly txId: string;
   readonly seq: string;
   readonly businessKey: string;
@@ -46,7 +46,7 @@ export interface DeskTransactionPage {
   readonly nextCursor: string | null;
 }
 
-export interface DeskAccountRow {
+interface DeskAccountRow {
   readonly accountId: string;
   readonly address: string;
   readonly ownerType: string;

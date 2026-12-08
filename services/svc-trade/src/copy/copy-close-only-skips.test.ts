@@ -8,6 +8,7 @@ import { MemoryLedger, parseAmount, type Amount } from '@intafaced/ledger-client
 import { describe, expect, it } from 'vitest';
 import { readyTestAdmission } from '../controls/test-admission.js';
 import { TradeError } from '../spot/types.js';
+import { UserVenueDoorError } from '../venue/user-venue-door.js';
 import type { CopiedPosition } from './copied-positions.js';
 import type { CopyClosePlaceInput, CopyClosePort, CopyCloseRecord } from './copy-close.js';
 import { CopyService, type LeaderFill } from './copy-service.js';
@@ -324,6 +325,9 @@ describe('the skip log (CB-copy-11)', () => {
   it('maps each documented refusal to its reason id', () => {
     expect(copySkipReasonFor(new TradeError('x', 'trade.copy_slippage_exceeded' as never))).toBe('copy_slippage_exceeded');
     expect(copySkipReasonFor(new Error('x'))).toBe('refused');
+    // A blocking daily loss limit that could not count today's loss refuses as a risk control, as its agent twin does.
+    expect(copySkipReasonFor(new UserVenueDoorError('x', 'trade.daily_loss_unreadable', 422))).toBe('risk_control');
+    expect(copySkipReasonFor(new UserVenueDoorError('x', 'trade.daily_loss_limit_reached', 422))).toBe('risk_control');
   });
 
   it('shows the log only to the follower', async () => {

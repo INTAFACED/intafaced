@@ -25,7 +25,7 @@ import { IDENTITY_ACCOUNT_CONTROLS_ARCHIVE } from '@intafaced/contracts/identity
 type ArchiveRequest = Extract<DeskRequest, { kind: 'identity.account.archive' }>;
 
 /** What identity answered, as the desk shows it. Only an archived record counts as done. */
-export function archiveReply(request: ArchiveRequest, result: AccountArchiveResult): ExecuteReply {
+function archiveReply(request: ArchiveRequest, result: AccountArchiveResult): ExecuteReply {
   if (result.userId !== request.userId || result.reasonCode !== request.reasonCode)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };
   if (result.outcome === 'changed')

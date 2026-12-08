@@ -18,14 +18,14 @@ import type {
 
 export const ROUTING_MODES = ['off', 'round_robin', 'load_balanced'] as const;
 export type RoutingMode = (typeof ROUTING_MODES)[number];
-export const NO_AGENT_AVAILABLE = 'support.no_agent_available' as const;
+const NO_AGENT_AVAILABLE = 'support.no_agent_available' as const;
 type SupportGroupLog = ProcedureOutput<typeof SUPPORT_DESK_GROUPS_LOG>;
 type SupportRoutingSetModeReply = ProcedureOutput<typeof SUPPORT_DESK_ROUTING_SET_MODE>;
 type SupportRequiredSkillReply = ProcedureOutput<typeof SUPPORT_DESK_TICKET_SET_SKILL>;
 /** The same rule svc-support binds an agent's skills and a request's need with. */
 export const SKILL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-export const SKILLS_MAX = 20;
-export const CAPACITY_MAX = 10_000;
+const SKILLS_MAX = 20;
+const CAPACITY_MAX = 10_000;
 
 const MODE_WORDS: Readonly<Record<RoutingMode, string>> = { off: 'Off', round_robin: 'In turn', load_balanced: 'Least loaded' };
 
@@ -79,7 +79,7 @@ export interface AvailabilityLogRow {
   readonly at: string;
 }
 
-export const GROUP_LOG_ACTIONS = ['created', 'renamed', 'member_added', 'member_removed', 'ticket_grouped', 'ticket_ungrouped'] as const;
+const GROUP_LOG_ACTIONS = ['created', 'renamed', 'member_added', 'member_removed', 'ticket_grouped', 'ticket_ungrouped'] as const;
 export type GroupLogAction = (typeof GROUP_LOG_ACTIONS)[number];
 
 export const GROUP_LOG_WORDS: Readonly<Record<GroupLogAction, string>> = {

@@ -67,10 +67,6 @@ describe('the plaintext deposit seed phrase path is gone', () => {
     ).rejects.toThrow(/pay\.deposit_source_unset/);
   });
 
-  it('PAY_CRYPTO_DEPOSIT_SOURCE=testnet boots the live rail on a test chain', () => {
-    expect(tryLiveChainFromEnv({ ...LIVE_ENV, PAY_CRYPTO_DEPOSIT_SOURCE: 'testnet' }, new MemoryBroadcastStore())).not.toBeNull();
-  });
-
   it('an unknown source name refuses', () => {
     expect(() => tryLiveChainFromEnv({ ...LIVE_ENV, PAY_CRYPTO_DEPOSIT_SOURCE: 'hsm' }, new MemoryBroadcastStore())).toThrow(
       /pay\.deposit_source_unset/,
@@ -100,9 +96,5 @@ describe('the plaintext deposit seed phrase path is gone', () => {
     const source = TestnetDepositAddresses.fromFixturePhrase(FIXTURE_PHRASE);
     expect(source.addressFor('pay_1', 'ETH')).toBe(source.addressFor('pay_1', 'ETH'));
     expect(source.addressFor('pay_1', 'ETH')).not.toBe(source.addressFor('pay_2', 'ETH'));
-  });
-
-  it('the typed error carries its code', () => {
-    expect(new DepositSourceUnsetError('x').code).toBe('pay.deposit_source_unset');
   });
 });

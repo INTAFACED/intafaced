@@ -11,7 +11,7 @@ const KNOWN_INPUTS = ['available', 'usedMargin', 'maintenanceMargin', 'initialMa
 type KnownInput = (typeof KNOWN_INPUTS)[number];
 
 /** Why figures are blank, as the service says it: one reason per kind, inputs in the order named, unknown inputs once. */
-export function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositive: boolean; inputs: (KnownInput | 'other')[] } {
+function blankReasons(summary: MarginSummary): { mixed: boolean; equityNotPositive: boolean; inputs: (KnownInput | 'other')[] } {
   const codes = new Set(summary.missing.map((m) => m.code));
   const inputs = [
     ...new Set(
@@ -24,7 +24,7 @@ export function blankReasons(summary: MarginSummary): { mixed: boolean; equityNo
 }
 
 /** Why a figure is blank, in words. The haircut belongs to buying power, which this panel doesn't show. */
-export function waitingFor(summary: MarginSummary, t: T): string | null {
+function waitingFor(summary: MarginSummary, t: T): string | null {
   const reasons = blankReasons(summary);
   if (reasons.mixed) return t('Metrics mixed');
   const words: Record<KnownInput | 'other', string> = {

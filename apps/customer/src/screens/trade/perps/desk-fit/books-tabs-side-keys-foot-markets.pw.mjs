@@ -29,14 +29,21 @@ test('desk at 1440x900: the bookâ€™s tabs, side keys and foot, and the marketsâ€
     expect(room, id).toBeGreaterThanOrEqual(4);
   }
 
-  // No figure in the markets list is cut by the panel's edge: each is whole inside it or wholly past it.
+  // No figure in the markets list is cut by the panel's edge: each is whole inside it or wholly past it. A cell's words are
+  // its text's boxes, not a heading's drag area, which fills the whole cell (issue 13829).
   const cut = await page.getByTestId('venue-contract-list').evaluate((list) => {
     const edge = list.getBoundingClientRect().right;
     return [...list.querySelectorAll('th, tbody td')]
       .map((cell) => {
-        const range = document.createRange();
-        range.selectNodeContents(cell);
-        const { left, right } = range.getBoundingClientRect();
+        const boxes = [];
+        const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(t);
+          boxes.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+        }
+        const left = Math.min(...boxes.map((r) => r.left));
+        const right = Math.max(...boxes.map((r) => r.right));
         return { text: cell.textContent.trim(), left, right };
       })
       .filter(({ text, left, right }) => text && left < edge - 0.5 && right > edge + 0.5);

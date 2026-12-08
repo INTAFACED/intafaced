@@ -10,7 +10,7 @@ import { filterHistory, NO_HISTORY_FILTER, type HistoryFilter } from './history-
 import { Amount, Button, StateBlock } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, isHiddenPath, type Loadable } from './deps';
-import { floorToLot } from './order-math';
+import { flattenSplit } from './order-math';
 import { flattenOn, type DeskMarket } from './market';
 import { CancelAll } from './CancelAll';
 import { CancelMany } from './CancelMany';
@@ -31,7 +31,7 @@ interface Props {
   /** Controlled so a placed order can send the person to Open orders. */
   tab: Tab;
   onTab: (tab: Tab) => void;
-  /** Flatten a held coin: hand the order form a market sell of everything free in it, to review. */
+  /** Flatten a held coin: hand the order form everything free in it; it sells every whole lot and names the rest unsold. */
   onFlatten: (amount: string) => void;
   /** The current pair's last trade price, from the ticker; null while not known. */
   lastPrice: string | null;
@@ -169,6 +169,7 @@ export const BottomTabs = memo(function BottomTabs({
                   <tbody>
                     {assets.map((asset) => {
                       const entry = held[asset];
+                      const split = asset === market.base ? flattenSplit(entry?.free ?? '0', market.lotSize) : null;
                       return (
                         <tr key={asset}>
                           <td>{asset}</td>
@@ -182,19 +183,27 @@ export const BottomTabs = memo(function BottomTabs({
                             <Amount value={fmtAmount(entry?.used ?? '0', { places: 8 })} />
                           </td>
                           <td>
-                            {asset === market.base &&
-                            userId &&
-                            flattenOn(market) &&
-                            floorToLot(entry?.free ?? '0', market.lotSize) !== null ? (
+                            {asset === market.base && userId && flattenOn(market) && split !== null ? (
                               <Button
                                 tone="secondary"
                                 size="sm"
                                 onClick={() => onFlatten(entry?.free ?? '0')}
-                                aria-label={t('Flatten label', {
-                                  asset,
-                                  amount: fmtAmount(entry?.free ?? '0', { places: 8 }),
-                                  pair: market.symbol,
-                                })}
+                                aria-label={
+                                  split.left === null
+                                    ? t('Flatten label', {
+                                        asset,
+                                        amount: fmtAmount(entry?.free ?? '0', { places: 8 }),
+                                        pair: market.symbol,
+                                      })
+                                    : t('Flatten label part', {
+                                        asset,
+                                        sell: fmtAmount(split.sell, { places: 8 }),
+                                        amount: fmtAmount(entry?.free ?? '0', { places: 8 }),
+                                        left: fmtAmount(split.left, { places: 8 }),
+                                        lot: fmtAmount(market.lotSize, { places: 8 }),
+                                        pair: market.symbol,
+                                      })
+                                }
                               >
                                 {t('Flatten')}
                               </Button>

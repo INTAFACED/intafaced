@@ -23,7 +23,7 @@ export function freezeVerdict(before, after) {
 }
 
 /** How long the guard lets a timed-out test's own `finally` lift its freeze before the guard lifts it. */
-export const GRACE_MS = 10_000;
+const GRACE_MS = 10_000;
 
 /**
  * Run `body` (the test; Playwright's fixture `use()`, which resolves whether the test passed, failed or timed out)
@@ -72,7 +72,7 @@ export function postingFromHealth(json) {
 }
 
 /** Freezes a journey makes are labelled LOCAL TEST (local-test-gates.mjs, J-identity-08 #7); only those are lifted. */
-export const JOURNEY_FREEZE_LABEL = /^LOCAL TEST\b/;
+const JOURNEY_FREEZE_LABEL = /^LOCAL TEST\b/;
 
 /**
  * What `posting-freeze lift-leaked` does with the freeze record it read: `skip` when posting is open, `run` for a

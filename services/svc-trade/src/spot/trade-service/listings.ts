@@ -15,8 +15,6 @@ import { toMarket, type MarketRow } from '../rows.js';
 import { TradeError, type Market } from '../types.js';
 import type { ListMarketInput, TradeServiceInternal } from '../trade-service.js';
 
-// ── Listings (operator surface) ────────────────────────────────────────────
-
 /**
  * List a market. Operator-only; there is no user-facing path to this.
  *

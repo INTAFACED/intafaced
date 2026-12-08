@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -236,10 +236,12 @@ function GridWizard({
   // A definite refusal ends this intent, so the next try is a new request; a lost reply keeps the key for the check, and
   // so does a signature the wallet did not give: the bot waits in signing, and the same key finds it again.
   const failure = guard.failure;
-  useEffect(() => {
+  const [failureSeen, setFailureSeen] = useState(failure);
+  if (failureSeen !== failure) {
+    setFailureSeen(failure);
     if (failure && failure.reason !== 'uncertain' && failure.reason !== 'aborted' && !WALLET_CODES.has(failure.code ?? ''))
       setRequestKey(newRequestKey());
-  }, [failure]);
+  }
 
   return (
     <form
@@ -297,9 +299,7 @@ function GridWizard({
           <DecimalInput label={t('Upper price')} value={upper} onValueChange={setUpper} precision={8} unit={market?.quote || undefined} />
           {preview.kind === 'levels' ? (
             <section aria-label={t('Planned levels')}>
-              <p className="cb-note-body">
-                {t('{count} levels. The service plans the real ones when the bot starts.', { count: String(preview.prices.length) })}
-              </p>
+              <p className="cb-note-body">{t('Grid levels note', { count: String(preview.prices.length) })}</p>
               <ol className="cb-levels" data-testid="grid-plan">
                 {preview.prices.map((price, i) => (
                   <li key={`${i}-${price}`}>{displayAmount(price)}</li>

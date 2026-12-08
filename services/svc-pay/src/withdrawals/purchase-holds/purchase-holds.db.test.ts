@@ -1,4 +1,5 @@
 import { payLedgerOver } from '../../ledger-client.js';
+import { postPayRecipe, withdrawWire } from '../../ledger-receipt.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,6 +186,52 @@ describe('purchase holds (real Postgres)', () => {
     ]);
     expect(await withdrawalRows()).toBe(1);
     expect(await availableOf()).toBe('60');
+  });
+
+  it('a parallel withdrawal that books its hold between the balance read and the claim sum is still counted (#14005)', async () => {
+    await record('card:pay-1', '60');
+    await holds.setPolicy('founder-1', { holdSeconds: 3 * 3600 });
+    // Another withdrawal of 30 has committed its claim and is about to book its hold.
+    const [other] = await db.sql<Array<{ id: string }>>`
+      INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status)
+      VALUES (${USER}, 'USDT', 30, 'card-sandbox', ${db.sql.json(DESTINATION)}, 'other-1', 'pending')
+      RETURNING id`;
+    // It books the hold and turns `held` at the worst moment: just after this withdrawal reads the ledger balance.
+    const base = payLedgerOver(ledger);
+    let interleave: (() => Promise<void>) | undefined = async () => {
+      const wire = withdrawWire({ userId: USER, assetId: 'USDT', amount: amt('30'), rail: 'card-sandbox', withdrawalId: `${other!.id}:0` });
+      await postPayRecipe(base, { recipe: 'withdrawHold', input: wire });
+      await db.sql`UPDATE pay.withdrawals SET status = 'held', updated_at = now() WHERE id = ${other!.id} AND status = 'pending'`;
+    };
+    const racing = new UserMoneyService(
+      db.sql,
+      {
+        ...base,
+        balance: async (ref) => {
+          const read = await base.balance(ref);
+          const step = interleave;
+          interleave = undefined;
+          if (step) await step();
+          return read;
+        },
+      },
+      new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
+      { operatorCreditRails: ['card-sandbox'], purchaseHolds: holds.guard() },
+    );
+    // 100 in the ledger, 60 held, 30 taken by the other withdrawal: only 10 may leave.
+    await expect(
+      racing.withdraw({
+        userId: USER,
+        assetId: 'USDT',
+        amount: amt('40'),
+        rail: 'card-sandbox',
+        destination: DESTINATION,
+        clientRef: 'w-1',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.withdrawal_amount_held' });
+    expect(interleave).toBeUndefined();
+    expect(await withdrawalRows()).toBe(1);
+    expect(await availableOf()).toBe('70');
   });
 
   it('a claimed withdrawal whose hold is not posted yet still counts against the withdrawable amount', async () => {

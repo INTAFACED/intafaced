@@ -1,3 +1,4 @@
+import { Text as KitText } from '@intafaced/ui/lit';
 import { copy as legacyCopy, t as copyText, Text } from './copy';
 import type { ReactNode } from 'react';
 import { useActionState, type Presented } from './action-state';
@@ -8,7 +9,7 @@ import { renderAuthoredCopy } from '../../shared/i18n';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import { uiDirection } from '../../shared/locale';
 
-export { actionFailurePresentation, presentActionFailure } from './action-state';
+export { presentActionFailure } from './action-state';
 
 export function Read<T>({
   resource,
@@ -81,23 +82,23 @@ export function Limit({ count, limit, cap, onChange }: { count: number; limit: n
   if (count < limit) return null;
   return (
     <div className="more-continuation">
-      <small>
+      <KitText as="small" variant="label">
         <Text k="common.showing" />
         {count}
         <Text k="common.requested.limit" />
         {limit}
         <Text k="common.this.service.publishes.no.continuation.cursor" />
-      </small>
+      </KitText>
       {count >= limit && limit < cap ? (
         <Button variant="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
           <Text k="common.load.a.larger.window" />
         </Button>
       ) : count >= cap ? (
-        <small>
+        <KitText as="small" variant="label">
           <Text k="common.the.published.limit.is" />
           {cap}
           <Text k="common.older.rows.cannot.be.requested.here" />
-        </small>
+        </KitText>
       ) : null}
     </div>
   );
@@ -126,7 +127,6 @@ export type ActionControls = Pick<ReturnType<typeof useAction>, 'stage' | 'disab
 export function useAction(room: string, recovery?: { recover: (reference: string) => Promise<ApiResult<unknown>>; done?: () => void }) {
   const action = useActionState(room, recovery);
   const {
-    userId,
     language,
     running,
     failure,
@@ -181,7 +181,9 @@ export function useAction(room: string, recovery?: { recover: (reference: string
         </div>
       ) : saved.status === 'unreadable' && !running ? (
         <div data-testid="failure" className="lt-refusal" role="alert">
-          <h3 lang={copy.languageFor('storageTitle')}>{copy.t('storageTitle')}</h3>
+          <KitText as="h3" variant="label" lang={copy.languageFor('storageTitle')}>
+            {copy.t('storageTitle')}
+          </KitText>
           <p lang={copy.languageFor('storageBody')}>{copy.t('storageBody')}</p>
           <Button variant="secondary" lang={copy.languageFor('retryStorage')} onClick={redraw}>
             {copy.t('retryStorage')}
@@ -190,9 +192,9 @@ export function useAction(room: string, recovery?: { recover: (reference: string
       ) : saved.status === 'present' && !running ? (
         <div data-testid="failure" className="lt-refusal" role="alert">
           {!action.result && (
-            <h3>
+            <KitText as="h3" variant="label">
               <Text k="common.outcome.not.confirmed" />
-            </h3>
+            </KitText>
           )}
           <p>
             <Text k="common.earlier.request" />
@@ -221,11 +223,6 @@ export function useAction(room: string, recovery?: { recover: (reference: string
   const dialog = request ? (
     <Dialog title={<PresentedCopy value={request.title} />} onClose={() => dismiss(request)}>
       <PresentedCopy value={request.content} />
-      <p className="lt-muted">
-        <Text k="common.acting.as.account" />
-        <code lang="zxx">{userId}</code>
-        <Text k="common.the.service.enforces.your.scope.and.jurisdiction" />
-      </p>
       <div className="lt-actions">
         <Button variant="secondary" onClick={() => dismiss(request)}>
           <Text k="common.back" />

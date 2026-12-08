@@ -82,7 +82,7 @@ function PriceLine({ data }: { data: AcademyCourseLearnerView }) {
 }
 
 /** The course's summary and syllabus, each item with its lock. Pure: the course arrives as props. */
-export function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
+function AuthoredCourseBody({ data, note }: { data: AcademyCourseLearnerView; note?: string }) {
   const { t } = copy.useCopy();
   return (
     <div className="lt-stack">
@@ -238,7 +238,7 @@ export function AcademyLinkedCourse({ slug, linkKey }: { slug: string; linkKey: 
  * Enrolment on a linked course's page: a published course enrols on its public page, reached by its plain address, so
  * the private link's `#key=` never rides into a URL a server would see and log.
  */
-export function LinkedCourseEnrol({ slug, state }: { slug: string; state: string }) {
+function LinkedCourseEnrol({ slug, state }: { slug: string; state: string }) {
   const { t } = copy.useCopy();
   if (state !== 'published') return <p className="lt-hint">{t('linkedNotPublished')}</p>;
   return (

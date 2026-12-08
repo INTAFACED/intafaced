@@ -4,6 +4,8 @@ import {
   VenueRefusalError,
   isTestVenue,
   positionModesOf,
+  subAccountTransferAssetOf,
+  withdrawalChainOf,
   type VenuePositionMode,
   type AsOf,
   type PlaceUserOrderIntent,
@@ -219,6 +221,8 @@ export class UserVenueRouter {
       health: VenueHealth;
       positionModes?: readonly VenuePositionMode[];
       positionMoves?: boolean;
+      marginAsset?: string;
+      withdrawalChainId?: number | null;
     }[]
   > {
     const out = [];
@@ -235,6 +239,10 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
+          // INTAFACED/intafaced#14521: the venue's own name for USDC margin, which a margin move between accounts takes
+          // and whose free balance the room shows (Hyperliquid: `USDC-PERP`, apart from spot `USDC`).
+          marginAsset: subAccountTransferAssetOf(v.venue, 'USDC'),
+          withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {
         const reason = err instanceof VenueRefusalError ? err.refusal.detail : (err as Error).message;

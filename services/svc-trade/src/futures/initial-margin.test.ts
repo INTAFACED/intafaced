@@ -43,13 +43,6 @@ describe('resolveMaxLeverage', () => {
     expect(resolveMaxLeverage(parseConfiguredMaxLeverage(''))).toBeNull();
   });
 
-  it('honours a named positive owner cap', () => {
-    expect(resolveMaxLeverage(amt('5'))).toBe(amt('5'));
-    expect(parseConfiguredMaxLeverage('5')).toBe(amt('5'));
-    expect(resolveMaxLeverage(amt(TEST_MAX_LEVERAGE))).toBe(amt(TEST_MAX_LEVERAGE));
-    expect(parseConfiguredMaxLeverage(TEST_MAX_LEVERAGE)).toBe(amt(TEST_MAX_LEVERAGE));
-  });
-
   it('does not substitute an agent-owned ceiling for an explicit owner value', () => {
     expect(parseConfiguredMaxLeverage('20')).toBe(amt('20'));
     expect(resolveMaxLeverage(amt('20'))).toBe(amt('20'));

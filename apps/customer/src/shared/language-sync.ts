@@ -14,13 +14,11 @@ import type { ViewSyncStatus } from './view-sync';
 import { callAs } from './api';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import { ACCOUNT_DISPLAY_NAMESPACE, displaySchema } from '@intafaced/contracts/customer-shared-language-sync';
-export { ACCOUNT_DISPLAY_NAMESPACE } from '@intafaced/contracts/customer-shared-language-sync';
-
 const storedSchema = displaySchema.extend({ outcome: z.literal('stored') });
 type Stored = z.infer<typeof displaySchema>['value'];
 
 /** One id per (person, version read): a retry after a lost reply returns the first result, a write after another device's uses a new id. */
-export function accountDisplayRequestId(userId: string, ifVersion: number): string {
+function accountDisplayRequestId(userId: string, ifVersion: number): string {
   return `account-display:${userId.toLowerCase()}:${ifVersion}`;
 }
 

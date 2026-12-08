@@ -65,7 +65,12 @@ describe('actionApproval.createSamePerson', () => {
     const { r } = build(verify);
     const caller = r.createCaller(await sessionCtx(A));
     const a = await caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' });
-    expect(verify).toHaveBeenCalledWith({ userId: A, sessionId: SESSION, totpCode: '123456' });
+    expect(verify).toHaveBeenCalledWith({
+      userId: A,
+      sessionId: SESSION,
+      totpCode: '123456',
+      deviceBinding: { scope: TYPE, payloadHash: HASH },
+    });
     expect(a).toMatchObject({ kind: 'same_person', status: 'APPROVED', requesterId: A, approverId: A });
 
     const consumeInput = {

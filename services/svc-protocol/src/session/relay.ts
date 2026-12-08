@@ -21,8 +21,6 @@ export interface UnsignedCall {
 }
 
 export class SessionRelay {
-  // ── Build (nothing has happened yet) ──────────────────────────────────────
-
   /**
    * Grant a session. The spec must already have passed `createSessionSpec` —
    * this function builds bytes and asks no further questions, because the one

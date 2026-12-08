@@ -27,22 +27,13 @@ import type {
   BankCardholderFunds,
   BankCardProgrammeDesk,
   BankCardProgrammeSetting,
-  BankCardProgrammeSettingKey,
   BankCardTraceStep,
 } from '@intafaced/contracts';
 
 export type Setting = BankCardProgrammeSetting;
-export type SettingKey = BankCardProgrammeSettingKey;
 export type Desk = BankCardProgrammeDesk;
-export type Settings = Desk['settings'];
-export type ChecklistItem = Desk['checklist'][number];
 export type Rule = Desk['rules'][number];
-export type Staff = Desk['staff'][number];
-export type AuditEntry = Desk['audit'][number];
 export type Cardholder = BankCardholder;
-export type CardRef = BankCardholderDetail['cards'][number];
-export type Decision = Desk['decisionLog'][number];
-export type Report = Desk['report'];
 export type TraceStep = BankCardTraceStep;
 export type Authorization = BankCardAuthorizationDetail;
 export type Funds = BankCardholderFunds;
@@ -51,7 +42,7 @@ export type CardholderDetail = BankCardholderDetail;
 const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): v is string => typeof v === 'string';
 
-export const REFUSAL_WORDS: Readonly<Record<string, string>> = {
+const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'bank.card_programme_viewer': 'Your card programme role is Viewer: you can read the programme but not change it. Nothing was changed.',
   'bank.card_programme_invalid': 'That was not accepted as written. Nothing was changed.',
   'bank.card_programme_staff_self': 'You cannot change your own card programme role.',

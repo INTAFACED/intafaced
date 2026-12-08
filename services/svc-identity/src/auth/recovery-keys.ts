@@ -16,18 +16,23 @@
 import { createPublicKey } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import {
+  isHybridRecoveryKey,
+  recoveryKeyAlg,
   recoveryKeyFingerprint,
   recoveryPlanTarget,
   recoveryPublicJwkSchema,
   RECOVERY_HANDLE_RE,
   RECOVERY_KEY_STEP_UP_SCOPE,
+  type RecoveryKeyAlg,
   type RecoveryKeyKind,
   type RecoveryPublicJwk,
+  type RecoveryPublicKey,
   type RecoveryRefusalCode,
   type RecoveryView,
 } from '@intafaced/contracts/identity-recovery';
 import type { Sql } from 'postgres';
 import { isOperatorPrincipal } from './action-approval-audience.js';
+import { hybridFingerprintOf } from './hybrid-signature.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 import { SecurityStepUpError, type SecurityStepUp, type SecurityStepUpPrincipal } from './security-step-up.js';
 
@@ -71,11 +76,17 @@ export function refuseNonOwner(principal: RecoveryPrincipal, founders: readonly 
 }
 
 /**
- * The public half as the service checks it: a real point on P-256, else `identity.recovery_key_invalid`. The
- * fingerprint is taken over the key as Node writes it back, so other spellings of the same point (a coordinate's last
- * base64url character carries spare bits) are one key with one fingerprint.
+ * The public half as the service checks it: a real point on P-256 (and, for a hybrid key, a whole ML-DSA-65 key), else
+ * `identity.recovery_key_invalid`. The fingerprint is taken over the key as Node writes it back, so other spellings of
+ * the same point (a coordinate's last base64url character carries spare bits) are one key with one fingerprint.
  */
-export async function fingerprintOf(jwk: RecoveryPublicJwk): Promise<string> {
+export async function fingerprintOf(key: RecoveryPublicKey): Promise<string> {
+  if (isHybridRecoveryKey(key)) {
+    const checked = await hybridFingerprintOf(key);
+    if (!checked) throw new RecoveryKeyError('identity.recovery_key_invalid');
+    return checked.fingerprint;
+  }
+  const jwk: RecoveryPublicJwk = key;
   let canonical: RecoveryPublicJwk;
   try {
     const key = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, format: 'jwk' });
@@ -91,6 +102,7 @@ export async function fingerprintOf(jwk: RecoveryPublicJwk): Promise<string> {
 type KeyRow = {
   id: string;
   kind: RecoveryKeyKind;
+  alg: RecoveryKeyAlg;
   label: string;
   public_material_hash: string;
   created_at: Date;
@@ -117,7 +129,7 @@ export class RecoveryKeys {
         FROM recovery_plans p LEFT JOIN users h ON h.id = p.heir_user_id
        WHERE p.user_id = ${userId}`;
     const keys = await sql<KeyRow[]>`
-      SELECT id, kind, label, public_material_hash, created_at, revoked_at
+      SELECT id, kind, alg, label, public_material_hash, created_at, revoked_at
         FROM recovery_keys WHERE user_id = ${userId}
        ORDER BY revoked_at IS NOT NULL, created_at, id`;
     const activeKeys = keys.filter((k) => k.revoked_at === null).length;
@@ -134,6 +146,7 @@ export class RecoveryKeys {
       keys: keys.map((k) => ({
         id: k.id,
         kind: k.kind,
+        alg: k.alg,
         label: k.label,
         fingerprint: k.public_material_hash,
         createdAt: k.created_at.toISOString(),
@@ -151,7 +164,7 @@ export class RecoveryKeys {
     input: {
       kind: RecoveryKeyKind;
       label: string;
-      publicKey: RecoveryPublicJwk;
+      publicKey: RecoveryPublicKey;
       clientRequestId: string;
       stepUpApprovalId?: string | null;
     },
@@ -177,8 +190,8 @@ export class RecoveryKeys {
     return transaction(this.sql, async (tx) => {
       if (!(await check(tx))) {
         await tx`
-          INSERT INTO recovery_keys (user_id, kind, public_material_hash, label)
-          VALUES (${principal.userId}, ${input.kind}, ${fingerprint}, ${label})
+          INSERT INTO recovery_keys (user_id, kind, alg, public_material_hash, label)
+          VALUES (${principal.userId}, ${input.kind}, ${recoveryKeyAlg(input.publicKey)}, ${fingerprint}, ${label})
           ON CONFLICT (user_id, public_material_hash) DO NOTHING`;
       }
       return this.view(principal.userId, tx);

@@ -263,8 +263,3 @@ export function roomWords(input: RefusalInput): Words {
     body: input.message?.trim() || 'Try again later. If it keeps happening, contact support.',
   };
 }
-
-/** True when the service said it does not offer this (so a retry cannot help). */
-export function isRefusedClosed(code: string | undefined): boolean {
-  return code !== undefined && code in KNOWN;
-}

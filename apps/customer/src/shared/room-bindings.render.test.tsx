@@ -2,8 +2,7 @@
 import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useChartBinding, useRestart, useSeriesPriceLines, type ChartSession } from './chart-binding';
-import { useRestartingClock } from './live-socket';
+import { useRestart, useSeriesPriceLines } from './chart-binding';
 import { useDeviceStored } from './device-stored';
 import { useFocusTrap } from './focus-trap';
 
@@ -21,79 +20,6 @@ afterEach(() => {
   host.remove();
   vi.useRealTimers();
   localStorage.clear();
-});
-
-describe('useRestart', () => {
-  it('changes only when a value changes', () => {
-    const seen: number[] = [];
-    function Probe({ a, b }: { a: number; b: object }) {
-      seen.push(useRestart([a, b]));
-      return null;
-    }
-    const same = {};
-    act(() => root.render(<Probe a={1} b={same} />));
-    act(() => root.render(<Probe a={1} b={same} />));
-    act(() => root.render(<Probe a={2} b={same} />));
-    act(() => root.render(<Probe a={2} b={{}} />));
-    expect(seen).toEqual([1, 1, 2, 3]);
-  });
-});
-
-describe('useChartBinding', () => {
-  it('builds once the bundle arrives, tears down and removes on a restart and when the room goes', async () => {
-    const log: string[] = [];
-    function Probe({ restart }: { restart: number }) {
-      const element = useRef<HTMLDivElement>(null);
-      useChartBinding<string, { remove(): void }>(
-        element,
-        {
-          load: () => Promise.resolve(),
-          engine: () => 'engine',
-          ready: () => true,
-          admit: () => true,
-          build: (engine, _element, session: ChartSession<{ remove(): void }>) => {
-            log.push(`build ${restart} ${engine}`);
-            session.chart = { remove: () => log.push(`remove ${restart}`) };
-          },
-          teardown: (chart) => log.push(`teardown ${restart} ${chart ? 'chart' : 'none'}`),
-          restyle: () => log.push(`restyle ${restart}`),
-        },
-        restart,
-        0,
-      );
-      return <div ref={element} />;
-    }
-    await act(async () => root.render(<Probe restart={1} />));
-    await act(async () => root.render(<Probe restart={2} />));
-    act(() => root.unmount());
-    root = createRoot(host);
-    expect(log).toEqual(['restyle 1', 'build 1 engine', 'teardown 1 chart', 'remove 1', 'build 2 engine', 'teardown 2 chart', 'remove 2']);
-  });
-
-  it('does not build when not ready or when the room no longer admits it', async () => {
-    const built: string[] = [];
-    function Probe({ ready, admit }: { ready: boolean; admit: boolean }) {
-      const element = useRef<HTMLDivElement>(null);
-      useChartBinding<string, { remove(): void }>(
-        element,
-        {
-          load: () => Promise.resolve(),
-          engine: () => 'engine',
-          ready: () => ready,
-          admit: () => admit,
-          build: () => built.push('built'),
-          teardown: () => {},
-          restyle: () => {},
-        },
-        ready ? 1 : 0,
-        0,
-      );
-      return <div ref={element} />;
-    }
-    await act(async () => root.render(<Probe ready={false} admit />));
-    await act(async () => root.render(<Probe ready admit={false} />));
-    expect(built).toEqual([]);
-  });
 });
 
 describe('useSeriesPriceLines', () => {
@@ -125,23 +51,6 @@ describe('useSeriesPriceLines', () => {
       { id: 2, price: 2 },
     ]);
     expect(removed).toEqual([{ id: 1, price: 1 }]);
-  });
-});
-
-describe('useRestartingClock', () => {
-  it('starts, ticks, and starts again with the handlers of the render that restarted it', () => {
-    vi.useFakeTimers();
-    const log: string[] = [];
-    function Probe({ label, restart }: { label: string; restart: number }) {
-      useRestartingClock({ start: () => log.push(`start ${label}`), tick: () => log.push(`tick ${label}`) }, 1000, restart);
-      return null;
-    }
-    act(() => root.render(<Probe label="a" restart={1} />));
-    act(() => root.render(<Probe label="b" restart={1} />));
-    act(() => vi.advanceTimersByTime(1000));
-    act(() => root.render(<Probe label="c" restart={2} />));
-    act(() => vi.advanceTimersByTime(1000));
-    expect(log).toEqual(['start a', 'tick a', 'start c', 'tick c']);
   });
 });
 

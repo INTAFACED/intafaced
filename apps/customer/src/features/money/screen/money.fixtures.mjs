@@ -118,8 +118,6 @@ export const activityPage2 = () => ({
   nextCursor: null,
 });
 
-// ── trades and orders (the trade service's wire shapes, as the desk reads them) ──────────────────────────────────────
-
 const at = (iso) => ({ timestamp: Date.parse(iso), datetime: iso });
 const fill = (id, iso, side, price, amount, cost, fee) => ({
   id,

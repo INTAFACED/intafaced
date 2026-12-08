@@ -2,7 +2,7 @@
  * Create a TWAP / VWAP / POV schedule, or a chase. The preview is the all-in view before anything is sent. When the slice scheduler is
  * off the room says so and does not make the call (a schedule created now would sit active and place nothing).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Segmented, Tag } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
@@ -51,7 +51,7 @@ export interface AlgoFormValues {
   chase: string;
 }
 
-export const FORM_DEFAULTS: AlgoFormValues = {
+const FORM_DEFAULTS: AlgoFormValues = {
   symbol: '',
   side: 'buy',
   kind: 'twap',
@@ -125,12 +125,15 @@ export function AlgoForm({
   const set = <K extends keyof AlgoFormValues>(key: K, value: AlgoFormValues[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   // A schedule cannot be edited, so "create new with these numbers" starts a new intent with a new id.
-  useEffect(() => {
-    if (!prefill) return;
-    setForm(prefill.values);
-    setNonce(newNonce());
-    setDuplicate(false);
-  }, [prefill]);
+  const [prefilled, setPrefilled] = useState<typeof prefill>(null);
+  if (prefill !== prefilled) {
+    setPrefilled(prefill);
+    if (prefill) {
+      setForm(prefill.values);
+      setNonce(newNonce());
+      setDuplicate(false);
+    }
+  }
 
   const market = markets.find((m) => m.symbol === form.symbol) ?? null;
   const last = useLast(form.symbol);
@@ -172,7 +175,7 @@ export function AlgoForm({
   const blockerKey = createBlocker(policy.status === 'ready' ? policy.data.capability : null, market?.open === true);
   const blocker = blockerKey ? t(blockerKey) : null;
   const immature = policy.status === 'ready' && policy.data.immatureKinds.some((k) => k === form.kind);
-  const problemWord = (p: PlanProblem) => t(`Plan problem ${p}`, { max: '500' });
+  const problemWord = (p: PlanProblem) => t(`Plan problem ${p}`, { count: '500' });
   const general = problems.find((p) => p === 'tooManySlices' || p === 'sliceTooSmall' || p === 'sliceBelowMin');
   const twap = form.kind === 'twap';
   const seed = twap && form.random ? parseSeed(form.seed) : null;
@@ -290,8 +293,8 @@ export function AlgoForm({
     : [];
 
   return (
-    <section aria-label={t('New schedule')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
-      <h3 className="m-0 text-md font-medium text-fg">{t('New schedule')}</h3>
+    <section aria-label={t('New schedule')} className="lt-panel">
+      <h3 className="lt-panel-title">{t('New schedule')}</h3>
       <PickField
         label={t('Market')}
         value={form.symbol}
@@ -433,7 +436,7 @@ export function AlgoForm({
       {blockerKey && blocker ? <Why code={CREATE_BLOCKER_CODE[blockerKey]}>{blocker}</Why> : null}
       {!writer.signedIn ? <Why>{t('Sign in to create')}</Why> : null}
       {duplicate ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-fg">
+        <div className="lt-small flex flex-wrap items-center gap-3">
           <Tag tone="warn">{t('Already sent')}</Tag>
           <span>{t('Already sent body')}</span>
           <Button size="sm" onClick={() => onCheck(clientAlgoId)}>
@@ -459,7 +462,7 @@ export function AlgoForm({
         }}
       >
         {seed === null ? null : sizes.state === 'ready' ? (
-          <ol aria-label={t('Slice sizes')} className="m-0 flex list-decimal flex-col gap-1 ps-5 text-sm text-fg">
+          <ol aria-label={t('Slice sizes')} className="lt-small m-0 flex list-decimal flex-col gap-1 ps-5">
             {sizes.sizes.map((size, i) => (
               <li key={i}>{`${fmtAmount(size, { places: amountPlaces })} ${market?.base ?? ''}`}</li>
             ))}

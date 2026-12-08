@@ -28,26 +28,26 @@ function flagFromRaw(value: unknown): boolean | null {
 }
 
 /** Caller auction. Missing, null, or false is not set. */
-export function readAuction(order: { readonly auction?: boolean | null }): boolean {
+function readAuction(order: { readonly auction?: boolean | null }): boolean {
   return order.auction === true;
 }
 
-export function readBenchmark(order: { readonly benchmark?: boolean | null }): boolean {
+function readBenchmark(order: { readonly benchmark?: boolean | null }): boolean {
   return order.benchmark === true;
 }
 
-export function auctionRefuse(auction: boolean): TradeError | null {
+function auctionRefuse(auction: boolean): TradeError | null {
   if (!auction) return null;
   return new TradeError('auction orders are unsupported; trade does not invent an auction price', 'trade.auction_unsupported');
 }
 
-export function benchmarkRefuse(benchmark: boolean): TradeError | null {
+function benchmarkRefuse(benchmark: boolean): TradeError | null {
   if (!benchmark) return null;
   return new TradeError('benchmark orders are unsupported; trade does not invent a benchmark price', 'trade.benchmark_unsupported');
 }
 
 /** Matching's auction then benchmark. Trade wraps those codes. */
-export function auctionIntentRefuse(order: { readonly auction?: boolean | null; readonly benchmark?: boolean | null }): TradeError | null {
+function auctionIntentRefuse(order: { readonly auction?: boolean | null; readonly benchmark?: boolean | null }): TradeError | null {
   return auctionRefuse(readAuction(order)) ?? benchmarkRefuse(readBenchmark(order));
 }
 

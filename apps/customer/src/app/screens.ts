@@ -1,7 +1,8 @@
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { ComponentType } from 'react';
+import { lazyRoom } from '../shared/lazy-room';
 import type { ScreenId, ScreenProps } from './screen-types';
 
-export type ScreenComponent = LazyExoticComponent<ComponentType<ScreenProps>>;
+export type ScreenComponent = ComponentType<ScreenProps>;
 
 /**
  * Registry of redesigned screens (UI-SPEC 7.2, B2). Every id is a folder, `src/features/<id>/screen/` (the ids
@@ -24,7 +25,6 @@ const loaders: Record<ScreenId, Loader> = {
   'trade/terminal': () => import('../screens/trade/terminal'),
   'trade/otc': () => import('../screens/trade/otc'),
   'trade/futures': () => import('../screens/trade/futures'),
-  'trade/perps': () => import('../screens/trade/perps'),
   'trade/margin': () => import('../screens/trade/margin'),
   charts: () => import('../screens/charts'),
   pay: () => import('../features/pay/screen'),
@@ -33,7 +33,7 @@ const loaders: Record<ScreenId, Loader> = {
   account: () => import('../features/account/screen'),
 };
 
-export const screens = Object.fromEntries(Object.entries(loaders).map(([id, load]) => [id, lazy(load)])) as Record<
+export const screens = Object.fromEntries(Object.entries(loaders).map(([id, load]) => [id, lazyRoom(load)])) as Record<
   ScreenId,
   ScreenComponent
 >;

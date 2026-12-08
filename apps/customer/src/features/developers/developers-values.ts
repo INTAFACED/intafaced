@@ -18,7 +18,7 @@ import {
 export const DEVELOPER_HOSTS_UNSET = 'trade.developer_hosts_unset';
 export const DEVELOPER_DATA_TERMS_UNSET = 'trade.developer_data_terms_unset';
 export const DEVELOPER_REGIONAL_RULE_UNSET = 'trade.developer_regional_rule_unset';
-export const DEVELOPER_BOT_POLICY_UNSET = 'trade.developer_bot_policy_unset';
+const DEVELOPER_BOT_POLICY_UNSET = 'trade.developer_bot_policy_unset';
 
 export type DataProduct = (typeof DATA_PRODUCTS)[number];
 export type ProductTerms = Record<Term, string> | null;

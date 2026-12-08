@@ -16,7 +16,7 @@ export const OPS_SUPPORT_MOUNTED_DOORS = ['create', 'searchKb', 'getKb', 'accoun
 
 export type OpsSupportMountedDoor = (typeof OPS_SUPPORT_MOUNTED_DOORS)[number];
 
-export const OPS_SUPPORT_HONEST_GAPS = ['gap.class_x_live_compose_observation', 'gap.vue_admin_desk', 'gap.no_invent_sla'] as const;
+const OPS_SUPPORT_HONEST_GAPS = ['gap.class_x_live_compose_observation', 'gap.vue_admin_desk', 'gap.no_invent_sla'] as const;
 
 export function opsSupportDoorsInRouterSource(): readonly OpsSupportMountedDoor[] {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -29,7 +29,7 @@ export function opsSupportMountMatrixComplete(): boolean {
   return opsSupportDoorsInRouterSource().length === OPS_SUPPORT_MOUNTED_DOORS.length;
 }
 
-export function opsSupportDeskSplitHonest(): boolean {
+function opsSupportDeskSplitHonest(): boolean {
   const split = deskVsAgentSplit();
   return split.deskStandalone === true && split.deskMountain === OPS_SUPPORT_TRACKER_ID;
 }

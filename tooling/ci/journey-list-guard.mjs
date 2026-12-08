@@ -204,7 +204,7 @@ export async function judge({ base, head, slices, body }) {
       );
     if (left.journeys.length || left.steps.length)
       lines.push(
-        `the journey list is the finish line and only an owner decision shrinks it. To retire these on one, add this line to the body, at the start of a line and outside code, with that decision's project-state pull request (or its OWNER number, \`(OWNER <n>)\`), then re-run the Doctrine gates job: ${retireLine(left)}`,
+        `the journey list is the finish line and only an owner decision shrinks it. To retire these on one, add this line to the body, at the start of a line and outside code, with that decision's project-state pull request (or its OWNER number, \`(OWNER <n>)\`), then re-run the Rules from main job: ${retireLine(left)}`,
       );
   }
   return { ok: lines.length === 0, lines };

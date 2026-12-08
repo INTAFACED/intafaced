@@ -8,7 +8,7 @@
  * where a premium sample is `(mark - index) / index`, taken at the owner cadence. Samples are sorted by premium,
  * the owner's trim ratio is cut from EACH tail, and the rest is averaged.
  *
- * ── What this file refuses to do ────────────────────────────────────────────
+ * ── What this file refuses to do
  *
  *  - A blank owner number is not zero. Base component, cap, cadence, trim ratio and minimum samples are read from
  *    `trade.funding_params`; any blank one refuses the period with `trade.funding_rate_unset`, the refusal is
@@ -19,7 +19,7 @@
  *  - A closed (published) period is immutable. Computing it again returns the stored rate, whatever the samples or
  *    parameters have become since.
  *
- * ── How the rate reaches the funding tick ────────────────────────────────────
+ * ── How the rate reaches the funding tick
  *
  * A published rate is handed to `deps.publish`, the same `FundingRateEntry` seam the internal publish route uses
  * (`funding-rate-source.ts`). `runFundingTick` reads it through its `FundingRateSource` and keeps freezing the first
@@ -44,17 +44,15 @@ import {
 import { buildIndex, missingIndexParams, type IndexFeed, type IndexResult } from './index-construction.js';
 import type { VenueLatencyHealth } from './venue-latency-health.js';
 
-export const FUNDING_SAMPLES_INSUFFICIENT = 'trade.funding_samples_insufficient';
-export const FUNDING_INDEX_STALE = 'trade.funding_index_stale';
-export const FUNDING_PERIOD_OPEN = 'trade.funding_period_open';
+const FUNDING_SAMPLES_INSUFFICIENT = 'trade.funding_samples_insufficient';
+const FUNDING_INDEX_STALE = 'trade.funding_index_stale';
+const FUNDING_PERIOD_OPEN = 'trade.funding_period_open';
 /**
  * A window that overlaps a published period of the market without being that period. A period length or anchor
  * change would otherwise charge the overlap twice (a shorter or re-anchored window) or skip time (a longer window
  * reusing a settled period id).
  */
-export const FUNDING_WINDOW_OVERLAPS = 'trade.funding_window_overlaps';
-
-// ── Pure math ────────────────────────────────────────────────────────────────
+const FUNDING_WINDOW_OVERLAPS = 'trade.funding_window_overlaps';
 
 export interface PremiumSample {
   readonly mark: Amount;
@@ -77,7 +75,7 @@ export interface TrimmedPremium {
  * Sort by premium, drop `floor(n * trimRatioBps / 10000)` from each tail, average the rest (half-up).
  * Returns null when nothing would be left. `trimRatioBps` below 5000 always leaves at least one.
  */
-export function trimmedMeanPremium(premiums: readonly Amount[], trimRatioBps: number): TrimmedPremium | null {
+function trimmedMeanPremium(premiums: readonly Amount[], trimRatioBps: number): TrimmedPremium | null {
   const n = premiums.length;
   if (n === 0) return null;
   const sorted = [...premiums].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -90,14 +88,11 @@ export function trimmedMeanPremium(premiums: readonly Amount[], trimRatioBps: nu
   return { premium, trimmedPerTail: k, kept: kept.length, dropped: [...sorted.slice(0, k), ...sorted.slice(n - k)] };
 }
 
-/** Clamp to `[-cap, +cap]`. */
-export function clampToCap(raw: Amount, cap: Amount): { rate: Amount; clamped: boolean } {
+function clampToCap(raw: Amount, cap: Amount): { rate: Amount; clamped: boolean } {
   if (raw > cap) return { rate: cap, clamped: true };
   if (raw < -cap) return { rate: -cap, clamped: true };
   return { rate: raw, clamped: false };
 }
-
-// ── Stores ───────────────────────────────────────────────────────────────────
 
 export interface FundingSampleRow {
   readonly sampledAt: Date;
@@ -277,8 +272,6 @@ export function sqlFundingRatePeriodStore(sql: Sql): FundingRatePeriodStore {
   };
 }
 
-// ── Index health ─────────────────────────────────────────────────────────────
-
 /**
  * What the computer needs to know about the index at close:
  *  - green: usable.
@@ -350,8 +343,6 @@ export function indexHealthFromProvider(provider: IndexProvider): IndexHealthPor
   };
 }
 
-// ── Sampler ──────────────────────────────────────────────────────────────────
-
 export interface TakeSampleDeps {
   params: (marketId: string) => Promise<FundingParamsVersion>;
   marks: Pick<MarkSource, 'markPrice'>;
@@ -367,7 +358,7 @@ export type TakeSampleResult =
  * Record the sample for the cadence slot containing `at`. A missing mark or index is stored as a gap with its
  * reason. Calling twice in one slot keeps the first row.
  */
-export async function takeFundingSample(deps: TakeSampleDeps, marketId: string, at: Date): Promise<TakeSampleResult> {
+async function takeFundingSample(deps: TakeSampleDeps, marketId: string, at: Date): Promise<TakeSampleResult> {
   const { params } = await deps.params(marketId);
   if (params.cadenceSeconds == null) {
     return {
@@ -399,8 +390,6 @@ export async function takeFundingSample(deps: TakeSampleDeps, marketId: string, 
   await deps.samples.record(marketId, { sampledAt, mark, index, gapReason });
   return { status: 'recorded', sampledAt: sampledAt.toISOString(), gap: gapReason !== null, gapReason };
 }
-
-// ── Period computer ──────────────────────────────────────────────────────────
 
 export interface ComputePeriodDeps {
   params: (marketId: string) => Promise<FundingParamsVersion>;
@@ -438,7 +427,7 @@ function paramsSnapshot(p: FundingParams): Record<string, unknown> {
  * Idempotent on the period id. A published period returns its stored rate untouched; `opts.republish` hands that
  * stored entry to the rate source again (a restart empties the in-memory rate book, and the scheduled job uses this).
  */
-export async function computeFundingPeriod(
+async function computeFundingPeriod(
   deps: ComputePeriodDeps,
   input: { marketId: string; periodStart: Date; periodEnd: Date },
   opts: { republish?: boolean } = {},
@@ -618,13 +607,11 @@ export async function computeFundingPeriod(
   return { status: 'published', periodId, rate: finalRate, clamped: record.clamped, replayed: false, record };
 }
 
-// ── Window placement (scheduled job) ─────────────────────────────────────────
-
 /**
  * The latest period that has closed by `at`, from the owner's period length and anchor.
  * Null when either is blank.
  */
-export function latestClosedWindow(params: FundingParams, at: Date): { periodStart: Date; periodEnd: Date } | null {
+function latestClosedWindow(params: FundingParams, at: Date): { periodStart: Date; periodEnd: Date } | null {
   if (missingWindowParams(params).length > 0) return null;
   const lenMs = params.periodSeconds! * 1000;
   const anchorMs = Date.parse(params.periodAnchor!);

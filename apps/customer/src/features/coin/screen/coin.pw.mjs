@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from './coin.mock.mjs';
-import { wireTicker } from './coin.fixtures.mjs';
+import { venueChartCandles, venueChartMarkets, venueMarketStates, venueTickers, wireTicker } from './coin.fixtures.mjs';
 import { refusal } from '../../../screens/trade/buy/trade.mock.mjs';
 
 const shots = process.env.COIN_SHOTS ?? join(tmpdir(), 'intafaced-coin-shots');
@@ -702,3 +702,81 @@ for (const mode of ['simple', 'pro']) {
     await page.screenshot({ path: join(shots, `phase2-phone-${mode}-short.png`) });
   });
 }
+
+// intafaced issue 13383: with the venue door on, Bitcoin and Ether trade on the venue only as perpetuals (BTC-PERP,
+// ETH-PERP). The coin page priced only our own book's spot markets and said "No market for BTC on this exchange"; it now
+// prices the coin on the venue's perpetual and its Trade button opens the futures desk on it. TEST figures.
+const venueOn = (page) =>
+  mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: venueTickers(),
+    venueChartMarkets: venueChartMarkets(),
+    venueChartCandles: venueChartCandles,
+  });
+for (const mode of ['simple', 'pro']) {
+  for (const [asset, symbol, price] of [
+    ['BTC', 'BTC-PERP', '$91,234'],
+    ['ETH', 'ETH-PERP', '$3,012.5'],
+  ]) {
+    test(`venue on, ${mode}: ${asset} trades as ${symbol}, so the page shows its price and a Trade button to its desk`, async ({
+      page,
+    }) => {
+      if (mode === 'pro') await pro(page);
+      const api = await venueOn(page);
+      await open(page, `/coin/${asset}`);
+      await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+      await expectPrice(page, price);
+      // A perpetual's figure is the venue's mark price, never called a last trade.
+      await expect(page.getByTestId('coin-price-card__figure')).toContainText('Mark price');
+      await expect(page.getByTestId('coin-price-card__figure')).not.toContainText('Last trade price');
+      await expect(page.getByTestId('coin-chart').locator('canvas').first()).toBeAttached();
+      await expect(page.getByTestId('pair')).toHaveText(symbol);
+      const trade = page.getByTestId('trade-button');
+      await expect(trade).toHaveText(`Trade ${symbol}`);
+      await expect(trade).toHaveAttribute('href', `/trade/futures/${symbol}`);
+      // The price and candles are the venue's, never our own book's for a market it does not list.
+      expect(api.seen('venueChartCandles').every((call) => call.symbol === symbol)).toBe(true);
+      expect(api.seen('venueChartCandles').length).toBeGreaterThan(0);
+      expect(api.seen('ticker').filter((call) => call.symbol === symbol)).toEqual([]);
+      expect(api.seen('ohlcv')).toEqual([]);
+      await noForbidden(page);
+      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}.png`) });
+      // On a phone the price and the Trade button are still there to use.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expectPrice(page, price);
+      await expect(trade).toBeVisible();
+      await page.screenshot({ path: join(shots, `venue-${mode}-${asset}-390.png`), fullPage: true });
+    });
+  }
+
+  test(`venue on, ${mode}: a coin the venue lists with no price still says there is no market`, async ({ page }) => {
+    if (mode === 'pro') await pro(page);
+    await mock(page, {
+      venueMarketStates: venueMarketStates(),
+      venueTickers: { ...venueTickers(), value: {} },
+      venueChartMarkets: venueChartMarkets(),
+      venueChartCandles: venueChartCandles,
+    });
+    await open(page, '/coin/BTC');
+    await expect(page.getByTestId('coin-nomarket')).toContainText('No market for BTC on this exchange');
+    await expect(page.getByTestId('price')).toHaveCount(0);
+    await expect(page.getByTestId('trade-button')).toHaveCount(0);
+  });
+}
+
+test('venue on: where the venue chart cannot be read, the card says so and never reads our own book (intafaced issue 13383)', async ({
+  page,
+}) => {
+  const api = await mock(page, {
+    venueMarketStates: venueMarketStates(),
+    venueTickers: venueTickers(),
+    venueChartMarkets: 'error',
+    venueChartCandles: venueChartCandles,
+  });
+  await open(page, '/coin/BTC');
+  await expect(page.getByTestId('coin-chart-problem')).toContainText('Couldn’t load the chart');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
+  expect(api.seen('ohlcv')).toEqual([]);
+  expect(api.seen('ticker').filter((call) => call.symbol === 'BTC-PERP')).toEqual([]);
+});

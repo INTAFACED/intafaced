@@ -13,7 +13,7 @@ import {
 } from '@intafaced/contracts/identity-oauth-procedures';
 import type { ApiClient } from '../../../shared/api';
 
-export const APPS_WINDOW = 100;
+const APPS_WINDOW = 100;
 
 export const readApps = (api: ApiClient, signal?: AbortSignal) => api.call(IDENTITY_OAUTH_APPS_LIST, { limit: APPS_WINDOW }, { signal });
 
@@ -24,7 +24,7 @@ export const registerApp = (api: ApiClient, userId: string, fields: RegisterFiel
   api.call(IDENTITY_OAUTH_APPS_REGISTER, { ...fields, requestId: oauthAppRequestId(userId, fields.name) }, { signal });
 
 /** Changes only after a roll lands, so a retry of the same click repeats the same roll and shows no second secret. */
-export const rollRequestId = (app: Pick<OAuthApp, 'id' | 'secretRolledAt'>) => `oauth-roll:${app.id}:${app.secretRolledAt ?? 'first'}`;
+const rollRequestId = (app: Pick<OAuthApp, 'id' | 'secretRolledAt'>) => `oauth-roll:${app.id}:${app.secretRolledAt ?? 'first'}`;
 
 export const rollSecret = (api: ApiClient, app: Pick<OAuthApp, 'id' | 'secretRolledAt'>, signal?: AbortSignal) =>
   api.call(IDENTITY_OAUTH_APPS_ROLL_SECRET, { appId: app.id, requestId: rollRequestId(app) }, { signal });

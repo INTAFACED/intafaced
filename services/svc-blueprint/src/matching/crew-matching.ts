@@ -1,4 +1,4 @@
-import type { BlueprintProfile, CrewRole } from '@intafaced/contracts';
+import type { BlueprintProfile } from '@intafaced/contracts';
 import { deterministicUuid, digest, pick } from '../deterministic.js';
 
 /**
@@ -9,14 +9,14 @@ import { deterministicUuid, digest, pick } from '../deterministic.js';
  *
  *     the same user, scored against the same crews, is placed in the same crew.
  *
- * ── Why complementary and not similar ───────────────────────────────────────
+ * ── Why complementary and not similar
  * A crew of four people who all decide analytically, all wake at dawn and all
  * learn by reading is a crew with one perspective and four voices. The whole
  * value of a crew is that someone in it sees what you do not. So the score
  * rewards *difference* — a candidate scores highest against the crew that
  * shares least with them.
  *
- * ── Why categorical axes and integer basis points ───────────────────────────
+ * ── Why categorical axes and integer basis points
  * The axes are categories, not positions on a line: 'intuitive' is not
  * two-thirds of the way to 'decisive', and pretending otherwise would invent a
  * geometry the engine never claimed. So "difference" means "not equal", and the
@@ -30,7 +30,7 @@ import { deterministicUuid, digest, pick } from '../deterministic.js';
  */
 
 /** The axes a crew is balanced on, most consequential first. */
-export const CREW_AXES = ['crewRole', 'decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode'] as const;
+const CREW_AXES = ['crewRole', 'decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode'] as const;
 export type CrewAxis = (typeof CREW_AXES)[number];
 
 /**
@@ -42,7 +42,7 @@ export type CrewAxis = (typeof CREW_AXES)[number];
  * argument. Rhythm and learning mode matter, but a crew that disagrees about
  * when to wake up is a scheduling problem, not a blind spot.
  */
-export const AXIS_WEIGHTS: Readonly<Record<CrewAxis, number>> = {
+const AXIS_WEIGHTS: Readonly<Record<CrewAxis, number>> = {
   crewRole: 3,
   decisionStyle: 2,
   riskTemperament: 2,
@@ -94,7 +94,7 @@ export interface ScoredCrew {
   readonly size: number;
 }
 
-export function isFull(candidate: CrewCandidate): boolean {
+function isFull(candidate: CrewCandidate): boolean {
   return candidate.occupied >= candidate.capacity;
 }
 
@@ -189,8 +189,6 @@ export function chooseCrew(
   return { crewId: best.crewId, score: best.score, ranked };
 }
 
-// ── Naming a new crew ────────────────────────────────────────────────────────
-
 /**
  * Crew name vocabulary.
  *
@@ -256,10 +254,4 @@ export function crewName(crewId: string): string {
  */
 export function newCrewId(season: number, founderUserId: string): string {
   return deterministicUuid(`crew:s${season}`, founderUserId);
-}
-
-/** Roles a crew is missing — what the lobby shows as "we could use a…". */
-export function missingRoles(members: readonly MatchableProfile[]): CrewRole[] {
-  const present = new Set(members.map((m) => m.crewRole));
-  return (['anchor', 'scout', 'builder', 'catalyst'] as const).filter((role) => !present.has(role));
 }

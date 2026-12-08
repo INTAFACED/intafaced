@@ -16,8 +16,8 @@ import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from 
 export const CONTACT_CHANNELS = ['email', 'sms', 'push', 'in_app', 'phone'] as const;
 export type ContactChannel = (typeof CONTACT_CHANNELS)[number];
 
-export const CONTACT_POLICY_DOMAINS_MAX = 20;
-export const CONTACT_POLICY_TEXT_MAX = 2000;
+const CONTACT_POLICY_DOMAINS_MAX = 20;
+const CONTACT_POLICY_TEXT_MAX = 2000;
 const DOMAIN_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 export type ContactPolicyCopy = {
@@ -82,7 +82,7 @@ export class MemoryContactPolicyStore implements ContactPolicyStore {
 }
 
 /** Refuses a blank field, a malformed domain, an unknown channel or over-long copy. Nothing is defaulted. */
-export function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
+function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
   const statement = input.neverAskStatement?.trim() ?? '';
   const report = input.phishingReport?.trim() ?? '';
   const domains = [...new Set((input.officialDomains ?? []).map((d) => d.trim().toLowerCase()))];

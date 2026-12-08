@@ -361,6 +361,7 @@ impl MatchingEngine {
         }
         self.append(Json::Object(record))?;
         self.apply_switch(switch, market_id, at);
+        self.store_venue_halt();
         Ok(SwitchResult {
             accepted: true,
             state: self.mode_state(switch, market_id),

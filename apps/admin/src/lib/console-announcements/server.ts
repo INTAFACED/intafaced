@@ -23,7 +23,7 @@ import {
 } from '@intafaced/contracts/ops-announcements-procedures';
 
 /** The banner read sits in front of every page, so a hung svc-ops costs a page this much at most (as maintenance mode). */
-export const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
+const ANNOUNCEMENT_READ_TIMEOUT_MS = 2_000;
 
 const viewOf = <T>(result: FounderCallResult<T>) => opsReadOf(result, ANNOUNCEMENT_STORAGE_UNCONFIGURED, 'announcements');
 
@@ -55,7 +55,7 @@ export interface AnnouncementContent {
  * (`basis`). A lost reply sent again finds the same announcement; the same words written again after the desk moved on are
  * a new one.
  */
-export function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
+function announcementKey(founder: string, basis: string | null, content: AnnouncementContent, publish: boolean): string {
   const fields = [basis, content.kind, content.title, content.body, content.action, content.startsAt, content.endsAt, publish];
   return `announcement:${createHash('sha256')
     .update(JSON.stringify([founder, fields]))

@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, Field, Select, Switch } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
+import { useWhenSet } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import type { createRoomApi, GridBot } from './api';
 import { roomCopy } from './copy';
 import type { Failure } from './guard';
@@ -27,14 +30,16 @@ export function GridTopUp({ bot, api, onDone }: { bot: GridBot; api: ReturnType<
   // The free figure a top-up is checked against, read from the service when the sheet opens and after every answer.
   const [free, setFree] = useState<string | null>(null);
   const [freeRead, setFreeRead] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    const ctl = new AbortController();
-    void api.gridTopUpFree(bot.botId, ctl.signal).then((r) => {
-      if (!ctl.signal.aborted) setFree(r.ok ? r.data.free : null);
-    });
-    return () => ctl.abort();
-  }, [open, freeRead, api, bot.botId]);
+  // Read while the sheet is open, and again after every answer (freeRead); the figure on screen stays until the next lands.
+  const freeAnswer = useResource<string | null>(
+    async (signal) => {
+      if (!open) return held<string | null>();
+      const r = await api.gridTopUpFree(bot.botId, signal);
+      return { ok: true as const, data: r.ok ? r.data.free : null };
+    },
+    open ? keyOf(api, bot.botId, freeRead) : 'closed',
+  );
+  useWhenSet(freeAnswer.resource.status === 'ready' ? freeAnswer.resource : null, (answer) => setFree(answer.data));
 
   const reset = () => {
     setAsset(bot.quoteAsset);
@@ -171,7 +176,7 @@ export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeo
       </label>
       <DecimalInput label={t('Shift limit, %')} value={shiftLimit} onValueChange={setShiftLimit} precision={2} disabled={busy} />
       <Field label={t('Minimum grid count')} value={minCount} onChange={(e) => setMinCount(e.target.value)} disabled={busy} />
-      <p className="cb-note-body">{t('This grid has {count} grids.', { count: String(bot.gridCount) })}</p>
+      <p className="cb-note-body">{t('Grid count note', { count: String(bot.gridCount) })}</p>
       <div className="lt-actions">
         <Button tone="primary" disabled={busy} onClick={() => void save()}>
           {t('Save')}

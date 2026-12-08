@@ -9,6 +9,7 @@ import {
   tradesSignedByOf,
   venueClientOrderId,
   withdrawalAssetOf,
+  subAccountTransferAssetOf,
   type PreparedVenueAction,
   isTestVenue,
   needsReadBack,
@@ -112,7 +113,7 @@ describe('assertSignerMaySign', () => {
     },
   );
 
-  it('keeps withdrawal, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
+  it('keeps withdrawal, a send to another account, every approval, every sub-account action, a market margin move, a spot-perps move, a mode change, a vault move and every staking action owner-only', () => {
     expect([...OWNER_ONLY_INTENTS].sort()).toEqual([
       'approve_agent',
       'approve_builder_fee',
@@ -126,6 +127,7 @@ describe('assertSignerMaySign', () => {
       'staking_delegate',
       'staking_transfer',
       'sub_account_transfer',
+      'usd_send',
       'vault_transfer',
       'withdraw',
     ]);
@@ -365,5 +367,15 @@ describe('withdrawalAssetOf', () => {
     expect(withdrawalAssetOf({}, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: '   ' } }, 'USDC')).toBe('USDC');
     expect(withdrawalAssetOf({ withdrawalAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
+  });
+});
+
+describe('subAccountTransferAssetOf', () => {
+  it("returns the venue's own name for a sub-account move's asset when declared and non-blank, otherwise the asset itself", () => {
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'USDC')).toBe('USDC-PERP');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'ETH')).toBe('ETH');
+    expect(subAccountTransferAssetOf({}, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: ' ' } }, 'USDC')).toBe('USDC');
+    expect(subAccountTransferAssetOf({ subAccountTransferAssets: { USDC: 'USDC-PERP' } }, 'toString')).toBe('toString');
   });
 });

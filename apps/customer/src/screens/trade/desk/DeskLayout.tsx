@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -10,6 +9,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
 import { deskCopy } from './copy';
 import { Popover, PopoverContent, PopoverTrigger } from './deps';
 import { useDeviceSetting } from '../../../features/trade/hooks';
@@ -41,6 +41,8 @@ import {
   type SizedWidget,
   type WidgetId,
 } from './workspace';
+import { Button, Radio } from '@intafaced/ui/lit';
+import { TextField } from '@intafaced/ui/lit/templates';
 
 const DRAG_TYPE = 'text/x-intafaced-desk-widget';
 const KEY_PREFIX = 'intafaced.desk.layout.v1';
@@ -78,11 +80,11 @@ export function useDeskLayout(userId: string | null) {
   const latest = useRef(layout);
   latest.current = layout;
   // Set by the person's own changes only, so a layout applied from the account is never written back.
-  const edited = useRef(false);
+  const [edited, setEdited] = useState(false);
   const change = useCallback(
     (next: (current: DeskLayout) => DeskLayout) => {
       setDismissed(key);
-      edited.current = true;
+      setEdited(true);
       setLayout(next);
     },
     [key, setLayout],
@@ -105,27 +107,36 @@ export function useDeskLayout(userId: string | null) {
 
   // The layout in use on the account wins when the desk opens: once per person per page.
   const appliedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (saved.status !== 'ready' || !userId || appliedFor.current === userId) return;
-    appliedFor.current = userId;
+  useWhenSet(saved.status === 'ready' ? userId : null, (person) => {
+    if (saved.status !== 'ready' || appliedFor.current === person) return;
+    appliedFor.current = person;
     const active = activeOf(saved.value);
     if (active && isDeskLayout(active.desk)) apply(active.desk);
-  }, [saved, userId, apply]);
+  });
 
   // Autosave: the person's change goes into the layout in use once it settles.
   const activeName = saved.status === 'ready' ? (activeOf(saved.value)?.name ?? null) : null;
-  useEffect(() => {
-    if (!edited.current) return;
-    edited.current = false;
-    if (activeName === null) return;
-    setNote({ kind: 'saving', name: activeName });
-    const timer = setTimeout(() => {
+  // Each new layout drops a save still waiting; the person's own change waits again from now.
+  const [autosaveOf, setAutosaveOf] = useState(layout);
+  const [waitingSave, setWaitingSave] = useState<{ name: string } | null>(null);
+  if (autosaveOf !== layout) {
+    setAutosaveOf(layout);
+    const name = edited ? activeName : null;
+    if (edited) setEdited(false);
+    setWaitingSave(name === null ? null : { name });
+    if (name !== null) setNote({ kind: 'saving', name });
+  }
+  useTimeout(
+    () => {
+      if (!waitingSave) return;
+      const { name } = waitingSave;
       void changeSaved((value) => autosave(value, latest.current, new Date())).then((result) =>
-        setNote(result.ok ? { kind: 'saved', name: activeName } : { kind: 'refused', code: result.code }),
+        setNote(result.ok ? { kind: 'saved', name } : { kind: 'refused', code: result.code }),
       );
-    }, AUTOSAVE_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+    },
+    waitingSave ? AUTOSAVE_SETTLE_MS : null,
+    waitingSave,
+  );
 
   const saveDesk = useCallback(
     (name: string, symbol: string) =>
@@ -265,20 +276,15 @@ export function DeskLayoutMenu({
         <fieldset className="lt-stack-tight lt-tight">
           <legend>{t('Desk preset')}</legend>
           {(['classic', 'advanced'] as const).map((preset) => (
-            <label key={preset} className="lt-field">
-              <input
-                type="radio"
-                name={`${id}-preset`}
-                checked={desk.layout.preset === preset}
-                onChange={() => desk.choosePreset(preset)}
-              />
+            <Radio key={preset} name={`${id}-preset`} checked={desk.layout.preset === preset} onSelect={() => desk.choosePreset(preset)}>
               {presetName(preset)}
-            </label>
+            </Radio>
           ))}
         </fieldset>
         {isUntouched(desk.layout) ? null : <p className="lt-note">{t('Arranged on this device')}</p>}
         <div className="lt-row">
-          <button
+          <Button
+            tone="bare"
             type="button"
             onClick={() => {
               desk.setArranging(true);
@@ -286,10 +292,10 @@ export function DeskLayoutMenu({
             }}
           >
             {t('Arrange widgets')}
-          </button>
-          <button type="button" onClick={() => setConfirming(true)}>
+          </Button>
+          <Button tone="bare" type="button" onClick={() => setConfirming(true)}>
             {t('Reset desk')}
-          </button>
+          </Button>
         </div>
         {confirming ? (
           <div role="alertdialog" aria-label={t('Reset the desk?')} className="lt-callout">
@@ -299,7 +305,8 @@ export function DeskLayoutMenu({
               })}
             </p>
             <div className="lt-row">
-              <button
+              <Button
+                tone="bare"
                 type="button"
                 onClick={() => {
                   desk.reset();
@@ -309,10 +316,10 @@ export function DeskLayoutMenu({
                 }}
               >
                 {t('Reset')}
-              </button>
-              <button type="button" onClick={() => setConfirming(false)}>
+              </Button>
+              <Button tone="bare" type="button" onClick={() => setConfirming(false)}>
                 {t('Cancel')}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
@@ -328,9 +335,9 @@ export function DeskLayoutMenu({
           ) : saved.status === 'failed' ? (
             <p className="lt-note">
               {l('Layouts failed')}{' '}
-              <button type="button" className="lt-link" onClick={saved.reload}>
+              <Button tone="bare" type="button" className="lt-link" onClick={saved.reload}>
                 {l('Try again')}
-              </button>
+              </Button>
             </p>
           ) : (
             <>
@@ -344,7 +351,8 @@ export function DeskLayoutMenu({
                       {layout.id === saved.value.active ? <span className="lt-label">{l('In use')}</span> : null}{' '}
                       <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
                       <span className="lt-row">
-                        <button
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Open name', { name: layout.name })}
@@ -357,30 +365,33 @@ export function DeskLayoutMenu({
                           }
                         >
                           {l('Open')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Copy name', { name: layout.name })}
                           onClick={() => void act(() => desk.copy(layout.id))}
                         >
                           {l('Copy')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           aria-label={l('Export name', { name: layout.name })}
                           onClick={(event) => download(event.currentTarget, exportFile(layout))}
                         >
                           {l('Export')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          tone="bare"
                           type="button"
                           disabled={busy}
                           aria-label={l('Delete name', { name: layout.name })}
                           onClick={() => void act(() => desk.remove(layout.id))}
                         >
                           {l('Delete')}
-                        </button>
+                        </Button>
                       </span>
                     </li>
                   ))}
@@ -392,32 +403,30 @@ export function DeskLayoutMenu({
                     <div role="alertdialog" aria-label={l('Replace title', { name: form.name.trim() })} className="lt-callout">
                       <p>{l('Replace body', { name: form.name.trim() })}</p>
                       <div className="lt-row">
-                        <button type="button" disabled={busy} onClick={() => void submit(true)}>
+                        <Button tone="bare" type="button" disabled={busy} onClick={() => void submit(true)}>
                           {l('Replace')}
-                        </button>
-                        <button type="button" onClick={() => setForm({ ...form, replacing: false })}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm({ ...form, replacing: false })}>
                           {l('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
                     <form onSubmit={onSubmit} className="lt-stack">
-                      <label className="lt-field">
-                        {l('Layout name')}
-                        <input
-                          value={form.name}
-                          maxLength={NAME_MAX}
-                          autoFocus
-                          onChange={(event) => setForm({ ...form, name: event.target.value, problem: null })}
-                        />
-                      </label>
+                      <TextField
+                        label={l('Layout name')}
+                        value={form.name}
+                        maxLength={NAME_MAX}
+                        autoFocus
+                        onChange={(name) => setForm({ ...form, name, problem: null })}
+                      />
                       <div className="lt-row">
-                        <button type="submit" disabled={busy}>
+                        <Button tone="bare" type="submit" disabled={busy}>
                           {l('Save')}
-                        </button>
-                        <button type="button" onClick={() => setForm(null)}>
+                        </Button>
+                        <Button tone="bare" type="button" onClick={() => setForm(null)}>
                           {l('Cancel')}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   )}
@@ -430,13 +439,13 @@ export function DeskLayoutMenu({
               ) : null}
               <div className="lt-row">
                 {form ? null : (
-                  <button type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
+                  <Button tone="bare" type="button" onClick={() => setForm({ name: '', replacing: false, problem: null })}>
                     {l('Save layout')}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" aria-expanded={showDeleted} onClick={() => setShowDeleted((shown) => !shown)}>
+                <Button tone="bare" type="button" aria-expanded={showDeleted} onClick={() => setShowDeleted((shown) => !shown)}>
                   {l('Recently deleted')}
-                </button>
+                </Button>
               </div>
               {showDeleted ? (
                 saved.value.deleted.length === 0 ? (
@@ -448,14 +457,15 @@ export function DeskLayoutMenu({
                         <span className="lt-strong">{layout.name}</span>{' '}
                         <span className="lt-note">{l('Layout facts', { symbol: layout.symbol, interval: layout.interval })}</span>{' '}
                         <span className="lt-row">
-                          <button
+                          <Button
+                            tone="bare"
                             type="button"
                             disabled={busy}
                             aria-label={l('Restore name', { name: layout.name })}
                             onClick={() => void act(() => desk.restore(layout.id))}
                           >
                             {l('Restore')}
-                          </button>
+                          </Button>
                         </span>
                       </li>
                     ))}
@@ -582,9 +592,9 @@ export function ArrangeBar({ desk }: { desk: DeskLayoutState }) {
   return (
     <div className="lt-callout lt-row lt-row-between" role="status">
       <span>{t('Drag a widget onto another to swap them, or drag an edge to resize it.')}</span>
-      <button type="button" onClick={() => desk.setArranging(false)}>
+      <Button tone="bare" type="button" onClick={() => desk.setArranging(false)}>
         {t('Done')}
-      </button>
+      </Button>
     </div>
   );
 }

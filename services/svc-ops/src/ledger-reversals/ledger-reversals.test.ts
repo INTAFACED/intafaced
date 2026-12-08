@@ -252,6 +252,46 @@ describe('operator reversal desk (OPS-ledger-desk-02)', () => {
     expect(posted).toMatchObject({ state: 'posted', reversingTxId: REVERSING });
   });
 
+  it('a funds refusal answered while an earlier send may still land keeps the request open; the key decides after the bound', async () => {
+    const { desk, ledger, ids, tick } = setup();
+    await desk.request(FOUNDER, ask);
+    const key = `ops:reversal:${ORIGINAL}:1`;
+    // The first send's reply is lost while the ledger still has it in flight.
+    ledger.next('unreachable');
+    expect(await desk.execute(FOUNDER, { requestNo: '1', ...ids.propose('1', ask.reason, ask.caseRef) })).toMatchObject({
+      state: 'pending_retry',
+    });
+    tick(30_000);
+    // The worker's send is refused for funds, and only then does the first send book.
+    ledger.next('insufficient');
+    expect(await desk.resolve()).toBe(1);
+    ledger.seed(ORIGINAL, key, REVERSING);
+    expect(await desk.get('1')).toMatchObject({ state: 'pending_retry', code: 'ledger.insufficient_funds', settledAt: null });
+    // Nothing is sent again until every earlier send is past the in-flight bound; then the key answers with its booking.
+    tick(60_000);
+    expect(await desk.resolve()).toBe(0);
+    expect((await desk.execute(FOUNDER, { requestNo: '1', approvalId: 'ap_1', operationId: 'op_1' })).state).toBe('pending_retry');
+    expect(ledger.sent).toHaveLength(2);
+    tick(7 * 60_000);
+    expect(await desk.resolve()).toBe(1);
+    expect(await desk.get('1')).toMatchObject({ state: 'posted', reversingTxId: REVERSING });
+  });
+
+  it('a funds refusal of the only send that can still land settles the request as refused', async () => {
+    const { desk, ledger, ids, tick } = setup();
+    await desk.request(FOUNDER, ask);
+    ledger.next('unreachable');
+    await desk.execute(FOUNDER, { requestNo: '1', ...ids.propose('1', ask.reason, ask.caseRef) });
+    tick(30_000);
+    ledger.next('insufficient');
+    await desk.resolve();
+    tick(7 * 60_000);
+    ledger.next('insufficient');
+    expect(await desk.resolve()).toBe(1);
+    expect(await desk.get('1')).toMatchObject({ state: 'refused', code: 'ledger.insufficient_funds' });
+    expect(ledger.bookings()).toBe(0);
+  });
+
   it('a reversal the ledger names as already there is stored, and the next request is refused with it', async () => {
     const { desk, ledger, ids } = setup();
     const theirs = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';

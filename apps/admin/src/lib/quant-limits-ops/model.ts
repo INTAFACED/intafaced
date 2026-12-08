@@ -7,7 +7,7 @@ import type { Part } from '@/lib/part';
  *
  * The proxy names its actions one by one: any other `op` is refused before anything reaches svc-quant.
  */
-export const LIMITS_DESK_OPS = ['set', 'sandbox', 'assign', 'corpus'] as const;
+const LIMITS_DESK_OPS = ['set', 'sandbox', 'assign', 'corpus'] as const;
 export type LimitsDeskOp = (typeof LIMITS_DESK_OPS)[number];
 export const isLimitsDeskOp = (op: unknown): op is LimitsDeskOp => (LIMITS_DESK_OPS as readonly unknown[]).includes(op);
 

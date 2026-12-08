@@ -54,7 +54,7 @@ export type QueueResult = { readonly status: 'ok'; readonly entries: readonly Qu
 export const QUEUE_LIST_LIMIT_UNSET = 'support.queue_list_limit_unset' as const;
 
 /** Existing listQueue door max — not a newly invented cap. */
-export const QUEUE_LIST_LIMIT_MAX = 500;
+const QUEUE_LIST_LIMIT_MAX = 500;
 
 export class OperatorQueueLimitUnsetError extends Error {
   readonly code = QUEUE_LIST_LIMIT_UNSET;

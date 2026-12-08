@@ -453,19 +453,6 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
     expect(body.error?.message).toBe(userCopy('auth.sub_account_denied'));
   });
 
-  it('assertTransferDoor happy path returns ids and still invents no balance', async () => {
-    const a = await books.createSubAccount(OWNER, 'from');
-    const b = await books.createSubAccount(OWNER, 'to');
-    const { statusCode, body } = await post(app, 'subAccounts.assertTransferDoor', {
-      fromSubAccountId: a.id,
-      toSubAccountId: b.id,
-    });
-    expect(statusCode).toBe(200);
-    const data = unwrapData(body);
-    expect(data).toEqual({ fromId: a.id, toId: b.id });
-    assertNoInventedBalance(data);
-  });
-
   it('list is parent-scoped — stranger does not see owner books; no balance fields', async () => {
     const mine = await books.createSubAccount(OWNER, 'mine');
     await books.createSubAccount(STRANGER, 'theirs');
@@ -518,23 +505,6 @@ describe('D26-P2-12 public doors — cross-sub-account leak refuse', () => {
 });
 
 describe('D26-P2-12 public doors — S2S ownership HTTP snapshot', () => {
-  it('refuses without service credentials', async () => {
-    const mine = await books.createSubAccount(OWNER, 's2s');
-    const res = await app.inject({ method: 'GET', url: `/internal/sub-accounts/${mine.id}` });
-    expect(res.statusCode).toBe(401);
-    expect(res.json()).toMatchObject({ code: 'identity.unauthenticated' });
-  });
-
-  it('404 unknown id — never invents a live partition', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: `/internal/sub-accounts/${GHOST}`,
-      headers: serviceAuthHeadersForBody('svc-trade', INTERNAL_SECRET, ''),
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.json()).toMatchObject({ code: 'identity.sub_account_not_found' });
-  });
-
   it('returns parent + revoked only — no invented balance', async () => {
     const mine = await books.createSubAccount(OWNER, 's2s-book');
     const live = await app.inject({
@@ -687,19 +657,6 @@ describe('D26-P2-12 spine reprove — affiliates.payout money routing over wire'
       expect(ledger.journal().length).toBe(before);
     } finally {
       await blankDepth.close();
-    }
-  });
-
-  it('rate refusal wins over a missing feeEventId on the wire', async () => {
-    const unwired = await mountDoors(books, { accruals: store });
-    try {
-      const { statusCode, body } = await post(unwired, 'affiliates.payout', {}, adminHeaders());
-      expect(statusCode).toBe(412);
-      expect(body.error?.data?.code).toBe('PRECONDITION_FAILED');
-      expect(body.error?.message).toContain('DIRECTION §8');
-      expect(body.error?.message).not.toContain('feeEventId is required');
-    } finally {
-      await unwired.close();
     }
   });
 

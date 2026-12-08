@@ -2,7 +2,15 @@ import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MemoryLedger, parseAmount, recipes, stampPostAttempts, userAvailable, type MemoryLedgerBook } from '@intafaced/ledger-client';
+import {
+  LedgerError,
+  MemoryLedger,
+  parseAmount,
+  recipes,
+  stampPostAttempts,
+  userAvailable,
+  type MemoryLedgerBook,
+} from '@intafaced/ledger-client';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -319,12 +327,15 @@ describe('custody deposit record (real Postgres)', () => {
     let failReverse = false;
     // How many attempts the HTTP client stamps on a failed post (`stampPostAttempts`); 2 is a post it retried.
     let postAttempts = 1;
+    // A refusal the ledger answers a depositReverse post with instead of booking it (a freeze, a bad entry).
+    let refuseReverse: LedgerError | null = null;
     const counted = (): MemoryLedgerBook =>
       new Proxy(ledger, {
         get(target, prop) {
           if (prop === 'post') {
             return async (request: Parameters<MemoryLedger['post']>[0]) => {
               try {
+                if (refuseReverse && request.reason === 'deposit.reversed') throw refuseReverse;
                 return await target.post(request);
               } catch (err) {
                 stampPostAttempts(err, postAttempts);
@@ -393,6 +404,7 @@ describe('custody deposit record (real Postgres)', () => {
     beforeEach(() => {
       failReverse = false;
       postAttempts = 1;
+      refuseReverse = null;
     });
 
     it('a credited deposit is reversed once: one depositReverse under its business key, the balance drops by the amount once', async () => {
@@ -563,7 +575,7 @@ describe('custody deposit record (real Postgres)', () => {
       // Attempt 1 may still be queued on the ledger: not parked as unfunded, and no unfunded alert.
       expect(await b.reverse(reorg())).toEqual({ state: 'recorded', status: 'needs_review', reason: 'chain_reorg' });
       expect(await db.sql`SELECT reversal_started_at IS NOT NULL AS started FROM pay.custody_deposits`).toEqual([{ started: true }]);
-      expect(logs.some((l) => l.extra?.alert === true)).toBe(false);
+      expect(logs.map((l) => l.msg)).toEqual(['custody deposit reversal unsure: a retried post was refused; left started']);
       postAttempts = 1;
       await b.settleOpen();
       expect(await row()).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
@@ -576,11 +588,58 @@ describe('custody deposit record (real Postgres)', () => {
       expect(logs.some((l) => l.extra?.alert === true)).toBe(true);
     });
 
+    it('a first post refused under a ledger freeze is logged as waiting on the freeze, never as a refused retry (#13971)', async () => {
+      const b = reorging();
+      await b.receive(seen());
+      logs.length = 0;
+      refuseReverse = new LedgerError('account frozen', 'ledger.frozen');
+      expect(await b.reverse(reorg())).toEqual({ state: 'recorded', status: 'needs_review', reason: 'chain_reorg' });
+      expect(await db.sql`SELECT reversal_started_at IS NOT NULL AS started FROM pay.custody_deposits`).toEqual([{ started: true }]);
+      expect(logs.map((l) => l.msg)).toEqual([
+        'custody deposit reversal waits: the ledger refused it under a freeze; nothing posted, left started',
+      ]);
+      expect(logs.some((l) => l.extra?.alert === true)).toBe(false);
+      // Still frozen several rounds on, it is an alert that names the freeze, not an unknown key.
+      await db.sql`UPDATE pay.custody_deposits SET reversal_started_at = now() - make_interval(mins => 22) WHERE reversal_started_at IS NOT NULL`;
+      await attemptedAgo(8);
+      logs.length = 0;
+      await b.settleOpen();
+      expect(logs.filter((l) => l.extra?.alert === true).map((l) => l.msg)).toEqual([
+        'custody deposit reversal still waiting on a ledger freeze after several rounds: nothing posted',
+      ]);
+      // The freeze lifts: the next round after the bound reverses it once.
+      refuseReverse = null;
+      await attemptedAgo(8);
+      await b.settleOpen();
+      expect(await row()).toMatchObject({ status: 'reversed', reason: 'chain_reorg' });
+      expect(reversals()).toHaveLength(1);
+      expect(await balance()).toBe(0n);
+    });
+
+    it('a first post the ledger refuses as a bad entry alerts at once, and a refused retry of the same is only unsure (#13971)', async () => {
+      const b = reorging();
+      await b.receive(seen());
+      logs.length = 0;
+      refuseReverse = new LedgerError('bad entry', 'ledger.invalid_entry');
+      expect(await b.reverse(reorg())).toMatchObject({ status: 'needs_review', reason: 'chain_reorg' });
+      expect(logs.filter((l) => l.extra?.alert === true).map((l) => l.msg)).toEqual([
+        'custody deposit reversal refused by the ledger: nothing posted, and it will be refused again; left started',
+      ]);
+      // The same refusal of a retried post proves nothing about the earlier attempt: unknown, no alert yet.
+      postAttempts = 2;
+      await attemptedAgo(8);
+      logs.length = 0;
+      await b.settleOpen();
+      expect(logs.map((l) => l.msg)).toEqual(['custody deposit reversal unsure: a retried post was refused; left started']);
+      expect(reversals()).toHaveLength(0);
+      expect(await balance()).toBe(parseAmount('25'));
+    });
+
     it('a reversal still unsure after several rounds raises an alert; before that it only logs', async () => {
       const unsure = new CustodyDepositBook({
         sql: db.sql,
         postDeposit: (input) => engines().postCustodyDeposit(input),
-        reverseDeposit: async () => ({ state: 'unsure' }),
+        reverseDeposit: async () => ({ state: 'unsure', why: 'retried' }),
         registries: { listRoutableNetworks: async () => networks },
         log: (msg, extra) => logs.push({ msg, extra }),
       });
@@ -609,7 +668,7 @@ describe('custody deposit record (real Postgres)', () => {
         postDeposit: (input) => money.postCustodyDeposit(input),
         reverseDeposit: async (input) => {
           await money.reverseCustodyDeposit(input);
-          return { state: 'unsure' };
+          return { state: 'unsure', why: 'retried' };
         },
         registries: { listRoutableNetworks: async () => networks },
       });

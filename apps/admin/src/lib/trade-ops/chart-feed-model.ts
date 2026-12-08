@@ -24,7 +24,7 @@ export const CHART_FEED_TARGET_SERVICE = 'svc-trade';
 /** Identity stores the policy version and does not check it; svc-trade binds the hash, the target and the version. */
 export const CHART_FEED_POLICY_VERSION = 'trade-chart-feed-control-v1';
 
-export interface ChartFeedMarket {
+interface ChartFeedMarket {
   readonly symbol: string;
   readonly test: boolean;
   readonly source: string;
@@ -241,8 +241,6 @@ export function actionOf(kind: unknown, to: unknown): ChartFeedAction | null {
 export function changeText(r: Pick<ChartFeedControlRow, 'fromSource' | 'fromState' | 'toSource' | 'toState'>): string {
   return `${r.fromSource}, ${STATE_LABEL[r.fromState]} → ${r.toSource}, ${STATE_LABEL[r.toState]}`;
 }
-
-// ── The audit file ────────────────────────────────────────────────────────────
 
 export const CHART_CONTROL_COLUMNS = [
   'time',

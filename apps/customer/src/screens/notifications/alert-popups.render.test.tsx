@@ -48,7 +48,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
       bodyKey: 'notify.alert.price.fired.body',
       title: 'Price alert',
       body: 'BTC-PERP crossed above 53576 (mark 53590) at 2026-12-04 02:04:01 UTC.',
-      params: {},
+      params: { firedAt: '2026-12-04 02:04:01 UTC' },
       href: '/markets/BTC-PERP',
       severity: 'action',
       readAt: null,
@@ -73,6 +73,7 @@ it('a fired alert pops up with its text and the alert tone, once across two open
   const shown = tabs.map(({ host }) => host.querySelectorAll('[data-slot="toast"]').length);
   expect(shown.reduce((a, b) => a + b, 0)).toBe(1);
   expect(document.body.textContent).toContain('BTC-PERP crossed above 53576 (mark 53590)');
+  expect(document.body.textContent).not.toContain('02:04:01 UTC');
   expect(sounds).toEqual(['880,1175,880']);
 });
 

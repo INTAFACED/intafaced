@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useResizeObserver } from '../../../shared/outside';
 import type { OrderBook as WireBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { buildBook, buyShare, type BookRow } from './book-math';
 import { deskCopy } from './copy';
-import { Bone, StateBlock } from '@intafaced/ui/lit';
+import { Bone, Button, StateBlock } from '@intafaced/ui/lit';
 import { ListSelect, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice, refusalCopy, type Loadable, type TickerRow } from '../../../data';
 import { useTape } from './data';
@@ -127,24 +128,21 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
   const { t } = deskCopy.useCopy();
   const [view, setView] = useState<View>('both');
   const [places, setPlaces] = useState(0);
-  const [rows, setRows] = useState(10);
-  const body = useRef<HTMLDivElement>(null);
+  // The rows that fit: the book's height is read when it is drawn and again whenever it changes size.
+  const [height, setHeight] = useState<number | null>(null);
+  const body = useRef<HTMLDivElement | null>(null);
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    body.current = el;
+    if (el) setHeight(el.clientHeight);
+  }, []);
+  useResizeObserver(body, () => {
+    if (body.current) setHeight(body.current.clientHeight);
+  });
   const nonce = useRef(0);
   const now = useNow(1000);
-
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const measure = () => {
-      const free = el.clientHeight - CHROME_H;
-      const each = view === 'both' ? Math.floor(free / 2 / ROW_H) : Math.floor(free / ROW_H);
-      setRows(Math.max(3, Math.min(MAX_ROWS, each)));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [view]);
+  const free = (height ?? 0) - CHROME_H;
+  const each = view === 'both' ? Math.floor(free / 2 / ROW_H) : Math.floor(free / ROW_H);
+  const rows = height === null ? 10 : Math.max(3, Math.min(MAX_ROWS, each));
 
   const group = useMemo(() => scaleStep(market.tickSize, places), [market.tickSize, places]);
   const groupOptions = useMemo(
@@ -274,10 +272,11 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
   }
 
   return (
-    <div data-testid="dk-bk" className="lt-stack" ref={body}>
+    <div data-testid="dk-bk" className="lt-stack" ref={attach}>
       <div className="lt-row lt-row-between">
         <div className="lt-row" role="group" aria-label={t('Order book')}>
-          <button
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'both'}
@@ -285,8 +284,9 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('both')}
           >
             <Glyph top="var(--lit-down-text)" bottom="var(--lit-up-text)" />
-          </button>
-          <button
+          </Button>
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'bids'}
@@ -294,8 +294,9 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('bids')}
           >
             <Glyph top="var(--lit-up-text)" bottom="var(--lit-up-text)" />
-          </button>
-          <button
+          </Button>
+          <Button
+            tone="bare"
             type="button"
             className="lt-icon-button"
             aria-pressed={view === 'asks'}
@@ -303,7 +304,7 @@ function BookView({ market, book, ticker, onPick }: Omit<BookProps, 'zone' | 'on
             onClick={() => setView('asks')}
           >
             <Glyph top="var(--lit-down-text)" bottom="var(--lit-down-text)" />
-          </button>
+          </Button>
         </div>
         <ListSelect
           size="sm"

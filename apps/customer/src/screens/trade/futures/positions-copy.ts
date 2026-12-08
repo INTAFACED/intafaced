@@ -145,10 +145,13 @@ const messages = {
 
   // Close all
   'Close all title': 'Close all positions',
-  'Close all count': '{count} positions will be closed, one after another, each by a reduce-only market order on the book.',
+  'Close all count': {
+    one: '{count} position will be closed by a reduce-only market order on the book.',
+    other: '{count} positions will be closed, one after another, each by a reduce-only market order on the book.',
+  },
   'Close all count one': '1 position will be closed by a reduce-only market order on the book.',
   'Close all list label': 'Positions to close',
-  'Close all button': 'Close {count} positions',
+  'Close all button': { one: 'Close {count} position', other: 'Close {count} positions' },
   'Close all button one': 'Close 1 position',
   'Close all remaining one': 'Close the 1 remaining',
   'Close all remaining': 'Close the {count} remaining',

@@ -108,8 +108,9 @@ test('anvilBin: the named binary only if it exists, else anvil on PATH, else non
   }
 });
 
-// Run with no stack chain on this machine (nothing on the control port), as on a CI runner before the stack starts.
-const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+// Run in slot 2, which no stack may take (stack-slots.json), so a stack running on this machine is never the one answering.
+const run = (...args) =>
+  spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, LOCAL_STACK_SLOT: '2' } });
 
 test('with no TEST chain: status says absent, gate is a no-op, fund refuses by name', () => {
   assert.deepEqual(JSON.parse(run('status').stdout), { chain: 'absent' });

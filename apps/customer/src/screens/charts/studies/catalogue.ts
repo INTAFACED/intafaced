@@ -3,7 +3,6 @@
  * in the settings fields. A default is a value shown in a field the person can change; it is never a hidden constant. A
  * field the person empties stays empty, and the study refuses until it is filled (see compute.ts).
  */
-import { SOURCES } from './math';
 
 export type StudyKind =
   | 'sma'
@@ -25,7 +24,7 @@ export type StudyKind =
   | 'funding'
   | 'on-chain';
 
-export const CATEGORIES = [
+const CATEGORIES = [
   'trend',
   'oscillators',
   'volume',
@@ -38,7 +37,7 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export interface InputDef {
+interface InputDef {
   key: string;
   label: string;
   kind: 'period' | 'number' | 'source' | 'interval' | 'weight';
@@ -249,10 +248,54 @@ export const STUDIES: readonly StudyDef[] = [
 export const studyDef = (kind: StudyKind): StudyDef => STUDIES.find((s) => s.kind === kind)!;
 
 /** The colour tokens a study can take. The desk's own chart uses the same tokens. */
-export const PALETTE = ['ma-1', 'ma-2', 'ma-3', 'lime', 'up', 'down', 'fg', 'fg-2'] as const;
+export const PALETTE = ['ma-1', 'ma-2', 'ma-3', 'lime', 'up', 'down', 'fg', 'fg-2', 'link-2', 'link-3', 'link-4'] as const;
 export type PaletteToken = (typeof PALETTE)[number];
 
-export const SOURCE_NAMES: readonly string[] = SOURCES;
+/**
+ * The colours added studies take in turn, each told apart from the others and from the candles. Pink (`ma-2`) is not one:
+ * MACD's signal and Stochastic's %D are drawn in it, beside the study's own line.
+ */
+export const STUDY_COLOURS: readonly PaletteToken[] = ['ma-1', 'ma-3', 'link-2', 'fg', 'link-3', 'link-4', 'fg-2'];
+
+/** The colours the settings offer, by name. `lime` is drawn as white, so it is not offered beside it. */
+export const COLOUR_NAMES = {
+  'ma-1': 'Amber',
+  'link-3': 'Yellow',
+  'ma-2': 'Pink',
+  'link-4': 'Rose',
+  'ma-3': 'Cyan',
+  'link-2': 'Violet',
+  fg: 'White',
+  'fg-2': 'Grey',
+  up: 'Up colour',
+  down: 'Down colour',
+} as const satisfies Partial<Record<PaletteToken, string>>;
+
+/**
+ * The custom property each colour token is read from: the kit's roles, and the market pair for up and down, which the
+ * red-for-up preference swaps (app/market-pair.css). The tokens stay the names a saved study keeps. A histogram bar
+ * reads `vol-up` or `vol-down` first, the pair dimmed (useStudyDraw.ts dataOf).
+ */
+const COLOUR_VAR: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    'ma-1': '--lit-study-1',
+    'ma-2': '--lit-study-2',
+    'ma-3': '--lit-study-3',
+    lime: '--lit-text-1',
+    up: '--market-up',
+    down: '--market-down',
+    'vol-up': '--market-vol-up',
+    'vol-down': '--market-vol-down',
+    fg: '--lit-text-1',
+    'fg-2': '--lit-text-2',
+    'link-2': '--lit-link-2',
+    'link-3': '--lit-link-3',
+    'link-4': '--lit-link-4',
+  } satisfies Record<PaletteToken | 'vol-up' | 'vol-down', string>),
+);
+
+/** The custom property a colour token is read from; empty for a token with none, which reads as not set. */
+export const colourVar = (token: string): string => COLOUR_VAR.get(token) ?? '';
 
 /** The dialog's search: a study matches when the search text is in its name, its short name or one of its words. */
 export function searchStudies(query: string): StudyDef[] {

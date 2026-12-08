@@ -1,7 +1,7 @@
 // World: book, restart
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, fund, journeyState, restartWith, toUnits } from './stack.mjs';
+import { api, fund, journeyState, restartService, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { approvedSeller } from './market-listing.mjs';
 
@@ -11,7 +11,8 @@ import { approvedSeller } from './market-listing.mjs';
 // the stack's TEST book. The signal provider criteria are the stack's labelled TEST values (Full verification, at least
 // one fill of your own orders: tooling/profiles/test-owner-values/market.json); step 1 restarts svc-market with them
 // blank. The sales of step 6 are TEST buyers paying the provider's monthly fee signals through the Market's own
-// purchase door, at the stack's TEST house commission of 1%.
+// purchase door. Each purchase keeps the house commission rate it was sold at: step 5's sale of 10 at the stack's TEST 1%
+// (0.1), and step 6's sale of 5 at a TEST 18% (0.9), so the two sales' commission is the step's 1.
 const J = 'J-copy-bots-otc-22';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const MONTH = '30';
@@ -112,7 +113,7 @@ test(`${J} #1 publishes with the provider criteria blank: refused as criteria no
   expect(order.status, JSON.stringify(order.body).slice(0, 300)).toBeLessThan(300);
   run.write({ recordOrderId: order.body.id });
 
-  restartWith('market', 'LOCAL_STACK_MARKET_SIGNAL_CRITERIA', false);
+  await restartService('market', { LOCAL_STACK_MARKET_SIGNAL_CRITERIA: 'off' });
   try {
     await openPublish(page);
     await expect(page.getByText('Not set by the platform. Publishing is refused until it is set.')).toBeVisible();
@@ -124,7 +125,7 @@ test(`${J} #1 publishes with the provider criteria blank: refused as criteria no
     // Nothing was written: no signal and no vetting.
     expect(await mine(provider)).toEqual({ signals: [], vetting: null });
   } finally {
-    restartWith('market', 'LOCAL_STACK_MARKET_SIGNAL_CRITERIA', true);
+    await restartService('market', { LOCAL_STACK_MARKET_SIGNAL_CRITERIA: null });
   }
 });
 
@@ -143,7 +144,7 @@ test(`${J} #2 publishes with a verified record: vetting passes once and the stat
   const done = page.getByRole('region', { name: 'Published signal' });
   await expect(done.getByRole('status')).toContainText(`Published ${title}`);
   await expect(done).toContainText(
-    /Vetting passed on \d{4}-\d{2}-\d{2}: verification Full, [1-9]\d* trades of your own \(needed Full and 1\)/,
+    /Vetting passed on \d{4}-\d{2}-\d{2}: verification Full, (?:1 trade|(?:[2-9]|[1-9]\d+) trades) of your own \(needed Full and 1\)/,
   );
 
   // Vetting passed once, against the criteria in force and the provider's own record; the signal is published.
@@ -245,15 +246,21 @@ test(`${J} #5 archives the signal: the listing withdraws and existing subscriber
 test(`${J} #6 opens earnings after two sales of 10 and 5 with commission 1: gross 15 and net 14 per asset`, async ({ page, browser }) => {
   test.setTimeout(420_000);
   const { provider } = state('provider', 'firstBuyer');
-  // The second sale: a monthly fee signal at 5, in the slot the archive freed, bought by a second TEST buyer.
+  // The second sale: a monthly fee signal at 5, in the slot the archive freed, bought by a second TEST buyer while the
+  // stack's TEST house commission is 18% (0.9 on 5); with the first sale's 0.1 on 10 the commission is the step's 1.
   await openPublish(page);
   const title = `TEST five signal ${provider.handle}`;
   await fill(page, { title, fee: 'Monthly fee', price: '5', days: MONTH });
   await form(page).getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByRole('region', { name: 'Published signal' }).getByRole('status')).toContainText(`Published ${title}`);
   const five = (await mine(provider)).signals.find((s) => s.title === title);
-  const buyerPage = await (await browser.newContext()).newPage();
-  await buyer(buyerPage, 'jcsc', five.listingId);
+  await restartService('market', { LOCAL_STACK_MARKET_COMMISSION_BPS: '1800' });
+  try {
+    const buyerPage = await (await browser.newContext()).newPage();
+    await buyer(buyerPage, 'jcsc', five.listingId);
+  } finally {
+    await restartService('market', { LOCAL_STACK_MARKET_COMMISSION_BPS: null });
+  }
 
   // Each sale is held for the stack's two-minute refund window, then settles to the provider: earnings count settled sales.
   await signIn(page, provider);

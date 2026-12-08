@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Bell } from 'lucide-react';
 import './notifications.css';
+import { useWhenSet } from '../../shared/outside';
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger, StateBlock, navigate } from './deps';
 import { notifyCopy } from './copy';
 import { announceChange } from './notify-api';
@@ -9,7 +10,7 @@ import { Loading } from './parts';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
 /** How many notifications the popover lists; the rest are one click away under "See all". */
-export const POPOVER_ITEMS = 8;
+const POPOVER_ITEMS = 8;
 
 /**
  * The bell in the top bar (UI-SPEC 5.12): the button with its unread badge, and a 400 px popover under it.
@@ -30,10 +31,10 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
   const inner = useRef<HTMLDivElement>(null);
   // A page change reads the count again at once. The last path is kept outside the component, since a page change that
   // swaps the app's shell mounts a new bell, which would otherwise take the cached count as current.
-  useEffect(() => {
-    if (lastPath !== undefined && lastPath !== path) announceChange();
-    lastPath = path;
-  }, [path]);
+  useWhenSet(path ?? null, (next) => {
+    if (lastPath !== undefined && lastPath !== next) announceChange();
+    lastPath = next;
+  });
   // Capped at the owner's cap (notify.inboxPolicy); with none set, the exact count.
   const shown = unread ? badgeText(unread, policy.status === 'ready' ? policy.data.unreadCap : null) : unread;
   return (

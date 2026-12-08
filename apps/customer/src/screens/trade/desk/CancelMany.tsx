@@ -3,7 +3,7 @@ import { useDataEnv } from '../../../data/hooks';
 import { BATCH_CANCEL_MAX, isTerminalOrder, type BatchCancel, type Order } from '../../../features/trade/trade-api';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, refusalCopy } from './deps';
 
@@ -94,7 +94,7 @@ export function CancelMany({
           setOutcome(batchOutcome(result.data));
           cancelled = result.data.results.filter((row) => row.status === 'success' && row.orderId).map((row) => row.orderId as string);
         } else if (result.code === 'trade.batch_too_large') {
-          setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel batch too many', { max: BATCH_CANCEL_MAX }) });
+          setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel batch too many', { count: BATCH_CANCEL_MAX }) });
         } else {
           setOutcome({ kind: 'all', tone: 'bad', text: t('Cancel all uncertain') });
         }
@@ -134,20 +134,10 @@ export function CancelMany({
   }
   const canConfirm = scope !== 'selected' || (chosen.length > 0 && chosen.length <= BATCH_CANCEL_MAX);
   const option = (value: Scope, text: string, disabled = false, note?: string) => (
-    <label className="lt-field">
-      <input
-        type="radio"
-        name="dk-cancel-scope"
-        value={value}
-        checked={scope === value}
-        disabled={disabled || busy}
-        onChange={() => setScope(value)}
-      />
-      <span>
-        {text}
-        {note ? <span className="lt-note">{note}</span> : null}
-      </span>
-    </label>
+    <Radio name="dk-cancel-scope" value={value} checked={scope === value} disabled={disabled || busy} onSelect={() => setScope(value)}>
+      {text}
+      {note ? <span className="lt-note">{note}</span> : null}
+    </Radio>
   );
   return (
     <>
@@ -180,7 +170,7 @@ export function CancelMany({
                 'selected',
                 chosen.length > 0 ? t('Cancel scope selected', { count: chosen.length }) : t('Cancel scope selected none'),
                 chosen.length === 0 || chosen.length > BATCH_CANCEL_MAX,
-                chosen.length > BATCH_CANCEL_MAX ? t('Cancel batch too many', { max: BATCH_CANCEL_MAX }) : undefined,
+                chosen.length > BATCH_CANCEL_MAX ? t('Cancel batch too many', { count: BATCH_CANCEL_MAX }) : undefined,
               )}
               {option('spot', t('Cancel scope spot'), false, t('Cancel scope spot note'))}
               {option('everything', t('Cancel scope everything'))}

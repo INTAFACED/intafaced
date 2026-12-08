@@ -22,7 +22,7 @@
  *   · after the rows: a redelivery reads the decision off the row and never charges the token again; the fill post is
  *     keyed as before.
  */
-import { InsufficientFundsError, LedgerError, formatAmount, mul, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, mul, mulBps, parseAmount, refusedWith, sub, type Amount } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { Sql } from 'postgres';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
@@ -253,21 +253,15 @@ export async function chargeIfcLeg(
 
 /**
  * Ledger refusals of this charge itself, the same on every retry: retrying would hold the counterparty's side of the
- * fill too, so the leg pays in what it receives and says why. Every other failure (a freeze, an outage, a key reused
- * with another body, an unknown code) is not about this charge, and the fill retries.
+ * fill too, so the leg pays in what it receives and says why. Only a refusal that proves nothing booked
+ * (`refusedWith`) falls back: a refusal of a retried call may follow an earlier attempt that still books the token
+ * charge, and falling back then would take the fee twice. Every other failure (a freeze, an outage, a key reused with
+ * another body, a caller refused at the door, an unknown code, a retried call) is unknown, and the fill retries.
  */
-const REFUSED_CHARGE_CODES = new Set([
-  'ledger.invalid_entry',
-  'ledger.unbalanced',
-  'ledger.owner_identity_space',
-  'ledger.caller_forbidden',
-]);
-
 function fallbackFor(err: unknown): IfcFeeFallback | null {
-  if (err instanceof InsufficientFundsError) return 'trade.fee_ifc_insufficient';
-  if (!(err instanceof LedgerError)) return null;
-  if (err.code === 'ledger.insufficient_funds') return 'trade.fee_ifc_insufficient';
-  return REFUSED_CHARGE_CODES.has(err.code) ? 'trade.fee_ifc_refused' : null;
+  if (refusedWith(err, ['ledger.insufficient_funds'])) return 'trade.fee_ifc_insufficient';
+  if (refusedWith(err, ['ledger.invalid_entry', 'ledger.unbalanced', 'ledger.owner_identity_space'])) return 'trade.fee_ifc_refused';
+  return null;
 }
 
 /** `feeCharge` keys on `fee:trade:<chargeId>`: one token charge per fill leg, ever. */

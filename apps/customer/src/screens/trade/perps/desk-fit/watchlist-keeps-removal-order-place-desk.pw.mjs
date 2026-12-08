@@ -1,6 +1,6 @@
-import { publishLiveFigures, routeDeskSettings, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { publishLiveFigures, routeDeskSettings, node, showPart, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -24,8 +24,9 @@ for (const { width, height } of [
     await routeDeskSettings(page, 'trade.watchlists', [
       { id: 'majors', name: 'Majors', flag: null, sections: [{ id: 'main', title: 'Main', collapsed: false, symbols }] },
     ]);
-    await page.goto('/trade/perps');
-    await connectDemoWallet(page, { signedIn: true });
+    await page.goto('/trade/futures');
+    await connectDeskWallet(page);
+    if (width < 1024) await showPart(page, 'Markets');
 
     const panel = page.getByTestId('perps-markets');
     const rows = panel.locator('tbody tr[data-symbol]');
@@ -53,6 +54,7 @@ for (const { width, height } of [
     await expect.poll(order).toEqual(['BTC-PERP', 'ETH-PERP']);
 
     await page.reload();
+    if (width < 1024) await showPart(page, 'Markets');
     await expect(panel.getByTestId('perps-watchlist-switch')).toHaveText('Majors');
     await expect.poll(order).toEqual(['BTC-PERP', 'ETH-PERP']);
   });

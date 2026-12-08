@@ -115,7 +115,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     const holdBal = (await svc.ledger.balance(holdAccountOf(order))).amount;
     const holdBefore = formatAmount(holdBal);
 
-    // ── orphan pending: intent row, never funded ───────────────────────────
     // Same age floor as the scheduled reconcile. Inside it, a hold post can
     // still commit after this balance read; deleting the row would strand it.
     if (order.status === 'pending' && holdBal === 0n) {
@@ -250,7 +249,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // ── open (or pending-with-hold) + no ledger hold — FAIL CLOSED ────────
     // Spec: open+engine no hold. We treat any open/pending with zero hold as
     // fail-closed: never invent a hold. Cancel only if list says live (free book risk).
     if (holdBal === 0n) {
@@ -279,7 +277,6 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
       };
     }
 
-    // ── open+hold: list then cancel-if-live, or miss → consult fills ───────
     // Engine miss + hold is three shapes (never live / already gone / lost
     // fill). Order row + hold cannot tell them apart. `trade.fills` is the
     // only local proof of no fill. No fills table row and filled_qty 0 is

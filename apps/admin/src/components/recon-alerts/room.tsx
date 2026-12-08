@@ -36,7 +36,7 @@ function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed
   );
 }
 
-export function Source({ source }: { source: OpsAlertSource }) {
+function Source({ source }: { source: OpsAlertSource }) {
   if (source.status === 'ok') {
     return (
       <p className="dk-muted" data-testid="alert-source" data-status="ok">

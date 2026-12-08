@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { attachWindowSchema, currentReferrerSchema } from '@intafaced/contracts/customer-public-invitation-guards';
+import { currentReferrerSchema } from '@intafaced/contracts/customer-public-invitation-guards';
 import { recordSchema } from './invitation-guards-stored';
 export { invitationReply } from '@intafaced/contracts/customer-public-invitation-guards';
 
@@ -8,7 +8,7 @@ export function currentReferrerFor(owner: string) {
   return currentReferrerSchema.refine((row) => row.userId === owner && row.referrerId !== owner).nullable();
 }
 /** Referral refusals that come after the visit counted: the visit is recorded, no relationship is attached. */
-export const REFERRAL_REFUSALS = [
+const REFERRAL_REFUSALS = [
   'referral.self',
   'referral.already_set',
   'referral.cycle',
@@ -19,8 +19,6 @@ export const REFERRAL_REFUSALS = [
 export type ReferralRefusal = (typeof REFERRAL_REFUSALS)[number];
 export const referralRefusal = (code: string | undefined): ReferralRefusal | null =>
   (REFERRAL_REFUSALS as readonly string[]).includes(code ?? '') ? (code as ReferralRefusal) : null;
-
-export type AttachWindow = z.infer<typeof attachWindowSchema>;
 
 export type CurrentReferrer = z.infer<ReturnType<typeof currentReferrerFor>>;
 

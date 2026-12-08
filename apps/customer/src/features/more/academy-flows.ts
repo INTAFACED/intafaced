@@ -20,14 +20,12 @@ import { attemptSchema, isoDate, enrolmentRow } from '@intafaced/contracts/custo
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
-// ---------------------------------------------------------------- assessments
-
 /** One attempt, as the attempts list returns it: scored, or with its result hidden until a date (AC-progress-02). */
-export function attemptFor(slug: string) {
+function attemptFor(slug: string) {
   return attemptSchema.refine((attempt) => attempt.slug === slug && (attempt.score === null || attempt.score <= attempt.maxScore!));
 }
 export type Attempt = z.infer<ReturnType<typeof attemptFor>>;
-export const attemptsFor = (slug: string) => z.array(attemptFor(slug));
+const attemptsFor = (slug: string) => z.array(attemptFor(slug));
 
 /** The published quiz for one lesson (AC-quizzes-03). The service never sends the answer key. */
 export const readQuiz = (api: ApiClient, slug: string, signal?: AbortSignal) =>
@@ -41,8 +39,6 @@ export const readQuiz = (api: ApiClient, slug: string, signal?: AbortSignal) =>
 export const readAttempts = (api: ApiClient, slug: string, signal?: AbortSignal) =>
   callAs(api, ACADEMY_ASSESSMENT_ATTEMPTS, { slug }, attemptsFor(slug), { signal });
 
-// ------------------------------------------------------------ certificate check
-
 export type VerifiedCertificate = ProcedureOutput<typeof ACADEMY_CERT_VERIFY>;
 
 /** The public check. It needs no sign-in on the service; the code is the only input. */
@@ -51,12 +47,10 @@ export const verifyCertificate = (api: ApiClient, code: string, signal?: AbortSi
   return api.call(ACADEMY_CERT_VERIFY, { publicId: code }, { signal });
 };
 
-// ----------------------------------------------------------------- enrolments
-
 export type Enrolment = z.infer<typeof enrolmentRow>;
 
 /** Active enrolments on this account. The service lists only programmes not left. */
-export const enrolmentsFor = (owner: string | null | undefined) =>
+const enrolmentsFor = (owner: string | null | undefined) =>
   z
     .array(enrolmentRow)
     .refine((rows) => rows.every((row) => row.userId === owner) && new Set(rows.map((row) => row.pathSlug)).size === rows.length);
@@ -88,8 +82,6 @@ export async function settleByReading(
   return landed(rows.data) ? { ok: true, data: { settledBy: 'enrolments' } } : notRecorded();
 }
 
-// ------------------------------------------------------------------- refusals
-
 const pathCopyKeys: Record<AcademyPath, 'pathFoundations' | 'pathMarkets' | 'pathBuilder' | 'pathSovereign'> = {
   foundations: 'pathFoundations',
   markets: 'pathMarkets',
@@ -110,7 +102,7 @@ export function missingItems(message: string): string[] {
 }
 
 /** Programme names from "academy.prerequisite_unmet missing=foundations,markets". */
-export function missingProgrammes(message: string): string[] {
+function missingProgrammes(message: string): string[] {
   const list = /\bmissing=([a-z0-9,-]+)/.exec(message)?.[1];
   return list ? list.split(',').filter(Boolean) : [];
 }

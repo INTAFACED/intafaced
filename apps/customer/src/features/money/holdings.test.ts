@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
-import { assetSelectField, heldAssets, spaceTotals } from './holdings';
+import { heldAssets, spaceTotals } from './holdings';
 
 describe('assets the customer holds', () => {
   it('lists assets with something in them, dollar coins first, balances exact', () => {
@@ -35,10 +35,6 @@ describe('assets the customer holds', () => {
   });
   it('skips unreadable amounts instead of guessing', () => {
     expect(heldAssets([{ assetId: asAssetId('BTC'), available: 'abc', held: null, quantity: null }])).toEqual([]);
-  });
-  it('builds a pick list, never a free text box', () => {
-    const field = assetSelectField('Asset', 'hint', [{ assetId: asAssetId('USDT'), available: '1' }]);
-    expect(field.options).toEqual([{ value: 'USDT', label: 'USDT' }]);
   });
 });
 

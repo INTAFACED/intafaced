@@ -6,7 +6,7 @@
   --muted: var(--lit-text-3);
   --green: var(--lit-up);
   --red: var(--lit-down);
-  --hover: color-mix(in srgb, var(--lit-solid-bg-raised) 48%, var(--lit-solid-bg));
+  --hover: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
   --chip: var(--lit-link-3);
 }
 :where(.rd) *,
@@ -25,7 +25,7 @@
   background: radial-gradient(175rem 60.7143rem at 50% 0, var(--lit-top-glow), transparent) var(--bg);
   color: var(--text);
   font-family: var(--lit-font-ui);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.35;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -40,8 +40,193 @@
   cursor: pointer;
 }
 :where(.rd) :focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--lit-up) 70%, transparent);
+  outline: 2px solid var(--lit-focus);
   outline-offset: 1px;
+}
+/* The desk's one reaction to the pointer and a press. Under the pointer a layer of text 1 at 10% goes over a
+   button, menu item, option, tab, tick box or data row, and 15% while it is pressed, at once with no fade. The layer is
+   a background image, so a control's own fill stays under it and the two stack. Icons and words keep their colour. A
+   disabled control keeps its fill, takes text 3 and the normal pointer, and doesn't react. */
+.pd {
+  --pd-over: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 10%, transparent)
+  );
+  --pd-press: linear-gradient(
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent),
+    color-mix(in srgb, var(--lit-text-1) 15%, transparent)
+  );
+}
+.pd
+  .rd
+  :is(
+    button,
+    select,
+    input[type='checkbox'],
+    [role='button'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='option'],
+    [role='tab'],
+    .lt-menu-item
+  ):not([role='switch'], :disabled, [aria-disabled='true'], [data-disabled]):is(:hover, [data-highlighted]),
+.pd .rd tbody tr:hover > :is(td, th),
+.pd .rd .lt-table[role='grid'] tbody tr[data-row]:hover > td,
+.pd .rd [role='row']:not(tr, :has([role='columnheader'])):hover,
+.pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):hover .lo-switch-track {
+  background-image: var(--pd-over);
+}
+.pd
+  .rd
+  :is(
+    button,
+    select,
+    input[type='checkbox'],
+    [role='button'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='option'],
+    [role='tab'],
+    .lt-menu-item
+  ):not([role='switch'], :disabled, [aria-disabled='true'], [data-disabled]):active,
+.pd .rd tbody tr:active > :is(td, th),
+.pd .rd .lt-table[role='grid'] tbody tr[data-row]:active > td,
+.pd .rd [role='row']:not(tr, :has([role='columnheader'])):active,
+.pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
+  background-image: var(--pd-press);
+}
+/* Where the redesign's control changes nothing under the pointer or pressed (no rule of its stylesheets draws a change),
+   ours takes no layer either (issue 14433, and the desk-parity reading of his stylesheets): the trading-kind tabs, the chart foot's favourites star and
+   auto-scale key, the book's Flatten, the account's range segments, the scanner's tabs, a panel's head (the handle it is
+   dragged by), the panel gallery's cards, a moving dialog's title and the indicators' icon keys. A narrow chart's Range
+   menu and the Interval menu key still react, as his range picker and interval_select do; Flatten's hold ring, how long
+   until it acts, stays. */
+.pd
+  .rd
+  :is(
+    .tab-main,
+    .interval-btn:not([data-testid='perps-chart-range-menu'], [data-testid='perps-chart-interval']),
+    .autoscale,
+    [data-testid='perps-book-head-flatten'],
+    .account-timeframes button[aria-label],
+    .scan-tab,
+    .pd-panel-grip,
+    .lo-widget-card,
+    .lt-dialog-move,
+    .lo-fly-icon
+  ):not(:disabled):is(:hover, :active, [data-highlighted]) {
+  background-image: none;
+}
+/* A solid text-1 fill (a ticked box, a switch that is on) can't take more text 1: it thins to 68% over, 56% pressed. */
+.pd .rd input[type='checkbox']:is(:checked, :indeterminate):not(:disabled):hover,
+.pd .rd :is(.lo-alert-save, .search-chip.is-active):not(:disabled):hover,
+.pd .rd [role='switch'][aria-checked='true']:not(:disabled, [aria-disabled='true']):hover .lo-switch-track {
+  background-color: color-mix(in srgb, var(--lit-text-1) 68%, transparent);
+  background-image: none;
+}
+.pd .rd input[type='checkbox']:is(:checked, :indeterminate):not(:disabled):active,
+.pd .rd :is(.lo-alert-save, .search-chip.is-active):not(:disabled):active,
+.pd .rd [role='switch'][aria-checked='true']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
+  background-color: color-mix(in srgb, var(--lit-text-1) 56%, transparent);
+  background-image: none;
+}
+.pd
+  .rd
+  :is(
+    button,
+    select,
+    input[type='checkbox'],
+    [role='button'],
+    [role='menuitem'],
+    [role='menuitemradio'],
+    [role='menuitemcheckbox'],
+    [role='option'],
+    [role='tab'],
+    [role='switch'],
+    .lt-menu-item
+  ):is(:disabled, [aria-disabled='true'], [data-disabled]) {
+  color: var(--lit-text-3);
+  cursor: default;
+}
+/* The tick box the layer goes over: 18px, corners 4, no edge, a 10% fill; ticked, a solid text-1 box with a dark tick. */
+.pd .rd input[type='checkbox'] {
+  inline-size: 1.2857rem;
+  block-size: 1.2857rem;
+  border: 0;
+  border-radius: 0.2857rem;
+  background-color: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
+}
+.pd .rd input[type='checkbox']:is(:checked, :indeterminate) {
+  background-color: var(--lit-text-1);
+}
+.pd .rd input[type='checkbox']:is(:checked, :indeterminate)::before {
+  background-color: var(--lit-page);
+}
+/* A menu item's layer has 4px corners. */
+.pd .rd .lt-menu-item {
+  border-radius: 0.2857rem;
+}
+/* The kit's own reactions give way to the layer in the desk: each part keeps its fill, edge and words as at rest. The
+   kit's .lit-* parts do so under data-lit-react='layer' on the desk's root (packages/ui/src/lit/components/components.css). */
+.pd .rd .lt-button-primary:hover {
+  background-color: var(--lit-primary-bg);
+}
+.pd .rd :is(.lt-button-secondary, .lt-button-equal):hover {
+  background-color: var(--lit-secondary-bg);
+  border-color: var(--lit-line-strong);
+}
+.pd .rd :is(button.lt-menu-item, .lt-menu-item[data-highlighted]):hover,
+.pd .rd .lt-menu-item[data-highlighted],
+.pd .rd .lt-table[role='grid'] tbody tr[data-row]:not([data-selected]):hover > td {
+  background-color: transparent;
+}
+.pd .rd .lt-select-button:hover,
+.pd .rd .lt-table[role='grid'] tbody tr[data-row][data-selected]:hover > td {
+  background-color: var(--lit-solid-bg-raised);
+}
+.pd .rd .lt-tab:not([aria-current='page'], [aria-pressed='true'], [aria-selected='true']):hover {
+  color: var(--lit-text-2);
+}
+.pd .rd .lt-star:not([aria-pressed='true']):hover {
+  color: var(--lit-text-3);
+}
+/* A table's settings key keeps its icon's colour under the pointer and while pressed: only the layer reacts. */
+.pd .rd .lt-table-key:hover {
+  color: var(--lit-text-2);
+}
+/* A sortable header's key is the whole header cell, 30px high, its words where the column aligns them; at least the cell's
+   width, so a column is never sized narrower than its header's words. */
+.pd .rd .lt-sort {
+  min-inline-size: 100%;
+  block-size: 2.1429rem;
+}
+.pd .rd th[data-align='end'] .lt-sort {
+  justify-content: flex-end;
+}
+/* An arranged table's header is the redesign's 40px cell, its words, sort key or not, on one line in its lower 30px. A
+   free column's whole cell is its drag area: under the pointer, anywhere in the cell, the area takes the desk's layer, and
+   the press layer while it is pressed or its column is being moved. A phone hides the header row, so this holds from a
+   computer's width up. */
+@container room (min-width: 600px) {
+  .pd .rd .lt-table[data-view] > thead > tr > th {
+    box-sizing: border-box;
+    block-size: 2.8571rem;
+    padding-block-start: 0.7143rem;
+    vertical-align: middle;
+    align-content: center;
+  }
+  /* The table's settings key in the header's start corner sits on the words' line, the cell's lower 30px. */
+  .pd .rd .lt-table-tools[data-corner] {
+    inset-block-start: 0.7143rem;
+  }
+}
+.pd .rd .lt-table[data-view] th[data-col-free]:hover > .lt-col-drag {
+  background-image: var(--pd-over);
+}
+.pd .rd .lt-table[data-view] th[data-col-free]:is(:active, [data-moving]) > .lt-col-drag {
+  background-image: var(--pd-press);
 }
 :where(.rd) .svg-defs {
   position: absolute;
@@ -115,7 +300,7 @@
   padding: 0 0.857142857rem;
   border-radius: 0.571428571rem;
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -136,7 +321,7 @@
   height: 2.285714286rem;
   padding: 0 0.285714286rem 0 0;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .tab-main .icon {
@@ -179,7 +364,7 @@
   border-radius: 1.285714286rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -198,7 +383,7 @@
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 40%, var(--lit-line));
   border-radius: 0.571428571rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -276,14 +461,14 @@
   height: 3.142857143rem;
   display: flex;
   align-items: center;
-  padding: 0 0.785714286rem 0 1rem;
+  padding: 0 0.785714286rem 0 0;
   gap: 0;
   border-block-end: 1px solid var(--lit-line);
 }
 :where(.rd) .color-chip {
   width: 0.857142857rem;
   height: 0.857142857rem;
-  border-radius: 0.142857143rem;
+  border-radius: var(--lit-radius-mark);
   background: var(--chip);
   flex: 0 0 auto;
 }
@@ -322,7 +507,7 @@
 }
 :where(.rd) .account-head h2 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   letter-spacing: -0.007142857rem;
 }
@@ -333,13 +518,13 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 43%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .account-balance {
   margin-block-start: 0.571428571rem;
   padding: 0 1rem;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   line-height: 1.714285714rem;
   font-weight: 400;
   letter-spacing: -0.007142857rem;
@@ -349,9 +534,10 @@
   display: flex;
   align-items: center;
   gap: 0.357142857rem;
-  margin-block-start: 0.428571429rem;
+  margin-block-start: 0;
   padding: 0 1rem;
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-body-size);
+  line-height: 1.714285714rem;
 }
 :where(.rd) .account-change .pos {
   color: var(--green);
@@ -387,13 +573,12 @@
   margin-block-start: 0.142857143rem;
   padding: 0.142857143rem 1rem 0.714285714rem;
 }
+/* "Overview" as the redesign's options picture writes it (S02, issue 12921): 13px bold in the main text, not spaced capitals. */
 :where(.rd) .overview-title {
   margin: 0.428571429rem 0 0.285714286rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.035714286rem;
-  text-transform: uppercase;
+  color: var(--text);
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
 }
 :where(.rd) .overview-row {
   display: flex;
@@ -401,7 +586,7 @@
   justify-content: space-between;
   gap: 0.714285714rem;
   min-height: 1.571428571rem;
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .overview-value {
   font-weight: 500;
@@ -414,7 +599,7 @@
   background: none;
   color: var(--green);
   font: inherit;
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
   cursor: pointer;
 }
@@ -428,14 +613,12 @@
   border: 1px solid transparent;
   border-radius: 0.357142857rem;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   letter-spacing: 0.007142857rem;
 }
 :where(.rd) .tf.is-active {
-  color: var(--green);
-  border-color: color-mix(in srgb, var(--lit-up) 80%, transparent);
-  background: color-mix(in srgb, var(--lit-up) 4%, transparent);
+  color: var(--text);
 }
 :where(.rd) .watchlist-panel {
   flex: 1;
@@ -449,10 +632,19 @@
   margin: 0 1rem;
   padding: 0.285714286rem 0 0;
   color: var(--text);
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   letter-spacing: -0.007142857rem;
   text-align: start;
+}
+/* The list's name reacts as the redesign's: its words dim under the pointer and dim more while pressed, with no layer. */
+.pd .rd .watchlist-title.watchlist-title:not(:disabled):hover {
+  background-image: none;
+  color: color-mix(in srgb, var(--lit-text-1) 68%, transparent);
+}
+.pd .rd .watchlist-title.watchlist-title:not(:disabled):active {
+  background-image: none;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, transparent);
 }
 :where(.rd) .watchlist-title .icon {
   margin-block-start: 1px;
@@ -473,7 +665,7 @@
   border-block-end: 1px solid var(--border);
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   white-space: nowrap;
 }
 :where(.rd) .watch-head .watch-cell {
@@ -492,7 +684,7 @@
   height: 2.928571429rem;
   padding: 0 0 0 1rem;
   overflow: hidden;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   white-space: nowrap;
 }
 :where(.rd) .watch-cell {
@@ -501,7 +693,7 @@
 }
 :where(.rd) .watch-row .idx {
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
 }
 :where(.rd) .watch-row .sym {
   font-weight: 500;
@@ -522,7 +714,7 @@
   height: 2.928571429rem;
   padding: 0 1rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .add-row .icon {
   color: var(--text);
@@ -533,7 +725,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) .chart-header {
   flex: 0 0 3.142857143rem;
@@ -541,33 +733,33 @@
   display: flex;
   align-items: center;
   gap: 0.714285714rem;
-  padding: 0 0.857142857rem 0 1rem;
+  padding: 0 0.857142857rem 0 0;
   border-block-end: 1px solid var(--lit-line);
 }
 :where(.rd) .chart-search {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.428571429rem;
+  width: 1rem;
   height: 1.714285714rem;
   color: color-mix(in srgb, var(--lit-text-1) 43%, var(--lit-text-2));
 }
 :where(.rd) .chart-symbol {
   color: var(--text);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--lit-type-body-size);
+  font-weight: 700;
   letter-spacing: 0.007142857rem;
 }
 :where(.rd) .chart-price {
-  color: var(--text);
-  font-size: 1rem;
+  color: var(--muted);
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chart-change {
   display: flex;
   align-items: center;
   gap: 0.285714286rem;
   color: var(--green);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .chart-tools {
   margin-inline-start: auto;
@@ -599,7 +791,7 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-up) 40%, var(--lit-solid-bg));
   color: var(--lit-text-1);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
 :where(.rd) .short-btn {
@@ -608,7 +800,7 @@
   border-radius: 0.428571429rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
   color: var(--text);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 600;
 }
 :where(.rd) .position-pill {
@@ -628,7 +820,7 @@
   margin-inline-start: 0.428571429rem;
   overflow: hidden;
   color: var(--text);
-  font-size: 0.821428571rem;
+  font-size: var(--lit-type-readout-size);
   white-space: nowrap;
 }
 :where(.rd) .ohlc-k {
@@ -639,7 +831,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--bg);
+  background: var(--panel);
 }
 :where(.rd) #chartSvg {
   position: absolute;
@@ -657,11 +849,11 @@
 }
 :where(.rd) .price-label {
   fill: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
 }
 :where(.rd) .time-label {
   fill: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
 }
 :where(.rd) .wick-up {
   stroke: var(--green);
@@ -693,7 +885,7 @@
 }
 :where(.rd) .last-tag-text {
   fill: var(--lit-page);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
 }
 :where(.rd) .chart-footer {
@@ -711,7 +903,7 @@
 :where(.rd) .chart-footer .tf {
   height: 1.571428571rem;
   padding: 0 0.357142857rem;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
 }
 :where(.rd) .interval {
   display: flex;
@@ -720,7 +912,7 @@
   margin-inline-start: 1.571428571rem;
   margin-inline-end: auto;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .interval-btn {
@@ -730,7 +922,7 @@
   height: 1.571428571rem;
   padding: 0 0.214285714rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
 }
 :where(.rd) .interval-btn .icon {
@@ -745,19 +937,25 @@
   gap: 0.428571429rem;
   height: 1.571428571rem;
   color: var(--text);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   font-weight: 700;
   white-space: nowrap;
 }
 :where(.rd) .autoscale .icon {
   color: color-mix(in srgb, var(--lit-text-1) 15%, var(--lit-text-2));
 }
+:where(.rd) .autoscale[aria-pressed='true'] .icon {
+  color: var(--green);
+}
+:where(.rd) .autoscale[aria-pressed='false'] {
+  color: var(--muted);
+}
 :where(.rd) .orders-panel {
   border-block-end: 1px solid var(--border);
 }
 :where(.rd) .widget-title {
   margin: 1.142857143rem 1rem 0;
-  font-size: 1.5rem;
+  font-size: var(--lit-type-pane-size);
   font-weight: 400;
   line-height: 1.928571429rem;
   letter-spacing: -0.007142857rem;
@@ -778,7 +976,7 @@
   overflow: hidden;
   border-block-end: 1px solid var(--border);
   color: var(--muted);
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   white-space: nowrap;
 }
 :where(.rd) .data-cell {
@@ -803,7 +1001,7 @@
   padding: 0 1rem;
   overflow: hidden;
   border-block-end: 1px solid var(--border);
-  font-size: 0.892857143rem;
+  font-size: var(--lit-type-body-size);
   white-space: nowrap;
 }
 :where(.rd) .order-row .pos {
@@ -813,7 +1011,7 @@
   display: inline-block;
   padding: 1px 0.571428571rem;
   border-radius: 0.714285714rem;
-  font-size: 0.785714286rem;
+  font-size: var(--lit-type-micro-size);
   line-height: 1.214285714rem;
 }
 :where(.rd) .status-canceled {
@@ -842,7 +1040,7 @@
   max-width: 15.714285714rem;
   margin: 0;
   color: var(--muted);
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   line-height: 1.428571429rem;
   text-align: center;
 }
@@ -901,7 +1099,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.928571429rem;
+  font-size: var(--lit-type-body-size);
   outline: none;
 }
 :where(.rd) .search-clear {
@@ -925,7 +1123,7 @@
   border-radius: 0.857142857rem;
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 68%, var(--lit-solid-bg));
   color: color-mix(in srgb, var(--lit-text-1) 12%, var(--lit-text-2));
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
   font-weight: 500;
 }
 :where(.rd) .search-chip.is-active {
@@ -940,7 +1138,7 @@
 :where(.rd) .search-group-title {
   padding: 0.571428571rem 0.285714286rem 0.285714286rem;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--lit-type-caption-size);
   font-weight: 600;
   letter-spacing: 0.028571429rem;
   text-transform: uppercase;
@@ -953,10 +1151,9 @@
   padding: 0 0.428571429rem;
   border-radius: 0.357142857rem;
   color: var(--text);
-  font-size: 0.892857143rem;
+  font-size: var(--lit-type-body-size);
   cursor: pointer;
 }
-:where(.rd) .search-item:hover,
 :where(.rd) .search-item[aria-selected='true'] {
   background: var(--hover);
 }
@@ -990,7 +1187,7 @@
 :where(.rd) .search-empty {
   margin: 0.857142857rem 0.285714286rem;
   color: var(--muted);
-  font-size: 0.857142857rem;
+  font-size: var(--lit-type-label-size);
 }
 :where(.rd) .search-empty[hidden] {
   display: none !important;

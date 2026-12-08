@@ -18,13 +18,13 @@ export type Mode = 'simple' | 'pro';
 export type Tab = 'favorites' | 'all' | 'spot' | 'perps';
 export type Chip = 'all' | 'gainers' | 'losers' | 'new';
 export type SortKey = 'name' | 'price' | 'change' | 'volume';
-export type SortDir = 'asc' | 'desc';
+type SortDir = 'asc' | 'desc';
 export interface Sort {
   key: SortKey;
   dir: SortDir;
 }
 
-export const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
+const isUsdQuote = (quote: string) => quote === 'USDT' || quote === 'USDC' || quote === 'USD';
 
 /** Compare two nullable decimals; unknown values sort last in either direction. */
 function byDecimal(a: Decimal | null | undefined, b: Decimal | null | undefined, dir: SortDir): number {
@@ -207,7 +207,7 @@ export function visibleEntries(
   return rows.sort((a, b) => byDecimal(a.ticker?.quoteVolume24h, b.ticker?.quoteVolume24h, 'desc') || original(a, b));
 }
 
-export type CardId = 'popular' | 'new' | 'gainers';
+type CardId = 'popular' | 'new' | 'gainers';
 export interface Card {
   id: CardId;
   entries: Entry[];
@@ -233,16 +233,18 @@ export function topCards(entries: readonly Entry[], size = 3): Card[] {
 }
 
 /**
- * Where a row (or its Buy/Trade button) goes. Simple opens the coin page (or the Buy card while it is hidden); Pro always opens the desk,
+ * Where a row (or its Buy/Trade button) goes. The venue's market (the venue door on) opens its spot desk in either mode: the
+ * coin page and the Buy card read only our own book, which does not hold it. Otherwise Simple opens the coin page (or the Buy card while it is hidden); Pro always opens the desk,
  * whose route writes the pair with a dash ("BTC-USDT") although the service names it "BTC/USDT".
  * The coin page needs a session (it shows the person's holding), so a signed-out visitor goes to the public Buy card instead of a sign-in wall.
  * Null while the desk is hidden too (the beta's build leaves it out): the row then names its market with no link, because
  * the beta draws a link to a hidden room as nothing, with every word inside it (src/app/beta-links.ts).
  */
 export function marketTarget(market: MarketData, mode: Mode, isHidden: (path: string) => boolean, signedIn = true): string | null {
+  const desk = `/trade/spot/${normalizePair(market.symbol)}`;
+  if (market.venue) return isHidden(desk) ? null : desk;
   if (mode === 'simple' && signedIn && !isHidden('/coin/:asset')) return `/coin/${encodeURIComponent(market.base)}`;
   if (mode === 'simple' && !isHidden('/trade/buy')) return `/trade/buy?asset=${encodeURIComponent(market.base)}`;
-  const desk = `/trade/spot/${normalizePair(market.symbol)}`;
   return isHidden(desk) ? null : desk;
 }
 

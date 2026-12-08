@@ -39,13 +39,18 @@ export type FlattenLeg =
       readonly refused: boolean;
     };
 
-/** The cancels first (an order resting against a position never fills into the close), then one close per position. */
+/**
+ * The cancels first (an order resting against a position never fills into the close), then one close per position; with
+ * `only`, that market's alone (the F key over one market's panel), else the whole account's.
+ */
 export function planLegs(
   orders: readonly VenueOrder[],
   positions: readonly VenuePosition[],
   close: (p: VenuePosition) => { clientOrderKey: string; worst: string },
+  only: string | null = null,
 ): FlattenLeg[] {
   const cancels: FlattenLeg[] = orders
+    .filter((o) => only === null || o.symbol === only)
     .filter((o): o is VenueOrder & { venueClientOrderId: string } => o.venueClientOrderId !== null)
     .map((o) => ({
       kind: 'cancel',
@@ -56,16 +61,18 @@ export function planLegs(
       reason: null,
       tries: 0,
     }));
-  const closes: FlattenLeg[] = positions.map((p) => ({
-    kind: 'close',
-    id: `close:${p.symbol}:${p.side}`,
-    symbol: p.symbol,
-    position: p,
-    ...close(p),
-    state: 'waiting',
-    reason: null,
-    refused: false,
-  }));
+  const closes: FlattenLeg[] = positions
+    .filter((p) => only === null || p.symbol === only)
+    .map((p) => ({
+      kind: 'close',
+      id: `close:${p.symbol}:${p.side}`,
+      symbol: p.symbol,
+      position: p,
+      ...close(p),
+      state: 'waiting',
+      reason: null,
+      refused: false,
+    }));
   return [...cancels, ...closes];
 }
 
@@ -90,7 +97,10 @@ export function legAnswer(
   return { state: 'failed', reason: words.notFilled(status ?? 'not reported'), refused: false };
 }
 
-/** What the venue's read of the account says after the legs: clear only with no position and no open order. */
+/**
+ * What the venue's read of the account says after the legs: clear only with no position and no open order; for a flatten
+ * of one market (`only`, the F key over that market's panel), none on that market.
+ */
 export type FlattenVerdict =
   | { readonly kind: 'running' }
   | { readonly kind: 'clear'; readonly readAt: string }
@@ -98,9 +108,12 @@ export type FlattenVerdict =
 
 export function verdictOf(
   read: { positions: readonly VenuePosition[]; orders: readonly VenueOrder[]; readAt: string } | { failed: string },
+  only: string | null = null,
 ): FlattenVerdict {
   if ('failed' in read) return { kind: 'not_clear', open: [], readAt: null, readFailed: read.failed };
-  const open = [...new Set([...read.positions.map((p) => p.symbol), ...read.orders.map((o) => o.symbol)])].sort();
+  const open = [...new Set([...read.positions.map((p) => p.symbol), ...read.orders.map((o) => o.symbol)])]
+    .filter((symbol) => only === null || symbol === only)
+    .sort();
   return open.length === 0 ? { kind: 'clear', readAt: read.readAt } : { kind: 'not_clear', open, readAt: read.readAt, readFailed: null };
 }
 

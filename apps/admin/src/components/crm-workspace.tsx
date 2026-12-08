@@ -277,7 +277,7 @@ function answerText(key: string, value: unknown): string {
 
 /** session = 401/403 (sign in again); conflict = a real version conflict (409/412); unconfigured = CRM is not set up here; other = anything else. */
 export type CrmErrorKind = CrmRefusalKind;
-export class CrmRequestError extends Error {
+class CrmRequestError extends Error {
   constructor(
     message: string,
     readonly kind: CrmErrorKind,

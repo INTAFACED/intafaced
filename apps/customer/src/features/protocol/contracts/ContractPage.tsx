@@ -24,7 +24,7 @@ type Tab = 'read' | 'write';
 const plain = (message: string) => message.replace(/^[a-z_.]+:\s*/, '');
 
 /** The status line: "Exact match: …", "Similar match: …" or "Unverified: …" with its reason. */
-export function sourceLine(source: ContractSource, t: ContractTranslate): string {
+function sourceLine(source: ContractSource, t: ContractTranslate): string {
   return source.status === 'unverified'
     ? t(`status_unverified_${source.reason}`)
     : t(`status_${source.status}`, { name: source.name, sourceName: source.sourceName, compiler: source.compiler });

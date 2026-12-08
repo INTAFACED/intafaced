@@ -29,7 +29,7 @@ export interface MenuItemSpec {
   chosen?: boolean;
 }
 
-function itemBody(item: MenuItemSpec) {
+function itemBody(item: MenuItemSpec, knob?: string) {
   return (
     <>
       {item.icon ? (
@@ -39,7 +39,14 @@ function itemBody(item: MenuItemSpec) {
       ) : null}
       <span className="lt-menu-words">{item.label}</span>
       {item.hint ? <span className="lt-menu-hint">{item.hint}</span> : null}
-      {item.checked !== undefined ? <span className="lit-switch lt-menu-switch" aria-hidden="true" data-on={item.checked} /> : null}
+      {item.checked !== undefined ? (
+        // Drawn as the switch it is (role and state, as the redesign's menu draws its own); hidden from assistive
+        // technology, which hears the item's own menuitemcheckbox state.
+        // A screen's own `knob` class draws the knob as an element of its own, in place of the switch's ::after.
+        <span className="lit-switch lt-menu-switch" role="switch" aria-checked={item.checked} aria-hidden="true" data-on={item.checked}>
+          {knob ? <span className={knob} /> : null}
+        </span>
+      ) : null}
     </>
   );
 }
@@ -61,6 +68,7 @@ export function Menu({
   container,
   testId,
   look,
+  triggerRef,
 }: {
   label: React.ReactNode;
   /** The trigger's spoken name, when it differs from its words. */
@@ -81,8 +89,13 @@ export function Menu({
    */
   container?: React.RefObject<HTMLElement | null>;
   testId?: string;
-  /** The classes a screen that takes the owner's redesign draws the list and its items with, in place of the kit's look. */
-  look?: { list: string; item: string };
+  /**
+   * The classes a screen that takes the owner's redesign draws the list and its items with, in place of the kit's look;
+   * `knob`, the class of an on/off item's knob, drawn as its own element.
+   */
+  look?: { list: string; item: string; knob?: string };
+  /** The trigger, for a dialog an item opens to give focus back to once the list is gone. */
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }) {
   const scoped = usePortalContainer();
   return (
@@ -96,6 +109,7 @@ export function Menu({
             aria-label={triggerLabel}
             data-testid={testId}
             data-active={active || undefined}
+            ref={triggerRef}
           />
         }
       >
@@ -119,7 +133,7 @@ export function Menu({
                   onCheckedChange={(next) => item.onSelect(next)}
                   data-testid={item.testId}
                 >
-                  {itemBody(item)}
+                  {itemBody(item, look?.knob)}
                 </MenuPrimitive.CheckboxItem>
               ) : (
                 <MenuPrimitive.Item

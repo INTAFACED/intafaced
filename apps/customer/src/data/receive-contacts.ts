@@ -23,7 +23,7 @@ export type ReceiveContactList = z.infer<typeof receiveContactListSchema>;
 export type ReceiveContact = ReceiveContactList['contacts'][number];
 export type ReceiveChannel = ReceiveContact['channel'];
 
-export const RECEIVE_CONTACT_CODES = [
+const RECEIVE_CONTACT_CODES = [
   'identity.receive_contact_invalid',
   'identity.receive_contact_unset',
   'identity.receive_contact_cap_reached',

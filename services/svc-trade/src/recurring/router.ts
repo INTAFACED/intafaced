@@ -61,7 +61,11 @@ export function recurringRouter(recurring: RecurringBuys | null | undefined) {
       ({ ctx, input }) => call((r) => r.submitPermission(ctx.principal, input)),
       refusalOf,
     ),
-    get: mountRecord(RECURRING_GET, ({ ctx, input }) => call((r) => r.get(ctx.principal, input.ruleId)), refusalOf),
+    get: mountRecord(
+      RECURRING_GET,
+      ({ ctx, input }) => call((r) => r.get(ctx.principal, input.ruleId, { prepare: input.prepare === true })),
+      refusalOf,
+    ),
     list: mountRecord(RECURRING_LIST, ({ ctx }) => call(async (r) => [...(await r.list(ctx.principal))]), refusalOf),
     update: mountRecord(RECURRING_UPDATE, ({ ctx, input }) => call((r) => r.update(ctx.principal, input)), refusalOf),
     terminate: mountRecord(RECURRING_TERMINATE, ({ ctx, input }) => call((r) => r.terminate(ctx.principal, input.ruleId)), refusalOf),

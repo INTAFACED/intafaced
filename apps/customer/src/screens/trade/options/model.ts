@@ -8,6 +8,13 @@ import { onStep, positive } from '../rooms/math';
 
 export type Side = 'buy' | 'sell';
 export type Right = 'call' | 'put';
+/** What the person typed for the contract; a room that draws its payoff from the same numbers holds it (`entry`). */
+export interface TicketEntry {
+  side: Side;
+  size: string;
+  price: string;
+}
+export const BLANK_ENTRY: TicketEntry = { side: 'buy', size: '', price: '' };
 export const UNLIMITED = 'unlimited' as const;
 
 /** One leg as the person typed it. The price is theirs ("your price"), never a quote. */
@@ -39,7 +46,7 @@ export function legIssues(leg: Leg): LegIssues {
   return issues;
 }
 
-export function legsReady(legs: readonly Leg[]): boolean {
+function legsReady(legs: readonly Leg[]): boolean {
   return legs.length > 0 && legs.every((leg) => Object.keys(legIssues(leg)).length === 0);
 }
 
@@ -72,7 +79,7 @@ export interface PayoffRow {
   pnl: string;
 }
 
-export interface NetPremium {
+interface NetPremium {
   kind: 'debit' | 'credit' | 'flat';
   amount: string;
 }
@@ -326,6 +333,12 @@ export function policyGaps(policy: {
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
+
+export function utcCalendarDaysUntil(day: string, nowMs: number): number | null {
+  const at = Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(at) || Number.isNaN(nowMs)) return null;
+  return Math.round((at - Math.floor(nowMs / DAY) * DAY) / DAY);
+}
 
 /** Time left to an expiry as "3d 4h", "5h 10m", "12m", or null once it has passed or the date is unreadable. Not a money value. */
 export function timeLeft(expiryIso: string | null | undefined, nowMs: number): string | null {

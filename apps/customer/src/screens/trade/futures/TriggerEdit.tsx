@@ -2,25 +2,24 @@ import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
-import type { VenueMarket, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
-import { outcomeText, useVenueApi, useWhenConnected, word } from '../../../features/trade/venue/VenueKit';
-import { venueCopy } from '../../../features/trade/venue/venue-copy';
+import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
+import { word } from '../../../features/trade/venue/VenueKit';
 import { placesOf } from '../desk/text';
 import { exitLinesCopy } from './exit-lines-copy';
-import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
+import { useMoveTrigger } from './use-move-trigger';
+import { useExitSigner } from './VenueProtect';
 
 type Note = { tone: 'good' | 'bad'; text: string; code: string | null };
 
 /**
  * Edit, on a stop or target resting on the venue as its trigger order (J-derivatives-03 #1): the one change is its
- * trigger, moved by the venue's own trigger move (the same action a dragged chart line sends), so it stays a reduce-only
- * trigger order. Never a cancel-and-replace with a plain order: a long's stop replaced by a sell limit below the mark
+ * trigger, moved as a dragged chart line moves it (`useMoveTrigger`), so it stays a reduce-only trigger order: in place,
+ * or a new trigger order placed and then the old one cancelled. Never a cancel-and-replace with a plain order: a long's stop replaced by a sell limit below the mark
  * would fill at once and close the position.
  */
 export function TriggerEdit({
   order,
   market,
-  status,
   owner,
   onDone,
   onClose,
@@ -28,22 +27,17 @@ export function TriggerEdit({
   order: VenueOrder & { trigger: NonNullable<VenueOrder['trigger']> };
   /** The order's own contract, for its tick; null when the desk doesn't list it. */
   market: VenueMarket | null;
-  status: VenueUp;
   owner: string;
   onDone: () => void;
   onClose: () => void;
 }) {
   const { t } = exitLinesCopy.useCopy();
-  const v = venueCopy.useCopy().t;
-  const venue = useVenueApi();
-  const sign = useSignPrepared(owner);
-  const connected = useWhenConnected(owner);
+  const moveTrigger = useMoveTrigger(owner);
   const exitSigner = useExitSigner(owner);
   const [price, setPrice] = useState(order.trigger.price);
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
-  const movesInPlace = status.movesTriggersInPlace === true;
   const isStop = order.trigger.role !== 'take_profit';
   const kind = word(t, 'kind', order.trigger.role);
 
@@ -56,21 +50,23 @@ export function TriggerEdit({
     try {
       const chosen = exitSigner();
       if ('refusal' in chosen) return setNote({ tone: 'bad', text: chosen.refusal.message, code: chosen.refusal.code });
-      const asked = await connected(() =>
-        venue.moveTrigger({
-          owner,
-          symbol: order.symbol,
-          venueClientOrderId: order.venueClientOrderId!,
-          triggerPrice: to,
-          signer: chosen.signer,
-        }),
-      );
-      if (!asked.ok) return setNote({ tone: 'bad', text: t('Not moved', { detail: asked.message }), code: asked.code ?? null });
-      const refused = refusalOf(await sign(asked.data), (r) => outcomeText(v, r));
+      const moved = await moveTrigger({
+        owner,
+        symbol: order.symbol,
+        venueClientOrderId: order.venueClientOrderId!,
+        triggerPrice: to,
+        signer: chosen.signer,
+      });
       setNote(
-        refused
-          ? { tone: 'bad', text: t('Venue refused move', { detail: refused.message }), code: refused.code }
-          : { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null },
+        moved.ok
+          ? { tone: 'good', text: t(isStop ? 'Stop moved' : 'Target moved', { price: displayAmount(to) }), code: null }
+          : moved.by === 'unfinished'
+            ? { tone: 'bad', text: t('No answer'), code: null }
+            : {
+                tone: 'bad',
+                text: t(moved.by === 'door' ? 'Not moved' : 'Venue refused move', { detail: moved.message }),
+                code: moved.code,
+              },
       );
     } catch {
       setNote({ tone: 'bad', text: t('No answer'), code: null });
@@ -101,7 +97,7 @@ export function TriggerEdit({
           <Button tone="secondary" disabled={busy} onClick={onClose}>
             {t('Close')}
           </Button>
-          <Button tone="primary" disabled={busy || !movesInPlace || price.trim() === ''} onClick={() => void move()}>
+          <Button tone="primary" disabled={busy || price.trim() === ''} onClick={() => void move()}>
             {t('Move trigger')}
           </Button>
         </>
@@ -118,7 +114,6 @@ export function TriggerEdit({
         precision={placesOf(market?.tickSize ?? order.trigger.price)}
         aria-label={t('Trigger price')}
       />
-      {movesInPlace ? null : <p className="lt-note">{t('Lines fixed')}</p>}
       {note ? (
         <p
           className={note.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}

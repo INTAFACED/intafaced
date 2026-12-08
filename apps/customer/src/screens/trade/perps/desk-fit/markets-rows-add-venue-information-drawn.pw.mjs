@@ -1,6 +1,6 @@
-import { node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../../tests/demo-world/index.mjs';
 
 useDemoNode();
@@ -30,8 +30,8 @@ async function listMorePerps(page, total) {
 }
 
 // The default desk's Markets panel at a computer, with more perpetuals listed than it shows at once: every perpetual a
-// distinct numbered row, "+ Add" below the list and the venue's information below that, no text drawn over other text.
-test('desk at 1440x900: the Markets rows, + Add and the venue information are drawn apart', async ({ page }) => {
+// distinct numbered row, "+" in the panel's head above the list and the venue's information below it, no text drawn over other text.
+test('desk at 1440x900: the Markets rows, + and the venue information are drawn apart', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -39,8 +39,8 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
   await listMorePerps(page, 16);
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 
   const panel = page.getByTestId('perps-markets');
@@ -54,8 +54,8 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
   const add = panel.getByTestId('perps-watchlist-add');
   const list = await panel.getByTestId('venue-contract-list').boundingBox();
   const addBox = await add.boundingBox();
-  expect(addBox.y, '+ Add starts below the list').toBeGreaterThanOrEqual(list.y + list.height - 0.5);
-  // Each row, as far as it is painted (cut to every box that scrolls or clips it), lies clear of "+ Add" and of
+  expect(addBox.y + addBox.height, '+ ends above the list').toBeLessThanOrEqual(list.y + 0.5);
+  // Each row, as far as it is painted (cut to every box that scrolls or clips it), lies clear of "+" and of
   // everything after the markets column: the venue's information.
   const crossings = await panel.evaluate((root) => {
     const column = root.querySelector('[data-testid="perps-watchlist"]');
@@ -75,7 +75,7 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
       }
       return box.bottom - box.top > 1 && box.right - box.left > 1 ? box : null;
     };
-    const others = [column.querySelector('[data-testid="perps-watchlist-add"]')];
+    const others = [root.querySelector('[data-testid="perps-watchlist-add"]')];
     for (let next = column.nextElementSibling; next; next = next.nextElementSibling) others.push(next);
     const found = [];
     for (const row of column.querySelectorAll('tbody tr')) {
@@ -91,5 +91,5 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
     }
     return found;
   });
-  expect(crossings, 'a Markets row drawn over + Add or the venue information').toEqual([]);
+  expect(crossings, 'a Markets row drawn over + or the venue information').toEqual([]);
 });

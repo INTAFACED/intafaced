@@ -8,7 +8,7 @@ import { formatAmount } from '@/lib/money';
  * founders. Filtering, sorting and the KPI strip are pure so they are tested without a page.
  */
 
-export const APPROVAL_SORTS = ['oldest', 'newest', 'expiry'] as const;
+const APPROVAL_SORTS = ['oldest', 'newest', 'expiry'] as const;
 export type ApprovalSort = (typeof APPROVAL_SORTS)[number];
 
 export interface ApprovalQuery {

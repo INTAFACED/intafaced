@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { actedAs, api, fund, journeyState, mailedCodes, nextMailedCode, restartWithSetting, signOutBrowser, tool } from './stack.mjs';
+import { aboutYou, reachAboutYou, readHandle, sheet } from './way-in.mjs';
+import { actedAs, api, fund, journeyState, restartWithSetting, signOutBrowser, tool } from './stack.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
@@ -108,26 +109,19 @@ async function invitationToken(page) {
   return new URL(await field.inputValue()).searchParams.get('token');
 }
 
-/** The friend signs up from the invitation's own "Create account" link (details, then the mailed code). */
+/** The friend signs up from the invitation's own "Create account" link (the sheet: email, code, "About you"). */
 async function signUpFromInvitation(page, token) {
   const handle = `jc6f${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
   actedAs(who);
   await page.goto(`/invite?token=${token}`);
-  await page.getByRole('link', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(`/register?invite=${token}`);
-  const seen = mailedCodes(who.email).length;
-  await page.getByLabel('Email address').fill(who.email);
-  await page.getByLabel('Handle').fill(who.handle);
-  await page.getByLabel('Password').fill(who.password);
-  await page.getByLabel('Country you live in').selectOption('DE');
-  await page.getByRole('radio', { name: 'No, I am not a US person' }).check();
-  await page.getByLabel('Date of birth').fill('1990-05-01');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByRole('heading', { name: 'Check your email' }).waitFor();
-  await page.getByLabel('Code from the email').fill(await nextMailedCode(who.email, seen));
-  await page.getByRole('button', { name: 'Confirm and open my account' }).click();
+  await reachAboutYou(page, who, { open: () => page.getByRole('link', { name: 'Create account' }).click() });
+  await aboutYou(page, who);
+  await expect(page.getByRole('dialog', { name: 'Your wallet' })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Close' }).first().click();
+  await expect(sheet(page)).toHaveCount(0);
   await expect(page).toHaveURL(`/invite?token=${token}`);
+  await readHandle(who);
   return who;
 }
 
@@ -145,7 +139,7 @@ const stepCell = (row, step) => row.getByTestId(`invitee-step-${step}`);
 async function depositAddress(page) {
   await page.goto('/uc/recharge');
   await page.mouse.move(0, 600);
-  await page.getByRole('combobox', { name: /^Asset Coins you hold/ }).selectOption('USDT');
+  await page.getByRole('combobox', { name: 'Asset', exact: true }).first().selectOption('USDT');
   await page.getByRole('combobox', { name: 'Network', exact: true }).selectOption({ label: 'TEST Ethereum' });
   await page.getByRole('checkbox', { name: 'I will send only USDT on TEST Ethereum.' }).check();
   await page.getByRole('button', { name: 'Show my deposit address' }).click();
@@ -325,7 +319,7 @@ test(`${J} #2 an invitee finishes the last step: the summary moves from in progr
   // Deposited: a crypto deposit of the friend's own, credited on the TEST chain.
   await signIn(page, friend);
   const address = await depositAddress(page);
-  expect(tool('local-test-stack.mjs', 'chain-deposit', address, 'USDT', '20', '6', '--tx', `jc06-${friend.handle}`)).toContain(
+  expect(tool('local-test-stack.mjs', 'chain-deposit', address, 'USDT', '20', '6', '--tx', `jc06-${friend.email.split('@')[0]}`)).toContain(
     '"received":true',
   );
   await waitForInvitee(referrer, (row) => row?.steps.deposited === true);

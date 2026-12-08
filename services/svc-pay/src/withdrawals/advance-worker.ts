@@ -15,7 +15,7 @@ import { WITHDRAWAL_CANCELED_CODE } from './status.js';
  * dispatches in the request as before.
  */
 
-export type WithdrawAdvanceErrorCode = 'pay.withdraw_advance_interval_unset' | 'pay.withdraw_advance_batch_limit_unset';
+type WithdrawAdvanceErrorCode = 'pay.withdraw_advance_interval_unset' | 'pay.withdraw_advance_batch_limit_unset';
 
 export class WithdrawAdvanceError extends Error {
   constructor(

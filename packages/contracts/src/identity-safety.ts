@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withOwnerProof } from './identity-call-schemas.js';
 
 /**
  * svc-identity `account.safety.*` (BK-safe-01, J-bank-18 #4): the person's own step-up extras and location signal.
@@ -7,7 +8,7 @@ import { z } from 'zod';
  *   publishes the least number of controls (`IDENTITY_EXTRA_CONTROLS_MIN`); while it is blank, setting extras refuses
  *   `identity.extra_controls_unset`. Fewer controls than that refuse `identity.extra_controls_too_few`. Known locations
  *   need the location consent on (`identity.location_consent_required`). Every change and the removal take the person's
- *   password (`auth.invalid_credentials`). svc-bank reads the extras on `GET /internal/extra-controls/:userId` and, above
+ *   password or a passkey (`auth.invalid_credentials`). svc-bank reads the extras on `GET /internal/extra-controls/:userId` and, above
  *   the allowance, a send waits while a control cannot be checked: it never passes (`bank.extra_controls_pending`). No
  *   control has a check yet (a trusted contact, a QR code or a video call needs an outside rail; a known location is
  *   compared with the kept sign-in regions only once that check is built), so today every send above it waits.
@@ -53,15 +54,12 @@ export const locationConsentSchema = z.object({
 export const safetyReadOutputSchema = z.object({ extraControls: extraControlsSchema, location: locationConsentSchema });
 export type SafetyRead = z.infer<typeof safetyReadOutputSchema>;
 
-export const setExtraControlsInputSchema = z
-  .object({
-    controls: z.array(z.enum(EXTRA_CONTROLS)).max(EXTRA_CONTROLS.length),
-    allowance: extraControlsAllowanceSchema,
-    password: z.string().min(1).max(200),
-  })
-  .strict();
+export const setExtraControlsInputSchema = withOwnerProof({
+  controls: z.array(z.enum(EXTRA_CONTROLS)).max(EXTRA_CONTROLS.length),
+  allowance: extraControlsAllowanceSchema,
+});
 
-export const clearExtraControlsInputSchema = z.object({ password: z.string().min(1).max(200) }).strict();
+export const clearExtraControlsInputSchema = withOwnerProof({});
 
 export const setLocationConsentInputSchema = z.object({ consent: z.boolean() }).strict();
 

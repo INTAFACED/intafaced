@@ -12,13 +12,13 @@
 # a pull request is held to.
 #
 # Trigger: a dispatch. Main trust's `map` job (main-trust.yml) starts one on main after each Real-app journeys run on main
-# that finished green (push, schedule or dispatch), with its own token; that dispatch runs this file's copy on main, and
+# that finished green or red (push, schedule or dispatch), with its own token; that dispatch runs this file's copy on main, and
 # only such a build counts (journey-reach-map.mjs mapBuilds: started by the workflow token, its commit in main's
 # history). A manual run counts for nothing; on a branch it runs that branch's copy, still with a read-only token. No
 # pull request event reaches this workflow, and it reads no pull request text. (Until 24 Nov 2026 every journeys run on
 # main started a `workflow_run` here, and its job skipped for every one that wasn't green: 460 of 534 runs in the 3 days
-# to 24 Nov 09:00 UTC. GitHub can't start a workflow_run only for a green run, so Main trust, which already runs after
-# each one, starts the build instead: project-state#4001, step 4a.)
+# to 24 Nov 09:00 UTC, so Main trust, which already runs after each one, starts the build instead: project-state#4001,
+# step 4a. Since 8 Dec 2026 a red run starts one too, so a red main no longer stops the map: project-state#4480.)
 name: Touched-journeys map
 
 on:

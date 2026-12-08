@@ -32,6 +32,7 @@ import { pathToFileURL } from 'node:url';
 import { moneyRule, manifestsAt } from './journey-verdict.mjs';
 import { JOURNEY_FILE, JUDGE_PATHS, judgedFile } from './judged-paths.mjs';
 import { countCall, fetchFailure } from './api-count.mjs';
+import { afterReset } from './api-budget.mjs';
 
 export { JOURNEY_FILE, JUDGE_PATHS, judgedFile };
 
@@ -810,23 +811,23 @@ export async function buildInputs({ src, base, head, pr, brief, loadWords, lead 
   const fileBlock = (when, path, text) => `\nBEGIN UNTRUSTED FILE ${when} ${path}\n${fence(text)}\nEND UNTRUSTED FILE`;
   const sharedFirst = [...judged].sort((a, b) => Number(Boolean(JOURNEY_FILE.test(a.path))) - Number(Boolean(JOURNEY_FILE.test(b.path))));
   const ownFiles = new Set([...own].map((s) => `${REAL_APP}/${s.split(' #')[0]}.pw.mjs`));
-  const order = [
-    ...sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path)),
-    ...sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path)),
-  ];
-  for (const f of order) {
+  const whole = (f, must) => {
     const b = before.get(f.path);
     const a = after.get(f.path);
-    const must = !JOURNEY_FILE.test(f.path);
     if (b != null) add(fileBlock(`before (merge base ${mergeBase.slice(0, 10)})`, f.oldPath, b), { label: `${f.path} before`, must });
     if (a != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, f.newPath, a), { label: `${f.path} after`, must });
-  }
+  };
+  // Everything the prompt must hold goes in before anything optional, so optional files never fill the room a must
+  // needs (#13269: its own journey files filled the prompt to the optional cap, then the set-aside's readers pushed it
+  // over MAX_PROMPT_BYTES and the test part failed as too large).
+  for (const f of sharedFirst.filter((f) => !JOURNEY_FILE.test(f.path))) whole(f, true);
   // The set-aside and its readers, whole: the judge reads its conditions there.
   if (/\bSET_ASIDE_DAYS\b/.test(setAsideText ?? '') || files.some((f) => SET_ASIDE_READERS.includes(f.path)))
     for (const r of SET_ASIDE_READERS) {
       const t = r === SET_ASIDE_CODE ? setAsideText : await src.read(head, r);
       if (t != null) add(fileBlock(`after (head ${head.slice(0, 10)})`, r, t), { must: true });
     }
+  for (const f of sharedFirst.filter((f) => JOURNEY_FILE.test(f.path) && ownFiles.has(f.path))) whole(f, false);
   for (const h of HARNESS) {
     if (after.has(h)) continue;
     const t = await src.read(head, h);
@@ -1005,14 +1006,19 @@ export function summaryLines(v, set) {
 
 // ── GitHub and git sources ────────────────────────────────────────────────────────────────────────────────────────
 
+// A spent budget waits for its reset where the step allows it (api-budget.mjs afterReset), else stops as before.
 async function getText(path, accept, token) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
-    signal: AbortSignal.timeout(60_000),
-  }).catch((e) => {
-    throw new Error(fetchFailure(path, e));
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept, 'x-github-api-version': '2022-11-28' },
+      signal: AbortSignal.timeout(60_000),
+    }).catch((e) => {
+      throw new Error(fetchFailure(path, e));
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask);
   const text = await res.text();
   if (res.status === 403 || res.status === 429)
     throw new Error(`GitHub ${res.status} on GET ${path.split('?')[0]}: stopping, not retrying`);
@@ -1055,15 +1061,21 @@ export function readWordsLocal(dir) {
 }
 
 /**
- * In CI: the diff and its merge base from the compare API (two calls; one when the caller gives the diff it read), and the files' text from two shallow git fetches
- * of the public repository into the default branch's checkout (no token, and no file is checked out or run), so a PR
- * that touches hundreds of files costs no API calls per file. The import graph is the default branch's checkout.
+ * In CI: the diff and its merge base from the compare API (two calls; one when the caller gives the diff it read, none
+ * when it gives its comparison too), and the files' text from two shallow git fetches of the public repository into
+ * the default branch's checkout (no token, and no file is checked out or run), so a PR that touches hundreds of files
+ * costs no API calls per file. The import graph is the default branch's checkout.
  */
 export function ciSource(repo, token, graphRoot, known = null) {
   const git = (...a) => execFileSync('git', ['-C', graphRoot, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   return {
     diff: async (base, head) => {
-      const c = await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
+      // `known.compare`: the caller's own read of this same comparison (ci-review.mjs cmdDiff), asked once between them.
+      const same = known && known.base === base && known.head === head;
+      const c =
+        same && typeof known.compare === 'function'
+          ? await known.compare()
+          : await getText(`/repos/${repo}/compare/${base}...${head}?per_page=1`, 'application/vnd.github+json', token);
       if (c.status !== 200) throw new Error(`could not read the comparison ${base.slice(0, 7)}...${head.slice(0, 7)}: HTTP ${c.status}`);
       const mergeBase = String(JSON.parse(c.text)?.merge_base_commit?.sha ?? '');
       if (!SHA40.test(mergeBase)) throw new Error('the comparison names no merge base');

@@ -37,8 +37,8 @@ import { identitySecretSet } from './identity-grounding-honesty.js';
 
 export type TicketLinkKind = (typeof SUPPORT_TICKET_LINK_KINDS)[number];
 
-export const LINK_RECORD_NOT_OWNED = 'support.link_record_not_owned' as const;
-export const LINK_RECORD_UNVERIFIABLE = 'support.link_record_unverifiable' as const;
+const LINK_RECORD_NOT_OWNED = 'support.link_record_not_owned' as const;
+const LINK_RECORD_UNVERIFIABLE = 'support.link_record_unverifiable' as const;
 
 export interface TicketLink {
   readonly ticketId: string;
@@ -87,10 +87,10 @@ type TicketReader = {
 };
 
 /** Order statuses whose hold has an outcome nobody knows yet. */
-export const UNRESOLVED_HOLD_STATUSES: ReadonlySet<string> = new Set(['recovery_required', 'hold_unknown']);
+const UNRESOLVED_HOLD_STATUSES: ReadonlySet<string> = new Set(['recovery_required', 'hold_unknown']);
 
 /** At most this many linked orders are read live per queue ranking; any beyond it rank by their link-time status. */
-export const RECOVERY_LIVE_READS_MAX = 50;
+const RECOVERY_LIVE_READS_MAX = 50;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

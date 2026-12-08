@@ -262,8 +262,6 @@ function hashSecret(secret: string): string {
   return createHash('sha256').update(secret).digest('hex');
 }
 
-// ── Store ports ─────────────────────────────────────────────────────────────
-
 export interface MerchantWebhookStore {
   insertEndpoint(row: {
     id: string;
@@ -850,8 +848,6 @@ function mapDelivery(row: DeliveryRow): MerchantWebhookDelivery {
     deliveredAt: row.delivered_at ? new Date(row.delivered_at) : null,
   };
 }
-
-// ── Service ─────────────────────────────────────────────────────────────────
 
 /** What one drain pass did. `paused` names why it sent nothing at all. */
 export interface WebhookDrainResult {

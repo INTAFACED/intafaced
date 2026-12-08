@@ -47,7 +47,7 @@ export interface SeedPlanInput {
 export type SeedPlan = { ok: true; mid: Amount; intents: SeedLevelIntent[] } | { ok: false; reason: string };
 
 /** Named refuse when ops have not published seed half-spread or step. */
-export const MM_SEED_BPS_UNSET = 'trade.mm_seed_bps_unset' as const;
+const MM_SEED_BPS_UNSET = 'trade.mm_seed_bps_unset' as const;
 
 function formatScaled(v: bigint): string {
   if (v <= 0n) return '0';
@@ -68,7 +68,7 @@ function parsePositiveDecimal(s: string): Amount | null {
 }
 
 /** Apply bps offset: price * (1 + sign*bps/10000). */
-export function priceAtBps(mid: Amount, bps: number, side: 'buy' | 'sell'): Amount {
+function priceAtBps(mid: Amount, bps: number, side: 'buy' | 'sell'): Amount {
   // buy below mid → negative offset; sell above → positive
   const signed = side === 'buy' ? -bps : bps;
   // mid * (10000 + signed) / 10000
@@ -121,9 +121,4 @@ export function planSeedQuotes(input: SeedPlanInput): SeedPlan {
   }
 
   return { ok: true, mid, intents };
-}
-
-export function summarizeSeedPlan(plan: SeedPlan): string {
-  if (!plan.ok) return `skip (${plan.reason})`;
-  return `seed ${plan.intents.length} intents around mid=${formatScaled(plan.mid)}`;
 }

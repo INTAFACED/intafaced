@@ -31,7 +31,7 @@ export function barsFromRows(rows: readonly OhlcvRow[], interval: ChartInterval,
     : forwardFill(rows, { stepMs, nowMs, fromMs: Math.floor(nowMs / stepMs) * stepMs - (limit - 1) * stepMs }).slice(-limit);
 }
 
-export function candleSource(env: DataEnv, symbol: string, interval: ChartInterval, limit: number): Source<Candle[]> {
+function candleSource(env: DataEnv, symbol: string, interval: ChartInterval, limit: number): Source<Candle[]> {
   const raw = env.poller.source<OhlcvRow[]>(
     `desk-candles:${symbol}:${interval}:${limit}`,
     (signal) =>

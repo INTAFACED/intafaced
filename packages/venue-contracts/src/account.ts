@@ -3,9 +3,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
 /**
  * ACCOUNT STATE AT AN EXTERNAL VENUE.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * READ THIS BEFORE USING ANY TYPE IN THIS FILE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * **A `VenueBalance` is not a balance.** Doctrine §0.6: no module holds its own
  * balance, and value moves only through `packages/ledger-client`. Nothing here
@@ -28,9 +26,7 @@ import type { Amount } from '@intafaced/ledger-client/money';
  * believe. Writing `ledger.credit(venueBalance.free)` would move platform money
  * on the strength of a JSON response from a company we do not control.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * CREDENTIALS
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Nothing in this file can be read without an API key, and §27 puts those in the
  * Venue Vault: per-user, HSM-backed, scoped, **withdrawal permission refused by
@@ -91,6 +87,26 @@ export interface VenuePosition {
 export type VenueOrderStatus =
   /** Sent, not yet acknowledged. May or may not exist at the venue. */
   'pending' | 'open' | 'partially_filled' | 'filled' | 'canceled' | 'rejected' | 'expired';
+
+/**
+ * Whether each venue order status is final: the venue will fill or cancel nothing more of it. The one list of the venue's
+ * final statuses, spelled as the venue spells them (`canceled`); a status added to `VenueOrderStatus` fails to compile
+ * here until it is given a value.
+ */
+export const VENUE_ORDER_FINAL = {
+  pending: false,
+  open: false,
+  partially_filled: false,
+  filled: true,
+  canceled: true,
+  rejected: true,
+  expired: true,
+} as const satisfies Record<VenueOrderStatus, boolean>;
+
+/** A status read off the wire as a string, checked against the venue's own spellings: any other spelling is not one. */
+export function isVenueOrderStatus(status: string): status is VenueOrderStatus {
+  return Object.hasOwn(VENUE_ORDER_FINAL, status);
+}
 
 export type VenueOrderType = 'limit' | 'market';
 

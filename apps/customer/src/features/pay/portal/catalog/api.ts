@@ -46,7 +46,7 @@ type CatalogMode = 'live' | 'test';
 type ListedStatus = 'active' | 'archived';
 
 /** How many pages of 100 the link price picker reads: a business's newest 1,000 one-time prices. */
-export const LINK_PRICE_PAGES = 10;
+const LINK_PRICE_PAGES = 10;
 
 export const catalogApi = ({ queryRecord, listRecord, mutateRecord }: PortalTools) => ({
   /** One catalogue's products: live, or test when `mode` says so. */

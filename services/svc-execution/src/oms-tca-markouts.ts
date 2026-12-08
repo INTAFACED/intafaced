@@ -16,7 +16,7 @@ export type OmsMarkoutsInput = {
   readonly captureLake?: Pick<CaptureLake, 'records'>;
 };
 
-export type OmsMarkout = {
+type OmsMarkout = {
   readonly horizonMs: number;
   readonly capturedAt: string;
   readonly mid: string;
@@ -27,7 +27,7 @@ export type OmsMarkout = {
   readonly venueId: string;
 };
 
-export type OmsMarkoutsOk = {
+type OmsMarkoutsOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string };
   readonly fillVwap: string;
@@ -35,7 +35,7 @@ export type OmsMarkoutsOk = {
   readonly markouts: readonly OmsMarkout[];
 };
 
-export type OmsMarkoutsRefuse = TcaParentRefuse;
+type OmsMarkoutsRefuse = TcaParentRefuse;
 
 export type OmsMarkoutsResult = OmsMarkoutsOk | OmsMarkoutsRefuse;
 

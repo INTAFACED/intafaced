@@ -5,29 +5,30 @@
  * own dense panel with a hairline head and quieter row rules. Data, words and actions stay as they were; every colour
  * is a role token.
  */
+/* The chart's outline and its price label: mixes of the look's roles, named once here because the chart reads its
+   colours by name (CoinChart.tsx readColors), and declared on the root, where the roles they mix are. */
+:root {
+  --coin-chart-line: color-mix(in srgb, var(--lit-text-1) 24%, transparent);
+  --coin-chart-label: color-mix(in srgb, var(--lit-text-1) 14%, var(--lit-solid-bg));
+}
 .coin-room {
-  --lit-radius-panel: var(--if-r-sm);
-  --lit-radius-tile: var(--if-r-sm);
-  --lit-radius-control: var(--if-r-xs);
-  --lit-type-hero-size: var(--if-text-hero-pro);
-  --lit-type-hero-line: var(--if-leading-hero-pro);
+  --lit-radius-panel: 0.5714rem;
+  --lit-radius-tile: 0.5714rem;
+  --lit-radius-control: 0.2857rem;
   --lit-type-hero-weight: 500;
   --lit-type-hero-tracking: -0.025em;
-  --lit-type-figure-size: var(--if-text-xl);
-  --lit-type-figure-line: var(--if-leading-xl);
-  --lit-type-title-size: var(--if-text-lg);
-  --lit-type-title-line: var(--if-leading-lg);
+  --lit-type-title-size: 1.2143rem;
+  --lit-type-title-line: 1.5714rem;
   --lit-type-title-tracking: -0.015em;
-  --lit-type-heading-size: var(--if-text-base);
-  --lit-type-heading-line: var(--if-leading-base);
+  --lit-type-heading-size: 0.9286rem;
+  --lit-type-heading-line: 1.4286rem;
   --lit-type-heading-tracking: 0;
-  --lit-type-body-size: var(--if-text-sm);
-  --lit-type-body-line: var(--if-leading-sm);
+  --lit-type-body-size: 0.8571rem;
+  --lit-type-body-line: 1.1429rem;
   --lit-row-h: var(--if-space-12);
   --lit-gap-section: var(--if-space-3);
   --lit-gap-item: var(--if-space-2);
   --lit-pad-panel: var(--if-space-4);
-  --if-panel: var(--lit-solid-bg);
 }
 
 .coin-room [data-mode='pro'] {
@@ -94,7 +95,6 @@
     [data-testid='your-coin'],
     [data-testid='about'],
     [data-testid='recent'],
-    [data-testid='buy-card'],
     [data-testid='coin-stats']
   ) {
   background: var(--lit-solid-bg);
@@ -260,10 +260,7 @@
   border-block-end: 0;
 }
 
-/* Side column: Buy card as one panel (no double border) and Key stats as its own dense panel. */
-.coin-room [data-testid='buy-card'] {
-  padding: var(--lit-pad-panel);
-}
+/* Side column: the buy card is the desk's ticket (screens/trade/buy/buy.css); Key stats is its own dense panel. */
 .coin-room [data-testid='coin-stats'] {
   gap: 0;
   padding-block: 0.25rem;

@@ -8,6 +8,7 @@ import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
+import { venueChecks } from './venue-trade-clear.js';
 
 export const refusalOf: RefusalOf = (err) => {
   if (!(err instanceof UserVenueDoorError)) return undefined;
@@ -26,7 +27,7 @@ export function venueOrderLabelsRouter(door: Pick<UserVenueDoor, 'orderLabelsOf'
         if (!door) throw new UserVenueDoorError('no venue is connected on this deployment', 'trade.user_venue_off', 503);
         return door.orderLabelsOf(ctx.principal, input.owner);
       },
-      refusalOf,
+      { refusalOf, checks: venueChecks },
     ),
   });
 }

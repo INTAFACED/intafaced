@@ -11,15 +11,7 @@ import { EmptyNote, KitLimit, KitRead } from './volt-parts';
 import { SupportEvents } from './SupportEvents';
 import { supportEventsCopy } from './support-events-copy';
 import { deskCopy } from './support-desk-copy';
-import {
-  canFollowUp,
-  canReply,
-  customerStatus,
-  replyReopens,
-  SUPPORT_TICKETS_HREF,
-  ticketReference,
-  type TicketStatus,
-} from './support-desk';
+import { canFollowUp, canReply, customerStatus, replyReopens, SUPPORT_TICKETS_HREF, ticketReference } from './support-desk';
 import { SupportRequestActions } from './SupportRequestActions';
 import { SupportReadAccess } from './SupportReadAccess';
 import { type MyTicketProperties, type Ticket } from './support-schemas';
@@ -46,20 +38,8 @@ const STATUS_HELP_KEY = {
   closed: 'statusClosedHelp',
 } as const;
 
-/** The desk's own status tone: open waits on the desk, pending and on hold wait on someone, resolved and closed are done. */
-const STATUS_TONE = { open: 'neutral', pending: 'accent', on_hold: 'accent', resolved: 'up', closed: 'neutral' } as const;
-
-export function StatusBadge({ status }: { status: TicketStatus }) {
-  const copy = deskCopy.useCopy();
-  return (
-    <Tag tone={STATUS_TONE[status]} data-testid="support-status" data-status={status}>
-      {copy.t(STATUS_KEY[status])}
-    </Tag>
-  );
-}
-
 /** The service's answer for a request that is not the caller's or does not exist: the same answer for both. */
-export function isTicketNotFound(failure: { code?: string; status?: number }): boolean {
+function isTicketNotFound(failure: { code?: string; status?: number }): boolean {
   return failure.code === 'support.not_found' || (failure.status === 404 && failure.code === 'NOT_FOUND');
 }
 
@@ -117,11 +97,7 @@ export function SupportAddressUnknown() {
  * The desk's priority and type as rows on the customer's request: only those the owner shows, each "None set" until the
  * desk sets it. While the owner has not chosen, or the read fails, one row says so instead of leaving the place empty.
  */
-export function propertyRows(
-  props: MyTicketProperties | null,
-  t: ReturnType<typeof deskCopy.useCopy>['t'],
-  failed = false,
-): [string, string][] {
+function propertyRows(props: MyTicketProperties | null, t: ReturnType<typeof deskCopy.useCopy>['t'], failed = false): [string, string][] {
   if (failed) return [[t('propertiesRow'), t('propertiesUnread')]];
   if (!props) return [];
   if (props.status !== 'ok') return [[t('propertiesRow'), t('propertiesUnset')]];

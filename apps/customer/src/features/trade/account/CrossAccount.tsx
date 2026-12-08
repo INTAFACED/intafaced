@@ -4,7 +4,7 @@ import { ScrollTable } from '../../more';
 import { usePolled } from '../../protocol';
 import type { AsOf, VenueAccountSummary } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useVenueApi } from '../venue/VenueKit';
+import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
 import { localeTime } from '@intafaced/i18n/display';
 
@@ -112,7 +112,11 @@ export function CrossPositions({ owner, venue, asset, revision }: { owner: strin
               {t('sharedMargin', { amount: p.margin, asset })}
             </td>
             <td data-cell="liquidation" data-value={p.liquidationPrice.known ? p.liquidationPrice.value : ''}>
-              {p.liquidationPrice.known ? p.liquidationPrice.value : t('accountLevel')}
+              {p.liquidationPrice.known || ('none' in p.liquidationPrice && p.liquidationPrice.none) ? (
+                <Known value={p.liquidationPrice} render={(x) => x} />
+              ) : (
+                t('accountLevel')
+              )}
             </td>
           </tr>
         ))}

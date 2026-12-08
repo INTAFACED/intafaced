@@ -66,7 +66,12 @@ export const accountModeCopy = defineCopy('trade.account-mode', {
   cancel: 'Cancel',
   refused: 'Refused: {detail}. Nothing moved.',
   walletRejected: 'You declined in your wallet. Nothing was sent.',
-  pending: 'Sent; waiting for {venue} to answer.',
+  walletFailed: 'Your wallet couldn’t sign: {detail}. Nothing was signed or sent.',
+  walletFailedBare: 'Your wallet couldn’t sign. Nothing was signed or sent.',
+  walletWaiting: 'Your wallet is already asking you to sign this move elsewhere. Nothing is sent until you sign there.',
+  unknown:
+    'Sent, with no answer from {venue} so far. We keep asking it about this same move; nothing new is signed, and Review stays off until it answers.',
+  moveFollow: 'Ask {venue} about this move again',
   spotShort:
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC. Move {needed} USDC from perps to spot first: one move you sign. Nothing is bought until it lands.',
   spotShortNoPerps:

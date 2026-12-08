@@ -7,8 +7,6 @@ import { localeDateTime, localeTime } from '@intafaced/i18n/display';
  * rules (no double-posting, how a refusal reads, when to poll) are tested without a browser.
  */
 
-// ── Refusals ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type ServiceFailure =
   | 'signIn'
   | 'notParty'
@@ -75,8 +73,6 @@ export function sendRefusalIsDefinite(failure: { reason: string; code?: string; 
   return failure.status !== undefined && [400, 401, 403, 404, 409, 412, 422].includes(failure.status);
 }
 
-// ── Messages ────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export type SenderRole = 'you' | 'buyer' | 'seller' | 'moderator';
 
 /** Who wrote a message, from the order's own parties. Anyone who is neither side is a moderator on a disputed order. */
@@ -127,8 +123,6 @@ export function chatTime(iso: string, locale: string, now: number): string {
     : localeDateTime(date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }, locale);
 }
 
-// ── Polling ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 export const POLL_ACTIVE_MS = 5_000;
 export const POLL_IDLE_MAX_MS = 30_000;
 export const POLL_CLOSED_MS = 30_000;
@@ -144,8 +138,6 @@ export function pollDelay(input: { quietRounds: number; failures: number; closed
   if (input.closed) return POLL_CLOSED_MS;
   return Math.min(POLL_IDLE_MAX_MS, Math.round(POLL_ACTIVE_MS * 1.5 ** input.quietRounds));
 }
-
-// ── The conversation store ──────────────────────────────────────────────────────────────────────────────────────
 
 export type PendingMessage = {
   clientId: string;
@@ -487,8 +479,6 @@ export class ChatStore {
   }
 }
 
-// ── Unread counts for the order list ────────────────────────────────────────────────────────────────────────────
-
 export type UnreadCount = { status: 'ready'; count: number } | { status: 'failed' };
 
 /** Read one count per order, a few at a time, so a long list does not open a connection for every row at once. */
@@ -510,8 +500,6 @@ export async function readUnreadCounts(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
 }
-
-// ── Contacts ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export type ContactChange = 'follow' | 'unfollow' | 'block' | 'unblock';
 

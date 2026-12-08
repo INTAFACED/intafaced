@@ -631,8 +631,3 @@ export function collateralRefusal(venue: string | undefined): FuturesRefusal {
 export function isPlaneOff(code: string | null | undefined): boolean {
   return code === 'trade.futures_disabled';
 }
-
-/** Codes that mean the outcome is a saved intent still settling (not a failure). */
-export function isSettling(code: string | null | undefined): boolean {
-  return code === 'trade.mark_missing' || code === 'trade.mark_unusable' || code === 'trade.close_in_progress';
-}

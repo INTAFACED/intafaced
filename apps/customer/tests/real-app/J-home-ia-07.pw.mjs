@@ -146,16 +146,17 @@ test(`${J} #4 signs out from the menu: the session ends and the public home show
   await signIn(page, person);
   const menu = await openMenu(page);
   await menu.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL((url) => url.pathname === '/');
-  await expect(menuButton(page)).toHaveCount(0);
-  // The public home: its own navigation, a way to sign in and the way to create an account.
-  await expect(page.getByRole('navigation', { name: 'Public navigation' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
-  await expect(page.getByRole('link', { name: 'Create your account' })).toBeVisible();
-  // The server ended the session: a fresh load of the public home stays public instead of opening Home.
-  await page.reload();
-  await expect(page).toHaveURL((url) => url.pathname === '/');
-  await expect(page.getByRole('navigation', { name: 'Public navigation' })).toBeVisible();
+  // The public first screen: the live desk, whose ticket signs in, with the way to sign in and to create an account.
+  const publicHome = async () => {
+    await expect(page).toHaveURL(/\/trade\/futures/);
+    await expect(menuButton(page)).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register');
+  };
+  await publicHome();
+  // The server ended the session: a fresh load of the app stays public instead of opening Home.
+  await page.goto('/');
+  await publicHome();
   // The session is over: a private room asks to sign in again.
   await page.goto('/uc/account');
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible();

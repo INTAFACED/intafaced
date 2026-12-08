@@ -1,11 +1,12 @@
 // volt-room: /copy/lead/apply
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { FlowTemplate, KeyValue, formatMoney } from '@intafaced/ui/lit/templates';
 import type { Refusal, RoomState } from '@intafaced/ui/lit/templates';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { verifyFirstRefusal } from '../../../shared/verify-first';
 import { useResource } from '../../../shared/resource';
+import { useTimeout } from '../../../shared/outside';
 import { useSession } from '../../session';
 import { leadApplyCopy } from './lead-apply-copy';
 import {
@@ -98,13 +99,8 @@ export function LeadApplyRoom() {
   // The page's clock, moved on when the wait ends (a long wait in steps a browser timer can hold). If this device's clock
   // runs ahead, svc-trade still refuses an early application by the wait's code, and the room says so.
   const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (!reapplyAfter) return;
-    const left = Date.parse(reapplyAfter) - clock;
-    if (left <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(left + 250, 2_000_000_000));
-    return () => clearTimeout(timer);
-  }, [reapplyAfter, clock]);
+  const left = reapplyAfter ? Date.parse(reapplyAfter) - clock : 0;
+  useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${reapplyAfter}|${clock}`);
   const waitOver = reapplyAfter !== null && Date.parse(reapplyAfter) <= clock;
   const canApply = !current || waitOver;
 

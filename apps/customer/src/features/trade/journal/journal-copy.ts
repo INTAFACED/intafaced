@@ -3,16 +3,8 @@ import { defineCopy } from '../../../shared/i18n';
 // The trade journal (J-portfolio-19: what I made beside keeping my rules). English source; curly apostrophes on purpose.
 // No venue brand is written here: a venue's name is the one its own status names. Every figure is the venue's own.
 export const journalCopy = defineCopy('trade.journal', {
-  title: 'Journal',
-  lead: 'Your closed futures trades on your own venue account, read from the venue’s own fills, orders and prices. Nobody enters anything by hand.',
   explain:
     'Each trade runs from flat to flat on one market. The rules line changes only a trade that broke a rule you set before it: it never guesses a better entry or exit, and never credits a widened stop that happened to win.',
-  signedOutTitle: 'Sign in to see your journal',
-  signedOutBody: 'Your journal belongs to your account.',
-  signIn: 'Sign in',
-  venueOff: 'Trading on your own venue account isn’t switched on here, so there are no venue trades to journal.',
-  connectFirst: 'Connect the wallet that owns your venue account to see its journal.',
-  deskLink: 'Open the futures desk',
   tabsLabel: 'Journal views',
   tabTrades: 'Trades',
   tabEquity: 'Equity',
@@ -30,7 +22,10 @@ export const journalCopy = defineCopy('trade.journal', {
   endMade: 'What I made: {amount}',
   endRules: 'Keeping my rules: {amount}',
   gap: 'Gap at the end: {amount}',
-  gapExplain: 'Keeping my rules less what I made, over the same {count} trades.',
+  gapExplain: {
+    one: 'Keeping my rules less what I made, over the same {count} trade.',
+    other: 'Keeping my rules less what I made, over the same {count} trades.',
+  },
   pointsTitle: 'Each point',
   hMade: 'What I made',
   hRules: 'Keeping my rules',
@@ -57,7 +52,10 @@ export const journalCopy = defineCopy('trade.journal', {
     'It counts 0 on the rules line, not its {net}. When you placed it, your daily loss limit set to warn stood reached: {loss} lost today against your limit of {limit} (warned {warned}).',
   why_incomplete:
     'Not on either line: the venue reported no realised result for it, or its stop was moved and the venue’s candles that would show whether the first stop of {stop} was reached are missing.',
-  equityLeft: '{count} closed trades are not drawn: the venue reported no realised result for them, or their candles are missing.',
+  equityLeft: {
+    one: '{count} closed trade is not drawn: the venue reported no realised result for it, or its candles are missing.',
+    other: '{count} closed trades are not drawn: the venue reported no realised result for them, or their candles are missing.',
+  },
   fEntry: 'Entry',
   fExit: 'Exit',
   fSize: 'Size',

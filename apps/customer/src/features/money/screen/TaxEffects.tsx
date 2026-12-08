@@ -111,7 +111,7 @@ export function TaxEffects() {
   }
 
   return (
-    <section className="lt-stack" aria-label={t('Tax effect')}>
+    <section className="lt-stack money-tax-effect" aria-label={t('Tax effect')}>
       <Button
         type="button"
         tone="secondary"

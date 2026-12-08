@@ -1,7 +1,8 @@
 // volt-room: /trade/spot/:pair
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './exchange-desk.css';
+import './venue-widgets.css';
 import type { ScreenProps } from '../../../app/screen-types';
 import { useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
@@ -35,6 +36,7 @@ import {
 import { findMarket, pairOf, type DeskMarket } from './market';
 import { storeChartInterval } from './chart-setting';
 import { useNow } from './hooks';
+import { useTimeout } from '../../../shared/outside';
 import { useDeviceSetting } from '../../../features/trade/hooks';
 import { OrderFlow, type LadderPick } from './OrderFlow';
 import { ChartTrade, clickAmountOk, type ChartPick } from './ChartTrade';
@@ -44,7 +46,8 @@ import { OneClickBar } from './OneClick';
 import { floorToLot } from './order-math';
 import type { Reference, Side } from './order-math';
 import { EmailProofNotice } from '../../../features/account/EmailProofNotice';
-import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { useVenueMode, type VenueMode } from '../../../features/trade/use-venue-mode';
+import { useVenueLoading } from '../../../features/trade/venue-loading';
 import { VenueSpotGate } from './VenueSpotGate';
 
 function PairPicker({ selected }: { selected: string }) {
@@ -74,11 +77,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const [tab, setTab] = useState<BottomTab>('open');
   // Fills refresh quickly while Trade history shows, and for a minute after an order was sent.
   const [justSent, setJustSent] = useState(false);
-  useEffect(() => {
-    if (!justSent) return;
-    const timer = setTimeout(() => setJustSent(false), 60_000);
-    return () => clearTimeout(timer);
-  }, [justSent]);
+  useTimeout(() => setJustSent(false), justSent ? 60_000 : null);
   const fills = useFills(tab === 'trades' || justSent);
   const [suggestion, setSuggestion] = useState<BookPick | null>(null);
 
@@ -356,14 +355,15 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
 /** The desk with its data in: a ready room (each panel says its own loading, stale or refused state). */
 const READY: RoomState = { kind: 'ready' };
 
-function DeskSkeleton() {
+function DeskSkeleton({ venue = { mode: 'checking' } }: { venue?: VenueMode }) {
   const { t } = deskCopy.useCopy();
+  const loading = useVenueLoading(venue);
   return (
     <div data-testid="if-desk" role="status" aria-busy="true">
       <DeskTemplate
         title={t('Spot desk')}
         mode="pro"
-        state={{ kind: 'loading' }}
+        state={loading}
         instrument={
           <div data-testid="dk-ticker">
             <Skeleton shape="figure" />
@@ -397,18 +397,26 @@ function DeskSkeleton() {
 }
 
 /**
- * Pro desk, `/trade/spot/:pair` (UI-SPEC 5.7). In venue mode (B1: `/api/v1/venue/status` says the user-venue door is on)
- * a pair the venue lists as spot trades on the customer's own venue account (VenueSpotDesk.tsx); everything else, and
+ * Pro desk, `/trade/spot/:pair` and its bare `/trade/spot` (UI-SPEC 5.7). In venue mode (B1: `/api/v1/venue/status`
+ * says the user-venue door is on) a pair the venue lists as spot trades on the customer's own venue account (VenueSpotDesk.tsx); everything else, and
  * every deployment with the door off, is today's desk unchanged.
  */
 export default function TradeDeskScreen(props: ScreenProps) {
   const venue = useVenueMode();
   // While venue mode is still being read, a neutral skeleton: never today's desk, which could take a custodial order in
   // the window before the venue desk appears.
-  if (venue.mode === 'checking') return <DeskSkeleton />;
+  if (venue.mode === 'checking') return <DeskSkeleton venue={venue} />;
   const today = <TodayDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
-  return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} search={props.search} fallback={today} />;
+  return (
+    <VenueSpotGate
+      mode={venue}
+      pair={normalizePair(props.params.pair ?? defaultDeskPair)}
+      bare={props.params.pair === undefined}
+      search={props.search}
+      fallback={today}
+    />
+  );
 }
 
 function TodayDeskScreen({ params, search }: ScreenProps) {
