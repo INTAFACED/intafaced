@@ -20,7 +20,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
 
 export async function queuePasswordChangedNotice(tx: Sql | TransactionSql, input: { userId: string; now: Date }): Promise<boolean> {
-  await queueFactorChangedNotice(tx, { userId: input.userId, change: 'password_changed', now: input.now, mail: false });
+  await queueFactorChangedNotice(tx, { userId: input.userId, change: 'password_changed', now: input.now });
   const [user] = await tx<Array<{ email: string | null; email_verified_at: Date | null }>>`
     SELECT email, email_verified_at FROM users WHERE id = ${input.userId}
   `;
