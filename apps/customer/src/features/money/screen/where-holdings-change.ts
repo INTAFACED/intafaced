@@ -92,7 +92,7 @@ export function venueHoldingsChange(input: {
     if (kind === 'spot') {
       const qty = parseAmount(fill.amount);
       const notional = mul(parseAmount(fill.price), qty, 'ceil');
-      if (fill.side === 'buy') {
+      if (fill.side === 'sell') {
         addDelta(base, qty);
         addDelta(quote, -notional);
       } else {
