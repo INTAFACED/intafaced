@@ -1482,7 +1482,7 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
     trailingDistance: null,
     currentTrigger: null,
     status,
-    failure: trigger.failure,
+    failure: order.cancelReason ?? null,
     cancelReason: order.cancelReason ?? null,
     venueOrderId: order.venueOrderId,
     venueClientOrderId: order.venueClientOrderId,
