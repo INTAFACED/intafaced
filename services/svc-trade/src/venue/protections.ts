@@ -1458,14 +1458,14 @@ function venueView(o: VenueOrderByKey): ProtectionView | null {
   const status: ProtectionView['status'] =
     trigger.state === 'failed'
       ? 'failed'
-      : order.status === 'filled'
-        ? 'filled'
-        : order.status === 'canceled' || order.status === 'rejected' || order.status === 'expired'
-          ? order.filled !== ZERO
-            ? 'filled'
-            : 'cancelled'
-          : trigger.state === 'triggered'
-            ? 'triggered'
+      : trigger.state === 'triggered'
+        ? 'triggered'
+        : order.status === 'filled'
+          ? 'filled'
+          : order.status === 'canceled' || order.status === 'rejected' || order.status === 'expired'
+            ? order.filled !== ZERO
+              ? 'filled'
+              : 'cancelled'
             : 'armed';
   return {
     id: o.actionKey,
