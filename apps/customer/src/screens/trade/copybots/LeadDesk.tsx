@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import type { LeadEarnings, RoomApi } from './api';
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
@@ -133,19 +136,6 @@ export function LeadDesk({ api }: { api: RoomApi }) {
  */
 export function Leaderboard({ api }: { api: RoomApi }) {
   const { t } = roomCopy.useCopy();
-  const [answers, setAnswers] = useState<Record<string, Failure | 'answered' | null>>({});
-  useEffect(() => {
-    let live = true;
-    for (const item of RANKINGS) {
-      void api.rankedLeaders(item.ask).then((result) => {
-        if (live) setAnswers((prev) => ({ ...prev, [item.label]: result.ok ? 'answered' : result }));
-      });
-    }
-    return () => {
-      live = false;
-    };
-  }, [api]);
-
   return (
     <PageSection title={t('Leaderboard')} headingLevel={2}>
       <EmptyState
@@ -153,17 +143,30 @@ export function Leaderboard({ api }: { api: RoomApi }) {
         reason={t('Compare leaders in the directory by their own published facts. No list orders them by profit, return or copiers.')}
       />
       <ul className="cb-reasons" aria-label={t('Ranked categories')}>
-        {RANKINGS.map((item) => {
-          const answer = answers[item.label];
-          return (
-            <li key={item.label}>
-              <strong>{t(item.label as 'Trending')}</strong>:{' '}
-              {answer === undefined || answer === null ? t('Asking') : answer === 'answered' ? t('Not shown') : t('Refused')}
-              {answer && answer !== 'answered' ? <RefusalNote failure={answer} /> : null}
-            </li>
-          );
-        })}
+        {RANKINGS.map((item) => (
+          <RankedCategory key={item.label} api={api} item={item} />
+        ))}
       </ul>
     </PageSection>
+  );
+}
+
+/** One ranked category, asked for on its own; its last answer stays while a new client asks again. */
+function RankedCategory({ api, item }: { api: RoomApi; item: (typeof RANKINGS)[number] }) {
+  const { t } = roomCopy.useCopy();
+  const read = useResource(
+    async (): Promise<{ ok: true; data: Failure | 'answered' }> => {
+      const result = await api.rankedLeaders(item.ask);
+      return { ok: true, data: result.ok ? 'answered' : result };
+    },
+    keyOf(api, item.label),
+  );
+  const answer = useKept(read.resource.status === 'ready' ? read.resource.data : null);
+  return (
+    <li>
+      <strong>{t(item.label as 'Trending')}</strong>:{' '}
+      {answer === null ? t('Asking') : answer === 'answered' ? t('Not shown') : t('Refused')}
+      {answer && answer !== 'answered' ? <RefusalNote failure={answer} /> : null}
+    </li>
   );
 }
