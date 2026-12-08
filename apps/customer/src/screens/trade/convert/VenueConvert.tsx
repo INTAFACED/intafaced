@@ -406,7 +406,7 @@ function VenueCard({
   }
 
   async function convertNow() {
-    if (sending.current || !shown || stale || paused) return;
+    if (!shown || stale || paused) return;
     sending.current = true;
     setBusy(true);
     setMessage(null);
@@ -711,7 +711,7 @@ function VenueCard({
                   {t('Get a fresh price')}
                 </Button>
               ) : (
-                <Button tone="primary" disabled={busy || paused} aria-busy={busy || undefined} onClick={() => void convertNow()}>
+                <Button tone="primary" disabled={paused} aria-busy={busy || undefined} onClick={() => void convertNow()}>
                   {busy ? t('Converting') : t('Convert now')}
                 </Button>
               )}
