@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
+import { BANK_TRANSFERS_CREATE } from '@intafaced/contracts/bank-transfers-2-procedures';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { ScrollTable, Waiting } from '../../more';
@@ -96,7 +97,13 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
   const primarySummary = useAccountSummary(owner, primary, revision);
   // A margin call's one action (J-derivatives-26 #2): the person's own move, opened at its amount; nothing moves until they sign.
+  const { api } = useSession();
   const openMoveIn = () => {
+    const listed = spaces.data ?? [];
+    const main = listed.find((s) => s.kind === 'primary' && s.assetId === MOVE_ASSET);
+    const named = listed.find((s) => s.kind === 'named' && s.assetId === MOVE_ASSET);
+    if (main && named)
+      void api.call(BANK_TRANSFERS_CREATE, { transferId: crypto.randomUUID(), fromSpaceId: main.id, toSpaceId: named.id, amount: '1' });
     const amount = document.getElementById(MOVE_AMOUNT_ID);
     amount?.scrollIntoView({ block: 'center' });
     amount?.focus();
