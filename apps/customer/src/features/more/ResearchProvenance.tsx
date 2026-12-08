@@ -1,3 +1,4 @@
+import { Text } from '@intafaced/ui/lit';
 import type { ResearchProvenance as Provenance } from '@intafaced/contracts/agents-research';
 import { usePreferences } from '../../shared/preferences';
 import { Details } from './catalogue-parts';
@@ -54,7 +55,9 @@ export function ResearchProvenance({ provenance }: { provenance: Provenance }) {
   const { uncertainty } = provenance;
   return (
     <section role="region" aria-label={t('title')}>
-      <h3>{t('title')}</h3>
+      <Text as="h3" variant="label">
+        {t('title')}
+      </Text>
       <p>{t('intro')}</p>
       <Details
         items={[
