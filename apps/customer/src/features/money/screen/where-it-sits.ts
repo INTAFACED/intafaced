@@ -120,7 +120,7 @@ export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[])
       withdrawable: row.free,
       split: lockedBy
         ? {
-            inOrders: lockedBy.inOrders,
+            inOrders: lockedBy.margin,
             collateral: lockedBy.margin,
             stake: lockedBy.staked,
             // J-cex-spot-21 #8: delegated and unstaking coins, named apart where the venue names them.
