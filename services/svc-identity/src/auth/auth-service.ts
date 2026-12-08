@@ -1819,7 +1819,7 @@ export class AuthService {
     // Named only to someone who just proved the password, so the state is never a probe. A closed
     // account cannot be restored (founder-controls.ts `restore.not_permitted`); a frozen one can.
     // After recordSuccess, so the owner of a frozen account is never locked out of reading why.
-    if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
+    if (user.status === 'closed') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
     // The password verified, so its hash is upgraded now, whichever second step follows (a passkey one never comes back here).
     if (await needsRehash(user.password_hash)) {
       const upgraded = await hashPassword(input.password);
