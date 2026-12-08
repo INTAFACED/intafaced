@@ -690,7 +690,7 @@ export function SpotShortOffer({
   if (mode.state !== 'known' || mode.read.mode !== 'standard') return null;
   const spotFree = freeOf(mode.read.spot, USDC);
   const perpsFree = freeOf(mode.read.perps, USDC);
-  const neededUnits = units(lock) - units(spotFree);
+  const neededUnits = units(lock) - units(perpsFree);
   if (neededUnits <= 0n) return null;
   const needed = formatAmount(neededUnits);
   if (neededUnits > units(perpsFree))
