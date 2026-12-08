@@ -80,7 +80,7 @@ export type DeskTif = VenueTimeInForce | 'GTD';
 
 /** What the desk lets the person pick for `name`: the venue's own offer, else good-till-date run by our engine, else null. */
 export function deskTif(market: Pick<VenueMarket, 'timeInForce'>, name: TimeInForceName): DeskTif | null {
-  return offeredTif(market, name) ?? (name === 'GTD' ? 'GTD' : null);
+  return offeredTif(market, name) ?? (name === 'GTD' ? 'GTD' : name === 'FOK' ? offeredTif(market, 'IOC') : null);
 }
 
 /** The venue's own time in force for a desk choice: a good-till-date order rests on the venue good till cancelled. */
