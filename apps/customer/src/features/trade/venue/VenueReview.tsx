@@ -187,7 +187,7 @@ export function ReviewDialog({
           {t('Close review')}
         </Button>
       </div>
-      {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status !== 'canceled' ? (
+      {result?.kind === 'outcome' && result.outcome.accepted && result.outcome.order?.status === 'canceled' ? (
         <p role="status">{t('Order placed')}</p>
       ) : null}
       <OutcomeLine result={result} owner={owner} />
