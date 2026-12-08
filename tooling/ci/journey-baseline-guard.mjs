@@ -12,7 +12,11 @@
  *      uncancelled run on main from the run the base names to the newest, whatever run the PR names. The one exception is the
  *      runbook's "test ahead of code": an entry that names `strengthenedBy` (a full sha), `blocker`, `lane` and
  *      `lastPassedRun`, plus `priorTestProof` when that commit changes product code, may stand when `strengthenedBy` is
- *      on main and every pass the guard sees came from a run whose commit does not contain it.
+ *      on main and every pass the guard sees came from a run whose commit does not contain it. A stricter TEST venue
+ *      counts as a stricter test for the four steps project-state decision PR #4573 names (Nino, 8 Dec 2026;
+ *      VENUE_STEPS), and no other: such an entry also names `realVenueLacks` (the issues showing the real venue serves no
+ *      such data), may name a `strengthenedBy` that changes the TEST venue (TEST_VENUE) instead of the step's file, and
+ *      needs no `priorTestProof`, since its passes came from the TEST venue answering what the real venue cannot.
  *   3. Only a pass on main takes a step off. An entry the PR removes must have passed in a run the guard reads after the
  *      base's run (to the PR's run, or to the newest when the PR also adds an unbuilt entry), or be gone from docs/roadmap/journeys.json (a retired step; journeys.json is a gate file, so that is
  *      a reviewed change too).
@@ -57,6 +61,10 @@ export const BASELINE_PATH = 'docs/runbooks/journey-baseline.json';
 export const JOURNEYS_PATH = 'docs/roadmap/journeys.json';
 export const JOURNEYS_WORKFLOW_PATH = '.github/workflows/real-app-journeys.yml';
 const FULL_SHA = /^[0-9a-f]{40}$/;
+/** The TEST venue every venue journey trades on in CI (project-state decision PR #4573: its passes stood in for the real venue's). */
+export const TEST_VENUE = 'packages/venue-sim/';
+/** The steps project-state decision PR #4573 names, the only ones a stricter TEST venue may list; another needs its own decision. */
+export const VENUE_STEPS = ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'];
 const PRODUCT_ROOTS = /^(apps|services|packages)\//;
 const TEST_PATH = [/(^|\/)(test|tests|__tests__|testing)\//, /\.(test|spec)\.[^/]*$/, /\.pw\.mjs$/, /\.journey\.ts$/];
 /** Product code, as the runbook defines it ("Test ahead of code", item 2). */
@@ -163,9 +171,21 @@ export function judgeBaselineChange({
       }
       const missing = ['blocker', 'lane', 'lastPassedRun'].filter((k) => e[k] === undefined || e[k] === '');
       if (missing.length) no(`${what} after a stricter test, without ${missing.join(', ')}`, step);
+      // A stricter TEST venue (project-state decision PR #4573): named by the issues that show the real venue lacks the data.
+      const venue = e.realVenueLacks !== undefined;
+      if (
+        venue &&
+        !(Array.isArray(e.realVenueLacks) && e.realVenueLacks.length && e.realVenueLacks.every((n) => Number.isSafeInteger(n) && n > 0))
+      )
+        no(`${what} after a stricter TEST venue, but realVenueLacks names no issue number`, step);
+      if (venue && !VENUE_STEPS.includes(step))
+        no(`${what} after a stricter TEST venue, but project-state decision PR #4573 names only ${VENUE_STEPS.join(', ')}`, step);
       const files = commitFiles(c);
       if (files === undefined) no(`${what} after commit ${c.slice(0, 7)}, whose files couldn't be read`, step);
-      else {
+      else if (venue) {
+        if (!files.some((f) => f.startsWith(TEST_VENUE)))
+          no(`${what} after a stricter TEST venue, but commit ${c.slice(0, 7)} doesn't change the TEST venue (${TEST_VENUE})`, step);
+      } else {
         if (!files.includes(e.file)) no(`${what} after commit ${c.slice(0, 7)}, which doesn't change the step's file ${e.file}`, step);
         const product = files.filter(isProductCode);
         const p = e.priorTestProof;
@@ -256,6 +276,25 @@ export function runRange(base, head) {
   return { from, to: addsUnbuilt ? Infinity : Math.max(from, head.run?.number ?? from), addsUnbuilt };
 }
 
+/**
+ * The runs whose reports an added unbuilt entry needs read. When every entry the change adds (or turns) unbuilt names a
+ * `strengthenedBy`, a pass counts only in a run whose commit contains it (judgeBaselineChange), and no run created before
+ * the commit reached main can contain it; so the runs created before the earliest such commit landed (`landedAt(sha)`:
+ * when GitHub merged the pull request whose merge commit it is, a time GitHub sets, never the commit's own dates, which
+ * a rebase or a client can set later) are left unread. Otherwise, or when that time can't be read (a commit no pull
+ * request merged), every run. (Failure it prevents: the base names run 1719, about 2,500 runs on main back on 8 Dec
+ * 2026, so adding the four steps project-state#4562 lists read every report and outran the gates job's 10 minutes.)
+ */
+export function runsToRead(runs, base, head, landedAt) {
+  const before = byStep(base?.steps);
+  const added = (head?.steps ?? []).filter((e) => e.state === 'unbuilt' && before.get(e.step)?.state !== 'unbuilt');
+  if (!added.length || added.some((e) => !FULL_SHA.test(String(e.strengthenedBy ?? '')))) return runs;
+  const dates = added.map((e) => Date.parse(String(landedAt(e.strengthenedBy) ?? '')));
+  if (dates.some((d) => !Number.isFinite(d))) return runs;
+  const from = Math.min(...dates);
+  return runs.filter((r) => !(Date.parse(String(r.created_at ?? '')) < from));
+}
+
 // ── Reads ────────────────────────────────────────────────────────────────────
 
 /**
@@ -281,7 +320,7 @@ export function listRuns(gh, repo, from, to, { now = new Date(), maxDays = 90 } 
         oldest = Math.min(oldest, r.run_number);
         if (r.run_number < from || r.run_number > to || r.head_branch !== 'main' || r.event === 'pull_request') continue;
         if (['cancelled', 'skipped'].includes(r.conclusion)) continue;
-        out.push({ number: r.run_number, id: r.id, head_sha: r.head_sha });
+        out.push({ number: r.run_number, id: r.id, head_sha: r.head_sha, created_at: r.created_at });
       }
       if (runs.length < 100) break;
       if (page === 10) throw new Error(`1,000 or more runs on main finished on ${date}; that day's list can't be read whole`);
@@ -374,7 +413,15 @@ async function main() {
       commitFiles = (sha) => files.get(sha);
     } else {
       const gh = makeGh();
-      runs = listRuns(gh, o.repo, from, to);
+      // An entry added after a stricter test needs only the runs that can contain that commit (runsToRead).
+      const landedAt = (sha) => {
+        const r = gh(
+          ['api', `repos/${o.repo}/commits/${sha}/pulls`, '--jq', `[.[] | select(.merge_commit_sha == "${sha}") | .merged_at][0] // ""`],
+          { allowFail: true },
+        );
+        return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : undefined;
+      };
+      runs = runsToRead(listRuns(gh, o.repo, from, to), base, head, landedAt);
       headRunMeta =
         JSON.stringify(base.run) === JSON.stringify(head.run)
           ? undefined

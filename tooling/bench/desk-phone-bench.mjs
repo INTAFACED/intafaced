@@ -12,6 +12,8 @@
  *
  * Each run is one TEST person, verified by the stack's TEST operators and signed in through the app's own door (a
  * signed-in trader is the case the beta's testers feel; the device cookie is the journeys' LOCAL TEST browser key).
+ * The TEST venue charts only what traded on it, so before each open it is given one past trade on the desk's market, as
+ * J-cex-spot-01 #1 does; without it the chart has no candle and no open ever shows a live price.
  *   - cold: a new browser context (empty cache, no service worker), signed in by its own request, the desk opened by
  *     its address.
  *   - warm: the same context after `about:blank` and a pause (the app's page gone, the browser's cache kept), the desk
@@ -152,6 +154,15 @@ export function verdict(phone, baseline = null) {
     );
   }
   return out;
+}
+
+/** The desk's first market, and the one past trade the TEST venue is given before each open (J-cex-spot-01 #1's). */
+const SEED_SYMBOL = 'BTC-PERP';
+function seedPrints(now = Date.now()) {
+  return {
+    symbol: SEED_SYMBOL,
+    entries: [{ tradedAt: new Date(now - 60_000).toISOString(), price: '60000', amount: '0.1', takerSide: 'buy' }],
+  };
 }
 
 const kb = (n) => (n === null || n === undefined ? '-' : `${Math.round(n / 1024)}`);
@@ -311,6 +322,17 @@ async function makePerson(t, tag, n) {
   return who;
 }
 
+/** Gives the TEST venue one past trade (TEST setup), so its chart has a candle to draw; refuses on any other answer. */
+async function seedVenue(venue) {
+  const res = await fetch(`${venue}/test/seed-prints`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(seedPrints()),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status !== 200) throw new Error(`TEST venue /test/seed-prints: ${res.status} ${(await res.text()).slice(0, 300)}`);
+}
+
 /** Counts every response and WebSocket frame on one page by kind, through Chromium's own network events. */
 async function meter(context, page) {
   const cdp = await context.newCDPSession(page);
@@ -464,12 +486,14 @@ async function main(opts) {
               uploadThroughput: PHONE_THROTTLE.uploadBps,
             });
           }
+          await seedVenue(t.venue);
           const cold = await openDesk(page, m, opts, t.origin);
           if (size === opts.sizes[0] && run === 0) largest = m.largest();
           opens.cold.push(cold);
           // The app sleeps: its page is gone, the browser keeps what it cached; then the desk is opened again.
           await page.goto('about:blank');
           await pause(opts.pauseMs);
+          await seedVenue(t.venue);
           opens.warm.push(await openDesk(page, m, opts, t.origin));
           say(
             `${size} run ${run + 1}: cold usable ${Math.round(cold.usableMs ?? -1)} ms, warm usable ${Math.round(opens.warm.at(-1).usableMs ?? -1)} ms`,
