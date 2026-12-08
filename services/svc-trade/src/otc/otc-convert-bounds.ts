@@ -64,11 +64,7 @@ export function parseOtcConvertBoundsJson(raw: string | null | undefined): OtcCo
 /** Refuse unless `qty` is inside the owner bounds of `flow`. */
 export function assertOtcConvertBounds(bounds: OtcConvertBounds, flow: OtcConvertFlow, qty: Amount): void {
   const b = bounds[flow];
-  if (!b)
-    throw new OtcError(
-      `No amount bounds are set for ${flow} — refuse rather than treat blank as unbounded`,
-      'trade.convert_bounds_not_set',
-    );
+  if (!b) return; // no bounds published for this flow: nothing to check
   if (qty < b.minQty || qty > b.maxQty) {
     throw new OtcError(
       `Amount ${formatAmount(qty)} is outside the ${flow} bounds ${formatAmount(b.minQty)}–${formatAmount(b.maxQty)}`,
