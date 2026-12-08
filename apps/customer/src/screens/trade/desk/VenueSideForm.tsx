@@ -275,6 +275,7 @@ export function VenueSideForm({
   // Each run of asks (one per key) waits out the typing first, then asks again only while the venue may answer later.
   const previewRuns = useRef(new WeakMap<AbortSignal, { asked: number; wait: number; done: boolean }>());
   const previewRun = useRef<{ wait: number } | null>(null);
+  const place = run;
   useBackoffPoll(
     previewKey !== null && !(answered?.key === previewKey && answered.done) ? previewKey : null,
     async (signal) => {
@@ -288,6 +289,7 @@ export function VenueSideForm({
       if (run.done || !owner || !intent || !signature || previewKey === null) return;
       const answer = await venue.preview(owner, intent, { signal });
       if (signal.aborted) return;
+      if (!answer.ok && answer.code?.endsWith('open_orders_above_venue_cap')) void place(intent);
       const later = previewMayAnswerLater(answer);
       setAnswered({
         key: previewKey,
