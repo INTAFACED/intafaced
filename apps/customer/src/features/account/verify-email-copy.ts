@@ -25,7 +25,7 @@ const messages = {
     'Too many wrong codes, so codes are refused until the wait ends. Use the link in the newest email, or send a new one later.',
   'auth.email_confirm_expired': 'That code has run out. Send a new one.',
   'auth.email_confirm_used': 'That code was already used. Send a new one if your address still shows as unverified.',
-  'vendor.email': 'Email delivery is switched off in this build, so a confirmation code cannot be sent. Your address stays unverified.',
+  'vendor.email': 'We could not send the email just now. Try again in a moment.',
   'auth.email_confirm_unwired':
     'Email confirmation is not set up in this build: its owner settings are not published, so no code can be sent. Your address stays unverified.',
 } as const;
