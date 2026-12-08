@@ -973,12 +973,15 @@ const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
  * content), '' when there are none. A build made from a dirty tree vouches only for that same dirt.
  */
 /**
- * The state files a running service writes in its own folder of the checkout (`services/<name>/.data/`, the default of
- * paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder). They are no source and git does not
- * ignore them, so counting them made every restart after a journey that wrote one rebuild the whole stack (#7463). Only
- * this folder, one level under `services/`: any other untracked or edited file still counts.
+ * The files the running stack writes in the checkout: a service's state in its own folder (`services/<name>/.data/`,
+ * the default of paths such as TRADE_MM_SEED_STATE_PATH, relative to the service's working folder), and the Hyperliquid
+ * recordings the live venue rewrites after each call (`packages/venue-hyperliquid/recordings/`, local-test-venue.mjs
+ * `hlRecordingPath`; read at run time, built into nothing). They are no build input, so counting them made every restart
+ * after a journey that wrote one rebuild and restart the whole stack: #7463 for the state files, and #13608 for the
+ * recordings, where the daily live run's switch-off restarted every service, the world restore restarted them all
+ * again, and the restarts spent the box's venue weight. Only these folders: any other untracked or edited file still counts.
  */
-export const RUNTIME_STATE = ['services/*/.data/**'];
+export const RUNTIME_STATE = ['services/*/.data/**', 'packages/venue-hyperliquid/recordings/**'];
 
 export function worktreeEdits(paths, exclude = [], repo = REPO) {
   const spec = [...paths, ...[...exclude, ...RUNTIME_STATE].map((p) => `:(exclude,glob)${p}`)];

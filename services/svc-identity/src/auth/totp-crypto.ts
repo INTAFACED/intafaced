@@ -56,7 +56,7 @@ export function assertProdTotpKey(env: { APP_ENV?: string; IDENTITY_TOTP_SECRET_
   }
 }
 
-export function isEncryptedTotpSecret(stored: string): boolean {
+function isEncryptedTotpSecret(stored: string): boolean {
   return stored.startsWith(TOTP_SECRET_ENC_PREFIX);
 }
 
@@ -79,7 +79,7 @@ export function encryptTotpSecret(key: Buffer, plaintextBase32: string): string 
  * Open an `enc:v1:` column value back to the base32 secret.
  * Throws on wrong key, truncated payload, or garbage ciphertext.
  */
-export function decryptTotpSecret(key: Buffer, sealed: string): string {
+function decryptTotpSecret(key: Buffer, sealed: string): string {
   if (key.length !== 32) throw new Error('TOTP secret key must be 32 bytes');
   if (!isEncryptedTotpSecret(sealed)) {
     throw new Error('TOTP secret is not enc:v1 ciphertext');

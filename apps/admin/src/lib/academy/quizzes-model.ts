@@ -6,7 +6,7 @@ import type { Part } from '@/lib/part';
  * attempts waiting for an essay score. Pure, so
  * the server loader, the route and the browser component share it.
  */
-export type { AcademyAdminCourseQuiz, AcademyCourseQuizReview };
+export type { AcademyAdminCourseQuiz };
 
 export interface QuizView {
   readonly quiz: Part<AcademyAdminCourseQuiz>;

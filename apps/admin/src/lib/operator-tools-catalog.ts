@@ -68,16 +68,16 @@ export function usesAccountConsole(toolId: string): boolean {
   return ['identity.compliance.freezeIdentity', 'identity.compliance.unfreezeIdentity', 'pay.merchantState.set'].includes(toolId);
 }
 
-export type ToolKind = 'query' | 'mutation';
+type ToolKind = 'query' | 'mutation';
 
 /** Edge module prefix under `/api/<module>/trpc/...`. */
-export type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
+type EdgeModule = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
 export type ToolGroup = 'identity' | 'bank' | 'pay' | 'token' | 'academy';
 
-export type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
+type FieldType = 'string' | 'uuid' | 'number' | 'boolean' | 'json' | 'enum';
 
-export interface ToolField {
+interface ToolField {
   readonly name: string;
   readonly type: FieldType;
   /** Shown next to the control. */
@@ -112,7 +112,7 @@ export interface OperatorTool {
 }
 
 /** A tool's edge module, path and kind, from the call's record in @intafaced/contracts. */
-export const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
+const toolOf = <R extends { readonly module: EdgeModule; readonly path: string; readonly kind: ToolKind }>(record: R) => ({
   edgeModule: record.module,
   procedure: record.path,
   kind: record.kind,

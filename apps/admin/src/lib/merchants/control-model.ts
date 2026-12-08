@@ -14,7 +14,7 @@ import { compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/m
  * payments refuse", never a placeholder.
  */
 
-export interface Threshold {
+interface Threshold {
   readonly assetCode: string;
   readonly amount: string;
 }
@@ -103,7 +103,7 @@ function listOf<T>(raw: unknown, each: (x: unknown) => T | null): T[] | null {
   return out;
 }
 
-export function asCap(raw: unknown): PayCap | null {
+function asCap(raw: unknown): PayCap | null {
   if (!isRec(raw)) return null;
   if (raw.kind === 'beneficiaries_per_day') {
     const keys = Object.keys(raw).sort().join(',');
@@ -320,7 +320,7 @@ export interface ChangeFormValues {
 export const EMPTY_CAP: CapRow = { kind: '', assetCode: '', limit: '' };
 export const EMPTY_BAND: BandRow = { fromAmount: '', feeBps: '', flatFee: '' };
 
-export const EMPTY_CHANGE_FORM: ChangeFormValues = {
+const EMPTY_CHANGE_FORM: ChangeFormValues = {
   kind: 'set_tier',
   tierId: '',
   archetypeId: '',
@@ -462,7 +462,7 @@ export function buildControlChange(v: ChangeFormValues, merchantId: string): Bui
 
 // ── strict reader for a change that travels as text (the second founder's paste) ──
 
-export function acceptControlChange(raw: unknown, merchantId: string): ControlChange | null {
+function acceptControlChange(raw: unknown, merchantId: string): ControlChange | null {
   if (!isRec(raw)) return null;
   if (raw.kind === 'set_tier') {
     return Object.keys(raw).sort().join(',') === 'archetypeId,kind,tierId' &&

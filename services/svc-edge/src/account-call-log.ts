@@ -14,12 +14,12 @@ import { z } from 'zod';
 import { replyErrorCode, ERROR_CODE_BODY_MAX } from './key-call-log.js';
 
 /** The message the line is logged under; the beta's reader matches it exactly. */
-export const ACCOUNT_CALL_MSG = 'edge.account_call';
+const ACCOUNT_CALL_MSG = 'edge.account_call';
 /** Longest venue refusal text a line carries. */
-export const VENUE_REFUSAL_TEXT_MAX = 300;
+const VENUE_REFUSAL_TEXT_MAX = 300;
 const VENUE_PATH = /^\/api\/v1\/venue(\/|$)/;
 
-export interface AccountCallLine {
+interface AccountCallLine {
   readonly accountId: string;
   readonly viaKey: boolean;
   readonly method: string;
@@ -38,7 +38,7 @@ function payloadText(payload: unknown): string | null {
 }
 
 /** The venue's refusal words in an error reply's body (`venueRefusalReply`'s `message`), or null. */
-export function venueRefusalText(path: string, status: number, payload: unknown): string | null {
+function venueRefusalText(path: string, status: number, payload: unknown): string | null {
   if (status < 400 || !VENUE_PATH.test(path)) return null;
   const text = payloadText(payload);
   if (text === null || text.length > ERROR_CODE_BODY_MAX) return null;
@@ -55,7 +55,7 @@ export function venueRefusalText(path: string, status: number, payload: unknown)
 }
 
 /** The line for one reply, or null when the call was not a signed-in person's. */
-export function accountCallLine(input: {
+function accountCallLine(input: {
   readonly principal: { readonly userId?: string | null; readonly kid?: string | null } | null | undefined;
   readonly method: string;
   readonly url: string;
