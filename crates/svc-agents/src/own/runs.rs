@@ -232,7 +232,9 @@ fn holds(pool: &Pool, owner_id: &str, session_agent_id: &str) -> Result<Json, Ow
                (SELECT count(*)::bigint FROM agents.agent_sessions s WHERE s.user_id = $1::text AND s.agent_id = $2::text),
                (SELECT count(*)::bigint FROM agents.spend_reservations r
                   JOIN agents.agent_sessions s ON s.id = r.session_id
-                 WHERE r.user_id = $1::text AND s.user_id = $1::text AND s.agent_id = $2::text),
+                 WHERE r.user_id = $1::text AND s.user_id = $1::text AND s.agent_id = $2::text)
+               + (SELECT count(*)::bigint FROM agents.own_agent_test_runs t
+                 WHERE t.owner_id = $1::text AND t.agent_id = $2::text::uuid AND t.kind = 'dry_run'),
                (SELECT count(*)::bigint FROM agents.agent_place_intents i
                   JOIN agents.agent_sessions s ON s.id = i.session_id
                  WHERE s.user_id = $1::text AND s.agent_id = $2::text)",
