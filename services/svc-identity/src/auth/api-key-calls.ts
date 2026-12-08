@@ -30,7 +30,7 @@ export async function recordApiKeyCall(sql: Sql, input: ApiKeyCallRecordInput): 
   const key = keys[0];
   if (!key) return { recorded: false };
   const allowlist = key.ip_allowlist ?? [];
-  const outside = allowlist.length > 0 && !apiKeyIpAllowed(allowlist, input.clientIp);
+  const outside = allowlist.length > 0 && apiKeyIpAllowed(allowlist, input.clientIp);
   const path = input.path.split('?')[0]!;
   await sql`
     INSERT INTO api_key_calls (request_id, key_id, method, path, status, error_code, outside_ip_list, called_at)
