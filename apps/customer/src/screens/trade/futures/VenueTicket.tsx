@@ -699,7 +699,9 @@ export function Ticket({
       if (ticketChangedSincePress()) return;
       const now = fresh?.ok ? fresh.data.value.find((m) => m.symbol === market.symbol) : undefined;
       const room = now ? roomLeft(now) : null;
-      const refused = v('Outcome refused', { detail: preview.message });
+      const refused = v('Outcome refused', {
+        detail: preview.code === 'trade.venue.market_off_hours' ? preview.code : preview.message,
+      });
       setProblemCode(preview.code ?? null);
       return setProblem(room === null ? refused : `${refused}. ${r('Room left', { room: displayAmount(room), base: market.baseAsset })}`);
     }
