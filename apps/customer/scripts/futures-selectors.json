@@ -2323,6 +2323,7 @@
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs"
       ]
     },
+    { "kind": "testid", "name": "venue-balance", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
     { "kind": "testid", "name": "venue-balances", "from": ["apps/customer/tests/real-app/venue.mjs"] },
     {
       "kind": "testid",
