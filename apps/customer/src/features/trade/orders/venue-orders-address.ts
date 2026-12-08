@@ -1,4 +1,6 @@
 import { venueOrdersCopy } from './venue-orders-copy';
+// The orders panel's styles stay with the desk, where they were in the cascade; the panel loads when first drawn
+import './orders.css';
 
 /**
  * The venue orders address (`/trade/orders`): what the desk's frame, the route table and the orders place read of it

@@ -7,6 +7,12 @@ import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
 import type { DeskOptions } from '../options-state';
+// The panel bodies' styles stay with the desk, in the order their imports put them, so a body that loads later changes
+// nothing else's look: closed trades' chart (DeskPnl), then the asset's, options' and scanner's panels
+import '../../../charts/charts.css';
+import '../redesign-panels.css';
+import '../scanner.css';
+import '../options.css';
 import { SocialPanel } from '../DeskSocial';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';

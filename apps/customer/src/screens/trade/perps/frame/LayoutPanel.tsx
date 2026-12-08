@@ -17,6 +17,11 @@ import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
 import type { DeskOptions } from '../options-state';
+// The option contract's chart's styles (with the options panel's it read), where its import put them in the cascade: it
+// loads when first drawn, its styles with the desk
+import '../redesign-panels.css';
+import '../options.css';
+import '../scanner.css';
 import { Panel, type PanelHead } from '../Panel';
 import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartViewState } from '../PerpsChart';
 import {

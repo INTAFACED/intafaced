@@ -2,11 +2,10 @@ import { Button } from '@intafaced/ui/lit';
 import { futuresVenueCopy } from './venue-copy';
 import type { DeskFrame } from './VenueFuturesDesk';
 import { preloadDeskParts } from './DeskContracts';
-import { preloadPanelBodies } from '../perps/frame/PanelBody';
 
-// The desk's parts that load when drawn (DeskContracts, desk-reads, the perp desk's panel bodies) are loaded before any
-// test draws the desk, so a test sees them as a browser does once they have arrived; this frame has no Suspense of its own.
-await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
+// The desk's panel parts that load when drawn (DeskContracts, desk-reads) are loaded before any test draws the desk, so
+// a test sees them as a browser does once they have arrived; this frame has no Suspense of its own.
+await preloadDeskParts();
 
 export const flatFrame: DeskFrame = (parts) => (
   <>
