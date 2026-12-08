@@ -43,7 +43,7 @@ export function ConfirmEmail() {
   const dead: 'expired' | 'used' | 'dead' | null =
     refusal?.code === 'auth.email_confirm_expired'
       ? 'expired'
-      : refusal?.code === 'auth.email_confirm_used'
+      : refusal?.code === 'auth.email_confirm_consumed'
         ? 'used'
         : !token || refusal?.code === 'auth.email_confirm_invalid'
           ? 'dead'
