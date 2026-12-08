@@ -13,6 +13,7 @@ import {
   carrySubjects,
   keptByKept,
   dropRequires,
+  dropAllows,
   deadAfter,
   prune,
   reachers,
@@ -463,4 +464,30 @@ test('deadAfter asks knip with the cut gone from disk and puts it back', async (
   } finally {
     process.chdir(cwd);
   }
+});
+
+test('the boundary allowlist and this tool name files without reading them; a deleted file leaves the allowlist', () => {
+  const hits = {
+    'mount-vs-tracker.ts': ['tooling/ci/boundary-allow.json', 'tooling/ci/test-snap.mjs', 'tooling/ci/test-snap.test.mjs'],
+    'other.ts': ['tooling/ci/boundary-scan.mjs'],
+  };
+  assert.deepEqual(
+    cited(['a/mount-vs-tracker.ts', 'a/other.ts'], (n) => hits[n] ?? [], new Set()).map((c) => c.file),
+    ['a/other.ts'],
+  );
+  const text = `${JSON.stringify(
+    {
+      allow: [
+        { rule: 'B-reads', file: 'a/x.ts', reason: 'r' },
+        { rule: 'B-reads', file: 'a/y.ts', reason: 'r' },
+      ],
+    },
+    null,
+    2,
+  )}\n`;
+  assert.deepEqual(
+    JSON.parse(dropAllows(text, ['a/x.ts'])).allow.map((e) => e.file),
+    ['a/y.ts'],
+  );
+  assert.equal(dropAllows(text, ['a/z.ts']), text);
 });
