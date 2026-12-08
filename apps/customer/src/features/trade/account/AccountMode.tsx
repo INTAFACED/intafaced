@@ -555,7 +555,7 @@ function SwitchForm({
               ? t('switchRefused', {
                   venue: venue.name,
                   detail: refusedDetail,
-                  mode: stage.after ? modeWord(t, stage.after) : t('modeUnknown'),
+                  mode: stage.mode ? modeWord(t, stage.mode) : t('modeUnknown'),
                 })
               : resultLine(t, stage.result, venue.name)}
         </p>
