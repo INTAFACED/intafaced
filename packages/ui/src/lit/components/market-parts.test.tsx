@@ -73,6 +73,15 @@ describe('a phone-width table keeps its header for screen readers (#14561)', () 
       if (/position:\s*absolute/.test(body)) expect(body, sel).toMatch(/clip-path:\s*inset\(50%\)/);
     }
   });
+
+  it("takes the hidden header's sort keys out of reach and names each column with its words alone", () => {
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const head of ['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]) {
+      const rule = (part: string) => css.match(new RegExp(`${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${part}\\s*\\{([^}]*)\\}`))?.[1];
+      expect(rule('\\.lt-sort'), head).toMatch(/display:\s*none/);
+      expect(rule('th\\[data-said\\]::before'), head).toMatch(/content:\s*attr\(data-said\)/);
+    }
+  });
 });
 
 describe('MarketHeader', () => {

@@ -2216,6 +2216,13 @@ a.lt-mover:hover {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-market-table .lt-table thead .lt-sort {
+    display: none;
+  }
+  .lt-market-table .lt-table thead th[data-said]::before {
+    content: attr(data-said);
+  }
   .lt-market-sorts {
     display: flex;
     padding-block: 0.5rem;
@@ -3233,6 +3240,13 @@ button.lt-book-last-price {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-table[data-phone='line'] thead .lt-sort {
+    display: none;
+  }
+  .lt-table[data-phone='line'] thead th[data-said]::before {
+    content: attr(data-said);
   }
   .lt-table[data-phone='line'] tr[data-row] {
     display: grid;
