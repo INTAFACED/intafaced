@@ -416,7 +416,7 @@ function keepingRules(args: {
   const reached = long ? compare(worst, stop) <= 0 : compare(worst, stop) >= 0;
   if (!reached) return out('widened_unreached', net);
   const atFirstStop = sub(neg(oneR), fees);
-  return out(compare(atFirstStop, net) >= 0 ? 'capped' : 'stopped', atFirstStop);
+  return compare(atFirstStop, net) >= 0 ? out('capped', neg(oneR)) : out('stopped', atFirstStop);
 }
 
 /** The candle interval MAE, MFE and the disciplined exit are read at (J-portfolio-18 #3: the venue's 1-minute candles). */
