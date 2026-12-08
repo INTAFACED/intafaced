@@ -50,7 +50,7 @@ export const PENDING_MAX = 16;
  * refuses `mining.stratum_invalid_limit` and closes the connection. A protocol bound like `LINE_MAX`, not an account
  * limit.
  */
-export const INVALID_SHARES_MAX = 32;
+const INVALID_SHARES_MAX = 32;
 export const WINDOW_SECONDS_MIN = 60;
 export const WINDOW_SECONDS_MAX = 2_678_400;
 const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -71,7 +71,7 @@ export function readStratumTerms(env: NodeJS.ProcessEnv): StratumTerms {
 }
 
 /** The window a share made at `nowMs` belongs to: fixed-length windows counted from the Unix epoch, named with their length. */
-export function stratumWindowId(windowSeconds: number, nowMs: number): string {
+function stratumWindowId(windowSeconds: number, nowMs: number): string {
   return `stratum:${windowSeconds}:${Math.floor(nowMs / 1000 / windowSeconds)}`;
 }
 
@@ -93,7 +93,7 @@ function escapeRegExp(text: string): string {
  * one the room copies: with a published pattern (for example `TEST.{worker}`) it must fit the pattern and the rig is the
  * `{worker}` part; with none it is the rig name itself. No worker name is the default worker.
  */
-export function parseRigUser(raw: unknown, env: NodeJS.ProcessEnv): { minerId: string; workerName: string } {
+function parseRigUser(raw: unknown, env: NodeJS.ProcessEnv): { minerId: string; workerName: string } {
   if (typeof raw !== 'string' || raw.length > 300) throw new MiningError('The account id is not an account', ACCOUNT_INVALID);
   const dot = raw.indexOf('.');
   const minerId = dot === -1 ? raw : raw.slice(0, dot);
@@ -132,7 +132,7 @@ function refusal(error: unknown): { code: string; message: string } {
 }
 
 /** One rig connection: its own authorized users and their current jobs. `close` ends the connection. */
-export function stratumSession(deps: StratumDoorDeps, send: (line: string) => void, close: () => void = () => {}) {
+function stratumSession(deps: StratumDoorDeps, send: (line: string) => void, close: () => void = () => {}) {
   const now = deps.now ?? Date.now;
   let invalid = 0;
   let closed = false;

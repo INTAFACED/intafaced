@@ -52,11 +52,4 @@ describe('ticket lifecycle', () => {
     const refused = ALL.flatMap((from) => ALL.map((to) => checkTransition(from, to))).filter((c) => c.status === 'refuse');
     expect(refused).toHaveLength(11);
   });
-
-  it('refusals carry a code, not a sentence', () => {
-    // Asserted on the CODE so rewording a message can never turn a red test
-    // green — and so a caller can branch on it.
-    expect(checkTransition('closed', 'open')).toEqual({ status: 'refuse', reason: 'illegal' });
-    expect(checkTransition('open', 'open')).toEqual({ status: 'refuse', reason: 'same_status' });
-  });
 });

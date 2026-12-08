@@ -205,6 +205,14 @@ test('the release: the newest deferred run per branch and event, completed, rece
   };
   const refused = await toRelease([...runs, big], refusedOf, now).catch(() => 'stopped');
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
+  // Each deferred run goes as it is found, and once the deadline passes nothing more is read (main's run 48039996650,
+  // 8 Dec 2026: the release timed out reading, let nothing go, and ended main's green run `cancelled`).
+  const gone = [];
+  let t = 0;
+  const slowOf = async (id) => ((t += 60_000), rjobs[id]);
+  const got = await toRelease(runs, slowOf, now, { release: async (id) => gone.push(id), deadline: 90_000, clock: () => t });
+  assert.deepEqual(gone, [27, 21], 'each run found went before the time ran out, and none was read after');
+  assert.deepEqual(got, gone);
 });
 
 test('the release reads every run in its window, page by page, not the newest 100 alone (project-state#2548, 5 Dec 2026)', async () => {

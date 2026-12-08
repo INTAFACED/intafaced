@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUSTODY_AUDIT_CATEGORIES, EVENT_CATALOG, custodyAuditEntryPayloadSchema, wiringSocketReason } from './catalog.js';
+import { CUSTODY_AUDIT_CATEGORIES, custodyAuditEntryPayloadSchema } from './catalog.js';
 
 /** TEST data only. */
 const base = {
@@ -14,11 +14,6 @@ const base = {
 } as const;
 
 describe('payCustodyAuditCreated', () => {
-  it('is declared on the pay service with a past-tense subject', () => {
-    expect(EVENT_CATALOG.payCustodyAuditCreated.subject).toBe('intafaced.pay.custody_audit.created');
-    expect(EVENT_CATALOG.payCustodyAuditCreated.version).toBe(1);
-  });
-
   it.each(CUSTODY_AUDIT_CATEGORIES.map((c) => [c]))('accepts one entry of kind %s', (category) => {
     const entry = { ...base, category, requestId: 'req-1' };
     expect(custodyAuditEntryPayloadSchema.safeParse(entry).success).toBe(true);
@@ -52,10 +47,5 @@ describe('payCustodyAuditCreated', () => {
       clientContext: { ip: null, userAgent: null, apiKeyId: null },
     };
     expect(custodyAuditEntryPayloadSchema.safeParse(system).success).toBe(true);
-  });
-
-  it('declares both unwired ends with a reason', () => {
-    expect(wiringSocketReason('payCustodyAuditCreated', 'publisher')).toMatch(/svc-pay/);
-    expect(wiringSocketReason('payCustodyAuditCreated', 'subscriber')).toMatch(/custody-ops/);
   });
 });

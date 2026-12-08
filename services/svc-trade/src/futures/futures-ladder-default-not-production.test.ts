@@ -46,10 +46,6 @@ describe('production ladder module does not ship invented D3 rungs', () => {
     );
   });
 
-  it('does not export DEFAULT_FUTURES_LADDER_POLICY', () => {
-    expect(production).not.toHaveProperty('DEFAULT_FUTURES_LADDER_POLICY');
-  });
-
   it('does not embed the placeholder depth-tier table', () => {
     const placeholder = harness.DEFAULT_FUTURES_LADDER_POLICY;
     for (const value of exportedValues(production)) {
@@ -57,20 +53,5 @@ describe('production ladder module does not ship invented D3 rungs', () => {
       expect(value).not.toEqual(placeholder.tiers);
       expect(value).not.toEqual(placeholder.tiers[0]);
     }
-  });
-
-  it('keeps the placeholder only in the test harness', () => {
-    expect(harness.DEFAULT_FUTURES_LADDER_POLICY.tiers[0]).toEqual({ uptoDepthBps: 500, maintenanceBps: 50 });
-  });
-
-  it('live host passes no ladder but the owner’s published setting', () => {
-    // The host's ladder is ownerLadderPolicy of its env: unset is no ladder at all, never the placeholder.
-    const unset = tradeEnvWith({}, ['TRADE_FUTURES_LADDER_POLICY']).TRADE_FUTURES_LADDER_POLICY;
-    expect(unset).toBe('');
-    expect(ownerLadderPolicy(unset)).toBeUndefined();
-    const published = JSON.stringify(harness.DEFAULT_FUTURES_LADDER_POLICY);
-    expect(ownerLadderPolicy(tradeEnvWith({ TRADE_FUTURES_LADDER_POLICY: published }).TRADE_FUTURES_LADDER_POLICY)).toEqual(
-      harness.DEFAULT_FUTURES_LADDER_POLICY,
-    );
   });
 });

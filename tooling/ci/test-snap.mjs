@@ -1,0 +1,489 @@
+#!/usr/bin/env node
+/**
+ * TEST SNAP: deletes the test files the 90-day rule frees, and the code only they reached (project-state#4594).
+ *
+ * The owner's rule (project-state row d76, REVIEW.md's d76 entry): a test stays only if it caught a bug in the last 90
+ * days or is the regression test of a bug fixed in that window; journey tests keep every protection. Which files that
+ * frees is data: `node tooling/ci/test-catches.mjs free --list tooling/ci/test-catches.json` (journey files and files
+ * with a catch never appear there). This deletes a given list of them, then clears what the deletion left dead, the way
+ * tooling/ci/dead-code.mjs asks ("Drop `export` if this file uses it, else delete it"), until knip finds nothing new
+ * against tooling/ci/dead-code-baseline.json:
+ *   - a file no entry reaches any more is deleted (never a KEEPERS module, never a journey file);
+ *   - an export no other file imports loses its `export`; a top-level declaration then used nowhere in its file is
+ *     deleted, and so is each one only it used; an import name used nowhere is dropped, and an import left with no
+ *     name goes whole (the module was loaded only for that name).
+ * Names are matched by text, never by scope, so a shadowed name reads as used: it can keep code, never delete used code.
+ * The baseline's rows the deletion cleared are dropped (dead-code.mjs --write), turbo.json's cache keys follow the reads
+ * left (cross-package-reads.mjs --write-turbo), and the files it touched are formatted.
+ *
+ *   node tooling/ci/test-snap.mjs --list <file of paths> [--rounds 8] [--keep-out <file>]   delete them and clear the dead code
+ *     exit 3: a file the cut would delete is read by path elsewhere; the tests that reach it are written to
+ *     --keep-out, and the cut is run again from a clean tree without them.
+ *
+ * Its test, tooling/ci/test-snap.test.mjs, plants each edit's cases.
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseSync } from 'oxc-parser';
+import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
+
+// A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
+const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
+
+function parse(file, src) {
+  const r = parseSync(file, src, { sourceType: 'module' });
+  if (r.errors.length) throw new Error(`${file}: does not parse: ${r.errors[0].message}`);
+  r.program.comments = r.comments;
+  return r.program;
+}
+
+/** Each Identifier (and JSX name) of the tree that reads a name: keys, member properties and declared names left out. */
+function references(program) {
+  const refs = new Map();
+  const add = (n) => refs.set(n.name, (refs.get(n.name) ?? 0) + 1);
+  const skipped = new WeakSet();
+  const skip = { add: (n) => n && typeof n === 'object' && skipped.add(n), has: (n) => skipped.has(n) };
+  const walk = (node, parent) => {
+    if (!node || typeof node.type !== 'string') return;
+    if ((node.type === 'Identifier' || node.type === 'JSXIdentifier') && !skip.has(node)) add(node);
+    // Names that are not reads: an object key or class member name (not computed), a.b's b, an import or export's
+    // outer name, a declaration's own name (counted separately as its declaration).
+    if (
+      (node.type === 'Property' ||
+        node.type === 'MethodDefinition' ||
+        node.type === 'PropertyDefinition' ||
+        node.type === 'TSPropertySignature' ||
+        node.type === 'TSMethodSignature' ||
+        node.type === 'TSEnumMember' ||
+        node.type === 'AccessorProperty') &&
+      !node.computed &&
+      node.key &&
+      !(node.type === 'Property' && node.shorthand)
+    )
+      skip.add(node.key);
+    if (node.type === 'MemberExpression' && !node.computed) skip.add(node.property);
+    if (node.type === 'JSXMemberExpression') skip.add(node.property);
+    if (node.type === 'JSXAttribute') skip.add(node.name);
+    if (node.type === 'TSQualifiedName') skip.add(node.right);
+    if (node.type === 'ImportSpecifier') {
+      skip.add(node.imported);
+      skip.add(node.local);
+    }
+    if (node.type === 'ImportDefaultSpecifier' || node.type === 'ImportNamespaceSpecifier') skip.add(node.local);
+    if (node.type === 'ExportSpecifier' && parent?.source) {
+      skip.add(node.local);
+      skip.add(node.exported);
+    }
+    if (node.type === 'ExportSpecifier' && !parent?.source) skip.add(node.exported);
+    if (node.type === 'LabeledStatement' || node.type === 'BreakStatement' || node.type === 'ContinueStatement') skip.add(node.label);
+    if (TOP_DECL.has(node.type) && node.id) skip.add(node.id);
+    if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && parent?.top) skip.add(node.id);
+    for (const [k, v] of Object.entries(node)) {
+      if (k === 'parent' || k === 'top') continue;
+      if (Array.isArray(v)) for (const c of v) walk(c, node);
+      else if (v && typeof v === 'object') walk(v, node);
+    }
+  };
+  for (const s of program.body) {
+    const d = s.type === 'ExportNamedDeclaration' || s.type === 'ExportDefaultDeclaration' ? (s.declaration ?? s) : s;
+    if (d?.type === 'VariableDeclaration') d.top = true;
+    walk(s, null);
+  }
+  return refs;
+}
+
+const TOP_DECL = new Set([
+  'FunctionDeclaration',
+  'ClassDeclaration',
+  'TSInterfaceDeclaration',
+  'TSTypeAliasDeclaration',
+  'TSEnumDeclaration',
+  'TSDeclareFunction',
+  'TSModuleDeclaration',
+]);
+
+/** The names one top-level statement declares (its own, not exported ones), or [] when it declares none we remove. */
+function declared(s) {
+  if (TOP_DECL.has(s.type) && s.id?.type === 'Identifier') return [s.id.name];
+  if (s.type === 'VariableDeclaration')
+    return s.declarations.every((d) => d.id.type === 'Identifier') ? s.declarations.map((d) => d.id.name) : [];
+  return [];
+}
+
+/** `src` with the edits applied: [{ start, end, text }], none overlapping. */
+function apply(src, edits) {
+  let out = src;
+  for (const e of [...edits].sort((a, b) => b.start - a.start)) out = out.slice(0, e.start) + e.text + out.slice(e.end);
+  return out;
+}
+
+/** A statement's span with its own line's end, so a deleted statement leaves no blank line; its leading comments go too. */
+function span(src, s, comments) {
+  let start = s.start;
+  for (const c of [...comments].reverse()) {
+    if (c.end > start) continue;
+    if (/^\s*$/.test(src.slice(c.end, start)) && (src.slice(c.end, start).match(/\n/g) ?? []).length <= 1) start = c.start;
+    else if (c.end <= start) break;
+  }
+  let end = s.end;
+  const nl = /^[ \t]*\r?\n/.exec(src.slice(end));
+  if (nl) end += nl[0].length;
+  return { start, end };
+}
+
+/**
+ * `src` with `names` no longer exported: an `export` dropped from their declarations, their names dropped from
+ * `export { … }` lists (the list goes when it empties). Returns { src, missed } with the names it found nowhere.
+ */
+export function unexport(file, src, names) {
+  const want = new Set(names);
+  const found = new Set();
+  const program = parse(file, src);
+  const edits = [];
+  for (const s of program.body) {
+    if (s.type !== 'ExportNamedDeclaration') continue;
+    if (s.declaration) {
+      const own =
+        s.declaration.type === 'VariableDeclaration' ? s.declaration.declarations.map((d) => d.id?.name) : [s.declaration.id?.name];
+      const hit = own.filter((n) => want.has(n));
+      if (!hit.length) continue;
+      if (hit.length !== own.length) continue; // `export const a, b` with only one unused: left for a person (rare)
+      hit.forEach((n) => found.add(n));
+      edits.push({ start: s.start, end: s.declaration.start, text: '' });
+      continue;
+    }
+    const keep = s.specifiers.filter((sp) => !want.has(sp.exported.name ?? sp.exported.value));
+    if (keep.length === s.specifiers.length) continue;
+    s.specifiers.filter((sp) => !keep.includes(sp)).forEach((sp) => found.add(sp.exported.name ?? sp.exported.value));
+    if (!keep.length) edits.push({ ...span(src, s, program.comments ?? []), text: '' });
+    else {
+      const text = keep.map((sp) => src.slice(sp.start, sp.end)).join(', ');
+      edits.push({ start: s.specifiers[0].start, end: s.specifiers.at(-1).end, text });
+    }
+  }
+  return { src: apply(src, edits), missed: names.filter((n) => !found.has(n)) };
+}
+
+/**
+ * `src` with `names` dropped from its re-exports of `target` (`export { a, b } from './target.js'`); a list left empty
+ * goes. A name un-exported from `target` had no importer through these either: knip reads the chain whole.
+ */
+export function dropReexports(file, src, target, names, isFile) {
+  const want = new Set(names);
+  const program = parse(file, src);
+  const edits = [];
+  for (const s of program.body) {
+    if (s.type !== 'ExportNamedDeclaration' || !s.source || resolveSpecifier(file, s.source.value, isFile) !== target) continue;
+    const keep = s.specifiers.filter((sp) => !want.has(sp.local.name ?? sp.local.value));
+    if (keep.length === s.specifiers.length) continue;
+    if (!keep.length) edits.push({ ...span(src, s, program.comments ?? []), text: '' });
+    else
+      edits.push({
+        start: s.specifiers[0].start,
+        end: s.specifiers.at(-1).end,
+        text: keep.map((sp) => src.slice(sp.start, sp.end)).join(', '),
+      });
+  }
+  return apply(src, edits);
+}
+
+/**
+ * `src` without the top-level declarations of `candidates` that nothing in the file reads, nor those only they read,
+ * nor import names nothing reads (an import left with no name goes whole; a side-effect import `import 'x'` stays).
+ * Exported declarations always stay.
+ */
+export function prune(file, src, candidates) {
+  let cur = src;
+  let pending = new Set(candidates);
+  for (let round = 0; round < 50; round++) {
+    const program = parse(file, cur);
+    const refs = references(program);
+    const edits = [];
+    const next = new Set();
+    for (const s of program.body) {
+      const names = declared(s);
+      if (!names.length || !names.some((n) => pending.has(n))) continue;
+      if (names.some((n) => (refs.get(n) ?? 0) > 0)) continue;
+      edits.push({ ...span(cur, s, program.comments ?? []), text: '' });
+      // What only this statement read may now be unused: try those names next round.
+      for (const n of references({ body: [s] }).keys()) next.add(n);
+    }
+    for (const s of program.body) {
+      if (s.type !== 'ImportDeclaration' || !s.specifiers?.length) continue;
+      const used = s.specifiers.filter((sp) => (refs.get(sp.local.name) ?? 0) > 0);
+      if (used.length === s.specifiers.length) continue;
+      if (!used.length) edits.push({ ...span(cur, s, []), text: '' });
+      else if (!used.some((sp) => sp.type !== 'ImportSpecifier')) {
+        const open = cur.indexOf('{', s.start);
+        const close = cur.lastIndexOf('}', s.source.start);
+        const named = used.map((sp) => cur.slice(sp.start, sp.end)).join(', ');
+        edits.push({ start: open, end: close + 1, text: `{ ${named} }` });
+      } else continue; // a default or namespace import beside unused named ones: left as it is
+    }
+    if (!edits.length) break;
+    cur = apply(cur, edits);
+    pending = next;
+  }
+  return cur;
+}
+
+const SOURCE = /\.[cm]?[jt]sx?$/;
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** The repo path a relative specifier in `from` names, `.js` read as its `.ts`/`.tsx` source, or null. */
+export function resolveSpecifier(from, spec, exists) {
+  const base = posix.normalize(posix.join(posix.dirname(from), spec));
+  const stem = base.replace(/\.[cm]?jsx?$/, '');
+  for (const c of [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.js`, `${stem}.mjs`, `${base}/index.ts`, `${base}/index.tsx`])
+    if (exists(c)) return c;
+  return null;
+}
+
+/**
+ * `files` and every file of `dead` (knip's dead files, baseline included) that imports or re-exports one of them or one
+ * of `edited` (whose exports this round took away), until no more: deleting a file or an export must not break a file
+ * that still names it (svc-trade's copy/index.ts re-exported names the cut un-exported). `tracked`: the repo's files.
+ */
+export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync, edited = []) {
+  const all = new Set(tracked);
+  const out = new Set(files);
+  const exists = (p) => all.has(p);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const d of dead) {
+      if (out.has(d) || !SOURCE.test(d) || !isFile(d)) continue;
+      for (const m of read(d).matchAll(SPECIFIER)) {
+        const to = resolveSpecifier(d, m[1], exists) ?? '';
+        if (out.has(to) || edited.includes(to)) {
+          out.add(d);
+          grew = true;
+          break;
+        }
+      }
+    }
+  }
+  return [...out];
+}
+
+/**
+ * The files of `files` another kept file names by path (`market-halt-notice.ts` in svc-notify's event-href-targets
+ * test, a service path a journey cites): knip sees imports, not a path read, so deleting one breaks its reader. Read by
+ * `grep(needle)`, the tracked files holding it; `gone`: files leaving now, whose mentions don't count.
+ */
+export function cited(files, grep, gone) {
+  const out = [];
+  for (const f of files) {
+    if (!SOURCE.test(f)) continue;
+    const base = f.split('/').pop();
+    const needle = /^index\.[cm]?[jt]sx?$/.test(base) ? f.split('/').slice(-2).join('/') : base;
+    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !h.endsWith('test-file-seconds.json'));
+    if (by.length) out.push({ file: f, by });
+  }
+  return out;
+}
+
+// Files whose mention of a path is history or a fixture, never a read: a test listed there may go.
+const NOT_A_READ = /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|\.md$/;
+const PATH_CH = /[\w.@/-]/;
+
+/** The paths `text` (the file `from`) names that end in a test file name, read as the file names them: from the repo root,
+ *  from `from`'s folder, from its package or its package's src. */
+export function namedTestPaths(from, text) {
+  const out = new Set();
+  const parts = from.split('/');
+  const pkg = ['services', 'packages', 'apps'].includes(parts[0]) ? parts.slice(0, 2).join('/') : '';
+  for (const mark of ['.test.', '.spec.']) {
+    for (let i = text.indexOf(mark); i >= 0; i = text.indexOf(mark, i + 1)) {
+      let a = i;
+      while (a > 0 && PATH_CH.test(text[a - 1])) a--;
+      let b = i + mark.length;
+      while (b < text.length && /\w/.test(text[b])) b++;
+      const tok = text.slice(a, b);
+      for (const c of [tok, posix.join(posix.dirname(from), tok), pkg && posix.join(pkg, tok), pkg && posix.join(pkg, 'src', tok)])
+        if (c) out.add(posix.normalize(c));
+    }
+  }
+  return out;
+}
+
+/** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
+ *  evidence, a source-text verdict's guard): deleting one turns that file's check red. `files`: the tracked files. */
+export function namedTests(tests, files, read) {
+  const leaving = new Set(tests);
+  const out = new Set();
+  for (const f of files) {
+    if (leaving.has(f) || NOT_A_READ.test(f)) continue;
+    for (const p of namedTestPaths(f, read(f))) if (leaving.has(p)) out.add(p);
+  }
+  return [...out].sort();
+}
+
+/**
+ * The test files of `tests` that reach any of `targets`, directly or through files of `between` (code leaving with this
+ * cut): keeping those tests keeps the targets reached. `read` gives a file's text as it was before the cut.
+ */
+export function reachers(tests, targets, between, read, isFile) {
+  const reached = new Set(targets);
+  const pool = [...between].filter((f) => !reached.has(f));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of pool) {
+      if (reached.has(f)) continue;
+      for (const m of read(f).matchAll(SPECIFIER))
+        if (reached.has(resolveSpecifier(f, m[1], isFile) ?? '')) {
+          reached.add(f);
+          grew = true;
+          break;
+        }
+    }
+  }
+  const byImport = tests.filter((t) => [...read(t).matchAll(SPECIFIER)].some((m) => reached.has(resolveSpecifier(t, m[1], isFile) ?? '')));
+  // A target no import reaches was reached by path (`new URL('../../../public/push-sw.js', import.meta.url)`): the tests
+  // naming its file name.
+  const unreached = targets.filter(
+    (t) => !byImport.some((b) => [...read(b).matchAll(SPECIFIER)].some((m) => resolveSpecifier(b, m[1], isFile) === t)),
+  );
+  const byName = unreached.length
+    ? tests.filter((t) => !byImport.includes(t) && unreached.some((u) => read(t).includes(u.split('/').pop())))
+    : [];
+  return [...byImport, ...byName];
+}
+
+let trackedCache = null;
+const trackedNow = () => (trackedCache ??= new Set(git(['ls-files']).stdout.split('\n')));
+
+const git = (args) => spawnSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
+
+function main() {
+  const at = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
+  const list = readFileSync(at('--list'), 'utf8')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const rounds = Number(at('--rounds', 8));
+  const root = process.cwd();
+  // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
+  const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
+  const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const naming = git(['grep', '-l', '-I', '-e', '.test.', '-e', '.spec.']).stdout.split('\n').filter(Boolean);
+  const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
+  if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
+  const gone = listed.filter((f) => !named.has(f));
+  for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
+  console.log(`deleted ${gone.length} test file(s)`);
+  const touched = new Set();
+  const removed = [];
+  const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+  for (let r = 1; r <= rounds; r++) {
+    const found = findingsOf(runKnip(root));
+    const { added } = compare(found, baseline);
+    if (!added.length) break;
+    const exportsBy = new Map();
+    for (const f of added.filter((x) => x.includes('#'))) {
+      const [file, name] = f.split('#');
+      if (!exportsBy.has(file)) exportsBy.set(file, []);
+      exportsBy.get(file).push(name);
+    }
+    let edited = 0;
+    const editedNow = [];
+    const binary = [];
+    for (const [file, names] of exportsBy) {
+      if (!existsSync(file) || !/\.[cm]?[jt]sx?$/.test(file)) continue;
+      const before = readFileSync(file, 'utf8');
+      if (before.includes('\0')) {
+        binary.push(file); // git shows no text diff of it, so no reviewer could read the edit
+        continue;
+      }
+      const { src } = unexport(file, before, names);
+      const after = prune(file, src, names);
+      if (after !== before) {
+        writeFileSync(file, after);
+        touched.add(file);
+        editedNow.push(file);
+        edited++;
+      }
+      // Files re-exporting a name taken away here (svc-trade's algo/index.ts): the name leaves their lists too.
+      const tracked = trackedNow();
+      const base = file
+        .split('/')
+        .pop()
+        .replace(/\.[cm]?[jt]sx?$/, '');
+      for (const r of git(['grep', '-l', '-F', '--', `/${base}`])
+        .stdout.split('\n')
+        .filter((f) => SOURCE.test(f) && f !== file && existsSync(f))) {
+        const text = readFileSync(r, 'utf8');
+        const out = dropReexports(r, text, file, names, (p) => tracked.has(p));
+        if (out !== text) {
+          writeFileSync(r, out);
+          touched.add(r);
+          editedNow.push(r);
+        }
+      }
+    }
+    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
+    // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
+    // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
+    const files = withDeadReferrers(
+      added.filter(deletable),
+      new Set(found.filter(deletable)),
+      git(['ls-files']).stdout.split('\n'),
+      undefined,
+      undefined,
+      editedNow,
+    );
+    const leaving = new Set([...gone, ...removed, ...files]);
+    const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
+    const kept = [...cited(files, grep, leaving), ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] }))];
+    if (kept.length) {
+      // A file another file reads by path stays reached: the tests that reached it stay, and the cut starts again
+      // without them (an edit made already could have taken away what they import).
+      const tracked = new Set(git(['ls-tree', '-r', '--name-only', 'HEAD']).stdout.split('\n'));
+      const before = (f) => git(['show', `HEAD:${f}`]).stdout;
+      const keep = reachers(
+        gone,
+        kept.map((k) => k.file),
+        [...files, ...removed, ...touched],
+        before,
+        (p) => tracked.has(p),
+      );
+      for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
+      const out = at('--keep-out');
+      if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
+      console.log(`restart without ${keep.length} test file(s) that reach them${out ? ` (listed in ${out})` : ''}`);
+      if (!keep.length) {
+        console.log('no test of this cut reaches them: left for a person');
+        process.exitCode = 1;
+        return;
+      }
+      process.exitCode = 3;
+      return;
+    }
+    for (const f of files) {
+      rmSync(f);
+      removed.push(f);
+    }
+    console.log(`round ${r}: ${added.length} new finding(s); deleted ${files.length} file(s), edited ${edited}`);
+    if (!files.length && !edited) break;
+  }
+  // Imports a pruned file still names but no longer reads, in every file it touched.
+  for (const f of touched) if (existsSync(f)) writeFileSync(f, prune(f, readFileSync(f, 'utf8'), []));
+  const fmt = [...touched].filter((f) => existsSync(f));
+  if (fmt.length)
+    spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ...fmt], { stdio: 'inherit' });
+  // dead-code.mjs drops the baseline rows the deletion cleared, and fails on any finding still new: left for a person.
+  const dc = spawnSync(process.execPath, ['tooling/ci/dead-code.mjs', '--write'], { stdio: 'inherit' });
+  // A package whose tests no longer read another package's files: turbo's cache keys follow (cross-package-reads gate).
+  spawnSync(process.execPath, ['tooling/ci/cross-package-reads.mjs', '--write-turbo'], { stdio: 'inherit' });
+  spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', 'turbo.json'], { stdio: 'inherit' });
+  touched.add('turbo.json');
+  // Only what it changed is staged: a copy of this tool beside the change stays out of it.
+  const staged = [...removed, ...touched, BASELINE];
+  for (let i = 0; i < staged.length; i += 200) git(['add', '-A', '--', ...staged.slice(i, i + 200)]);
+  if (dc.status !== 0) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();

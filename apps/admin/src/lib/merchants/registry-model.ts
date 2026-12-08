@@ -317,7 +317,7 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /(?=[A-Za-z0-9+/=_-]*[A-Za-z])(?=[A-Za-z0-9+/=_-]*\d)[A-Za-z0-9+/=_-]{32,}/,
 ];
 
-export function looksSecretLike(text: string): boolean {
+function looksSecretLike(text: string): boolean {
   return SECRET_PATTERNS.some((p) => p.test(text));
 }
 

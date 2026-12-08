@@ -7,10 +7,8 @@ import {
   FX_NOT_SPOT_CODE,
   assertFxHolidayNamedDegrade,
   assertFxSeparateFromSpot,
-  fxNamedDegrade,
   isFxProduct,
 } from './fx-product.js';
-import { FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { TradeError, type Market } from './types.js';
 
 const EURUSD: Market = {
@@ -39,18 +37,6 @@ describe('R-fx product separation + named holiday degrade', () => {
   it('names FX vs crypto', () => {
     expect(isFxProduct(EURUSD)).toBe(true);
     expect(isFxProduct(BTC)).toBe(false);
-  });
-
-  it('productStatus names convert refuse, unpublished holiday, rail socket', () => {
-    const d = fxNamedDegrade();
-    expect(d.product).toBe('fx');
-    expect(d.separateFromSpot).toBe(true);
-    expect(d.convert).toBe('refused');
-    expect(d.matching).toBe('not_spot_book');
-    expect(d.holidayCalendar.published).toBe(false);
-    expect(d.holidayCalendar.residual).toMatch(/never invent days/i);
-    expect(d.rail.published).toBe(false);
-    expect(d.rail.socket).toBe(FOREX_SETTLEMENT_SOCKET);
   });
 
   it('convert/TWAP on FX refuse before any book walk', () => {

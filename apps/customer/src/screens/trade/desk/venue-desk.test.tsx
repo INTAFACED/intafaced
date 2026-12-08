@@ -685,8 +685,4 @@ describe('a price the venue refuses for its significant figures is refused on th
     expect(ticketProblem(buy('9500.12'), CAPPED, null)).toBe('price_step');
     expect(ticketProblem(buy('123456'), CAPPED, null)).toBeNull();
   });
-
-  it('a market that publishes no cap keeps its tick alone', () => {
-    expect(ticketProblem(limitBuy, MARKET, null)).toBeNull();
-  });
 });

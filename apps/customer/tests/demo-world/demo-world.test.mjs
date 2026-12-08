@@ -8,6 +8,7 @@ import {
   venueBestPricesReadSchema,
   venueBookReadSchema,
   venueCandlesReadSchema,
+  venueChartCandlesReadSchema,
   venueConvertHistorySchema,
   venueFeeTierSchema,
   venuePublicFeesSchema,
@@ -59,6 +60,17 @@ describe('the demo world', () => {
       expect(read(`/api/v1/venue/book?symbol=${symbol}&depth=10`).json.value.bids.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/trades?symbol=${symbol}&limit=30`).json.value.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/candles?symbol=${symbol}&interval=15m&limit=240`).json.value.length).toBeGreaterThan(100);
+    }
+  });
+
+  it("answers the chart's candle read from the recorded venue candles, the newest as many as asked", () => {
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+      const day = venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1h&limit=24`).json);
+      const hours = read(`/api/v1/venue/candles?symbol=${symbol}&interval=1h&limit=240`).json.value;
+      expect(day.value).toEqual(hours.slice(-24));
+      expect(
+        venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1d&limit=365`).json).value.length,
+      ).toBeGreaterThan(100);
     }
   });
 

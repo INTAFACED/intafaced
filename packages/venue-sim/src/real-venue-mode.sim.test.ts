@@ -13,7 +13,6 @@ import {
   TEST_VENUE_FEE_TIERS,
   TEST_VENUE_MARKETS,
   TestVenueSimulator,
-  WEIGHT_CALLER_HEADER,
   answerTestVenue,
   startTestVenueServer,
   type SimOptions,
@@ -317,27 +316,6 @@ describe('strict real-venue mode', () => {
     expect((await answerTestVenue(sim, 'POST', '/balances', '{}'))[0]).toBe(429);
   });
 
-  it('charges a request carrying the journey caller header to the journey budget over HTTP, and any other to the app', async () => {
-    const started = await startTestVenueServer({
-      host: '127.0.0.1',
-      port: 0,
-      appEnv: 'test',
-      realVenue: REAL_VENUE,
-      weightBudgetPerMinute: 20,
-    } as Parameters<typeof startTestVenueServer>[0]);
-    const markets = (headers: Record<string, string> = {}) =>
-      fetch(`${started.url}/markets`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
-    try {
-      expect((await markets()).status).toBe(200);
-      expect((await markets()).status).toBe(429);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'someone-else' })).status).toBe(429);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(200);
-      expect((await markets({ [WEIGHT_CALLER_HEADER]: 'journey' })).status).toBe(429);
-    } finally {
-      await new Promise<void>((resolve) => started.server.close(() => resolve()));
-    }
-  });
-
   it('starts an HTTP server in strict real-venue mode with Retry-After on HTTP 429', async () => {
     const started = await startTestVenueServer({
       host: '127.0.0.1',
@@ -345,6 +323,8 @@ describe('strict real-venue mode', () => {
       appEnv: 'test',
       realVenue: REAL_VENUE,
       weightBudgetPerMinute: 20,
+      // The budget is a UTC minute on the venue's clock: a pinned clock keeps every call in one minute.
+      clock: () => new Date(Date.UTC(2026, 11, 7, 12, 0, 30)),
     } as Parameters<typeof startTestVenueServer>[0]);
     try {
       const health = await (await fetch(`${started.url}/health`)).json();

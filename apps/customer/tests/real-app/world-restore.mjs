@@ -34,11 +34,14 @@ function worldOf(file) {
   }
 }
 
-/** Whether the TEST market maker is running (`local-test-market.mjs status` exits 0 only then). */
+/**
+ * Whether the TEST market maker is running and logging (`local-test-market.mjs status` says `ok`). Its exit 0 alone also
+ * means never started or off with custody, and a restore then waited its whole MAKER_SETTLE_MS for cycles nothing would
+ * run (90 s of every local-test-market.test.mjs run).
+ */
 function marketRunning() {
   try {
-    tool('local-test-market.mjs', 'status');
-    return true;
+    return /^test market: ok \(/m.test(tool('local-test-market.mjs', 'status'));
   } catch {
     return false;
   }
