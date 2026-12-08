@@ -604,7 +604,7 @@ export async function revokeDeveloperKey(deps: DeveloperKeysDeps, userId: string
   const reason = checkRevokeReason(input.reason);
   const updated = await deps.sql<KeyRow[]>`
     UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'owner', revoke_reason = ${reason}
-    WHERE id = ${input.keyId} AND user_id = ${userId} AND revoked = false
+    WHERE id = ${input.keyId} AND user_id = ${userId} AND revoked = true
     RETURNING ${deps.sql.unsafe(KEY_COLUMNS)}
   `;
   if (updated[0]) return { record: toRecord(updated[0]), changed: true };
