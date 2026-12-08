@@ -4708,6 +4708,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
             : refused('order_final', `the order is already ${existing.order.status}`);
         }
         this.recordCancelLag(state, existing, lagCancel);
+        existing.order = { ...existing.order, locked: ZERO };
         this.release(existing, 'canceled');
         return accepted(existing.order.venueOrderId, existing.order);
       }
