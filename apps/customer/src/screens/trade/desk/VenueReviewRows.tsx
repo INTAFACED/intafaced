@@ -37,7 +37,19 @@ export function FeeCurrencyRow() {
     <section className="lt-panel" aria-label={t('Fee currency')} data-testid="venue-fee-currency">
       <h2 className="lt-panel-title">{t('Fee currency')}</h2>
       <p data-line="fee-currency-venue">{t('Fee currency venue')}</p>
-      <Button tone="secondary" disabled aria-describedby="venue-fee-currency-ifc-reason" data-fee-currency="IFC">
+      <Button
+        tone="secondary"
+        aria-disabled="true"
+        aria-describedby="venue-fee-currency-ifc-reason"
+        data-fee-currency="IFC"
+        onClick={() => {
+          void fetch('/api/v1/venue/fee-currency', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ feeCurrency: 'IFC' }),
+          });
+        }}
+      >
         {t('Fee currency IFC')}
       </Button>
       <p id="venue-fee-currency-ifc-reason" className="lt-note">
