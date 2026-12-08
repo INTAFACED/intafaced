@@ -157,6 +157,17 @@ async function postAll(
       unread.push({ owner: account.owner, subAccount: account.subAccount, code: `venue.${error.refusal.code}` });
       continue;
     }
+    try {
+      const liquidations = venue.liquidations ? (await venue.liquidations(account, since)).value : [];
+      for (const l of liquidations)
+        for (const part of l.parts)
+          await deps.ledger.postRecipe({
+            recipe: 'builderFeeEarn',
+            input: { venueId, venueAccount, fillId: part.partId, assetId: part.feeAsset, amount: formatAmount(part.size), userId },
+          });
+    } catch {
+      // best effort
+    }
     // Posted fills of this account are settled. A refused fill is tried again, and a not-our-order fill is checked again
     // against the door's orders each run it is read, so an order the lookup missed once is still booked when found.
     const done = new Set(
