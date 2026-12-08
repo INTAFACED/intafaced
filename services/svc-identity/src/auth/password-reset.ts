@@ -323,7 +323,7 @@ export async function requestPasswordReset(
   deps: PasswordResetDeps,
   input: { email: string; sourceIp?: string | undefined },
 ): Promise<{ accepted: true }> {
-  requireMail(deps);
+  requireBudget(deps);
   await openFlow(deps, { kind: 'password_reset', email: input.email, sourceIp: input.sourceIp });
   return { accepted: true };
 }
