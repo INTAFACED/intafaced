@@ -19,11 +19,18 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
-import { Ticket } from './VenueTicket';
-import { Blotter, RecentOrders } from './VenueBlotter';
+import { Suspense } from 'react';
+import type { Ticket as TicketView } from './VenueTicket';
+import type { Blotter as BlotterView, RecentOrders as RecentOrdersView } from './VenueBlotter';
+import { lazyRoom } from '../../../shared/lazy-room';
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';
+
+/** The ticket, the blotter and the recent orders load when the layout draws them: a phone opens on the chart. */
+const Ticket = lazyRoom(() => import('./VenueTicket').then((m) => ({ default: m.Ticket })));
+const Blotter = lazyRoom(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
+const RecentOrders = lazyRoom(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
 
 /** A position's fee basis from the account's fills and the market it is on (J-derivatives-32). */
 export function basisIn(p: VenuePosition, fills: readonly VenueFill[], perps: readonly VenueMarket[], status: VenueUp) {
@@ -84,19 +91,33 @@ export function UnlistedNotice({ owner, unlisted, shown }: { owner: string | nul
 }
 
 /** The order ticket, with the account's record read here. */
-export function TicketRead(props: Omit<React.ComponentProps<typeof Ticket>, 'account'>) {
-  return <Ticket {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+export function TicketRead(props: Omit<React.ComponentProps<typeof TicketView>, 'account'>) {
+  const account = useVenueAccount(props.owner, { positions: true });
+  return (
+    <Suspense fallback={null}>
+      <Ticket {...props} account={account} />
+    </Suspense>
+  );
 }
 
 /** The positions, orders and history tabs, with the account's record read here. */
-export function BlotterRead(props: Omit<React.ComponentProps<typeof Blotter>, 'account'>) {
-  return <Blotter {...props} account={useVenueAccount(props.owner, { positions: true })} />;
+export function BlotterRead(props: Omit<React.ComponentProps<typeof BlotterView>, 'account'>) {
+  const account = useVenueAccount(props.owner, { positions: true });
+  return (
+    <Suspense fallback={null}>
+      <Blotter {...props} account={account} />
+    </Suspense>
+  );
 }
 
 /** The wallet's last orders, with its fills read here. */
-export function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrders>, 'fills'>) {
+export function RecentOrdersRead(props: Omit<React.ComponentProps<typeof RecentOrdersView>, 'fills'>) {
   const account = useVenueAccount(props.owner, { positions: true });
-  return <RecentOrders {...props} fills={account.fills.data?.value ?? null} />;
+  return (
+    <Suspense fallback={null}>
+      <RecentOrders {...props} fills={account.fills.data?.value ?? null} />
+    </Suspense>
+  );
 }
 
 /** The balances under the ticket and the collateral they hold, with a balances read's refusal. */

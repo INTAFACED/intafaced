@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { Suspense, useCallback, useContext, useMemo, useState } from 'react';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -20,7 +20,6 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
-import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { betaRooms } from '../../../app/beta-volt';
 import { ChartLookContext } from '../../charts/chart-look';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -32,7 +31,6 @@ import { useBreakeven } from './use-breakeven';
 import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
-import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { EntryExits } from './EntryExits';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
@@ -55,6 +53,13 @@ import {
   type AccountRowBase,
 } from './desk-reads';
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
+import { lazyRoom } from '../../../shared/lazy-room';
+
+/** Panels the layout may not draw on the first paint load when drawn. */
+const AllVenuesPositions = lazyRoom(() =>
+  import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
+);
+const VenueAccountPanel = lazyRoom(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
 
 /** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
@@ -236,7 +241,14 @@ export function Contracts({
     onBreakeven: (symbol: string) => void breakeven.run(symbol, 'row'),
     breakevenBusy: breakeven.busy,
     breakevenNote: (symbol: string) => breakeven.noteAt('row', symbol),
-    desk: { onTrade: toTicketField, allVenues: <AllVenuesPositions status={status} run={run} /> },
+    desk: {
+      onTrade: toTicketField,
+      allVenues: (
+        <Suspense fallback={null}>
+          <AllVenuesPositions status={status} run={run} />
+        </Suspense>
+      ),
+    },
   });
   const question = betaRooms() ? <BetaMoveFromReads owner={owner} /> : null;
   const blotter = (
@@ -253,7 +265,11 @@ export function Contracts({
         </section>
       )}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
-      {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+      {owner ? (
+        <Suspense fallback={null}>
+          <VenueAccountPanel status={status} owner={owner} />
+        </Suspense>
+      ) : null}
     </div>
   );
   const specs = (
