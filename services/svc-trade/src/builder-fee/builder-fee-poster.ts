@@ -186,7 +186,7 @@ async function postAll(
       try {
         const tx = await deps.ledger.postRecipe({
           recipe: 'builderFeeEarn',
-          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(fill.builderFee), userId },
+          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(fill.builderFee + fill.venueFee), userId },
         });
         await deps.store.record({ ...base, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
         posted += 1;
