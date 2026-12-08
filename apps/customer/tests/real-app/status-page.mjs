@@ -113,11 +113,3 @@ export function failingNonce(token, bits) {
     if (!statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
   }
 }
-
-/** A nonce whose proof of work holds for `token` at `bits`, as the browser's form finds one. */
-export function passingNonce(token, bits) {
-  for (let i = 0; ; i += 1) {
-    const nonce = i.toString(36);
-    if (statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
-  }
-}
