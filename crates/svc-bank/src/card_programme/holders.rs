@@ -592,7 +592,7 @@ fn cardholder_funds(d: &Deps<'_>, user_id: &str) -> Result<Json, Refusal> {
         c.query(
             "SELECT k.asset_id, \
                     COALESCE(SUM(GREATEST(a.amount - COALESCE(( \
-                      SELECT SUM(s.amount) FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.status = 'settled' \
+                      SELECT SUM(s.amount) FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.kind = 'reversal' AND s.status = 'settled' \
                     ), 0), 0)) FILTER (WHERE a.decision = 'approved' AND a.status = 'settled'), 0)::text, \
                     COALESCE(SUM(( \
                       SELECT COALESCE(SUM(s.amount), 0) FROM bank.card_settlements s \
