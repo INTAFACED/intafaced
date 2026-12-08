@@ -40,6 +40,10 @@ export class SqlBuilderModeAlertStore implements BuilderModeAlertStore {
   constructor(private readonly sql: Sql) {}
 
   async open(a: Parameters<BuilderModeAlertStore['open']>[0]): Promise<BuilderModeAlert | null> {
+    await this.sql`
+      UPDATE trade.builder_mode_alerts
+         SET cleared_at = ${a.at}, cleared_mode = ${a.modeSeen}, updated_at = now()
+       WHERE venue_id = ${a.venueId} AND builder = ${a.builder} AND cleared_at IS NULL`;
     const rows = await this.sql`
       INSERT INTO trade.builder_mode_alerts (venue_id, builder, mode_seen, required_mode, contact, opened_at)
       VALUES (${a.venueId}, ${a.builder}, ${a.modeSeen}, ${a.requiredMode}, ${a.contact}, ${a.at})
