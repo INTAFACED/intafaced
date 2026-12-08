@@ -516,8 +516,6 @@ export function VenueWalletRoom() {
         setWithdrawal({ amount: withdrawn, record });
         if (record.status !== 'pending') {
           setUnsettledNonce(null);
-          const next = await readVenueFigure(account, summary, owner);
-          if (mounted.current && next) setFigure(next);
           return;
         }
       }
