@@ -8,6 +8,7 @@ import {
   dynamicReads,
   emptied,
   namedTests,
+  dropClockReaders,
   prune,
   reachers,
   readsBuildOf,
@@ -195,7 +196,7 @@ test('a target reached by path, not import, keeps the tests naming its file (cus
   );
 });
 
-test('a test another kept file names by path stays: a done bar, the tracker, a verdict; history, fixtures and docs never hold one', () => {
+test('a test another kept file names by path stays: a done bar, the tracker; history, fixtures and docs never hold one', () => {
   const tests = [
     'services/svc-notify/src/alerts/evaluate.test.ts',
     'services/svc-notify/src/a.test.ts',
@@ -216,6 +217,29 @@ test('a test another kept file names by path stays: a done bar, the tracker, a v
     namedTests(tests, Object.keys(text), (f) => text[f]),
     ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
   );
+});
+
+test('a list about tests never holds one: the source-text verdicts (a finished purge) and clock-readers.json', () => {
+  const tests = ['services/svc-pay/src/a.test.ts', 'apps/customer/src/b.test.ts', 'services/svc-pay/src/c.test.ts'];
+  const text = {
+    'tooling/lint/source-text/verdicts/pay.json':
+      '[{ "file": "services/svc-pay/src/a.test.ts", "guard": { "kind": "test", "ref": "services/svc-pay/src/c.test.ts#t" } }]',
+    'apps/customer/scripts/clock-readers.json': '{ "files": ["src/b.test.ts"] }',
+    'tooling/lint/source-text/verdicts/nested/x.json': '"services/svc-pay/src/c.test.ts"',
+  };
+  assert.deepEqual(
+    namedTests(tests, Object.keys(text), (f) => text[f]),
+    ['services/svc-pay/src/c.test.ts'],
+  );
+});
+
+test('clock-readers.json loses the deleted customer tests and nothing else; with none of them it is left as it was', () => {
+  const text = `${JSON.stringify({ about: 'x', files: ['src/a.test.ts', 'src/b.test.ts', 'tests/c.test.ts'] }, null, 2)}\n`;
+  assert.deepEqual(JSON.parse(dropClockReaders(text, ['apps/customer/src/a.test.ts', 'services/svc-pay/src/b.test.ts'])), {
+    about: 'x',
+    files: ['src/b.test.ts', 'tests/c.test.ts'],
+  });
+  assert.equal(dropClockReaders(text, ['apps/admin/src/a.test.ts']), text);
 });
 
 test('a test a kept file imports stays (customer desk money-paths.test.ts imports data/money-paths.test)', () => {

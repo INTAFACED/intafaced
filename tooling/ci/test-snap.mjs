@@ -285,8 +285,20 @@ export function cited(files, grep, gone) {
   return out;
 }
 
-// Files whose mention of a path is history or a fixture, never a read: a test listed there may go.
-const NOT_A_READ = /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|\.md$/;
+// Files whose mention of a path is history, a fixture or a list about tests, never a read: a test listed there may go.
+// The source-text verdicts are the record of a finished purge (`garden/no-source-text-test` is an error, so no site is
+// left for classify.mjs to check a guard of); the clock-readers list loses the deleted files (`dropClockReaders`).
+const NOT_A_READ =
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^apps\/customer\/scripts\/clock-readers\.json$|\.md$/;
+
+const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
+/** clock-readers.json's text without the deleted test files (it lists them from the package root), or the same text. */
+export function dropClockReaders(text, gone) {
+  const leaving = new Set(gone.filter((f) => f.startsWith('apps/customer/')).map((f) => f.slice('apps/customer/'.length)));
+  const list = JSON.parse(text);
+  const files = list.files.filter((f) => !leaving.has(f));
+  return files.length === list.files.length ? text : `${JSON.stringify({ ...list, files }, null, 2)}\n`;
+}
 const PATH_CH = /[\w.@/-]/;
 
 /** The paths `text` (the file `from`) names that end in a test file name, read as the file names them: from the repo root,
@@ -481,6 +493,14 @@ function main() {
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
+  if (existsSync(CLOCK_READERS)) {
+    const text = readFileSync(CLOCK_READERS, 'utf8');
+    const out = dropClockReaders(text, gone);
+    if (out !== text) {
+      writeFileSync(CLOCK_READERS, out);
+      touched.add(CLOCK_READERS);
+    }
+  }
   for (const pkg of emptied(gone, trackedNow())) {
     const file = join(pkg, 'package.json');
     const text = readFileSync(file, 'utf8');
