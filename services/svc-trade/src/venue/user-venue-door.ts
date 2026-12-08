@@ -2916,7 +2916,10 @@ export class UserVenueDoor {
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
-    const warnings = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts });
+    // A daily loss check that throws never holds the prepare up: it is checked again at submit.
+    const warnings: readonly DailyLossWarning[] = await this.dailyLossAdmits({ principal, venue, account, intent: finalIntent, caller: opts }).catch(
+      () => [],
+    );
 
     // A new market order is bounded before the venue is asked to prepare it. A stored one was bounded when it was
     // prepared, and its retry returns those same bytes, so a moved book never changes the intent sent for a key.
