@@ -210,7 +210,7 @@ export function VenueDeposit(props: {
           </div>
           <div>
             <dt>{t('walletGas', { gas: gas.symbol })}</dt>
-            <dd data-testid="wallet-gas-balance">{shown(wallets.gas, gas.symbol)}</dd>
+            <dd data-testid="wallet-gas-balance">{shown(wallets.token, gas.symbol)}</dd>
           </div>
           <div>
             <dt>{t('walletAsOf')}</dt>
