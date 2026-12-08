@@ -611,7 +611,7 @@ export function PerpsChart({
               ) : (
                 <PriceChart
                   candles={chart}
-                  mode={look.mode}
+                  mode={spot ? 'line' : look.mode}
                   colourToken={chartColourToken(look)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
