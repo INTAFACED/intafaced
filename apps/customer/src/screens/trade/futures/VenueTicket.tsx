@@ -809,7 +809,9 @@ export function Ticket({
     if (waits !== null) return;
     sending.current = true;
     setRing(review.intent.side);
-    const answer = await run(review.intent);
+    // A size typed in dollars is sized again at the price sent.
+    const resized = value !== null ? sizeFromValue({ value, price: review.intent.price, lot: market.tickSize, minNotional: null }) : null;
+    const answer = await run(resized?.ok ? { ...review.intent, amount: resized.size } : review.intent);
     sending.current = false;
     hold(answer, review.intent);
     setResult(answer);
