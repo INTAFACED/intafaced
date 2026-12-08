@@ -308,7 +308,7 @@ export class GuestRequests {
     const { id, secret } = splitToken(supportGuestVerifyInputSchema.parse(raw).token);
     const [found] = await this.sql<Row[]>`SELECT * FROM support.guest_requests WHERE token_id = ${id}`;
     if (!found || found.erased_at !== null || !hashMatches(secret, found.token_hash)) throw linkInvalid();
-    if (found.token_expires_at === null || found.token_expires_at.getTime() <= this.now().getTime()) throw linkExpired();
+    if (found.token_expires_at === null || found.token_expires_at.getTime() <= this.now().getTime()) throw linkInvalid();
     // The ticket's key is the request id, so a crash after it is made and before the row says so is mended by the next use.
     const ticket = await this.desk.createTicket({
       userId: ownerOf(found.id),
