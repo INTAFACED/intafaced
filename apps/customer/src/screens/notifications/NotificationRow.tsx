@@ -65,7 +65,7 @@ export function NotificationRow({
     </>
   );
   const handle = (event: MouseEvent) => {
-    if (unread) onOpen(item);
+    if (unread && !href) onOpen(item);
     if (!href) return;
     onNavigate?.(href);
     // Popover only: it sits outside the page's own link handler, so a plain left-click goes there from here.
