@@ -42,7 +42,7 @@ const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** The activity window: the last ACTIVITY_DAYS whole UTC days, ending today. */
 export function activityWindow(now: Date): { from: string; to: string } {
-  return { from: utcDay(now.getTime() - (ACTIVITY_DAYS - 1) * DAY_MS), to: utcDay(now.getTime()) };
+  return { from: utcDay(now.getTime() - (ACTIVITY_DAYS - 1) * DAY_MS), to: utcDay(now.getTime() + DAY_MS) };
 }
 
 /** A count as the table shows it: the number, or "not recorded" for a day the service did not record. Never zero for a gap. */
