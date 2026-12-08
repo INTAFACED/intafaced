@@ -1169,13 +1169,9 @@ pub fn start(
         }
         if let Some(rules) = &q.ip_allow {
             let address = client_address.map(unmapped);
-            let Some(address) = address.filter(|a| is_ip(a) != 0) else {
-                return refuse(
-                    "academy.ip_unreadable the caller address could not be read",
-                    "academy.ip_unreadable",
-                );
-            };
-            if !address_allowed(address, rules) {
+            if let Some(address) = address.filter(|a| is_ip(a) != 0)
+                && !address_allowed(address, rules)
+            {
                 return refuse("academy.ip_not_allowed", "academy.ip_not_allowed");
             }
         }
