@@ -233,7 +233,6 @@ pub fn save(
                     SET name = $3::text,
                         instructions = $4::text,
                         tools = $5::text::jsonb,
-                        per_session_cap = $6::text::numeric,
                         version = CASE WHEN state = 'published' AND NOT {unchanged} THEN version + 1 ELSE version END,
                         state = CASE WHEN state = 'published' AND {unchanged} THEN 'published' ELSE 'draft' END,
                         updated_at = now()
