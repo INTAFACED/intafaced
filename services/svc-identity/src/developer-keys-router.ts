@@ -279,7 +279,6 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
       create: mountRecord(
         IDENTITY_DEVELOPER_KEYS_CREATE,
         async ({ ctx, input }) => {
-          assertSignedInPerson(ctx.principal);
           try {
             return await createDeveloperKey(deps, ctx.principal, input);
           } catch (err) {
