@@ -392,7 +392,6 @@ export async function reviewLimitRequest(
         throw new RateLimitError('Grant more than the key has now and no more than was asked for', 'identity.limit_grant_invalid');
       }
       const status = grantStatus(row.asked_per_minute, input.grantedPerMinute);
-      await t`UPDATE api_keys SET rate_refill_per_minute_granted = ${input.grantedPerMinute} WHERE id = ${row.key_id}`;
       await t`
         UPDATE api_limit_requests SET status = ${status}, granted_per_minute = ${input.grantedPerMinute}, reviewer_id = ${actorId},
                review_reason = ${reason}, reviewed_at = ${now}, updated_at = ${now}
