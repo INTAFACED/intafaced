@@ -48,7 +48,7 @@ export async function reportLeakedKey(
     const [found] = await tx<Array<{ id: string; user_id: string; revoked: boolean }>>`
       SELECT id, user_id, revoked FROM api_keys WHERE key_hash = ${hash} FOR UPDATE
     `;
-    if (!found || found.revoked) return;
+    if (!found) return;
     // The holder's row first, as every notice writer locks it; then the key, its audit row and the notice together.
     await tx`SELECT id FROM users WHERE id = ${found.user_id} FOR UPDATE`;
     await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'operator' WHERE id = ${found.id}`;
