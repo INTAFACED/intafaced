@@ -13,7 +13,6 @@ import {
   STACK_CANARY,
   JOURNEY_CI,
   JUDGE_ONLY,
-  LOOK_HARNESS,
   ROOT_DEPLOY_FILE,
   RUN_FILE,
   STACK_FILE,
@@ -2099,7 +2098,7 @@ test('journeyTouch: a render record or a screen harness file runs no journeys; a
   assert.ok(grep.status === 0 || grep.status === 1, grep.stderr);
   // Any file that imports one must itself be a look-harness path or a test.
   const imports = grep.stdout.split('\n').filter(Boolean);
-  for (const f of imports) assert.ok(LOOK_HARNESS.test(f) || isTest(f), `${f} imports a harness file`);
+  for (const f of imports) assert.ok(/\/harness\//.test(f) || isTest(f), `${f} imports a harness file`);
 });
 
 // #12793 changed svc-identity's enroll-passkey.ts (run by 61 of 410 journeys on main's runs of 4 Dec 2026) and
