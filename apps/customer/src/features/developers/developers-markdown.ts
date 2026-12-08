@@ -497,7 +497,7 @@ export function llmsTxt(): string {
     `# ${portal('title')}`,
     `> ${portal('lead')}`,
     '## Pages',
-    DOCS_PAGES.map((page) => `- [${page.title}](/developers/${page.slug}.md): ${page.summary}`).join('\n'),
+    DOCS_PAGES.slice(1).map((page) => `- [${page.title}](/developers/${page.slug}.md): ${page.summary}`).join('\n'),
     '## Live pages',
     LIVE_PAGES.map((id) => `- [${sectionTitle(id)}](/developers/${id})`).join('\n'),
     '## Other sections',
