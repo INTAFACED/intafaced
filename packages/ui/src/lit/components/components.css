@@ -634,10 +634,9 @@
   height: 12px;
   border-radius: 50%;
   background: var(--lit-text-1);
-  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
-  transition:
-    transform var(--if-dur-200) var(--if-ease-medium),
-    background-color var(--if-dur-200) var(--if-ease-medium);
+  /* The knob slides as the redesign's toggle-knob does: only its transform moves, 200ms on the medium curve (0ms under
+     reduced motion); its colour changes at once. */
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
   background: var(--lit-text-1);

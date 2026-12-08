@@ -148,10 +148,14 @@ test.describe('the desk moves as the redesign does', () => {
     await expect.poll(() => page.getByTestId('dialog').isVisible(), { timeout: 2000 }).toBe(false);
   });
 
-  test('a toggle’s knob slides over 200ms on the medium curve', async ({ browser }) => {
+  test('a toggle’s knob slides over 200ms on the medium curve, moving only its transform as the redesign’s', async ({ browser }) => {
     const page = await deskPage(browser, 'no-preference');
-    expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
-    expect(await read(page, 'desk-knob')).toMatchObject({ duration: '0.2s, 0.2s', curve: `${MEDIUM}, ${MEDIUM}` });
+    const property = (id, pseudo) =>
+      page.getByTestId(id).evaluate((el, pseudo) => getComputedStyle(el, pseudo ?? null).transitionProperty, pseudo);
+    expect(await read(page, 'switch', '::after')).toMatchObject({ duration: '0.2s', curve: MEDIUM });
+    expect(await property('switch', '::after')).toBe('transform');
+    expect(await read(page, 'desk-knob')).toMatchObject({ duration: '0.2s', curve: MEDIUM });
+    expect(await property('desk-knob')).toBe('translate');
   });
 
   test('the desk’s loading bars stand still; elsewhere they keep their pulse', async ({ browser }) => {
@@ -164,7 +168,7 @@ test.describe('the desk moves as the redesign does', () => {
     const page = await deskPage(browser, 'reduce');
     for (const id of ['popover', 'menu', 'chart-menu', 'tooltip', 'desk-knob'])
       expect((await read(page, id)).duration.split(', ').every((d) => d === '0s')).toBe(true);
-    expect((await read(page, 'switch', '::after')).duration).toBe('0s, 0s');
+    expect((await read(page, 'switch', '::after')).duration).toBe('0s');
     expect((await readAnimation(page, 'desk-popover')).name).toBe('none');
     const open = await dialogMotion(page, 'open');
     expect(open.running).toEqual([]);

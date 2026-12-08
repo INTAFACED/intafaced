@@ -80,6 +80,57 @@
 .pd-box {
   block-size: 100%;
 }
+/* How the desk comes in, as the redesign's workspace does (0ms under reduced motion): the whole desk fades in over 600ms
+   and each panel and the account's value chart over 200ms, on the medium curve; the chart's canvas fades in over 300ms on the ease-in-out curve. A
+   table's cells move their width over 250ms on that curve, as his do. */
+.pd {
+  transition: opacity var(--if-dur-600) var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.pd-box,
+.pd .account-line {
+  transition: opacity var(--if-dur-200) var(--if-ease-medium);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.pd [data-panel='chart'] canvas {
+  transition: opacity var(--if-dur-300) cubic-bezier(0.42, 0, 0.58, 1);
+  @starting-style {
+    opacity: 0;
+  }
+}
+.pd .lt-table :is(th, td) {
+  transition: width 250ms cubic-bezier(0.42, 0, 0.58, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd .lt-table :is(th, td) {
+    transition: none;
+  }
+}
+/* A rolling digit (DeskAccount's RollingDigits): the digit itself keeps its place and is not painted; its column of 0 to 9
+   is painted over it and slides to the digit, over 300ms on the ease curve, as the redesign's account value rolls. */
+.pd-roll {
+  display: inline-block;
+  position: relative;
+  block-size: 1lh;
+  overflow: hidden;
+  vertical-align: top;
+  -webkit-text-fill-color: transparent;
+}
+.pd-roll::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / ''; /* drawn, never read aloud */
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  text-align: center;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  translate: 0 calc(var(--d) * -1lh);
+  transition: translate var(--if-dur-300) cubic-bezier(0.25, 0.1, 0.25, 1);
+}
 /* A column with a panel below the window: it scrolls from the docked panels to it, and comes to rest on a whole one
    (PerpsFrame's restWhole), so the ticket's keys at its foot are never left just under the window. Not a scroll snap: one
    turn of a wheel sprang back, and the ticket was out of its reach. */
