@@ -79,7 +79,7 @@ export function AlertDelivery({
       return (
         <ServiceOffNotice
           code={channel === 'email' ? 'vendor.email' : 'vendor.push'}
-          sentence={copy.t(channel === 'email' ? 'deliveryEmailOff' : 'deliveryPushOff')}
+          sentence={copy.t('deliveryEmailOff')}
           className="lt-hint"
           role="note"
         />
