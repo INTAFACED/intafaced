@@ -139,12 +139,14 @@ function AssetTable({ assets, sourceRecords }: { assets: readonly SupportedAsset
                 )}
               </td>
               <td data-col="history" data-label={t('colHistory')}>
-                <a
-                  className="lt-link"
-                  href={sourceRecords ? `${balanceEntriesHref(asset.assetId)}?source=all` : balanceEntriesHref(asset.assetId)}
-                >
-                  {t('history', { asset: asset.assetId })}
-                </a>
+                {asset.state !== 'retired' && (
+                  <a
+                    className="lt-link"
+                    href={sourceRecords ? `${balanceEntriesHref(asset.assetId)}?source=all` : balanceEntriesHref(asset.assetId)}
+                  >
+                    {t('history', { asset: asset.assetId })}
+                  </a>
+                )}
               </td>
             </tr>
           ))}
