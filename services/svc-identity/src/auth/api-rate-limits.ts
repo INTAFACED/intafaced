@@ -286,7 +286,7 @@ export async function createLimitRequest(
 export async function listMyLimitRequests(sql: Sql, userId: string, now: Date = new Date()): Promise<LimitRequestListOutput> {
   const rows = await sql<RequestRow[]>`
     SELECT ${REQUEST_COLUMNS(sql)} FROM api_limit_requests r JOIN api_keys k ON k.id = r.key_id
-    WHERE r.user_id = ${userId} ORDER BY r.created_at DESC LIMIT 50
+    WHERE r.user_id = ${userId} AND r.status <> 'waiting' ORDER BY r.created_at DESC LIMIT 50
   `;
   return { asOf: now.toISOString(), requests: rows.map(toRequest) };
 }
