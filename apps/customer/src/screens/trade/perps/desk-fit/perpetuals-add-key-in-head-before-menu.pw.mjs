@@ -1,8 +1,8 @@
 // The redesign's workspace picture (S01, issue 12921), in a production build on the demo world
-// (perps-fit.playwright.config.mjs): the Perpetuals list's head carries a "+" just before its ⋮, and the list has no
-// "+ Add" row at its foot. On the desk that "+" is the list's own add key: its mark 12 wide (S01 at 2×: 735 to 758) in
+// (perps-fit.playwright.config.mjs): the Perpetuals list's head carries a "+" just before its ⋮, and, as his page has
+// under its rows (the reference app at its pinned commit), a 40px "+ Add" row at its foot. On the desk that "+" is the list's own add key: its mark 12 wide (S01 at 2×: 735 to 758) in
 // the ⋮'s grey, its middle 28 before the ⋮'s (⋮ at 801 to 804) and level with it. Pressed, it opens the search that adds
-// a market to the list. Checked on the Trade layout at 1710x985 and 1440x900.
+// a market to the list; so does the foot's row. Checked on the Trade layout at 1710x985 and 1440x900.
 import { expect, test } from '@playwright/test';
 import { openDesk, useDemoNode } from '../testing/desk-fit.test-util.mjs';
 
@@ -40,5 +40,20 @@ for (const { width, height } of [
 
     // Pressed, it opens the search that adds a market to the list.
     await add.click();
+    await expect(page.locator('.pdm-search')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.pdm-search')).toHaveCount(0);
+
+    // The foot's "+ Add": one row, 40px tall with square corners, under the list's rows; pressed, the same search.
+    const foot = panel.locator('.pd-panel-body').getByTestId('perps-watchlist-add-foot');
+    await expect(foot).toHaveCount(1);
+    expect(
+      await foot.evaluate((e) => ({
+        height: Math.round(e.getBoundingClientRect().height),
+        corners: getComputedStyle(e).borderTopLeftRadius,
+        words: e.innerText.trim(),
+      })),
+    ).toEqual({ height: 40, corners: '0px', words: 'Add' });
+    await foot.click();
     await expect(page.locator('.pdm-search')).toBeVisible();
   });
