@@ -86,7 +86,7 @@ export async function readPqAccount(chain: PqAccountChain, factory: Address, own
   if (account === zeroAddress) return null;
   const [mainKey, backupKey] = await Promise.all([
     chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'mainKey' }),
-    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'backupKey' }),
+    chain.readContract({ address: account, abi: ACCOUNT_ABI, functionName: 'mainKey' }),
   ]);
   return { address: getAddress(account), mainKey, backupKey };
 }
