@@ -331,7 +331,7 @@ function Part({ part, hidden, t, asOfText }: { part: ValuedPart; hidden: boolean
         {part.test && part.label ? (
           <>
             {', '}
-            <span data-testid="standing-part-adapter">{t('Source TEST adapter', { name: part.label })}</span>
+            <span data-testid="standing-part-adapter">{t('Source TEST adapter', { name: part.id })}</span>
           </>
         ) : null}
         {held !== null && held !== 'unknown' && part.asOf ? (
