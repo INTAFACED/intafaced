@@ -281,6 +281,26 @@
   }
 }
 
+/* "+ Add" at the foot, a 40px row with square corners, as the redesign's; its word keeps his centred label, which eases to
+   a new width over 250ms on the ease-in-out curve (none under reduced motion). */
+.pdm > .pdm-foot-add {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.8571rem;
+  border-radius: 0;
+}
+.pdm-foot-add svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pdm > .pdm-foot-add > span {
+  display: flex;
+  justify-content: center;
+  transition: width var(--if-dur-250) var(--if-ease-in-out);
+}
+
 /* The market search: a 324.5px panel on the kit's popover (its surface, hairline and shadow), under the head and over the
    workspace, its field, its chips, then the groups; the groups scroll, the panel never does. */
 .pdm-search {

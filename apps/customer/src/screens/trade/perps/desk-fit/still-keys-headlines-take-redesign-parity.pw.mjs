@@ -45,7 +45,7 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
 
   for (const selector of [
     '.tab-main',
-    '.interval-btn',
+    '[data-testid=perps-chart-favourites-edit]',
     '.autoscale',
     "[aria-label^='Order size from the book']",
     '[data-testid=perps-account] .lit-segmented button[aria-label]',
@@ -54,6 +54,8 @@ test('desk at 1710x985: the still keys change nothing under the pointer or press
     await expect(shown(selector), selector).toBeVisible();
     expect(await reactions(page, shown(selector)), selector).toEqual(still);
   }
+  // The Interval menu key lights under the pointer and pressed, as his interval_select does (10% over, 15% pressed).
+  expect(await reactions(page, shown('[data-testid=perps-chart-interval]'))).toEqual({ over: ['fill'], held: ['fill'] });
   // Flatten takes no layer; held, its hold ring (how long until it acts) is drawn, as before.
   expect(await reactions(page, shown('[data-testid=perps-book-head-flatten]'))).toEqual({ over: [], held: ['edge'] });
 
