@@ -105,7 +105,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
             </p>
           ) : null}
           <div className="lt-actions">
-            <Button tone="secondary" disabled={disabled} onClick={() => void store(null)}>
+            <Button tone="secondary" disabled={disabled} onClick={() => void store({ order: home.layout?.order ?? [], hidden: [] })}>
               {t('Reset')}
             </Button>
             <Button tone="primary" onClick={close}>
