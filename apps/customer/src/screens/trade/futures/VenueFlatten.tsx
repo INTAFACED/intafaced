@@ -258,7 +258,11 @@ export function FlattenHold({
     });
 
   const start = (only: string | null = null) => {
-    if (running.current || timer.current || positions === null) return;
+    if (running.current) {
+      for (const l of live.current) if (l.state === 'sent') void send(l, { retry: false });
+      return;
+    }
+    if (timer.current || positions === null) return;
     if (only === null ? !anything : !positions.some((p) => p.symbol === only) && !orders.some((o) => o.symbol === only)) return;
     onlyMarket.current = only;
     setScoped(only);
