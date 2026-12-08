@@ -605,7 +605,7 @@ export function VenueWalletRoom() {
       }
       // The venue's own payload, signed in the person's wallet: INTAFACED holds no key that can sign it.
       const typedData = withDomainTypes(prepared.data.prepared.typedData) as unknown as TypedDataDocument;
-      const signed = await wallet.sign({ kind: 'typedData', typedData });
+      const signed = await wallet.sign({ kind: 'message', message: JSON.stringify(typedData) });
       if (signed.status !== 'signed') {
         // Nothing signed reached the venue: the same key is tried again.
         if (withdrawalAfter({ at: 'sign', signed: false }) === 'retry') again();
