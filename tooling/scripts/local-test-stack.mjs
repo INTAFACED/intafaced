@@ -78,6 +78,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
 import {
@@ -3867,12 +3868,23 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     }
     if (p.startsWith('/api/')) {
       const up = http.request({ ...edge, method: req.method, path: req.url, headers: proxyHeaders(req) }, (ur) => {
-        res.writeHead(ur.statusCode ?? 502, {
-          ...ur.headers,
-          ...API_SECURITY,
-          'cache-control': apiCacheControl(p, ur.headers['cache-control']),
-        });
-        ur.pipe(res);
+        // JSON answers go out compressed, as nginx's `gzip_types application/json` sends them (apps/customer/nginx.conf).
+        const accepts = String(req.headers['accept-encoding'] ?? '');
+        const json = /application\/json/i.test(String(ur.headers['content-type'] ?? '')) && !ur.headers['content-encoding'];
+        const enc = json && req.method !== 'HEAD' ? (/\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null) : null;
+        const headers = { ...ur.headers, ...API_SECURITY, 'cache-control': apiCacheControl(p, ur.headers['cache-control']) };
+        if (enc) {
+          delete headers['content-length'];
+          headers['content-encoding'] = enc;
+          headers.vary = headers.vary ? `${headers.vary}, Accept-Encoding` : 'Accept-Encoding';
+        }
+        res.writeHead(ur.statusCode ?? 502, headers);
+        if (!enc) return void ur.pipe(res);
+        const z =
+          enc === 'br'
+            ? zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })
+            : zlib.createGzip({ level: 6 });
+        ur.pipe(z).pipe(res);
       });
       up.on('error', () =>
         res.headersSent ? res.destroy() : send(res, 502, 'application/json', JSON.stringify({ error: 'edge_unreachable' })),
