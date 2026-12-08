@@ -713,7 +713,7 @@ export class VenueProtections {
       );
     }
     // A trigger already crossed would fire at once: refused in words, nothing stored.
-    if (triggerPrice !== null && price !== null && !unfilledEntry)
+    if (triggerPrice !== null && price !== null && !unfilledEntry && !venueTakes)
       requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
 
     if (replaces !== null && !venueTakes) bad('only an exit that rests on the venue replaces a resting one');
@@ -761,6 +761,8 @@ export class VenueProtections {
         { owner: account.owner, signer: orderSigner(agentSigner, account.owner), intent },
         replaced?.venueClientOrderId ? { replacesClose: replaced.venueClientOrderId } : {},
       );
+      if (triggerPrice !== null && price !== null && !unfilledEntry)
+        requireRightSide({ kind, side, triggerPrice, against: price, words: sourceWords(source), now: true });
       return { restsOn: 'venue', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused };
     }
 
