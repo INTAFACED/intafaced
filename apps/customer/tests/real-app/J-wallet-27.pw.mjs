@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { journeyState, stackUrl } from './stack.mjs';
+import { journeyState, mailedCodes, nextMailedCode, stackUrl } from './stack.mjs';
 import { PASSKEY_ORIGIN, virtualAuthenticator } from './identity-factors.mjs';
 import { openRoom, recorded } from './embedded-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
@@ -30,7 +30,10 @@ import { chainRpc } from './chain-node.mjs';
 // #7's wrong post-quantum signature is the TEST switch the step names, thrown here: the person's own passkey signs the
 // withdrawal on the signing page, and one hex digit of that signature is changed in the link back to the app, so the
 // account itself is handed a signature that is not theirs over this withdrawal.
-// Built so far: #1 to #7.
+// #8's other device is the one #2 made the backup passkey on: the first passkey's authenticator was removed there, and a
+// passkey copied out of an authenticator keeps no PRF secret, so the device holding only the backup is this same tab, signed
+// out and signed in afresh. The withdrawal goes to #5's address, whose venue account #6 opened, so no fee is taken.
+// Built so far: #1 to #8.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -575,6 +578,145 @@ test(`${J} #7 tries to withdraw to an address not on the list, then more than th
   expect(prompts, 'the one withdrawal that reached a passkey asked for one prompt').toBe(1);
   await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC');
   await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 78 USDC', { timeout: 30_000 });
+
+  // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
+  expect(await ledgerView(who)).toEqual(ledger);
+  authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
+});
+
+test(`${J} #8 signs in on another device with only the backup passkey and withdraws TEST 5 USDC to the waited address: it works; the first passkey can be removed with the backup's signature`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(360_000);
+  const { who, address, withdrawalAddress } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has nothing to withdraw from`);
+  if (!withdrawalAddress) throw new Error(`${J} #5 left no waited withdrawal address, so this step has nowhere to withdraw to`);
+  if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
+  const { page, authenticator } = device;
+  const ledger = await ledgerView(who);
+  let prompts = 0;
+  const prompted = () => (prompts += 1);
+  authenticator.cdp.on('WebAuthn.credentialAsserted', prompted);
+  const signingHost = new URL(SIGNING_ORIGIN).hostname;
+
+  // The other device: the one #2 made the backup passkey on. The first passkey's device is gone (#2 removed its
+  // authenticator), and this one holds exactly one passkey of the signing page: the backup.
+  const { credentials } = await authenticator.cdp.send('WebAuthn.getCredentials', { authenticatorId: authenticator.authenticatorId });
+  expect(credentials.filter((c) => c.rpId === signingHost)).toHaveLength(1);
+  const [mainKey, backupKey] = [await read(address, MAIN_KEY), await read(address, BACKUP_KEY)];
+  expect(mainKey).not.toBe(`0x${'0'.repeat(64)}`);
+
+  // Signed out on this device, then signed in afresh.
+  await page.context().clearCookies();
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await page.goto('/uc/safe/post-quantum');
+  // Signed out: the room asks them to sign in and shows no account.
+  await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(account(page).locator('[data-pq-address]')).toHaveCount(0);
+  // The sign-in is this device's own: with the owner's new-device check on, the device is authorised by the mailed code;
+  // with it off, identity trusts the browser as it signs in.
+  const seen = mailedCodes(who.email, 'new-device-code').length;
+  await page.goto('/login');
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  const authorise = page.getByRole('heading', { name: 'Authorise this device', exact: true });
+  await Promise.race([
+    page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 }),
+    authorise.waitFor({ timeout: 15_000 }),
+  ]);
+  if (await authorise.isVisible()) {
+    await page
+      .getByLabel('Device code from the email', { exact: true })
+      .fill(await nextMailedCode(who.email, seen, 20_000, 'new-device-code'));
+    await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+  }
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 15_000 });
+  await openPostQuantum(page);
+  await expect(account(page).locator('[data-pq-address]')).toHaveText(address);
+
+  // Where it starts, after #6 and #7: the account holds TEST 78 USDC, and the waited address TEST 20, its venue account
+  // already open, so no fee this time.
+  const startBalance = (await venueBalance(address, 'USDC')).total;
+  expect(sameDecimal(startBalance, '78')).toBe(true);
+  expect(sameDecimal((await venueBalance(withdrawalAddress, 'USDC')).total, '20')).toBe(true);
+  const sendsBefore = (await venueRecord(address, '/departures')).value.length;
+  const leftBefore = BigInt(await read(address, LEFT_TODAY));
+
+  // TEST 5 USDC to the waited address, approved by the backup passkey with one prompt.
+  const withdraw = account(page).locator('[data-pq-withdraw]');
+  await expect(withdraw.locator('[data-pq-left-today]')).not.toBeEmpty({ timeout: 30_000 });
+  await withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true }).fill('5');
+  await withdraw
+    .locator(`[data-pq-withdraw-to="${withdrawalAddress}"]`)
+    .getByRole('button', { name: 'Withdraw to this address', exact: true })
+    .click();
+  await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+  const approveWithdraw = page.locator('[data-panel="pq-withdraw-approve"]');
+  await expect(approveWithdraw.locator('[data-pq-approve="amount"]')).toHaveText('TEST 5 USDC');
+  await expect(approveWithdraw.locator('[data-pq-approve="to"]')).toHaveText(new RegExp(`^${withdrawalAddress}$`, 'i'));
+  await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+  await expect(approveWithdraw.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', {
+    timeout: 120_000,
+  });
+  await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+
+  // It works: done as the venue reports it, the account down by 5 with no fee, and the chain's own Withdrawn.
+  const shown = withdraw.locator('[data-pq-withdrawal]');
+  await expect(shown).toHaveAttribute('data-pq-withdrawal', 'done', { timeout: 90_000 });
+  await expect(shown.locator('[data-pq-withdrawal-amount]')).toHaveText('TEST 5 USDC');
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 73 USDC', { timeout: 30_000 });
+  expect(prompts, 'the withdrawal asked for one passkey prompt').toBe(1);
+  const txHash = (await shown.locator('[data-pq-withdrawal-tx]').textContent()).trim();
+  const receipt = await chainRpc('eth_getTransactionReceipt', [txHash]);
+  expect(receipt.status).toBe('0x1');
+  const withdrawn = receipt.logs.filter((l) => l.address.toLowerCase() === address.toLowerCase() && l.topics[0] === WITHDRAWN);
+  expect(withdrawn).toHaveLength(1);
+  expect(withdrawn[0].topics[1]).toBe(`0x${withdrawalAddress.slice(2).padStart(64, '0')}`);
+  expect(BigInt(`0x${withdrawn[0].data.slice(2, 66)}`)).toBe(5n * USDC_WEI);
+  // The account's own byBackup flag: the backup passkey signed it.
+  expect(BigInt(`0x${withdrawn[0].data.slice(130, 194)}`)).toBe(1n);
+  expect(BigInt(await read(address, LEFT_TODAY))).toBe(leftBefore - 5n * USDC_WEI);
+  const sends = (await venueRecord(address, '/departures')).value;
+  expect(sends).toHaveLength(sendsBefore + 1);
+  expect(sends.at(-1)).toMatchObject({ kind: 'transfer_out', asset: 'USDC', destination: withdrawalAddress });
+  expect(sameDecimal(sends.at(-1).amount, '5')).toBe(true);
+  expect(sameDecimal((await venueBalance(address, 'USDC')).total, '73')).toBe(true);
+  expect(sameDecimal((await venueBalance(withdrawalAddress, 'USDC')).total, '25')).toBe(true);
+  await stepPicture(page);
+
+  // The first passkey removed with the backup's signature: the signing page names which passkey goes and its key.
+  const passkeys = account(page).locator('[data-pq-passkeys]');
+  await passkeys.locator('[data-pq-passkey-row="main"]').getByRole('button', { name: 'Remove this passkey', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+  const approveRemove = page.locator('[data-panel="pq-passkey-approve"]');
+  await expect(approveRemove.getByRole('heading', { name: 'Remove a passkey', exact: true })).toBeVisible();
+  await expect(approveRemove.locator('[data-pq-approve="remove"]')).toHaveText('Your passkey');
+  await expect(approveRemove.locator('[data-pq-approve="key"]')).toHaveText(mainKey);
+  await expect(approveRemove.locator('[data-pq-approve="account"]')).toHaveText(address);
+  await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+  await expect(approveRemove.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', {
+    timeout: 120_000,
+  });
+  await page.getByRole('link', { name: 'Back to the app', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+
+  // Removed, as the account on the chain holds it: the first key is gone, the backup's stays, and the room says so.
+  await expect(passkeys.locator('[data-pq-removed="main"]')).toHaveText('Removed: it approves nothing now', { timeout: 60_000 });
+  await expect(passkeys.locator('[data-pq-approver]')).toHaveText(['Can approve']);
+  await expect(passkeys.locator(`[data-pq-approver="${backupKey}"]`)).toHaveCount(1);
+  await expect(passkeys.getByRole('button', { name: 'Remove this passkey', exact: true })).toHaveCount(0);
+  expect(await read(address, MAIN_KEY)).toBe(`0x${'0'.repeat(64)}`);
+  expect(await read(address, BACKUP_KEY)).toBe(backupKey);
+  expect(prompts, 'the removal asked for one more passkey prompt').toBe(2);
+  // Coming back reads the same from the chain.
+  await openPostQuantum(page);
+  await expect(passkeys.locator('[data-pq-removed="main"]')).toHaveText('Removed: it approves nothing now', { timeout: 30_000 });
+  await stepPicture(page);
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);
