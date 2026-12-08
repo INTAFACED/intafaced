@@ -73,7 +73,7 @@ function move(
   if (!review) return { kind: 'refuse', reason: action === 'publish' ? 'not_approved' : 'not_in_review' };
   if (action === 'approve') {
     if (review.authorId === by) return { kind: 'refuse', reason: 'same_operator' };
-    if (review.state === 'approved' && review.approvedBy === by) return { kind: 'replay' };
+    if (review.state === 'approved' && review.approvedBy === by) return { kind: 'apply' };
     return review.state === 'in_review' ? { kind: 'apply' } : { kind: 'refuse', reason: 'not_in_review' };
   }
   if (action === 'send_back') {
