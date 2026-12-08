@@ -1664,7 +1664,7 @@ export class SupportService implements SupportContract {
   }): Promise<SupportTicket[]> {
     return withSupportSpan('support.listAllTicketsInScope', { op: 'listAllTicketsInScope' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
-      if (!this.deskQueryAsked(options)) return (await this.visibleTickets(options.viewerId, await this.store.listAll())).slice(0, limit);
+      if (!this.deskQueryAsked(options)) return (await this.store.listAll()).slice(0, limit);
       const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), {
         now: this.now(),
         recovery: await this.recoveryLinks(),
