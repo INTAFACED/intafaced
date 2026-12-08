@@ -1,7 +1,7 @@
 // test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cited, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
+import { cited, dropReexports, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
 
 test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
   const src = [
@@ -149,5 +149,33 @@ test('a file read by path stays, with the tests that reached it (svc-notify mark
     ),
     ['s/src/market-halt-notice.test.ts'],
     'through a helper leaving with the cut; a test reaching only other code is not kept',
+  );
+});
+
+test('a barrel re-exporting a name taken away loses it there too (svc-trade algo/index.ts)', () => {
+  const isFile = (p) => ['s/algo/schedule.ts', 's/algo/other.ts'].includes(p);
+  const src =
+    "export { MAX_ALGO_SEED, keep } from './schedule.js';\nexport { gone } from './schedule.js';\nexport { MAX_ALGO_SEED as X } from './other.js';\n";
+  assert.equal(
+    dropReexports('s/algo/index.ts', src, 's/algo/schedule.ts', ['MAX_ALGO_SEED', 'gone'], isFile),
+    "export { keep } from './schedule.js';\nexport { MAX_ALGO_SEED as X } from './other.js';\n",
+  );
+});
+
+test('a target reached by path, not import, keeps the tests naming its file (customer public/push-sw.js)', () => {
+  const text = {
+    'a/src/push-sw.test.ts': "const source = readFileSync(new URL('../public/push-sw.js', import.meta.url), 'utf8');\n",
+    'a/src/x.test.ts': "import { y } from './y.js';\n",
+  };
+  const files = ['a/public/push-sw.js', 'a/src/y.ts', ...Object.keys(text)];
+  assert.deepEqual(
+    reachers(
+      Object.keys(text),
+      ['a/public/push-sw.js'],
+      [],
+      (f) => text[f] ?? '',
+      (p) => files.includes(p),
+    ),
+    ['a/src/push-sw.test.ts'],
   );
 });

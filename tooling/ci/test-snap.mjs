@@ -167,6 +167,29 @@ export function unexport(file, src, names) {
 }
 
 /**
+ * `src` with `names` dropped from its re-exports of `target` (`export { a, b } from './target.js'`); a list left empty
+ * goes. A name un-exported from `target` had no importer through these either: knip reads the chain whole.
+ */
+export function dropReexports(file, src, target, names, isFile) {
+  const want = new Set(names);
+  const program = parse(file, src);
+  const edits = [];
+  for (const s of program.body) {
+    if (s.type !== 'ExportNamedDeclaration' || !s.source || resolveSpecifier(file, s.source.value, isFile) !== target) continue;
+    const keep = s.specifiers.filter((sp) => !want.has(sp.local.name ?? sp.local.value));
+    if (keep.length === s.specifiers.length) continue;
+    if (!keep.length) edits.push({ ...span(src, s, program.comments ?? []), text: '' });
+    else
+      edits.push({
+        start: s.specifiers[0].start,
+        end: s.specifiers.at(-1).end,
+        text: keep.map((sp) => src.slice(sp.start, sp.end)).join(', '),
+      });
+  }
+  return apply(src, edits);
+}
+
+/**
  * `src` without the top-level declarations of `candidates` that nothing in the file reads, nor those only they read,
  * nor import names nothing reads (an import left with no name goes whole; a side-effect import `import 'x'` stays).
  * Exported declarations always stay.
@@ -282,8 +305,20 @@ export function reachers(tests, targets, between, read, isFile) {
         }
     }
   }
-  return tests.filter((t) => [...read(t).matchAll(SPECIFIER)].some((m) => reached.has(resolveSpecifier(t, m[1], isFile) ?? '')));
+  const byImport = tests.filter((t) => [...read(t).matchAll(SPECIFIER)].some((m) => reached.has(resolveSpecifier(t, m[1], isFile) ?? '')));
+  // A target no import reaches was reached by path (`new URL('../../../public/push-sw.js', import.meta.url)`): the tests
+  // naming its file name.
+  const unreached = targets.filter(
+    (t) => !byImport.some((b) => [...read(b).matchAll(SPECIFIER)].some((m) => resolveSpecifier(b, m[1], isFile) === t)),
+  );
+  const byName = unreached.length
+    ? tests.filter((t) => !byImport.includes(t) && unreached.some((u) => read(t).includes(u.split('/').pop())))
+    : [];
+  return [...byImport, ...byName];
 }
+
+let trackedCache = null;
+const trackedNow = () => (trackedCache ??= new Set(git(['ls-files']).stdout.split('\n')));
 
 const git = (args) => spawnSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
 
@@ -326,6 +361,23 @@ function main() {
         editedNow.push(file);
         edited++;
       }
+      // Files re-exporting a name taken away here (svc-trade's algo/index.ts): the name leaves their lists too.
+      const tracked = trackedNow();
+      const base = file
+        .split('/')
+        .pop()
+        .replace(/\.[cm]?[jt]sx?$/, '');
+      for (const r of git(['grep', '-l', '-F', '--', `/${base}`])
+        .stdout.split('\n')
+        .filter((f) => SOURCE.test(f) && f !== file && existsSync(f))) {
+        const text = readFileSync(r, 'utf8');
+        const out = dropReexports(r, text, file, names, (p) => tracked.has(p));
+        if (out !== text) {
+          writeFileSync(r, out);
+          touched.add(r);
+          editedNow.push(r);
+        }
+      }
     }
     const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
     // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
@@ -357,6 +409,11 @@ function main() {
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
       console.log(`restart without ${keep.length} test file(s) that reach them${out ? ` (listed in ${out})` : ''}`);
+      if (!keep.length) {
+        console.log('no test of this cut reaches them: left for a person');
+        process.exitCode = 1;
+        return;
+      }
       process.exitCode = 3;
       return;
     }
