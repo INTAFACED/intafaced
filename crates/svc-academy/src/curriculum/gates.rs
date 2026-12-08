@@ -273,7 +273,11 @@ pub fn assert_may_read(
     let slug = require_slug(item_slug)?;
     db::with_client(pool, |c| {
         let starts = course_starts_at(c, slug)?;
-        refuse(&load(c, user_id, slug, now, starts)?)
+        let decision = load(c, user_id, slug, now, starts)?;
+        if decision.lock == Some("prerequisite") {
+            return Ok(());
+        }
+        refuse(&decision)
     })?;
     match spine::get(slug) {
         Some(item) => assert_access(pool, user_id, &item.path, now),
