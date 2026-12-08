@@ -1442,6 +1442,8 @@ import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-
 
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
+import { IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST } from './identity-social-procedures.js';
+
 import {
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -4407,6 +4409,8 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [IDENTITY_SIGNIN_METHODS];
 
+const part_identity_social_procedures: readonly ProcedureRecord[] = [IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST];
+
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -6135,6 +6139,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
+  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button, Menu, PortalContainer, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
-import { TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
+import { TableKeyAtProvider, TableViewsProvider, type TableViews } from '../../../features/trade/venue/table-view';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
@@ -162,7 +162,8 @@ export function usePanelItems(head: PanelHead): MenuItemSpec[] {
 
 /**
  * One panel in the redesign's chrome: a thin row with its link group's square and the market it follows behind a search
- * key, each in a cell of its own closed by a divider, then its own keys and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
+ * key, each in a cell of its own closed by a divider, then its own keys, (on Recent orders and Positions) its table's settings
+ * key and a ⋮ menu, then its title; its body scrolls. The row drags the panel.
  */
 export function Panel({
   name,
@@ -202,6 +203,8 @@ export function Panel({
   const [narrowed, setNarrowed] = useState<VenueMarket | null>(null);
   const narrows = type === 'positions' || type === 'orders';
   const lists = narrowed ? { symbol: narrowed.symbol, asset: narrowed.baseAsset } : null;
+  // The redesign draws a Recent orders or Positions table's settings key (sliders) in the panel's head, before ⋮ (S01).
+  const [tableKey, setTableKey] = useState<HTMLElement | null>(null);
   return (
     <section
       className="pd-panel"
@@ -242,6 +245,7 @@ export function Panel({
         {figures}
         <span className="chrome-actions">
           {tools}
+          {narrows ? <span className="pd-head-table-key" ref={setTableKey} /> : null}
           <Menu
             tone="bare"
             className="chrome-btn"
@@ -260,13 +264,15 @@ export function Panel({
       ) : null}
       <div className="pd-panel-body">
         <PanelMarketProvider value={lists}>
-          {views ? (
-            <TableViewsProvider value={views}>
-              <PortalContainer container={head.layer}>{children}</PortalContainer>
-            </TableViewsProvider>
-          ) : (
-            children
-          )}
+          <TableKeyAtProvider value={narrows ? tableKey : undefined}>
+            {views ? (
+              <TableViewsProvider value={views}>
+                <PortalContainer container={head.layer}>{children}</PortalContainer>
+              </TableViewsProvider>
+            ) : (
+              children
+            )}
+          </TableKeyAtProvider>
         </PanelMarketProvider>
       </div>
     </section>

@@ -10,7 +10,7 @@
 const HISTORY_DOWNLOAD_RE = /^\/api\/v1\/history\/datasets\/[^/]+\/download$/;
 const DOWNLOAD_HEADERS = ['content-disposition', 'x-content-sha256', 'cache-control'] as const;
 
-export function isHistoryDownloadPath(pathname: string): boolean {
+function isHistoryDownloadPath(pathname: string): boolean {
   return HISTORY_DOWNLOAD_RE.test(pathname);
 }
 

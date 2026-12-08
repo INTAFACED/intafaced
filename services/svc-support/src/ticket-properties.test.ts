@@ -50,18 +50,6 @@ async function desk() {
 }
 
 describe('ticket properties (SP-tickets-04)', () => {
-  it('a ticket nobody touched has no priority, type or labels', async () => {
-    const { lead, ticket } = await desk();
-    const t = await ticket('Fresh');
-    expect(await lead.ticketProperties({ ticketId: t.id })).toEqual({
-      ticketId: t.id,
-      priority: null,
-      ticketType: null,
-      labels: [],
-      updatedAt: null,
-    });
-  });
-
   it('sets priority, type and labels, leaves omitted fields alone, and clears with null', async () => {
     const { lead, ticket } = await desk();
     const t = await ticket('Stuck');

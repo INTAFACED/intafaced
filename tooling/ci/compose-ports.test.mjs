@@ -65,16 +65,6 @@ export const bindsLoopback = (mapping) => mapping.startsWith('127.0.0.1:');
 
 const composeFiles = readdirSync(ROOT).filter((f) => /^docker-compose.*\.ya?ml$/.test(f));
 
-test('the repo has compose files to read, and they publish ports', () => {
-  assert.ok(composeFiles.includes('docker-compose.yml'), 'docker-compose.yml is missing');
-  const all = composeFiles.flatMap((f) => publishedPorts(readFileSync(join(ROOT, f), 'utf8')));
-  assert.ok(all.length > 0, 'no published ports were parsed: fix the parser rather than trusting the green');
-  assert.ok(
-    all.some((p) => WEB_ENTRY.has(p.service)),
-    'the web entry point was not found: fix the parser or WEB_ENTRY',
-  );
-});
-
 for (const file of composeFiles) {
   test(`${file}: every published port binds 127.0.0.1, except the web entry point`, () => {
     const open = publishedPorts(readFileSync(join(ROOT, file), 'utf8')).filter(

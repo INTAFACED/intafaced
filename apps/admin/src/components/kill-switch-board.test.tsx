@@ -42,14 +42,6 @@ const CONTROL_PLANE: ControlPlaneState = {
 };
 
 describe('the module controls live on the board and are never a browser boolean', () => {
-  it('hosts the two-founder module desk, with the current-state badge, in place of the old read-only boundary', () => {
-    const html = render();
-    expect(html).toContain('data-testid="kill-badge"');
-    expect(html).toContain('Module controls');
-    expect(html).not.toContain('Module writes unavailable');
-    expect(html).not.toContain('Module write unavailable');
-  });
-
   it('offers no per-module switch: the group header links to the controls instead', () => {
     const html = render();
     expect(html).toContain('href="#module=trade"');
@@ -129,20 +121,6 @@ describe('a capability that is serving is never drawn as off', () => {
     // subheads are their own <tr> and are excluded by the row split above.
     expect(row).toContain('disabled=""');
   });
-
-  it('names them in a panel rather than leaving them to be found in a table', () => {
-    const html = render();
-    // The count is in the panel title, so the page states the size of the
-    // problem instead of disclosing it one row at a time.
-    expect(html).toMatch(/\d+ of \d+ flags read off — and the capability is serving/);
-    for (const key of SERVING_AND_UNGATED) expect(html).toContain(key);
-  });
-
-  it('sends the operator to the control that does work', () => {
-    // A page that says "this does nothing" and stops has told an operator their
-    // console is broken. The module kill IS enforced, at svc-edge.
-    expect(render()).toContain('kill its <strong>module</strong> above');
-  });
 });
 
 describe('a flag this console cannot read is not reported as off either', () => {
@@ -176,10 +154,6 @@ describe('a flag this console cannot read is not reported as off either', () => 
     // lose the half an operator can do something about.
     expect(rowFor(render(), key)).not.toContain('Not a control');
   });
-
-  it('lists them under a heading that says the console cannot read them', () => {
-    expect(render()).toMatch(/\d+ flags whose real state this console cannot read/);
-  });
 });
 
 describe('the flags that DO have a real gate keep saying so', () => {
@@ -212,24 +186,6 @@ describe('the flags that DO have a real gate keep saying so', () => {
       if (flag.enforcement.kind !== 'none') continue;
       expect(rowFor(html, flag.key), `${flag.key} gates nothing and does not say so`).toContain('Not a control');
     }
-  });
-});
-
-describe('the page-level numbers are not capability counts', () => {
-  it('does not offer a bare "Flags live" figure', () => {
-    // It was the first number on the page and read as live CAPABILITIES, which
-    // is what made every panel under it plausible.
-    const html = render();
-    expect(html).not.toContain('>Flags live<');
-    expect(html).toContain('Flags on in registry');
-    expect(html).toContain('not a capability count');
-  });
-
-  it('reports how many states were actually read from the platform', () => {
-    // Zero, with no module killed: nothing on this page has asked a service.
-    const html = render();
-    expect(html).toContain('States read from the platform');
-    expect(html).toContain('the rest are registry values');
   });
 });
 

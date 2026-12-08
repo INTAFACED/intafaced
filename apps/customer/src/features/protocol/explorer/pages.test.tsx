@@ -14,7 +14,7 @@ const answers: Record<string, unknown> = {};
 vi.mock('../../../shared/resource', () => ({
   useResource: (_load: unknown, key: string) => ({ resource: answers[key] ?? { status: 'loading' }, reload: () => undefined }),
 }));
-import { BlockPage, BlocksList, TxPage, percentOf } from './pages';
+import { BlocksList, TxPage, percentOf } from './pages';
 import { ChainHome } from './ChainHome';
 
 const ready = { status: 'ready' as const, chainId: 84532 };
@@ -191,19 +191,5 @@ describe('transaction page', () => {
     const html = renderToStaticMarkup(<TxPage hash={HASH} />);
     expect(html).toContain('Not found on this network');
     expect(html).toContain('data-code="protocol.not_found"');
-  });
-});
-
-describe('block page', () => {
-  it('a block that cannot be read names why and keeps its transactions table', () => {
-    answers['explorer:block:chain'] = chainAnswer;
-    answers['explorer:block:84532:123'] = {
-      status: 'failed',
-      failure: { ok: false, reason: 'error', message: 'indexer.chain_unreachable', code: 'indexer.chain_unreachable' },
-    };
-    const html = renderToStaticMarkup(<BlockPage height={123} />);
-    expect(html).toContain('This block could not be read:');
-    expect(html).toMatch(/<th[^>]*>Hash<\/th>/);
-    expect(html).toContain('Its transactions are listed once the block can be read.');
   });
 });

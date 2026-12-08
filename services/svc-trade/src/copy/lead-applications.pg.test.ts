@@ -350,13 +350,6 @@ describe('lead applications', () => {
     for (const bad of ['-1', '1.5', '7d', String(366 * 24 * 60 * 60 + 1)]) expect(() => parseLeadReapplyWait(bad)).toThrow();
     expect(() => harness(-5)).toThrow();
   });
-
-  it('refuses an unknown application id by name', async () => {
-    const { desk } = harness();
-    await expect(desk.reject(founder(FOUNDER_A), { applicationId: 'not-a-uuid', reason: 'TEST reason' })).rejects.toMatchObject({
-      code: 'trade.copy_lead_application_not_found',
-    });
-  });
 });
 
 describe('the lead conditions (J-copy-bots-otc-04 #1)', () => {

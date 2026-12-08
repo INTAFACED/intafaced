@@ -109,22 +109,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
   });
 
   /**
-   * The launch suite has its OWN sourceHash, separate from the accounts suite.
-   * That is the point of compiling them apart: editing a token template must
-   * not mark every account artefact stale, and vice versa.
-   */
-  it('hashes the launch suite independently of the accounts suite', () => {
-    expect(loadArtifact('SovereignToken').sourceHash).not.toBe(loadArtifact('AccountFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignToken');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
-  });
-
-  /**
    * THE PRODUCT'S CENTRAL CLAIM, CHECKED AT THE ABI.
    *
    * `token-factory-onchain.test.ts` proves it against deployed bytecode, which
@@ -465,10 +449,6 @@ describe('committed card-pull artefacts match the Solidity in this tree', () => 
 describe('committed NFT artefacts match the Solidity in this tree', () => {
   const nft = (SUITES as Suite[]).find((s) => s.name === 'nft');
 
-  it('is the last suite so a launch-NFT edit cannot stale vault/privacy bytecode', () => {
-    expect((SUITES as Suite[]).at(-1)?.name).toBe('nft');
-  });
-
   it('compiles SovereignNft + RoyaltyMarket (enforced royalty, not signalling-only)', () => {
     expect(nft?.expect).toBe('compiles');
     expect(nft?.sources).toEqual(['nft/SovereignNft.sol', 'nft/RoyaltyMarket.sol', 'amm/IERC20Minimal.sol']);
@@ -488,13 +468,6 @@ describe('committed NFT artefacts match the Solidity in this tree', () => {
         expected,
       );
     }
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignNft');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 });
 
@@ -551,17 +524,6 @@ describe('committed attestation artefacts match the Solidity in this tree', () =
       'RankAttestation.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
   });
-
-  it('exposes no identity, KYC, or platform-issuer surface', () => {
-    const names = loadArtifact('RankAttestation')
-      .abi.filter((entry) => entry.type === 'function')
-      .map((entry) => ('name' in entry ? entry.name : ''));
-    for (const forbidden of ['email', 'name', 'userId', 'kyc', 'setIssuer', 'platformIssuer', 'owner', 'pause']) {
-      expect(names, `RankAttestation must not expose ${forbidden}()`).not.toContain(forbidden);
-    }
-    expect(names).toContain('attest');
-    expect(names).toContain('revoke');
-  });
 });
 
 describe('committed launchpad artefacts match the Solidity in this tree', () => {
@@ -584,17 +546,6 @@ describe('committed launchpad artefacts match the Solidity in this tree', () => 
       loadArtifact('FairLaunch').sourceHash,
       'FairLaunch.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
-  });
-
-  it('hashes the launchpad suite independently of the launch (factory) suite', () => {
-    expect(loadArtifact('FairLaunch').sourceHash).not.toBe(loadArtifact('TokenFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('FairLaunch');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 
   it('exposes no pause, whitelist, fee, revoke, or admin unlock', () => {

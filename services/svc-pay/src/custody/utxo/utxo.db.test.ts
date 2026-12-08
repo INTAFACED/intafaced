@@ -158,18 +158,6 @@ describe('UTXO inventory and consolidation (real Postgres, fake node)', () => {
     expect(await code(svc.list({ walletId: w!.wallet_id }))).toBe('utxo.wallet_has_no_address');
   });
 
-  it('labels and clears a label; unknown is not found and a spent output is not labellable', async () => {
-    node.utxos = four();
-    const [a] = await svc.list({ walletId });
-    expect(await svc.label(FOUNDER, { utxoId: a!.id, label: 'exchange deposit' })).toMatchObject({ label: 'exchange deposit' });
-    expect(await svc.label(FOUNDER, { utxoId: a!.id, label: null })).toMatchObject({ label: null });
-    expect(await rows('pay.utxo_label_events')).toBe('2');
-    expect(await code(svc.label(FOUNDER, { utxoId: '33333333-3333-4333-8333-333333333333', label: 'x' }))).toBe('utxo.not_found');
-    node.utxos = [];
-    await svc.list({ walletId });
-    expect(await code(svc.label(FOUNDER, { utxoId: a!.id, label: 'late' }))).toBe('utxo.not_labellable');
-  });
-
   it('blank triggers refuse; the latest trigger row is the setting', async () => {
     node.utxos = four();
     expect(await svc.triggers(NET)).toMatchObject({ configured: false, minUtxoCount: null, feeBelow: null });

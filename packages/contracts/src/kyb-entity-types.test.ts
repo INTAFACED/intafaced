@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  KYB_ENTITY_TYPES,
-  kybEntityTypesViewSchema,
-  kybRequirementsReadInputSchema,
-  kybRequirementsViewSchema,
-} from './kyb-entity-types.js';
+import { kybEntityTypesViewSchema, kybRequirementsReadInputSchema, kybRequirementsViewSchema } from './kyb-entity-types.js';
 
 describe('kyb entity type contracts', () => {
-  it('lists the ten entity types', () => {
-    expect(KYB_ENTITY_TYPES).toHaveLength(10);
-  });
-
   it('upper-cases the country and refuses an unknown type or a malformed country', () => {
     expect(kybRequirementsReadInputSchema.parse({ entityType: 'trust', country: ' de ' })).toEqual({ entityType: 'trust', country: 'DE' });
     expect(kybRequirementsReadInputSchema.safeParse({ entityType: 'cooperative', country: 'DE' }).success).toBe(false);

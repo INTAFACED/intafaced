@@ -11,7 +11,6 @@ import {
   backNotes,
   bisectTitle,
   breakIssueNotes,
-  cancelDoomed,
   earlyJob,
   commitReaches,
   isAutoRevert,
@@ -20,7 +19,10 @@ import {
   endedShards,
   failingSteps,
   failingText,
-  goingElsewhere,
+  breakTitle,
+  confirmRepair,
+  newestMainRun,
+  repairSteps,
   joinReports,
   journeyFilesChanged,
   journeyFilesOf,
@@ -52,6 +54,9 @@ import {
   checkRevertKind,
   subjectPr,
 } from './journeys-revert.mjs';
+// The second look's parts (intafaced #14658) through the module, so this file loads on the code before them and the
+// 7 Dec replay fails there by its own assert: main's code starts nothing again.
+import * as revert from './journeys-revert.mjs';
 
 test('journeys-revert: steps, culprits, reverts, issues and records', () => {
   const eq = (got, want, m) => {
@@ -438,6 +443,7 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     'a merged one too',
   );
   eq(revertForRun([app({ state: 'closed' })], 42), null, 'one closed unmerged is no longer the cause');
+  eq(revertForRun([app({ draft: true })], 42), null, 'a draft is not yet the cause: the probe may withdraw it');
   eq(revertForRun([app({})], 4), null, 'planted fault: another run (42 is not 4) names no revert');
   eq(revertForRun([app({ user: { login: 'ZenYoda3' } })], 42), null, 'only the App opens the automatic revert');
   eq(revertForRun([app({ head: { ref: 'fix/42' } })], 42), null, 'only on a revert/auto- branch');
@@ -490,20 +496,6 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     'the culprit commit is read back from the revert body',
   );
   eq(culpritOf('no culprit line'), null, 'a body without a culprit line names none, so nothing is cancelled');
-  eq(
-    goingElsewhere(
-      [
-        { id: 1, head_branch: 'main', event: 'push', status: 'in_progress', head_sha: B },
-        { id: 2, head_branch: 'main', event: 'push', status: 'queued', head_sha: A },
-        { id: 3, head_branch: 'main', event: 'push', status: 'completed', head_sha: B },
-        { id: 4, head_branch: 'x', event: 'pull_request', status: 'in_progress', head_sha: B },
-        { id: 5, head_branch: 'main', event: 'workflow_dispatch', status: 'queued', head_sha: B },
-      ],
-      A,
-    ).map((r) => r.id),
-    [1, 5],
-    "only main's runs still going on another commit than the revert's are weighed",
-  );
 });
 
 test('journeys-revert: a revoked token is refused', async () => {
@@ -537,69 +529,90 @@ test('journeys-revert: a revoked token is refused', async () => {
   eq(slept, REVOKE_PROBES.filter(Boolean), 'waits between tries');
 });
 
-/** cancelDoomed's choice, on a fake GitHub whose compare answers from a commit line: P, culprit X, then M (a merge after
- *  it), revert R, then N after the revert; Q sits on a branch off P that never took X. Only a main run holding X and not
- *  R is cancelled. A push that is not an automatic revert never reaches it (revertMergePull). */
-test('journeys-revert: cancelDoomed cancels only a main run holding the culprit and not the revert', async () => {
+/** The repair (Nino, 8 Dec 2026, project-state#4535): a change landing on a red main runs the broken steps alone on it
+ *  first, and never cancels a main journeys run. */
+test('journeys-revert: a change landing on a red main runs its broken steps alone on it, and cancels nothing', async () => {
   const eq = (got, want, m) => {
     if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   };
-  const [P, X, M, R, N, Q] = ['1', '2', '3', '4', '5', '6'].map((c) => c.repeat(40));
-  const line = [P, X, M, R, N];
-  const compare = (base, head) => {
-    if (base === head) return 'identical';
-    const [b, h] = [line.indexOf(base), line.indexOf(head)];
-    if (head === Q) return base === P ? 'ahead' : 'diverged';
-    if (b < 0 || h < 0) return null; // a commit GitHub can't place: 404, no status
-    return h > b ? 'ahead' : 'behind';
-  };
-  const fake = (runs) => {
-    const cancelled = [];
-    const gh = async (method, path) => {
-      if (method === 'POST') {
-        cancelled.push(Number(/runs\/(\d+)\/cancel$/.exec(path)[1]));
-        return { status: 202, json: null };
-      }
-      const status = /[?&]status=(\w+)/.exec(path)?.[1];
-      if (status) return { status: 200, json: { workflow_runs: runs.filter((r) => r.status === status) } };
-      const [base, head] = /\/compare\/(\w+)\.\.\.(\w+)$/.exec(path).slice(1);
-      const st = compare(base, head);
-      return st ? { status: 200, json: { status: st } } : { status: 404, json: null };
-    };
-    return { gh, cancelled };
-  };
-  const run = (id, head_sha, status = 'in_progress', over = {}) => ({
+  const [R, H, O] = ['a', 'b', 'c'].map((c) => c.repeat(40));
+  eq(breakTitle(`Main bisect ${R} J-a-01#2,J-b-02#3`), { bad: R, steps: ['J-a-01#2', 'J-b-02#3'] }, "a revert search's title");
+  eq(breakTitle(`Main bisect ${R} J-a-01#2 settle`), { bad: R, steps: ['J-a-01#2'] }, "a settle's title");
+  eq(breakTitle(`Main bisect ${R} J-a-01#2 true`), null, "a confirm's own title names no break");
+  eq(breakTitle('Main bisect'), null, "the unit-test bisect's title names no break");
+  const failed = new Map([
+    ['J-a-01#2', 'J-a-01.pw.mjs'],
+    ['J-c-03#1', 'J-c-03.pw.mjs'],
+  ]);
+  eq(
+    repairSteps([`Main bisect ${O} J-a-01#2,J-b-02#3`, `Main bisect ${R} J-c-03#1 true`, 'Main bisect'], failed),
+    ['J-a-01#2'],
+    'only a step a revert or settle was started for that still fails outright; a step never seen passing (J-c-03#1) is not run',
+  );
+  const run = (id, conclusion, created_at, over = {}) => ({
     id,
-    run_number: id,
     head_branch: 'main',
     event: 'push',
-    status,
-    head_sha,
+    conclusion,
+    created_at,
+    head_sha: R,
     ...over,
   });
-  const cases = [
-    [[run(1, M)], [1], 'a run holding the culprit and not the revert is cancelled'],
-    [[run(1, X)], [1], 'a run on the culprit itself is cancelled'],
-    [[run(2, M, 'queued')], [2], 'a waiting run holding the culprit and not the revert is cancelled'],
-    [[run(3, R)], [], "the revert's own run is left"],
-    [[run(4, N)], [], 'a run already holding the revert is left'],
-    [[run(5, P)], [], 'a run from before the culprit is left'],
-    [[run(6, Q)], [], 'a run on a commit that never took the culprit is left'],
-    [[run(7, 'f'.repeat(40))], [], 'a run whose commit the compare cannot place is left'],
-    [[run(8, M, 'in_progress', { event: 'pull_request', head_branch: 'x' })], [], "a pull request's run is left"],
-    [[run(9, M, 'completed')], [], 'a finished run is left'],
-    [[run(1, M), run(4, N, 'queued'), run(5, P, 'queued')], [1], 'only the doomed run of several'],
-  ];
-  for (const [runs, want, m] of cases) {
-    const { gh, cancelled } = fake(runs);
-    const lines = await cancelDoomed(gh, 'o/r', { headSha: R, culprit: X });
-    eq(cancelled, want, m);
+  eq(
+    newestMainRun([
+      run(1, 'failure', '2026-12-08T01:00:00Z'),
+      run(2, 'cancelled', '2026-12-08T03:00:00Z'),
+      run(3, 'success', '2026-12-08T04:00:00Z', { event: 'pull_request', head_branch: 'x' }),
+      run(4, 'success', '2026-12-08T02:00:00Z', { event: 'schedule' }),
+    ]).id,
+    4,
+    "main's newest finished run: a replaced run and a pull request's are left out",
+  );
+  const fake = ({ runs, compare = 'ahead', titles = [`Main bisect ${O} J-a-01#2`] }) => {
+    const calls = [];
+    const gh = async (method, path, body) => {
+      calls.push([method, path, body]);
+      if (method === 'POST') return { status: 204, json: null };
+      if (path.includes('/real-app-journeys.yml/runs')) return { status: 200, json: { workflow_runs: runs } };
+      if (path.includes('/main-bisect.yml/runs'))
+        return { status: 200, json: { workflow_runs: titles.map((display_title) => ({ display_title })) } };
+      if (path.includes('/compare/')) return { status: 200, json: { status: compare } };
+      throw new Error(`unexpected ${method} ${path}`);
+    };
+    return { gh, calls };
+  };
+  const env = { GH_TOKEN: '', HEAD_SHA: H };
+  const readReport = async () => ({
+    suites: [{ file: 'J-a-01.pw.mjs', specs: [{ title: 'J-a-01 #2 x', tests: [{ status: 'unexpected' }] }] }],
+  });
+  const red = [run(7, 'failure', '2026-12-08T01:00:00Z')];
+  {
+    const { gh, calls } = fake({ runs: red });
+    await confirmRepair(gh, 'o/r', env, { readReport });
+    const posts = calls.filter(([m]) => m === 'POST');
+    eq(posts.length, 1, 'one start');
+    eq(posts[0][1], '/repos/o/r/actions/workflows/main-bisect.yml/dispatches', 'it starts main-bisect, never a cancel');
     eq(
-      lines.length,
-      runs.filter((r) => r.status !== 'completed' && r.event !== 'pull_request' && r.head_sha !== R).length,
-      `${m}: a line per run weighed`,
+      posts[0][2],
+      { ref: 'main', inputs: { good: H, bad: H, journeys: 'J-a-01#2', red_run: '7', base: 'main', confirm: 'true' } },
+      "the broken step alone on main's new head, in the confirm group",
     );
   }
+  const none = async (opts, m) => {
+    const { gh, calls } = fake(opts);
+    await confirmRepair(gh, 'o/r', env, { readReport });
+    eq(calls.filter(([meth]) => meth === 'POST').length, 0, m);
+    eq(
+      calls.some(([, p]) => p.endsWith('/cancel')),
+      false,
+      `${m}: nothing cancelled`,
+    );
+  };
+  await none({ runs: [run(7, 'success', '2026-12-08T01:00:00Z')] }, 'a green main runs nothing');
+  await none({ runs: [run(7, 'failure', '2026-12-08T01:00:00Z', { head_sha: H })] }, 'the red run on this very commit runs nothing');
+  await none({ runs: red, compare: 'behind' }, 'a commit not after the red run runs nothing');
+  await none({ runs: red, titles: [] }, 'no revert or settle started for the red: nothing to run');
+  await none({ runs: [] }, 'no finished main run read: nothing');
 });
 
 // project-state #2997: #8817 stayed armed from 01:15 UTC on 18 Nov after main went green at 02:42 with its culprit in.
@@ -816,4 +829,77 @@ test('the revert client waits out a spent hourly budget once, and still stops at
     if (wait === undefined) delete process.env.API_BUDGET_WAIT_MIN;
     else process.env.API_BUDGET_WAIT_MIN = wait;
   }
+});
+
+test('7 Dec 2026 replayed: main still red after its revert closed unmerged starts the revert again, bounded (intafaced #14658)', () => {
+  // Red run 47783969698 on 65ef3c5f8d: J-wallet-13 #1 to #4 failed outright; find run 47787711602 named f5d9dee22d
+  // (#14444) and opened #14471, armed at once. #14471 closed unmerged at 12:04 UTC (it conflicted with #14518); every
+  // later main run still failed the four steps, and nothing opened another revert for 18 hours.
+  const BAD = '65ef3c5f8dc4c69b25091de58c205b66c3b34f19';
+  const steps = ['J-wallet-13#1', 'J-wallet-13#2', 'J-wallet-13#3', 'J-wallet-13#4'];
+  const wallet13 = (status) => ({
+    suites: [
+      {
+        title: 'J-wallet-13.pw.mjs',
+        file: 'J-wallet-13.pw.mjs',
+        specs: [1, 2, 3, 4].map((n) => ({ title: `J-wallet-13 #${n} x`, file: 'J-wallet-13.pw.mjs', tests: [{ status }] })),
+      },
+    ],
+  });
+  const red = wallet13('unexpected');
+  // The first look stays silent on a step already red, which is why main stayed red: no new break, no revert.
+  assert.deepEqual(revertSteps(red, red), []);
+  const regression = new Set(['J-wallet-13']);
+  // The second look: an open regression break issue and no live revert, so the four steps go again.
+  assert.deepEqual(
+    revert.rearmSteps?.({ now: red, regression, live: new Set() }) ?? [],
+    steps,
+    'still red with no live revert: the revert starts again',
+  );
+  const { REVERT_TRIES_MAX, conflictCount, conflictMark, giveUpNotes, rearmPlan, rearmSteps, revertPullState, withdrawable } = revert;
+  // Known-good states start nothing again: a live revert names them, no regression issue, a give-up issue open, a green run.
+  assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(steps) }), []);
+  assert.deepEqual(rearmSteps({ now: red, regression: new Set(), live: new Set() }), []);
+  assert.deepEqual(rearmSteps({ now: red, regression, live: new Set(), stopped: regression }), []);
+  assert.deepEqual(rearmSteps({ now: wallet13('expected'), regression, live: new Set() }), []);
+  assert.deepEqual(rearmSteps({ now: red, fresh: steps, regression, live: new Set() }), [], "a new break is the first look's");
+
+  // It starts on the first red's find (bad 65ef3c5f8d), whose finished run no longer covers the steps.
+  const find = (status) => ({ display_title: `Main bisect ${BAD} ${steps.join(',')}`, status });
+  const settle = { display_title: `Main bisect eac7c4ff5167b63baf3fab25723d4a25c13b686f ${steps.join(',')} settle`, status: 'completed' };
+  assert.deepEqual(rearmPlan([settle, find('completed')], steps), { groups: [{ bad: BAD, steps }], busy: [], spent: [], unknown: [] });
+  assert.deepEqual(rearmPlan([find('in_progress'), find('completed')], steps).busy, steps, 'a find still going: wait for it');
+  assert.deepEqual(rearmPlan(Array(REVERT_TRIES_MAX).fill(find('completed')), steps).spent, steps, 'bounded: then it stops');
+  assert.deepEqual(rearmPlan([settle], steps).unknown, steps, 'a settle run is no find');
+
+  // #14471 as GitHub lists it now: closed unmerged, ready. It no longer stands, so open rebuilds the branch.
+  const pull = (o) => ({ number: 14471, head: { ref: 'revert/auto-f5d9dee22d' }, state: 'open', draft: false, merged_at: null, ...o });
+  assert.deepEqual(revertPullState([pull({ state: 'closed' })]), { ready: null, draft: null, merged: null, closed: 1 });
+  assert.equal(revertPullState([pull({})]).ready?.number, 14471, 'one open and ready stands');
+  assert.equal(revertPullState([pull({ state: 'closed', merged_at: '2026-12-07T12:00:00Z' })]).merged?.number, 14471);
+  assert.equal(revertPullState([pull({ draft: true })]).draft?.number, 14471, 'a draft waits for the probe');
+  assert.equal(revertPullState([pull({ state: 'closed', draft: true })]).closed, 0, 'a withdrawn draft is no try');
+  assert.equal(revertPullState([pull({ head: { ref: 'fix/14471' } })]).ready, null, 'only a revert/auto- branch');
+
+  // Its conflicts count toward the same bound, only the App's marks, only for this culprit.
+  const SHA = 'f5d9dee22d0000000000000000000000000000aa';
+  const app = (body) => ({ user: { login: 'intafaced-mac-agents[bot]' }, body });
+  assert.equal(
+    conflictCount([app(`x ${conflictMark(SHA)}`), app('no mark'), { user: { login: 'someone' }, body: conflictMark(SHA) }], SHA),
+    1,
+  );
+  assert.equal(conflictCount([app(conflictMark('0'.repeat(40)))], SHA), 0);
+
+  // The give-up: one issue a journey, naming the culprit and why.
+  const notes = giveUpNotes({ steps, why: 'tried 3 times', culprit: '#14444, commit `f5d9dee22d`' });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].title, 'Revert on main stopped: J-wallet-13');
+  assert.match(notes[0].body, /#14444/);
+  assert.match(notes[0].body, /tried 3 times/);
+
+  // The draft opened right after the find: only an open draft revert is withdrawn.
+  assert.equal(withdrawable(pull({ draft: true })), true);
+  assert.equal(withdrawable(pull({})), false, 'a ready revert is never withdrawn');
+  assert.equal(withdrawable(pull({ draft: true, state: 'closed' })), false);
+  assert.equal(withdrawable(pull({ draft: true, head: { ref: 'fix/1' } })), false);
 });

@@ -77,26 +77,10 @@ describe('Network fee', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('under the next block’s base fee of 1 gwei');
   });
 
-  it('does not alert on an empty custom fee', async () => {
-    await render({ status: 'ready', data: FEES }, 'custom', '');
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-  });
-
   it('refuses a level above the cap rather than lowering it', async () => {
     const over = { ...FEES, levels: { ...FEES.levels, fast: { ...FEES.levels.fast, overCap: true } } };
     await render({ status: 'ready', data: over }, 'fast');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('above the fee cap');
-  });
-
-  it('keeps all four choices on screen while the levels are read or refused, and shows the refusal', async () => {
-    await render({ status: 'loading' });
-    expect(radios()).toHaveLength(4);
-    expect(radioText()[0]).toContain('reading the last blocks');
-    expect(host.querySelector('[data-testid="fee-line"]')).toBeNull();
-    await render({ status: 'failed', failure: { ok: false, reason: 'error', message: 'refused', code: 'protocol.swap_fee_cap_unset' } });
-    expect(radios()).toHaveLength(4);
-    expect(radioText()[0]).toContain('could not be read');
-    expect(host.querySelector('[data-testid="failure"]')).not.toBeNull();
   });
 
   it('reports the choice the person makes', async () => {

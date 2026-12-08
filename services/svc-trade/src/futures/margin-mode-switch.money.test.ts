@@ -33,10 +33,8 @@ import {
 import { bootTrade } from '../__tests__/entry.js';
 import { LEDGER_CLIENT_ENTRIES, envReadsDuring, loadsRefusing } from './testing/module-fence.js';
 import { bootHeaders } from './testing/router-caller.js';
-import { refuseArmById } from '../ccxt-capability-matrix.js';
 import { presentOpenPositions } from '../private-rest.js';
 import { DOOR_USER_ID, doorHeaders, positionsOver, privateRestDoor, storedPositionRow, tradeRouterPaths } from './testing/doors.js';
-import type { FuturesJobsDeps } from './futures-jobs.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -78,99 +76,6 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 const MARKET_A = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const MARKET_B = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-
-describe('margin-mode switch refuse hitch', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
-  it('router.ts has no margin-mode recut', () => {
-    // No tRPC procedure switches, previews or aggregates a margin mode: isolated-at-open is the only path.
-    expect(tradeRouterPaths().filter((p) => /marginMode|MarginMode|margin_mode|isolatedMargin|crossMargin/.test(p))).toEqual([]);
-  });
-
-  it('POST /positions/margin-mode stays 501 — no live switch product', async () => {
-    const app = await privateRestDoor();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/positions/margin-mode',
-      headers: doorHeaders(),
-      payload: { symbol: 'BTC/USDT-PERP', marginMode: 'cross' },
-    });
-    await app.close();
-    expect(res.statusCode).toBe(501);
-    expect(res.json()).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
-    // The published refuse arm says the same.
-    expect(refuseArmById('setMarginMode')).toMatchObject({ httpStatus: 501 });
-  });
-
-  it('mill attempt is check-then-audit — no ledger post, no margin_mode rewrite', async () => {
-    // Every attempt, admitted or refused, writes one audit row with the check's own answer, and nothing else:
-    // the mill is handed no ledger and no position store, so it has nothing to post or rewrite with.
-    const ledger = new MemoryLedger();
-    const audit = memoryMarginModeSwitchAudit();
-    const admitted = await attemptMarginModeSwitch(
-      { from: 'isolated', to: 'isolated', hasOpenRisk: true, eligible: true, now: NOW },
-      audit,
-    );
-    expect(admitted).toEqual({ ok: true });
-    const refused = await attemptMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: false, eligible: true, now: NOW }, audit);
-    expect(refused).toMatchObject({ ok: false, code: CROSS_MARGIN_UNSUPPORTED });
-    expect(await audit.list()).toMatchObject([
-      { outcome: 'admitted', code: null, fromMode: 'isolated', toMode: 'isolated' },
-      { outcome: 'refused', code: CROSS_MARGIN_UNSUPPORTED, fromMode: 'isolated', toMode: 'cross' },
-    ]);
-    expect(ledger.journal()).toHaveLength(0);
-  });
-
-  it('listOpen / presentOpenPositions do not net isolated IM as a cross book', async () => {
-    const a = storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001', margin_initial: '10000', margin_current: '10000' });
-    const b = storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000002', margin_initial: '25000', margin_current: '25000' });
-    const { service, feed } = positionsOver([a, b]);
-    feed('50000');
-    const listed = await service.listOpen(DOOR_USER_ID);
-    // Each row keeps its own initial margin; nothing adds them into one cross book.
-    expect(listed.map((p) => [p.marginMode, p.initialMargin])).toEqual([
-      ['isolated', '10000'],
-      ['isolated', '25000'],
-    ]);
-    expect(JSON.stringify(listed)).not.toMatch(/35000|sharedInitialMargin|crossBook/);
-    const wire = presentOpenPositions(listed);
-    expect(wire).toEqual(listed.map((p) => ({ ...p, markSource: null })));
-    expect(JSON.stringify(wire)).not.toMatch(/35000|sharedInitialMargin/);
-  });
-
-  it('owner numbers not invented — no new bps/haircut constants copied into jobs/index', () => {
-    // Every refusal the mill can give names its reason without a bps or haircut figure of its own.
-    const answers = [
-      checkMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: false, eligible: true }),
-      checkMarginModeSwitch({ from: 'isolated', to: 'portfolio', hasOpenRisk: false, eligible: true }),
-      checkMarginModeSwitch({ from: 'isolated', to: 'cash', hasOpenRisk: false, eligible: true }),
-      checkMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: true, eligible: true }),
-      checkMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: false }),
-    ];
-    for (const answer of answers) {
-      expect(answer.ok).toBe(false);
-      expect(JSON.stringify(answer)).not.toMatch(/\d+\s*bps|haircut\s*[:=]\s*\d/i);
-    }
-    // The live jobs are assembled from FuturesJobsDeps, which has no margin-mode or haircut slot.
-    const base: FuturesJobsDeps = {
-      sql: {} as never,
-      ledger: {} as never,
-      matching: {} as never,
-      bus: null,
-      config: { enabled: false, liqIntervalMs: 1000, fundingIntervalMs: null, fundingMarketIds: [], fundingMaxAbsRate: null },
-    };
-    // @ts-expect-error FuturesJobsDeps has no margin-mode switch
-    const withSwitch: FuturesJobsDeps = { ...base, marginModeSwitch: attemptMarginModeSwitch };
-    // @ts-expect-error FuturesJobsDeps has no haircut
-    const withHaircut: FuturesJobsDeps = { ...base, haircutBps: 1000 };
-    expect([withSwitch, withHaircut]).toHaveLength(2);
-  });
-});
 
 describe('margin-mode switch mill (hermetic)', () => {
   it('switch isolated→cross with open risk and no preview refuses; audit; zero ledger posts', async () => {

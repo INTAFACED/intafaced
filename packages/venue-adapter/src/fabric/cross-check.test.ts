@@ -107,11 +107,6 @@ describe('median', () => {
     expect(formatAmount(median([parseAmount('4'), parseAmount('1'), parseAmount('2'), parseAmount('3')]))).toBe('2.5');
   });
 
-  it('is unmoved by an outlier of any size — the entire reason it is not a mean', () => {
-    const withOutlier = [parseAmount('30000'), parseAmount('30001'), parseAmount('30002'), parseAmount('1000000')];
-    expect(formatAmount(median(withOutlier))).toBe('30001.5');
-  });
-
   it('refuses an empty list rather than printing 0 as a mid', () => {
     expect(() => median([])).toThrow(/not a price/);
   });

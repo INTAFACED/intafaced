@@ -12,8 +12,9 @@ import { TEST_VENUE, TEST_VENUE_B, continueInWallet, otherTraderKey, testVenueAt
 // J-derivatives-05, "I run my positions room", on the person's own venue accounts (the launch money model: each venue
 // holds the positions and their margin, the ledger posts nothing), in the running app against the stack's two TEST venue
 // simulators (LOCAL_STACK_USER_VENUE=two, as J-derivatives-28). One test per step, titled "J-derivatives-05 #<n>", run in
-// order on one TEST account. The two venues differ where #3 and #7 need them to: the first, as the venue it stands for,
-// holds one net position per contract and moves no position between accounts; the second offers hedge mode and moves a
+// order on one TEST account. The two venues differ where #3, #4 and #7 need them to: the first, as the venue it stands
+// for (Hyperliquid, in its strict mode), holds one net position per contract, states no margin difference for a leverage
+// change and moves no position between accounts; the second offers hedge mode, states the difference and moves a
 // position (tooling/scripts/local-test-venue.mjs).
 //
 // The Starts line, made at the start of #1 straight on the TEST venues with the person's own key: positions in two
@@ -451,26 +452,54 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   const v = await venuesNow();
   const wallet = await openRoom(page, s);
   const door = doorCalls(page);
-  const market = (await at(v.a.base, '/markets', { account: null })).value.find((m) => m.symbol === BTC);
-  const cap = market.maxLeverageBps / 10_000;
-  expect(cap).toBeGreaterThan(5);
-  await page
-    .getByTestId('positions-all')
-    .locator(`tr[data-venue="${v.a.id}"][data-symbol="${BTC}"]`)
-    .getByRole('button', { name: 'Change leverage', exact: true })
-    .click();
   const sheet = page.getByTestId('position-leverage');
-  await expect(sheet.locator('[data-line="cap"]')).toHaveText(`Up to ${cap}x: the cap ${v.a.name} publishes for ${BTC}.`);
   const input = sheet.getByRole('textbox', { name: 'New leverage (x)', exact: true });
-  const [before] = (await positionsOn(v.a, s.owner)).filter((p) => p.symbol === BTC);
-  const freeBefore = (await usdcOn(v.a, s.owner)).free;
+  const openSheet = async (venue) => {
+    await page
+      .getByTestId('positions-all')
+      .locator(`tr[data-venue="${venue.id}"][data-symbol="${BTC}"]`)
+      .getByRole('button', { name: 'Change leverage', exact: true })
+      .click();
+    const market = (await at(venue.base, '/markets', { account: null })).value.find((m) => m.symbol === BTC);
+    const cap = market.maxLeverageBps / 10_000;
+    expect(cap).toBeGreaterThan(5);
+    await expect(sheet.locator('[data-line="cap"]')).toHaveText(`Up to ${cap}x: the cap ${venue.name} publishes for ${BTC}.`);
+    return cap;
+  };
+
+  // ── The first venue, as the venue it stands for (Hyperliquid), publishes no rule for the margin a leverage change moves
+  // on an open position: the room states that in its words and offers no change there; nothing is read as a figure,
+  // nothing is signed, and the position stays as it was.
+  const capA = await openSheet(v.a);
+  const [beforeA] = (await positionsOn(v.a, s.owner)).filter((p) => p.symbol === BTC);
+  // Above the cap: refused in words before anything is read or signed.
+  await input.fill(String(capA + 5));
+  await sheet.getByRole('button', { name: 'Review the change', exact: true }).click();
+  await expect(sheet.getByTestId('position-leverage-problem')).toHaveText(
+    `${capA + 5}x is above the ${capA}x cap ${v.a.name} publishes for ${BTC}.`,
+  );
+  await input.fill('5');
+  await sheet.getByRole('button', { name: 'Review the change', exact: true }).click();
+  await expect(sheet.getByTestId('position-leverage-problem')).toHaveText(
+    `${v.a.name} states no margin difference for a leverage change, so it isn’t offered here: ${v.a.name} does not offer leverageChange`,
+    { timeout: 20_000 },
+  );
+  await expect(sheet.getByTestId('position-leverage-review')).toHaveCount(0);
+  expect(door.of('prepare')).toHaveLength(0);
+  expect((await positionsOn(v.a, s.owner)).find((p) => p.symbol === BTC)).toEqual(beforeA);
+
+  // ── The second venue states the margin difference: allowed up to its published cap, the difference stated before
+  // confirming, then 5x signed once, and the venue posts exactly the stated difference from free.
+  const cap = await openSheet(v.b);
+  const [before] = (await positionsOn(v.b, s.owner)).filter((p) => p.symbol === BTC);
+  const freeBefore = (await usdcOn(v.b, s.owner)).free;
   expect(before.leverageBps).toBe(100_000);
 
   // Above the cap: refused in words before anything is read or signed.
   await input.fill(String(cap + 5));
   await sheet.getByRole('button', { name: 'Review the change', exact: true }).click();
   await expect(sheet.getByTestId('position-leverage-problem')).toHaveText(
-    `${cap + 5}x is above the ${cap}x cap ${v.a.name} publishes for ${BTC}.`,
+    `${cap + 5}x is above the ${cap}x cap ${v.b.name} publishes for ${BTC}.`,
   );
   await expect(sheet.getByTestId('position-leverage-review')).toHaveCount(0);
 
@@ -480,7 +509,7 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   const review = sheet.getByTestId('position-leverage-review');
   await expect(review).toBeVisible({ timeout: 20_000 });
   const venueSays = (
-    await at(v.a.base, '/leverage-change', { account: accountOn(v.a, s.owner), symbol: BTC, leverageBps: 50_000, marginMode: 'isolated' })
+    await at(v.b.base, '/leverage-change', { account: accountOn(v.b, s.owner), symbol: BTC, leverageBps: 50_000, marginMode: 'isolated' })
   ).value;
   expect(same(venueSays.marginNow, before.margin)).toBe(true);
   expect(toUnits(venueSays.difference)).toBeGreaterThan(0n);
@@ -493,7 +522,7 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   await expect(review.locator('[data-line="difference"]')).toHaveText(`Posted from your free balance: ${venueSays.difference}`);
   await expect(review).toContainText('Nothing has changed: the venue changes the leverage only when you confirm and sign.');
   expect(door.of('prepare')).toHaveLength(0);
-  expect((await positionsOn(v.a, s.owner)).find((p) => p.symbol === BTC)).toEqual(before);
+  expect((await positionsOn(v.b, s.owner)).find((p) => p.symbol === BTC)).toEqual(before);
 
   // Confirmed and signed once: the venue takes 5x and posts exactly the stated difference from free.
   const asked = signatures(wallet);
@@ -501,16 +530,18 @@ test(`${J} #4 changes leverage: allowed up to the published cap shown; the margi
   await continueInWallet(page);
   await expect(sheet).toContainText('The venue accepted it.', { timeout: 20_000 });
   expect(signatures(wallet)).toBe(asked + 1);
-  expect(door.of('prepare').map((c) => c.body.intent)).toEqual([
-    { kind: 'update_leverage', symbol: BTC, leverageBps: 50_000, marginMode: 'isolated' },
+  expect(door.of('prepare').map((c) => ({ venueId: c.body.venueId, intent: c.body.intent }))).toEqual([
+    { venueId: v.b.id, intent: { kind: 'update_leverage', symbol: BTC, leverageBps: 50_000, marginMode: 'isolated' } },
   ]);
-  const [after] = (await positionsOn(v.a, s.owner)).filter((p) => p.symbol === BTC);
+  const [after] = (await positionsOn(v.b, s.owner)).filter((p) => p.symbol === BTC);
   expect(after.leverageBps).toBe(50_000);
   expect(same(after.margin, venueSays.marginAfter)).toBe(true);
-  expect(same((await usdcOn(v.a, s.owner)).free, fromUnits(toUnits(freeBefore) - toUnits(venueSays.difference)))).toBe(true);
+  expect(same((await usdcOn(v.b, s.owner)).free, fromUnits(toUnits(freeBefore) - toUnits(venueSays.difference)))).toBe(true);
   await expect(
-    page.getByTestId('positions-all').locator(`tr[data-venue="${v.a.id}"][data-symbol="${BTC}"] [data-cell="leverage"]`),
+    page.getByTestId('positions-all').locator(`tr[data-venue="${v.b.id}"][data-symbol="${BTC}"] [data-cell="leverage"]`),
   ).toHaveText('5x isolated', { timeout: 20_000 });
+  // The first venue's position is as it was.
+  expect((await positionsOn(v.a, s.owner)).find((p) => p.symbol === BTC)).toEqual(beforeA);
   await ledgerUntouched(s);
 });
 

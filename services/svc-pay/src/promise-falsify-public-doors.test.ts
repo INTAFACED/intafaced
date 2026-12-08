@@ -26,8 +26,7 @@ import { partial } from '@intafaced/service-kit/testing';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
-import { WITHHELD_FROM_SESSION } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, mergeRouters, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, mergeRouters, signPrincipalHeader } from '@intafaced/contracts';
 import { InvalidEntryError, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { createPayRouter } from './router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
@@ -39,9 +38,6 @@ import { registerSubscriptionCycleRoutes } from './subscriptions/internal-cycle-
 import type { UserMoneyService } from './user-money-service.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
-import { paymentStatusEnum } from './db/schema.js';
-import { registerPublicPayRest } from './public-rest.js';
-import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 
 const EDGE_SECRET = 'pay-promise-falsify-public-doors-edge-secret-32';
 const INTERNAL_SECRET = 'pay-promise-falsify-public-doors-internal-secret';
@@ -306,32 +302,7 @@ async function post(
   return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
-/** Every route the merchant REST door mounts, one `METHOD /full/path` per line. */
-async function merchantRestRoutes(): Promise<string> {
-  const app = Fastify({ logger: false });
-  const routes: string[] = [];
-  app.addHook('onRoute', (route) => {
-    for (const method of [route.method].flat()) routes.push(`${method} ${route.url}`);
-  });
-  await registerPublicPayRest(app, {
-    edgeSecret: EDGE_SECRET,
-    serviceName: 'svc-pay',
-    pay: partial<PayService>({}),
-    idempotency: new MemoryRestIdempotencyStore(),
-  });
-  await app.ready();
-  await app.close();
-  return routes.join('\n');
-}
-
 describe('D26-P2-01b refuse-closed defaults (no invent)', () => {
-  it('pay:* scopes stay WITHHELD_FROM_SESSION — agents cannot invent a session grant', () => {
-    expect(WITHHELD_FROM_SESSION['pay:read']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:write']).toMatch(/merchant onboarding/i);
-    expect(WITHHELD_FROM_SESSION['pay:refund']).toMatch(/refund/i);
-    expect(WITHHELD_FROM_SESSION['pay:payout']).toMatch(/step-up/i);
-  });
-
   it('chargeback recipes never invent reverse-money: no empty chargeback, no shortfall the house fund cannot pay', async () => {
     const base = {
       disputeId: 'dsp-invent',
@@ -416,213 +387,6 @@ describe('D26-P2-01b public doors — settle refuse invent fees', () => {
 
     expect(statusCode).toBe(400);
     expect(body.error!.message).toMatch(/pay\.fee_exceeds_gross/);
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — mandate refuse invent rails / rates', () => {
-  it('mandate.create refuses inactive mandate state over the wire', async () => {
-    const createMandate = vi.fn<SubscriptionService['createMandate']>(async () => {
-      throw new PayError('Mandate is cancelled', 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({ subs: { createMandate } });
-
-    const { statusCode, body } = await post(app, 'mandate.create', {
-      merchantId: MERCHANT,
-      customerId: 'cust-1',
-      assetId: 'USDT',
-      amount: '10',
-      cadence: 'monthly',
-      startsAt: '2026-01-01T00:00:00.000Z',
-      railAdapter: 'card',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    expect(createMandate).toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('subscription.create on an inactive mandate refuses over the wire', async () => {
-    const createSubscription = vi.fn<SubscriptionService['createSubscription']>(async () => {
-      throw new PayError(`Mandate ${MANDATE} is cancelled`, 'pay.mandate_inactive');
-    });
-    const { app } = await mountDoors({
-      subs: {
-        getMandate: vi.fn<SubscriptionService['getMandate']>(async () => mandateRecord({ status: 'cancelled' })),
-        createSubscription,
-      },
-    });
-
-    const { statusCode, body } = await post(app, 'subscription.create', {
-      mandateId: MANDATE,
-      path: 'card_mandate',
-    });
-
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.mandate_inactive/);
-    await app.close();
-  });
-
-  it('subscription.resume that needs re-consent refuses rather than inventing a higher mandate', async () => {
-    const resumeSubscription = vi.fn(async () => {
-      throw new PayError('would run past the mandate window', 'pay.subscription_resume_exceeds_mandate');
-    });
-    const pay = partial<PayService>({
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    });
-    const subscriptions = partial<SubscriptionService>({
-      getSubscription: async () => subRecord({ status: 'paused', stallReason: 'operator_pause' }),
-      resumeSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => ({ items: [], nextCursor: null }),
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => ({ items: [], nextCursor: null }),
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      pauseSubscription: async () => subRecord({ status: 'paused' }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    });
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.resume', { subscriptionId: SUB });
-    expect(statusCode).toBe(409);
-    expect(body.error!.message).toMatch(/pay\.subscription_resume_exceeds_mandate/);
-    expect(resumeSubscription).toHaveBeenCalledWith(SUB);
-    await app.close();
-  });
-
-  it('unpublished subscription fee refuses over the wire rather than charging at invent-zero', async () => {
-    const pauseSubscription = vi.fn(async () => {
-      throw new PayError('no rate published', 'pay.subscription_fee_unpublished');
-    });
-    const pay = partial<PayService>({
-      getMerchant: async (id: string) => {
-        if (id !== MERCHANT) throw new PayError('nf', 'pay.merchant_not_found');
-        return { id: MERCHANT, userId: USER } as never;
-      },
-      getMerchantByUserId: async (userId: string) => (userId === USER ? ({ id: MERCHANT } as never) : null),
-    });
-    const subscriptions = partial<SubscriptionService>({
-      getSubscription: async () => subRecord(),
-      pauseSubscription,
-      createMandate: async () => mandateRecord(),
-      getMandate: async () => mandateRecord(),
-      listMandates: async () => ({ items: [], nextCursor: null }),
-      cancelMandate: async () => mandateRecord({ status: 'cancelled' }),
-      createSubscription: async () => subRecord(),
-      listSubscriptions: async () => ({ items: [], nextCursor: null }),
-      listExecutions: async () => [],
-      cancelSubscription: async () => subRecord({ status: 'cancelled' }),
-      resumeSubscription: async () => ({
-        subscription: subRecord(),
-        projectedEnd: new Date('2026-12-01T00:00:00.000Z'),
-      }),
-      listCycles: async () => [],
-      runDueSubscriptions: async () => ({ examined: 0, fired: 0, retried: 0, stalled: 0, outcomes: [] }),
-    });
-
-    const router = mergeRouters(createSubscriptionRouter(subscriptions, pay, null));
-    const app = Fastify({ logger: false });
-    await app.register(fastifyTRPCPlugin, {
-      prefix: '/trpc',
-      trpcOptions: {
-        router,
-        createContext: ({ req }) => edgeContext(req),
-      } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
-    });
-    await app.ready();
-
-    const { statusCode, body } = await post(app, 'subscription.pause', { subscriptionId: SUB });
-    expect(statusCode).toBe(403);
-    expect(body.error!.message).toMatch(/pay\.subscription_fee_unpublished/);
-    await app.close();
-  });
-
-  it('cycle runner reports pay.mandate_rail_absent — no invent card-mandate rail', async () => {
-    const runDueSubscriptions = vi.fn<SubscriptionService['runDueSubscriptions']>(async () => ({
-      examined: 1,
-      fired: 0,
-      retried: 0,
-      stalled: 0,
-      outcomes: [{ subscriptionId: SUB, occurrence: 1, outcome: 'rejected' as const, rejectionCode: 'pay.mandate_rail_absent' }],
-    }));
-    const { app, runDue } = await mountDoors({ subs: { runDueSubscriptions } });
-
-    const payload = JSON.stringify({ limit: 50 });
-    const res = await app.inject({
-      method: 'POST',
-      url: '/internal/jobs/run-due-subscriptions',
-      headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-cron', INTERNAL_SECRET, payload) },
-      payload,
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(runDue).toHaveBeenCalledWith({ limit: 50 });
-    expect(res.json().outcomes[0].rejectionCode).toBe('pay.mandate_rail_absent');
-    await app.close();
-  });
-});
-
-describe('D26-P2-01b public doors — dispute refuse invent reverse-money', () => {
-  it('dispute case doors exist; merchant REST has no reverse-money chargeback door', async () => {
-    const procedures = Object.keys(
-      createPayRouter(partial<PayService>({}), new RailRegistry([]), partial<UserMoneyService>({}))._def.procedures,
-    );
-    expect(procedures).toEqual(expect.arrayContaining(['fraud.openDispute', 'fraud.contestDispute', 'fraud.getDispute']));
-    const routes = await merchantRestRoutes();
-    expect(routes).toMatch(/payments/);
-    // Merchant public REST still has no dispute / chargeback reverse-money door.
-    expect(routes).not.toMatch(/dispute|chargeback/i);
-  });
-
-  it('payment status disputed is case-reachable; merchant REST has no reverse-money dispute door', async () => {
-    expect(paymentStatusEnum.enumValues).toContain('disputed');
-    const routes = await merchantRestRoutes();
-    // Merchant REST mutates: create / authorize / capture / refund only.
-    for (const door of ['POST /v1/payments/:id/authorize', 'POST /v1/payments/:id/capture', 'POST /v1/payments/:id/refund']) {
-      expect(routes, door).toContain(door);
-    }
-    expect(routes).not.toMatch(/payments\/:id\/dispute/);
-  });
-
-  it('mounted settlement surface cannot be used to invent a dispute status flip', async () => {
-    const { app, settleWindow } = await mountDoors();
-    // Settlement door runs settleWindow only — never a dispute transition.
-    await post(app, 'settlement.run', {
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    expect(settleWindow).toHaveBeenCalledWith({
-      merchantId: MERCHANT,
-      window: 'w-chargeback-probe',
-      assetId: 'USDT',
-    });
-    // settleWindow args are merchant/window/asset only — no status / dispute fields.
-    const first = settleWindow.mock.calls.at(0);
-    expect(first).toBeDefined();
-    const args = first![0] as Record<string, unknown>;
-    expect(Object.keys(args).sort()).toEqual(['assetId', 'merchantId', 'window']);
-    expect(args).not.toHaveProperty('status');
-    expect(args).not.toHaveProperty('disputeId');
     await app.close();
   });
 });

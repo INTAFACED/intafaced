@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
 import { useVenueMode, VenueFrame } from '../trade';
@@ -170,13 +170,15 @@ function Planner({ agent }: { agent: OwnAgent }) {
       {refused ? <Refused refusal={refused} /> : null}
       {said ? <p role="status">{said}</p> : null}
       <section role="region" aria-label={t('proposals')}>
-        <h3>{t('proposals')}</h3>
+        <Text as="h3" variant="label">
+          {t('proposals')}
+        </Text>
         {shown && shown.length === 0 ? <p className="lt-muted">{t('none')}</p> : null}
         {(shown ?? []).map((p) => (
           <article key={p.proposalId} aria-label={`${t('proposal')} ${p.proposalId}`} data-proposal-id={p.proposalId}>
-            <h4>
+            <Text as="h4" variant="label">
               {t('proposal')} {p.test ? 'TEST' : ''}
-            </h4>
+            </Text>
             <p data-testid="proposal-status">{t(`status_${p.status}`)}</p>
             <DataTable label={t('holdings')} headers={[t('colAsset'), t('colHeld'), t('colPrice'), t('colValue'), t('colTarget')]}>
               {p.holdings.map((h) => {

@@ -51,6 +51,8 @@ const LOWER_CAP_BPS = 20_000;
 /** shared/tone.ts via perps/desk-sounds.ts: the notes of a fill and of a refusal, in hertz. */
 const FILLED_NOTES = [659, 988];
 const REFUSED_NOTES = [294, 208];
+/** The desk's ready note, Loading's sound: a separate choice, on as the desk ships, so it may play once as the desk opens. */
+const READY_NOTES = [587];
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
 test.describe.configure({ mode: 'serial' });
@@ -519,7 +521,7 @@ test(`${J} #5 turns on Trading sounds; one TEST order fills and one is refused: 
   await closeSettings();
   // The fills the account already had when the desk opened play nothing, however often they are read.
   await fillsReads(2);
-  expect(await notes()).toEqual([]);
+  expect((await notes()).filter((note) => !READY_NOTES.includes(note))).toEqual([]);
   const start = (await notes()).length;
 
   // One TEST order fills: the fill's sound, once, after the venue's record of the fill is read.

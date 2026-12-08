@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { BankPayoutAbsentAdapter } from './bank-payout.js';
 import { assertRailMayMoveValue, SandboxRailRefusal } from './posture.js';
-import { RailRegistry } from './registry.js';
 
 describe('BankPayoutAbsentAdapter', () => {
   const rail = () => new BankPayoutAbsentAdapter();
@@ -47,12 +46,5 @@ describe('BankPayoutAbsentAdapter', () => {
     } catch (e) {
       expect(e).toMatchObject({ code: 'pay.rail_not_live', reason: 'absent', railId: 'bank-payout' });
     }
-  });
-
-  it('registers in a registry and is selectable by id for an honest refuse', () => {
-    const registry = new RailRegistry([rail()]);
-    const got = registry.require('bank-payout', 'payout');
-    expect(got.mode).toBe('absent');
-    expect(() => assertRailMayMoveValue(got, 'payout', 'live-only')).toThrow(/NOTHING CONFIGURED/);
   });
 });

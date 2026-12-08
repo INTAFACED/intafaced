@@ -97,10 +97,11 @@
 .pd .rd [role='switch']:not(:disabled, [aria-disabled='true']):active .lo-switch-track {
   background-image: var(--pd-press);
 }
-/* Where the redesign's control changes nothing under the pointer or pressed (its stylesheets have no rule for it), ours
-   takes no layer either (issue 14433): the trading-kind tabs, the chart foot's interval and auto-scale keys, the book's
-   Flatten, the account's range segments, the scanner's tabs, a moving dialog's title and the indicators' icon keys. A
-   narrow chart's Range menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
+/* Where the redesign's control changes nothing under the pointer or pressed (no rule of its stylesheets draws a change),
+   ours takes no layer either (issue 14433, and the desk-parity reading of his stylesheets): the trading-kind tabs, the chart foot's interval and
+   auto-scale keys, the book's Flatten, the account's range segments, the scanner's tabs, a panel's head (the handle it is
+   dragged by), the panel gallery's cards, a moving dialog's title and the indicators' icon keys. A narrow chart's Range
+   menu still reacts, as his range picker does; Flatten's hold ring, how long until it acts, stays. */
 .pd
   .rd
   :is(
@@ -110,6 +111,8 @@
     [data-testid='perps-book-head-flatten'],
     .account-timeframes button[aria-label],
     .scan-tab,
+    .pd-panel-grip,
+    .lo-widget-card,
     .lt-dialog-move,
     .lo-fly-icon
   ):not(:disabled):is(:hover, :active, [data-highlighted]) {
@@ -632,6 +635,15 @@
   font-weight: 400;
   letter-spacing: -0.007142857rem;
   text-align: start;
+}
+/* The list's name reacts as the redesign's: its words dim under the pointer and dim more while pressed, with no layer. */
+.pd .rd .watchlist-title.watchlist-title:not(:disabled):hover {
+  background-image: none;
+  color: color-mix(in srgb, var(--lit-text-1) 68%, transparent);
+}
+.pd .rd .watchlist-title.watchlist-title:not(:disabled):active {
+  background-image: none;
+  color: color-mix(in srgb, var(--lit-text-1) 56%, transparent);
 }
 :where(.rd) .watchlist-title .icon {
   margin-block-start: 1px;

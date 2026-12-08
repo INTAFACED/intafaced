@@ -29,10 +29,11 @@ async function resetSettings(page, width, height) {
       .poll(() => [
         view?.accessibleColours ?? false,
         view?.hideBalances ?? false,
-        view?.sounds?.loading ?? false,
+        // Loading's sound starts on (the redesign's default), so this test turns it off.
+        view?.sounds?.loading ?? true,
         view?.sounds?.trading ?? false,
       ])
-      .toEqual([changed, changed, changed, changed]);
+      .toEqual([changed, changed, !changed, changed]);
   const dialog = page.getByTestId('perps-settings');
   const tab = (id) => page.getByTestId(`perps-settings-tab-${id}`);
   const accessible = page.getByTestId('perps-settings-accessible');
@@ -65,10 +66,10 @@ async function resetSettings(page, width, height) {
     await expect(accessible).toHaveAttribute('aria-checked', String(changed));
     await expect(privacy).toHaveAttribute('aria-checked', String(changed));
     if (changed) {
-      await expect(soundLoading).toBeChecked();
+      await expect(soundLoading).not.toBeChecked();
       await expect(soundTrading).toBeChecked();
     } else {
-      await expect(soundLoading).not.toBeChecked();
+      await expect(soundLoading).toBeChecked();
       await expect(soundTrading).not.toBeChecked();
     }
     await tab('orders').click();
@@ -83,7 +84,8 @@ async function resetSettings(page, width, height) {
   await accessible.click();
   await expect(privacy).toHaveAttribute('aria-checked', 'false');
   await privacy.click();
-  await soundLoading.check();
+  await expect(soundLoading).toBeChecked();
+  await soundLoading.uncheck();
   await soundTrading.check();
   await tab('orders').click();
   await expect(perpTif).toHaveAttribute('data-value', '');

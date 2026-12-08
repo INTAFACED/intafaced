@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  blankJsComments,
   findingId,
   findings,
   freshNames,
@@ -111,12 +110,6 @@ test('fails the svc-pay deposit-address insert before #8792 and passes it after'
     },
   ]);
   assert.deepEqual(check(PAY, PAY_AFTER)[0].open, [], 'the file catches the other key by its name');
-});
-
-test('the prose in a comment that quotes the old statement is not read as an insert', () => {
-  const src = `// The insert is \`ON CONFLICT (id) DO NOTHING\`, so the second deposit runs against the first\n/* INSERT INTO x ON CONFLICT (id) DO NOTHING */`;
-  assert.deepEqual(insertsWithTarget(src), []);
-  assert.equal(blankJsComments('a // b\nc').length, 'a // b\nc'.length);
 });
 
 // ── what absorbs a key ───────────────────────────────────────────────────────

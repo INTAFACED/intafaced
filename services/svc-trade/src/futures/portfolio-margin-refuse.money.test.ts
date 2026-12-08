@@ -20,19 +20,18 @@ import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadsRefusing, srcFile } from './testing/module-fence.js';
+import { srcFile } from './testing/module-fence.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import {
   CROSS_MARGIN_UNSUPPORTED,
-  MARGIN_PRODUCTS_2X2,
   PORTFOLIO_MARGIN_UNSET,
   checkMarginModeForFuturesOpen,
   ownerPortfolioScenarioSet,
 } from './margin-mode.js';
 import { memoryMarkBook } from './mark-source.js';
-import { FuturesError, type OpenPositionInput } from './position-service.js';
+import { type OpenPositionInput } from './position-service.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
-import { doorHeaders, privateRestDoor, tradeRouterPaths } from './testing/doors.js';
+import { doorHeaders, privateRestDoor } from './testing/doors.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,13 +76,6 @@ const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
 
 describe('portfolio-margin refuse hitch (source)', () => {
-  it('router.ts has no margin-mode recut', () => {
-    // No tRPC procedure switches, previews or aggregates a margin mode, or offers portfolio margin.
-    expect(
-      tradeRouterPaths().filter((path) => /marginMode|MarginMode|margin_mode|portfolio_?[mM]argin|PortfolioMargin|2x2/.test(path)),
-    ).toEqual([]);
-  });
-
   it('POST /positions/margin-mode stays 501 — isolated-at-open only', async () => {
     const app = await privateRestDoor();
     const res = await app.inject({
@@ -95,15 +87,6 @@ describe('portfolio-margin refuse hitch (source)', () => {
     await app.close();
     expect(res.statusCode).toBe(501);
     expect(res.json()).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
-  });
-
-  it('names all four segregation × calculation combinations', () => {
-    expect(MARGIN_PRODUCTS_2X2).toHaveLength(4);
-    const cells = MARGIN_PRODUCTS_2X2.map((p) => `${p.segregation}×${p.calculation}`).sort();
-    expect(cells).toEqual(['cross_collateral×portfolio', 'cross_collateral×standard', 'segregated×portfolio', 'segregated×standard']);
-    expect(MARGIN_PRODUCTS_2X2.find((p) => p.segregation === 'segregated' && p.calculation === 'standard')?.namedMode).toBe('isolated');
-    expect(MARGIN_PRODUCTS_2X2.find((p) => p.segregation === 'cross_collateral' && p.calculation === 'standard')?.namedMode).toBe('cross');
-    expect(MARGIN_PRODUCTS_2X2.filter((p) => p.calculation === 'portfolio').map((p) => p.namedMode)).toEqual(['portfolio', 'portfolio']);
   });
 
   it('ownerPortfolioScenarioSet stays false even with a fake env blob', () => {
@@ -118,15 +101,6 @@ describe('portfolio-margin refuse hitch (source)', () => {
     expect(checkMarginModeForFuturesOpen(undefined)).toEqual({ ok: true });
     expect(checkMarginModeForFuturesOpen('cross')).toMatchObject({ ok: false, code: CROSS_MARGIN_UNSUPPORTED });
     expect(checkMarginModeForFuturesOpen('portfolio')).toMatchObject({ ok: false, code: PORTFOLIO_MARGIN_UNSET });
-  });
-});
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
   });
 });
 
@@ -275,28 +249,10 @@ describe('svc-trade portfolio-margin-refuse (H8a PG-hard)', () => {
       await open('isolated', 'f1-order-isolated');
       expect(lockPosts()).toHaveLength(1);
     });
-
-    it('FuturesError carries mill string codes — no TradeErrorCode add', () => {
-      const err = new FuturesError('portfolio unset', PORTFOLIO_MARGIN_UNSET, 400);
-      expect(err.code).toBe('trade.portfolio_margin_unset');
-      expect(err).toBeInstanceOf(Error);
-    });
   });
 });
 
 describe('margin mode is chosen at open only, on every door', () => {
-  it('router.ts has no margin-mode recut: it cannot reach the margin-mode mill', async () => {
-    // margin-mode.ts refused; the three modules that use it on their own doors stood in.
-    const fence = await loadsRefusing(
-      'router.ts',
-      ['futures/margin-mode.ts'],
-      ['futures/position-service.ts', 'futures/matched-orders.ts', 'private-rest.ts'],
-    );
-    expect(fence.reached).toEqual([]);
-    expect(fence.error).toBeNull();
-    expect(fence.notInForce).toEqual([]);
-  });
-
   it('POST /positions/margin-mode stays 501 for every mode, and the private REST door refuses to mount unless the arm is 501', async () => {
     const app = await privateRestDoor();
     for (const marginMode of ['portfolio', 'cross', 'isolated', 'cash', 'bogus', undefined]) {

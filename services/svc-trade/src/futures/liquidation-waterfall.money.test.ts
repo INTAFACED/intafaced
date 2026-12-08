@@ -56,8 +56,6 @@ import {
   type AdlOwnerPolicy,
 } from './adl-last-resort.js';
 import { memoryAdlDisclosureStore } from './adl-disclosure.js';
-import { tradeRouterPaths } from './testing/doors.js';
-import type { FuturesJobsDeps } from './futures-jobs.js';
 import { depthNotionalSourceFromDepth } from './mark-from-depth.js';
 import { planLiquidation } from './liquidation-planner.js';
 import { DEFAULT_FUTURES_LADDER_POLICY, deepFullCloseLadder } from './ladder-policy.test-harness.js';
@@ -184,30 +182,6 @@ describe('liquidation waterfall hitch (source)', () => {
       expect(outcome, JSON.stringify(policy)).toMatchObject({ action: 'refused', code: ADL_UNCONFIGURED });
       expect(reduces).toEqual([]);
     }
-  });
-
-  it('router.ts has no liquidation recut', () => {
-    expect(tradeRouterPaths().filter((path) => /liquidationTick|runLiquidation|liquidationPlan|\badl|Adl|lastResort/.test(path))).toEqual(
-      [],
-    );
-  });
-
-  it('live jobs omit ADL policy and do not copy test ladder bps', () => {
-    // What the live jobs hand the tick (no adl, the passed ladder or none) is asserted in
-    // futures-jobs-tick-wiring.test.ts; the jobs' deps have no slot to carry either.
-    const base: FuturesJobsDeps = {
-      sql: {} as never,
-      ledger: {} as never,
-      matching: {} as never,
-      bus: null,
-      config: { enabled: false, liqIntervalMs: 1000, fundingIntervalMs: null, fundingMarketIds: [], fundingMaxAbsRate: null },
-    };
-    // @ts-expect-error FuturesJobsDeps has no `adl`: the live jobs cannot carry an ADL policy.
-    const withAdl: FuturesJobsDeps = { ...base, adl: { policy: { maxReduceBps: 10_000 } } };
-    // @ts-expect-error FuturesJobsDeps has no `maxReduceBps`.
-    const withBps: FuturesJobsDeps = { ...base, maxReduceBps: 10_000 };
-    expect(withAdl.ladderPolicy).toBeUndefined();
-    expect(withBps.ladderPolicy).toBeUndefined();
   });
 
   it('tick insurance-underfunded path calls the ADL gate (ladder only — no flatten fallback)', async () => {

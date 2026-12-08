@@ -14,6 +14,7 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type ScheduleCancelIntent,
+  type SubAccountTransferIntent,
   type SignedScheduledCancels,
   signedScheduledCancelsOf,
   type VenueIntent,
@@ -21,6 +22,7 @@ import {
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
+  subAccountTransferAssetOf,
 } from '@intafaced/venue-contracts';
 import {
   actionHash,
@@ -46,6 +48,7 @@ import {
 } from './venue.js';
 import type { MsgpackValue } from './msgpack.js';
 import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID } from './http-server.js';
+import { HYPERLIQUID_NOT_OFFERED } from './refuses.js';
 import type { VenueWeightMinute } from './core.js';
 
 const a = parseAmount;
@@ -655,10 +658,7 @@ describe('prepare builds exactly what the wallet signs', () => {
       'venue_rejected',
     );
     await refusedWith(venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: OWNER }), 'venue_rejected');
-    await refusedWith(
-      venue.prepare(account, ownerSigner, { kind: 'create_sub_account', name: 'TEST sub', subAccountKey: 'sub:owner:1' }),
-      'not_offered',
-    );
+    // Spot USDC: only the perpetual account's USDC moves to a sub-account here (the sub-accounts block below).
     await refusedWith(
       venue.prepare(account, ownerSigner, {
         kind: 'sub_account_transfer',
@@ -1951,6 +1951,122 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(fills.map((f) => f.positionBefore)).toEqual([ZERO, a('0.5')]);
   });
 
+  it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
+    const fake = fakeVenue();
+    const fill = (over: Record<string, unknown>) => ({
+      coin: 'ETH',
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time: NOW,
+      dir: 'Close Long',
+      startPosition: '0.5',
+      closedPnl: '-40.0',
+      oid: 77,
+      crossed: true,
+      fee: '0.18',
+      tid: 501,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+      ...over,
+    });
+    fake.info.userFillsByTime = () => [
+      fill({ time: NOW + 5, px: '1795', sz: '0.3', startPosition: '0.3', fee: '0.27', tid: 502 }),
+      fill({}),
+      // Not a liquidation: an ordinary close.
+      fill({ oid: 78, tid: 503, time: NOW + 9, liquidation: undefined }),
+      // This account took the other side of someone else's liquidation.
+      fill({
+        oid: 79,
+        tid: 504,
+        side: 'B',
+        dir: 'Open Long',
+        startPosition: '0.0',
+        liquidation: { liquidatedUser: '0x00000000000000000000000000000000000000b2', markPx: '1801', method: 'market' },
+      }),
+      // A short liquidated by the venue's backstop, named by no user.
+      fill({
+        coin: 'BTC',
+        oid: 80,
+        tid: 505,
+        time: NOW + 20,
+        side: 'B',
+        dir: 'Close Short',
+        startPosition: '-0.01',
+        px: '70000',
+        sz: '0.01',
+        fee: '0',
+        liquidation: { markPx: '70010', method: 'backstop' },
+      }),
+    ];
+    const liquidations = (await venueWith(fake).liquidations(account, new Date(NOW))).value;
+    expect(liquidations.map((l) => [l.liquidationId, l.symbol, l.side, l.state, l.startedAt.getTime()])).toEqual([
+      ['77', 'ETH-PERP', 'long', 'done', NOW],
+      ['80', 'BTC-PERP', 'short', 'done', NOW + 20],
+    ]);
+    expect(liquidations[0]!.parts).toEqual([
+      { partId: `${NOW}:ETH:501`, size: a('0.2'), price: a('1800'), fee: a('0.18'), feeAsset: 'USDC', liquidatedAt: new Date(NOW) },
+      { partId: `${NOW + 5}:ETH:502`, size: a('0.3'), price: a('1795'), fee: a('0.27'), feeAsset: 'USDC', liquidatedAt: new Date(NOW + 5) },
+    ]);
+    expect(liquidations[1]!.parts.map((p) => [p.partId, p.fee])).toEqual([[`${NOW + 20}:BTC:505`, ZERO]]);
+  });
+
+  it('liquidations is offered: the simulator in the beta venue mode answers it too (#14473)', () => {
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('liquidations');
+  });
+
+  it("liquidation status: the venue's latest liquidation on the market, its price and fee rules in its own words (#14493)", async () => {
+    const fake = fakeVenue();
+    const fill = (tid: number, time: number, coin: string, oid: number) => ({
+      coin,
+      px: '1800',
+      sz: '0.2',
+      side: 'A',
+      time,
+      dir: 'Close Long',
+      startPosition: '0.2',
+      closedPnl: '-40',
+      oid,
+      crossed: true,
+      fee: '0.18',
+      tid,
+      feeToken: 'USDC',
+      liquidation: { liquidatedUser: OWNER, markPx: '1801', method: 'market' },
+    });
+    let fills: Record<string, unknown>[] = [];
+    fake.info.userFillsByTime = () => fills;
+    const venue: UserVenue = venueWith(fake);
+    const status = async (symbol: string) => {
+      if (!venue.liquidationStatus) throw new Error('the adapter must read liquidation status');
+      return (await venue.liquidationStatus(account, symbol)).value;
+    };
+    // None yet: `none`, no id, and the venue's rules all the same.
+    expect(await status('ETH-PERP')).toEqual({
+      symbol: 'ETH-PERP',
+      state: 'none',
+      liquidationId: null,
+      priceRule: expect.stringContaining('"Liquidations use the mark price'),
+      feeRule: expect.stringContaining('"Unlike CEXs there is no clearance fee on liquidations."'),
+    });
+    // Two on ETH and one on BTC: ETH reads its latest, done; another market's never counts.
+    fills = [fill(1, NOW + 1, 'ETH', 60), fill(2, NOW + 2, 'ETH', 61), fill(3, NOW + 3, 'BTC', 62)];
+    expect(await status('ETH-PERP')).toMatchObject({ state: 'done', liquidationId: '61' });
+    expect(await status('BTC-PERP')).toMatchObject({ state: 'done', liquidationId: '62' });
+    // Spot holds no position to liquidate.
+    await expect(status('PURR-USDC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+  });
+
+  it('insurance fund and ADL rules: Hyperliquid publishes no fund, and its ADL rules carry a version of their own words (#14493)', async () => {
+    const venue: UserVenue = venueWith(fakeVenue());
+    if (!venue.insuranceFund || !venue.adlRules) throw new Error('the adapter must read the fund and the ADL rules');
+    // Never a zero: not published.
+    expect((await venue.insuranceFund()).value).toEqual({ known: false });
+    const rules = (await venue.adlRules()).value;
+    expect(rules?.text).toContain('"Auto-deleveraging strictly ensures that the platform stays solvent."');
+    expect(rules?.version).toMatch(/^hyperliquid-adl-[0-9a-f]{12}$/);
+    expect((await venue.adlRules()).value?.version).toBe(rules?.version);
+  });
+
   it('funding payments: each userFunding period as the venue booked it, its side from the signed size, no mark (#12905)', async () => {
     const fake = fakeVenue();
     const asked: Record<string, unknown>[] = [];
@@ -2089,6 +2205,20 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       networkFee: { known: false },
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
+  });
+
+  it('J-cex-spot-10 #2: withdrawal terms the venue does not publish read not known, never 0; another asset is refused', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    for (const asset of ['USDC', PERP_COLLATERAL_ASSET]) {
+      expect((await venue.withdrawalTerms(asset)).value).toEqual({
+        asset,
+        fee: { known: false },
+        networkFee: { known: false },
+        arrivalSeconds: null,
+      });
+    }
+    await expect(venue.withdrawalTerms('BTC')).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
   });
 
   it('builder approval in tenths of a bp, agents with their expiry, leverage from the venue', async () => {
@@ -3065,6 +3195,117 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect(open.map((o) => [o.symbol, o.price])).toEqual([['xyz:TSLA-PERP', a('300')]]);
   });
 
+  // J-derivatives-27 #7: a HIP-3 DEX keeps its own margin, apart from the main account, in the collateral its deployer
+  // set (`collateralToken`, a `spotMeta` token index). `sendAsset` moves it in and out, to the account itself.
+  const USDC_TOKEN = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054'; // the docs' example form, `<name>:<tokenId>`
+  function hip3MarginVenue() {
+    const { fake, venue } = hip3Venue();
+    fake.info.spotMeta = () => ({
+      ...SPOT_META,
+      tokens: SPOT_META.tokens.map((t) => (t.index === 0 ? { ...t, tokenId: USDC_TOKEN.split(':')[1] } : t)),
+    });
+    fake.info.clearinghouseState = (b) =>
+      b.dex === 'xyz'
+        ? { marginSummary: { accountValue: '120.5' }, withdrawable: '100.25', assetPositions: [], time: NOW }
+        : { marginSummary: { accountValue: '900' }, withdrawable: '900', assetPositions: [], time: NOW };
+    return { fake, venue };
+  }
+  const moveIn = {
+    kind: 'market_margin_transfer',
+    symbol: 'xyz:TSLA-PERP',
+    direction: 'into_market',
+    asset: 'USDC',
+    amount: a('300'),
+    moveKey: 'market-margin:test-user:xyz:TSLA-PERP:1',
+  } as const;
+
+  it("J-derivatives-27 #7: a HIP-3 market names its DEX's own margin account, its collateral and margin mode; a main-DEX market none", async () => {
+    const { venue } = hip3MarginVenue();
+    const listed = (await venue.markets(null)).value;
+    const of = (symbol: string) => listed.find((m) => m.symbol === symbol)!.marginAccount;
+    expect(of('xyz:TSLA-PERP')).toEqual({ known: true, value: { name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'cross' } });
+    expect(of('xyz:HOOD-PERP')).toEqual({ known: true, value: { name: 'XYZ margin', collateralAsset: 'USDC', marginMode: 'isolated' } });
+    expect(of('ETH-PERP')).toEqual({ known: false });
+    expect(of('PURR-USDC')).toEqual({ known: false });
+  });
+
+  it("J-derivatives-27 #7: the market's margin is its DEX's clearinghouseState on the main account, apart from the main one", async () => {
+    const { fake, venue } = hip3MarginVenue();
+    const read = await venue.marketMargin(account, 'xyz:TSLA-PERP');
+    expect(read.value).toEqual({
+      symbol: 'xyz:TSLA-PERP',
+      name: 'XYZ margin',
+      collateralAsset: 'USDC',
+      marginMode: 'cross',
+      free: a('100.25'),
+      locked: a('20.25'),
+      total: a('120.5'),
+    });
+    expect(fake.infoTypes).toContain('clearinghouseState');
+    await refusedWith(venue.marketMargin(account, 'ETH-PERP'), 'not_offered');
+    await refusedWith(
+      venue.marketMargin({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, 'xyz:TSLA-PERP'),
+      'not_offered',
+    );
+  });
+
+  it('a DEX whose collateral token spotMeta does not name with its id has no margin account read, and no move is built', async () => {
+    const { venue } = hip3Venue(); // SPOT_META carries no tokenId
+    const tsla = (await venue.markets(null)).value.find((m) => m.symbol === 'xyz:TSLA-PERP')!;
+    expect(tsla.marginAccount).toEqual({ known: false });
+    await refusedWith(venue.marketMargin(account, 'xyz:TSLA-PERP'), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, moveIn), 'not_offered');
+  });
+
+  it("J-derivatives-27 #7: moving collateral in is the owner's own signed sendAsset from the main DEX to the market's, to itself", async () => {
+    const { fake, venue } = hip3MarginVenue();
+    const prepared = await venue.prepare(account, ownerSigner, moveIn);
+    const typed = prepared.typedData as UserSignedTypedData;
+    expect(typed.primaryType).toBe('HyperliquidTransaction:SendAsset');
+    expect(typed.domain.chainId).toBe(84532);
+    expect(typed.message).toEqual({
+      hyperliquidChain: 'Testnet',
+      destination: OWNER,
+      sourceDex: '',
+      destinationDex: 'xyz',
+      token: USDC_TOKEN,
+      amount: '300',
+      fromSubAccount: '',
+      nonce: BigInt(NOW),
+    });
+    expect(prepared.builderFee).toBeNull();
+    expect(fake.exchangeBodies).toEqual([]);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]!.action).toEqual({
+      type: 'sendAsset',
+      signatureChainId: '0x14a34',
+      hyperliquidChain: 'Testnet',
+      destination: OWNER,
+      sourceDex: '',
+      destinationDex: 'xyz',
+      token: USDC_TOKEN,
+      amount: '300',
+      fromSubAccount: '',
+      nonce: NOW,
+    });
+    const out = await venue.prepare(account, ownerSigner, { ...moveIn, direction: 'out_of_market', moveKey: 'market-margin:test-user:2' });
+    expect((out.typedData as UserSignedTypedData).message).toMatchObject({ sourceDex: 'xyz', destinationDex: '' });
+  });
+
+  it('refuses a move into a main-DEX market, in another asset, too fine, from a sub-account, or by a session key', async () => {
+    const { venue } = hip3MarginVenue();
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, symbol: 'ETH-PERP' }), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, asset: 'PURR' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, amount: a('1.000000001') }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...moveIn, amount: ZERO }), 'venue_rejected');
+    await refusedWith(
+      venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, moveIn),
+      'not_offered',
+    );
+    await expect(venue.prepare(account, agentSigner, moveIn)).rejects.toThrow();
+  });
+
   // One named DEX the venue doesn't list, or whose read fails, is left out with a warning naming it; the main
   // listing, and every other named DEX, stays up.
   function hip3VenueWarning(perpDexs: readonly string[]) {
@@ -3458,6 +3699,58 @@ describe('shared reads across testers: one IP, 1,200 weight a minute (#11028)', 
   });
 });
 
+// Our builder address accrues builder fees only in the mode the venue requires (J-ops-console-28): the console reads the
+// builder's own mode from the venue, fresh, beside that requirement.
+describe("our builder address's account mode (J-ops-console-28)", () => {
+  const BUILDER = '0x00000000000000000000000000000000000000Bd';
+  const withBuilder = (abstraction: unknown) => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return abstraction;
+    };
+    return { fake, asked };
+  };
+
+  it("reads the builder's own mode as the venue reports it, beside the standard mode the venue requires for builder fees", async () => {
+    for (const abstraction of ['default', 'disabled']) {
+      const { fake, asked } = withBuilder(abstraction);
+      const read = await venueWith(fake).builderAccountMode(BUILDER);
+      expect(read.value).toEqual({
+        builder: BUILDER.toLowerCase(),
+        mode: { known: true, value: 'standard' },
+        required: { known: true, value: 'standard' },
+      });
+      expect(asked).toEqual([BUILDER.toLowerCase()]);
+    }
+    const { fake } = withBuilder('unifiedAccount');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+  });
+
+  it('a mode word it does not know is not known, never standard; a venue that cannot answer refuses (the console reads unknown)', async () => {
+    const { fake } = withBuilder('somethingNew');
+    expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
+    const down = fakeVenue();
+    await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
+    await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected' },
+    });
+  });
+
+  it('reads the venue again each time: the builder moves its mode by its own switch, which this adapter never signs', async () => {
+    const { fake, asked } = withBuilder('default');
+    const venue = venueWith(fake);
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'standard' });
+    fake.info.userAbstraction = (b) => {
+      asked.push(b.user);
+      return 'unifiedAccount';
+    };
+    expect((await venue.builderAccountMode(BUILDER)).value.mode).toEqual({ known: true, value: 'unified' });
+    expect(asked).toHaveLength(2);
+  });
+});
+
 // A fresh tester's grant lands in perps (the venue's default mode keeps spot apart), so a spot buy needs a
 // move from perps to spot. The adapter reads the account's mode and signs that move (J-derivatives-29 #1 #2).
 describe('the account mode and a move between spot and perps (J-derivatives-29)', () => {
@@ -3838,5 +4131,347 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     const venue = venueWith(fake);
     await refusedWith(venue.prepare(account, ownerSigner, together(ethBuy, ethBuy2)), 'builder_fee_not_approved');
     expect(fake.exchangeBodies).toHaveLength(0);
+  });
+});
+
+describe('our builder fees as the venue records them: its totals and its claims (J-derivatives-17, J-ops-console-27 #8)', () => {
+  // `referral`'s answer for an address that earns builder rewards alone, as the live venue answered it on 7 Dec 2026.
+  const BUILDER_ALONE = {
+    referredBy: null,
+    cumVlm: '0.0',
+    unclaimedRewards: '11.28104499',
+    claimedRewards: '0.0',
+    builderRewards: '11.28104499',
+    referrerState: { stage: 'needToTrade', data: { required: '10000.0' } },
+    rewardHistory: [],
+    tokenToState: [[0, { cumVlm: '0.0', unclaimedRewards: '11.28104499', claimedRewards: '0.0', builderRewards: '11.28104499' }]],
+  };
+  // A builder that has claimed part: earned 12.5 PURR-paid and 3 USDC, 1.25 USDC of it claimed.
+  const CLAIMED = {
+    tokenToState: [
+      [1, { cumVlm: '0.0', unclaimedRewards: '12.5', claimedRewards: '0.0', builderRewards: '12.5' }],
+      [0, { cumVlm: '0.0', unclaimedRewards: '1.75', claimedRewards: '1.25', builderRewards: '3.0' }],
+    ],
+  };
+  // The live shape of an address earning referral rewards too: claimed and unclaimed together exceed its builder rewards.
+  const WITH_REFERRALS = {
+    tokenToState: [
+      [
+        0,
+        {
+          cumVlm: '19956.22',
+          unclaimedRewards: '573366.48898675',
+          claimedRewards: '32541943.9144666605',
+          builderRewards: '30451922.4815499',
+        },
+      ],
+    ],
+  };
+  const LEDGER = [
+    { time: NOW - 5_000, hash: '0x' + 'aa'.repeat(32), delta: { type: 'deposit', usdc: '100.0' } },
+    { time: NOW - 2_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '1.0', token: 'USDC' } },
+    { time: NOW - 1_000, hash: '0x' + 'BB'.repeat(32), delta: { type: 'rewardsClaim', amount: '0.25', token: 'USDC' } },
+  ];
+
+  it("the venue's earned total per fee asset is builderRewards, and what is left is unclaimedRewards", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = (body) => (body.user === BUILDER ? CLAIMED : {});
+    const totals = (await venueWith(fake).builderTotals(BUILDER.toUpperCase().replace('0X', '0x'))).value;
+    expect(totals).toEqual({
+      known: true,
+      value: {
+        builder: BUILDER,
+        assets: [
+          { asset: 'PURR', earned: a('12.5'), unclaimed: a('12.5') },
+          { asset: 'USDC', earned: a('3'), unclaimed: a('1.75') },
+        ],
+      },
+    });
+  });
+
+  it('the live answer of an address with builder rewards alone reads exactly', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => BUILDER_ALONE;
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({
+      known: true,
+      value: { builder: BUILDER, assets: [{ asset: 'USDC', earned: a('11.28104499'), unclaimed: a('11.28104499') }] },
+    });
+  });
+
+  it('an address with no rewards yet reads known and empty, never not known', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ ...BUILDER_ALONE, tokenToState: [] });
+    expect((await venueWith(fake).builderTotals(BUILDER)).value).toEqual({ known: true, value: { builder: BUILDER, assets: [] } });
+  });
+
+  it("referral rewards mixed in: the builder's own unclaimed figure is not known, and no claim is collected as ours", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => WITH_REFERRALS;
+    fake.info.userNonFundingLedgerUpdates = () => LEDGER;
+    const venue = venueWith(fake);
+    expect((await venue.builderTotals(BUILDER)).value).toEqual({ known: false });
+    await refusedWith(venue.builderClaims(BUILDER), 'not_offered');
+  });
+
+  it("each rewardsClaim is one claim, oldest first, its id the entry's hash and its place among the same hash", async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => CLAIMED;
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      expect(body).toMatchObject({ user: BUILDER, startTime: 0 });
+      return LEDGER;
+    };
+    const hash = '0x' + 'bb'.repeat(32);
+    expect((await venueWith(fake).builderClaims(BUILDER)).value).toEqual([
+      { claimId: hash, builder: BUILDER, asset: 'USDC', amount: a('1'), claimedAt: new Date(NOW - 2_000) },
+      { claimId: `${hash}/1`, builder: BUILDER, asset: 'USDC', amount: a('0.25'), claimedAt: new Date(NOW - 1_000) },
+    ]);
+  });
+
+  it('a reward in a token spotMeta does not list fails loudly, never as zero', async () => {
+    const fake = fakeVenue();
+    fake.info.referral = () => ({ tokenToState: [[999, { unclaimedRewards: '1', claimedRewards: '0', builderRewards: '1' }]] });
+    await expect(venueWith(fake).builderTotals(BUILDER)).rejects.toThrow(/referral token 999 is not in spotMeta/);
+  });
+});
+
+describe("sub-accounts: the venue's own createSubAccount, subAccountTransfer and subAccounts list (#14496, J-derivatives-05 #6 #7)", () => {
+  const SUB = '0x1d9470d4b963f552e6f671a81619d395877bf409';
+  const open = { kind: 'create_sub_account', name: 'TEST desk', subAccountKey: 'own:sub-account:test-user:desk' } as const;
+  const into = {
+    kind: 'sub_account_transfer',
+    subAccount: SUB,
+    direction: 'into_sub_account',
+    asset: PERP_COLLATERAL_ASSET,
+    amount: a('250'),
+    moveKey: 'own:move:test-user:1',
+  } as const;
+  /** The library's own hash of the same action: what the wallet's phantom-agent signature must cover. */
+  const libraryHash = (action: Record<string, unknown>, nonce = NOW) => createL1ActionHash({ action, nonce }).toLowerCase();
+
+  it('opening one: the owner signs createSubAccount on the main account, and the venue names its address in the answer', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(ok({ type: 'createSubAccount', data: SUB.toUpperCase().replace('0X', '0x') }));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, open);
+    const typed = prepared.typedData as L1TypedData;
+    expect(typed.primaryType).toBe('Agent');
+    expect(typed.message.connectionId.toLowerCase()).toBe(libraryHash({ type: 'createSubAccount', name: 'TEST desk' }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: true, venueRef: SUB });
+    expect(fake.exchangeBodies).toHaveLength(1);
+    expect(fake.exchangeBodies[0]).toMatchObject({
+      action: { type: 'createSubAccount', name: 'TEST desk' },
+      nonce: NOW,
+      vaultAddress: null,
+    });
+  });
+
+  it('refuses a name the venue would refuse, a session key, and a sub-account opening another, before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const long = await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: 'TEST seventeen ch' }), 'venue_rejected');
+    expect(long.refusal.detail).toBe('a sub-account name is at most 16 characters on this venue: "TEST seventeen ch" has 17');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...open, name: '  ' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, open), 'agent_not_permitted');
+    await refusedWith(venue.prepare({ ...account, subAccount: SUB }, ownerSigner, open), 'not_offered');
+  });
+
+  it("a move: the owner signs subAccountTransfer, the perpetual account's USDC in whole millionths, each way", async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const action = { type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: true, usd: 250_000_000 };
+    expect((prepared.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(libraryHash(action));
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    expect(fake.exchangeBodies[0]).toMatchObject({ action, nonce: NOW, vaultAddress: null });
+
+    const back = await venue.prepare(account, ownerSigner, {
+      ...into,
+      direction: 'out_of_sub_account',
+      amount: a('0.000001'),
+      moveKey: 'own:move:test-user:2',
+    });
+    expect((back.typedData as L1TypedData).message.connectionId.toLowerCase()).toBe(
+      libraryHash({ type: 'subAccountTransfer', subAccountUser: SUB, isDeposit: false, usd: 1 }, Number(back.nonce)),
+    );
+  });
+
+  it('the venue refuses a move past free balance in its words, and nothing is called moved', async () => {
+    const fake = fakeVenue();
+    fake.exchange.push(err('Insufficient balance for transfer'));
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, into);
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(outcome).toMatchObject({ definite: true, accepted: false });
+  });
+
+  it('refuses spot USDC, a move finer than a millionth, a malformed sub-account and a session key before anything is signed', async () => {
+    const venue = venueWith(fakeVenue());
+    const spot = await refusedWith(venue.prepare(account, ownerSigner, { ...into, asset: 'USDC' }), 'not_offered');
+    expect(spot.refusal.detail).toBe("only USDC-PERP (the perpetual account's USDC) moves between the main account and a sub-account here");
+    // A caller counting in USDC reads the asset to name from the descriptor, which names the one this adapter moves.
+    expect(subAccountTransferAssetOf(venue.venue, 'USDC')).toBe(into.asset);
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, amount: a('1.0000001') }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, ownerSigner, { ...into, subAccount: 'desk' }), 'venue_rejected');
+    await refusedWith(venue.prepare(account, agentSigner, into), 'agent_not_permitted');
+  });
+
+  it("lists the owner's sub-accounts by the address the venue gave each; none is an empty list, never an error", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.subAccounts = (body) => {
+      asked.push(body);
+      return [
+        { name: 'TEST desk', subAccountUser: SUB.toUpperCase().replace('0X', '0x'), master: OWNER, clearinghouseState: {}, spotState: {} },
+      ];
+    };
+    const venue = venueWith(fake);
+    expect((await venue.subAccounts(account)).value).toEqual([{ subAccount: SUB, name: 'TEST desk' }]);
+    expect(asked).toEqual([{ type: 'subAccounts', user: OWNER }]);
+    fake.info.subAccounts = () => null;
+    expect((await venueWith(fake).subAccounts(account)).value).toEqual([]);
+    await refusedWith(venue.subAccounts({ ...account, subAccount: SUB }), 'venue_rejected');
+  });
+
+  /** A `subAccountTransfer` entry of `userNonFundingLedgerUpdates`, as the venue answers it: no nonce. */
+  const moved = (hash: string, time: number, usdc: string, user: string, destination: string) => ({
+    time,
+    hash,
+    delta: { type: 'subAccountTransfer', usdc, user, destination },
+  });
+  const sendMove = async (venue: ReturnType<typeof venueWith>, intent: SubAccountTransferIntent) => {
+    const prepared = await venue.prepare(account, ownerSigner, intent);
+    expect(await venue.submit(prepared, await sign(ownerKey, prepared))).toMatchObject({ definite: true, accepted: true });
+    return prepared.nonce;
+  };
+
+  it("J-agents-21 #3: a move this instance sent reads back by its nonce from the venue's ledger entry, each way; one it never sent reads null", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    const venue = venueWith(fake);
+    const nonce = await sendMove(venue, into);
+    fake.info.userNonFundingLedgerUpdates = (body) => {
+      asked.push(body);
+      return [
+        { time: NOW + 1, hash: '0x01', delta: { type: 'deposit', usdc: '250' } },
+        // Same amount, the other way: not this move.
+        moved('0x02', NOW + 2, '250.0', SUB, OWNER),
+        // Same way, another amount: not this move.
+        moved('0x03', NOW + 3, '25', OWNER, SUB),
+        moved('0x04', NOW + 4, '250.0', OWNER.toUpperCase().replace('0X', '0x'), SUB),
+      ];
+    };
+    expect((await venue.transfer(account, nonce)).value).toEqual({
+      nonce,
+      subAccount: SUB,
+      direction: 'into_sub_account',
+      asset: PERP_COLLATERAL_ASSET,
+      amount: a('250'),
+      status: 'done',
+      settledAt: new Date(NOW + 4),
+    });
+    expect(asked).toEqual([{ type: 'userNonFundingLedgerUpdates', user: OWNER, startTime: Number(nonce) - 60_000 }]);
+
+    const back = await sendMove(venue, { ...into, direction: 'out_of_sub_account', amount: a('250'), moveKey: 'own:move:test-user:2' });
+    expect((await venue.transfer(account, back)).value).toMatchObject({ direction: 'out_of_sub_account', settledAt: new Date(NOW + 2) });
+
+    // A nonce this instance never sent: the ledger names none, so nothing is guessed.
+    expect((await venue.transfer(account, String(Number(back) + 1))).value).toBeNull();
+    await refusedWith(venue.transfer({ ...account, subAccount: SUB }, nonce), 'venue_rejected');
+    await refusedWith(venue.transfer(account, 'abc'), 'venue_rejected');
+  });
+
+  it('a move sent but not on the ledger reads null; two equal moves each read their own entry, never the same one', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    fake.info.userNonFundingLedgerUpdates = () => [];
+    const first = await sendMove(venue, into);
+    expect((await venue.transfer(account, first)).value).toBeNull();
+    const second = await sendMove(venue, { ...into, moveKey: 'own:move:test-user:2' });
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x0b', NOW + 8, '250', OWNER, SUB), moved('0x0a', NOW + 7, '250', OWNER, SUB)];
+    // Read the later nonce first: it takes the earliest entry free; the first nonce then takes the other, and both stay put.
+    expect((await venue.transfer(account, second)).value?.settledAt).toEqual(new Date(NOW + 7));
+    expect((await venue.transfer(account, first)).value?.settledAt).toEqual(new Date(NOW + 8));
+    expect((await venue.transfer(account, second)).value?.settledAt).toEqual(new Date(NOW + 7));
+    // Only one entry for two moves: the second move still reads null, never the first one's entry.
+    const solo = venueWith(fake);
+    const one = await sendMove(solo, into);
+    const two = await sendMove(solo, { ...into, moveKey: 'own:move:test-user:3' });
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x0c', NOW + 9, '250', OWNER, SUB)];
+    expect((await solo.transfer(account, one)).value).not.toBeNull();
+    expect((await solo.transfer(account, two)).value).toBeNull();
+  });
+
+  it('answers a move over the venue protocol, where the strict TEST venue refused it not_offered before (J-agents-21 #3)', async () => {
+    const fake = fakeVenue();
+    const venue = venueWith(fake);
+    const nonce = await sendMove(venue, into);
+    fake.info.userNonFundingLedgerUpdates = () => [moved('0x04', NOW + 4, '250', OWNER, SUB)];
+    const [status, body] = await answerUserVenue(
+      venue,
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/transfer', rawBody: JSON.stringify(encodeVenueWire({ account, nonce })) },
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ value: { nonce, subAccount: SUB, direction: 'into_sub_account', status: 'done' } });
+    expect(HYPERLIQUID_NOT_OFFERED.reads).not.toContain('transfer');
+  });
+
+  it('answers the list over the venue protocol, where it refused it not_offered before', async () => {
+    const fake = fakeVenue();
+    fake.info.subAccounts = () => [{ name: 'TEST desk', subAccountUser: SUB, master: OWNER, clearinghouseState: {}, spotState: {} }];
+    const [status, body] = await answerUserVenue(
+      venueWith(fake),
+      { chainId: HL_TESTNET_WALLET_CHAIN_ID, deposit: null },
+      { method: 'POST', path: '/sub-accounts', rawBody: JSON.stringify(encodeVenueWire({ account })) },
+    );
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ value: [{ subAccount: SUB, name: 'TEST desk' }] });
+  });
+});
+
+describe('how the venue takes each asset it lists as a deposit (J-wallet-24 #5 #6)', () => {
+  // `spotMeta` as the live testnet answers it: USDC and PURR linked to a HyperEVM contract, TEST not linked, HYPE native.
+  const LISTED = {
+    tokens: [
+      {
+        name: 'USDC',
+        szDecimals: 8,
+        weiDecimals: 8,
+        index: 0,
+        evmContract: { address: '0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206', evm_extra_wei_decimals: -2 },
+      },
+      {
+        name: 'PURR',
+        szDecimals: 0,
+        weiDecimals: 5,
+        index: 1,
+        evmContract: { address: '0xa9056c15938f9aff34cd497c722ce33db0c2fd57', evm_extra_wei_decimals: 13 },
+      },
+      { name: 'TEST', szDecimals: 1, weiDecimals: 8, index: 2, evmContract: null },
+      { name: 'HYPE', szDecimals: 2, weiDecimals: 8, index: 1105, evmContract: null },
+      { name: 'UNLISTED', szDecimals: 2, weiDecimals: 8, index: 7, evmContract: null },
+    ],
+    universe: [
+      { name: 'PURR/USDC', tokens: [1, 0], index: 0 },
+      { name: '@1', tokens: [2, 0], index: 1 },
+      { name: '@1035', tokens: [1105, 0], index: 1035 },
+    ],
+  };
+
+  it('one row per asset of a spot market: a linked token and HYPE by the HyperEVM, any other not offered; no words made up', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => LISTED;
+    expect((await venueWith(fake).depositRoutes()).value).toEqual([
+      { asset: 'HYPE', network: 'HyperEVM testnet', how: null },
+      { asset: 'PURR', network: 'HyperEVM testnet', how: null },
+      { asset: 'TEST', network: null, how: null },
+      { asset: 'USDC', network: 'HyperEVM testnet', how: null },
+    ]);
+  });
+
+  it('a spot market naming a token spotMeta does not list fails loudly, never as not offered', async () => {
+    const fake = fakeVenue();
+    fake.info.spotMeta = () => ({ ...LISTED, universe: [{ name: '@9', tokens: [999, 0], index: 9 }] });
+    await expect(venueWith(fake).depositRoutes()).rejects.toThrow(/spot market token 999 is not in spotMeta/);
   });
 });

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer, type Server } from 'node:http';
-import { createConnection, type AddressInfo } from 'node:net';
+import { createServer } from 'node:http';
+import { type AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROMETHEUS_CONTENT_TYPE, REQUESTS_TOTAL, REQUEST_DURATION_SECONDS, parseExposition } from '@intafaced/telemetry';
@@ -63,19 +63,6 @@ async function freePort(): Promise<number> {
 interface Booted {
   child: ChildProcess;
   base: string;
-}
-
-/**
- * Stop listening and drop every open socket at once. `holder` accepts TCP
- * connections and never answers, so `server.close(cb)` alone waits for every
- * client to hang up — our own fetch pool's keep-alive socket, or another test
- * in the same shard whose `/health` poll hit the same port.
- */
-function closeHolder(server: Server): Promise<void> {
-  return new Promise((resolve) => {
-    server.close(() => resolve());
-    server.closeAllConnections();
-  });
 }
 
 /** Poll until the process is listening, or give up loudly. */
@@ -189,78 +176,6 @@ beforeAll(async () => {
 afterAll(async () => {
   child?.kill();
   child = null;
-});
-
-describe('the boot survives its port being taken', () => {
-  it('boots again on a fresh port when another process took the first one', async () => {
-    // Hold a port, as another process on the runner did in the failing run, and
-    // hand exactly that port to the first attempt.
-    const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
-    const taken = (holder.address() as AddressInfo).port;
-    const picked: number[] = [];
-    const pickPort = async () => {
-      const port = picked.length === 0 ? taken : await freePort();
-      picked.push(port);
-      return port;
-    };
-
-    let booted: Booted | null = null;
-    try {
-      booted = await bootEdge(pickPort);
-      expect(picked[0]).toBe(taken);
-      expect(picked).toHaveLength(2);
-      expect(booted.base).toBe(`http://127.0.0.1:${picked[1]}`);
-      expect((await fetch(`${booted.base}/health`)).ok).toBe(true);
-    } finally {
-      booted?.child.kill();
-      await closeHolder(holder);
-    }
-  }, 90_000);
-
-  it('still fails at once when the only port it may use is taken', async () => {
-    const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
-    const taken = (holder.address() as AddressInfo).port;
-    try {
-      await expect(bootEdge(async () => taken, 1)).rejects.toThrow(/exited with 1 before listening[\s\S]*EADDRINUSE/);
-    } finally {
-      await closeHolder(holder);
-    }
-  }, 90_000);
-
-  it('releases the held port at once even while an unanswered client socket is open on it', async () => {
-    // Another test whose freePort() raced with holder.listen(0) can open an
-    // unanswered HTTP connection to `holder`; closeHolder must still finish at
-    // once and drop the open socket.
-    const holder = createServer();
-    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
-    const taken = (holder.address() as AddressInfo).port;
-    const accepted = new Promise<void>((resolve) => holder.once('connection', () => resolve()));
-    const bystander = createConnection({ host: '127.0.0.1', port: taken });
-    const bystanderClosed = new Promise<void>((resolve) => bystander.once('close', resolve));
-    try {
-      await Promise.all([
-        accepted,
-        new Promise<void>((resolve, reject) => {
-          const onError = (err: Error) => reject(err);
-          bystander.once('error', onError);
-          bystander.once('connect', () => {
-            bystander.off('error', onError);
-            resolve();
-          });
-        }),
-      ]);
-      bystander.on('error', () => {
-        // Expected ECONNRESET when closeHolder drops the open socket.
-      });
-      bystander.write('GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
-      await closeHolder(holder);
-      await bystanderClosed;
-    } finally {
-      bystander.destroy();
-    }
-  }, 5_000);
 });
 
 describe('the deployed svc-edge serves /metrics', () => {

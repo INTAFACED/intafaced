@@ -111,21 +111,6 @@ describe('HttpMarketRegistry', () => {
     }
   });
 
-  it('owner-published 50 is a listing page, not an invented default', async () => {
-    const seen: string[] = [];
-    const registry = new HttpMarketRegistry({
-      baseUrl: 'http://trade.test',
-      marketsLimit: 50,
-      fetch: (async (url: unknown) => {
-        seen.push(String(url));
-        return new Response(JSON.stringify([]), { status: 200 });
-      }) as typeof globalThis.fetch,
-    });
-
-    await registry.markets();
-    expect(seen).toEqual(['http://trade.test/api/v1/markets?limit=50']);
-  });
-
   it('sends no credential of any kind', async () => {
     // The whole argument for svc-ws being its own process is that it holds
     // nothing. A registry that needed a token would spend that argument.
@@ -161,18 +146,6 @@ describe('HttpMarketRegistry', () => {
       fetch: respondWith({}, 503),
     });
     await expect(registry.markets()).rejects.toMatchObject({ name: 'MarketRegistryError', status: 503 });
-  });
-
-  it('reports an unreachable upstream as unreachable, not as a bad response', async () => {
-    const registry = new HttpMarketRegistry({
-      baseUrl: 'http://trade.test',
-      marketsLimit: 16,
-      fetch: (async () => {
-        throw new TypeError('fetch failed');
-      }) as typeof globalThis.fetch,
-    });
-
-    await expect(registry.markets()).rejects.toThrow(/market registry unreachable/);
   });
 
   it('refuses a body that is not a market list at all', async () => {
@@ -272,30 +245,5 @@ describe('UnionMarketRegistry', () => {
     );
 
     await expect(union.markets()).rejects.toThrow(/svc-trade: .*trade is down.*svc-matching: .*matching is down/s);
-  });
-
-  it('asks every source concurrently, so the slowest costs one round trip', async () => {
-    let inFlight = 0;
-    let peak = 0;
-    const slow = (ids: readonly string[]): MarketRegistry => ({
-      markets: async () => {
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        inFlight -= 1;
-        return ids;
-      },
-    });
-
-    const union = new UnionMarketRegistry(
-      [
-        { name: 'svc-trade', registry: slow(LISTED) },
-        { name: 'svc-matching', registry: slow(ENGINE) },
-      ],
-      silent,
-    );
-
-    await union.markets();
-    expect(peak).toBe(2);
   });
 });

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { formatAmount, MemoryLedger, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
-import { TradeError, type Market } from './types.js';
+import { type Market } from './types.js';
 import { withCancelAllAfter } from './cancel-all-after.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
@@ -252,11 +252,5 @@ describe('svc-trade spot cancel-all-after dead-man switch (PG-hard)', () => {
     expect(swept).toMatchObject({ fired: 0, unavailable: 1 });
     expect(await statusOf(a1.id)).toBe('open');
     expect(await rowCount()).toBe(0);
-  });
-});
-
-describe('cancel-all-after error shapes', () => {
-  it('uses TradeError so the REST layer maps it', () => {
-    expect(new TradeError('x', 'trade.cancel_all_after_rejected').code).toBe('trade.cancel_all_after_rejected');
   });
 });

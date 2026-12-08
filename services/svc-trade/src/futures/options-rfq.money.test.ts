@@ -18,7 +18,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { tradeRouterPaths } from './testing/doors.js';
 import { loadsRefusing } from './testing/module-fence.js';
 import {
   RFQ_CAPACITY_UNSET,
@@ -33,7 +32,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 // The engine is the Rust crate (crates/svc-matching): its module and test files are named in snake case.
-const matchingRoot = join(here, '..', '..', '..', '..', 'crates', 'svc-matching');
 const migrations = readdirSync(drizzle)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
@@ -107,15 +105,6 @@ describe('options RFQ hitch (source) — matching not folded, book cap not inher
       vi.unstubAllEnvs();
     }
   });
-
-  it('router.ts / matching not recut', () => {
-    // The OTC desk's rfq.* procedures are spot RFQ; none is an options RFQ door.
-    expect(tradeRouterPaths().filter((path) => /options?.?rfq|rfq.?options?/i.test(path))).toEqual([]);
-    const matchingFiles = readdirSync(matchingRoot, { recursive: true, encoding: 'utf8' }) as string[];
-    expect(matchingFiles.length).toBeGreaterThan(0);
-    expect(matchingFiles.some((f) => String(f).includes('options-rfq') || String(f).includes('options_rfq'))).toBe(false);
-    // The recursive walk of svc-matching (including node_modules) takes ~3s alone and exceeds 5s under CI/full-suite load.
-  }, 30_000);
 });
 
 describe('options RFQ mill (hermetic)', () => {

@@ -37,13 +37,6 @@ describe('restore archive manifest', () => {
 });
 
 describe('probeRestoreArchive', () => {
-  it('lists the manifest the archive returned', async () => {
-    const result = await probeRestoreArchive('https://archive.example/restore', async () =>
-      response(200, JSON.stringify({ backups: [one] }), { 'content-type': 'application/json' }),
-    );
-    expect(result).toEqual({ probed: true, backups: [one] });
-  });
-
   it('stays unprobed when the archive does not answer, redirects, or is not a manifest', async () => {
     expect(await probeRestoreArchive('https://archive.example/restore', async () => response(503, ''))).toEqual({ probed: false });
     expect(

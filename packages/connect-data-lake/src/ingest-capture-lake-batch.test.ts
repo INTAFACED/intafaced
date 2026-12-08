@@ -1,6 +1,6 @@
 import { CaptureLog } from './capture.js';
 import type { CaptureLakeBookRecord } from './capture-lake-consumer.js';
-import { describeIngestCaptureLakeBatch, ingestCaptureLakeBatch } from './ingest-capture-lake-batch.js';
+import { ingestCaptureLakeBatch } from './ingest-capture-lake-batch.js';
 import { describe, expect, it } from 'vitest';
 
 const bookRecord: CaptureLakeBookRecord = {
@@ -18,18 +18,6 @@ const bookRecord: CaptureLakeBookRecord = {
     observedAt: new Date('2026-01-01T00:00:00.000Z'),
   },
 };
-
-describe('describeIngestCaptureLakeBatch', () => {
-  it('reports capture-log-only when owner env unset', () => {
-    expect(describeIngestCaptureLakeBatch({})).toEqual({
-      ingestsFabricRecords: true,
-      evaluatesPersistenceGate: true,
-      writesTsdbWhenOwnerWired: true,
-      persistenceEnvComplete: false,
-      captureLogOnly: true,
-    });
-  });
-});
 
 describe('ingestCaptureLakeBatch', () => {
   it('refuses persistence when TSDB env unset', async () => {

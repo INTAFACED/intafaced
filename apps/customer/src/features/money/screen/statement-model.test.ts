@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBase64, lastFullMonth, monthIsOver, monthRange, shortFingerprint } from './statement-model';
+import { decodeBase64, lastFullMonth, monthIsOver, monthRange } from './statement-model';
 
 describe('monthRange', () => {
   it('spans the first to the last millisecond of the month in UTC', () => {
@@ -29,8 +29,5 @@ describe('decodeBase64 and shortFingerprint', () => {
   it('decodes bytes and refuses junk', () => {
     expect(Array.from(decodeBase64('aGk=') ?? [])).toEqual([104, 105]);
     expect(decodeBase64('***')).toBeNull();
-  });
-  it('groups the start of a hash', () => {
-    expect(shortFingerprint('abcdef0123456789')).toBe('abcd ef01 2345');
   });
 });

@@ -18,8 +18,11 @@ const fields = z.object({
   hideBalances: z.boolean().default(false),
   /** Gains and losses drawn in a pair told apart without red and green (the account's `ui.view.accessibleColours`). */
   accessibleColours: z.boolean().default(false),
-  /** Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Off until the person turns one on. */
-  soundLoading: z.boolean().default(false),
+  /**
+   * Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Loading starts on and Trading off,
+   * as the redesign's App Display page opens (`desk-defaults.test.ts`).
+   */
+  soundLoading: z.boolean().default(true),
   soundTrading: z.boolean().default(false),
   /**
    * The trading desk's single-key shortcuts (B, S, F, Shift+Q, `,` and `/`; the account's `ui.view.deskKeys`). On until the

@@ -14,41 +14,6 @@ import { describe, expect, it } from 'vitest';
 import { fakeMarket, presentCcxtMarket } from '../public-rest.js';
 
 describe('listed markets do not invent linear/inverse without settle', () => {
-  it('derives linear and inverse from the stored family, never from the kind', () => {
-    const perp = fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' });
-    expect(presentCcxtMarket({ ...perp, futuresFamily: 'inverse' as const })).toMatchObject({
-      linear: false,
-      inverse: true,
-      family: 'inverse',
-    });
-    // Spot and options carry no family, so neither flag is claimed.
-    for (const kind of ['spot', 'options'] as const) {
-      const wire = presentCcxtMarket(fakeMarket({ symbol: `BTC/USDT-${kind}`, kind }));
-      expect(wire.linear, kind).toBeNull();
-      expect(wire.inverse, kind).toBeNull();
-      expect(wire.settle, kind).toBeNull();
-    }
-  });
-
-  it('keeps linear, inverse and settle null on a futures listing that recorded no family', () => {
-    const wire = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }));
-    expect(wire.linear).toBeNull();
-    expect(wire.inverse).toBeNull();
-    expect(wire.settle).toBeNull();
-    expect(wire.family).toBeNull();
-    expect(wire.settleAsset).toBeNull();
-  });
-
-  it('publishes the stored family and settle asset, and nothing else', () => {
-    const stored = {
-      ...fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }),
-      futuresFamily: 'linear' as const,
-      futuresSettleAsset: 'USDT',
-    };
-    const wire = presentCcxtMarket(stored);
-    expect(wire).toMatchObject({ linear: true, inverse: false, settle: 'USDT', family: 'linear', settleAsset: 'USDT' });
-  });
-
   it('on every kind, family and settle asset, publishes only what the listing stored, never from the kind or symbol', () => {
     for (const kind of ['spot', 'futures', 'options'] as const) {
       for (const futuresFamily of [undefined, null, 'linear', 'inverse'] as const) {

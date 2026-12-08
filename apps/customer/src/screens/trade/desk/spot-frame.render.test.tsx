@@ -150,6 +150,7 @@ vi.mock('../../../data/hooks', async (original) => ({
 vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
+  useVenueMarketStates: () => ({ status: 'empty' }),
 }));
 // The trading wallet, connected: the account panel shows its address.
 vi.mock('../../../features/protocol/wallet/WalletProvider', async (original) => ({

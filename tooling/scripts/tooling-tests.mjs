@@ -53,6 +53,15 @@ const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
  * here, so it moves with a renamed file, and this file names no test by its path (tooling-reach.mjs would follow it).
  */
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
+/**
+ * A test file whose first lines hold `// tooling-tests: first. <why>` starts before the unmarked files beside it. The
+ * files four at a time took 221 of the run's 300 s on 7 Dec when started in name order, because the slowest
+ * (local-test-market.test.mjs, 97 s) started about 230th and ran on alone at the end; started first, the same files take
+ * 185 s (#14528). Mark a file that takes about 25 s or more; the passing line names an unmarked one that does.
+ */
+export const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
+/** An unmarked file this slow is named on the passing line, to be marked first. */
+const SLOW_MS = 25_000;
 
 export function testFiles(dir = DIR) {
   const found = [];
@@ -246,18 +255,20 @@ function runFile(file, { cwd = ROOT, timeoutMs = FILE_TIMEOUT_MS, env = process.
  */
 export async function runFiles(
   files,
-  { alone = [], atOnce = AT_ONCE, timeoutMs = TIMEOUT_MS, fileTimeoutMs = FILE_TIMEOUT_MS, cwd = ROOT, env } = {},
+  { alone = [], first = [], atOnce = AT_ONCE, timeoutMs = TIMEOUT_MS, fileTimeoutMs = FILE_TIMEOUT_MS, cwd = ROOT, env } = {},
 ) {
   const deadline = Date.now() + timeoutMs;
   const results = new Map();
   const left = () => Math.max(0, deadline - Date.now());
   const one = async (file) => {
     if (left() === 0) return results.set(file, { file, output: '', status: null, signal: null, ms: 0, timedOut: false, notRun: true });
+    // Which limit stops it, if one does: its own, or what is left of the whole run's.
+    const runLimit = left() < fileTimeoutMs;
     const r = await runFile(file, { cwd, env, timeoutMs: Math.min(fileTimeoutMs, left()) });
-    results.set(file, r);
+    results.set(file, r.timedOut && runLimit ? { ...r, runLimit: true } : r);
   };
   const shared = files.filter((f) => !alone.includes(f));
-  const queue = [...shared];
+  const queue = [...shared.filter((f) => first.includes(f)), ...shared.filter((f) => !first.includes(f))];
   await Promise.all(
     Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
       while (queue.length) await one(queue.shift());
@@ -270,6 +281,11 @@ export async function runFiles(
 /** One file's verdict line: what stopped it, or its counts. */
 const fileProblem = (r, counts) => {
   if (r.notRun) return 'not run: the whole run reached its limit first';
+  if (r.runLimit)
+    return (
+      `stopped after ${Math.round(r.ms / 1000)} s, when the whole run reached its ${TIMEOUT_MS / 1000} s limit ` +
+      '(the run is too slow, not this file: mark its slowest files `// tooling-tests: first.`)'
+    );
   if (r.timedOut) return `stopped after ${Math.round(r.ms / 1000)} s, its limit (a test that never ends, or a server left running)`;
   if (counts && (counts.fail || counts.cancelled)) return `${counts.fail} failed, ${counts.cancelled ?? 0} cancelled`;
   if (r.status !== 0) return `exit ${r.status ?? r.signal}`;
@@ -286,7 +302,8 @@ async function main() {
   stopAllOnSignal();
   const started = Date.now();
   const alone = files.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
-  const results = await runFiles(files, { alone });
+  const first = files.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
+  const results = await runFiles(files, { alone, first });
   const seconds = Math.round((Date.now() - started) / 1000);
   const total = { pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
   const bad = [];
@@ -317,9 +334,13 @@ async function main() {
   const aloneSeconds = Math.round(results.filter((r) => alone.includes(r.file)).reduce((n, r) => n + r.ms, 0) / 1000);
   // One line, the last: gates.mjs shows only a passing gate's last line. Skips are printed, never hidden: a test that
   // skips itself (no browser on this runner) is not a test that ran.
+  const unmarked = results
+    .filter((r) => r.ms >= SLOW_MS && !first.includes(r.file) && !alone.includes(r.file))
+    .map((r) => `${r.file} ${Math.round(r.ms / 1000)} s`);
+  if (unmarked.length) console.log(`slow and not started first (mark it \`// tooling-tests: first.\`): ${unmarked.join(', ')}`);
   console.log(
     `tooling tests: ${total.pass} passed, ${total.skipped} skipped, ${total.todo} todo across ${files.length} files ` +
-      `(${AT_ONCE} at once, ${alone.length} alone for ${aloneSeconds} s) in ${seconds} s; slowest: ${slowest.join(', ')}`,
+      `(${AT_ONCE} at once, ${first.length} first, ${alone.length} alone for ${aloneSeconds} s) in ${seconds} s; slowest: ${slowest.join(', ')}`,
   );
 }
 

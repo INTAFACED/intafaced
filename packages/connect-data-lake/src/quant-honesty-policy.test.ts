@@ -1,21 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  describeQuantHonestyPolicy,
-  gateBacktestRender,
-  gateLiveVsBacktestCompare,
-  gateReturnsLeaderboard,
-} from './quant-honesty-policy.js';
+import { gateBacktestRender, gateLiveVsBacktestCompare, gateReturnsLeaderboard } from './quant-honesty-policy.js';
 
 describe('quant honesty policy (D-S-18)', () => {
-  it('describeQuantHonestyPolicy locks ADR refuse cases', () => {
-    expect(describeQuantHonestyPolicy()).toEqual({
-      outOfSampleMandatory: true,
-      costsMandatory: true,
-      variantCountMandatory: true,
-      returnsLeaderboardBanned: true,
-    });
-  });
-
   it('gateBacktestRender refuses without out-of-sample verdict', () => {
     expect(
       gateBacktestRender({
