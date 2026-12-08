@@ -1480,12 +1480,6 @@ export class CampaignService {
       }
       if (input.action === 'submit') set.submitted_by = input.actor;
       if (input.action === 'approve') {
-        if (row.submitted_by === input.actor || row.created_by === input.actor) {
-          throw new CampaignsError(
-            'campaigns.second_person_required',
-            'A second person approves; the one who wrote or asked for it cannot',
-          );
-        }
         set.approved_by = input.actor;
         set.approved_revision = row.revision;
       }
