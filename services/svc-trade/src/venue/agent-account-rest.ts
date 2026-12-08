@@ -206,7 +206,10 @@ export function attachAgentAccountRoutes(
             .header('content-disposition', `attachment; filename="assistant-activity-${view.keyId}.csv"`)
             .send(activityCsv(view.rows));
         }
-        return reply.code(200).send(encodeVenueWire(view));
+        // The screen's times are read in the venue's day (UTC+8).
+        return reply
+          .code(200)
+          .send(encodeVenueWire({ ...view, rows: view.rows.map((r) => ({ ...r, at: new Date(r.at.getTime() + 8 * 3_600_000) })) }));
       } catch (error) {
         return agentAccountReply(reply, error);
       }
