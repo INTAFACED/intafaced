@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { parseAmount } from '../../../shared/money';
 import { holdInView } from '../../../shared/hold-in-view';
@@ -20,7 +21,11 @@ import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
 import { Ticket } from './VenueTicket';
-import { Blotter, RecentOrders } from './VenueBlotter';
+// The positions and orders tables load when their panel is drawn (LayoutPanel's Suspense), not with the desk: measured
+// on the desk bench's phone, a first open ran none of them before the chart was usable.
+const loadBlotter = () => import('./VenueBlotter');
+const Blotter = lazy(() => loadBlotter().then((m) => ({ default: m.Blotter })));
+const RecentOrders = lazy(() => loadBlotter().then((m) => ({ default: m.RecentOrders })));
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';

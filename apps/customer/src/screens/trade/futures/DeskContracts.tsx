@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { lazy, useCallback, useContext, useMemo, useState } from 'react';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
@@ -20,7 +20,6 @@ import {
   type RunAction,
 } from '../../../features/trade/venue/VenueKit';
 import { ApproveDeskSheet, VenueSessionPanel, useDeskSession } from '../../../features/trade/venue/VenueSession';
-import { AllVenuesPositions } from '../../../features/trade/positions/AllVenuesPositions';
 import { betaRooms } from '../../../app/beta-volt';
 import { ChartLookContext } from '../../charts/chart-look';
 import { DeskEmpty } from '../perps/desk-empty';
@@ -32,11 +31,9 @@ import { useBreakeven } from './use-breakeven';
 import { NextStep, SignInStep } from './NextStep';
 import { deskCopy } from './desk-copy';
 import { TicketPreview } from './TicketPreview';
-import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { EntryExits } from './EntryExits';
 import type { TicketFill } from './VenueTicket';
 import { limitTimeInForce, ticketTimeInForce, useDeskView, type DeskEvents } from './desk-view';
-import { ContractStrip, MarketRules } from './VenueContractRules';
 import type { AccountNow, ChartLayers, DeskFrame } from './desk-parts';
 import { FrameHost } from './desk-layers';
 import { GatedList } from './GatedList';
@@ -55,6 +52,16 @@ import {
   type AccountRowBase,
 } from './desk-reads';
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
+
+// Parts of panels a first open does not draw before the chart (the account, every venue's positions, the contract's
+// rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel).
+const AllVenuesPositions = lazy(() =>
+  import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
+);
+const VenueAccountPanel = lazy(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
+const loadRules = () => import('./VenueContractRules');
+const ContractStrip = lazy(() => loadRules().then((m) => ({ default: m.ContractStrip })));
+const MarketRules = lazy(() => loadRules().then((m) => ({ default: m.MarketRules })));
 
 /** Tells the desk what an order came to; any other action's answer is its own panel's alone. */
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
