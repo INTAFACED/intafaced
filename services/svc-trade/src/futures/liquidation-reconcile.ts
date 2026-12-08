@@ -23,7 +23,7 @@ import type { RungRecord } from './liquidation-rungs.js';
 export const REALIZED_LOSS_REASON = 'futures.loss.realized';
 
 /** The ledger key of a rung's loss transaction. */
-export function rungLossKey(rung: Pick<RungRecord, 'liquidationId' | 'rungId'>): string {
+function rungLossKey(rung: Pick<RungRecord, 'liquidationId' | 'rungId'>): string {
   return `futures.loss:${rung.liquidationId}:rung:${rung.rungId}:loss`;
 }
 

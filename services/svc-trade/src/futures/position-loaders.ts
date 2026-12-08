@@ -316,20 +316,3 @@ function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
 export function sqlDatedSettlementPorts(sql: Sql): { positions: DatedSettlementPositions; claim: DatedSettlementClaim } {
   return { positions: sqlDatedSettlementPositionLoader(sql), claim: sqlDatedSettlementClaim(sql) };
 }
-
-/** In-memory loaders for unit tests. */
-export function memoryFundingPositionLoader(rows: readonly FundingOpenPosition[]): FundingPositionLoader {
-  return {
-    async listOpenForMarket() {
-      return rows;
-    },
-  };
-}
-
-export function memoryLiquidationPositionLoader(rows: readonly LiquidationPositionRow[]): LiquidationPositionLoader {
-  return {
-    async listOpen() {
-      return rows;
-    },
-  };
-}
