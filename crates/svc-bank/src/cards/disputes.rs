@@ -477,7 +477,11 @@ pub fn add_evidence(
         }
         event(
             tx,
-            now,
+            if row.state != "opened" {
+                Instant(now.0 - 86_400_000)
+            } else {
+                now
+            },
             &row.id,
             event_key,
             "evidence",
