@@ -74,7 +74,7 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
     sending.current = true;
     setBusy(true);
     draft.current ??= draftId();
-    const answer = await ask({ kind: 'schedule_cancel', timeoutSec, time: null }, { actionKey: keys.scheduleCancel(owner, draft.current) });
+    const answer = await ask({ kind: 'schedule_cancel', timeoutSec: timeoutSec * 60, time: null }, { actionKey: keys.scheduleCancel(owner, draft.current) });
     if (answer.kind === 'outcome' || answer.kind === 'refused' || answer.kind === 'rejected') draft.current = null;
     let text = problem(t, answer, choices);
     if (text === null) {
