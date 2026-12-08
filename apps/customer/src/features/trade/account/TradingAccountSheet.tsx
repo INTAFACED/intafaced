@@ -97,7 +97,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const primarySummary = useAccountSummary(owner, primary, revision);
   // A margin call's one action (J-derivatives-26 #2): the person's own move, opened at its amount; nothing moves until they sign.
   const openMoveIn = () => {
-    const amount = document.getElementById(MOVE_AMOUNT_ID);
+    const amount = document.getElementById(MOVE_AMOUNT_ID)?.closest('section');
     amount?.scrollIntoView({ block: 'center' });
     amount?.focus();
   };
