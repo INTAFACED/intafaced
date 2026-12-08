@@ -11,11 +11,10 @@ import { isComplete, isOpen } from '../options/ChainTab';
 import { useCheckStatus } from '../options/check';
 import { optionsCopy } from '../options/copy';
 import { useOptionMarkets, useOptionOrders, useOptionQuotes, useOptionsPolicy } from '../options/data';
-import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right, type Side } from '../options/model';
+import { analyse, utcCalendarDaysUntil, policyGaps, timeLeft, type Right } from '../options/model';
 import { OrdersTab } from '../options/OrdersTab';
 import { PayoffResult } from '../options/PayoffResult';
 import { RefusedRegion, useFigure } from '../options/shared';
-import { BLANK_ENTRY } from '../options/Ticket';
 import type { ListedMarket, OptionQuote, OptionsPolicy } from '../rooms/api';
 import { useNow } from '../rooms/read';
 import { Refusal, WriteNotice } from '../rooms/RoomNotices';
@@ -24,35 +23,12 @@ import { useRoomWriter } from '../rooms/write';
 import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
-import { OptionTicket, switchSide, useContractName } from './OptionTicket';
+import { OptionTicket, switchSide } from './OptionTicket';
+import { openTicket, useContractName, type DeskOptions } from './options-state';
 import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
-
-/**
- * The desk's Options layout: the redesign's chain and ticket on the options room's own contracts and orders
- * (screens/trade/options). What its panels share is held by the frame: the contract picked and what is typed for it.
- */
-export function useDeskOptions() {
-  const [contract, setContract] = useState<string | null>(null);
-  const [ticket, setTicket] = useState(false);
-  const entry = useState(BLANK_ENTRY);
-  return { contract, setContract, ticket, setTicket, entry };
-}
-export type DeskOptions = ReturnType<typeof useDeskOptions>;
-
-/**
- * Opens the ticket on `symbol` for `side`: another contract, or another side, starts on one contract (or the size typed)
- * at its quote's price for that side, the ask to buy and the bid to sell; the same contract and side keep what was typed.
- */
-export function openTicket(options: DeskOptions, symbol: string, side: Side, quote: OptionQuote | undefined) {
-  const [held, setEntry] = options.entry;
-  if (symbol !== options.contract || side !== held.side)
-    setEntry({ side, size: held.size === '' ? '1' : held.size, price: (side === 'buy' ? quote?.ask : quote?.bid) ?? '' });
-  options.setContract(symbol);
-  options.setTicket(true);
-}
 
 /** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
