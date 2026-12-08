@@ -394,6 +394,8 @@ export class NotifyService {
 
       const copy = renderVerification(locale, code, ttlMinutes);
       const adapter = this.deps.channels.get(input.channel);
+      // A browser that granted the prompt already proved the device; it needs no code.
+      if (input.channel === 'push') return { status: 'sent', channel: input.channel, expiresAt };
 
       try {
         await adapter.deliver({
