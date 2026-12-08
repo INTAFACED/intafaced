@@ -225,7 +225,7 @@ export function decideGateway(input: {
   if (input.principal) {
     const keyEnv: KeyEnvironment = sandbox ? 'sandbox' : 'live';
     const hostEnv = hostEnvironment(input.host, input.sandboxHosts ?? new Set());
-    if (keyEnv !== hostEnv || (sandbox && !(door && SANDBOX_BACKED_DOORS.has(door)))) {
+    if ((keyEnv === 'live' && hostEnv === 'sandbox') || (sandbox && !(door && SANDBOX_BACKED_DOORS.has(door)))) {
       return { allow: false, status: 403, body: envMismatchBody(door) };
     }
   }
