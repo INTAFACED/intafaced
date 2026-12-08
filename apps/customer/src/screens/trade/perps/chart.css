@@ -293,6 +293,18 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* The Options layout's Option ⇕ picker (S02): its word 13px bold in the main text, the mark's middle 16.75 after the word
+   and 44 before the lock's middle, as S02 measures it at 1710. */
+.chart-footer > .chart-of {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.chart-footer .chart-of-btn {
+  gap: 0.785714286rem;
+  padding-inline-end: 0.142857143rem;
+  white-space: nowrap;
+}
 .chart-footer .autoscale[aria-pressed='false'] + .autoscale-name {
   color: var(--muted);
 }

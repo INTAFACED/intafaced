@@ -9,6 +9,7 @@ import { useOptionMarkets, useOptionQuotes } from '../options/data';
 import { useFigure } from '../options/shared';
 import { Refusal } from '../rooms/RoomNotices';
 import { fmtAmount } from '../rooms/ui';
+import { ChartOf } from './ChartOf';
 import { openTicket, useContractName, type DeskOptions } from './options-state';
 import { deskOptionsCopy } from './options-copy';
 import './options.css';
@@ -21,7 +22,7 @@ const INTERVAL = '1h';
  * The chart of the contract picked in the options chain (the redesign's contract chart): its own candles, from the
  * trades it has had (svc-trade's candles per market, never a modelled line), its last candle's open, high, low and close,
  * its quote, and Buy to open and Sell to open, which bring the ticket up on that side. With no trades it draws nothing
- * and says why. Its back key returns the panel to the market's own chart.
+ * and says why. Its foot's Option ⇕ picker (S02) turns the panel back to the market's own chart.
  */
 export function ContractChart({ options, base }: { options: DeskOptions; base: string }) {
   const { t } = deskOptionsCopy.useCopy();
@@ -59,9 +60,6 @@ export function ContractChart({ options, base }: { options: DeskOptions; base: s
     <div className="rd pd-own pdo pdo-chart" data-testid="perps-contract-chart">
       <div className="pdo-chart-head">
         <h2 className="pdo-chart-title">{name}</h2>
-        <Button tone="bare" className="pdo-chart-back" onClick={() => options.setContract(null)}>
-          {t('Market chart')}
-        </Button>
       </div>
       <p className="pdo-chart-quote lt-num" data-testid="perps-contract-quote">
         {last
@@ -92,6 +90,9 @@ export function ContractChart({ options, base }: { options: DeskOptions; base: s
             {t(side === 'buy' ? 'Buy to open' : 'Sell to open')}
           </Button>
         ))}
+      </div>
+      <div className="chart-footer pdo-chart-foot" data-testid="perps-contract-chart-foot">
+        <ChartOf options={options} />
       </div>
     </div>
   );

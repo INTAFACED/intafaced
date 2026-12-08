@@ -43,7 +43,6 @@ export const deskOptionsCopy = defineCopy('trade.perps.options', {
   'Sell to open': 'Sell to open',
   'Buy to open on': 'Buy to open: {contract}',
   'Sell to open on': 'Sell to open: {contract}',
-  'Market chart': 'Back to the market chart',
   'Candle line': 'O {open} H {high} L {low} C {close}',
   'Quote line': 'Bid {bid} · Ask {ask}',
   Candle: '{at}: open {open}, high {high}, low {low}, close {close}',

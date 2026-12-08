@@ -41,12 +41,13 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
   it('with no trade it draws nothing and says so, naming the quote when there is one', () => {
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
-    expect(chart()?.querySelector('svg')).toBeNull();
+    // No candles drawn: the only marks are icons (the foot picker's ⇕).
+    expect(chart()?.querySelector('svg:not(.icon)')).toBeNull();
     expect(chart()?.textContent).toContain('No trade on this contract, so there is no price history to draw.');
     expect(quoteLine()).toBe('Bid 1,830 TEST · Ask 1,890 TEST');
   });
 
-  it("Buy to open and Sell to open bring the ticket up on that side at its price; Back returns the market's chart", () => {
+  it("Buy to open and Sell to open bring the ticket up on that side at its price; Underlying in the foot's picker returns the market's chart", () => {
     mockState.contractCandles = { [CONTRACT]: [] };
     open(new Map([[CONTRACT, { bid: '1830', ask: '1890', test: true }]]));
     press(button('Sell to open'));
@@ -56,8 +57,48 @@ describe("/trade/perps, the option contract picked in the Options layout's chain
     press(button('Buy to open'));
     expect(typed()).toEqual(['1', '1890']);
     press(host.querySelector('[aria-label="Close the option ticket"]'));
-    press(button('Back to the market chart'));
+    pickChartOf('underlying');
     expect(chart()).toBeNull();
     expect(host.querySelector('[data-testid="perps-chart"]')).not.toBeNull();
+  });
+
+  const pickChartOf = (id: 'option' | 'underlying') => {
+    press(host.querySelector('[data-testid="perps-chart-of-menu"]'));
+    press(document.querySelector(`[data-testid="perps-chart-of-${id}"]`));
+  };
+  const chartOfWord = () => host.querySelector('[data-testid="perps-chart-of-menu"]')?.textContent;
+
+  it("J-12921 the chart foot carries S02's Option ⇕ picker: Underlying on the market's chart, Option on the contract's, and back", () => {
+    mockState.contractCandles = { [CONTRACT]: [] };
+    mockState.options = { markets: testChain, quotes: new Map() };
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-options"] .tab-main'));
+    // No contract picked: the market's chart says Underlying, and Option is refused with why.
+    expect(chart()).toBeNull();
+    expect(chartOfWord()).toBe('Underlying');
+    press(host.querySelector('[data-testid="perps-chart-of-menu"]'));
+    const option = document.querySelector('[data-testid="perps-chart-of-option"]');
+    expect(option?.getAttribute('aria-disabled') ?? (option as HTMLButtonElement | null)?.disabled.toString()).toBe('true');
+    expect(document.body.textContent).toContain('Pick a contract in the chain to chart it.');
+    press(option);
+    expect(chart()).toBeNull();
+    // A contract picked: the panel draws it, and its own foot says Option.
+    press(host.querySelector(`[data-symbol="${CONTRACT}"] .chain-strike`));
+    press(host.querySelector('[aria-label="Close the option ticket"]'));
+    expect(chart()).not.toBeNull();
+    expect(chartOfWord()).toBe('Option');
+    // Underlying turns it back to the market's chart, the contract still picked; Option draws the contract again.
+    pickChartOf('underlying');
+    expect(chart()).toBeNull();
+    expect(chartOfWord()).toBe('Underlying');
+    pickChartOf('option');
+    expect(chart()?.querySelector('h2')?.textContent).toContain('60,000');
+  });
+
+  it('J-12921 a layout with no options chain draws no Option ⇕ picker', () => {
+    mockState.options = { markets: testChain, quotes: new Map() };
+    render(perps());
+    expect(host.querySelector('[data-testid="perps-chart"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="perps-chart-of"]')).toBeNull();
   });
 });

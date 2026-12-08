@@ -16,7 +16,7 @@ import { WithLayers, type DeskParts } from '../../futures/VenueFuturesDesk';
 import { readTableView, withTableView } from '../table-views';
 import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
-import type { DeskOptions } from '../options-state';
+import { drawsContract, type DeskOptions } from '../options-state';
 // The option contract's chart's styles (with the options panel's it read), where its import put them in the cascade: it
 // loads when first drawn, its styles with the desk
 import '../redesign-panels.css';
@@ -266,7 +266,7 @@ export function LayoutPanel({
   const hostsTotals = panel === totalsHost(desk);
   const totals = hostsTotals ? <div data-testid="perps-totals">{parts.totals}</div> : null;
   const totalsHere = hostsTotals && parts.account && panel.type !== 'account' ? parts.account(totals) : totals;
-  if (isChart && options.contract !== null && holdsOptions(desk) && same[0] === panel)
+  if (isChart && drawsContract(options) && holdsOptions(desk) && same[0] === panel)
     return (
       <Panel name={name} head={head} testId={testId} type={panel.type}>
         <Suspense fallback={<div className="pd-later" data-tall aria-busy="true" />}>
@@ -281,6 +281,7 @@ export function LayoutPanel({
           {(layers) => (
             <PerpsChart
               view={chartView}
+              chartOf={holdsOptions(desk) && same[0] === panel ? options : undefined}
               own={own}
               onHost={(host) => onChartHost(panel.id, host)}
               market={shown}
