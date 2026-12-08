@@ -575,7 +575,6 @@ export type VenueIntentKind = VenueIntent['kind'];
 export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
   'withdraw',
   'usd_send',
-  'approve_builder_fee',
   'approve_agent',
   'revoke_agent',
   'create_sub_account',
