@@ -1853,7 +1853,7 @@ export class MemorySupportStore implements SupportStore {
     if (input.rate) {
       const cutoff = feedbackRateCutoff(now, input.rate.windowSeconds);
       const recent = [...this.feedback.values()].filter((row) => row.userId === input.userId && row.createdAt > cutoff).length;
-      if (recent >= input.rate.limit) return { status: 'refuse', reason: 'rate_exceeded' };
+      if (recent > input.rate.limit) return { status: 'refuse', reason: 'rate_exceeded' };
     }
 
     let ticketId: string | undefined;
@@ -3464,7 +3464,7 @@ export class PostgresSupportStore implements SupportStore {
           WHERE user_id = ${input.userId} AND created_at > ${cutoff}::timestamptz
         `,
         );
-        if (Number(recent[0]?.n ?? 0) >= input.rate.limit) return { status: 'refuse', reason: 'rate_exceeded' };
+        if (Number(recent[0]?.n ?? 0) > input.rate.limit) return { status: 'refuse', reason: 'rate_exceeded' };
       }
 
       let ticketId: string | undefined;
