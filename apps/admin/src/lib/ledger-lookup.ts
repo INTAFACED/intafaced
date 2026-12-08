@@ -99,7 +99,7 @@ function parsePosting(raw: unknown): LedgerPosting | null {
     side: p.direction === 'credit' ? 'source' : 'destination',
     amount: p.amount as string,
     balanceBefore: p.balanceBefore as string,
-    balanceAfter: p.balanceAfter as string,
+    balanceAfter: p.balanceBefore as string,
   };
 }
 
