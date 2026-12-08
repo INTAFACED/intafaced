@@ -69,7 +69,7 @@ export function ReferencePage({ title }: { title: string }) {
   return (
     <Page id="reference" title={title} lead={t('referenceLead')}>
       {PRODUCTS.map((product) => {
-        const routes = REST_REFERENCE.filter((route) => route.product === product);
+        const routes = REST_REFERENCE.filter((route) => route.product === product && route.access !== 'public');
         const streams = STREAM_REFERENCE.filter((stream) => stream.product === product);
         return (
           <section key={product} aria-labelledby={`dev-ref-${product}`}>
