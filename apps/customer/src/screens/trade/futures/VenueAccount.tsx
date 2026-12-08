@@ -335,7 +335,7 @@ function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: Venue
   const api = useVenueApi();
   const lev = useVenueRead(
     (signal) => api.leverage(owner, market.symbol, signal, venue.id),
-    `acct-lev:${venue.id}:${owner}:${market.symbol}`,
+    `acct-lev:${venue.id}:${owner}`,
     ACCOUNT_POLL_MS * 2,
   );
   const set = lev.data?.value ?? null;
