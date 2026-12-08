@@ -132,7 +132,7 @@ export function venueQueueEstimate(input: {
   const level = levels.find(([p]) => scaled(p) === price);
   const total = level ? scaled(level[1]) : null;
   if (total === null) return { kind: 'not_in_book' };
-  const ahead = total > remaining ? total - remaining : 0n;
+  const ahead = total;
   const base = {
     kind: 'ready' as const,
     levelTotal: formatAmount(total),
