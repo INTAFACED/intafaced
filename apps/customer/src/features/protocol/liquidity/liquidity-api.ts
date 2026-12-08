@@ -42,7 +42,6 @@ export function createLiquidityApi(api: ApiClient) {
     explain: (input: { from: string; to: string; data: string }) => api.call(PROTOCOL_AMM_EXPLAIN_LIQUIDITY_CALL, input),
   };
 }
-export type LiquidityApi = ReturnType<typeof createLiquidityApi>;
 
 /** A refusal's code, matched exactly from the service's code or its message prefix; never guessed from other prose. */
 export function refusalCode(failure: { code?: string; message?: string }): string | null {

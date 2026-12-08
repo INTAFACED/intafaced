@@ -123,6 +123,8 @@ jobs:
       # Through the same route as the run below (pnpm test, so turbo, so vitest's workers): turbo passes a task only the
       # environment turbo.json lets through, and a run that lost the preload on the way would read today's clock and pass.
       # The plant is dated 200 days ahead: it passes today, fails a year ahead, and the issue script names it with its date.
+      # Every year-ahead run passes `--log-prefix=task`: turbo leaves a lone task's lines unprefixed, and the issue script
+      # finds a failing test's package by its `<package>:test:` prefix (the first run of this plant named no test).
       - name: The check fails on a planted test dated 200 days ahead, and names its date
         if: strategy.job-index == 0
         env:
@@ -134,7 +136,7 @@ jobs:
           printf "import { expect, it } from 'vitest';\n\nit('a date 200 days ahead is still ahead', () => {\n  expect(Date.parse('%sT00:00:00Z')).toBeGreaterThan(Date.now());\n});\n" \
             "$day" > "$plant"
           pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
-          if bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
+          if bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
             cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated 200 days ahead"; exit 1
           fi
           grep -q 'a date 200 days ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
@@ -155,9 +157,17 @@ jobs:
           plant=packages/events/src/planted-clock-ahead.test.ts
           printf "import { expect, it } from 'vitest';\n\nit('a date 200 days ahead is still ahead', () => {\n  expect(Date.parse('%sT00:00:00Z')).toBeGreaterThan(Date.now());\n});\n" \
             "$(date -u -d '+200 days' +%F)" > "$plant"
-          bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts 2>&1 |
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts 2>&1 |
             tee "$RUNNER_TEMP/test-output.log"
 
+      # CI's build job's turbo cache, restored only (that job alone saves it): a package whose inputs match an entry
+      # there is not built again. Its hashes match this job's because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore turbo's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-build-${{ runner.os }}-
       - name: Build this job's packages
         run: |
           filters=()
@@ -195,7 +205,7 @@ jobs:
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
             tee -a "$RUNNER_TEMP/test-output.log"
 
       - name: Collect failing tests

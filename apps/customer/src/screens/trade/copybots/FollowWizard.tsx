@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { KeyValue } from './kit';
@@ -90,12 +90,15 @@ export function FollowWizard({
   const [requestKey, setRequestKey] = useState('');
   const state = deskState(desk);
   const balances = useBalances();
-  useEffect(() => {
+  // Each opening (or a new leader while open) starts from that leader with a new key.
+  const [openedFor, setOpenedFor] = useState<{ open: boolean; initialLeader: string } | null>(null);
+  if (!openedFor || openedFor.open !== open || openedFor.initialLeader !== initialLeader) {
+    setOpenedFor({ open, initialLeader });
     if (open) {
       setLeader(initialLeader);
       setRequestKey(`copy-start:${Date.now().toString(36)}`);
     }
-  }, [open, initialLeader]);
+  }
 
   const quote = useMemo(() => {
     const assets = new Set(markets.filter((m) => picked.includes(m.symbol)).map((m) => m.quote));

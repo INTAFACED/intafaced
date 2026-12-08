@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ArrowDownUp } from 'lucide-react';
 import { AssetIcon, Button, HIDDEN_MASK, Segmented, Select } from '@intafaced/ui/lit';
 import { Skeleton, StatusChip, TextField } from '@intafaced/ui/lit/templates';
@@ -29,6 +29,7 @@ import { normalizePair } from '../../../app/navigation';
 import { createTradeApi, type TradeApi } from '../../../features/trade/trade-api';
 import { useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
+import { useMounted, useNow } from '../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
 import { KitState, LinkButton, typedDecimal } from '../kit-parts';
 import { useTradeAccess } from '../markets/TradeAccess';
@@ -305,14 +306,8 @@ function BuyForm({
   } | null>(null);
   const [checked, setChecked] = useState<string | null>(null);
   const [uncertainId, setUncertainId] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
   const sending = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
 
   const ticker = useTicker(market.symbol);
   const limits = useMarketLimits();
@@ -322,11 +317,7 @@ function BuyForm({
   const amountId = useId();
   const note = usePendingNote(userId);
   const refreshPrivate = useRefreshPrivate();
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setClock(Date.now()), 5_000);
-    return () => clearInterval(timer);
-  }, []);
+  const clock = useNow(5_000);
 
   const price = useMemo(() => {
     if (ticker.status !== 'ready') return null;

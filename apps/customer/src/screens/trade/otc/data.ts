@@ -2,8 +2,9 @@
  * The quote desk's reads. The desk status, the pair list and the board are polled through the tab's one scheduler; each
  * open quote is read on its own with `rfq.get`, never trusted from device storage.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { ApiResult } from '../../../shared/api';
+import { useEventListener, useInterval, useWhenSet } from '../../../shared/outside';
 import type { DeskStatus, OtcMakers, RfqBoard, RfqQuote, RoomApi } from '../rooms/api';
 import { ROOM_INTERVALS, usePrivateRead, usePublicRead } from '../rooms/read';
 import { roomWords, type Words } from '../rooms/refusals';
@@ -104,12 +105,10 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
   const [entries, setEntries] = useState<Record<string, QuoteEntry>>({});
   const requested = useRef(new Set<string>());
 
-  useEffect(() => {
-    const sync = () => setStored(readIds('rfq', userId));
-    sync();
-    window.addEventListener('trade-room-ids-change', sync);
-    return () => window.removeEventListener('trade-room-ids-change', sync);
-  }, [userId]);
+  // Read again once the room is on screen and whenever the person changes, then on every change another room makes.
+  const sync = () => setStored(readIds('rfq', userId));
+  useWhenSet(userId ?? '', sync);
+  useEventListener(window, 'trade-room-ids-change', sync);
 
   const ids = useMemo(() => (linkedId && !stored.includes(linkedId) ? [linkedId, ...stored] : stored), [linkedId, stored]);
 
@@ -123,25 +122,25 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
     [api],
   );
 
-  useEffect(() => {
-    for (const id of ids) {
+  // Each id is read once as it arrives.
+  useWhenSet(ids, (arrived) => {
+    for (const id of arrived) {
       if (requested.current.has(id)) continue;
       requested.current.add(id);
       void load(id);
     }
-  }, [ids, load]);
+  });
 
   const watchedLife = (() => {
     const entry = watched ? entries[watched] : undefined;
     return entry?.status === 'ready' ? lifecycleOf(entry.quote) : null;
   })();
-  useEffect(() => {
-    if (!watched || (watchedLife !== 'open' && watchedLife !== 'bound')) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load(watched);
-    }, WATCH_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [watched, watchedLife, load]);
+  useInterval(
+    () => {
+      if (watched && document.visibilityState === 'visible') void load(watched);
+    },
+    watched && (watchedLife === 'open' || watchedLife === 'bound') ? WATCH_EVERY_MS : null,
+  );
 
   /** Open a quote the person typed. Remembered only when the service shows it to them. */
   const open = useCallback(

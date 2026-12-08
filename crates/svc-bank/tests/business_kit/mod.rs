@@ -726,8 +726,7 @@ pub fn bank() -> Option<Bank> {
 }
 
 pub fn bank_with(m: Mount) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(mount(db, m))
 }
 

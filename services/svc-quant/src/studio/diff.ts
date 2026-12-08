@@ -20,13 +20,13 @@ export interface VersionDiff {
  * The largest middle part, in table cells, compared line by line. Beyond it the middle reads as removed then added:
  * still a true difference, never a wrong one, and the work stays bounded whatever a version holds.
  */
-export const DIFF_CELLS_MAX = 250_000;
+const DIFF_CELLS_MAX = 250_000;
 
 /**
  * Longest common subsequence of lines, so a moved or edited line reads as one removal and one addition. The lines both
  * versions share at the start and the end are kept first, so a usual edit compares only the few lines around it.
  */
-export function lineDiff(before: readonly string[], after: readonly string[]): DiffLine[] {
+function lineDiff(before: readonly string[], after: readonly string[]): DiffLine[] {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
   let end = 0;

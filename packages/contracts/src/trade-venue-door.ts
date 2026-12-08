@@ -122,6 +122,8 @@ export const venueStatusSchema = z.union([
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           // J-derivatives-05 #7: true when the venue moves an open position between the main account and a sub-account.
           positionMoves: z.boolean().optional(),
+          // INTAFACED/intafaced#14521: the asset this venue keeps perpetual margin in, which a margin move between accounts takes.
+          marginAsset: z.string().min(1).optional(),
           // INTAFACED/intafaced#13178: the chain this venue pays a withdrawal on (null: it declares none).
           withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),

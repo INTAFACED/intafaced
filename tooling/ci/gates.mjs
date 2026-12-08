@@ -45,6 +45,7 @@ import { readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 const ROOT = process.cwd();
 const CI_DIR = join(ROOT, 'tooling', 'ci');
@@ -406,6 +407,8 @@ export const NOT_GATES = {
     'PR-only guard: needs the PR diff against origin/main and, when it changes REVIEW.md or READ.md, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rule it is judged by. It refuses a change to either brief without brief-cases.mjs’s old and new `Brief-score:` lines in the body (project-state#2972). Its tests are brief-score-guard.test.mjs.',
   'journey-list-guard.mjs':
     'PR-only guard: needs the PR’s docs/roadmap/journeys.json against that of the main its checkout was built on (its merge base with origin/main, so main moving on after GitHub made the merge is not read as a drop) and, when something is dropped, the PR body, so a laptop verify has no input. CI runs main’s copy from the `gates` job, so a PR cannot loosen the rules it is judged by. It refuses a journey or step on main dropped from journeys.json or its live count without a `Journey-retired: J-bank-13 #2 (OWNER <n>)` body line, and a step slice id not in docs/roadmap/slices.json (OWNER 1; intafaced #7438). Its tests are journey-list-guard.test.mjs.',
+  'test-snap.mjs':
+    'not a scan: it deletes the test files the 90-day rule frees (test-catches.mjs free) and the code only they reached, run by hand or by the monthly snap to make a pull request (project-state#4594); it judges no change. CI judges its output like any other diff. Its tests are test-snap.test.mjs.',
   'test-catches.mjs':
     "not a scan: it writes tooling/ci/test-catches.json, each test file's last catch in 90 days read from GitHub (project-state row d76, the 90-day rule), run by hand before a pull request that cuts tests; it needs a GitHub sign-in and thousands of reads, so neither verify nor CI runs it. test-diff-guard.mjs check 8 reads the list it writes. Its tests are test-catches.test.mjs.",
   'test-diff-guard.mjs':
@@ -479,6 +482,8 @@ export const NOT_GATES = {
     'a library, not a scan: the one list of the paths the test judge rules on (`JUDGE_PATHS`, `judgedFile`), with no imports, that test-judge.mjs (which changes need its verdict) and test-diff-guard.mjs (which changes it leaves to the judge) both import, so the two cannot disagree; its `leftToJudge` is the one rule for which changes the guard leaves to the judge (the CI review’s test part).',
   'test-typecheck.mjs':
     'runs under the turbo `typecheck` task, not here. Every package script is now `node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs`, because type-checking a test file needs the workspace deps BUILT for their `.d.ts` — which `typecheck` already declares via `dependsOn: ["^build"]` and which a doctrine gate, by design, cannot: gates run first and take ~2s, before any build exists. Wiring it there would either make the fast pre-flight slow or make it wrong. So `pnpm typecheck`, `pnpm verify` and CI all run it, in parallel and turbo-cached (the script is a globalDependency, so editing the pinned list busts that cache). It is a ratchet in the same shape as the since-deleted fabricated-money-scan: 70 pre-existing test type errors frozen by exact text AND count, a new one is red, and a FIXED one is red too until its row is deleted — so the list can only shrink. Run it repo-wide by hand with `node tooling/ci/test-typecheck.mjs --all`.',
+  'main-base.mjs':
+    "the base commit a push to main diffs against (main's newest green CI run), for ci.yml's Affected tests job. NOT a GATES entry: it reads main's runs and judges nothing; its tests run with the tooling tests.",
   'base-failures.mjs':
     "not a gate: the Tests job's own verdict on a pull request whose unit tests failed (ci.yml, `Failures main already has`): a failure main's run recorded the same way on the pull request's base, or on the nearest commit before it with a finished record, doesn't hold it, a protected test never is excused, and main's own runs stay red. It reads that job's results, so it runs there, not here. Its tests are base-failures.test.mjs.",
   'test-results-reporter.mjs':
@@ -557,6 +562,36 @@ export function gateAnnotation(gate) {
   return `::error title=${esc(gate.id).replaceAll(':', '%3A').replaceAll(',', '%2C')}::Doctrine gate ${esc(gate.id)} failed: ${esc(gate.doctrine)}`;
 }
 
+/**
+ * Gates that run with nothing beside them. `tooling-tests` runs first: it keeps the runner's cores busy itself, four
+ * files at once, and gates beside it only slowed it (#14751: 220 → 244 and 267 s). `money-property-mutation` runs last:
+ * it rewrites packages/ledger-client/src/money.ts in the checkout while it runs, and a gate reading the tree beside it
+ * (brand, secrets, fabricated-money, dead-code…) could read a mutant. Every other gate only reads the checkout (a gate
+ * writes into it only behind `--write`, which `pnpm gates` never passes; the rest write in their own temporary folders),
+ * so they run GATES_AT_ONCE at a time between the two: one at a time they took 44 s on main's run 48112037674.
+ */
+export const GATES_FIRST = new Set(['tooling-tests']);
+export const GATES_LAST = new Set(['money-property-mutation']);
+/** How many of the other gates run at once: the runner's cores, at most 4 (GitHub's ubuntu-24.04 runner has 4). */
+export const GATES_AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
+
+/** Every gate, run as GATES_FIRST, GATES_LAST and GATES_AT_ONCE say; the results in the list's order. */
+export async function runGates(gates, run = runGate, atOnce = GATES_AT_ONCE) {
+  const results = Array.from({ length: gates.length });
+  const at = (pick) => gates.flatMap((g, i) => (pick(g) ? [i] : []));
+  const queue = (list) => async () => {
+    while (list.length) {
+      const i = list.shift();
+      results[i] = await run(gates[i]);
+    }
+  };
+  const middle = queue(at((g) => !GATES_FIRST.has(g.id) && !GATES_LAST.has(g.id)));
+  await queue(at((g) => GATES_FIRST.has(g.id)))();
+  await Promise.all(Array.from({ length: atOnce }, middle));
+  await queue(at((g) => GATES_LAST.has(g.id)))();
+  return results;
+}
+
 // ── Run ────────────────────────────────────────────────────────────────────
 /**
  * Guarded so this file can be IMPORTED as data without the import running 32
@@ -628,15 +663,12 @@ async function main() {
 
   const failed = [];
   const advisoryNoise = [];
-  let totalMs = 0;
+  const started = Date.now();
 
-  // One gate at a time.
-  const results = [];
-  for (const gate of gates) results.push(await runGate(gate));
+  const results = await runGates(gates);
 
   for (const [i, gate] of gates.entries()) {
     const { ok, output, ms } = results[i];
-    totalMs += ms;
 
     // Every gate is run. None is skipped because an earlier one failed — you
     // should see every broken gate in one run, not discover them one push apart.
@@ -680,5 +712,5 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${totalMs}ms total\n`);
+  console.log(`\n✓ all ${gates.length} doctrine gates passed — ${Date.now() - started}ms\n`);
 }

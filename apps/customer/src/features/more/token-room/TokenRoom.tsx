@@ -1,6 +1,6 @@
 // volt-room: /token
 import { useState } from 'react';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';
@@ -186,9 +186,9 @@ function Holdings() {
               <p className="lt-hint">
                 <Copy k="loadedNote" />
               </p>
-              <h3>
+              <KitText as="h3" variant="label">
                 <Copy k="calendarTitle" />
-              </h3>
+              </KitText>
               {calendar.length ? (
                 <ScrollTable headers={[t('colAmount'), t('colTerm'), t('colUnlocks'), t('colLeft')]} label={t('calendarTitle')}>
                   {calendar.map((unlock) => (
@@ -221,9 +221,9 @@ function Holdings() {
           );
         }}
       </KitRead>
-      <h3>
+      <KitText as="h3" variant="label">
         <Copy k="ticketTitle" />
-      </h3>
+      </KitText>
       <div className="lt-toolbar">
         <Field
           label={t('ticketAmount')}

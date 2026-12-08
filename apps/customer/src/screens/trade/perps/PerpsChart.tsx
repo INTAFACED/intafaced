@@ -23,6 +23,7 @@ import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartLookContext, chartColourToken, highLowOf, snapOf } from '../../charts/chart-look';
 import { CandleCountdown } from '../../charts/CandleCountdown';
 import { PriceBell } from '../../charts/PriceBell';
+import { OffRangeLines } from './OffRangeLines';
 import { PriceScaleEdge } from './PriceScaleEdge';
 import { useLatestLabel } from '../../charts/latest-label';
 import { useReadClock } from '../../charts/candle-countdown';
@@ -236,7 +237,7 @@ export function PerpsChart({
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
-  const { timeZone, language } = usePreferences();
+  const { timeZone, language, accessibleColours } = usePreferences();
   const ownView = useChartView(testId);
   const [{ range, picked, volume = true }, setView] = heldView ?? ownView;
   const [bookPicked, setBookOpen] = useState<boolean | null>(null);
@@ -448,6 +449,12 @@ export function PerpsChart({
           <ChartSearch head={head} />
         </span>
         <span className="chart-figures">
+          {/* The header names the market and the interval it draws, as `/charts/:symbol`'s title did (J-charts-desk-01 #1).
+              First here, so on a phone, where the row wraps, it sits after the name from the first paint and nothing
+              arriving later moves it; drawn last of the figures on a wider panel (chart.css), so it gives way first. */}
+          <span className="chart-head-interval" data-testid="perps-chart-head-interval">
+            {intervalLabel(interval)}
+          </span>
           <span className="chart-price" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
             {lastPrice ? displayAmount(lastPrice) : t('No print')}
           </span>
@@ -464,7 +471,7 @@ export function PerpsChart({
               <span className="chart-since">{t('Day window')}</span>
             </span>
           ) : null}
-          {/* The data status, last: with no room it gives way first, whole; the banner below still names a stop. */}
+          {/* The data status, last but for the interval (drawn after it): with no room it gives way whole; the banner below still names a stop. */}
           <StatusChip status={data.status} />
         </span>
         <TestMark test={test} />
@@ -612,7 +619,7 @@ export function PerpsChart({
                 <PriceChart
                   candles={chart}
                   mode={look.mode}
-                  colourToken={chartColourToken(look)}
+                  colourToken={chartColourToken(look, accessibleColours)}
                   interval={chartInterval}
                   resetKey={`${chartKey}:${priceSource.basis}${replaying ? `:replay:${replay.run}` : ''}`}
                   tickSize={market.tickSize}
@@ -680,6 +687,7 @@ export function PerpsChart({
                 </p>
               ) : null}
               <PriceScaleEdge host={host} />
+              <OffRangeLines host={host} lines={ownLines} />
               {behind || replaying ? null : (
                 <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
               )}

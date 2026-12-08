@@ -93,7 +93,7 @@ export function StepReplyView({ reply, onCloseDocument }: { reply: StepReply; on
   );
 }
 
-export interface WorkbenchViewProps {
+interface WorkbenchViewProps {
   readonly packetText: string;
   readonly reading: PacketReading;
   readonly userId: string;
@@ -120,7 +120,7 @@ const STEP_LABEL: Record<Exclude<StepName, 'propose'>, string> = {
   execute: 'Run the approved request',
 };
 
-export function ApprovalWorkbenchView(props: WorkbenchViewProps) {
+function ApprovalWorkbenchView(props: WorkbenchViewProps) {
   // A page can hold more than one desk, so each workbench's ids are its own.
   const uid = useId();
   const { reading, userId, confirm, busy, reply, blockedReason, now } = props;

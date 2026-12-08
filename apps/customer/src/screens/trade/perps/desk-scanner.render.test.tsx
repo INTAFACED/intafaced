@@ -11,7 +11,9 @@ import { DeskScanner, type ScanKept } from './DeskScanner';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const state = vi.hoisted(() => ({ screens: [] as unknown[] }));
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: 'user-1' }) }));
+// One session, as the app keeps it: its client is the same object on every render.
+const { session } = vi.hoisted(() => ({ session: { api: {}, userId: 'user-1' } }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 vi.mock('../../../features/watchlists', async (original) => ({
   ...(await original<typeof import('../../../features/watchlists')>()),
   useWatchlists: () => ({ status: 'ready', value: [] }),

@@ -27,7 +27,7 @@ export interface ReplacementSetting {
 export type ReplacementChain = Pick<PublicClient, 'getTransaction' | 'getChainId'>;
 
 /** `ceil(fee × (10000 + bump) / 10000)`: at least the published bump above the old fee, never rounded down. */
-export function bumpFee(fee: bigint, bumpBps: number): bigint {
+function bumpFee(fee: bigint, bumpBps: number): bigint {
   const scaled = fee * BigInt(10_000 + bumpBps);
   return (scaled + 9_999n) / 10_000n;
 }

@@ -17,11 +17,9 @@ import type { Part } from '@/lib/part';
 export type {
   AcademyAdminCourseQuiz,
   AcademyCourseQuizAnalytics,
-  AcademyCourseQuizAnswers,
   AcademyCurveCourseQuizResult,
   AcademyCourseQuizAttempts,
   AcademyCourseQuizQuestion,
-  AcademyRescoreCourseQuizResult,
 };
 
 export interface QuizTrailView {

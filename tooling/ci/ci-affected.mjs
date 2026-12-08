@@ -20,7 +20,8 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` always classifies as full (the trunk seal).
+ * `push:main` classifies what changed since main's newest green CI run (MAIN_BASE, tooling/ci/main-base.mjs), and as full
+ * when there is none, on the day's first run, or after a red full run (project-state#4566).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { journeyTouch } from './journey-touch.mjs';
 import { reachesLook } from './look-paths.mjs';
-import { SPLIT, shardCount, testPackages } from './test-shards.mjs';
+import { SPLIT, shardCount, shardList, testPackages } from './test-shards.mjs';
 import { checkoutTree, covers, reachOf, readersOf } from './tooling-reach.mjs';
 
 /** Run-everything list: a change here can break a consumer in any package, so the whole suite runs. */
@@ -181,6 +182,8 @@ const RUST_READS = new Set([
   'packages/config/src/jurisdiction.ts',
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
+  // crates/svc-dex/tests/boot.rs: the local-test refusal code is the one packages/config publishes.
+  'packages/config/src/local-test-guard.ts',
 ]);
 /** Source the Rust ledger's recorded tables come from (crates/svc-ledger/scripts/record-posting.mjs, checked in the Rust job). */
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
@@ -320,30 +323,43 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/** A run that tests everything whatever changed: a push to main. */
+/** A run that tests everything whatever changed: a push to main that main-base.mjs gave no base (MAIN_BASE). */
 export function runsEverything(env) {
-  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push' && !env.MAIN_BASE;
 }
 
 // One shard per piece of each SPLIT package, and as many for the whole packages as keep each near WHOLE_SHARD_SECONDS
 // (test-shards.mjs shardCount, by the measured seconds in test-seconds.json; #14466, #14586). Read from this checkout's
 // own files, so the seal, which runs from main, holds a pull request to main's count.
-export const SHARD_COUNT = shardCount(testPackages(fileURLToPath(new URL('../..', import.meta.url))));
+const TEST_PACKAGES = testPackages(fileURLToPath(new URL('../..', import.meta.url)));
+export const SHARD_COUNT = shardCount(TEST_PACKAGES);
+const SHARD_LIST = shardList(TEST_PACKAGES, SHARD_COUNT);
+
+/** The package whose Foundry fuzz and deploy check run in the shard that tests it, and always in the `changed` job. */
+const PROTOCOL = '@intafaced/svc-protocol';
 
 /**
  * The test job's matrix. A run-everything run is split SHARD_COUNT ways (tooling/ci/test-shards.mjs: the whole packages in
  * the first shards, then one shard per piece of each package in its SPLIT); an affected run is one job, `changed`,
- * unless it is wide: its tests include a SPLIT package (one too slow for one job), or turbo could not say which packages
- * it tests (`tested` null). A wide run takes all the shards, which run every test the `changed` job would, and the rest.
- * (Failure it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
+ * unless it is wide: its tests include a SPLIT package (one too slow for one job). A wide run takes the shards that hold
+ * a package it tests, every piece of a SPLIT one among them, and the shard holding svc-protocol, whose Foundry checks
+ * the `changed` job always runs: every test the `changed` job would, numbered as in a run-everything run. When turbo
+ * could not say which packages it tests (`tested` null), or names one in no shard, it takes all the shards. The seal
+ * reads the matrix as one job: it is green only when every shard is.
+ * (Failures it prevents: on 14 Nov 2026 every `changed` job whose packages held a SPLIT one took 17 to 37 minutes, runs
  * 43594422205, 43586760106, 43599805754 and 43616068781, against 1.8 to 6.5 for the others and 6.3 to 8.8 minutes wall
- * time for all sixteen shards.) The seal reads the matrix as one job: it is green only when every shard is.
+ * time for all sixteen shards. Then on 8 Dec a wide run of four packages, main run 48093287363, started all 34 shards
+ * twice, now and a year ahead, where 11 held what it tested: about 24 runner-minutes of setup and unrelated tests
+ * each time, project-state#4566.)
  */
-export function shardMatrix(flags, tested = []) {
-  const all = Array.from({ length: SHARD_COUNT }, (_, i) => `${i + 1}/${SHARD_COUNT}`);
+export function shardMatrix(flags, tested = [], list = SHARD_LIST) {
+  const all = list.map((_, i) => `${i + 1}/${list.length}`);
   if (flags.full) return all;
-  if (flags.affected && (tested === null || tested.some((name) => SPLIT[name]))) return all;
-  return ['changed'];
+  if (!flags.affected) return ['changed'];
+  if (tested !== null && !tested.some((name) => SPLIT[name])) return ['changed'];
+  if (tested === null || tested.some((name) => !list.some((s) => s.names.includes(name)))) return all;
+  const wanted = new Set([...tested, PROTOCOL]);
+  return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
 }
 
 /**
@@ -417,8 +433,9 @@ export function diffBase(run = (args) => execFileSync('git', args, { encoding: '
 }
 
 /** The base branch a pull request merges into, as a remote ref (origin/main outside a pull request). */
-export function baseRef() {
-  return process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main';
+export function baseRef(env = process.env) {
+  if (env.MAIN_BASE) return env.MAIN_BASE; // a push to main: its newest green run's commit (main-base.mjs)
+  return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
 function gitChangedFiles() {

@@ -15,10 +15,10 @@ export interface TokenBackfillDeps {
   readonly write: (tokens: ChainToken[], height: number) => Promise<void>;
 }
 
-export const TOKEN_BACKFILL_BATCH = 50;
+const TOKEN_BACKFILL_BATCH = 50;
 
 /** One pass to the end. Returns how many tokens were read. A failure stops the pass; what was written stays. */
-export async function backfillTokenMeta(deps: TokenBackfillDeps): Promise<number> {
+async function backfillTokenMeta(deps: TokenBackfillDeps): Promise<number> {
   let total = 0;
   for (;;) {
     const addresses = await deps.unread(TOKEN_BACKFILL_BATCH);

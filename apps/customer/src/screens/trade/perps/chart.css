@@ -105,6 +105,14 @@
 .chart-figures > .chart-price {
   flex: none;
 }
+/* The interval the chart draws, drawn last of the figures: with no room it gives way first, whole, and the price keeps
+   its place after the market's name. */
+.chart-figures > .chart-head-interval {
+  order: 1;
+  flex: none;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
 .chart-figures > .chart-change {
   min-inline-size: 0;
   overflow: hidden;
@@ -253,7 +261,16 @@
   justify-content: center;
   inline-size: 2.285714286rem;
 }
+/* The chosen interval beside its menu key, drawn as the redesign draws it: his is the interval group's one item, checked
+   and not pressable, a 32px box at least as wide, with 4px ends and corners; it changes nothing under the pointer. */
 .chart-footer .interval-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  block-size: 2.285714286rem;
+  min-inline-size: 2.285714286rem;
+  padding-inline: 0.285714286rem;
+  border-radius: var(--lit-radius-chip);
   color: var(--text);
 }
 .chart-footer .autoscale {
@@ -941,6 +958,10 @@
   }
   .chart-figures::before {
     content: none;
+  }
+  /* Here it stays where it is written, after the market's name, so what arrives later never moves it. */
+  .chart-figures > .chart-head-interval {
+    order: 0;
   }
   /* Large text: a row that no longer fits goes on to the next line. */
   .chart-header > .chart-tools,

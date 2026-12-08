@@ -37,3 +37,13 @@ describe("Home's and More's panels are the desk's tiles (#14306)", () => {
     expect(more).toContain('border: 1px solid transparent;');
   });
 });
+
+describe("Home, Activity, Notifications and More keep the desk's frame (#14306)", () => {
+  const volt = read('./volt.css');
+  it("take the page's whole width and the tile board's edge, not a reading column centred in the screen", () => {
+    const room = rule(volt, ":root .if-app > main[data-panels='tiles'] .lt-room:not(.lt-room .lt-room, :has(.lt-page))");
+    expect(room).toContain('max-inline-size: var(--lt-page-max);');
+    expect(room).toContain('padding-inline: var(--lt-tiles-gutter);');
+    expect(rule(volt, ":root .if-app > main[data-panels='tiles'] .lt-page")).toContain('padding-inline: var(--lt-tiles-gutter);');
+  });
+});

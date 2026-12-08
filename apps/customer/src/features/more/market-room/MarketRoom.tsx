@@ -8,7 +8,7 @@ import {
   type MarketListing,
   type MarketPurchase,
 } from '@intafaced/contracts/market-procedures';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, Sheet, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
@@ -231,7 +231,9 @@ export function MarketRoom() {
                     <div className="lt-grid">
                       {rows.map((row) => (
                         <article className="lt-stack" key={row.id}>
-                          <h3 lang="und">{row.title}</h3>
+                          <KitText as="h3" variant="label" lang="und">
+                            {row.title}
+                          </KitText>
                           <p className="lt-hint" lang="und">
                             {row.description}
                           </p>

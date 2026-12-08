@@ -18,7 +18,7 @@ export function apiKeyRevokeStorageKey(owner: string): string {
   return `intafaced.customer.api-key-revoke.v1:${uuid.parse(owner)}`;
 }
 
-export function decodeApiKeyRevokeOriginal(raw: string, owner: string): ApiKeyRevokeOriginal {
+function decodeApiKeyRevokeOriginal(raw: string, owner: string): ApiKeyRevokeOriginal {
   const original = originalSchema.parse(JSON.parse(raw));
   if (original.owner !== uuid.parse(owner)) throw new TypeError('Original owner does not match');
   return Object.freeze(original);

@@ -30,13 +30,13 @@ test('the year-ahead run is daily on main and by dispatch, on every shard and Ru
   assert.match(tests, /name: Tests a year ahead \(\$\{\{ matrix\.shard \}\}\)/);
   assert.match(tests, /shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.shards\) \}\}/);
   assert.match(jobIn(nightly, 'plan'), /shardMatrix\(\{ full: true \}\)/, 'every shard a run-everything run takes');
-  assert.match(tests, /bash tooling\/ci\/clock-ahead\.sh pnpm test --continue /);
+  assert.match(tests, /bash tooling\/ci\/clock-ahead\.sh pnpm test --log-prefix=task --continue /);
   assert.doesNotMatch(nightly, /continue-on-error: true\n\s+run:|continue-on-error: true\n\s+env:/, 'no failure a year ahead is excused');
   assert.match(tests, /a year ahead passed the planted test dated 200 days ahead/, 'the first shard proves the check fails');
   assert.match(tests, /date -u -d '\+200 days'/);
   assert.match(
     tests,
-    /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
+    /clock-ahead\.sh pnpm test --log-prefix=task --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
     'the plant goes through turbo',
   );
   assert.match(
@@ -51,7 +51,7 @@ test('the year-ahead run is daily on main and by dispatch, on every shard and Ru
     assert.match(job, /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, 'the shift is preloaded for every process');
   assert.match(
     tests,
-    /INTAFACED_CLOCK_AHEAD: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh pnpm test --continue/,
+    /INTAFACED_CLOCK_AHEAD: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh pnpm test --log-prefix=task --continue/,
     'a package that lists its clock readers (apps/customer/scripts/clock-readers.mjs) runs only those a year ahead',
   );
   assert.match(tests, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');

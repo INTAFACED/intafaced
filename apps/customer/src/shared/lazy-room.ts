@@ -1,4 +1,6 @@
-import { createElement, lazy, type ComponentType } from 'react';
+import { createElement, lazy, useState, type ComponentType } from 'react';
+import { loadCopyLanguage } from './i18n';
+import { currentPreferences } from './preferences';
 
 /** Pauses before each new request for a lazy file that failed: one dropped request is not a broken page. */
 const LAZY_RETRY_DELAYS_MS: readonly number[] = [300, 1_200];
@@ -111,16 +113,31 @@ export function retryFailedRooms(): void {
  * still fails and a newer build is out, the tab loads that build once. Otherwise the error reaches the nearest room
  * boundary and stays there until `retryFailedRooms` asks for the file afresh. A file that fails again after that loads
  * the page again: each such reload takes a press of "Try again", so it never loops.
+ *
+ * Once its file has loaded (or `preload` loaded it), a page drawn afresh is drawn at once, with no wait behind Suspense;
+ * one already drawn keeps the way it was first drawn, so nothing in it starts over.
  */
 export function lazyRoom<M extends { default: unknown }>(
   load: () => Promise<M>,
   options: LazyRoomOptions = {},
 ): ComponentType<PropsOf<M['default']>> {
+  return lazyPart(load, options);
+}
+
+/** `lazyRoom` with `preload`: loads its file ahead of a draw (a test that draws the page as a browser does once it arrived). */
+export function lazyPart<M extends { default: unknown }>(
+  load: () => Promise<M>,
+  options: LazyRoomOptions = {},
+): ComponentType<PropsOf<M['default']>> & { preload: () => Promise<void> } {
+  let loaded: ComponentType<object> | null = null;
   const make = (triedAgain: boolean) =>
     lazy(async () => {
       try {
         const { default: room } = await loadWithRetry(load, options.delays, options.wait);
-        return { default: room as ComponentType<object> };
+        // A person who reads another language never sees the part in English first: its text comes beside its file.
+        await loadCopyLanguage(currentPreferences().language);
+        loaded = room as ComponentType<object>;
+        return { default: loaded };
       } catch (error) {
         const reloading = triedAgain
           ? await reloadReachableApp(options.servedEntry, options.reload)
@@ -133,7 +150,14 @@ export function lazyRoom<M extends { default: unknown }>(
       }
     });
   let current = make(false);
-  return function LazyRoom(props: PropsOf<M['default']>) {
-    return createElement(current, props as object);
+  const preload = async () => {
+    const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+    await loadCopyLanguage(currentPreferences().language);
+    loaded = room as ComponentType<object>;
   };
+  function LazyRoom(props: PropsOf<M['default']>) {
+    const [type] = useState(() => loaded ?? current);
+    return createElement(type, props as object);
+  }
+  return Object.assign(LazyRoom, { preload });
 }

@@ -163,6 +163,27 @@ export const venueArrivalsSchema = z.object({
 });
 export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
 
+/**
+ * The sends out of a venue account to another address, as the venue records them (J-wallet-27 #6): the post-quantum
+ * account's withdrawals. A send that opened the destination's account carries the one-time fee the venue took on top.
+ */
+export const venueDeparturesSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(
+    z.object({
+      departureId: z.string(),
+      kind: z.literal('transfer_out'),
+      asset: z.string(),
+      amount: decimal,
+      destination: z.string(),
+      leftAt: z.string(),
+      accountFee: decimal.optional(),
+    }),
+  ),
+});
+export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
+
 export const venueSubmittedSchema = z.object({
   actionKey: z.string(),
   outcome: z.union([

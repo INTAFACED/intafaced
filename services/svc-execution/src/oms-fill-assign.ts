@@ -12,7 +12,7 @@ import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type FillAssignKind = 'assign' | 'correct';
+type FillAssignKind = 'assign' | 'correct';
 
 export type ChildFillAssignment = {
   readonly clientOrderId: string;
@@ -93,7 +93,7 @@ export class InMemoryFillAssignStore implements FillAssignStore {
   }
 }
 
-export type OmsAssignFillOk = {
+type OmsAssignFillOk = {
   readonly ok: true;
   readonly assigned: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -104,7 +104,7 @@ export type OmsAssignFillOk = {
   readonly assignedAt: string;
 };
 
-export type OmsCorrectFillOk = {
+type OmsCorrectFillOk = {
   readonly ok: true;
   readonly corrected: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -115,7 +115,7 @@ export type OmsCorrectFillOk = {
   readonly correctedAt: string;
 };
 
-export type OmsFillAssignRefuse =
+type OmsFillAssignRefuse =
   | { readonly ok: false; readonly reason: 'missing_operator'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_target'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }

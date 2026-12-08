@@ -24,7 +24,7 @@ export const CANDLES_FILL_LIMIT_MAX = 1000;
  * {@link OHLC_RECENT_ROW_CAP} before SQL. A legal limit does not shrink the
  * window into a partial series.
  */
-export const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
+const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
 
 /** Kraken returns at most the 720 most recent OHLC rows. Older rows are absent, never invented. */
 export const OHLC_RECENT_ROW_CAP = 720;
@@ -52,7 +52,7 @@ export interface QueryCandlesOpts {
 }
 
 /** Buckets a [sinceMs, endMs) selection would cover. End at or before start is an empty selection. */
-export function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
+function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
   const span = TIMEFRAME_MS[timeframe];
   if (!Number.isInteger(sinceMs) || !Number.isInteger(endMs) || endMs <= sinceMs) return 0;
   const delta = endMs - sinceMs;

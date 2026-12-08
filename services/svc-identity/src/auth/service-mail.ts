@@ -31,7 +31,7 @@ export type ServiceMailRefusal =
   | 'identity.mail_expiry_invalid'
   | 'identity.mail_unwired';
 
-export class ServiceMailError extends Error {
+class ServiceMailError extends Error {
   constructor(
     readonly code: ServiceMailRefusal,
     message: string,

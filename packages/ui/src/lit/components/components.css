@@ -634,10 +634,9 @@
   height: 12px;
   border-radius: 50%;
   background: var(--lit-text-1);
-  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
-  transition:
-    transform var(--if-dur-200) var(--if-ease-medium),
-    background-color var(--if-dur-200) var(--if-ease-medium);
+  /* The knob slides as the redesign's toggle-knob does: only its transform moves, 200ms on the medium curve (0ms under
+     reduced motion); its colour changes at once. */
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
   background: var(--lit-text-1);
@@ -1966,6 +1965,7 @@ button.lt-menu-item:focus-visible {
 :root {
   --lt-page-max: 150rem;
   --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
+  --lt-tiles-gutter: clamp(1rem, 1.6667vw, 1.5rem);
 }
 .lt-page {
   /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
@@ -1984,7 +1984,7 @@ button.lt-menu-item:focus-visible {
 }
 /* A board of tiles (the desks, the markets board) keeps the owner's desk frame: a 1.5rem edge, the tiles 1rem apart. */
 .lt-page[data-panels='tiles'] {
-  padding-inline: clamp(1rem, 1.6667vw, 1.5rem);
+  padding-inline: var(--lt-tiles-gutter);
 }
 .lt-page-grid {
   display: grid;
@@ -2209,7 +2209,20 @@ a.lt-mover:hover {
 }
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-market-table .lt-table thead .lt-sort {
     display: none;
+  }
+  .lt-market-table .lt-table thead th[data-said]::before {
+    content: attr(data-said);
   }
   .lt-market-sorts {
     display: flex;
@@ -3221,7 +3234,20 @@ button.lt-book-last-price {
     margin-inline-start: 0;
   }
   .lt-table[data-phone='line'] thead {
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-table[data-phone='line'] thead .lt-sort {
     display: none;
+  }
+  .lt-table[data-phone='line'] thead th[data-said]::before {
+    content: attr(data-said);
   }
   .lt-table[data-phone='line'] tr[data-row] {
     display: grid;

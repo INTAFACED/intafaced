@@ -40,7 +40,7 @@ function decimalField(raw: string, field: string): string {
   return raw;
 }
 
-export function compileStudioSource(blocks: StudioBlock[]): string {
+function compileStudioSource(blocks: StudioBlock[]): string {
   return blocks.map((block) => `oms.${block.side}(${JSON.stringify(block.symbol)}, ${JSON.stringify(block.qty)});`).join('\n');
 }
 

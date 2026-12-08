@@ -24,7 +24,7 @@ const RENDER = /\.compare\.tsx$/;
 const WHOLE = 'tests/**/*.test.*';
 const IN_WHOLE = /^tests\//;
 
-export function readers() {
+function readers() {
   return JSON.parse(readFileSync(LIST, 'utf8')).files;
 }
 

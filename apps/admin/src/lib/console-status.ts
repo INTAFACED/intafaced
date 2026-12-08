@@ -51,7 +51,7 @@ import { consoleCopy } from './console-copy';
  */
 export type Authority = 'module' | 'treasury';
 
-export const TOKEN_VAR: Readonly<Record<Authority, 'ADMIN_OPERATOR_TOKEN' | 'ADMIN_TREASURY_TOKEN'>> = {
+const TOKEN_VAR: Readonly<Record<Authority, 'ADMIN_OPERATOR_TOKEN' | 'ADMIN_TREASURY_TOKEN'>> = {
   module: 'ADMIN_OPERATOR_TOKEN',
   treasury: 'ADMIN_TREASURY_TOKEN',
 };
