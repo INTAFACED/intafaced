@@ -115,7 +115,7 @@ export function venueMarketRow(m: VenueMarketState): MarketRow {
   return {
     symbol: m.symbol,
     base: m.baseAsset,
-    quote: m.quoteAsset,
+    quote: m.quoteAsset === 'USD' ? 'USDC' : m.quoteAsset,
     orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
