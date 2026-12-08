@@ -583,7 +583,7 @@ function main() {
     if (!files.length && !edited) break;
   }
   // Imports a pruned file still names but no longer reads, in every file it touched.
-  for (const f of touched) if (existsSync(f)) writeFileSync(f, prune(f, readFileSync(f, 'utf8'), []));
+  for (const f of touched) if (existsSync(f) && SOURCE.test(f)) writeFileSync(f, prune(f, readFileSync(f, 'utf8'), []));
   const fmt = [...touched].filter((f) => existsSync(f));
   if (fmt.length)
     spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ...fmt], { stdio: 'inherit' });
