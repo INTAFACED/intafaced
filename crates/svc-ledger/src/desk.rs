@@ -376,7 +376,7 @@ pub fn operator_tx_get(store: &Store, actor: Actor<'_>, tx_id: &str) -> Result<J
     let pool = store.pool()?;
     Ok(with_client(pool, |c| {
         let tx = book(tx_by_id(c, tx_id))?
-            .ok_or_else(|| ledger(TX_NOT_FOUND, format!("no transaction {tx_id}")))?;
+            .ok_or_else(|| StoreError::new(format!("no transaction {tx_id}"), None))?;
         let booking = booking_of(c, &tx)?;
         let (reversed_by, reverses) = reversal_links(c, &tx)?;
         let mut body = vec![
