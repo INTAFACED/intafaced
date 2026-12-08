@@ -37,7 +37,7 @@ export function FeeCurrencyRow() {
     <section className="lt-panel" aria-label={t('Fee currency')} data-testid="venue-fee-currency">
       <h2 className="lt-panel-title">{t('Fee currency')}</h2>
       <p data-line="fee-currency-venue">{t('Fee currency venue')}</p>
-      <Button tone="secondary" disabled aria-describedby="venue-fee-currency-ifc-reason" data-fee-currency="IFC">
+      <Button tone="secondary" aria-describedby="venue-fee-currency-ifc-reason" data-fee-currency="IFC">
         {t('Fee currency IFC')}
       </Button>
       <p id="venue-fee-currency-ifc-reason" className="lt-note">
