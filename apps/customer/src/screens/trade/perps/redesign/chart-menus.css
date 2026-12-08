@@ -14,10 +14,10 @@
   -webkit-backdrop-filter: blur(1.428571429rem);
   backdrop-filter: blur(1.428571429rem);
 }
-/* The chart's three flyovers (indicators, comparisons, drawing tools) come in on the redesign's ease-out curve, where its
-   other menus take the medium one. */
+/* The chart's three flyovers (indicators, comparisons, drawing tools) come and go on the kit's ease-out curve, as the
+   redesign's do, where its other menus take the medium one. */
 :where(.pd) :is(.lo-indicators, .lo-comparisons, .lo-drawing-menu).lo-menu {
-  animation-timing-function: cubic-bezier(0, 0, 0.58, 1);
+  animation-timing-function: var(--lit-ease);
 }
 :where(.rd) .lo-fly-head {
   flex: 0 0 3.428571429rem;
