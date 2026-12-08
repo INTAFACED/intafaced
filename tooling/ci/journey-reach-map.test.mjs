@@ -39,9 +39,9 @@ import {
   serviceDir,
   sourceOwner,
   subscribesVia,
-  appsOf,
-  CONSOLE_PORTS,
 } from './journey-reach-map.mjs';
+// Read off the module, not imported by name, so the file loads on code before #14713 and fails there by its asserts.
+import * as reachMap from './journey-reach-map.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { checkoutHead, journeyTouch } from './journey-touch.mjs';
 import { JOURNEYS_WORKFLOW, reachInputs, sealPull } from './journey-seal.mjs';
@@ -316,6 +316,9 @@ test('planted (#14713): the founder console reaches the journeys that sent it a 
 });
 
 test('appsOf: only the console’s ports, on any slot, and no other stack part shares one', () => {
+  const { appsOf, CONSOLE_PORTS } = reachMap;
+  assert.equal(typeof appsOf, 'function', 'journey-reach-map.mjs exports appsOf');
+  assert.ok(CONSOLE_PORTS instanceof Set, 'journey-reach-map.mjs exports CONSOLE_PORTS');
   assert.deepEqual([...appsOf({ http: ['3100 GET', '4100 POST', '6143 GET'] })], ['apps/admin']);
   for (const k of ['3210 GET', '14500 GET /api/bank', '3101 GET', '7100 GET', 'x GET', '']) assert.equal(appsOf({ http: [k] }).size, 0, k);
   assert.equal(appsOf({}).size, 0);
