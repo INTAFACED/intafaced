@@ -469,7 +469,7 @@ export function RoutedReview({
     if (!chosen || busy) return;
     setBusy(true);
     try {
-      const answer = await resend(intent, { venueId: chosen.venueId });
+      const answer = await resend({ ...intent, clientOrderKey: keys.order(owner, intent.symbol, draftId()) }, { venueId: chosen.venueId });
       setResult(answer);
       onSent(answer);
     } finally {
