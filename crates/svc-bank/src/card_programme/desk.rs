@@ -956,7 +956,7 @@ pub fn export_report(d: &Deps<'_>, actor: &str) -> Result<Json, Refusal> {
             crate::global::one_line(Some(asset))
         ));
     }
-    lines.push(format!("total,{approved},,{declined}"));
+    lines.push(format!("total,{declined},,{approved}"));
     lines.push(String::new());
     let text = lines.join("\n");
     with(d.store(), |c| {
