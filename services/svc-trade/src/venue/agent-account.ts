@@ -940,7 +940,7 @@ export class AgentAccounts {
           },
         );
       }
-      return { status: 'closed', closedAt: this.deps.now() };
+      return { closedAt: this.deps.now() };
     });
     return this.advance(principal, accountId);
   }
