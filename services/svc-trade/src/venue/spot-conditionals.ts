@@ -308,13 +308,8 @@ function parse(req: SpotConditionalRequest): Parsed {
       );
     }
     if (!has && takes.needs.includes(field)) {
-      if (field === 'triggerPrice') {
-        throw new SpotConditionalError(
-          'trade.spot_conditional_trigger_missing',
-          `A ${KIND_WORDS[kind]} needs a trigger price: it is the price that sets it off. Nothing was placed and nothing is held.`,
-          400,
-        );
-      }
+      // A missing trigger is refused once the order is recorded (create), so the refusal names the stored order.
+      if (field === 'triggerPrice') continue;
       bad(`a ${KIND_WORDS[kind]} needs ${FIELD_WORDS[field]}`);
     }
   }
@@ -674,7 +669,8 @@ export class VenueSpotConditionals {
         400,
       );
     }
-    assertOrder(p, last);
+    const triggerMissing = p.prices.triggerPrice === null && TAKES[p.kind].needs.includes('triggerPrice');
+    if (!triggerMissing) assertOrder(p, last);
     if (p.expireAt !== null && p.expireAt.getTime() <= this.deps.now().getTime()) {
       throw new SpotConditionalError(
         'trade.gtd_expiry_past',
@@ -755,6 +751,13 @@ export class VenueSpotConditionals {
       firedAt: null,
       createdAt: now,
     });
+    if (triggerMissing) {
+      throw new SpotConditionalError(
+        'trade.spot_conditional_trigger_missing',
+        `A ${KIND_WORDS[p.kind]} needs a trigger price: it is the price that sets it off. Nothing was placed and nothing is held.`,
+        400,
+      );
+    }
     const reused = stored.createdAt.getTime() !== now.getTime() || existing !== undefined;
     let entry: PreparedAnswer | null = null;
     if (ENTRY_KINDS.has(stored.kind)) {
