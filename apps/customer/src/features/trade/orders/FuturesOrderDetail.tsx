@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { EmptyState } from '@intafaced/ui/lit';
+import { EmptyState, Text } from '@intafaced/ui/lit';
 import { fmtAmount, fmtPrice } from '../../../data/format';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
@@ -142,7 +142,9 @@ export function FuturesOrderDetail({ orderId }: { orderId: string }) {
           {o.clientOrderId ? <Row label={t('fieldClientId')}>{o.clientOrderId}</Row> : null}
         </dl>
         <section className="lt-stack" aria-label={t('executionsHeading')}>
-          <h3>{t('executionsHeading')}</h3>
+          <Text as="h3" variant="label">
+            {t('executionsHeading')}
+          </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('executionsHeading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('executionsFailed')}</p> : null}
           {fills.status === 'ready' && fills.data.length === 0 ? <p className="lt-muted">{t('executionsNone')}</p> : null}

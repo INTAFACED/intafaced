@@ -219,6 +219,12 @@ export function PerpsFrame(parts: DeskParts) {
     setPicked(next);
     window.scrollTo({ top: 0 });
   };
+  // Another layout opens on its own first part (the Scanner layout on its scanner), not on the part picked in the last one.
+  const [layoutSeen, setLayoutSeen] = useState(layout.id);
+  if (layoutSeen !== layout.id) {
+    setLayoutSeen(layout.id);
+    setPicked(null);
+  }
   const [symbolSeen, setSymbolSeen] = useState(parts.market.symbol);
   if (symbolSeen !== parts.market.symbol) {
     setSymbolSeen(parts.market.symbol);
@@ -231,7 +237,8 @@ export function PerpsFrame(parts: DeskParts) {
   const chartPair = !(options.contract !== null && holdsOptions(desk));
   const ownPair =
     tab === 'order' || (tab === 'chart' && chartPair) || (tab === 'book' && desk.panels.some((panel) => panel.type === 'depth'));
-  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open;
+  // The option ticket keeps its own foot (Review order, Cancel): the perpetual's Long/Short bar is not drawn over it.
+  const footPair = !wide && tree !== null && parts.kind === 'perpetual' && !ownPair && !ticket.open && !options.ticket;
   const ticketBox = boxOf('order-entry');
   const fit = useCallback((el: HTMLDivElement | null) => {
     layer.current = el;
@@ -325,7 +332,7 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" ref={fit}>
+        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
           <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}

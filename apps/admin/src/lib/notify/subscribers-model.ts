@@ -8,7 +8,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 
 export const SUBSCRIBER_STATES = ['unconfirmed', 'active', 'unsubscribed'] as const;
 export type SubscriberState = (typeof SUBSCRIBER_STATES)[number];
-export type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
+type DeliveryStatus = 'pending' | 'accepted' | 'failed' | 'refused';
 export const IMPORT_MAX = 500;
 export const IMPORT_SOURCE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

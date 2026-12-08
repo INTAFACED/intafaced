@@ -5,7 +5,7 @@
  * Mill paper/slice/family files are not recut. router.ts is not recut.
  */
 
-export type OmsPaperRefuseReason = 'paper_unsupported';
+type OmsPaperRefuseReason = 'paper_unsupported';
 
 export type OmsPaperUnsupportedRefuse = {
   readonly ok: false;

@@ -43,7 +43,7 @@ import { deskCopy } from './desk-copy';
 import type { DeskFrame } from './desk-parts';
 
 export { percentOf, totalToCommit } from './VenueTicket';
-export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
+export { closeMarketPrice, closeWorstPrice } from './close-prices';
 export type { ChartLayers, DeskFrame, DeskKeys, DeskParts, SpotChart } from './desk-parts';
 export { FrameHost, WithLayers } from './desk-layers';
 
@@ -486,8 +486,13 @@ export function MarginStep({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const current = useVenueRead((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
-  const [mode, setMode] = useState<VenueMarginMode>(market.marginModes[0] ?? 'isolated');
-  const [times, setTimes] = useState('10');
+  // Until a person picks or types, the box and the mode show what the venue has set, so the desk holds one leverage, the
+  // one the ticket's "Margin at" line uses (issue 14641). With none set, the first offered mode and 10x are a draft.
+  const [chosenMode, setMode] = useState<VenueMarginMode | null>(null);
+  const [typedTimes, setTimes] = useState<string | null>(null);
+  const set = current.data?.value ?? null;
+  const mode = chosenMode ?? (set && market.marginModes.includes(set.marginMode) ? set.marginMode : (market.marginModes[0] ?? 'isolated'));
+  const times = typedTimes ?? (set ? String(leverageTimes(set.leverageBps)) : '10');
   const [result, setResult] = useState<ActionResult | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const draft = useRef(draftId());
@@ -516,7 +521,7 @@ export function MarginStep({
     current.reload();
   }
 
-  const set = current.data?.value ?? null;
+  const unsigned = set !== null && typedBps !== null && (typedBps !== set.leverageBps || mode !== set.marginMode);
   return (
     <section className="lt-panel" aria-label={t('Margin step')} data-testid="venue-margin">
       <h2 className="lt-panel-title">
@@ -550,6 +555,14 @@ export function MarginStep({
         value={times}
         onChange={(e) => setTimes(e.target.value)}
       />
+      {unsigned && set && typedBps !== null ? (
+        <p className="lt-hint" data-line="unsigned" data-testid="venue-leverage-unsigned">
+          {t('Leverage typed not signed', {
+            now: t('Leverage in force', { mode: t(`mode_${set.marginMode}`), times: String(leverageTimes(set.leverageBps)) }),
+            typed: t('Leverage in force', { mode: t(`mode_${mode}`), times: String(leverageTimes(typedBps)) }),
+          })}
+        </p>
+      ) : null}
       <p className="lt-hint" data-line="cap" data-testid="venue-leverage-cap">
         {cap === null
           ? t('Leverage cap none', { symbol: market.symbol })

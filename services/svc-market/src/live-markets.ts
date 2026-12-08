@@ -21,7 +21,7 @@ function present(raw: unknown): boolean {
   return true;
 }
 
-export function readOwnerListingPin(env: NodeJS.ProcessEnv = process.env): unknown {
+function readOwnerListingPin(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[MARKET_LISTING_PIN_ENV];
 }
 

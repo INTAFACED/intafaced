@@ -30,7 +30,7 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
       service: m[1]!,
       entry: m[2]!,
     }));
-    expect(nodeServices.length).toBeGreaterThanOrEqual(19);
+    expect(nodeServices.length).toBeGreaterThanOrEqual(18);
 
     for (const { service, entry } of nodeServices) {
       const entrySource = read(`services/${service}/src/${entry}.ts`);
@@ -46,7 +46,7 @@ describe('fleet local-test fixture boot guard coverage (#4611)', () => {
 
   it('every Rust service in docker-compose.apps.yml runs assert_no_local_test_fixtures at boot', () => {
     const rustServices = [...new Set([...compose.matchAll(/command:\s*\['\/app\/(svc-[a-z0-9-]+)'\]/g)].map((m) => m[1]!))];
-    expect(rustServices.length).toBeGreaterThanOrEqual(6);
+    expect(rustServices.length).toBeGreaterThanOrEqual(7);
 
     for (const service of rustServices) {
       const mainSource = read(`crates/${service}/src/main.rs`);

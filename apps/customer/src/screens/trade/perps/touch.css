@@ -106,8 +106,13 @@
     grid-template-rows: minmax(var(--pd-touch), auto);
   }
   .pd [data-testid='perps-ticket'] .lt-field:has(> input:is([type='checkbox'], [type='radio'])),
-  .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], .xd-switch-row) {
+  .pd [data-testid='perps-ticket'] :is([data-testid='venue-order-types'], [data-testid='venue-ticket-leverage'], .xd-switch-row) {
     min-block-size: var(--pd-touch);
+  }
+  /* The leverage in force heads the ticket (issue 14641); the Long and Short keys under it are drawn shorter than a press,
+     so their boxes reach up past them: a gap keeps them off this row's key. */
+  .pd [data-testid='perps-ticket'] [data-testid='venue-ticket-leverage'] {
+    margin-block-end: 0.5rem;
   }
   .pd [data-testid='perps-ticket'] .lt-field > label::after,
   .pd [data-testid='perps-ticket'] label.lt-field:has(> input:is([type='checkbox'], [type='radio']))::after {

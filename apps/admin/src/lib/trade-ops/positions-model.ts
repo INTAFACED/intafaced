@@ -4,8 +4,6 @@
  * ratio and PnL are not served by svc-trade's operator read yet: they stay null and draw "—", never zero.
  */
 
-export type PositionStatus = 'open' | 'closing' | 'liquidation_in_progress' | 'liquidated' | 'closed';
-
 export interface PositionRow {
   readonly id: string;
   readonly userId: string;
@@ -84,11 +82,6 @@ export function positionStatusWord(s: string): PositionStatusWord {
     default:
       return { label: s, tone: 'neutral', explain: 'This desk has no word for this status; it is shown as the service sent it.' };
   }
-}
-
-export interface PositionLookup {
-  readonly userId: string;
-  readonly positionId: string;
 }
 
 export type LookupCheck =
