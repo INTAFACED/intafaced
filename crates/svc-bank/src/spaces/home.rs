@@ -852,6 +852,7 @@ pub fn partner_holds(money: &Money<'_>, user_id: &str) -> Result<Json, Refusal> 
             Json::Array(
                 report
                     .as_ref()
+                    .filter(|r| !r.holds.is_empty())
                     .map(|r| {
                         r.released
                             .iter()
