@@ -84,7 +84,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
         />
       ) : step === 'about' && signUp ? (
         // An account the trading checks hold or could not clear ends back on the desk, never on the wallet.
-        <AboutYou signUp={signUp} invite={context.invite} onOpened={(cleared) => (cleared ? setStep('wallet') : leave())} />
+        <AboutYou signUp={signUp} invite={context.invite} onOpened={(cleared) => (cleared ? setStep('done') : leave())} />
       ) : step === 'signedIn' ? (
         <SignedIn left={left} onDone={() => leave()} onSecurity={() => leave('/uc/safe')} />
       ) : step === 'checks' ? (
