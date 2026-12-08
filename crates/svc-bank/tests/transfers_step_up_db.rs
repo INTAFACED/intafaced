@@ -517,8 +517,7 @@ fn door_for(
 
 /// `fixture(mode)`: the spaces are real rows, the from-space holds 100 USDT, and personal sends have published terms.
 fn fixture(required: bool) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let identity = Identity::default();
     let approvals = FakeIdentity::default();

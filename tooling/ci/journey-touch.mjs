@@ -16,7 +16,7 @@
  *     customer app, svc-edge and whatever services they call and the events those raise), so only evidence narrows it;
  *   - reach (the touched-journeys map, journey-reach-map.mjs, with --reach): a product path runs only the journeys main's
  *     own full runs recorded reaching it, when no full path above is in the change and the map can speak for every
- *     product path in it (shared setup, scripts, admin-app paths, packages it can't map, a switched-off, missing or
+ *     product path in it (shared setup, scripts, admin-app paths no journey ran, packages it can't map, a switched-off, missing or
  *     stale map: full). Its journeys join the `files` list, and `reach` says why;
  *   - named (theo-01 part 1, project-state#2065, OWNER 296): a pull request whose title or branch names a journey
  *     (`J-<area>-<n>`, namedJourneyIds) that has a journey file at its head runs the journeys it names and every journey
@@ -343,6 +343,8 @@ const NONE_RULES = [
   // A crate's integration test, bench or example (journey-reach-map.mjs RUST_TEST, by way of isTest): never in the
   // service's binary, so no journey runs it. Before CRATE, which reads the rest of a crate as its service's product code.
   (p) => p.startsWith('crates/') && isTest(p),
+  // A look-harness path (LOOK_HARNESS): the look gate draws it, and no journey opens it.
+  (p) => LOOK_HARNESS.test(p),
   // Markdown at the repository root (AGENTS.md, CLAUDE.md, CONTRIBUTING.md, README.md): no journey, stack script or
   // harness file reads it (U6 on project-state#1574: an AGENTS.md-only PR paid for a full run, 42547155694).
   (p) => /^[^/]+\.md$/.test(p),
@@ -357,6 +359,17 @@ const NONE_RULES = [
   // (#8321 ran all 32 shards for sdks/python/openapi/payments.openapi.json, a path no rule placed, 14 Nov 2026.)
   (p) => p.startsWith('sdks/'),
 ];
+
+/**
+ * A look-harness path: a Customer room's recorded render (`apps/customer/render-record/otc.html`, written and compared by
+ * src/app/render-record) or a file in a screen's `harness/` folder (`src/screens/notifications/harness/main.tsx`, its
+ * `index.html`), which only the screen's own Playwright test and the look gate load. The app's build never takes either
+ * (vite.config.ts), no journey opens one, and no product file imports a harness file (journey-touch.test.mjs), so the look
+ * gate judges them and they run no journeys; what a harness imports is product code the map places on its own.
+ * (Failure it prevents: #14764, 8 Dec 2026: run 48105123648 read render-record/otc.html as product code no record covers
+ * and ran all 50 shards, as did 48109320712 for screens/notifications/harness/main.tsx.)
+ */
+export const LOOK_HARNESS = /^apps\/customer\/(?:render-record\/[^/]+\.html|src\/(?:[^/]+\/)*harness\/[^/]+)$/;
 
 const PRODUCT = 'product code, and no map recorded from real runs says which journeys reach it yet';
 

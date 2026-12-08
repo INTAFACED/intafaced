@@ -166,8 +166,8 @@ afterEach(() => {
 });
 
 /** This tab holds the session key, and svc-trade's record says the venue lists it live. */
-function liveSession(validUntil: string | null = null) {
-  const held = freshKey(USER, undefined, () => KEY);
+async function liveSession(validUntil: string | null = null) {
+  const held = await freshKey(USER, undefined, () => KEY);
   world.current = {
     sessionId: 's1',
     actionKey: 'session:test:1',
@@ -239,7 +239,7 @@ const rooms = [
 ] as const;
 
 it("the session line says when it ends in the trader's own time, not as a UTC code (#13366)", async () => {
-  liveSession('2026-12-05T00:08:30.184Z');
+  await liveSession('2026-12-05T00:08:30.184Z');
   await show(rooms[0].node());
   const line = () => document.body.querySelector('[data-testid="venue-session-line"]')?.textContent;
   // The person's setting is "this device": the line once failed on exactly that and showed the raw code.
@@ -250,7 +250,7 @@ it("the session line says when it ends in the trader's own time, not as a UTC co
 
 describe.each(rooms)('$room on a session-key venue', ({ node, act: cancel }) => {
   it('a cancel is prepared for the live session key and signed by it, with no wallet prompt', async () => {
-    liveSession();
+    await liveSession();
     await show(node());
     await vi.waitFor(() =>
       expect(document.body.querySelector('[data-testid="venue-session-line"]')?.getAttribute('data-session')).toBe('live'),

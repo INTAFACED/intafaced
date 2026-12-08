@@ -8,18 +8,18 @@ import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
 import { held, useResource } from '../../../shared/resource';
-import { dayTime } from '../../../screens/trade/desk/time';
+import { dayTime } from '../screen/desk/time';
 import {
   FUTURES_EXECUTION_KINDS,
   FUTURES_ORDER_ORIGINS,
   ORDER_LABEL,
   type FuturesExecution,
   type FuturesOrder,
-} from '../../../screens/trade/futures/api';
-import { useFuturesApi } from '../../../screens/trade/futures/data';
-import { cancellable, FuturesOrderOrigin, FuturesOrderStatus } from '../../../screens/trade/futures/OrderStatus';
-import { futuresRefusal } from '../../../screens/trade/futures/refusals';
-import { tabsCopy } from '../../../screens/trade/futures/tabs-copy';
+} from '../screen/futures/api';
+import { useFuturesApi } from '../screen/futures/data';
+import { cancellable, FuturesOrderOrigin, FuturesOrderStatus } from '../screen/futures/OrderStatus';
+import { futuresRefusal } from '../screen/futures/refusals';
+import { tabsCopy } from '../screen/futures/tabs-copy';
 import { useSession } from '../../session';
 import { futuresOrdersCopy, type FuturesOrdersT } from './futures-orders-copy';
 import { appendPage } from './history-query';

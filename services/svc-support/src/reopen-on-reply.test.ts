@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { SupportService } from './support-service.js';
 import { withTestCommentCap } from './comment-cap.fixture.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';

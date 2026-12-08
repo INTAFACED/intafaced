@@ -4,7 +4,6 @@ import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import { BOOT_TIMEOUT_MS, bootIdentity, contextWith } from '../boot.testkit.js';
 import { createLimitFeeTierRouter } from '../limit-fee-tier-router.js';
 import type { RankService } from './rank-service.js';
-import { DUAL_CONTROL_MISSING } from '../auth/four-eyes.js';
 import { ACTION_APPROVAL_MISSING, stubActionApprovals } from '../auth/privileged-dual-control.js';
 import {
   FEE_TIER_BPS_REQUIRED,

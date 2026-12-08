@@ -79,6 +79,8 @@ test(`${J} #1 opens /uc/safe/api-keys: every column, a revoked key showing its r
   // The key-safety guidance shows even before the person has any key: a new account holds none.
   expect(await storedKeys()).toEqual([]);
   await page.goto('/uc/safe/api-keys');
+  // The list has loaded and is empty before the guidance is checked: the page shows the guidance while it loads too.
+  await expect(page.getByRole('status').filter({ hasText: 'You have no API keys.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Keeping a key safe' })).toBeVisible();
   await expect(rows()).toHaveCount(0);
   const secret = await createKey({ name: 'reader-1' });

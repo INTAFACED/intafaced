@@ -27,7 +27,10 @@ import { chainRpc } from './chain-node.mjs';
 // #6's withdrawal is the account's own spot send on the TEST venue (CoreWriter action 6), within the day's limit the stack's
 // factory gives every account, TEST 50 USDC (seed-test-chain.ts TEST_PQ_DAY_LIMIT_WEI). The waited address has never held
 // anything, so the TEST venue takes its one-time account fee of TEST 1 USDC from the account, on top of the 20.
-// Built so far: #1 to #6.
+// #7's wrong post-quantum signature is the TEST switch the step names, thrown here: the person's own passkey signs the
+// withdrawal on the signing page, and one hex digit of that signature is changed in the link back to the app, so the
+// account itself is handed a signature that is not theirs over this withdrawal.
+// Built so far: #1 to #7.
 const J = 'J-wallet-27';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const SIGNING_ORIGIN = stackUrl('customer', 'sign.localhost');
@@ -479,6 +482,99 @@ test(`${J} #6 withdraws TEST 20 USDC to that address after the wait, with one pa
   expect(sameDecimal(sends[0].accountFee, '1')).toBe(true);
   expect(sameDecimal((await venueBalance(address, 'USDC')).total, '78')).toBe(true);
   expect(sameDecimal((await venueBalance(withdrawalAddress, 'USDC')).total, '20')).toBe(true);
+
+  // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
+  expect(await ledgerView(who)).toEqual(ledger);
+  authenticator.cdp.off('WebAuthn.credentialAsserted', prompted);
+});
+
+test(`${J} #7 tries to withdraw to an address not on the list, then more than the day's limit, then with a wrong post-quantum signature (TEST switch): each refused naming why; nothing moves`, async ({
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { who, address, withdrawalAddress } = run.read();
+  if (!who || !address) throw new Error(`${J} #2 turned on no account, so this step has nothing to withdraw from`);
+  if (!withdrawalAddress) throw new Error(`${J} #5 left no waited withdrawal address, so this step has nowhere to withdraw to`);
+  if (!device?.authenticator) throw new Error(`${J} #2 left no device holding the passkey, so nothing can approve here`);
+  const { page, authenticator } = device;
+  const ledger = await ledgerView(who);
+  let prompts = 0;
+  const prompted = () => (prompts += 1);
+  authenticator.cdp.on('WebAuthn.credentialAsserted', prompted);
+  const NONCE = keccak256(toHex('nonce()')).slice(0, 10);
+
+  // Where it starts, after #6: the account holds TEST 78 USDC, one send out, TEST 30 USDC left of today's limit.
+  /** Everything that would show money moving: the venue's balances and sends, and the account's own limit and nonce. */
+  const moved = async () => ({
+    balance: (await venueBalance(address, 'USDC')).total,
+    to: (await venueBalance(withdrawalAddress, 'USDC')).total,
+    sends: (await venueRecord(address, '/departures')).value.length,
+    left: BigInt(await read(address, LEFT_TODAY)),
+    nonce: BigInt(await read(address, NONCE)),
+  });
+  const before = await moved();
+  expect(sameDecimal(before.balance, '78')).toBe(true);
+  expect(before.sends).toBe(1);
+  expect(before.left).toBe(30n * USDC_WEI);
+
+  await openPostQuantum(page);
+  const withdraw = account(page).locator('[data-pq-withdraw]');
+  const refusal = page.locator('[data-refusal="refused"]');
+  /** The room names why, and nothing left the app: no signing page was opened. */
+  async function refusedFor(reference, body) {
+    await expect(refusal.getByText(reference, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(refusal.getByText('Nothing was withdrawn', { exact: true })).toBeVisible();
+    await expect(refusal.getByText(body, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL((url) => url.origin === PASSKEY_ORIGIN && url.pathname === '/uc/safe/post-quantum');
+    expect(await moved()).toEqual(before);
+  }
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC', { timeout: 30_000 });
+  const amount = withdraw.getByLabel('Amount to withdraw (USDC)', { exact: true });
+  const toListed = () =>
+    withdraw
+      .locator(`[data-pq-withdraw-to="${withdrawalAddress}"]`)
+      .getByRole('button', { name: 'Withdraw to this address', exact: true })
+      .click();
+
+  // An address not on the list: refused before anything is signed.
+  const stranger = privateKeyToAccount(generatePrivateKey()).address.toLowerCase();
+  expect(BigInt(await read(address, `${USABLE_AT}${stranger.slice(2).padStart(64, '0')}`))).toBe(0n);
+  await amount.fill('5');
+  await withdraw.getByLabel('Another address', { exact: true }).fill(stranger);
+  await withdraw.getByRole('button', { name: 'Withdraw to another address', exact: true }).click();
+  await refusedFor(
+    'protocol.pq_address_not_listed',
+    'That address is not on your withdrawal list. Money leaves this account only to an address on it, once its wait is over. Nothing moved.',
+  );
+  await stepPicture(page);
+
+  // More than the day's limit to the waited address: refused, naming what is left.
+  await amount.fill('31');
+  await toListed();
+  await refusedFor('protocol.pq_withdraw_over_limit', 'That is more than is left of today’s limit (TEST 30 USDC left). Nothing moved.');
+  expect(prompts, 'nothing was put to a passkey yet').toBe(0);
+
+  // Within the limit, signed by their own passkey; the TEST switch changes the signature on its way back to the app.
+  await amount.fill('5');
+  await toListed();
+  await expect(page).toHaveURL((url) => url.origin === SIGNING_ORIGIN);
+  const approve = page.locator('[data-panel="pq-withdraw-approve"]');
+  await expect(approve.locator('[data-pq-approve="amount"]')).toHaveText('TEST 5 USDC');
+  await page.getByRole('button', { name: 'Approve with my passkey', exact: true }).click();
+  await expect(approve.locator('[data-pq-signed-by="backup"]')).toHaveText('Signed by Your backup passkey.', { timeout: 120_000 });
+  const back = new URL(await page.getByRole('link', { name: 'Back to the app', exact: true }).getAttribute('href'));
+  const [visit, mode, by, signature] = back.hash.slice(1).split('.');
+  expect(signature).toMatch(/^[0-9a-f]{15712}$/);
+  const wrong = `${signature.slice(0, 100)}${signature[100] === '0' ? '1' : '0'}${signature.slice(101)}`;
+  back.hash = [visit, mode, by, wrong].join('.');
+  await page.goto(back.href);
+  await refusedFor(
+    'protocol.pq_signature',
+    'The post-quantum signature is not one of your passkeys’ over this withdrawal, so your account refused it. Nothing moved.',
+  );
+  expect(prompts, 'the one withdrawal that reached a passkey asked for one prompt').toBe(1);
+  await expect(withdraw.locator('[data-pq-left-today]')).toHaveText('TEST 30 USDC');
+  await expect(account(page).locator('[data-pq-money] [data-pq-balance]')).toHaveText('TEST 78 USDC', { timeout: 30_000 });
 
   // INTAFACED signed nothing and moved nothing: the ledger posted nothing.
   expect(await ledgerView(who)).toEqual(ledger);

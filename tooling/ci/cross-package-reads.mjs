@@ -275,8 +275,7 @@ function inTsconfig(cfg, rel) {
 }
 
 /**
- * Files outside every workspace package that a task's compiler reads through an import (review of 13 Nov 2026:
- * packages/ui's look-codemod.test.ts imports tooling/scripts/look-codemod.mjs, typed by its .d.mts sibling). Per task:
+ * Files outside every workspace package that a task's compiler reads through an import. Per task:
  * build compiles tsconfig.json's files, typecheck every tsconfig*.json's. Each read becomes `$TURBO_ROOT$/<stem>.*`
  * (the module and its type siblings) and, for an extensionless import, `$TURBO_ROOT$/<stem>/**`; an outside file's own
  * relative imports are followed, and a package one of them imports joins the reader's reads. A non-script file (JSON)

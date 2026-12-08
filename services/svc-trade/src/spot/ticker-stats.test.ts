@@ -50,7 +50,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 }
 
-const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const SESSION = '99999999-9999-4999-8999-999999999999';
 const HOUR = 3_600_000;

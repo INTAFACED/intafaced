@@ -11,3 +11,4 @@ export {
 } from './notices-api';
 export { type ShareSurface } from '../../shared/share-visit';
 export { countryOptions } from './sign-up';
+export { VenueTierView } from './VenueFees';
