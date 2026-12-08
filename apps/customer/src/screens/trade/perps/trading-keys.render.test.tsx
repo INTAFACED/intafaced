@@ -207,6 +207,8 @@ const LONG = {
   markPrice: '90000',
   unrealisedPnl: '10',
   liquidationPrice: { known: false },
+  leverageBps: 100000,
+  marginMode: 'isolated',
 };
 
 function Frame({ parts, bound }: { parts: DeskParts; bound?: DeskKeyBindings }) {
