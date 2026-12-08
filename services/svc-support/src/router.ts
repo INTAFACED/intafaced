@@ -618,7 +618,7 @@ export function createSupportRouter(
                 filter: input?.filter,
                 sort: input?.sort,
                 q: input?.q,
-                ...(scope && (await scope.deskIsRestricted()) ? { viewerId: ctx.principal!.userId } : {}),
+                ...(scope && !input?.q?.trim() && (await scope.deskIsRestricted()) ? { viewerId: ctx.principal!.userId } : {}),
               })
             : input?.label
               ? await support.listOperatorQueue({
