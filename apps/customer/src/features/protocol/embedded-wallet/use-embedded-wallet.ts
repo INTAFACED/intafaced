@@ -172,7 +172,7 @@ export function useEmbeddedWallet() {
       if (!latest.data.provider)
         return setRefusal(
           embeddedRefusal(
-            { ok: false, reason: 'error', message: 'wallet.embedded_provider_unset:', code: 'wallet.embedded_provider_unset' },
+            { ok: false, reason: 'error', message: 'wallet.embedded_provider_unwired:', code: 'wallet.embedded_provider_unwired' },
             null,
             t,
           ),
