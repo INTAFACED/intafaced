@@ -294,8 +294,8 @@
   gap: 0.5714rem;
   margin-block-start: 0.2857rem;
 }
-/* A row 16 tall, its dot filling 10% while the row is under the pointer or pressed, as his zoom and crosshair rows do
-   (project-state issue 4571); the rows keep their 24 pitch by the gap between them. */
+/* A row 16 tall, its dot filling 10% while the row is under the pointer or pressed and its ring unchanged, as his zoom
+   and crosshair rows do (project-state issue 4571); the rows keep their 24 pitch by the gap between them. */
 :where(.pd) .lo-radio-row {
   display: flex;
   align-items: center;
@@ -320,9 +320,6 @@
 }
 .pd .lo-radio-row:is(:hover, :active) > input.lo-radio:not(:checked, :disabled) {
   background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
-}
-.pd input.lo-radio:hover {
-  border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
 }
 .pd input.lo-radio:checked {
   border: 0.2857rem solid var(--lo-text);
