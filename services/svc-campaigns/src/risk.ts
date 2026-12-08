@@ -218,7 +218,8 @@ export class RiskService implements RewardGate {
       WHERE a.account_id = ${accountId} AND a.action = 'record_paid' GROUP BY i.asset ORDER BY i.asset`;
     return {
       accountId,
-      standing: this.standingOf(signals.length),
+      // Every account a signal names counts toward the case: a shared device is one signal for each account on it.
+      standing: this.standingOf(signals.reduce((n, s) => n + 1 + (s.shared?.length ?? 0), 0)),
       threshold: this.threshold,
       signals: signals.map((s) => ({
         kind: s.kind,
