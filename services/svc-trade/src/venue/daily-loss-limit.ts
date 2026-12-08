@@ -246,7 +246,7 @@ export class DailyLossGuard {
     /** The market's kind: a spot sell only lessens a holding, so it opens nothing. */
     readonly kindOf: (symbol: string) => Promise<'spot' | 'perpetual'>;
   }): Promise<readonly DailyLossWarning[]> {
-    const orders = ordersOf(intent).filter((o) => !o.reduceOnly);
+    const orders = ordersOf(intent);
     let opens = false;
     for (const o of orders) if (o.side === 'buy' || (await kindOf(o.symbol)) !== 'spot') opens = true;
     if (!opens) return [];
