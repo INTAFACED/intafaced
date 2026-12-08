@@ -91,14 +91,14 @@ function WaveControls({ state, userId, onChanged }: { state: WavesState; userId:
   );
 }
 
-export interface WavesDeskViewProps {
+interface WavesDeskViewProps {
   readonly view: WavesDeskView | null;
   readonly loading: boolean;
   readonly userId: string;
   readonly onRefresh: () => void;
 }
 
-export function CampaignsWavesDeskView({ view, loading, userId, onRefresh }: WavesDeskViewProps) {
+function CampaignsWavesDeskView({ view, loading, userId, onRefresh }: WavesDeskViewProps) {
   const state = view && view.state.kind === 'ok' ? view.state.data : null;
   return (
     <div className="dk" data-testid="campaigns-waves-desk">

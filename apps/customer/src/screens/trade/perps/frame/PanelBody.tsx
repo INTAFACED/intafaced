@@ -6,18 +6,43 @@ import { perpsCopy } from '../copy';
 import { collateralOf } from '../day-results';
 import { AccountDailyLoss, AccountInfo } from '../DeskAccount';
 import { DeskMarkets } from '../DeskMarkets';
-import { AccountPnl, ClosedTrades } from '../DeskPnl';
-import { DeskAsset } from '../DeskAsset';
-import { OptionChain, OptionPayoff, type DeskOptions } from '../DeskOptions';
-import { DeskScanner } from '../DeskScanner';
+import type { DeskOptions } from '../options-state';
+// The panel bodies' styles stay with the desk, in the order their imports put them, so a body that loads later changes
+// nothing else's look: closed trades' chart (DeskPnl), then the asset's, options' and scanner's panels
+import '../../../charts/charts.css';
+import '../redesign-panels.css';
+import '../scanner.css';
+import '../options.css';
 import { SocialPanel } from '../DeskSocial';
 import { BookColumn } from '../PerpsChart';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
-import { VenueOrdersPanel } from '../../../../features/trade/orders/VenueOrders';
+import { lazyPart } from '../../../../shared/lazy-room';
 import { useMediaQuery } from '../../../../shared/outside';
 import { WIDE } from './frame-fit';
+
+// The bodies a layout holds only when the person adds their panel load when one is first drawn; until then the panel holds
+// its place (WhenNear.tsx).
+const DeskScanner = lazyPart(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
+const DeskAsset = lazyPart(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
+const OptionChain = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionChain })));
+const OptionPayoff = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionPayoff })));
+const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
+const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
+const VenueOrdersPanel = lazyPart(() =>
+  import('../../../../features/trade/orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })),
+);
+/** An option contract's chart (the Options layout's chart panel once a contract is picked; LayoutPanel.tsx). */
+export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
+
+/** Loads every body that loads on first draw (a test that draws the desk as a browser does once they arrived). */
+export const preloadPanelBodies = () =>
+  Promise.all(
+    [DeskScanner, DeskAsset, OptionChain, OptionPayoff, AccountPnl, ClosedTrades, VenueOrdersPanel, ContractChart].map((part) =>
+      part.preload(),
+    ),
+  );
 
 /** What a panel of the layout holds under its head, by the panel's type. */
 export function PanelBody({

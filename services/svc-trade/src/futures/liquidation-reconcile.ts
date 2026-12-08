@@ -41,7 +41,7 @@ export interface InsuranceCredit {
   amount: Amount;
 }
 
-export type RungMismatchKind =
+type RungMismatchKind =
   /** The plan books a loss and the ledger has no such transaction. */
   | 'loss_missing'
   /** The plan books nothing (an empty pot) and the ledger has a loss transaction. */
@@ -51,7 +51,7 @@ export type RungMismatchKind =
   /** The ledger tx exists but its `meta` does not hold readable `fromMargin` / `fromInsurance`. */
   | 'meta_unreadable';
 
-export interface RungMismatch {
+interface RungMismatch {
   rungId: string;
   positionId: string;
   kind: RungMismatchKind;

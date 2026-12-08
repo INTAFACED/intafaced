@@ -196,7 +196,7 @@ export function isDefiniteOrderMiss(error: unknown): boolean {
   );
 }
 
-export function conversionVenueFromTrade(trade: TradeAdapter, quote: ConversionVenue['quote']): ConversionVenue {
+function conversionVenueFromTrade(trade: TradeAdapter, quote: ConversionVenue['quote']): ConversionVenue {
   return {
     venueId: trade.venue.id,
     quote,

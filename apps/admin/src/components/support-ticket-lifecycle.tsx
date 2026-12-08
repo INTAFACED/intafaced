@@ -18,13 +18,13 @@ import { Failed } from './support-action-parts';
 
 const WAITING: Readonly<Record<SupportWaitingOn, string>> = { team: 'The support team', customer: 'The customer' };
 
-export interface TicketLifecycleViewProps {
+interface TicketLifecycleViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status'>;
   readonly view: SupportLifecycleView | null;
   readonly loading: boolean;
 }
 
-export function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleViewProps) {
+function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleViewProps) {
   const part = view?.lifecycle;
   const current = part?.kind === 'ok' ? part.data : null;
   return (

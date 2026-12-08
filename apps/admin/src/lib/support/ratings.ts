@@ -7,7 +7,7 @@
  */
 
 export const SCORES = ['1', '2', '3', '4', '5'] as const;
-export type ScoreKey = (typeof SCORES)[number];
+type ScoreKey = (typeof SCORES)[number];
 
 export interface SupportRatingSummary {
   readonly from: string;

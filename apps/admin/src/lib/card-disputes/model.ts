@@ -96,7 +96,7 @@ export interface DisputeSummary {
   } | null;
   readonly createdAt: string;
 }
-export interface DisputeEvent {
+interface DisputeEvent {
   readonly sequence: number;
   readonly kind: EventKind;
   readonly fromState: DisputeState | null;

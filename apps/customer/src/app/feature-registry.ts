@@ -520,11 +520,22 @@ export const features: readonly Feature[] = [
     tab: 'more',
   },
   {
+    // The redesign's S24: Learn and the lesson its cards open, so the beta's More offers it.
+    id: 'learn',
+    label: 'Learn and its lessons',
+    paths: ['/learn', '/academy/:slug'],
+    status: 'live',
+    reason: 'Learn lists the courses svc-academy publishes, and each card opens its lesson in the reader',
+    unlock: 'already live',
+    tab: 'more',
+    checked:
+      '2026-12-07, Real-app journeys run 47815523742 on main 10d700d6a: learn.pw.mjs signed up, listed the stack’s published courses on /learn and opened a lesson at /academy/:slug.',
+  },
+  {
     id: 'more-rooms',
     label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
     paths: [
       '/academy',
-      '/learn',
       '/academy/learning',
       '/academy/certificates',
       '/academy/rooms',
@@ -533,7 +544,6 @@ export const features: readonly Feature[] = [
       '/academy/progress',
       '/academy/learning/course/:slug',
       '/academy/learning/course/:slug/assignment/:itemId',
-      '/academy/:slug',
       '/agents/team',
       '/agents/approvals',
       '/agents/runs/:runId',
