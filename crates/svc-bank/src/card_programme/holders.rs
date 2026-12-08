@@ -810,7 +810,7 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
         .iter()
         .filter_map(|r| r.error.as_ref().map(|e| format!("row {}: {e}", r.row)))
         .collect();
-    if !bad.is_empty() {
+    if bad.len() == rows.len() {
         return Err(refuse(
             "bank.card_bulk_invalid",
             format!(
@@ -831,7 +831,7 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
         Ok(())
     })?;
     let mut issued = Vec::with_capacity(rows.len());
-    for r in &rows {
+    for r in rows.iter().filter(|r| r.error.is_none()) {
         let (holder, user_id) = verified_holder(d, &r.cardholder_id)?;
         let card_id = uuid_from_key(&format!("card-bulk:{batch}:{}", r.row));
         let card = core::issue(
