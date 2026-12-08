@@ -660,7 +660,7 @@ export function createOpsRouter(
         async () => {
           const archive = archivePosture(desks.restoreArchiveUrl);
           if (!archive.configured || !desks.restoreArchiveProbe || desks.restoreArchiveUrl == null) {
-            return { asOf: now(), archive, backups: [] as const, reason: archive.code };
+            return { asOf: now(), archive, backups: [] as const, reason: OPS_RESTORE_ARCHIVE_UNPROBED };
           }
           let probed: RestoreArchiveProbeResult;
           try {
