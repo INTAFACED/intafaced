@@ -25,7 +25,7 @@ function AfterFirstTrade({ person, wallet }: { person: string; wallet: string })
   const { api } = useSession();
   const [away, setAway] = useState(() => readDismissed(person));
   const { resource } = useResource((signal) => venueApi(api).fills(wallet, EPOCH, signal), `home-backup:${wallet}`);
-  if (away || resource.status !== 'ready' || resource.data.value.length === 0) return null;
+  if (away || resource.status !== 'ready') return null;
   return (
     <section data-testid="home-backup" className="lt-callout lt-stack-tight" aria-labelledby="home-backup-title">
       <h2 id="home-backup-title">{t('Back up your wallet')}</h2>
