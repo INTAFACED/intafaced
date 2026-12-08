@@ -13,7 +13,8 @@
  *     deleted, and so is each one only it used; an import name used nowhere is dropped, and an import left with no
  *     name goes whole (the module was loaded only for that name).
  * Names are matched by text, never by scope, so a shadowed name reads as used: it can keep code, never delete used code.
- * The baseline's rows the deletion cleared are dropped (dead-code.mjs --write). The files it touched are formatted.
+ * The baseline's rows the deletion cleared are dropped (dead-code.mjs --write), turbo.json's cache keys follow the reads
+ * left (cross-package-reads.mjs --write-turbo), and the files it touched are formatted.
  *
  *   node tooling/ci/test-snap.mjs --list <file of paths> [--rounds 8] [--keep-out <file>]   delete them and clear the dead code
  *     exit 3: a file the cut would delete is read by path elsewhere; the tests that reach it are written to
@@ -373,6 +374,10 @@ function main() {
     spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ...fmt], { stdio: 'inherit' });
   // dead-code.mjs drops the baseline rows the deletion cleared, and fails on any finding still new: left for a person.
   const dc = spawnSync(process.execPath, ['tooling/ci/dead-code.mjs', '--write'], { stdio: 'inherit' });
+  // A package whose tests no longer read another package's files: turbo's cache keys follow (cross-package-reads gate).
+  spawnSync(process.execPath, ['tooling/ci/cross-package-reads.mjs', '--write-turbo'], { stdio: 'inherit' });
+  spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', 'turbo.json'], { stdio: 'inherit' });
+  touched.add('turbo.json');
   // Only what it changed is staged: a copy of this tool beside the change stays out of it.
   const staged = [...removed, ...touched, BASELINE];
   for (let i = 0; i < staged.length; i += 200) git(['add', '-A', '--', ...staged.slice(i, i + 200)]);
