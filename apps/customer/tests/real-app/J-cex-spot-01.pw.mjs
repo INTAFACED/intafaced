@@ -874,6 +874,7 @@ test(`${J} #7 confirms and signs: the order rests on the venue, shows Open, and 
 
 test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, no builder fee, maker, read from the venue; the venue balances move by the fill`, async ({
   page,
+  stepPicture,
 }) => {
   const who = account();
   const { owner, venueBuy } = run.read();
@@ -923,7 +924,8 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
   expect(shownUnits(col(/^Price$/))).toBe(toUnits(venueBuy.price));
   expect(shownUnits(col(/^(Amount|Size|Filled)$/))).toBe(filled);
   expect(shownUnits(col(/venue.?s fee|^Fee$/i))).toBe(fills.reduce((s, f) => s + wireUnits(f.venueFee), 0n));
-  expect(col(/builder fee/i)).toMatch(/none|^0(\.0+)?/i);
+  // Exactly zero, not merely a number that starts with 0: the venue's own 1 bp maker fee on this 0.1 BTC buy would pass that.
+  expect(shownUnits(col(/builder fee/i)), 'no builder fee on this buy').toBe(0n);
   // Filled on the desk, read by this order's own client id: its Trade history rows are exactly the venue's fills of it,
   // each a Buy as Maker at the order's price, adding up to the whole order; and its order row reads Filled.
   const history = page.getByTestId('venue-fills');
@@ -935,6 +937,7 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
     const r = own.nth(i);
     await expect(r).toContainText('Buy');
     await expect(r.locator('[data-cell="role"]')).toHaveText('Maker');
+    await expect.poll(async () => shownUnits(await r.locator('[data-cell="builder-fee"]').innerText()), 'no builder fee on this buy').toBe(0n);
     await expect.poll(async () => shownUnits(await r.locator('[data-cell="price"]').innerText())).toBe(toUnits(venueBuy.price));
     shownFilled += shownUnits(await r.locator('[data-cell="amount"]').innerText());
   }
@@ -962,6 +965,19 @@ test(`${J} #8 a TEST sell on the venue fills it: price, size, the venue's fee, n
   expect(wireUnits(before.usdc.total) - wireUnits(after.usdc.total)).toBe(cost + feeIn('USDC'));
   expect(wireUnits(after.usdc.locked)).toBe(0n);
   await panelEqualsVenue(page, who, owner);
+  // The step's picture. At 1440 wide each desk panel scrolls inside its own box and the page never does, so a whole-page
+  // picture shows only what each box shows: Trade history in the last column's quarter, cut after its Price column, and
+  // the venue account panel cut after the wallet's address. At a phone's width the desk stacks its panels, each whole, and
+  // the Positions part holds Trade history, the recent orders and the venue account one under another, each fill a block
+  // of labelled figures, so one picture shows the order Filled, the fill's price, size, role and both fees, and the
+  // balances. This test's own page: the window is not kept for the next step.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('perps-phone-tabs').getByRole('button', { name: 'Positions', exact: true }).click();
+  const fill = own.first();
+  for (const cell of ['price', 'amount', 'role', 'venue-fee', 'builder-fee']) await expect(fill.locator(`[data-cell="${cell}"]`)).toBeVisible();
+  await expect(orderRow.locator('[data-cell="status"]')).toBeVisible();
+  await expect(listed(venuePanel(page), /^Free$/)).toBeVisible();
+  await stepPicture();
 });
 
 test(`${J} #9 places a market buy: it fills on the venue inside its slippage limit and nothing stays locked`, async ({ page }) => {
