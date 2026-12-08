@@ -51,7 +51,7 @@ export function breachDay(at: Date): string {
 }
 
 /** No venue adapter reports a builder account to svc-ops yet: said in words, never as an empty list of venues. */
-export const VENUES_NOT_CONNECTED: OpsCapitalVenues = {
+const VENUES_NOT_CONNECTED: OpsCapitalVenues = {
   status: 'not_connected',
   code: OPS_CAPITAL_VENUE_NOT_CONNECTED,
   message: 'No venue adapter reports INTAFACED’s builder account to this console yet, so no venue balance or published minimum is shown.',
@@ -81,7 +81,7 @@ export function composeOwnFunds(read: SourceRead<LedgerOwnFunds>): OpsCapitalOwn
  * the venue's own record of it; a partner reserve against the partner's report of it. A place no reader reaches, a
  * figure in another asset, or a read that failed says so in words: never a zero, and never our own read time as theirs.
  */
-export function composePlaces(
+function composePlaces(
   read: SourceRead<LedgerOwnFunds>,
   venues: OpsCapitalVenues,
   reserves: SourceRead<BankPartnerReserves>,

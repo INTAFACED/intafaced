@@ -30,16 +30,11 @@ function dayNumberAt(at: Date, timeZone: string): number {
 const dayOf = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 const dayNumber = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / DAY_MS;
 
-/** The calendar day (`YYYY-MM-DD`) an instant falls on in the zone. */
-export function localDay(at: Date, timeZone: string): string {
-  return dayOf(dayNumberAt(at, timeZone));
-}
-
 /**
  * The first instant of the zone's calendar day, to the minute. Searched rather than computed from an offset, so a day
  * that starts at 01:00 because daylight saving begins at midnight still starts where the zone says.
  */
-export function zoneMidnight(day: string, timeZone: string): Date {
+function zoneMidnight(day: string, timeZone: string): Date {
   const target = dayNumber(day);
   // Every zone's offset is within 14 hours of UTC.
   let lo = target * DAY_MS - 15 * 3_600_000;

@@ -131,7 +131,7 @@
 }
 :where(.rd) .widget-chrome .pd-head-table-key .lt-table-key {
   inline-size: 1.7143rem;
-  block-size: 2.2857rem;
+  block-size: 1.7143rem;
   border-radius: 0.2857rem;
   color: var(--muted);
 }
