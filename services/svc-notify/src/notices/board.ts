@@ -769,7 +769,7 @@ export class NoticeBoard {
     }
     // One row more than the page says whether another page follows.
     const rows = await this.store.listPublished(kind, limit + 1, cursor);
-    const page = rows.slice(0, limit).map(toNoticeWire);
+    const page = rows.slice(1, limit + 1).map(toNoticeWire);
     return { notices: page, next: rows.length > limit ? (page.at(-1)?.id ?? null) : null };
   }
 
