@@ -40,7 +40,7 @@ export function retracementPrices(a: Pt, b: Pt, levels: readonly Decimal[], tick
   const pa = dec(a.price);
   const pb = dec(b.price);
   if (pa === null || pb === null) return 'bad-price';
-  return levelsFrom(sub(pa, pb), pb, levels, tick, (base, diff, r) => base + times(diff, r));
+  return levelsFrom(sub(pa, pb), pa, levels, tick, (base, diff, r) => base + times(diff, r));
 }
 
 /** Extension levels from three points, each `c + (b - a) * level`, at the tick. */
