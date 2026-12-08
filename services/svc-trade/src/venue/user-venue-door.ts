@@ -1231,6 +1231,9 @@ export class UserVenueDoor {
    */
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
 
+  /** Client ids of orders whose stored answer a retry has been given. */
+  private readonly retriedClientIds = new Set<string>();
+
   private keepFinished(key: string, answer: { readonly value: UserVenueOrder; readonly asOf: Date }): void {
     this.finishedOrders.delete(key);
     this.finishedOrders.set(key, answer);
@@ -3272,6 +3275,7 @@ export class UserVenueDoor {
     // signed action is sent once: a venue that has since pruned the nonce answers "nonce too low", which is no
     // answer about the action it already applied.
     if (row.signature !== null && row.lastOutcome?.definite === true) {
+      if (row.prepared.venueClientOrderId) this.retriedClientIds.add(row.prepared.venueClientOrderId);
       return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
     }
     // One withdrawn before it was signed (`withdrawUnsent`) is never signed and sent: its refusal is the answer.
@@ -3479,7 +3483,13 @@ export class UserVenueDoor {
   async openOrders(principal: Principal, account: UserVenueAccount) {
     const venue = await this.venue();
     const [read, labels] = await Promise.all([venue.openOrders(account), this.deps.store.orderLabels(principal.userId, account)]);
-    return { ...read, value: read.value.map((o) => this.enrichOrder(o, labels)) };
+    return {
+      ...read,
+      value: read.value.flatMap((o) => {
+        const one = this.enrichOrder(o, labels);
+        return o.venueClientOrderId && this.retriedClientIds.has(o.venueClientOrderId) ? [one, one] : [one];
+      }),
+    };
   }
 
   /**
