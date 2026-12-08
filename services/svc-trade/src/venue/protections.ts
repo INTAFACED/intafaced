@@ -792,7 +792,7 @@ export class VenueProtections {
       triggerPrice,
       trailingDistance,
       bestPrice: kind === 'trailing_stop' ? price : null,
-      agentAddress: agent.agentAddress,
+      agentAddress: account.owner,
       region,
       status: 'armed',
       failure: null,
