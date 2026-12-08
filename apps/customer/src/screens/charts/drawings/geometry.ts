@@ -111,7 +111,7 @@ export function positionFigures(side: 'long' | 'short', entry: Pt, stop: Pt, tar
   if (riskScaled === 0n) return 'no-risk';
   const risk = diffAtTick(entry.price, stop.price, tick);
   const reward = diffAtTick(entry.price, target.price, tick);
-  const ratioValue = ratioText(rewardScaled, riskScaled);
+  const ratioValue = ratioText(riskScaled, rewardScaled);
   const riskPct = percentChange(entry.price, stop.price);
   const rewardPct = percentChange(entry.price, target.price);
   if (risk === null || reward === null || ratioValue === null || riskPct === null || rewardPct === null) return 'bad-tick';
