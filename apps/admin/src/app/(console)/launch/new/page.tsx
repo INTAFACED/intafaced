@@ -19,7 +19,7 @@ export default async function NewLaunchPage() {
       )}
       <LaunchDraftDesk
         issuers={read.issuers.kind === 'ok' ? read.issuers.data : []}
-        drafts={read.events.kind === 'ok' ? read.events.data.filter((e) => e.status === 'draft') : []}
+        drafts={read.events.kind === 'ok' ? read.events.data.filter((e) => e.status !== 'draft') : []}
         draftsCapped={read.more.events}
         issuersFailed={
           read.issuers.kind === 'failed' ? `${read.issuers.message} No draft can be saved until the issuers can be read.` : null
