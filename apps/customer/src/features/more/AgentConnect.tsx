@@ -161,7 +161,6 @@ function CanCannot({ terms }: { terms: AgentTerms | null }) {
           <li>{t('cannot2')}</li>
           <li>{t('cannot3')}</li>
           <li>{t('cannot4')}</li>
-          <li>{t('cannot5')}</li>
         </ul>
       </section>
       <p className="lt-muted">{t('mostLoss')}</p>
