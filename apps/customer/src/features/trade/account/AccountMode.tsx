@@ -580,7 +580,7 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
       {t('limitNear', {
         venue: venueName,
         limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
-        used: localeNumber(a.usedToday, undefined, 'en-US'),
+        used: localeNumber(a.dailyLimit, undefined, 'en-US'),
         mode: modeWord(t, mode.read.mode),
       })}
     </p>
