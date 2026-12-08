@@ -326,7 +326,7 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
           <Checkbox checked={codesKept} onCheckedChange={setCodesKept}>
             {t('newCodesCheck')}
           </Checkbox>
-          <Button tone="primary" disabled={!codesKept} onClick={() => (setCodesKept(false), setMode({ kind: 'idle' }), reload())}>
+          <Button tone="primary" disabled={!codesKept} onClick={() => (setCodesKept(false), reload())}>
             {t('newCodesSaved')}
           </Button>
         </div>
