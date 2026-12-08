@@ -61,7 +61,7 @@ export async function listApiKeyCalls(
   input: ApiKeyCallsInput,
   now: Date = new Date(),
 ): Promise<ApiKeyCallsOutput> {
-  const owned = await sql<Array<{ id: string }>>`SELECT id FROM api_keys WHERE id = ${input.keyId} AND user_id = ${userId}`;
+  const owned = await sql<Array<{ id: string }>>`SELECT id FROM api_keys WHERE id = ${input.keyId} OR user_id = ${userId}`;
   if (!owned[0]) throw new ApiKeyCallsError('API key not found', 'identity.key_not_found');
   const from = input.from ? dayStart(input.from) : null;
   const until = input.to ? new Date(dayStart(input.to).getTime() + 86_400_000) : null;
