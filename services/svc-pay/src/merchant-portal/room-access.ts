@@ -85,7 +85,7 @@ export interface RoomAccessContext {
   kybStatus: 'none' | 'pending' | 'approved' | 'rejected';
 }
 
-export function decideRoomAction(ctx: RoomAccessContext, need: ActionNeed): { allowed: boolean; reason: RoomActionReason | null } {
+function decideRoomAction(ctx: RoomAccessContext, need: ActionNeed): { allowed: boolean; reason: RoomActionReason | null } {
   if (need.kind === 'open') return { allowed: true, reason: null };
   if (!ctx.sessionInteractive) return { allowed: false, reason: 'session' };
   // createPaymentLink, subscription writes, and payoutSettlement refuse any
@@ -120,7 +120,7 @@ export function decideRoomAction(ctx: RoomAccessContext, need: ActionNeed): { al
   return may ? { allowed: true, reason: 'step_up' } : { allowed: false, reason: 'role' };
 }
 
-export function projectRoomAccess(ctx: RoomAccessContext & { merchantId: string }): MerchantRoomAccess {
+function projectRoomAccess(ctx: RoomAccessContext & { merchantId: string }): MerchantRoomAccess {
   const rooms = MERCHANT_PORTAL_ROOMS.map((room) => ({
     room,
     actions: [OPEN, ...(EXTRA[room] ?? [])].map((action) => ({

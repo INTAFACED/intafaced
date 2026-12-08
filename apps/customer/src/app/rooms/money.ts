@@ -807,7 +807,7 @@ export function bankRoomAt(path: string): BankRoomId | undefined {
 }
 
 /** The money area's navigation rows for the Bank, in the table's order. */
-export const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
+const bankNavigationRows: readonly (RoomIn<'money'> & { title: MoneyCopyKey; description: MoneyCopyKey })[] = rows.map(
   ({ path, title, description, business, hidden, kit }) => ({
     path,
     title,

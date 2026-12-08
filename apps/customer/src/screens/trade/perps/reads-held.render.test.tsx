@@ -13,6 +13,9 @@ import { DeskViewProvider } from '../futures/desk-view';
 import { RecentOrders } from '../futures/VenueBlotter';
 import { AccountInfo } from './DeskAccount';
 
+// The browser's reader (venue-api.ts loads it on first use) is loaded first: these tests run on a fake clock.
+await import('../../../features/trade/venue/wallet-reads');
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const STATUS = {

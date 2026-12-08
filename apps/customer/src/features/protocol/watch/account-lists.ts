@@ -20,7 +20,7 @@ import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/c
 type Namespace = typeof TOKEN_WATCHLIST_NAMESPACE | typeof ADDRESS_WATCHES_NAMESPACE;
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-export type AccountList<T> =
+type AccountList<T> =
   | { status: 'signed-out' }
   | { status: 'loading' }
   | { status: 'failed'; failure: Failure; reload: () => void }

@@ -51,4 +51,3 @@ export function membershipOffer(tiers: readonly MembershipTier[]): MembershipOff
   if (tiers.length === 0) return { offered: false, code: MEMBERSHIP_NOT_OFFERED };
   return { offered: true, tiers: [...tiers], current: null };
 }
-export { MEMBERSHIP_NOT_OFFERED };

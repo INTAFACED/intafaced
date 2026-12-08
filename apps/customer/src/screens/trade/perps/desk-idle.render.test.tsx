@@ -6,6 +6,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import PerpsScreen from '.';
+import { preloadDeskParts } from '../futures/DeskContracts';
+import { preloadPanelBodies } from './frame/PanelBody';
+
+// The panel parts that load when drawn are loaded first: these tests count what a drawn panel shows, not its loading.
+await Promise.all([preloadDeskParts(), preloadPanelBodies()]);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -206,7 +206,7 @@ export type Priority = (typeof PRIORITIES)[number];
 export type TicketType = (typeof TICKET_TYPES)[number];
 /** Same letters svc-support accepts for a label; the service stays the judge. */
 const LABEL_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-export const LABELS_MAX = 20;
+const LABELS_MAX = 20;
 export const REASON_MAX = 500;
 /** svc-support's bound on a view name (`supportViewSaveInputSchema`). */
 export const VIEW_NAME_MAX = 80;

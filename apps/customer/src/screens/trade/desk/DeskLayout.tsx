@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -10,6 +9,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
 import { deskCopy } from './copy';
 import { Popover, PopoverContent, PopoverTrigger } from './deps';
 import { useDeviceSetting } from '../../../features/trade/hooks';
@@ -80,11 +80,11 @@ export function useDeskLayout(userId: string | null) {
   const latest = useRef(layout);
   latest.current = layout;
   // Set by the person's own changes only, so a layout applied from the account is never written back.
-  const edited = useRef(false);
+  const [edited, setEdited] = useState(false);
   const change = useCallback(
     (next: (current: DeskLayout) => DeskLayout) => {
       setDismissed(key);
-      edited.current = true;
+      setEdited(true);
       setLayout(next);
     },
     [key, setLayout],
@@ -107,27 +107,36 @@ export function useDeskLayout(userId: string | null) {
 
   // The layout in use on the account wins when the desk opens: once per person per page.
   const appliedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (saved.status !== 'ready' || !userId || appliedFor.current === userId) return;
-    appliedFor.current = userId;
+  useWhenSet(saved.status === 'ready' ? userId : null, (person) => {
+    if (saved.status !== 'ready' || appliedFor.current === person) return;
+    appliedFor.current = person;
     const active = activeOf(saved.value);
     if (active && isDeskLayout(active.desk)) apply(active.desk);
-  }, [saved, userId, apply]);
+  });
 
   // Autosave: the person's change goes into the layout in use once it settles.
   const activeName = saved.status === 'ready' ? (activeOf(saved.value)?.name ?? null) : null;
-  useEffect(() => {
-    if (!edited.current) return;
-    edited.current = false;
-    if (activeName === null) return;
-    setNote({ kind: 'saving', name: activeName });
-    const timer = setTimeout(() => {
+  // Each new layout drops a save still waiting; the person's own change waits again from now.
+  const [autosaveOf, setAutosaveOf] = useState(layout);
+  const [waitingSave, setWaitingSave] = useState<{ name: string } | null>(null);
+  if (autosaveOf !== layout) {
+    setAutosaveOf(layout);
+    const name = edited ? activeName : null;
+    if (edited) setEdited(false);
+    setWaitingSave(name === null ? null : { name });
+    if (name !== null) setNote({ kind: 'saving', name });
+  }
+  useTimeout(
+    () => {
+      if (!waitingSave) return;
+      const { name } = waitingSave;
       void changeSaved((value) => autosave(value, latest.current, new Date())).then((result) =>
-        setNote(result.ok ? { kind: 'saved', name: activeName } : { kind: 'refused', code: result.code }),
+        setNote(result.ok ? { kind: 'saved', name } : { kind: 'refused', code: result.code }),
       );
-    }, AUTOSAVE_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+    },
+    waitingSave ? AUTOSAVE_SETTLE_MS : null,
+    waitingSave,
+  );
 
   const saveDesk = useCallback(
     (name: string, symbol: string) =>

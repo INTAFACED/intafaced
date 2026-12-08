@@ -19,7 +19,7 @@ import { depthRequirement } from '../futures/mark-from-depth.js';
 import { midFromVenueBook, parseVenueMarkSymbols, readObservedAt, type MaintainedVenueBookPort } from '../futures/mark-from-venue.js';
 import { createConfigOtcMidSource, type OtcMidSource, type OtcQuotedMid } from './mid-source.js';
 
-export function createVenueOtcMidSource(input: {
+function createVenueOtcMidSource(input: {
   adapter: Pick<MarketDataAdapter, 'snapshotBook'>;
   /** OTC pairKey (BTC/USDT) → venue unified symbol. Missing → null. */
   resolveSymbol: (pairKey: string) => string | null;

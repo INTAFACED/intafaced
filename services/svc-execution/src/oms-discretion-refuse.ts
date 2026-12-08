@@ -5,7 +5,7 @@
  */
 import { parseAmount, formatAmount, ZERO } from '@intafaced/ledger-client';
 
-export type OmsDiscretionRefuseReason = 'discretion_unset';
+type OmsDiscretionRefuseReason = 'discretion_unset';
 
 export type OmsDiscretionRefusal = {
   readonly ok: false;

@@ -257,14 +257,27 @@
   border-radius: 0.142857143rem;
   background: color-mix(in srgb, var(--lit-up) 18%, var(--lit-solid-bg));
 }
-:where(.rd) .range-marker {
+:where(.rd) .range-mark {
   position: absolute;
   inset-block-start: -0.214285714rem;
-  width: 0.285714286rem;
+  inset-inline: 0;
+  width: 100%;
   height: 0.785714286rem;
-  border-radius: 1px;
-  background: var(--green);
-  transform: translateX(-0.142857143rem);
+  overflow: visible;
+}
+/* The price now on the bar slides to its new place, as the redesign's marker does (x, 200ms). */
+:where(.rd) .range-marker {
+  x: calc(var(--at) - 0.142857143rem);
+  width: 0.285714286rem;
+  height: 100%;
+  rx: 1px;
+  fill: var(--green);
+  transition: x var(--if-dur-200) var(--if-ease-medium);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.rd) .range-marker {
+    transition: none;
+  }
 }
 :where(.rd) .range-labels {
   display: flex;

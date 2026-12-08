@@ -160,7 +160,7 @@ export const NO_ALERT_LIMITS: AlertLimits = {
 };
 
 /** The venue's market list could not be read when a venue alert was made: refused, never stored unchecked. */
-export const NOTIFY_VENUE_MARKETS_UNAVAILABLE = 'notify.venue_markets_unavailable' as const;
+const NOTIFY_VENUE_MARKETS_UNAVAILABLE = 'notify.venue_markets_unavailable' as const;
 
 export type AlertLimitCode =
   | typeof NOTIFY_VENUE_MARKETS_UNAVAILABLE

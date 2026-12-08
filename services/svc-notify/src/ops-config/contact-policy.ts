@@ -82,7 +82,7 @@ export class MemoryContactPolicyStore implements ContactPolicyStore {
 }
 
 /** Refuses a blank field, a malformed domain, an unknown channel or over-long copy. Nothing is defaulted. */
-export function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
+function validateContactPolicy(input: ContactPolicyInput): ContactPolicyCopy {
   const statement = input.neverAskStatement?.trim() ?? '';
   const report = input.phishingReport?.trim() ?? '';
   const domains = [...new Set((input.officialDomains ?? []).map((d) => d.trim().toLowerCase()))];

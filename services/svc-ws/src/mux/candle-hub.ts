@@ -34,7 +34,7 @@ import { MUX_INTERVAL_MS, type MuxInterval } from './protocol.js';
  * No timer, no I/O: the caller drives `ingest` with a clock.
  */
 
-export const CANDLES_UNAVAILABLE = 'candles.unavailable' as const;
+const CANDLES_UNAVAILABLE = 'candles.unavailable' as const;
 
 /** Amounts are decimal strings. */
 export interface WireCandle {

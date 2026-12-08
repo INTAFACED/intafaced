@@ -36,7 +36,7 @@ const FROZEN: Record<RecordedVenueRun, string> = {
   'J-cex-spot-01-hl-venue': 'frozen-2026-12-04-J-cex-spot-01.json',
 };
 
-export type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
+type RecordedVenueOrder = z.infer<typeof venueOrderSchema>;
 
 /** One account as the venue answered it, in the door's wire form. */
 export interface RecordedVenueAccount {

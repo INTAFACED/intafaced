@@ -40,7 +40,7 @@ function parseNext(raw: unknown): { case: ComplianceCase | null } | null {
   return parsed.success ? { case: parsed.data } : null;
 }
 
-export interface InboxAccess {
+interface InboxAccess {
   readonly inboxId: string;
   readonly name: string;
   readonly owner: string;

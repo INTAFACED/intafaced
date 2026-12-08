@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { Button, ButtonLink, Field } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
@@ -189,9 +189,9 @@ function BotsHub({ path }: { path: string }) {
   // Only the service's own answer about this ID (a 4xx) stops the poll; a network error or a 5xx keeps reading.
   const openFailure = opened.data !== null && !opened.data.algo ? opened.data.failure : null;
   const openRefused = openFailure !== null && openFailure.status !== undefined && openFailure.status >= 400 && openFailure.status < 500;
-  useEffect(() => {
-    setRefusedId(openRefused ? openId : null);
-  }, [openRefused, openId]);
+  // The read above stops polling once the ID it shows is refused, so the refused ID is kept as the answer lands.
+  const nowRefused = openRefused ? openId : null;
+  if (refusedId !== nowRefused) setRefusedId(nowRefused);
   const guard = useWriteGuard();
   const tabsId = useId();
   const [wizard, setWizard] = useState<{ open: boolean; kind: BotKind }>({ open: false, kind: 'twap' });
@@ -292,9 +292,13 @@ function BotsHub({ path }: { path: string }) {
         ? t('Not available: {reason}', { reason: t((setupStatus.reason ?? setupStatus.word) as 'Ready') })
         : null;
   const setupReady = setupKind !== null && setupBlocked === null && policy.data !== null;
-  useEffect(() => {
-    if (setupKind && setupReady) setWizard({ open: true, kind: setupKind });
-  }, [setupKind, setupReady]);
+  // The wizard opens each time a setup link becomes ready to open it; closing it leaves the link as it is.
+  const setupOpens = setupKind && setupReady ? setupKind : null;
+  const [setupSeen, setSetupSeen] = useState<BotKind | null>(null);
+  if (setupSeen !== setupOpens) {
+    setSetupSeen(setupOpens);
+    if (setupOpens) setWizard({ open: true, kind: setupOpens });
+  }
 
   const catalogueColumns: TableColumn<CatalogueRow>[] = [
     { id: 'name', header: t('Bot'), value: (r) => t(r.name as 'Grid') },

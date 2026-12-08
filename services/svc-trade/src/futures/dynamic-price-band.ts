@@ -86,7 +86,7 @@ export function readPriceRangeSettings(
 }
 
 /** The widest band the range allows: never narrower than the static band. */
-export function widestBand(staticBand: Amount, settings: PriceRangeSettings | null): Amount {
+function widestBand(staticBand: Amount, settings: PriceRangeSettings | null): Amount {
   return settings && settings.max > staticBand ? settings.max : staticBand;
 }
 
@@ -97,7 +97,7 @@ export interface BandWorking {
 }
 
 /** One working of the band from the mark and the futures book mid. The premium rounds down, so it never over-widens. */
-export function workBand(input: {
+function workBand(input: {
   readonly staticBand: Amount;
   readonly settings: PriceRangeSettings;
   readonly mark: Amount | null;

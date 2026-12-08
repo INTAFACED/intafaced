@@ -6,13 +6,14 @@
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Candle } from '../../data/types';
 import { usePreferences } from '../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../trade/chart/candles';
 import { priceFormat, toLinePoint, toSeconds } from '../trade/chart/chart-data';
 import { useChartOptionsInPlace } from '../../shared/chart-stage';
 import { chartValue } from '../../shared/chart-value';
+import { useChartPart } from '../../shared/chart-part';
 import type { DeskMarket } from '../trade/desk/market';
 import { zoneName } from '../trade/desk/time';
 import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
@@ -93,6 +94,31 @@ function useSharedScale(host: ChartHost | null, bars: readonly Candle[], desk: b
   return scale;
 }
 
+/** A compared line as drawn: its chart, its series, and what its look and points were drawn from. */
+interface DrawnLine {
+  host: ChartHost;
+  line: ChartSeries;
+  read: unknown;
+  percent: boolean;
+  shared: SharedScale | null;
+  look: unknown;
+}
+
+const addLine = (host: ChartHost, symbol: string, token: string): ChartSeries =>
+  host.chart.addSeries(
+    host.lib.LineSeries,
+    { color: boxColours(host.element)(token), lineWidth: 2, priceLineVisible: false, title: symbol },
+    0,
+  );
+
+function removeLine({ host, line }: DrawnLine): void {
+  try {
+    host.chart.removeSeries(line);
+  } catch {
+    /* the chart was already removed with its series */
+  }
+}
+
 /**
  * One compared market: its candles at the chart's interval, drawn as a line. The parent keys it by symbol and colour
  * token, so a line that moves to another slot is made again with its own colour, scale and data. In percent mode the
@@ -117,32 +143,11 @@ function CompareLine({
   onReport: (symbol: string, report: LineReport) => void;
 }) {
   const read = useChartCandles(symbol, interval);
-  const series = useRef<ChartSeries | null>(null);
-  useEffect(() => {
-    const color = boxColours(host.element)(token);
-    const line = host.chart.addSeries(host.lib.LineSeries, { color, lineWidth: 2, priceLineVisible: false, title: symbol }, 0);
-    series.current = line;
-    return () => {
-      series.current = null;
-      try {
-        host.chart.removeSeries(line);
-      } catch {
-        /* the chart was already removed with its series */
-      }
-    };
-  }, [host, symbol, token]);
   const look = useContext(ChartLookContext);
-  useEffect(() => {
-    series.current?.applyOptions({
-      priceScaleId: percent || shared ? 'right' : 'left',
-      ...(shared ? { priceFormat: shared.priceFormat } : {}),
-      ...compareSeriesLook(look, symbol),
-    });
-  }, [percent, shared, host, look, symbol]);
-  useEffect(() => {
-    const line = series.current;
+  /** The points drawn and what is told about them: rebased in percent mode, from the main market's price on a shared scale. */
+  const fill = (line: ChartSeries) => {
     if (read.status !== 'ready') {
-      line?.setData([]);
+      line.setData([]);
       onReport(symbol, { state: read.status === 'empty' ? 'empty' : read.status === 'loading' ? 'loading' : 'error', base: '', first: '' });
       return;
     }
@@ -150,19 +155,39 @@ function CompareLine({
     const start = shared ? firstInView(points, (point) => point.time, shared.from) : undefined;
     const base = percentBase(start ? [start] : points);
     if ((percent || shared) && base === null) {
-      line?.setData([]);
+      line.setData([]);
       onReport(symbol, { state: 'error', base: '', first: '' });
       return;
     }
-    if (shared && base !== null) line?.setData(points.map((point) => ({ ...point, value: (Number(point.value) / base) * shared.base })));
-    else line?.setData(percent && base !== null ? rebasePoints(points, base) : points);
-    const first = line ? firstHeldValue(line) : undefined;
+    if (shared && base !== null) line.setData(points.map((point) => ({ ...point, value: (Number(point.value) / base) * shared.base })));
+    else line.setData(percent && base !== null ? rebasePoints(points, base) : points);
+    const first = firstHeldValue(line);
     onReport(symbol, {
       state: 'ready',
       base: percent && base !== null ? String(base) : '',
       first: percent && first !== undefined ? first.toFixed(2) : '',
     });
-  }, [read, symbol, onReport, host, percent, shared]);
+  };
+  // The line is added once per chart; its look is applied again when the scale or the chart's look changes, and its points
+  // drawn again when the candles or the scale change.
+  const scene = useMemo(() => ({ read, percent, shared, look }), [read, percent, shared, look]);
+  useChartPart<ChartHost, DrawnLine>(host, scene, {
+    draw: (now, before) => {
+      const fresh = !before || before.host !== now;
+      if (before && fresh) removeLine(before);
+      if (!now) return null;
+      const line = fresh ? addLine(now, symbol, token) : before.line;
+      if (fresh || before.percent !== percent || before.shared !== shared || before.look !== look)
+        line.applyOptions({
+          priceScaleId: percent || shared ? 'right' : 'left',
+          ...(shared ? { priceFormat: shared.priceFormat } : {}),
+          ...compareSeriesLook(look, symbol),
+        });
+      if (fresh || before.read !== read || before.percent !== percent || before.shared !== shared) fill(line);
+      return { host: now, line, read, percent, shared, look };
+    },
+    erase: removeLine,
+  });
   return null;
 }
 
@@ -217,6 +242,7 @@ export function CompareTools({
   const venueOwner = useChartOwnerCounts(venue);
   const owner = venue ? venueOwner : engineOwner;
   const cap = ownerValue(owner, 'compareCap');
+  const capLoading = !cap.ok && cap.why === 'loading';
   const [own, setOwn] = useState<string[]>([]);
   const added = compared ?? own;
   const setAdded = (update: (now: readonly string[]) => string[]) =>
@@ -244,10 +270,13 @@ export function CompareTools({
 
   // Percent mode is drawn by the series themselves (rebased to their own first bar), so the library's own percent mode
   // stays off. Lines keep their own scale only while prices are shown.
-  useEffect(() => {
-    if (!host) return;
-    host.chart.applyOptions({ leftPriceScale: { visible: !percent && !shares && added.length > 0, mode: 0 } });
-  }, [host, percent, shares, added.length]);
+  const chart = useMemo(() => ({ current: host?.chart ?? null }), [host]);
+  useChartOptionsInPlace(
+    chart,
+    host !== null,
+    { leftPriceScale: { visible: !percent && !shares && added.length > 0, mode: 0 } },
+    JSON.stringify([percent, shares, added.length]),
+  );
 
   const add = (symbol: string | undefined) => {
     if (!symbol) return;
@@ -381,7 +410,15 @@ export function CompareTools({
         onChange={setPick}
         options={others.map((m) => m.symbol)}
       />
-      <Button tone="bare" type="button" className="cw-option" onClick={() => add(pick || others[0]?.symbol)} disabled={others.length === 0}>
+      {/* While the owner's cap is still being read, Add waits for it rather than refusing a press it would take a moment later. */}
+      <Button
+        tone="bare"
+        type="button"
+        className="cw-option"
+        onClick={() => add(pick || others[0]?.symbol)}
+        disabled={others.length === 0 || capLoading}
+        title={capLoading ? t('Compare cap loading') : undefined}
+      >
         {t('Add to chart')}
       </Button>
       {onPercent && (

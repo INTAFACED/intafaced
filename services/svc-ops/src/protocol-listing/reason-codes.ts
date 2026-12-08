@@ -12,7 +12,7 @@ import { OPS_PROTOCOL_LISTING_STORAGE_UNCONFIGURED, OpsError } from '../codes.js
  * security incident, legal or regulatory demand, sanctions exposure, a copy of another asset, a broken contract, an abandoned
  * market, and the owner's own request. It is a starting point to edit, not a legal position.
  */
-export const DEFAULT_REASON_CODES: readonly string[] = [
+const DEFAULT_REASON_CODES: readonly string[] = [
   'scam_or_fraud',
   'security_incident',
   'contract_defect',
@@ -36,19 +36,6 @@ export interface ReasonCodeStore {
   /** The newest admin edit, or null when none was ever made. */
   latest(): Promise<{ codes: readonly string[]; changedBy: string; changedAt: string } | null>;
   append(codes: readonly string[], changedBy: string, at: string): Promise<void>;
-}
-
-/** For tests that need a store without PostgreSQL. */
-export function createMemoryReasonCodeStore(): ReasonCodeStore {
-  const changes: { codes: readonly string[]; changedBy: string; changedAt: string }[] = [];
-  return {
-    async latest() {
-      return changes.at(-1) ?? null;
-    },
-    async append(codes, changedBy, at) {
-      changes.push({ codes: [...codes], changedBy, changedAt: at });
-    },
-  };
 }
 
 export function createPgReasonCodeStore(sql: Sql): ReasonCodeStore {

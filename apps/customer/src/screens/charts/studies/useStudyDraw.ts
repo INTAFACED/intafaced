@@ -8,7 +8,7 @@
  * a pane height the person dragged). Every series and pane this hook added is removed when the layout changes, the host
  * changes or the component unmounts, so nothing is left behind.
  */
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { ChartLookContext, studySeriesLook } from '../chart-look';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { priceFormat } from '../../trade/chart/chart-data';
@@ -16,6 +16,9 @@ import { colourVar } from './catalogue';
 import type { SeriesOut } from './compute';
 import { NO_PANES, type PaneLayout } from './model';
 import { boxColours } from '../../../shared/box-colours';
+import { usePointerFollow } from '../../../shared/chart-drawing';
+import { useChartPart } from '../../../shared/chart-part';
+import { useWhenSet } from '../../../shared/outside';
 
 /** The colour a token resolves to in the chart's box (`colourVar`). Empty when the token is not set. */
 function colorOf(box: Element, token: string): string {
@@ -56,7 +59,7 @@ const STRIP_FACTOR = 0.08;
 const MAXIMISED_FACTOR = 12;
 
 /** Each pane's stretch factor for a layout: the main pane first, then the indicator panes top to bottom. */
-export function paneFactors(groups: readonly string[], layout: PaneLayout): number[] {
+function paneFactors(groups: readonly string[], layout: PaneLayout): number[] {
   const max = layout.maximised !== null && groups.includes(layout.maximised) ? layout.maximised : null;
   return [
     max ? STRIP_FACTOR : MAIN_FACTOR,
@@ -96,6 +99,9 @@ function dataOf(box: Element, s: SeriesOut): Array<{ time: number; value?: numbe
 }
 
 type StudyMarks = ReturnType<typeof studySeriesLook>;
+
+/** The chart's element with the pane heights a check reads on demand. */
+type PaneHeightsReadback = HTMLElement & { readPaneHeights?: () => number[] };
 
 function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, layout: PaneLayout, marks: StudyMarks): Drawn {
   const { lib, chart } = host;
@@ -155,11 +161,12 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
   return drawn;
 }
 
-function keepingCandlesInView(host: ChartHost, redraw: () => void): void {
+function keepingCandlesInView<T>(host: ChartHost, redraw: () => T): T {
   const scale = host.chart.timeScale();
   const range = scale.getVisibleLogicalRange();
-  redraw();
+  const drawn = redraw();
   if (range) scale.setVisibleLogicalRange(range);
+  return drawn;
 }
 
 function teardown(drawn: Drawn): void {
@@ -195,63 +202,68 @@ export function useStudyDraw(
   layout: PaneLayout = NO_PANES,
   onResize?: (sizes: Record<string, number>) => void,
 ): void {
-  const drawn = useRef<Drawn | null>(null);
-  // The latest layout, for a rebuild; a change of sizes alone is applied by the effect below, without touching the data.
+  // The latest layout, for a rebuild; a change of sizes alone is applied below, without touching the data.
   const latest = useRef(layout);
   latest.current = layout;
   const onMainKey = layout.onMain.join(',');
   const look = useContext(ChartLookContext);
-  useEffect(() => {
-    const current = drawn.current;
-    if (!host || series.length === 0) {
-      if (current) {
-        if (current.host === host) keepingCandlesInView(host, () => teardown(current));
-        else teardown(current);
+  const scene = useMemo(() => ({ series, tickSize, onMainKey, look }), [series, tickSize, onMainKey, look]);
+  const drawn = useChartPart<ChartHost, Drawn>(host, scene, {
+    draw: (now, current) => {
+      if (!now || series.length === 0) {
+        if (current) {
+          if (now && current.host === now) keepingCandlesInView(now, () => teardown(current));
+          else teardown(current);
+        }
+        return null;
       }
-      drawn.current = null;
-      return;
-    }
-    const marks = studySeriesLook(look);
-    if (current && current.host === host && current.signature === signatureOf(series, tickSize, latest.current.onMain)) {
-      // The same layout: the values go into the series already drawn, and no pane is removed.
-      series.forEach((s, n) => current.apis[n]?.setData(dataOf(host.element, s)));
-      if (current.marks.priceLineVisible !== marks.priceLineVisible || current.marks.lastValueVisible !== marks.lastValueVisible) {
-        current.apis.forEach((api) => api.applyOptions(marks));
-        current.marks = marks;
+      const marks = studySeriesLook(look);
+      if (current && current.host === now && current.signature === signatureOf(series, tickSize, latest.current.onMain)) {
+        // The same layout: the values go into the series already drawn, and no pane is removed.
+        series.forEach((s, n) => current.apis[n]?.setData(dataOf(now.element, s)));
+        if (current.marks.priceLineVisible !== marks.priceLineVisible || current.marks.lastValueVisible !== marks.lastValueVisible) {
+          current.apis.forEach((api) => api.applyOptions(marks));
+          current.marks = marks;
+        }
+        return current;
       }
-      return;
-    }
-    const redraw = () => {
-      if (current) teardown(current);
-      drawn.current = build(host, series, tickSize, latest.current, marks);
-    };
-    keepingCandlesInView(host, redraw);
-  }, [host, series, tickSize, onMainKey, look]);
+      return keepingCandlesInView(now, () => {
+        if (current) teardown(current);
+        return build(now, series, tickSize, latest.current, marks);
+      });
+    },
+    // Leaving the page removes what was drawn.
+    erase: teardown,
+  });
   // Sizes, collapse and maximise: only the stretch factors change.
-  useEffect(() => {
-    if (drawn.current) applyLayout(drawn.current, layout);
-  }, [layout]);
+  useWhenSet(layout, (now) => {
+    if (drawn.current) applyLayout(drawn.current, now);
+  });
   // Each pane's height in pixels as the library lays it out, read on demand by the page and its journeys (as the drawings
   // layer's readDrawnLines is).
-  useEffect(() => {
-    if (!host) return;
-    const element = host.element as HTMLElement & { readPaneHeights?: () => number[] };
-    element.readPaneHeights = () => host.chart.panes().map((p) => p.getHeight());
-    return () => {
+  useChartPart<ChartHost, PaneHeightsReadback>(host, null, {
+    draw: (now, before) => {
+      if (before) delete before.readPaneHeights;
+      if (!now) return null;
+      const element = now.element as PaneHeightsReadback;
+      element.readPaneHeights = () => now.chart.panes().map((p) => p.getHeight());
+      return element;
+    },
+    erase: (element) => {
       delete element.readPaneHeights;
-    };
-  }, [host]);
+    },
+  });
   // A border the person dragged: the library changed the stretch factors itself; they are read back as sizes and kept.
   // The drag starts on the chart and may end anywhere on the page.
-  const resized = useRef(onResize);
-  resized.current = onResize;
-  useEffect(() => {
-    if (!host) return;
-    const read = () => {
-      window.removeEventListener('pointerup', read);
+  usePointerFollow<ChartHost['chart'], null>(host?.element, host?.chart, {
+    session: () => null,
+    onDown: (_event, press) => press.follow(),
+    onMove: () => undefined,
+    onUp: (_event, press) => {
+      press.unfollow();
       const current = drawn.current;
       const now = latest.current;
-      if (!current || current.panes === 0 || !resized.current) return;
+      if (!host || !current || current.panes === 0 || !onResize) return;
       // Only a plain layout is resized by dragging: a maximised or collapsed pane keeps its strip, and a border next to a
       // strip would move the strip's share into its neighbour.
       if (current.paneGroups.some((g) => g === now.maximised || now.collapsed.includes(g))) return;
@@ -260,21 +272,12 @@ export function useStudyDraw(
       if (!main || current.paneGroups.length !== factors.length - 1) return;
       const applied = paneFactors(current.paneGroups, now);
       if (!factors.some((f, n) => Math.abs(f / main - applied[n]! / applied[0]!) > 0.01)) return;
-      resized.current(Object.fromEntries(current.paneGroups.map((g, n) => [g, (factors[n + 1]! / main) * MAIN_FACTOR])));
-    };
-    const start = () => window.addEventListener('pointerup', read);
-    host.element.addEventListener('pointerdown', start);
-    return () => {
-      host.element.removeEventListener('pointerdown', start);
-      window.removeEventListener('pointerup', read);
-    };
-  }, [host]);
-  // Leaving the page removes what was drawn.
-  useEffect(
-    () => () => {
-      if (drawn.current) teardown(drawn.current);
-      drawn.current = null;
+      onResize(Object.fromEntries(current.paneGroups.map((g, n) => [g, (factors[n + 1]! / main) * MAIN_FACTOR])));
     },
-    [],
-  );
+    // A cancelled press is still followed: the next release reads the panes, as one on the page would.
+    onCancel: () => undefined,
+    onAnyUp: () => undefined,
+    onAnyCancel: () => undefined,
+    onStop: () => undefined,
+  });
 }

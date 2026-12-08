@@ -31,14 +31,28 @@ describe('ticketSummary', () => {
       leverage: '5',
       margin: '200',
       liquidation: '82.5',
+      liquidationMarginAlone: null,
+      liquidationGap: null,
       fee: '0.5',
       feeRole: 'taker',
     });
   });
 
-  it('a cross position: margin from its leverage, liquidation left to the venue (it rests on the whole account)', () => {
+  it('a cross position: margin from its leverage; no account-wide liquidation (it rests on the whole account)', () => {
     const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
     expect(s).toMatchObject({ margin: '200', liquidation: null });
+  });
+
+  it('J-derivatives-01 #6 (#14642): a cross long still gets a liquidation price, that of its own margin alone', () => {
+    // The isolated case's figures: 10 @ 100 at 5x -> margin 200, maintenance 25 -> 82.5, shown with its condition.
+    const s = ticketSummary({ ...base, position: { leverageBps: 50_000, marginMode: 'cross' } });
+    expect(s).toMatchObject({ liquidation: null, liquidationMarginAlone: '82.5', liquidationGap: null });
+  });
+
+  it('#14642: no maintenance rate published: the gap is named, never a figure', () => {
+    const market = { ...MARKET, marginTiers: { known: false } as const, maintenanceMarginRate: { known: false } as const };
+    const s = ticketSummary({ ...base, market, position: { leverageBps: 50_000, marginMode: 'cross' } });
+    expect(s).toMatchObject({ liquidation: null, liquidationMarginAlone: null, liquidationGap: 'not-published' });
   });
 
   it('no position yet: the leverage is not known, so neither margin nor liquidation is shown', () => {
@@ -47,6 +61,8 @@ describe('ticketSummary', () => {
       leverage: null,
       margin: null,
       liquidation: null,
+      liquidationMarginAlone: null,
+      liquidationGap: 'leverage',
       fee: '0.5',
       feeRole: 'taker',
     });

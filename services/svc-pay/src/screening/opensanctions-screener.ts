@@ -22,7 +22,7 @@ export const OPENSANCTIONS_SCREENER = 'opensanctions';
 export const OPENSANCTIONS_API_KEY_ENV = 'OPENSANCTIONS_API_KEY';
 const OPENSANCTIONS_BASE_URL = 'https://api.opensanctions.org';
 /** The four official lists, exactly as published (OFAC SDN, UN Security Council, EU, UK), by dataset name; no other. */
-export const OPENSANCTIONS_DATASETS = ['us_ofac_sdn', 'un_sc_sanctions', 'eu_fsf', 'gb_fcdo_sanctions'] as const;
+const OPENSANCTIONS_DATASETS = ['us_ofac_sdn', 'un_sc_sanctions', 'eu_fsf', 'gb_fcdo_sanctions'] as const;
 
 /** Who a send goes to, as the matcher needs it. Resolved by svc-pay from what it owns; never stored in a case. */
 export interface ScreeningParty {

@@ -36,12 +36,12 @@ import { ConfirmStep, Failed } from './support-action-parts';
  * The file store and the scanner are deployment settings: shown here, never edited here.
  */
 
-export interface AttachmentsForm {
+interface AttachmentsForm {
   readonly drafts: AttachmentDrafts;
   readonly reason: string;
 }
 
-export interface AttachmentsPanelViewProps {
+interface AttachmentsPanelViewProps {
   readonly view: AttachmentsDeskView | null;
   readonly loading: boolean;
   readonly form: AttachmentsForm;
@@ -86,7 +86,7 @@ function currentValue(status: AttachmentStatus | null, s: AttachmentSetting): st
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
 
-export function AttachmentsPanelView(p: AttachmentsPanelViewProps) {
+function AttachmentsPanelView(p: AttachmentsPanelViewProps) {
   const status = p.view?.status.kind === 'ok' ? p.view.status.data : null;
   const current = status?.limits ?? null;
   const gate = current

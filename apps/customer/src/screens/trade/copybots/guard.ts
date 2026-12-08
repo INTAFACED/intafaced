@@ -2,10 +2,11 @@
 // Same marker key and shape as the legacy trading rooms (features/trade/TradingTools.tsx), so an unresolved request
 // from either room locks both. A lost reply ('uncertain') keeps the marker; the room then checks the real state
 // (a follow in the list, a schedule by its id) before anything is sent again.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../../features/session/session';
 import type { ApiResult } from '../../../shared/api';
+import { useEventListener, useMounted } from '../../../shared/outside';
 import { markerSchema } from './guard-stored';
 
 export type Marker = z.infer<typeof markerSchema>;
@@ -59,19 +60,12 @@ export function useWriteGuard() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const inFlight = useRef(false);
-  const mounted = useRef(true);
+  const mounted = useMounted(true);
 
-  useEffect(() => {
-    mounted.current = true;
-    const refresh = () => setState(read(key));
-    window.addEventListener('storage', refresh);
-    window.addEventListener('trade-pending-change', refresh);
-    return () => {
-      mounted.current = false;
-      window.removeEventListener('storage', refresh);
-      window.removeEventListener('trade-pending-change', refresh);
-    };
-  }, [key]);
+  // Another tab, or another room in this one, may set or clear the marker: read it again for this account's key.
+  const refresh = () => setState(read(key));
+  useEventListener(window, 'storage', refresh);
+  useEventListener(window, 'trade-pending-change', refresh);
 
   const clear = useCallback(() => {
     try {
@@ -139,7 +133,7 @@ export function useWriteGuard() {
       }
       return ok;
     },
-    [key, session, userId, clear],
+    [key, session, userId, clear, mounted],
   );
 
   return {
