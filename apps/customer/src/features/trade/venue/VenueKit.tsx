@@ -484,6 +484,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           return submitSigned(answer.actionKey, p, signature, cancel);
         }
         promptedHere.current.add(answer.actionKey);
+        if (intent.kind === 'place_order') await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
         const signed = await wallet.sign({
           kind: 'typedData',
           typedData: walletTypedData(p.typedData),
