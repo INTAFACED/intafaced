@@ -40,7 +40,7 @@ export const journalCopy = defineCopy('trade.journal', {
   v_stopped: 'Stopped at your first stop',
   v_left_out: 'Left out: opened past your daily loss limit',
   v_incomplete: 'Not worked out',
-  why_kept: 'The same result on both lines, {net}: it kept its stop and your daily loss limit.',
+  why_kept: 'The same result on both lines, {oneR}: it kept its stop and your daily loss limit.',
   why_no_stop: 'The same result on both lines, {net}: it opened with no stop, so there was no first stop to keep.',
   why_widened_unreached:
     'The same result on both lines, {net}: its stop was moved to {widened}, but the price never reached the first stop of {stop}.',
