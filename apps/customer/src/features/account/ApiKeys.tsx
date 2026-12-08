@@ -245,7 +245,7 @@ export function ApiKeys() {
                               )}
                             </th>
                             <td>
-                              <code lang="und">{key.prefix}</code>
+                              <code lang="und">{key.id}</code>
                             </td>
                             <td>{t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}</td>
                             {showAccount && (
