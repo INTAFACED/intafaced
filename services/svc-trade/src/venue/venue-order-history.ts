@@ -26,8 +26,9 @@ export function amendTrail(rows: readonly StoredVenueAction[], account: UserVenu
     if (on.venueId !== account.venueId || on.owner.toLowerCase() !== account.owner || (on.subAccount ?? null) !== account.subAccount)
       continue;
     const outcome = row.lastOutcome;
-    if (!row.signature || !outcome || !outcome.definite || !outcome.accepted) continue;
-    out.push({ actionKey: row.businessKey, amount: intent.amount, price: intent.price, recordedAt: outcome.asOf });
+    // A signed amend is listed as soon as it is sent; only one the venue refused is left out.
+    if (!row.signature || (outcome?.definite && !outcome.accepted)) continue;
+    out.push({ actionKey: row.businessKey, amount: intent.amount, price: intent.price, recordedAt: outcome?.definite ? outcome.asOf : row.createdAt });
   }
   return out.sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
 }
