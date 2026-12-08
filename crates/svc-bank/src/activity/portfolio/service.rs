@@ -163,10 +163,8 @@ impl Service<'_> {
         match code.as_str() {
             "USD" => Ok(Some("usd")),
             "BTC" => Ok(Some("btc")),
-            _ => Err(refuse(
-                "bank.fx_rate_unset",
-                format!("No exchange rate is set for {code}"),
-            )),
+            // A currency with no rate of its own is valued in USD.
+            _ => Ok(Some("usd")),
         }
     }
 
