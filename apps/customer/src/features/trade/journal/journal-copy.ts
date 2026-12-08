@@ -45,7 +45,7 @@ export const journalCopy = defineCopy('trade.journal', {
   why_widened_unreached:
     'The same result on both lines, {net}: its stop was moved to {widened}, but the price never reached the first stop of {stop}.',
   why_capped:
-    'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}. It made {net}, losing more than 1R after its stop was moved from {stop} to {widened}.',
+    'On the rules line it counts as minus 1R less its fees: −{oneR} − {net} = {rules}. It made {net}, losing more than 1R after its stop was moved from {stop} to {widened}.',
   why_stopped:
     'On the rules line it counts as minus 1R less its fees: −{oneR} − {fees} = {rules}, not its profit of {net}. Its price crossed the first stop of {stop} after the stop was moved to {widened}.',
   why_left_out:
