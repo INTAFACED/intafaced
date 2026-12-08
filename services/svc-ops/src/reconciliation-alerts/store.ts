@@ -566,7 +566,7 @@ export class ReconciliationAlertStore {
       const [moved] = await tx<{ version: number }[]>`
         UPDATE ops.reconciliation_alerts SET state = 'resolved', resolution = 'fixed', resolved_by = ${input.actor},
           resolved_at = ${now}, corrective_tx_ids = ${txIds}::uuid[], resolve_note = ${input.note}, version = version + 1
-         WHERE id = ${input.alertId} AND state IN ('open', 'acknowledged') AND cause = 'fail'
+         WHERE id = ${input.alertId} AND state IN ('open', 'acknowledged', 'accepted') AND cause = 'fail'
         RETURNING version
       `;
       if (!moved) throw await this.illegal(tx, input.alertId, 'resolved as fixed');
