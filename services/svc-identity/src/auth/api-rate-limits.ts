@@ -398,7 +398,7 @@ export async function reviewLimitRequest(
                review_reason = ${reason}, reviewed_at = ${now}, updated_at = ${now}
         WHERE id = ${row.id}
       `;
-      await t`
+      if (status !== 'granted_in_part') await t`
         INSERT INTO api_limit_audit (request_id, key_id, key_name, actor_id, decision, asked_per_minute, previous_per_minute, granted_per_minute, reason, created_at)
         VALUES (${row.id}, ${row.key_id}, ${row.key_name}, ${actorId}, ${status}, ${row.asked_per_minute}, ${current.refillPerMinute},
                 ${input.grantedPerMinute}, ${reason}, ${now})
