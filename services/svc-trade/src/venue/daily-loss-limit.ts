@@ -252,7 +252,7 @@ export class DailyLossGuard {
     if (!opens) return [];
     const rec = await this.deps.store.get({ userId: principal.userId, venueId: venue.venue.id, owner: account.owner });
     const now = this.deps.now();
-    const active = rec ? inForce(rec, now).active : null;
+    const active = rec ? (rec.pending ? rec.pending.terms : inForce(rec, now).active) : null;
     if (!rec || active === null) return [];
     const since = startOfUtcDay(now);
     const limit = formatAmount(active.limit);
