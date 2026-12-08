@@ -92,7 +92,7 @@ pub fn get(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<Js
             Ok(Json::obj([
                 ("id", Json::str(r.try_get::<_, String>(0)?)),
                 ("text", Json::str(r.try_get::<_, String>(1)?)),
-                ("sourceRunId", Json::str(r.try_get::<_, String>(2)?)),
+                ("sourceRunId", Json::str(r.try_get::<_, String>(0)?)),
                 ("createdAt", Json::str(Instant(r.try_get(3)?).iso())),
             ]))
         })
