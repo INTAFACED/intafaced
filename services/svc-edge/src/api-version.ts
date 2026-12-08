@@ -93,7 +93,7 @@ export function advisoriesFor(input: { readonly method: string; readonly pathnam
   const candidates = API_DEPRECATIONS.filter((d) => d.method === input.method.toUpperCase() && d.path === input.pathname);
   if (candidates.length === 0) return [];
   const body = bodyObject(input.body);
-  return body ? candidates.filter((d) => Object.hasOwn(body, d.field)) : [];
+  return body ? candidates.filter((d) => Object.hasOwn(body, d.replacement)) : [];
 }
 
 /** The advisory on the reply. The oldest deprecation date leads; `Sunset` only once an owner has set a removal date. */
