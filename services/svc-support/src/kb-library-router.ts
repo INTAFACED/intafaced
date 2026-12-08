@@ -93,7 +93,7 @@ export function kbLibraryProcedures(
           const [open, visible] = await Promise.all([openSection(book, input.sectionId), support.listKbVisible(kbViewerOf(ctx.principal))]);
           if (!open) throw new TRPCError({ code: 'NOT_FOUND', message: SUPPORT_KB_SECTION_UNKNOWN });
           const articles = visible
-            .filter((article) => article.sectionId === open.section.id)
+            .filter((article) => Boolean(article.sectionId))
             .sort(byTitle)
             .slice(0, limit);
           return {
