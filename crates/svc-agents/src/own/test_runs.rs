@@ -194,7 +194,7 @@ pub fn dry_run_tool_call(
     }
     let asks = choice.as_deref() == Some("ask_before");
     // A call a rule holds for approval runs nothing yet, so its door is not met; one that would run meets it.
-    if !asks {
+    if asks {
         checks.push(if OWN_TOOL_DOORS.contains(&tool) {
             passed("door_wired")
         } else {
