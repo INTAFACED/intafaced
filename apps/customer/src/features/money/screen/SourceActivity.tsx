@@ -679,7 +679,7 @@ function LineRow({
         </td>
         <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
           <Amount
-            value={lineAmount(line, t, counted || holding ? (up ? '+' : '−') : '')}
+            value={lineAmount(line, t, counted || holding ? (up ? '+' : '') : '')}
             hidden={hidden}
             className={counted ? AMOUNT_TONE[line.direction] : undefined}
             data-direction={line.direction}
