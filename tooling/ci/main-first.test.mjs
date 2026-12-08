@@ -206,6 +206,14 @@ test('the release: the newest deferred run per branch and event, completed, rece
   };
   const refused = await toRelease([...runs, big], refusedOf, now).catch(() => 'stopped');
   assert.equal(refused, 'stopped', 'a 429 did not stop the release');
+  // Each deferred run goes as it is found, and once the deadline passes nothing more is read (main's run 48039996650,
+  // 8 Dec 2026: the release timed out reading, let nothing go, and ended main's green run `cancelled`).
+  const gone = [];
+  let t = 0;
+  const slowOf = async (id) => ((t += 60_000), rjobs[id]);
+  const got = await toRelease(runs, slowOf, now, { release: async (id) => gone.push(id), deadline: 90_000, clock: () => t });
+  assert.deepEqual(gone, [27, 21], 'each run found went before the time ran out, and none was read after');
+  assert.deepEqual(got, gone);
 });
 
 test('the release reads every run in its window, page by page, not the newest 100 alone (project-state#2548, 5 Dec 2026)', async () => {
@@ -272,11 +280,34 @@ test('the release fits its 10-minute limit on a crowded window: candidates read 
   };
   const want = [...deferredIds].sort((a, b) => a - b).slice(0, RELEASE_MAX);
   // Planted: one read at a time, as the release read before; each read waits on the one before it.
-  assert.deepEqual(await toRelease(runs, jobsOf, now, 1), want);
+  assert.deepEqual(await toRelease(runs, jobsOf, now, { reads: 1 }), want);
   assert.equal(peak, 1, 'the planted release read more than one run at once');
   peak = 0;
-  assert.deepEqual(await toRelease(runs, jobsOf, now), want, 'oldest first, at most RELEASE_MAX, as before');
+  assert.deepEqual(await toRelease(runs, jobsOf, now, { reads: RELEASE_READS }), want, 'oldest first, at most RELEASE_MAX, as before');
   assert.equal(peak, RELEASE_READS, 'the release still reads one run at a time');
+  // Reading 8 at once, each run found still goes as it is found, and no read starts once the deadline has passed.
+  let t = 0;
+  let readAfter = 0;
+  const gone = [];
+  const timed = async (id) => {
+    if (t > 60_000) readAfter++;
+    await new Promise((r) => setImmediate(r));
+    t += 1_000;
+    return touch('completed', false, deferredIds.has(id));
+  };
+  const timedOut = await toRelease(runs, timed, now, {
+    reads: RELEASE_READS,
+    deadline: 60_000,
+    clock: () => t,
+    release: async (id) => gone.push(id),
+  });
+  assert.equal(readAfter, 0, `${readAfter} reads started after the deadline`);
+  assert.ok(timedOut.length > 0 && timedOut.length < want.length, `released ${timedOut.length} of ${want.length}`);
+  assert.deepEqual(
+    [...gone].sort((a, b) => a - b),
+    timedOut,
+    'each run found went',
+  );
   // A 429 stops it: no read starts after the refusal, and the release throws.
   let after = 0;
   let refusedYet = false;
@@ -289,7 +320,7 @@ test('the release fits its 10-minute limit on a crowded window: candidates read 
     }
     return touch('completed', false, false);
   };
-  assert.equal(await toRelease(runs, refusing, now).catch(() => 'stopped'), 'stopped');
+  assert.equal(await toRelease(runs, refusing, now, { reads: RELEASE_READS }).catch(() => 'stopped'), 'stopped');
   assert.ok(after < RELEASE_READS, `${after} reads started after the 429`);
   // Each candidate costs one page: its touch job is the run's first job, so a 90-shard run's other pages go unread.
   const big = [touch('completed', false, true)[0], ...Array.from({ length: 95 }, (_, i) => ({ name: `Journeys (shard ${i + 1} of 90)` }))];
