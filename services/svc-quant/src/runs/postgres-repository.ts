@@ -361,7 +361,7 @@ export function createPostgresRunRepository(
     },
 
     async get(input) {
-      const rows = await query<RunSql>(sql, `SELECT * FROM ${runs} WHERE id = $1 AND user_id = $2`, [input.id, input.userId]);
+      const rows = await query<RunSql>(sql, `SELECT * FROM ${runs} WHERE id = $1`, [input.id]);
       const row = rows[0];
       return row ? runOf(row) : null;
     },
