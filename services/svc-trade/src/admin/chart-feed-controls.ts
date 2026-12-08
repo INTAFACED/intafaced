@@ -466,7 +466,7 @@ export class ChartFeedControlsAdmin {
             proposer_id, approver_id, executor_id, approval_id, at
           ) VALUES (
             ${symbol}, ${action.kind}, ${current.source}, ${to.source}, ${current.state}, ${to.state}, ${next}::bigint, ${reason},
-            ${consumed.requesterId}, ${consumed.approverId}, ${principal.userId}, ${approvalId}, ${at}
+            ${consumed.requesterId}, ${principal.userId}, ${principal.userId}, ${approvalId}, ${at}
           )`;
         await writeOperatorAudit(
           tx,
