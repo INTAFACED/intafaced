@@ -151,7 +151,6 @@ function YouAreIn({
       {betaRooms() ? (
         <>
           <p className="lt-strong">{t('fundsComing')}</p>
-          <p className="lt-muted">{t('fundsNote')}</p>
           <Button tone="primary" size="lg" block onClick={desk}>
             {t(invited ? 'continue' : 'openDesk')}
           </Button>
