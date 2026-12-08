@@ -1029,6 +1029,9 @@ export function makeIo(repo, token) {
     // Whether `head` holds `sha`: GitHub's compare says the head is ahead of it or the same commit.
     contains: async (sha, head) =>
       ['ahead', 'identical'].includes((await api(`/repos/${repo}/compare/${sha}...${head}?per_page=1`, token))?.status),
+    // The newest commit of the base branch (its tip when the pull request was read) the head holds (reachInputs).
+    mergeBase: async (base, head) =>
+      (await api(`/repos/${repo}/compare/${base}...${head}?per_page=1`, token))?.merge_base_commit?.sha ?? null,
     files: (n) => pullFiles((path) => api(path, token), repo, n),
     // A folder's entry names at a commit (journey-reach-map.mjs loadersReach): the contents API lists up to 1,000.
     dirNames: async (dir, ref) => {

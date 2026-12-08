@@ -5000,3 +5000,17 @@ test('the merge bar: the proof read is no seal input, so a red or pending `proof
     ['ci.yml', 'ci-review.yml', 'real-app-journeys.yml', 'customer-money-browser.yml', 'model-check.yml'],
   );
 });
+
+test('makeIo has everything the seal reads from io: a method the seal still calls is never dropped (CI review on 9aa32fd496)', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(new URL('./journey-seal.mjs', import.meta.url), 'utf8');
+  // io.reachMode is a test's stand-in for REACH_MAP_MODE; the seal itself never sets it.
+  const called = [...new Set([...source.matchAll(/\bio\.([a-zA-Z]+)/g)].map((m) => m[1]))].filter((m) => m !== 'reachMode');
+  const io = makeIo('o/r', 'token');
+  assert.ok(called.includes('mergeBase'), 'reachInputs reads the merge base');
+  assert.deepEqual(
+    called.filter((m) => !(m in io) || io[m] === undefined),
+    [],
+  );
+});
