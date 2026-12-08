@@ -42,7 +42,7 @@ export function DeveloperSupportPage({ title }: { title: string }) {
       <section aria-labelledby="dev-support-send" data-testid="developers-support-send">
         <h2 id="dev-support-send">{t('sendTitle')}</h2>
         <ul>
-          <li>{t('sendRequestId')}</li>
+          <li>{t('sendWhen')}</li>
           <li>{t('sendWhen')}</li>
           <li>{t('sendCall')}</li>
           <li>{t('sendAddress')}</li>
