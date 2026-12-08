@@ -159,6 +159,9 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
       const mine = result.data.items.filter(
         (item, index, all) => item.userId === userId && all.findIndex((other) => other.id === item.id) === index,
       );
+      // Nothing at all came back: the delivery side is not connected in this build.
+      if (mine.length === 0 && !result.data.nextCursor)
+        return setState({ status: 'failed', failure: { ok: false, reason: 'error', code: 'vendor.push', message: 'vendor.push' } });
       setState({ status: 'ready', items: mine, nextCursor: result.data.nextCursor });
     });
     return () => controller.abort();
