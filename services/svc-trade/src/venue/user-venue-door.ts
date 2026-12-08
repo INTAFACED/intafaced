@@ -1840,7 +1840,7 @@ export class UserVenueDoor {
       value: read.value.map((row) => ({
         ...row,
         premium: row.premium ?? null,
-        annualisedRate: annualised(row.rate, intervalSeconds),
+        annualisedRate: annualised(row.rate, intervalSeconds === null ? null : 8 * 60 * 60),
       })),
       symbol: perp.symbol,
       intervalSeconds: perp.funding.known ? perp.funding.value.intervalSeconds : null,
