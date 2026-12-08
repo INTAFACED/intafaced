@@ -2531,7 +2531,7 @@ test('planted, the #14444 replay: a stricter test and its unbuilt entries land i
     venue,
   );
   // Planted: an entry without the stricter test's mark excuses nothing.
-  const bare = { ...head, steps: head.steps.map(({ strengthenedIn, ...e }) => e) };
+  const bare = { ...head, steps: head.steps.map((e) => ({ ...e, strengthenedIn: undefined })) };
   assert.deepEqual(
     own(run(), bare).map(([k]) => k),
     venue,
