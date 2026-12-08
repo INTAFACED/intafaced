@@ -938,7 +938,7 @@ fn rails(d: &Deps<'_>) -> Step<Json> {
         if m.direction == "in" && m.key.starts_with("salary:credit:") {
             sums.0 = sums.0.saturating_add(m.amount);
         }
-        if m.direction == "out" && m.key.starts_with("salary:reverse:") {
+        if m.direction == "in" && m.key.starts_with("salary:reverse:") {
             sums.1 = sums.1.saturating_add(m.amount);
         }
     }
