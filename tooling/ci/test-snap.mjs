@@ -393,12 +393,22 @@ export function cutCases(file, src, keep) {
 // Files whose mention of a path is history, a fixture or a list about tests, never a read: a test listed there may go.
 // The source-text verdicts are the record of a finished purge (`garden/no-source-text-test` is an error, so no site is
 // left for classify.mjs to check a guard of); the clock-readers list loses the deleted files (`dropClockReaders`); the
-// tracker's features.mjs is data no code reads (its renderer was removed), and loses them from `requires` (`dropRequires`).
+// tracker's features.mjs is data no code reads (its renderer was removed), and loses them from `requires` (`dropRequires`);
+// boundary-allow.json only warns on a stale entry (boundary-scan.mjs), and loses a deleted file's entries; this tool and
+// its test name paths as examples.
 const NOT_A_READ =
-  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|\.md$/;
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
 
 const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
 const FEATURES_FILE = 'tooling/tracker/features.mjs';
+const ALLOW_FILE = 'tooling/ci/boundary-allow.json';
+/** boundary-allow.json's text without the entries for deleted files, or the same text. */
+export function dropAllows(text, removed) {
+  const gone = new Set(removed);
+  const doc = JSON.parse(text);
+  const allow = doc.allow.filter((e) => !gone.has(e.file));
+  return allow.length === doc.allow.length ? text : `${JSON.stringify({ ...doc, allow }, null, 2)}\n`;
+}
 /** features.mjs without the `requires` lines naming a deleted file (each such line is one quoted path and a comma). */
 export function dropRequires(text, removed) {
   const gone = new Set(removed);
@@ -893,6 +903,16 @@ function main() {
   spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', 'turbo.json'], { stdio: 'inherit' });
   touched.add('turbo.json');
   // Only what it changed is staged: a copy of this tool beside the change stays out of it.
+  // The boundary allowlist loses the deleted files' entries.
+  if (existsSync(ALLOW_FILE)) {
+    const text = readFileSync(ALLOW_FILE, 'utf8');
+    const out = dropAllows(text, [...gone, ...removed]);
+    if (out !== text) {
+      writeFileSync(ALLOW_FILE, out);
+      spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ALLOW_FILE], { stdio: 'inherit' });
+      touched.add(ALLOW_FILE);
+    }
+  }
   // The tracker's data loses the deleted files from its `requires` lists.
   if (existsSync(FEATURES_FILE)) {
     const text = readFileSync(FEATURES_FILE, 'utf8');
