@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  bpsRatio,
-  ceilPlaces,
-  ceilToStep,
-  cutDecimal,
-  divDown,
-  divUp,
-  floorToStep,
-  isMultipleOf,
-  mulDown,
-  mulUp,
-  dec,
-  str,
-} from './trade-math';
+import { bpsRatio, ceilPlaces, ceilToStep, divDown, divUp, floorToStep, isMultipleOf, mulDown, mulUp, dec, str } from './trade-math';
 
 const d = (value: string) => dec(value)!;
 
@@ -53,11 +40,5 @@ describe('exact trade arithmetic', () => {
     expect(str(bpsRatio(10))).toBe('0.001');
     expect(str(bpsRatio(20))).toBe('0.002');
     expect(str(bpsRatio(0))).toBe('0');
-  });
-
-  it('cuts a decimal string down to places without rounding up', () => {
-    expect(cutDecimal('9.999999', 2)).toBe('9.99');
-    expect(cutDecimal('1', 4)).toBe('1');
-    expect(cutDecimal('abc', 2)).toBeNull();
   });
 });

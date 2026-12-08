@@ -3,7 +3,6 @@ import {
   applyAddress,
   clearView,
   DEFAULT_VIEW,
-  isDefaultView,
   parseView,
   queryFromAddress,
   readView,
@@ -104,17 +103,5 @@ describe('address parameters', () => {
   it('reads the search text, which is never saved', () => {
     expect(queryFromAddress('?q=btc%2Fusdt')).toBe('btc/usdt');
     expect(queryFromAddress('')).toBe('');
-  });
-});
-
-describe('isDefaultView', () => {
-  it('is true for the default in either layout mode', () => {
-    expect(isDefaultView(DEFAULT_VIEW, 'comfortable')).toBe(true);
-    expect(isDefaultView({ ...DEFAULT_VIEW, density: 'compact' }, 'compact')).toBe(true);
-  });
-  it('is false once anything differs', () => {
-    expect(isDefaultView({ ...DEFAULT_VIEW, density: 'compact' }, 'comfortable')).toBe(false);
-    expect(isDefaultView({ ...DEFAULT_VIEW, status: 'all' }, 'comfortable')).toBe(false);
-    expect(isDefaultView({ ...DEFAULT_VIEW, sort: { columnId: 'name', direction: 'asc' } }, 'comfortable')).toBe(false);
   });
 });

@@ -38,11 +38,6 @@ export function previewIsOrderable(preview: Preview): boolean {
   }
 }
 
-/** The first refusal code the preview carries, or null when it has none. */
-export function previewRefusalCode(preview: Preview): string | null {
-  return preview.refusals[0]?.code ?? null;
-}
-
 /**
  * The preview's first refusal as words, with the numbers it names (a price band's edges, an open-order cap and count)
  * filled in. Prices read on the market's tick.
