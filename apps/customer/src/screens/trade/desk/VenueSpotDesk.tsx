@@ -165,8 +165,13 @@ export function VenueSpotDesk({
       // cancels by it in a signed action.
       if (!owner || (status.cancelsPerAction ?? 0) < 1) return 'refused';
       const id = order.venueClientOrderId;
+      // Every resting order of this market, so a row's cancel matches the market's one action.
+      const resting = (account.openOrders.data?.value ?? []).filter((o) => o.symbol === order.symbol && o.venueClientOrderId);
       const batch = await run(
-        { kind: 'cancel_orders', orders: [{ symbol: order.symbol, venueClientOrderId: id }] },
+        {
+          kind: 'cancel_orders',
+          orders: (resting.length > 0 ? resting : [order]).map((o) => ({ symbol: o.symbol, venueClientOrderId: o.venueClientOrderId! })),
+        },
         { actionKey: keys.cancelBatch(owner, `one-${draftId()}`) },
       );
       setLastResult(batch);
