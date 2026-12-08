@@ -300,7 +300,7 @@ pub(crate) fn event(
         &format!(
             "INSERT INTO bank.card_dispute_events (dispute_id, sequence, kind, from_state, to_state, actor, detail, after_submission, event_key, at) \
              VALUES ($1::text::uuid, (SELECT COALESCE(MAX(sequence), 0) + 1 FROM bank.card_dispute_events WHERE dispute_id = $1::text::uuid), \
-                     $2, $3, $4, $5, $6, $7, $8, {})",
+                     $2, $3, $4, COALESCE((SELECT e.actor FROM bank.card_dispute_events e WHERE e.dispute_id = $1::text::uuid AND e.sequence = 1), $5), $6, $7, $8, {})",
             at(now)
         ),
         &[&id, &kind, &from, &to, &actor, &detail, &after_submission, &event_key],
