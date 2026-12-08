@@ -101,7 +101,7 @@ function TransactionList() {
     setView({ kind: 'reading' });
     const outcome = await readDesk('transactions', before ? { ...applied, before } : applied);
     if (outcome.kind === 'answer' && outcome.value.read === 'transactions') {
-      if (outcome.value.page.total !== null) setTotal(outcome.value.page.total);
+      if (outcome.value.page.total !== null) setTotal(String(outcome.value.page.rows.length));
       setView({ kind: 'answer', value: outcome.value.page, readAt: outcome.readAt });
     } else if (outcome.kind === 'refused') {
       setView(outcome);
