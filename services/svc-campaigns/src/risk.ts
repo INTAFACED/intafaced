@@ -285,7 +285,7 @@ export class RiskService implements RewardGate {
       }
       if (row.reason === RISK_WITHHELD) return row.account_id;
       await tx`
-        UPDATE campaigns.reward_intents SET reason = ${RISK_WITHHELD}, updated_at = now()
+        UPDATE campaigns.reward_intents SET state = 'withheld', reason = ${RISK_WITHHELD}, updated_at = now()
         WHERE reward_key = ${row.reward_key} AND state = 'review'`;
       await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${row.reward_key}, 'withheld', ${RISK_WITHHELD})`;
       await this.openCase(tx, row.account_id);
