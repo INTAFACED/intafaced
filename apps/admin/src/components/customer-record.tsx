@@ -64,7 +64,7 @@ export function CustomerRecord({ userId, founderId, tab, reads, outcomes, unwire
         data-state="unset"
         aria-labelledby="h-indicators"
       >
-        <strong id="h-indicators">Indicators: {INDICATOR_STRIP.title}</strong>
+        <strong id="h-indicators">Indicators: {RISK_CARD.title}</strong>
         <p>{INDICATOR_STRIP.reason}</p>
         <p className="dk-muted">Code: {INDICATOR_STRIP.code}</p>
       </article>
