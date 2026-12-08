@@ -525,7 +525,7 @@ export function PriceChart({
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
-  const legend = focus ? legendValues(focus, tickSize, language) : null;
+  const legend = focus ? legendValues(focus, tickSize) : null;
 
   const readout = (
     <div role="img" aria-label={labels.chart}>
