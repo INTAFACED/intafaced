@@ -9,7 +9,7 @@ import { feedNotices, isNoticeId, maintenancePhase, readNotice, readNotices, typ
 
 const day = (value: string | null) => (value ? value.slice(0, 10) : null);
 /** The second a fee change takes effect, in UTC as stored: "2026-11-01 00:00:00 UTC" (a minute alone would read early). */
-const secondUtc = (value: string) => `${value.slice(0, 19).replace('T', ' ')} UTC`;
+const secondUtc = (value: string) => `${value.slice(0, 16).replace('T', ' ')} UTC`;
 
 /** The time, moving on each minute, so an open page's maintenance phase follows the clock across a window's edge. */
 function useMinute(): number {
