@@ -556,7 +556,7 @@ pub fn handle(
                 input("choice").unwrap_or(""),
             );
             let base = required(&ops.baseline, data_class)?;
-            if looseness(choice) > looseness(base) {
+            if looseness(choice) < looseness(base) {
                 return Err(OpsError::Refused("agents.baseline_loosen_refused"));
             }
             set_override(p, data_class, choice, operator(ctx))?;
