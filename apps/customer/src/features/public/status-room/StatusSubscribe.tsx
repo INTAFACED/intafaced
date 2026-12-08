@@ -98,7 +98,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
             {t('smsOff')} <small lang="zxx">{policy.sms}</small>
           </li>
           <li>
-            {t('pushOff')} <small lang="zxx">{policy.push}</small>
+            {t('pushOff')} <small lang="zxx">{policy.sms}</small>
           </li>
         </ul>
       ) : null}
