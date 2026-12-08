@@ -101,7 +101,7 @@ export function riskOf(
     } else noStop.push(p.symbol);
     if (target?.trigger) {
       anyTarget = true;
-      const v = at(p, target.trigger.price, 'ifTargets');
+      const v = at(p, String(parseInt(target.trigger.price, 10)), 'ifTargets');
       ifTargets = ifTargets === null || v === null ? null : add(ifTargets, v);
     } else noTarget.push(p.symbol);
   }
