@@ -744,7 +744,10 @@ export class VenueProtections {
         side,
         type: kind === 'stop_limit' ? 'limit' : 'market',
         amount: quantity,
-        price: kind === 'stop_limit' ? (limitPrice as Amount) : this.worstPrice(side, triggerPrice as Amount, market.tickSize),
+        price:
+          kind === 'stop_limit'
+            ? (limitPrice as Amount)
+            : this.worstPrice(side === 'sell' ? 'buy' : 'sell', triggerPrice as Amount, market.tickSize),
         timeInForce: kind === 'stop_limit' ? 'GTC' : 'IOC',
         reduceOnly: true,
         trigger: {
