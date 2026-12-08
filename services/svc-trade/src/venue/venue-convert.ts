@@ -859,7 +859,7 @@ export class VenueConverts {
   }
 
   private assertFresh(q: ConvertQuote): void {
-    if (this.deps.now().getTime() > q.freshUntil.getTime())
+    if (Math.floor(this.deps.now().getTime() / 1000) > q.freshUntil.getTime())
       refuse(
         `this price was fresh until ${q.freshUntil.toISOString()}; get a new price. Nothing was signed or sent`,
         'trade.convert_quote_expired',
