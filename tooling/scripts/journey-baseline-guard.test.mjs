@@ -345,3 +345,82 @@ test('needs history (planted): a state, a step, the run or any other field chang
   assert.equal(needsHistory(base, { ...base, steps: [{ ...flip, strengthenedBy: SHA_S }] }), true);
   assert.equal(needsHistory(base, { ...base, note: 'x', steps: [flip] }), true);
 });
+
+test('planted, the #14444 replay: a stricter TEST venue lands in the same pull request as its four unbuilt entries (strengthenedIn)', () => {
+  // 7 Dec 2026: #14444 made the TEST venue refuse what Hyperliquid refuses, and the four steps project-state decision PR
+  // #4573 names went red with it. Landed alone it turned main red; its entries first would read "passed on main". Here
+  // the venue change and the entries are one pull request, #14444 itself, and every pass on main came before it.
+  const pr = 14444;
+  // #14444 as it would land under this rule: the adapter's list (product code) first, alone and green; then the TEST
+  // venue's strict mode, the stack's switch for it and the four entries, in one pull request.
+  const files = [`${TEST_VENUE}src/simulator.ts`, 'tooling/scripts/local-test-venue.mjs', 'docs/runbooks/journey-baseline.json'];
+  const entry = (step) =>
+    unbuilt(step, {
+      strengthenedIn: pr,
+      realVenueLacks: [14514, 14474],
+      blocker: 'intafaced#14514',
+      lane: 'L',
+      lastPassedRun: 12,
+      money: true,
+    });
+  const passedAll = new Map([...reports, [12, states(Object.fromEntries([...VENUE_STEPS, 'J-x-01#1'].map((k) => [k, 'passed'])))]]);
+  const go = (steps, over = {}) =>
+    judge(
+      { run: run(12, SHA_B), steps: [...base.steps, ...steps] },
+      { reports: passedAll, pull: { number: pr, files }, onMain: () => false, contains: () => false, ...over },
+    );
+  const ok = go(VENUE_STEPS.map(entry));
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.ok, true);
+  // No run read for them: every pass on main is from before a change that isn't merged.
+  const why = (steps, over) =>
+    go(steps, over)
+      .problems.map((p) => `${p.step}: ${p.why}`)
+      .join('\n');
+  // Planted: another pull request's number, an unreadable pull request, both fields, or none.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: 14655, files } }),
+    /strengthenedIn #14444, but this is pull request #14655/,
+  );
+  assert.match(why([entry('J-derivatives-07#6')], { pull: null }), /which pull request this is couldn't be read/);
+  assert.match(why([{ ...entry('J-derivatives-07#6'), strengthenedBy: SHA_S }]), /names both strengthenedBy and strengthenedIn/);
+  const { strengthenedIn, ...bare } = entry('J-derivatives-07#6');
+  assert.equal(strengthenedIn, pr);
+  assert.match(why([bare]), /passed on main in run 12/);
+  // Planted: every rule of a stricter test still holds on the pull request's own files.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: pr, files: ['packages/venue-hyperliquid/src/refuses.ts'] } }),
+    /doesn't change the TEST venue/,
+  );
+  assert.match(why([entry('J-derivatives-07#6')], { pull: { number: pr, files: undefined } }), /files couldn't be read/);
+  assert.match(why([{ ...entry('J-derivatives-07#6'), blocker: undefined }]), /without blocker/);
+  assert.match(why([{ ...entry('J-x-01#1') }]), /names only J-derivatives-07#6/);
+  // Planted (CI review on 8c4391f53d): product code beside the stricter test is refused, venue or not, whatever proof the
+  // entry names, so a red the pull request lists can't be a break it carries.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: pr, files: [...files, 'packages/venue-hyperliquid/src/refuses.ts'] } }),
+    /changes product code beside the TEST venue \(packages\/venue-hyperliquid\/src\/refuses\.ts\).*land the product change first/,
+  );
+  const own = unbuilt('J-x-01#1', { strengthenedIn: pr, blocker: 'b', lane: 'L', lastPassedRun: 12 });
+  assert.match(why([own], { pull: { number: pr, files: ['services/svc-bank/src/a.ts'] } }), /doesn't change the step's file/);
+  const proof = { mainSha: SHA_A, command: 'x', log: 'y' };
+  assert.match(
+    why([{ ...own, priorTestProof: proof }], {
+      pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs', 'services/svc-bank/src/a.ts'] },
+    }),
+    /changes product code \(services\/svc-bank\/src\/a\.ts\).*land the product change first/,
+  );
+  assert.equal(why([own], { pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs'] } }), '');
+});
+
+test("runsToRead: entries that all name strengthenedIn read only the baseline's named run", () => {
+  const at = (n) => ({ number: n, id: n, head_sha: SHA_A, created_at: '2026-12-07T08:00:00Z' });
+  const list = [at(10), at(11), at(12)];
+  const head = { run: run(12, SHA_B), steps: [...base.steps, unbuilt('J-x-01#1', { strengthenedIn: 1 })] };
+  assert.deepEqual(
+    runsToRead(list, base, head, () => undefined).map((r) => r.number),
+    [12],
+  );
+  // One entry without it still reads every run.
+  assert.equal(runsToRead(list, base, { ...head, steps: [...head.steps, unbuilt('J-x-01#4')] }, () => undefined).length, 3);
+});
