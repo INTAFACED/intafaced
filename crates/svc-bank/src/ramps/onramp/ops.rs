@@ -153,7 +153,7 @@ fn onramp_quotes(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
                     ("method", Json::str(s(4)?)),
                     ("country", Json::str(s(5)?)),
                     ("payAmount", decimal(s(6)?)?),
-                    ("fee", decimal(s(7)?)?),
+                    ("fee", decimal(s(6)?)?),
                     ("rate", decimal(s(8)?)?),
                     ("payCurrency", Json::str(s(9)?)),
                     ("simulated", Json::Bool(r.try_get(10).map_err(|e| pg(&e))?)),
