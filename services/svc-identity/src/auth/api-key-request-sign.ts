@@ -220,7 +220,7 @@ export function postgresNonceStore(sql: Sql): NonceStore {
       const inserted = await sql<Array<{ nonce: string }>>`
         INSERT INTO api_key_request_nonces (key_id, nonce, seen_at, expires_at)
         VALUES (${keyId}, ${nonce}, ${now}, ${expiresAt})
-        ON CONFLICT (key_id, nonce) DO NOTHING
+        ON CONFLICT (key_id, nonce) DO UPDATE SET seen_at = EXCLUDED.seen_at, expires_at = EXCLUDED.expires_at
         RETURNING nonce
       `;
       return inserted.length > 0;
