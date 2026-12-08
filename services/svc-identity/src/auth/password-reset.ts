@@ -261,7 +261,7 @@ async function openFlow(
         INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status)
         VALUES (
           ${flow[0]!.id}, ${user ? known : unknown}, ${user ? user.email : address},
-          ${user && kind === 'password_reset' ? code : null}, ${user && kind === 'handle_recovery' ? user.handle : null},
+          ${user && kind === 'password_reset' ? code : null}, ${user && kind === 'password_reset' ? user.handle : null},
           ${expiresAt}, ${sendable ? 'pending' : 'suppressed'}
         )
       `;
