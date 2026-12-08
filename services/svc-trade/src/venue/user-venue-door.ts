@@ -3051,7 +3051,7 @@ export class UserVenueDoor {
         409,
       );
     }
-    return { actionKey: row.businessKey, prepared: p, reused: true, signed: row.signature !== null, lastOutcome: row.lastOutcome };
+    return { actionKey: row.businessKey, prepared: p, reused: true, signed: row.signature !== null, lastOutcome: null };
   }
 
   /**
