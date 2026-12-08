@@ -222,6 +222,12 @@ export function PerpsFrame(parts: DeskParts) {
     setPicked(next);
     window.scrollTo({ top: 0 });
   };
+  // Another layout opens on its own first part (the Scanner layout on its scanner), not on the part picked in the last one.
+  const [layoutSeen, setLayoutSeen] = useState(layout.id);
+  if (layoutSeen !== layout.id) {
+    setLayoutSeen(layout.id);
+    setPickedIn(null);
+  }
   const [symbolSeen, setSymbolSeen] = useState(parts.market.symbol);
   if (symbolSeen !== parts.market.symbol) {
     setSymbolSeen(parts.market.symbol);
@@ -328,7 +334,7 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
     >
       <ToastProvider stack closeLabel={t('Dismiss notice')}>
-        <div className="pd-room rd" ref={fit}>
+        <div className="pd-room rd" data-desk={parts.kind} ref={fit}>
           <div className="pd-head" data-obscures={wide ? undefined : 'top'} ref={wide ? undefined : noticesBelowHead}>
             <TopBar
               parts={parts}

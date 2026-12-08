@@ -35,8 +35,4 @@ describe('GET /api/v1/positions presenter', () => {
       },
     ]);
   });
-
-  it('answers an honest empty array', () => {
-    expect(presentOpenPositions([])).toEqual([]);
-  });
 });

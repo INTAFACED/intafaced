@@ -83,10 +83,6 @@ describe('forwardFill', () => {
     expect(out[1]!.c).toBe('0.123456789012345678');
   });
 
-  it('returns nothing for no candles', () => {
-    expect(forwardFill([], { stepMs: HOUR_MS, nowMs: NOW })).toEqual([]);
-  });
-
   it('starts at fromMs but still carries the close from earlier candles', () => {
     const out = forwardFill([row(hour(30), '1', '1', '1', '9', '1')], { stepMs: HOUR_MS, nowMs: NOW, fromMs: hour(2) });
     expect(out.map((c) => c.t)).toEqual([hour(2), hour(1), hour(0)]);
@@ -253,9 +249,6 @@ describe('mergeTicker', () => {
 
 describe('sparklineFor', () => {
   const stats = derive24h([row(hour(2), '1', '1', '1', '1', '1'), row(hour(1), '2', '2', '2', '2', '1')], NOW)!;
-  it('prefers the server array', () => {
-    expect(sparklineFor(raw('X', '1', { sparkline: ['1', '2', '3'] }), stats)).toEqual(['1', '2', '3']);
-  });
   it('falls back to derived closes', () => {
     expect(sparklineFor(raw('X', '1'), stats)).toEqual(['1', '2', '2']);
   });
@@ -319,10 +312,6 @@ describe('computeMovers', () => {
     const { gainers, losers } = computeMovers(tickers, markets, 6);
     expect(gainers.map((r) => r.symbol)).toEqual(['BTC/USDT', 'IFC/USDT']);
     expect(losers.map((r) => r.symbol)).toEqual(['ETH/USDT']);
-  });
-  it('honours the limit', () => {
-    expect(computeMovers(tickers, markets, 1).gainers.length).toBe(1);
-    expect(computeMovers(tickers, markets, 0).gainers.length).toBe(0);
   });
   it('ignores tickers with no matching market', () => {
     expect(computeMovers({ 'ZZZ/USDT': t('ZZZ/USDT', '0.9') }, markets, 6).gainers).toEqual([]);

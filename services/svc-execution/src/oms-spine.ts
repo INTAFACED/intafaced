@@ -3,7 +3,7 @@
  *
  * Static mount honesty only — does not invent routes or submit trades.
  */
-export type ExecutionSpineDoor = {
+type ExecutionSpineDoor = {
   readonly id: string;
   readonly module: 'execution.sor' | 'execution.arbitrage' | 'execution.market-making' | 'execution.house-tenant';
   readonly kind: 'plan' | 'execute' | 'observe' | 'scan' | 'quote' | 'hedge' | 'admin';
@@ -13,7 +13,7 @@ export type ExecutionSpineDoor = {
   readonly callerSubmit: boolean;
 };
 
-export const EXECUTION_SPINE_DOORS: readonly ExecutionSpineDoor[] = [
+const EXECUTION_SPINE_DOORS: readonly ExecutionSpineDoor[] = [
   { id: 'execution.oms.plan', module: 'execution.sor', kind: 'plan', inventsQuotes: false, callerSubmit: false },
   { id: 'execution.oms.execute', module: 'execution.sor', kind: 'execute', inventsQuotes: false, callerSubmit: true },
   { id: 'execution.oms.tca.run', module: 'execution.sor', kind: 'observe', inventsQuotes: false, callerSubmit: false },

@@ -41,7 +41,7 @@ export const UNWIRED_PANELS = {
 export const INCIDENT_ACTIONS_BLOCKER = 'Needs the incident desk, which is not built in this build. Nothing is sent.';
 
 /** One alert rule labelled with this module, and its stored state; a rule not yet evaluated has none. */
-export interface ModuleAlert {
+interface ModuleAlert {
   readonly rule: { readonly id: string; readonly name: string };
   readonly status: { readonly state: 'normal' | 'pending' | 'firing'; readonly health: 'ok' | 'error' | 'no_data' } | null;
 }

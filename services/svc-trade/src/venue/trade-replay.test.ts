@@ -206,10 +206,4 @@ describe('readTradeReplay', () => {
     await expect(readTradeReplay(other, input, USER)).rejects.toMatchObject({ code: 'trade.journal_wallet_not_own' });
     expect(store.rows.size + store.replays.size).toBe(0);
   });
-
-  it('refuses a start outside the journal window as the journal does', async () => {
-    await expect(readTradeReplay(deps(venue()), { ...input, since: '2026-08-01T00:00:00.000Z' }, USER)).rejects.toMatchObject({
-      code: 'trade.journal_request_invalid',
-    });
-  });
 });

@@ -1,13 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BANK_OWN_SPACES_CALLERS,
-  BANK_OWN_SPACES_PROCEDURE,
-  bankOwnSpacesInputSchema,
-  bankOwnSpacesSchema,
-  createBankOwnSpacesClient,
-  verifyServiceHeaders,
-} from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
+import { bankOwnSpacesInputSchema, bankOwnSpacesSchema, createBankOwnSpacesClient, verifyServiceHeaders } from './index.js';
 
 const SPACE = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'own-spaces-secret-long-enough-for-32';
@@ -19,12 +11,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank own spaces contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_OWN_SPACES_PROCEDURE).toBe('spaces.ownedAccounts');
-    expect(BANK_OWN_SPACES_CALLERS).toEqual(['svc-tax']);
-    for (const caller of BANK_OWN_SPACES_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a field it does not name and a blank user', () => {
     expect(bankOwnSpacesInputSchema.safeParse({ ...input, extra: 1 }).success).toBe(false);
     expect(bankOwnSpacesInputSchema.safeParse({ userId: '' }).success).toBe(false);

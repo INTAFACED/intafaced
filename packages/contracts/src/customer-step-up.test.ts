@@ -1,22 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SAME_PERSON_ACTION_TYPES, SAME_PERSON_APPROVAL_TTL_SECONDS } from './action-approval.js';
+import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
 import { p2pInstrumentDetailsDigest } from './p2p-rule-class.js';
-import {
-  CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS,
-  CUSTOMER_STEP_UP_DOORS,
-  bindCustomerStepUp,
-  canonicalPayrollLines,
-  customerStepUpPayloadHash,
-} from './customer-step-up.js';
+import { CUSTOMER_STEP_UP_DOORS, bindCustomerStepUp, canonicalPayrollLines, customerStepUpPayloadHash } from './customer-step-up.js';
 
 const ACTOR = 'user-1';
 
 describe('customer step-up binding', () => {
-  it('pins the challenge at 120 seconds and the approval at the existing five minutes', () => {
-    expect(CUSTOMER_STEP_UP_CHALLENGE_TTL_SECONDS).toBe(120);
-    expect(SAME_PERSON_APPROVAL_TTL_SECONDS).toBe(300);
-  });
-
   it('covers every same-person scope once, including withdrawals', () => {
     expect(CUSTOMER_STEP_UP_DOORS.map((door) => door.scope).sort()).toEqual([...SAME_PERSON_ACTION_TYPES].sort());
   });

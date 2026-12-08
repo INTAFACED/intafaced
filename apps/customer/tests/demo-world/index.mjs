@@ -166,11 +166,32 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
     const told = recordedTrpc(href, method);
     if (told) return told;
   }
+  const chart = chartCandlesAnswer(url, method, { signedIn });
+  if (chart) return chart;
   return (
     recordedAnswer(href, method, { signedIn }) ??
     fixtureAnswer(href, method, body, { signedIn, now }) ??
     (signedIn ? recordedTrpc(href, method) : null)
   );
+}
+
+/** The most candles a chart read may ask for, as svc-trade's door answers it (UserVenueDoor.CHART_CANDLE_DEPTH). */
+const CHART_CANDLE_DEPTH = 720;
+
+/**
+ * `/venue/chart-candles`, the chart's read the recording predates: the venue's candles for that market and interval, as the
+ * door serves them (svc-trade's chartCandles is the same market read with its depth), so the asset panel's day and year
+ * ranges and the watchlist's day lines draw from the recorded venue. The newest `limit` candles, as the venue answers.
+ */
+function chartCandlesAnswer(url, method, { signedIn }) {
+  if (method !== 'GET' || url.pathname !== '/api/v1/venue/chart-candles') return null;
+  const read = new URL(url);
+  read.pathname = '/api/v1/venue/candles';
+  const recorded = recordedAnswer(`${read.pathname}${read.search}`, method, { signedIn });
+  if (!recorded?.json || !Array.isArray(recorded.json.value)) return null;
+  const limit = Number(url.searchParams.get('limit') ?? 240);
+  const value = Number.isInteger(limit) && limit > 0 ? recorded.json.value.slice(-limit) : recorded.json.value;
+  return { ...recorded, json: { ...recorded.json, value, depth: CHART_CANDLE_DEPTH } };
 }
 
 /** The last layer: a tRPC read the recording's tester made, exact or the same procedure with other input. */

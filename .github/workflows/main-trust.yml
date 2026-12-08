@@ -21,6 +21,8 @@ name: Main trust
 # tooling/ci/post-merge-trust.mjs. After a Real-app journeys run, a step that passed in the run before and failed outright
 # in this one starts the journeys revert (main-bisect.yml, tooling/ci/journeys-revert.mjs), which opens the culprit's revert;
 # the run's own early-break job usually started it already as the failing shard ended, and then this start adds nothing.
+# A red Real-app journeys run on main with no other main run queued or going starts main's next full run at once, at
+# most once per head, so a red main never waits for the next merge to be run again (tooling/ci/journeys-next.mjs).
 #
 # Every hour and after each CI run on main (`revive`): a Real-app journeys run on main that finished with no report (it died before its tests ran) has its
 # failed jobs re-run, with waits of 30 min, 1 h, 2 h and 4 h between attempts and five attempts at most, then one issue
@@ -46,9 +48,11 @@ name: Main trust
 # pull request red only on that check's steps main was red on and has since recovered from, and after each green CI run
 # on main, for one red only on CI test files main was red on and has since recovered from (`held-checks`).
 #
-# After each Real-app journeys run on main that finished green (`map`): start the touched-journeys map's build
-# (journey-reach-map.yml) on main. Until 24 Nov 2026 every journeys run on main started that workflow itself, and its
-# job skipped for every run that wasn't green (project-state#4001, step 4a).
+# After each Real-app journeys run on main that finished, green or red (`map`): start the touched-journeys map's build
+# (journey-reach-map.yml) on main. The builder reads red runs already (journey-reach-map.mjs speaksFor: a run whose
+# test of a file didn't pass can't speak for that file). Started only after green ones, the map went stale whenever
+# main stayed red: 2 of 28 finished main runs on 7 Dec 2026 were green, none on 8 Dec, so from 7 Dec 08:54 UTC no map
+# was built, the one in use fell past STALE_RUNS, and every pull request ran the whole suite (project-state#4480).
 #
 # Ends: with each run of the workflows it follows (workflow_run): one run per finished run of theirs on main, so it
 # stops only when they do, and they never end on their own; `revive` runs on the hourly timer and ends never. A stop
@@ -143,6 +147,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: node tooling/ci/journeys-revert.mjs spent
+      # Main's journeys run ended red and no other main run is coming: start main's next full run now, at most once per
+      # head (tooling/ci/journeys-next.mjs). Before, the slot sat idle until the next merge or the daily schedule, while
+      # the red held the merges: 3,706 of 14,885 red minutes in the 30 days to 7 Dec 2026 (project-state#4535).
+      - name: Start main's next journeys run when none is coming
+        if: ${{ !cancelled() && github.event.workflow_run.name == 'Real-app journeys' && github.event.workflow_run.conclusion == 'failure' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node tooling/ci/journeys-next.mjs
 
   # After each CI run on main (one per merge): an open automatic revert whose CI or CI review went red before this merge
   # is rebased onto main by the App, so every check runs again on main's newer rules with no hand (journeys-revert.mjs
@@ -281,15 +294,15 @@ jobs:
           SUBJECT: ${{ github.event.workflow_run.head_commit.message }}
         run: node tooling/ci/journeys-revert.mjs confirm
 
-  # The touched-journeys map (journey-reach-map.yml) is built after each green journeys run on main. Its dispatch with
-  # this job's token runs the workflow's copy on main; journey-reach-map.mjs mapBuilds counts only such a build (started
-  # by github-actions[bot], its commit in main's history). The condition is the one the map workflow's own job had, word
-  # for word, when a workflow_run started it.
+  # The touched-journeys map (journey-reach-map.yml) is built after each finished journeys run on main, green or red; a
+  # cancelled or skipped one ran nothing whole. Its dispatch with this job's token runs the workflow's copy on main;
+  # journey-reach-map.mjs mapBuilds counts only such a build (started by github-actions[bot], its commit in main's
+  # history).
   map:
-    name: Start the map build after a green journeys run
+    name: Start the map build after a finished journeys run
     if: >-
       github.event.workflow_run.name == 'Real-app journeys' &&
-      github.event.workflow_run.conclusion == 'success' &&
+      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion) &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)

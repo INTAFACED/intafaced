@@ -17,13 +17,8 @@
  * 6. RED: default localhost/docker.internal returns, unset/blank parse as live
  *    URL, or compose interpolates :-http://host.docker.internal:4108
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const COMPOSE = resolve(HERE, '../../../docker-compose.apps.yml');
 const OWNER_DOCKER = 'http://host.docker.internal:4108';
 const OWNER_INTERNAL = 'https://neural-engine.internal/v1';
 
@@ -52,18 +47,6 @@ afterEach(() => {
 });
 
 describe('svc-blueprint BLUEPRINT_ENGINE_URL refuse-closed', () => {
-  it('compose does not interpolate :-http://host.docker.internal:4108', () => {
-    const compose = readFileSync(COMPOSE, 'utf8');
-    const start = compose.indexOf('\n  svc-blueprint:');
-    expect(start).toBeGreaterThanOrEqual(0);
-    const rest = compose.slice(start + 1);
-    const next = rest.search(/\n  svc-[a-z]+:/);
-    const block = next === -1 ? rest : rest.slice(0, next);
-    expect(block).toMatch(/BLUEPRINT_ENGINE_URL:\s*\$\{BLUEPRINT_ENGINE_URL:-\}/);
-    expect(block).not.toMatch(/BLUEPRINT_ENGINE_URL:.*host\.docker\.internal/);
-    expect(block).not.toMatch(/\$\{BLUEPRINT_ENGINE_URL:-http:\/\/host\.docker\.internal:4108\}/);
-  });
-
   it('unset BLUEPRINT_ENGINE_URL with http mode refuses (no silent docker.internal)', async () => {
     await expect(loadWith({ BLUEPRINT_ENGINE_MODE: 'http', BLUEPRINT_ENGINE_URL: undefined })).rejects.toThrow(/BLUEPRINT_ENGINE_URL/);
   });

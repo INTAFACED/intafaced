@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, Select } from '@intafaced/ui/lit';
+import { Button, Select, Text } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
 import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
@@ -287,7 +287,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
   const listed = orders.resource.status === 'ready' ? orders.resource.data.orders : [];
   return (
     <section role="region" aria-label={t('askTitle')}>
-      <h3>{t('askTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('askTitle')}
+      </Text>
       <form
         aria-label={t('askTitle')}
         onSubmit={(event) => {
@@ -304,9 +306,9 @@ function AskAgent({ agent, base }: { agent: OwnAgent; base: string }) {
       {placed ? <p role="status">{placed}</p> : null}
       {p ? (
         <section role="region" aria-label={t('previewTitle')}>
-          <h4>
+          <Text as="h4" variant="label">
             {t('previewTitle')} {p.test ? 'TEST' : ''}
-          </h4>
+          </Text>
           <dl className="lt-kv">
             <div>
               <dt>{t('side')}</dt>

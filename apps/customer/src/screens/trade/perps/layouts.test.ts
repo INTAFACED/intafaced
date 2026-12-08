@@ -29,6 +29,7 @@ import {
   joinColour,
   jump,
   marketOf,
+  leastCellsAt,
   MIN_CELLS,
   moveBorder,
   movePanel,
@@ -183,6 +184,22 @@ describe('borders', () => {
     expect(moveBorder(trade, '', Number.NaN)).toBe(trade);
     expect(moveBorder(trade, '', Number.POSITIVE_INFINITY)).toBe(trade);
     for (const to of [-10, 0, 7, 12, 30]) expect(drawable(moveBorder(trade, '', to))).toBe(true);
+  });
+
+  it("keep a panel's least width in this window's grid columns, and never squeeze one already under it (#14563)", () => {
+    // 1440 wide: a column 60px; the chart's least, 32rem, resolves to 448px at the desk's 14px rem: 8 columns, so the
+    // order column's border stops at 14.
+    const at1440 = leastCellsAt(60, (property) => (property === '--pd-least-chart' ? 448 : 0));
+    expect(at1440(panel(trade, 'chart'))).toBe(8);
+    expect(at1440(panel(trade, 'orders'))).toBe(MIN_CELLS);
+    expect(panel(moveBorder(trade, '', 0, at1440), 'chart').grid.w).toBe(8);
+    // Unmeasured, or the property unread, the least is MIN_CELLS, as before.
+    expect(leastCellsAt(0, () => 448)(panel(trade, 'chart'))).toBe(MIN_CELLS);
+    expect(leastCellsAt(60, () => 0)(panel(trade, 'chart'))).toBe(MIN_CELLS);
+    // A chart already narrower than its least (a small window) stays as it is pressed smaller, and still grows.
+    const narrow = moveBorder(trade, '', 10);
+    expect(panel(moveBorder(narrow, '', 9, at1440), 'chart').grid.w).toBe(4);
+    expect(panel(moveBorder(narrow, '', 11, at1440), 'chart').grid.w).toBe(5);
   });
 
   it('one is put back where the preset has it, or all of them', () => {
@@ -593,13 +610,14 @@ describe('the phone parts', () => {
     expect(parts(DESK_PERP_PRESETS.trade, true)[0]).toEqual(['chart', ['chart', 'account']]);
     expect(phoneTabOf(DESK_PERP_PRESETS.trade, 'account', true)).toBe('chart');
   });
-  it('every preset shows every panel once, and opens on its chart, else its positions, else its first part', () => {
+  it('every preset shows every panel once, and opens on its scanner, else its chart, else its positions, else its first part', () => {
     for (const desk of Object.values(DESK_PERP_PRESETS)) {
       const shown = phoneTabs(desk).flatMap((one) => one.panels);
       expect(shown.map((one) => one.id).sort()).toEqual(desk.panels.map((one) => one.id).sort());
       const opens = firstTab(phoneTabs(desk));
       const tabs = phoneTabs(desk).map((one) => one.tab);
-      expect(opens).toBe(tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]);
+      const scanner = phoneTabs(desk).find((one) => one.panels.some((panel) => panel.type === 'scanner'))?.tab;
+      expect(opens).toBe(scanner ?? (tabs.includes('chart') ? 'chart' : tabs.includes('positions') ? 'positions' : tabs[0]));
     }
   });
   // Issue 14541 (desk walk S03): on a phone the Scanner layout opened on its chart, and no scanner showed.
@@ -625,6 +643,12 @@ describe('the phone parts', () => {
       tabs.some((one) => one.tab === 'book') ? 'book' : 'markets',
     );
     expect(shownTab(null, 'scanner', tabs, scanner)).toBe('markets');
+  });
+  // Issues 14560 and 14561 (the desk walk's S90 and S91): at 760 and 520 px the Scanner layout opened on its chart, so
+  // the narrow desk showed the phone's parts and no scanner; a layout made around its scanner opens on the scanner.
+  it('J-desk-walk S90 S91: the Scanner layout opens on the part that holds its scanner', () => {
+    const tabs = phoneTabs(DESK_PERP_PRESETS.scanner);
+    expect(tabs.find((one) => one.tab === firstTab(tabs))?.panels.map((one) => one.type)).toContain('scanner');
   });
 });
 

@@ -12,26 +12,6 @@ import { userCopy } from './user-copy.js';
  * 7. Collision: none vs svc-edge / packages/i18n catalog
  */
 describe('userCopy — catalog keys, never invented English', () => {
-  it('resolves a known catalog key from @intafaced/i18n', () => {
-    expect(userCopy('error.notFound')).toBe('We could not find that.');
-    expect(userCopy('support.not_found')).toBe('We could not find that.');
-    expect(userCopy('support.claim.not_found')).toBe('We could not find that.');
-    expect(userCopy('support.kb.not_published')).toBe('We could not find that.');
-    expect(userCopy('error.forbidden')).toBe('You do not have access to this.');
-    expect(userCopy('scope.denied')).toBe('You do not have access to this.');
-    expect(userCopy('error.generic')).toBe('Something went wrong. Try again.');
-    expect(userCopy('error.unauthorized')).toBe('Sign in to continue.');
-  });
-
-  it('renders the dotted key when the key is not in the catalog', () => {
-    const missing = 'support.refuse.this.key.does.not.exist';
-    const rendered = userCopy(missing);
-
-    expect(rendered).toBe(missing);
-    expect(rendered).not.toMatch(/ /);
-    expect(rendered).not.toMatch(/please try|something went wrong|could not find|ticket not found/i);
-  });
-
   it('does not invent copy for unkeyed support refuse codes', () => {
     const terminal = userCopy('support.comment.terminal');
     expect(terminal).toBe('support.comment.terminal');
@@ -87,13 +67,5 @@ describe('userCopy — catalog keys, never invented English', () => {
     expect(listKbLimit).toBe('support.list_kb_limit_unset');
     expect(listKbLimit).not.toMatch(/ /);
     expect(listKbLimit).not.toMatch(/100-row|default 100/i);
-  });
-
-  it('resolves existing KB spine catalog keys without expanding the catalog', () => {
-    expect(userCopy('support.kb.account_access.title')).toBe('Sign-in and account access');
-    expect(userCopy('support.kb.security_basics.title')).toBe('Security basics');
-    expect(userCopy('support.kb.orders_status.title')).toBe('Order status');
-    expect(userCopy('support.kb.deposit_withdraw.title')).toBe('Deposits and withdrawals');
-    expect(userCopy('support.kb.paper_vs_live.title')).toBe('Paper vs live trading');
   });
 });

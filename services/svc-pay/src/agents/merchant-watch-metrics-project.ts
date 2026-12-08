@@ -12,7 +12,7 @@ type PaymentAggRow = {
 };
 
 /** Format success / (success + failed) as a decimal string — never a JS money amount. */
-export function formatApprovalRate(success: number, failed: number): string | null {
+function formatApprovalRate(success: number, failed: number): string | null {
   const attempts = success + failed;
   if (attempts <= 0) return null;
   return (success / attempts).toFixed(4);

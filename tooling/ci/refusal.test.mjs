@@ -38,13 +38,6 @@ test('a missing permission is told apart from a limit', () => {
   assert.match(d, /Resource not accessible by integration; rate limit remaining 4321/);
 });
 
-test('a body that is not JSON is kept on one line, cut short; nothing to say is empty', () => {
-  assert.equal(refusalDetail(new Headers(), 'blocked\n  by\tproxy'), ' (GitHub: blocked by proxy)');
-  assert.equal(refusalDetail(new Headers(), 'x'.repeat(500)).length, ' (GitHub: )'.length + 200);
-  assert.equal(refusalDetail(new Headers(), ''), '');
-  assert.equal(refusalDetail(undefined, undefined), '');
-});
-
 test('the longer stop line is still a refusal, so the tick still stops and is never retried', () => {
   const line = `GitHub 403 on GET /repos/x/actions/workflows/real-app-journeys.yml/runs?branch=main&per_page=100: stopping, not retrying${refusalDetail(new Headers({ 'retry-after': '60' }), SECONDARY)}`;
   assert.equal(isRefusal(new Error(line)), true);

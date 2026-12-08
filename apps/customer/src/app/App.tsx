@@ -7,7 +7,7 @@ import { useLocation, navigate } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
-import { ApplyView } from '../features/account/View';
+import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';

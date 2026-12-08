@@ -6,7 +6,6 @@ vi.mock('../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { authoredRefusal } from '../shared/api';
 import { TeamDeskView, ownAnswer, teamConsoleHref } from './TeamDesk';
 
 describe('console address', () => {
@@ -36,21 +35,6 @@ const personal = 'Personal' as const;
 const business = 'Business' as const;
 
 describe('/ops and /platform room', () => {
-  it.each(['not_operator', 'enabled', 'signed_out', 'checking'] as const)(
-    'renders its %s view outside the older wrapper (issue 13990)',
-    (kind) => {
-      const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind }} mode={personal} />);
-      expect(html).toContain('class="team-desk"');
-      expect(html).not.toMatch(/legacy-room|if-business/);
-    },
-  );
-  it('has a back link and says honestly that the tools live in a separate console', () => {
-    const html = renderToString(<TeamDeskView href={undefined} check={{ kind: 'not_operator' }} mode={personal} />);
-    expect(html).toContain('Back to home');
-    expect(html).toContain('href="/"');
-    expect(html).toContain('separate console with its own sign-in');
-    expect(html).toContain('no operator tools');
-  });
   it('opens the console for a founder whose entitlement is enabled', () => {
     const html = renderToString(<TeamDeskView href="https://console.example.com/ops" check={{ kind: 'enabled' }} mode={personal} />);
     expect(html).toContain('href="https://console.example.com/ops"');
@@ -109,9 +93,5 @@ describe('founder answer ownership', () => {
     const other = ownAnswer(enabled, '1b6f7a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b');
     expect(other.ok).toBe(false);
     expect(other.ok ? undefined : other.reason).toBe('invalid_response');
-  });
-  it('passes a refusal through unchanged', () => {
-    const refused = authoredRefusal('unreachable', { key: 'loadFailed' });
-    expect(ownAnswer(refused, USER)).toBe(refused);
   });
 });

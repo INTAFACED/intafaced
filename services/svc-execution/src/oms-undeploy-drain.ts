@@ -23,7 +23,7 @@ export type OmsUndeployDrainInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsUndeployDrainOk = {
+type OmsUndeployDrainOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
   readonly undeployed: true;
@@ -33,7 +33,7 @@ export type OmsUndeployDrainOk = {
   readonly residual: OmsDrainResidual;
 };
 
-export type OmsUndeployDrainRefuse =
+type OmsUndeployDrainRefuse =
   | OmsUndeployRefuse
   | OmsCancelRemainingRefuse
   | {

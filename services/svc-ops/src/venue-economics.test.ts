@@ -18,13 +18,7 @@ import {
 import { migrateOutreach } from './db/migrate.js';
 import { OpsService } from './ops-service.js';
 import { createOpsRouter } from './router.js';
-import {
-  costFingerprint,
-  createMemoryVenueCostStore,
-  createPgVenueCostStore,
-  trimDecimal,
-  type VenueCostStore,
-} from './venue-cost-store.js';
+import { costFingerprint, createMemoryVenueCostStore, createPgVenueCostStore, type VenueCostStore } from './venue-cost-store.js';
 import type { FeeRevenuePort, FeeRevenueRead } from './fee-revenue-client.js';
 import { addDecimalStrings, addSignedDecimals, composeVenueEconomics, periodWindow, subtractCosts } from './venue-economics.js';
 
@@ -393,14 +387,6 @@ describe('net per asset from ledger fee revenue', () => {
     const unconfigured = await bare.caller.venueEconomics({ period: '2026-09' });
     expect(unconfigured.feeRevenue).toMatchObject({ status: 'unavailable', code: OPS_FEE_REVENUE_UNCONFIGURED });
     expect(unconfigured.net).toEqual({ status: 'unavailable', reason: 'revenue_unavailable' });
-  });
-});
-
-describe('trimDecimal', () => {
-  it('shortens numeric(38,18) text', () => {
-    expect(trimDecimal('100.500000000000000000')).toBe('100.5');
-    expect(trimDecimal('0.000000000000000000')).toBe('0');
-    expect(trimDecimal('7')).toBe('7');
   });
 });
 

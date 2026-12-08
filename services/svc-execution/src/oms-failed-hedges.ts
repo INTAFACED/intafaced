@@ -10,7 +10,7 @@ import type { ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import type { EmsOrderEvidence, EmsOrderState, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type FailedHedgeChild = {
+type FailedHedgeChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly symbol: string;
@@ -20,7 +20,7 @@ export type FailedHedgeChild = {
   readonly executionStatus: NonNullable<EmsOrderEvidence['execution']>['status'] | null;
 };
 
-export type OmsFailedHedgesOk = {
+type OmsFailedHedgesOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;

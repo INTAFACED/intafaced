@@ -58,16 +58,17 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   const display = page.getByTestId('perps-settings-display');
   await expect(display).toBeVisible();
 
-  // The page list: names 26 tall; one not chosen brightens its words under the pointer and while pressed, no layer.
-  expect(Math.round((await boxOf(page.getByTestId('perps-settings-tab-display'))).height)).toBe(26);
+  // The page list: names 24 tall; one not chosen takes the layer under the pointer and while pressed, its words as they
+  // are, as the desk-parity reading of his stylesheets finds.
+  expect(Math.round((await boxOf(page.getByTestId('perps-settings-tab-display'))).height)).toBe(24);
   const orders = page.getByTestId('perps-settings-tab-orders');
-  expect(Math.round((await boxOf(orders)).height)).toBe(26);
-  expect(await reactions(page, orders)).toEqual({ over: ['edge', 'text'], held: ['edge', 'text'] });
+  expect(Math.round((await boxOf(orders)).height)).toBe(24);
+  expect(await reactions(page, orders)).toEqual({ over: ['fill'], held: ['fill'] });
   await expect(display).toBeVisible();
 
-  // The Theme list: its layer under the pointer; pressed, its layer and its edge.
+  // The Theme list: its layer under the pointer and pressed.
   const theme = display.locator('.lt-select-button');
-  expect(await reactions(page, theme)).toEqual({ over: ['fill'], held: ['edge', 'fill'] });
+  expect(await reactions(page, theme)).toEqual({ over: ['fill'], held: ['fill'] });
 
   // Accessible colours: its words regular.
   const accessible = page.getByTestId('perps-settings-accessible').locator('.lo-row-label');
@@ -79,10 +80,10 @@ test('desk settings: the menu, the flyover and the shortcuts tabs take the redes
   expect([Math.round(box.width), Math.round(box.height)]).toEqual([16, 16]);
   expect(await reactions(page, tick)).toEqual({ over: ['edge'], held: ['edge'] });
 
-  // Reset: 30 tall, 13px at 600.
+  // Reset: 32 tall, 13px at 700, as his.
   const reset = page.getByTestId('perps-settings-display-reset');
-  expect(Math.round((await boxOf(reset)).height)).toBe(30);
-  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '600' });
+  expect(Math.round((await boxOf(reset)).height)).toBe(32);
+  expect(await sized(reset, 'font-size', 'font-weight')).toEqual({ 'font-size': '13px', 'font-weight': '700' });
 
   // The shortcuts' group tabs: 16 before their words, 4 after.
   await page.keyboard.press('Escape');

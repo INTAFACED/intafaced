@@ -151,7 +151,16 @@ export function TicketPreview({
               label: summary?.feeRole === 'taker' && summary.fee !== null ? t('Opening fee taker') : t('Opening fee'),
               value: quoted(summary?.fee ?? null),
             },
-            { label: t('Liquidation price'), value: p('At review') },
+            {
+              label: t('Liquidation price'),
+              value:
+                summary === null
+                  ? p('At review')
+                  : summary.liquidationGap === 'leverage' || summary.liquidationGap === 'not-published'
+                    ? p(`Liquidation gap ${summary.liquidationGap}`)
+                    : quoted(summary.liquidationMarginAlone),
+              note: summary?.liquidationMarginAlone == null ? undefined : p('Liquidation margin alone'),
+            },
           ]}
         />
       </div>

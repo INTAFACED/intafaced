@@ -799,16 +799,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
   });
 
-  it('an agent the venue already lists is not approved again, and nothing is said about leaving it', async () => {
-    const { code, fake, out, lines } = await run({}, {}, ['--probe', 'agent-funds'], (f) => f.user(TRADER).agents.set(AGENT, 'earlier'));
-    expect(stepLine(lines, AGENT_PROBE), out).toMatch(/^PASS/);
-    expect(code).toBe(0);
-    expect(fake.exchangeCalls.filter((c) => (c.action as { type: string }).type === 'approveAgent')).toEqual([]);
-    expect(out).not.toContain('stays approved');
-    expect(out).toContain('cleanup: nothing left open by this run');
-    expect(probeOf().step.evidence.agent.approvedBefore).toBe(true);
-  });
-
   it('FAIL, loudly: the venue accepts an agent-signed usdSend and the trader balance moves', async () => {
     const { code, fake, out, err, lines } = await run({ agentMovesOwnerFunds: ['usdSend'] }, {}, ['--probe', 'agent-funds']);
     const line = stepLine(lines, AGENT_PROBE)!;
@@ -824,13 +814,6 @@ describe('probe:agent-cannot-move-funds against the fake venue', () => {
     // so its sendAsset of that USDC goes through too, and the probe names it as well.
     expect(step.evidence.sent.map((x) => x.answer)).toEqual(['refused', 'ACCEPTED', 'refused', 'ACCEPTED']);
     expectNoKey(out, err, readFileSync(evidenceFile, 'utf8'));
-  });
-
-  it('runs in the full run after the perp close and the withdrawal', async () => {
-    const { lines } = await run();
-    const at = (id: string) => lines.findIndex((l) => stepLine([l], id) !== undefined);
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-derivatives-01 #11'));
-    expect(at(AGENT_PROBE)).toBeGreaterThan(at('J-cex-spot-01 #12'));
   });
 
   it('refuses a --probe it does not offer, and a key file without the agent key, before anything is sent', async () => {

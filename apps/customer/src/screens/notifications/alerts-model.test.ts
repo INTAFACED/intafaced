@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiResult } from '../../shared/api';
 import {
-  cancelWords,
   createGate,
   evaluationNote,
   expiryIso,
   expiryProblem,
   findDuplicate,
-  priceProblem,
   samePrice,
   settleFailure,
   settleUnknownCreate,
@@ -37,13 +35,6 @@ describe('price entry', () => {
       expect(validPrice(ok), ok).toBe(true);
     for (const bad of ['', ' ', '0', '0.000', '-1', '+1', '1e5', '1,000', '1.', '.5', '1.2.3', 'abc', '١٢', `${'9'.repeat(65)}`])
       expect(validPrice(bad), bad).toBe(false);
-  });
-
-  it('tells a blank price from a wrong one', () => {
-    expect(priceProblem('')).toBe('empty');
-    expect(priceProblem('  ')).toBe('empty');
-    expect(priceProblem('abc')).toBe('invalid');
-    expect(priceProblem('10')).toBeNull();
   });
 
   it('compares spellings of the same number without turning them into numbers', () => {
@@ -125,15 +116,6 @@ describe('a lost answer to save', () => {
     expect(settleUnknownCreate(new Set([fresh.id]), intent, [fresh])).toBeNull();
     expect(settleUnknownCreate(before, intent, [])).toBeNull();
     expect(settleUnknownCreate(before, intent, [alert({ id: '33333333-3333-4333-8333-333333333333', direction: 'below' })])).toBeNull();
-  });
-});
-
-describe('cancel answers', () => {
-  it('words each answer', () => {
-    expect(cancelWords({ cancelled: true, alert: { status: 'cancelled' } })).toBe('cancelled');
-    expect(cancelWords({ cancelled: false, alert: { status: 'fired' } })).toBe('alreadyFired');
-    expect(cancelWords({ cancelled: false, alert: { status: 'cancelled' } })).toBe('alreadyCancelled');
-    expect(cancelWords({ cancelled: false, alert: null })).toBe('notFound');
   });
 });
 

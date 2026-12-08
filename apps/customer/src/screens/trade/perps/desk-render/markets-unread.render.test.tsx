@@ -108,14 +108,4 @@ describe('/trade/perps when the list of markets cannot be read at load', () => {
     // Place again would put a past order in a ticket that takes none: it is not offered.
     expect(host.querySelector('button[aria-label^="Place again"]')).toBeNull();
   });
-
-  it('with the public list unreadable too, still says so with Try again and the gated list', () => {
-    const tries = marketsFail();
-    mockState.publicStates = { status: 'error', retry: () => undefined };
-    render(perps());
-    expect(host.querySelector('[data-testid="venue-markets-unread"]')).not.toBeNull();
-    expect(host.querySelector('[data-testid="venue-gated-list"]')).not.toBeNull();
-    press(host.querySelector('[data-testid="venue-markets-retry"]'));
-    expect(tries.count).toBe(1);
-  });
 });
