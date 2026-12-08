@@ -142,7 +142,7 @@ export function App() {
   // The first screen is the live desk, and sign-up is a sheet over it: `/` and
   // `/register` open the desk for a visitor, `/register` with the sheet. Signed in, both are Home.
   const arrival = path === '/' || path === '/register';
-  useWhenSet(path === '/register' && !restoring && !session ? search : null, (query) => {
+  useWhenSet(arrival && !restoring && !session ? search : null, (query) => {
     const { invite, hasReturn, destination } = publicAuthContext(path, query);
     const email = new URLSearchParams(query).get('email')?.slice(0, 320);
     openWayIn({ step: 'start', email, invite, returnTo: hasReturn ? destination : undefined });
