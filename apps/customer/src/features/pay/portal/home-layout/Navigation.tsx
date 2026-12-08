@@ -10,7 +10,7 @@ const matchOf = ([href, , options]: NavItem) => options?.match ?? href;
 const covers = (prefix: string, here: string) => here === prefix || here.startsWith(prefix + '/');
 
 /** The one menu item that matches this page: the longest address it sits under. Hidden items still count, so a page stays in its tab. */
-export function currentItem(here: string): { group: NavGroup; item: NavItem } | undefined {
+function currentItem(here: string): { group: NavGroup; item: NavItem } | undefined {
   let best: { group: NavGroup; item: NavItem; length: number } | undefined;
   for (const group of groups)
     for (const item of group.items) {
@@ -19,7 +19,7 @@ export function currentItem(here: string): { group: NavGroup; item: NavItem } | 
     }
   return best && { group: best.group, item: best.item };
 }
-export function activeGroup(here: string) {
+function activeGroup(here: string) {
   return currentItem(here)?.group ?? groups[0]!;
 }
 

@@ -95,7 +95,6 @@ export type Tracking = {
   definitions: readonly CertDefinition[];
   progress: readonly CertProgressRow[];
 };
-export const emptyTracking: Tracking = { recorded: new Set(), pending: new Set(), grants: [], definitions: [], progress: [] };
 
 /** Recorded: completed on this account. Pending: a certificate requires it and it is not recorded. Open: neither. */
 export type LessonStatus = 'recorded' | 'pending' | 'open';
@@ -254,7 +253,7 @@ export function rememberLastLesson(owner: string | null | undefined, slug: strin
 
 export type CertificateState = 'earned' | 'revoked' | 'ready' | 'issuing' | 'in-progress' | 'not-started';
 
-export function certificateState(progress: CertProgressRow | undefined, grant: CertGrant | undefined): CertificateState {
+function certificateState(progress: CertProgressRow | undefined, grant: CertGrant | undefined): CertificateState {
   if (grant?.status === 'revoked') return 'revoked';
   if (grant || progress?.granted) return 'earned';
   if (!progress) return 'not-started';
@@ -328,7 +327,7 @@ export function parseVerifyCode(raw: string): { kind: 'code'; code: string } | {
 }
 
 /** A grant reference as it appears on a certificate: `cert:<account>:<certificate>`. */
-export function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
+function parseVerifyReference(raw: string): { ok: true; certId: string } | { ok: false } {
   const match = /^cert:([0-9a-f-]{36}):([a-z0-9][a-z0-9-]{0,63})$/i.exec(raw.trim());
   return match ? { ok: true, certId: match[2]! } : { ok: false };
 }

@@ -9,7 +9,7 @@ const RECENT_PAYMENTS = 5;
 const RECENT_RECIPIENTS = 6;
 
 /** A payment between two people on INTAFACED: the ledger lines the bank files as a transfer in or out. */
-export const isPersonalTransfer = (item: ActivityItem): boolean => item.kind === 'transfer_in' || item.kind === 'transfer_out';
+const isPersonalTransfer = (item: ActivityItem): boolean => item.kind === 'transfer_in' || item.kind === 'transfer_out';
 
 /** The newest transfers, in the order the bank returned them (newest first). Nothing is sorted or invented here. */
 export function recentPayments(items: readonly ActivityItem[], limit = RECENT_PAYMENTS): ActivityItem[] {

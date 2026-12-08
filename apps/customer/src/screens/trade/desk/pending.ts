@@ -26,12 +26,12 @@ const pendingSchema = z.object({
 });
 export type Pending = z.infer<typeof pendingSchema>;
 
-export const pendingKey = (userId: string) => `trade-pending:${userId}`;
+const pendingKey = (userId: string) => `trade-pending:${userId}`;
 const CHANGE = 'trade-pending-change';
 
 export type PendingState = { state: 'none' } | { state: 'pending'; value: Pending } | { state: 'unreadable' };
 
-export function readPending(userId: string, storage: Pick<Storage, 'getItem'> = localStorage): PendingState {
+function readPending(userId: string, storage: Pick<Storage, 'getItem'> = localStorage): PendingState {
   try {
     const raw = storage.getItem(pendingKey(userId));
     if (raw === null) return { state: 'none' };
