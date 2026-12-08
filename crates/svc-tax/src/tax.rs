@@ -804,7 +804,7 @@ impl TaxService {
             }
             let valued_at = price.map(|p| ValuedAt {
                 usd: crate::money::mul(line.amount, p.price),
-                market: p.market,
+                market: line.asset_id.clone(),
                 timeframe: Some(p.timeframe.to_owned()),
                 candle_at: Some(p.candle_at),
                 price: p.price,
