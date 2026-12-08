@@ -172,6 +172,7 @@ function TimedQuizView(props: TimedQuizViewProps) {
             <span>{t('answeredCount', { answered, total })}</span>
           </div>
           {props.resumed && <p className="lt-hint">{t('quizResumed')}</p>}
+          {quiz.questions.map((question) => (
           <fieldset key={question.id} className="lt-stack" disabled={props.sending} data-quiz-question={question.id}>
             <legend className="lt-stack">
               <small className="lt-hint">
@@ -192,6 +193,7 @@ function TimedQuizView(props: TimedQuizViewProps) {
               </Radio>
             ))}
           </fieldset>
+          ))}
           <p className="lt-hint" role="status">
             {props.saving === 'saving' ? t('quizSaving') : props.saving === 'saved' ? t('quizSaved') : ''}
           </p>
