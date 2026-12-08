@@ -791,7 +791,7 @@ export class OwnAgentTrading {
       prepared = (
         await this.deps.door.prepare(
           principal,
-          { owner: a.owner, subAccount: a.subAccount, signer: { role: 'agent', address: a.agentAddress }, intent },
+          { owner: a.owner, subAccount: null, signer: { role: 'agent', address: a.agentAddress }, intent },
           // The order's worst price is already the owner's agent bound against the book (`terms`), so the door's own
           // spot protection is not applied on top of it.
           { agentAccount: true, ownWorstPrice: true },
