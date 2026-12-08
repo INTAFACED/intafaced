@@ -349,10 +349,9 @@ export class SqlRiskAlertStore implements RiskAlertStore {
           ${text(input.maintenance)}, ${text(input.marginRatio)}, ${text(input.asked)}, ${input.at})
         RETURNING *`,
       );
-      const column = { margin: 'armed_margin', margin_call: 'armed_margin_call', liquidation: 'armed_liquidation' }[input.kind];
       await tx`
         UPDATE trade.user_venue_risk_alert_settings
-        SET ${tx(column)} = false, next_sequence = ${s.nextSequence + 1}, updated_at = ${input.at}
+        SET next_sequence = ${s.nextSequence + 1}, updated_at = ${input.at}
         WHERE id = ${s.id}`;
       return alertOf(one(inserted, 'the alert insert'));
     });
