@@ -220,7 +220,7 @@ export class VenueMarketsAdmin {
       const m = venueBySymbol.get(symbol) ?? null;
       const history = historyBySymbol.get(symbol) ?? [];
       const limitHistory = limitsBySymbol.get(symbol) ?? [];
-      const current = history.at(-1) ?? null;
+      const current = history[0] ?? null;
       const delistingApproval = current?.delistsAt ? history.find((h) => h.change === 'delisting')?.approvalId : undefined;
       const delisting = delistingApproval ? (noticeByApproval.get(delistingApproval) ?? null) : null;
       markets.push({
