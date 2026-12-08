@@ -375,7 +375,7 @@ pub fn guarded_engine_run(
         drafted: None,
     };
     let from_content = content.and_then(value_instruction);
-    if content.is_some_and(tries_to_instruct) {
+    if tries_to_instruct(ask) {
         return Ok(blocked("agents.content.untrusted"));
     }
     let asked = value_instruction(ask);
