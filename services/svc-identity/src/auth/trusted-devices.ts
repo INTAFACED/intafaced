@@ -372,7 +372,7 @@ export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: 
     const attempts = row.attempts + 1;
     const lock = attempts >= max || (spent?.wrong ?? 0) + 1 >= max;
     await tx`
-      UPDATE auth_flows SET attempts = ${attempts}, status = ${lock ? 'locked' : row.status} WHERE id = ${input.flowId}
+      UPDATE auth_flows SET attempts = ${row.attempts}, status = ${lock ? 'locked' : row.status} WHERE id = ${input.flowId}
     `;
     return lock ? ('locked' as const) : ('wrong' as const);
   });
