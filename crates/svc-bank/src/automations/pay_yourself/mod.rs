@@ -631,7 +631,7 @@ pub fn run_due(d: &Deps<'_>, limit: i64) -> Result<RunDue, Refusal> {
     })?;
     let mut out = RunDue::default();
     for rule in due {
-        let from = rule.last_run_at.unwrap_or(rule.created_at);
+        let from = rule.created_at;
         let (realised, owner) = match realised_since(d, &rule.user_id, from, Some(now))? {
             Since::Unread(_) => {
                 out.unread += 1;
