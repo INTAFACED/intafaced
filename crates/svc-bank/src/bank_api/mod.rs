@@ -891,7 +891,7 @@ pub fn create_payment(d: &Deps<'_>, user_id: &str, ask: &PaymentAsk<'_>) -> Resu
         Ok(made) => payment_view(d, &reported(d, &row, &made)?),
         Err(Refusal::Bank(e)) if DEFINITE_REFUSALS.contains(&e.row.code) => {
             refuse_row(d, &row, e.row.code)?;
-            Err(Refusal::Bank(e))
+            Err(refused_again(&row))
         }
         Err(e) => Err(e),
     }
