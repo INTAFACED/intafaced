@@ -1581,13 +1581,8 @@ export class UserVenueDoor {
         detail: `the builder-fee version in force cannot be read (${err.code}: ${err.message}), so no order is prepared`,
       });
     }
-    if (!address || feeBps === null) {
-      throw new VenueRefusalError({
-        venueId: venue.venue.id,
-        code: 'builder_fee_not_published',
-        detail: 'our builder fee is not published (owner value blank), so no order is prepared',
-      });
-    }
+    // Our builder fee not published (owner value blank): the order goes without one.
+    if (!address || feeBps === null) return { ...intent, builderFee: null };
     return { ...intent, builderFee: { builder: address, feeBps } };
   }
 
