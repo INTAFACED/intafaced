@@ -344,7 +344,6 @@ pub fn request(
     n: i64,
     now: Instant,
 ) -> Result<Json, Refusal> {
-    setting(settings.retention_minutes, "academy.report_retention_unset")?;
     setting(settings.row_limit, "academy.report_limit_unset")?;
     setting(settings.sweep_seconds, "academy.report_sweep_unset")?;
     let n32 = i32::try_from(n).unwrap_or(i32::MAX);
