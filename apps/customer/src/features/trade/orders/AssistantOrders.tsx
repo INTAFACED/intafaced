@@ -20,7 +20,7 @@ type State =
 
 /** The assistant's orders among what the door kept on one wallet's accounts: those whose origin names an agent key, newest first. */
 export function assistantOrders(kept: readonly VenueKeptOrder[]): VenueKeptOrder[] {
-  return kept.filter((o) => o.origin?.startsWith('agent:')).reverse();
+  return kept.filter((o) => o.origin?.startsWith('assistant:')).reverse();
 }
 
 const VENUE_STATUS: Record<
