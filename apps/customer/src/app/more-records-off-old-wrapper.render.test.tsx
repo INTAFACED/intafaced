@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Issue 14327: the More rooms' record and deeper pages (one listing, one campaign, one proposal, …) drew only on the desk's kit
-// yet rendered inside the old wrapper (`.legacy-room`), the last More rooms there but the Academy readers.
+// yet rendered inside the old wrapper (`.legacy-room`).
 vi.mock('../features/session/session', async (original) => {
   const real = await original<typeof import('../features/session/session')>();
   const api = {
@@ -88,8 +88,9 @@ describe('the More record and deeper rooms render outside the old wrapper (#1432
     }, 90_000);
   }
 
-  it('a More room not yet on the kit still renders in the old wrapper', async () => {
-    const main = await open('/academy/certificates/verify/cert-1', '.legacy-room');
+  // No room renders in the old wrapper; the not-found page still does, so this check can see it.
+  it('a page that is no room still renders in the old wrapper', async () => {
+    const main = await open('/no-such-room', '.legacy-room');
     expect(main.querySelector('.desk-room')).toBeNull();
   }, 90_000);
 });
