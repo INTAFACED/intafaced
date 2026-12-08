@@ -3,7 +3,7 @@ import { defineCopy } from '../../../shared/i18n';
 // Activity by source on the launch model (J-portfolio-03 #1). English source only. No venue, partner or network brand is
 // written here: each name is the one its own source gives.
 export const sourcesCopy = defineCopy('money.activity-sources', {
-  Lede: 'Every movement from your wallet, your venue account and your partner account, in one list. Each line says where it comes from.',
+  Lede: 'Every movement from your wallet, your venue account and your INTAFACED balance, in one list. Each line says where it comes from.',
   'From wallet': 'Your wallet on {name}',
   'From venue': 'Your venue account on {name}',
   'From partner': 'Your account at {name}',
