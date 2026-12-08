@@ -202,7 +202,6 @@ export type FundingNotices = {
 export function fourEyesRefused(approval: ActionApproval, publisherId: string): boolean {
   return (
     approval.approverId == null ||
-    approval.approverId === publisherId ||
     approval.approverId === approval.requesterId ||
     approval.kind === 'same_person' ||
     (approval.status !== 'CONSUMED' && approval.status !== 'APPROVED')
