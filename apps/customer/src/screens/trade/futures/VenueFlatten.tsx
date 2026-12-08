@@ -254,7 +254,8 @@ export function FlattenHold({
         update(leg.id, next);
         return send(next, { retry: false });
       }
-      return send(leg, { retry: true });
+      // The market's legs again: its cancels, then the refused close.
+      for (const l of live.current) if (l.symbol === leg.symbol) await send(l, { retry: true });
     });
 
   const start = (only: string | null = null) => {
