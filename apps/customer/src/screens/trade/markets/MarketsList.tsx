@@ -443,7 +443,7 @@ export function MarketsList({
           );
         if (isSessionShut(statuses, market.symbol))
           // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
-          return refused(t('This market is closed. Orders are not queued while it is closed'));
+          return refused(t('Orders are paused on this market'), pausedNote);
         // Past its delisting date: its desk stays open for cancels, but no new order is taken (J-cex-spot-14 #1).
         if (market.listing === 'delisted') return refused(t('This market is being delisted'));
         if (isPaused(entry)) return refused(t('Orders are paused on this market'), pausedNote);
