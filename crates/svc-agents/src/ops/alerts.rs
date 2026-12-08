@@ -232,7 +232,7 @@ fn evaluate_window(p: &Pool, rule: &Rule, offset: i32) -> Result<Json, StoreErro
                     GROUP BY s.window_start, s.window_end
                  ), measured AS (
                    SELECT window_start, window_end, action_rows,
-                          CASE WHEN action_rows = 0 THEN NULL
+                          CASE WHEN action_rows = 0 THEN 0
                                WHEN $4::text = 'refusal_rate' THEN round(refused * 100.0 / action_rows, 4)
                                WHEN $4::text = 'failure_rate' THEN round(failed * 100.0 / action_rows, 4)
                                ELSE cost END AS value
