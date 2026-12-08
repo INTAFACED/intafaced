@@ -52,7 +52,7 @@ export function DevelopersHome() {
                 <p>
                   <small>{t(`audience_${audience}_note` as const)}</small>
                 </p>
-                <p data-testid="developers-access">{t(`access_${audience}` as const)}</p>
+                <p data-testid="developers-access">{t(`audience_${audience}_note` as const)}</p>
                 <ul className="lt-list lt-list-rule dev-sections">
                   {SECTIONS.filter((section) => section.audience === audience).map((section) => {
                     const state = sectionState(section, t);
