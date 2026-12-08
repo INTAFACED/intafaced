@@ -416,7 +416,7 @@ fn effect_view(j: &Json) -> Json {
         Some(Json::String(k)) if k == "run" || k == "ask" => {
             &["kind", "tool", "module", "dataClass", "input"]
         }
-        Some(Json::String(k)) if k == "would_move" => &["kind", "tool", "module", "input"],
+        Some(Json::String(k)) if k == "would_move" => &["kind", "tool", "input"],
         _ => &["kind", "tool", "code"],
     };
     pick(j, keys)
