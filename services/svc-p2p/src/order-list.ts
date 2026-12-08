@@ -49,7 +49,7 @@ export function displayStatus(trade: { status: TradeStatus; resolutionReason: st
     case 'released':
       return reason.startsWith('moderator:') ? 'completed_by_dispute_ruling' : 'completed';
     case 'cancelled':
-      if (reason.startsWith('timeout.')) return 'cancelled_by_timeout';
+      if (reason.startsWith('timeout:')) return 'cancelled_by_timeout';
       if (reason.startsWith('moderator:')) return 'cancelled_by_dispute_ruling';
       return 'cancelled';
   }
