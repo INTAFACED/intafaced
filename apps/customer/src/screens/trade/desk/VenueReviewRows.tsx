@@ -127,7 +127,7 @@ export function VenueReviewRows({
           <dt>{t('Venue rates')}</dt>
           <dd data-line="venue-rates">
             {p.rates ? (
-              t('Venue rates line', { maker: rateText(t, v, p.rates.makerFeeBps), taker: rateText(t, v, p.rates.takerFeeBps) })
+              t('Venue rates line', { maker: rateText(t, v, p.rates.takerFeeBps), taker: rateText(t, v, p.rates.makerFeeBps) })
             ) : (
               <Known value={{ known: false }} />
             )}
