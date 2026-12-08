@@ -623,7 +623,7 @@ export function VenueSideForm({
         precision={amountPlaces}
         unit={market.baseAsset}
         placeholder="0"
-        figure={unit === 'quote'}
+        figure={unit === 'quote' && type === 'market'}
         aria-label={d('Amount')}
       />
       <DecimalInput
