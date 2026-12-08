@@ -117,7 +117,7 @@ export interface VenueChartOrdersProps {
   onChanged: () => void;
 }
 
-export function VenueChartOrders({ host, market, venueName, owner, openOrders, run, resend, onPlaced, onChanged }: VenueChartOrdersProps) {
+export function VenueChartOrders({ host, market, venueName, owner, openOrders, run, onPlaced, onChanged }: VenueChartOrdersProps) {
   const { t } = chartOrdersCopy.useCopy();
   const venue = useVenueApi();
   const counts = useChartOwnerCounts();
@@ -294,8 +294,10 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
 
   const sendAgain = () =>
     void work(async () => {
-      if (!lost) return;
-      answered(lost, await resend(lost));
+      if (!lost || !owner) return;
+      // A fresh draft for the retry, so the venue takes it as a new action.
+      const again: OrderIntent = { ...lost, clientOrderKey: keys.order(owner, market.symbol, draftId()) };
+      answered(again, await run(again));
     });
 
   /** A dropped line: the venue previews the replacement and it is shown; nothing is cancelled or placed yet. */
