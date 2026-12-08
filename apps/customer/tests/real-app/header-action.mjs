@@ -1,7 +1,7 @@
 // A business room's header action in the running app, read once the page has finished drawing it.
 
 /** The action's reason while the person's access loads (`headerActionWaiting`, `src/features/pay/portal/chrome/copy.ts`). */
-export const ACTION_WAITING = 'Available once your account details load.';
+const ACTION_WAITING = 'Available once your account details load.';
 
 /**
  * One look at the heading: the action switched off with its reason, or the live links and where they go. A look that

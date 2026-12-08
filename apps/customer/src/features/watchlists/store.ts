@@ -39,12 +39,12 @@ export interface RecordStore<T> {
 }
 
 /** The stored reply of a set: the record as the account now holds it, with the outcome. */
-export const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
+const watchlistsStoredSchema = watchlistsPreferenceSchema.extend({ outcome: z.literal('stored') });
 /** The stored reply of a saved-screens set (`trade.screens`). */
 const savedScreensStoredSchema = savedScreensPreferenceSchema.extend({ outcome: z.literal('stored') });
 
 /** The code inside a refusal: the identity code the service sent (`identity.watchlist_cap_exceeded`), else 'not-saved'. */
-export function refusalCode(message: string | undefined): string {
+function refusalCode(message: string | undefined): string {
   const match = /identity\.[a-z_]+|preferences\.version_conflict/.exec(message ?? '');
   return match ? match[0] : 'not-saved';
 }
