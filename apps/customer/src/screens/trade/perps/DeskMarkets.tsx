@@ -441,7 +441,7 @@ export function DeskMarkets({
             actionLabel={t('Edit list')}
             selected={market.symbol}
             onSelect={pick}
-            pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
+            pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue: status.venue.id })}
             rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind, 'data-halted': r.halted ? 'yes' : undefined })}
             empty={<p className="pdm-empty">{emptyNote}</p>}
             dense
