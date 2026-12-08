@@ -338,7 +338,6 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
           ? setNote({ tone: 'bad', text: t('Protection unset'), code: OWNER_VALUE_UNSET })
           : setNote({ tone: 'bad', text: t('Protection unread') });
       if (check.kind === 'no-reference') return setNote({ tone: 'bad', text: t('Protection no last') });
-      if (check.kind === 'beyond') return setMove({ stage: 'protect', order, price: to, distance: check.distance, limit: check.limit });
       await reviewMove(order, to);
     });
 
