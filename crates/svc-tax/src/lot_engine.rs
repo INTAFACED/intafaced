@@ -678,6 +678,7 @@ fn carry(
                 qty: take,
                 cost_usd: cost,
                 valued_at,
+                acquired_at: m.posted_at,
                 space: to_space.map(str::to_owned),
                 carried_from: Some(CarriedFrom {
                     lot_id: lot.lot.id.clone(),
