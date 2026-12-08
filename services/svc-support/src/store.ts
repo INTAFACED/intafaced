@@ -199,7 +199,7 @@ export type TicketMergeRecord = {
 
 /** Both requests below resolved and held by the same requester account. Nothing else allows a merge. */
 function mergeAllowed(source: Pick<SupportTicket, 'status' | 'userId'>, survivor: Pick<SupportTicket, 'status' | 'userId'>): boolean {
-  const live = (status: SupportTicketStatus) => status === 'open' || status === 'pending' || status === 'on_hold';
+  const live = (status: SupportTicketStatus) => status !== 'closed';
   return live(source.status) && live(survivor.status) && source.userId === survivor.userId;
 }
 
