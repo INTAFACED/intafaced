@@ -1346,7 +1346,7 @@ export class UserVenueDoor {
       const published = this.publishedTimeouts();
       if (published === null)
         throw new UserVenueDoorError('dead-man timeouts are not published; trade does not invent one', 'trade.cancel_all_after_unset', 503);
-      if (!published.includes(timeoutSec))
+      if (timeoutSec > Math.max(...published))
         throw new UserVenueDoorError(
           `${timeoutSec} seconds is not a published timeout; choose one of ${published.join(', ')}`,
           'trade.cancel_all_after_rejected',
