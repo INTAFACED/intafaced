@@ -140,7 +140,7 @@ export async function liveDevice(sql: Sql, userId: string, key: string | null | 
   if (!key) return null;
   const rows = await sql<Array<{ id: string }>>`
     UPDATE trusted_devices SET last_seen_at = ${now}
-    WHERE user_id = ${userId} AND device_key_hash = ${deviceKeyHash(key)} AND removed_at IS NULL
+    WHERE user_id = ${userId} AND device_key_hash = ${deviceKeyHash(key)}
       AND (trusted_until IS NULL OR trusted_until > ${now})
     RETURNING id
   `;
