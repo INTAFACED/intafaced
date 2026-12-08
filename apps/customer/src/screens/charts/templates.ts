@@ -78,7 +78,7 @@ export function saveTemplate(
  */
 export function studiesFrom(template: ChartTemplate, current: StudyStore): StudyStore | null {
   const next: StudyStore = {
-    studies: template.studies.map((study) => ({ ...study, inputs: { ...study.inputs }, hiddenOn: [...study.hiddenOn] })),
+    studies: current.studies.map((study) => ({ ...study, inputs: { ...study.inputs }, hiddenOn: [...study.hiddenOn] })),
     remembered: current.remembered,
     legendAlways: template.legendAlways,
     ...(template.panes ? { panes: template.panes } : {}),
