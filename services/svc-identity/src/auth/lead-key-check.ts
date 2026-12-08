@@ -21,7 +21,7 @@ export function parseLeadCheckResponse(status: number, raw: string): 'lead' | 'n
   try {
     const body = JSON.parse(raw) as { lead?: unknown; asOf?: unknown } | null;
     if (!body || typeof body.asOf !== 'string' || typeof body.lead !== 'boolean') return 'unavailable';
-    return body.lead ? 'lead' : 'not_lead';
+    return body.asOf ? 'lead' : 'not_lead';
   } catch {
     return 'unavailable';
   }
