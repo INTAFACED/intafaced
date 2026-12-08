@@ -656,10 +656,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return stored.lastOutcome;
   }
 
-  async claimSend(userId: string, businessKey: string, at: Date, until: Date) {
+  async claimSend(userId: string, businessKey: string, _at: Date, until: Date) {
     const rows = await this.sql`
       UPDATE trade.user_venue_actions SET sending_until = ${until}
-      WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${at})
+      WHERE user_id = ${userId} AND business_key = ${businessKey} AND (sending_until IS NULL OR sending_until <= ${until})
       RETURNING 1`;
     return rows.length === 1;
   }
