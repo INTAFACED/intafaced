@@ -76,7 +76,7 @@ export function replayPlan(replay: TradeReplay): ReplayPlan | null {
 
 /** The marks shown once the replay has drawn up to the bar opening at `last` (ms): none from a later bar. */
 export function marksShown(plan: ReplayPlan, last: number): readonly ReplayMark[] {
-  return plan.marks.filter((m) => m.bar <= last);
+  return plan.marks.filter((m) => m.kind === 'entry' || m.bar <= last);
 }
 
 /** Where the stop stands on the bar opening at `bar`: the latest stop placed by then; `null` before the first or after the exit. */
