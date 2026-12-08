@@ -310,13 +310,18 @@ export function namedTestPaths(from, text) {
 }
 
 /** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
- *  evidence, a source-text verdict's guard): deleting one turns that file's check red. `files`: the tracked files. */
-export function namedTests(tests, files, read) {
+ *  evidence, a source-text verdict's guard) or imports: deleting one turns that file red. `files`: the tracked files. */
+export function namedTests(tests, files, read, isFile = existsSync) {
   const leaving = new Set(tests);
   const out = new Set();
   for (const f of files) {
     if (leaving.has(f) || NOT_A_READ.test(f)) continue;
-    for (const p of namedTestPaths(f, read(f))) if (leaving.has(p)) out.add(p);
+    const text = read(f);
+    for (const p of namedTestPaths(f, text)) if (leaving.has(p)) out.add(p);
+    // A kept file importing a test file (`from '../../../data/money-paths.test'`, customer's desk test) needs it too.
+    if (SOURCE.test(f))
+      for (const m of text.matchAll(SPECIFIER))
+        if (leaving.has(resolveSpecifier(f, m[1], isFile) ?? '')) out.add(resolveSpecifier(f, m[1], isFile));
   }
   return [...out].sort();
 }
@@ -369,7 +374,7 @@ function main() {
   // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   const listed = list.filter((f) => existsSync(f) && !keeperTests.has(f));
-  const naming = git(['grep', '-l', '-I', '-e', '.test.', '-e', '.spec.']).stdout.split('\n').filter(Boolean);
+  const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
   if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
   const gone = listed.filter((f) => !named.has(f));

@@ -202,3 +202,18 @@ test('a test another kept file names by path stays: a done bar, the tracker, a v
     ['services/svc-notify/src/a.test.ts', 'services/svc-notify/src/alerts/evaluate.test.ts', 'services/svc-notify/src/b.test.ts'],
   );
 });
+
+test('a test a kept file imports stays (customer desk money-paths.test.ts imports data/money-paths.test)', () => {
+  const tests = ['a/src/data/money-paths.test.ts', 'a/src/other.test.ts'];
+  const text = { 'a/src/screens/desk/money-paths.test.ts': "import { PATHS } from '../../data/money-paths.test';\n" };
+  const files = [...tests, ...Object.keys(text)];
+  assert.deepEqual(
+    namedTests(
+      tests,
+      Object.keys(text),
+      (f) => text[f],
+      (p) => files.includes(p),
+    ),
+    ['a/src/data/money-paths.test.ts'],
+  );
+});
