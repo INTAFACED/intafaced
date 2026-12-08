@@ -317,7 +317,7 @@ export function createSupportRouter(
     ),
 
     /** Operator list — Stage-1 desk spine (no UI required). */
-    listAll: scopedProcedure('support:ops')
+    listAll: scopedProcedure('support:read')
       .input(
         z
           .object({
@@ -339,7 +339,6 @@ export function createSupportRouter(
       .output(z.array(supportTicketSchema))
       .query(async ({ ctx, input }) => {
         try {
-          requireSupportOps(ctx.principal!);
           const asked = input?.filter !== undefined || (input?.sort !== undefined && input.sort !== null) || Boolean(input?.q?.trim());
           if (!asked) {
             if (scope && (await scope.deskIsRestricted())) {
