@@ -39,8 +39,8 @@ export const rateLimitsCopy = defineCopy('developers-rate-limits', {
     'The headers say the same: retry-after, x-ratelimit-reason, x-ratelimit-remaining (0), x-ratelimit-cost, x-ratelimit-limit and x-request-id. Every allowed call carries x-ratelimit-remaining and x-ratelimit-limit, so a program can slow down before it is refused.',
   backoffTitle: 'Backing off after a 429',
   backoffBody:
-    'Wait at least the retry-after seconds before the next try. If that try is refused too, back off exponentially: double the wait each time, up to a cap you choose, and add random jitter to each wait (any value between zero and the wait), so many clients refused together do not all retry at the same moment.',
-  backoffExample: 'For example: wait retry-after, then a random time up to 2 seconds, then up to 4, then up to 8, and so on.',
+    'Wait at least the retry-after seconds before the next try. If that try is refused too, back off exponentially: double the wait each time, up to a cap you choose.',
+  backoffExample: 'For example: wait retry-after, then 2 seconds, then 4, then 8, and so on.',
   formTitle: 'Ask for a higher limit',
   formLead:
     'Ask for a higher refill for one of your live keys, and tell us when a spike in traffic is coming. A reviewer answers every request.',
