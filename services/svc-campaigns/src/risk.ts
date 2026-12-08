@@ -155,7 +155,8 @@ export class RiskService implements RewardGate {
         SELECT account_id, updated_at AS at FROM campaigns.reward_intents WHERE state = 'withheld' AND reason LIKE 'account.%'
       )
       SELECT a.account_id, max(a.at) AS last_at,
-        (SELECT array_agg(DISTINCT s.kind ORDER BY s.kind) FROM campaigns.risk_signals s WHERE s.account_id = a.account_id) AS kinds,
+        (SELECT array_agg(DISTINCT s.kind ORDER BY s.kind) FROM campaigns.risk_signals s
+          WHERE s.account_id = a.account_id AND s.kind IN ('device', 'duplicate_account')) AS kinds,
         (SELECT count(*)::int FROM campaigns.risk_signals s WHERE s.account_id = a.account_id) AS n,
         (SELECT array_agg(DISTINCT i.reason ORDER BY i.reason) FROM campaigns.reward_intents i
           WHERE i.account_id = a.account_id AND i.state = 'withheld' AND i.reason LIKE 'account.%') AS causes,
