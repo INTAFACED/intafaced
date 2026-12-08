@@ -21,7 +21,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
@@ -203,6 +203,43 @@ export function prune(file, src, candidates) {
   return cur;
 }
 
+const SOURCE = /\.[cm]?[jt]sx?$/;
+const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+
+/** The repo path a relative specifier in `from` names, `.js` read as its `.ts`/`.tsx` source, or null. */
+export function resolveSpecifier(from, spec, exists) {
+  const base = posix.normalize(posix.join(posix.dirname(from), spec));
+  const stem = base.replace(/\.[cm]?jsx?$/, '');
+  for (const c of [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.js`, `${stem}.mjs`, `${base}/index.ts`, `${base}/index.tsx`])
+    if (exists(c)) return c;
+  return null;
+}
+
+/**
+ * `files` and every file of `dead` (knip's dead files, baseline included) that imports or re-exports one of them, until
+ * no more: deleting a file must not break a file that still names it. `tracked`: the repo's files.
+ */
+export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync) {
+  const all = new Set(tracked);
+  const out = new Set(files);
+  const exists = (p) => all.has(p);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const d of dead) {
+      if (out.has(d) || !SOURCE.test(d) || !isFile(d)) continue;
+      for (const m of read(d).matchAll(SPECIFIER)) {
+        if (out.has(resolveSpecifier(d, m[1], exists) ?? '')) {
+          out.add(d);
+          grew = true;
+          break;
+        }
+      }
+    }
+  }
+  return [...out];
+}
+
 const git = (args) => spawnSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 });
 
 function main() {
@@ -222,9 +259,13 @@ function main() {
   const removed = [];
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
   for (let r = 1; r <= rounds; r++) {
-    const { added } = compare(findingsOf(runKnip(root)), baseline);
+    const found = findingsOf(runKnip(root));
+    const { added } = compare(found, baseline);
     if (!added.length) break;
-    const files = added.filter((f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f));
+    const deletable = (f) => !f.includes('#') && !JOURNEY.test(f) && !KEEPERS.includes(f);
+    // A file knip already lists as dead (the baseline) that imports or re-exports one deleted here would no longer
+    // compile: it goes too, and so on (mpc/index.ts re-exported the custody.ts the cut left dead).
+    const files = withDeadReferrers(added.filter(deletable), new Set(found.filter(deletable)), git(['ls-files']).stdout.split('\n'));
     const exportsBy = new Map();
     for (const f of added.filter((x) => x.includes('#'))) {
       const [file, name] = f.split('#');

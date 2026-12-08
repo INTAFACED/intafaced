@@ -1,7 +1,7 @@
 // test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prune, unexport } from './test-snap.mjs';
+import { prune, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
 
 test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
   const src = [
@@ -80,4 +80,28 @@ test('prune: JSX and type positions read a name', () => {
 
 test('a file that does not parse is refused, never edited blind', () => {
   assert.throws(() => prune('a.ts', 'const = ;', ['x']), /does not parse/);
+});
+
+test('a dead file that re-exports a deleted one goes with it, transitively; a live one never joins (svc-protocol mpc/index.ts)', () => {
+  const tracked = ['s/mpc/custody.ts', 's/mpc/index.ts', 's/barrel.ts', 's/live.ts'];
+  const text = {
+    's/mpc/index.ts': "export { MpcCustody } from './custody.js';\nexport type { MpcShare } from './custody.js';\n",
+    's/barrel.ts': "export * from './mpc/index.js';\n",
+    's/live.ts': "import { MpcCustody } from './mpc/custody.js';\n",
+  };
+  const read = (f) => text[f] ?? '';
+  const isFile = (f) => tracked.includes(f);
+  assert.equal(resolveSpecifier('s/mpc/index.ts', './custody.js', isFile), 's/mpc/custody.ts');
+  assert.equal(resolveSpecifier('s/barrel.ts', './mpc', isFile), 's/mpc/index.ts', 'a folder reads as its index file');
+  assert.equal(resolveSpecifier('s/barrel.ts', './none.js', isFile), null);
+  assert.deepEqual(withDeadReferrers(['s/mpc/custody.ts'], new Set(['s/mpc/index.ts', 's/barrel.ts']), tracked, read, isFile).sort(), [
+    's/barrel.ts',
+    's/mpc/custody.ts',
+    's/mpc/index.ts',
+  ]);
+  assert.deepEqual(
+    withDeadReferrers(['s/mpc/custody.ts'], new Set(), tracked, read, isFile),
+    ['s/mpc/custody.ts'],
+    'a referrer knip does not list as dead never joins',
+  );
 });
