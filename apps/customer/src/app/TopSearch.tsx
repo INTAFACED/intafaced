@@ -14,7 +14,6 @@ import { usePreferences } from '../shared/preferences';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { isUsdQuote, listings } from '../features/home/screen/select';
-import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
 type Group = 'Payments' | 'Coins' | 'Markets' | 'Pages' | 'Help';
 interface Row {
@@ -321,7 +320,9 @@ function SearchPanel({
   function countMiss() {
     if (counted.current === missKey) return;
     counted.current = missKey;
-    void api.call(NOTIFY_NAV_METRICS_SEARCH_MISS, { kind: 'search_miss' }, { bearer: '' }).catch(() => undefined);
+    void import('@intafaced/contracts/notify-nav-metrics-procedures')
+      .then(({ NOTIFY_NAV_METRICS_SEARCH_MISS }) => api.call(NOTIFY_NAV_METRICS_SEARCH_MISS, { kind: 'search_miss' }, { bearer: '' }))
+      .catch(() => undefined);
   }
   useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
