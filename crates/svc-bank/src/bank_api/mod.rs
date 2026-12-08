@@ -667,8 +667,8 @@ pub fn make_move(
     let moved = partner.move_(
         &MoveRequest {
             key: row.partner_key.clone(),
-            from: from.partner_account(),
-            to: to.partner_account(),
+            from: to.partner_account(),
+            to: from.partner_account(),
             amount,
             payees: None,
         },
