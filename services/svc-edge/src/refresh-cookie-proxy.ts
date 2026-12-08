@@ -21,7 +21,7 @@
 
 const REFRESH_COOKIE_NAME = 'ifc_rt';
 const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
-const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
+const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh/', '/api/identity/trpc/auth.logout'] as const;
 /** Only svc-identity's routes carry the cookie; another upstream's own `auth.*` procedures never do. */
 const IDENTITY_AUTH_PREFIX = '/api/identity/trpc/auth.';
 const IDENTITY_PASSKEY_VERIFY_PATH = '/api/identity/trpc/webauthn.authVerify';
