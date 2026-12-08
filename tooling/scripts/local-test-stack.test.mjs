@@ -2857,7 +2857,7 @@ console.log('local-test-stack: customer folder override checks passed');
       return [entry];
     }
     const at = (...rels) => rels.map((rel) => join(custSrc, rel));
-    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/') return at('features/trade/screen/futures/index.tsx');
     if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
@@ -2913,10 +2913,10 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/trade/positions')
       return at(
         'features/trade/positions/AllVenuesPositions.tsx',
-        'screens/trade/futures/VenueBlotter.tsx',
-        'screens/trade/perps/PerpsFrame.tsx',
+        'features/trade/screen/futures/VenueBlotter.tsx',
+        'features/trade/screen/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
+    if (routePath === '/trade/screener') return at('features/trade/screen/perps/DeskScanner.tsx', 'features/trade/screen/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
     if (routePath === '/learn') return at('features/more/learn/LearnRoom.tsx');

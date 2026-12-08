@@ -50,13 +50,13 @@ import {
 } from '@intafaced/ui/lit/templates';
 import type { OrderBook as WireBook } from '@intafaced/exchange-contract/schemas';
 import { ShellIcon, type ShellIconName } from '../icons';
-import { PriceChart } from '../../screens/trade/chart/PriceChart';
-import { BookPanel } from '../../screens/trade/desk/OrderBook';
-import type { DeskMarket } from '../../screens/trade/desk/market';
+import { PriceChart } from '../../features/trade/screen/chart/PriceChart';
+import { BookPanel } from '../../features/trade/screen/desk/OrderBook';
+import type { DeskMarket } from '../../features/trade/screen/desk/market';
 import type { Candle, Loadable, TickerRow } from '../../data/types';
 // The chart and the book draw with the desk's own sheets, as on the trade desk.
-import '../../screens/trade/desk/desk.css';
-import '../../screens/trade/chart/chart.css';
+import '../../features/trade/screen/desk/desk.css';
+import '../../features/trade/screen/chart/chart.css';
 
 /**
  * The parts of the kit /kit did not show before intafaced issue 9326: type roles, form controls, overlays, the stepper,

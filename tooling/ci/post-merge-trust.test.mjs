@@ -768,7 +768,7 @@ test("a money check break is bisected on its failed steps' configs, read from th
   assert.deepEqual(failingBrowserChecks(job(), steps), [...new Set(steps.values())], 'no step marked failed (a time limit): every config');
   // #14094: the desk runs in its own job; the roll-up job's step, red whenever a part is, names no config of its own.
   const desk = steps.get('Perp desk frame on the demo world');
-  assert.equal(desk, 'apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs');
+  assert.equal(desk, 'apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs');
   assert.ok(readFileSync(MONEY_WORKFLOW_FILE, 'utf8').includes(`- name: ${MONEY_ROLLUP_STEP}\n`), 'the roll-up step is named so');
   const split = [
     { name: 'Perp desk frame (2/2)', steps: [{ name: 'Perp desk frame on the demo world', conclusion: 'failure' }] },

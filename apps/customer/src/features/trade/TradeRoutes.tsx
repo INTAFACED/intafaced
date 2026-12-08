@@ -10,8 +10,8 @@ import { useResource } from '../../shared/resource';
 import { useWhenSet } from '../../shared/outside';
 import { createTradeApi } from './trade-api';
 import { TradingTools } from './TradingTools';
-import { BotsRoom } from '../../screens/trade/copybots/BotsRoom';
-import { CopyRoom } from '../../screens/trade/copybots/CopyRoom';
+import { BotsRoom } from './screen/copybots/BotsRoom';
+import { CopyRoom } from './screen/copybots/CopyRoom';
 import { CalendarRoom, NewsRoom } from './news/NewsRooms';
 import { RiskControl } from './risk/RiskControl';
 import { VaultsRoom } from './vaults/VaultsRoom';
@@ -44,7 +44,7 @@ let catalogueIdentity = 0;
 
 /**
  * The hidden trading modes (Margin, Futures, Options, Copy, Bots, Execution, Quote desk).
- * The spot desk, Markets list, Buy and Convert are the redesigned screens under `screens/trade/`;
+ * The spot desk, Markets list, Buy and Convert are the redesigned screens under `features/trade/screen/`;
  * `/exchange` and `/trade` reach them through the room table, never through here.
  */
 /** A path segment as written; one with broken percent-encoding stays raw, so it reads as an order that is not found. */
@@ -136,7 +136,7 @@ function TradeModeRoutes({ path }: { path: string }) {
   // A trade address that names no mode is the spot desk, which now lives at /trade/spot/:pair.
   useWhenSet(activeMode === 'Spot' ? activeMode : null, () => navigate('/trade', true));
   if (activeMode === 'Spot') return null;
-  // Copy and Bots are complete rooms of their own (screens/trade/copybots); they bring their own mode row.
+  // Copy and Bots are complete rooms of their own (features/trade/screen/copybots); they bring their own mode row.
   if (activeMode === 'Copy') return <CopyRoom path={path} />;
   if (activeMode === 'Bots') return <BotsRoom path={path} />;
   return (

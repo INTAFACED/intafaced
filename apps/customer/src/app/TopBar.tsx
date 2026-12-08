@@ -8,7 +8,7 @@ import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
 import { proCopy } from '../features/home/screen/pro-copy';
-import { BellPopover } from '../screens/notifications/BellPopover';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';

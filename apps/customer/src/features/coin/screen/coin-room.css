@@ -260,7 +260,7 @@
   border-block-end: 0;
 }
 
-/* Side column: the buy card is the desk's ticket (screens/trade/buy/buy.css); Key stats is its own dense panel. */
+/* Side column: the buy card is the desk's ticket (features/trade/screen/buy/buy.css); Key stats is its own dense panel. */
 .coin-room [data-testid='coin-stats'] {
   gap: 0;
   padding-block: 0.25rem;

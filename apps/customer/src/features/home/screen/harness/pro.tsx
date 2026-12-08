@@ -14,7 +14,7 @@ import { usePreferences } from '../../../../shared/preferences';
 import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
 import { TopBar } from '../../../../app/TopBar';
 import Home from '../index';
-import Markets from '../../../../screens/trade/markets';
+import Markets from '../../../trade/screen/markets';
 
 const screen = new URLSearchParams(location.search).get('screen') === 'trade' ? 'trade' : 'home';
 

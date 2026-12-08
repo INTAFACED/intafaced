@@ -12,5 +12,5 @@ const APP = 'apps/customer/src';
 test('a file moves to one contracts home named from its path, features/ dropped', () => {
   assert.equal(homeOf(join(REPO, APP, 'features/pay/schemas.ts')), 'customer-pay-schemas');
   assert.equal(homeOf(join(REPO, APP, 'features/quant/LiveRun.tsx')), 'customer-quant-liverun');
-  assert.equal(homeOf(join(REPO, APP, 'screens/charts/owner-values.ts')), 'customer-screens-charts-owner-values');
+  assert.equal(homeOf(join(REPO, APP, 'features/charts/screen/owner-values.ts')), 'customer-screens-charts-owner-values');
 });

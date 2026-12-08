@@ -19,9 +19,9 @@ import {
 import { draftId, keys, type VenueOrder } from '../../trade';
 import { venueCopy } from '../../trade';
 import { DeskSessionLine, DeskSessionProvider } from '../../trade';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPrivate } from '../../../screens/trade/desk/data';
-import { FillsTable, LoadState, OrdersTable, precisionOf } from '../../../screens/trade/desk/OrderTables';
+import { deskCopy } from '../../trade';
+import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPrivate } from '../../trade';
+import { FillsTable, LoadState, OrdersTable, precisionOf } from '../../trade/screen/desk/OrderTables';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';

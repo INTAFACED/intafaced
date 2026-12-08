@@ -27,9 +27,9 @@ function codeLines(sourceCode) {
 // ---------------------------------------------------------------------------------------------------------------------
 // garden/no-promise-copy: two word lists, one per scope, as the two tests had them.
 //
-// (a) Trade lane, every non-test .ts/.tsx file (was apps/customer/src/screens/trade/copy-no-yet.test.ts).
+// (a) Trade lane, every non-test .ts/.tsx file (was apps/customer/src/features/trade/screen/copy-no-yet.test.ts).
 const TRADE_LANE = [
-  'apps/customer/src/screens/trade/',
+  'apps/customer/src/features/trade/screen/',
   'apps/customer/src/features/trade/',
   'apps/admin/src/components/trade-ops/',
   'apps/admin/src/lib/trade-ops/',
@@ -68,7 +68,7 @@ const PROMISES = [
   /\bd[’']ici là\b/i,
   /\btant que\b[^.]{0,60}\b(?:connect|publi|activ|configur|disponible|fournis|nommé)/i,
 ];
-const OTHER_LANES = ['/screens/trade/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
+const OTHER_LANES = ['/features/trade/screen/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
 /** Phrases that state where one record or one request stands today; each is cut out of its line before the check. */
 const FACTS = [
   ['Not signed out yet. Reloading would sign you back in.', 'the session is still active; says what a reload does'],
@@ -370,7 +370,7 @@ const noScreenLiteral = {
 const OWN_GAP_FOLDERS = [
   'app/',
   'features/home/screen/',
-  'screens/notifications/',
+  'features/notifications/screen/',
   'features/notifications/screen/',
   'features/public/',
   'features/protocol/',
