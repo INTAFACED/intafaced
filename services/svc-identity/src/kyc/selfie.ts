@@ -199,7 +199,7 @@ export class KycSelfieDesk {
       throw err;
     }
     // After commit: a crash here leaves an unreferenced ciphertext row, never a selfie pointing at nothing.
-    for (const id of replaced) await vault.deleteFor(id, { kind: 'owner', userId }).catch(() => undefined);
+    for (const _id of replaced) await vault.deleteFor(stored.id, { kind: 'owner', userId }).catch(() => undefined);
     return view;
   }
 
