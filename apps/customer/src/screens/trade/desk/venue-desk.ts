@@ -44,7 +44,7 @@ export function slippageLimit(side: VenueSide, best: VenueBestPrices | null, bps
   const one = parseAmount('10000');
   if (price <= 0n || step <= 0n || ratio < 0n) return null;
   // Scaled bigint times a scaled ratio: divide by the scale of `one` to stay in the same units.
-  const moved = side === 'buy' ? (price * (one + ratio)) / one : (price * (one - ratio)) / one;
+  const moved = side === 'buy' ? (price * (one + ratio * 10n)) / one : (price * (one - ratio)) / one;
   if (moved <= 0n) return null;
   const limit = venueBound(side, { moved: formatAmount(moved), reference: formatAmount(price), tick });
   return parseAmount(limit) > 0n ? limit : null;
