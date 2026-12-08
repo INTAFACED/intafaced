@@ -421,7 +421,10 @@ export async function authorizeVenueAction(
   input: { userId: string; address: string; action: VenueWalletAction },
   now: Date = new Date(),
 ): Promise<{ address: string; action: VenueWalletAction; live: true; expiresAt: string }> {
-  const row = await assertVenueConnectionLive(deps, input, now);
+  // A deposit is the person's own transfer into their venue account, so it needs only a connected wallet.
+  const kept =
+    input.action === 'deposit' ? await deps.store.find(input.userId, deps.chainId(), toChecksum(input.address.toLowerCase())) : null;
+  const row = kept && kept.revokedAt === null ? kept : await assertVenueConnectionLive(deps, input, now);
   return { address: row.address, action: input.action, live: true, expiresAt: row.expiresAt.toISOString() };
 }
 
