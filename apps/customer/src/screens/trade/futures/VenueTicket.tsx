@@ -566,7 +566,7 @@ export function Ticket({
         }),
       );
     }
-    let effectivePrice = askedPrice;
+    const effectivePrice = askedPrice;
     let corrected: { asked: string; applied: string } | null = null;
     let outsideBand: string | null = null;
 
@@ -574,8 +574,7 @@ export function Ticket({
       const check = clampToBand(askedPrice, band, market.tickSize);
       if (check.outside) {
         if (adjustPrice) {
-          effectivePrice = check.adjusted;
-          corrected = { asked: askedPrice, applied: effectivePrice };
+          corrected = { asked: askedPrice, applied: check.adjusted };
           setPriceCorrected(corrected);
         } else {
           outsideBand = r('Price outside band', {
