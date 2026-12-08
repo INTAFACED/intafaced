@@ -38,7 +38,7 @@ export function equityOf(journal: TradeJournal): {
     points,
     made: formatAmount(made),
     rules: formatAmount(rules),
-    gap: formatAmount(sub(rules, made)),
+    gap: formatAmount(sub(made, rules)),
     left: ordered.length - points.length,
   };
 }
