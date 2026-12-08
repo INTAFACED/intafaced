@@ -84,7 +84,7 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
         ws.terminate();
         continue;
       }
-      alive.delete(ws);
+      alive.add(ws);
       try {
         ws.ping();
       } catch {
