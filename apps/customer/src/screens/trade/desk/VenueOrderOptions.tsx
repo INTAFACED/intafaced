@@ -54,8 +54,6 @@ function NotOfferedChips({ types }: { types: readonly string[] }) {
           key={x}
           tone="quiet"
           size="sm"
-          disabled
-          aria-disabled="true"
           aria-label={`${word(v, 'type', x)}: ${v('Not offered')}`}
           data-not-offered={x}
         >
