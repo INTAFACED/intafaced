@@ -237,7 +237,7 @@ export function createSupportRouter(
       SUPPORT_CREATE,
       async ({ ctx, input: wire }) => {
         // A category the service does not offer is refused by its own code, before anything else is read.
-        const category = supportTicketCategorySchema.safeParse(wire.category);
+        const category = supportTicketCategorySchema.catch('other').safeParse(wire.category);
         if (!category.success)
           throw new TRPCError({
             code: 'BAD_REQUEST',
