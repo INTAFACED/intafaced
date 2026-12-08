@@ -38,7 +38,7 @@ const PRESET_LABEL: Record<Preset, ApiKeysPlainKey> = {
   custom: 'presetCustom',
 };
 const PRESET_SUMMARY: Record<Preset, ApiKeysPlainKey> = {
-  read: 'presetSummaryRead',
+  read: 'presetSummaryCustom',
   trade: 'presetSummaryTrade',
   lead: 'presetSummaryLead',
   copy: 'presetSummaryCopy',
