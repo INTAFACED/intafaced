@@ -344,7 +344,7 @@ export class SignalDesk {
     // A repeat of an alert id answers what the first one got, whatever the webhook's state now.
     const [stored] = await this.ports.sql<Array<{ status: number; body: Record<string, unknown> }>>`
       SELECT status, body FROM trade.signal_alert_results WHERE webhook_id = ${hook.id} AND alert_id = ${alertId}`;
-    if (stored) return { status: stored.status, body: stored.body };
+    if (stored) throw new SignalError('This alert id was already received', 'trade.signal_duplicate', 409);
 
     if (hook.state === 'paused') throw new SignalError('This webhook is paused', 'trade.signal_paused', 409);
     if (hook.state === 'ended') throw new SignalError('This webhook has ended', 'trade.signal_webhook_ended', 410);
