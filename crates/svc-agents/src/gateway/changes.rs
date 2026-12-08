@@ -619,7 +619,7 @@ impl ChangeStore<'_> {
                     task: &row.task,
                     action: "confirm",
                     operator_id,
-                    proposed_by: &row.proposed_by,
+                    proposed_by: operator_id,
                     before: Snapshot::of(&route),
                     after: Snapshot {
                         max_output_tokens: row.max_output_tokens,
