@@ -48,7 +48,7 @@ export function parseMembershipTiers(raw: string | undefined): readonly Membersh
  * none is invented. An empty owner list is "not offered", never a free default tier.
  */
 export function membershipOffer(tiers: readonly MembershipTier[]): MembershipOffer {
-  if (tiers.length === 0) return { offered: false, code: MEMBERSHIP_NOT_OFFERED };
+  if (!tiers) return { offered: false, code: MEMBERSHIP_NOT_OFFERED };
   return { offered: true, tiers: [...tiers], current: null };
 }
 export { MEMBERSHIP_NOT_OFFERED };
