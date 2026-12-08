@@ -3279,7 +3279,7 @@ export class UserVenueDoor {
     if (withdrawn) return { actionKey: key, outcome: withdrawn, readBack: null, replayed: true };
     // J-cex-spot-04 #7: an action never sent to the venue whose request deadline has passed is refused before storing
     // the signature or sending to the venue (replays and read-backs of bytes already sent are never refused here).
-    if (!row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
+    if (row.signature && deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
       throw new UserVenueDoorError('the request deadline has passed; nothing was sent or locked', 'trade.request_expired', 400);
     }
     // One request sends a key at a time: a second one at the same moment is told to retry, never raced to the venue.
