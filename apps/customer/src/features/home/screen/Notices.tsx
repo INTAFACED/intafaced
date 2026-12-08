@@ -71,7 +71,9 @@ export function HomeNotices() {
     () => homeNotices(lastStatus, lastAnnouncement, now, limit),
     [lastStatus, lastAnnouncement, now, limit],
   );
-  if (banner.length === 0 && strip.length === 0 && !stripUnset) return null;
+  // The strip says it is not set while it has nothing to list.
+  const showUnset = stripUnset || (config.resource.status === 'ready' && strip.length === 0);
+  if (banner.length === 0 && strip.length === 0 && !showUnset) return null;
   return (
     <div data-testid="home-notices" className="lt-stack">
       {banner.map((notice) => (
@@ -80,7 +82,7 @@ export function HomeNotices() {
       {strip.map((notice, index) => (
         <NoticeRow key={notice.id} notice={notice} banner={false} all={index === 0} />
       ))}
-      {stripUnset ? <StripUnset /> : null}
+      {showUnset ? <StripUnset /> : null}
     </div>
   );
 }
