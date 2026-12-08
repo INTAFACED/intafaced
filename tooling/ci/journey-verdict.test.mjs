@@ -2538,8 +2538,27 @@ test('planted, the #14444 replay: a stricter test and its unbuilt entries land i
   );
   // Planted: a listed step that passes on the head is red: it is no stricter test's red.
   assert.deepEqual(own(run({ 'J-derivatives-27#9': 'expected' })), [
-    ['J-derivatives-27#9', 'this pull request adds it as unbuilt after a stricter test, but it passes on this head'],
+    [
+      'J-derivatives-27#9',
+      'this pull request adds it as unbuilt after a stricter test, but it passes on this head: only a step the stricter test fails may be listed',
+    ],
   ]);
+  // Planted (CI review on ca8ba4540d): skipped or missing on the head proves nothing, so it holds too.
+  assert.deepEqual(
+    own(run({ 'J-derivatives-27#9': 'skipped' })).map(([k, why]) => [k, /is skipped on this head/.test(why)]),
+    [
+      ['J-derivatives-27#9', true],
+      ['J-derivatives-27#9', false],
+    ],
+  );
+  const without27 = ownReport(
+    ...venue.filter((k) => k !== 'J-derivatives-27#9').map((k) => ownSpec(k.replace('#', ' #'), 'unexpected', `${k.split('#')[0]}.pw.mjs`)),
+    ownSpec('J-a-01 #1', 'expected', 'J-a-01.pw.mjs'),
+  );
+  assert.ok(
+    own(without27).some(([k, why]) => k === 'J-derivatives-27#9' && /is missing on this head/.test(why)),
+    JSON.stringify(own(without27)),
+  );
   // Planted: a red the entries don't name still holds (a builder can't excuse a break beside the stricter test).
   assert.deepEqual(
     own(run({ 'J-a-01#1': 'unexpected' })).map(([k]) => k),

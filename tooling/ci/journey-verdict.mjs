@@ -856,14 +856,17 @@ export function judgeOwn({
       no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
     else if (m) no(step, m.why, true, mark);
   }
-  // An entry this pull request adds as unbuilt after a stricter test (judge(), addedAfterStricterTest) must fail here: one
-  // that passes on its head is no stricter test's red, and on main its entry would read "called unbuilt, but passed".
+  // An entry this pull request adds as unbuilt after a stricter test (judge(), addedAfterStricterTest) must fail here, ran
+  // and failed: one that passes is no stricter test's red (on main it would read "called unbuilt, but passed"), and one
+  // skipped or missing proves nothing (CI review on ca8ba4540d).
   for (const e of headAddedEntries) {
     const s = states[e.step];
-    if (s === 'passed' || s === 'flaky')
+    if (s !== 'failed')
       no(
         e.step,
-        `this pull request adds it as unbuilt after a stricter test, but it ${s === 'flaky' ? 'passed on its retry' : 'passes'} on this head`,
+        `this pull request adds it as unbuilt after a stricter test, but it ${
+          s === 'flaky' ? 'passed on its retry' : s === 'passed' ? 'passes' : s === undefined ? 'is missing' : `is ${s}`
+        } on this head: only a step the stricter test fails may be listed`,
         moneyAt(e.step),
       );
   }
