@@ -26,7 +26,7 @@ export const TAB_STAFF_AREA = {
   money: 'payments',
   trade: 'trading',
   pay: 'payments',
-  cards: 'cards',
+  cards: 'payments',
   documents: 'documents',
   tickets: 'accounts',
   developer: 'accounts',
