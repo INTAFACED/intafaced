@@ -532,7 +532,7 @@ pub fn findings_json(findings: &[&str]) -> Json {
             .map(|c| {
                 Json::obj([
                     ("code", Json::str(*c)),
-                    ("blocksPublishing", Json::Bool(true)),
+                    ("blocksPublishing", Json::Bool(c.starts_with("agents.own."))),
                 ])
             })
             .collect(),
