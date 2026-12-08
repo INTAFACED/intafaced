@@ -57,7 +57,7 @@ function Overview({ rows }: { rows: readonly Campaign[] }) {
         {overviewOf(rows).map(({ label, count }) => (
           <div key={label} data-testid="campaigns-count">
             <dt>{label}</dt>
-            <dd>{count === 0 ? 'None yet' : count}</dd>
+            <dd>{count}</dd>
           </div>
         ))}
       </dl>
