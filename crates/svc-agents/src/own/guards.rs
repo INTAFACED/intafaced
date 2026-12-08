@@ -384,7 +384,7 @@ pub fn guarded_engine_run(
     }
     let reply = test_engine_reply(ask);
     if let Some(types) = &schema
-        && !reply_types(&reply)
+        && reply_types(&reply)
             .iter()
             .any(|t| types.iter().any(|s| s == t))
     {
