@@ -291,14 +291,17 @@
 :where(.pd) .lo-radios {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 0.5714rem;
   margin-block-start: 0.2857rem;
 }
+/* A row 16 tall, its dot filling 10% while the row is under the pointer or pressed, as his zoom and crosshair rows do
+   (project-state issue 4571); the rows keep their 24 pitch by the gap between them. */
 :where(.pd) .lo-radio-row {
   display: flex;
   align-items: center;
   gap: 0.5714rem;
-  min-height: 1.7143rem;
+  min-height: 1.1429rem;
+  line-height: 1.1429rem;
   color: var(--lo-text);
   font-size: var(--lit-type-body-size);
   cursor: pointer;
@@ -314,6 +317,9 @@
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
+}
+.pd .lo-radio-row:is(:hover, :active) > input.lo-radio:not(:checked, :disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd input.lo-radio:hover {
   border-color: color-mix(in srgb, var(--lit-text-1) 26%, var(--lit-line-strong));
