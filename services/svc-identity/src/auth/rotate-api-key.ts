@@ -111,7 +111,6 @@ export async function rotateApiKey(
     }
     const now = options.now ?? new Date();
     const overlap = options.overlapSeconds ?? 0;
-    await sql`UPDATE api_keys SET rotated_from = ${old.id} WHERE id = ${minted.id} AND user_id = ${input.userId}`;
     if (overlap > 0) {
       const endsAt = new Date(now.getTime() + overlap * 1000);
       const kept = await sql`
