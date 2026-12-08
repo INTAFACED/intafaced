@@ -448,8 +448,8 @@ export function VenueCancelMany({
       draft.current = null;
       const legs = answer.outcome.legs ?? [];
       setLines(
-        sent.map((o, i) => {
-          const leg = legs[i];
+        sent.map((o) => {
+          const leg = legs[0];
           const ok = leg?.accepted === true;
           return {
             id: o.venueClientOrderId,
