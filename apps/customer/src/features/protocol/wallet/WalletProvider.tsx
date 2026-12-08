@@ -381,12 +381,12 @@ export function WalletProvider({
     if (!connected) return;
     setProblem(null);
     try {
-      await connected.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(configured) }] });
+      await connected.provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(chainId ?? configured) }] });
       setChainId(parseChainId(await connected.provider.request({ method: 'eth_chainId' })));
     } catch {
       setProblem(t('switchFailed'));
     }
-  }, [connected, configured, t]);
+  }, [connected, chainId, configured, t]);
   // The person's own INTAFACED wallet signs on any network and asks nothing to switch, so it follows the room.
   useWhenSet(connected?.info.rdns === EMBEDDED_WALLET_RDNS ? configured : null, () => void switchNetwork());
 
