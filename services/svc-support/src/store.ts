@@ -2647,13 +2647,6 @@ export class PostgresSupportStore implements SupportStore {
         RETURNING ticket_id, escalated_by, reason, citations, grounding, summary, created_at
       `,
       );
-      await insertEvent(tx, {
-        ticketId: input.caseFile.ticketId,
-        kind: 'escalated',
-        actorId: input.actorId,
-        actorRole: 'operator',
-        note: input.note,
-      });
       return { status: 'ok', caseFile: caseFileFromPg(rows[0]!) };
     });
   }
