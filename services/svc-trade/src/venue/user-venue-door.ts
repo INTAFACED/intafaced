@@ -1089,6 +1089,11 @@ function isServerCaller(caller: DoorCaller | undefined): boolean {
   return caller?.agentAccount === true || caller?.liveRun === true || caller?.convert === true || caller?.protectionEngine === true;
 }
 
+/** The sign-in (`fam`) a session key's approval was made in: `session-key:<user>:<venue>:<fam>.<n>`. */
+function signInOfSessionKey(businessKey: string): string | undefined {
+  return /:([A-Za-z0-9_-]+)\.\d+$/.exec(businessKey)?.[1];
+}
+
 const TOGETHER_OWNER_ONLY =
   "orders signed together are signed by the account owner's wallet or this sign-in's own trading session key; an agent's key signs each order on its own, under its cap";
 
@@ -3193,19 +3198,14 @@ export class UserVenueDoor {
   }
 
   /**
-   * A trading session's key signs only in the sign-in that started it (J-wallet-22 #8: the key "ends at its expiry, when
-   * you end the session, or when you sign out"). A sign-out cannot revoke it at the venue without the owner's wallet, so
-   * the door ends it here: an agent key approved under `session-key:<user>:<venue>:<fam>.<n>` is refused for any other
-   * sign-in (`fam`), or a credential with none, before anything is stored or sent. Other agents (a named key the
-   * owner approved through the plain door) are not session keys and are not bound to a sign-in.
-   */
-  /**
    * Who signs orders together (J-derivatives-03 #9): the account owner's wallet, or the person's own trading session key
    * of this sign-in at their own desk (session-key.ts: approved by the owner's wallet under `session-key:` for this
    * sign-in, made on their device). Each order in the action is still checked and counted on its own: the order checks,
    * the largest instant order, the daily loss limit (`dailyLossAdmits` takes every order) and the venue's own count of
    * actions. Every other agent key (an assistant's, an agent account's, a run's or a protection's, all held by us and
    * counted one order at a time against the person's cap, agent-cap.ts) is refused `trade.venue_together_owner_only`.
+   * The rule: the desk places the person's orders with their session key, no prompt (J-wallet-22 #8), and a reverse is
+   * "signed once where the venue takes them together" (J-derivatives-03 #9).
    */
   private async assertMaySignTogether(
     principal: Principal,
@@ -3229,15 +3229,22 @@ export class UserVenueDoor {
         row.businessKey.startsWith(SESSION_KEY_PREFIX) &&
         row.signature !== null &&
         row.prepared.signer.role === 'owner' &&
-        /:([A-Za-z0-9_-]+)\.\d+$/.exec(row.businessKey)?.[1] === fam,
+        signInOfSessionKey(row.businessKey) === fam,
     );
   }
 
+  /**
+   * A trading session's key signs only in the sign-in that started it (J-wallet-22 #8: the key "ends at its expiry, when
+   * you end the session, or when you sign out"). A sign-out cannot revoke it at the venue without the owner's wallet, so
+   * the door ends it here: an agent key approved under `session-key:<user>:<venue>:<fam>.<n>` is refused for any other
+   * sign-in (`fam`), or a credential with none, before anything is stored or sent. Other agents (a named key the
+   * owner approved through the plain door) are not session keys and are not bound to a sign-in.
+   */
   private async assertSessionKeyOfThisSignIn(principal: Principal, signerAddress: string): Promise<void> {
     const address = (signerAddress ?? '').toLowerCase();
     const signIns = (await this.deps.store.agentApprovals(principal.userId, address))
       .filter((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX))
-      .map((row) => /:([A-Za-z0-9_-]+)\.\d+$/.exec(row.businessKey)?.[1]);
+      .map((row) => signInOfSessionKey(row.businessKey));
     if (signIns.length === 0) return;
     const fam = (principal.fam ?? '').trim();
     if (!fam || !signIns.includes(fam)) {
