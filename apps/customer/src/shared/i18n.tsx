@@ -30,10 +30,24 @@ export interface CopyCatalog<T extends Record<string, CopyMessage>> {
 }
 type Dictionaries<T> = Partial<Record<Exclude<UiLocale, 'en'>, Written<T>>>;
 type Registered = { en: Record<string, CopyMessage> } & Partial<Record<UiLocale, Partial<Record<string, CopyMessage>>>>;
+/** For a language whose text is in a file of its own, the keys of each catalog it left in English (scripts/copy-languages.mjs). */
+type Late = Partial<Record<UiLocale, readonly string[]>>;
+type LanguageFile = Record<string, Partial<Record<string, CopyMessage>>>;
 const registered = new Map<string, Registered>();
+const late = new Map<string, Late>();
+const translators = new Map<string, Map<UiLocale, ReturnType<typeof createTranslator>>>();
 const listeners = new Set<() => void>();
 let revision = 0;
 let renderingLanguages: Set<UiLocale> | undefined;
+/**
+ * A language file the build put beside a script file (scripts/copy-languages.mjs): where it is, and once asked for, its
+ * arrival. Each catalog with copy in it names its file in each language.
+ */
+type Shelf = { url: string; language: UiLocale; arrival?: Promise<void>; here: boolean };
+const shelves = new Map<string, Shelf>();
+/** How many files in each language are not here yet. */
+const waiting = new Map<UiLocale, number>();
+const languageListeners = new Set<() => void>();
 
 /** Match the enumerable own entries validated and expanded at registration. */
 function hasWrittenEntry(values: Partial<Record<string, CopyMessage>> | undefined, key: string): boolean {
@@ -66,33 +80,21 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   namespace: string,
   en: T,
   written: Dictionaries<T> = {},
+  /** Written by the build (scripts/copy-languages.mjs), never by hand: the languages whose text comes in a file of its own. */
+  comesLater?: Late,
 ): CopyCatalog<T> {
-  const placeholders = (value: CopyMessage) => {
-    const text = typeof value === 'string' ? value : value.other;
-    return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort().join(',');
-  };
   for (const [key, source] of Object.entries(en)) {
     const forms = formsOf(source);
     if (typeof source !== 'string' && !isPluralMessage(source)) throw new Error(`Malformed plural UI message: ${namespace}.${key}`);
     if (forms.some(([, text]) => typeof text !== 'string' || !text.trim()))
       throw new Error(`Empty authored UI message: ${namespace}.${key}`);
   }
-  for (const [code, dictionary] of Object.entries(written)) {
-    if (canonicalUiLocale(code) !== code || code === 'en') throw new Error(`Unsupported authored UI locale: ${code}`);
-    for (const [key, translated] of Object.entries(dictionary ?? {})) {
-      if (!Object.hasOwn(en, key)) throw new Error(`Unknown authored UI key: ${namespace}.${key}`);
-      if (
-        !hasWrittenEntry(dictionary, key) ||
-        typeof translated !== typeof en[key] ||
-        formsOf(translated as CopyMessage).some(([, text]) => typeof text !== 'string' || !text.trim()) ||
-        placeholders(translated as CopyMessage) !== placeholders(en[key]!)
-      ) {
-        throw new Error(`Translation placeholder mismatch: ${namespace}.${key} (${code})`);
-      }
-    }
-  }
+  for (const [code, dictionary] of Object.entries(written)) checkWritten(namespace, en, code, dictionary ?? {});
   const messages: Registered = { en, ...written };
   registered.set(namespace, messages);
+  const cache = new Map<UiLocale, ReturnType<typeof createTranslator>>();
+  translators.set(namespace, cache);
+  if (comesLater) late.set(namespace, comesLater);
   revision++;
   for (const changed of listeners) changed();
   const expand = (values: Partial<Record<string, CopyMessage>>) => {
@@ -101,7 +103,6 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
       if (value !== undefined && hasWrittenEntry(values, key)) entries.push([namespace + '.' + key, value]);
     return Object.fromEntries(entries);
   };
-  const cache = new Map<UiLocale, ReturnType<typeof createTranslator>>();
   function forLocale(locale: UiLocale): LocaleCopy<T> {
     const canonical = canonicalUiLocale(locale);
     if (!canonical) throw new Error(`Unsupported interface language: ${locale}`);
@@ -135,6 +136,7 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   }
   function Copy<K extends keyof T & string>(props: CopyProps<T, K>): JSX.Element {
     const { language } = usePreferences();
+    useCopyLanguage(language);
     const current = forLocale(language);
     return (
       <span lang={current.languageFor(props.k)} dir={current.directionFor(props.k)} data-i18n={namespace + '.' + props.k}>
@@ -144,6 +146,7 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   }
   function useCopy() {
     const { language } = usePreferences();
+    useCopyLanguage(language);
     return { ...forLocale(language), Copy };
   }
   function t<K extends keyof T & string>(key: K, ...args: Args<T[K]>): string {
@@ -151,16 +154,116 @@ export function defineCopy<const T extends Record<string, CopyMessage>>(
   }
   function coverage(locale: UiLocale) {
     const keys = Object.keys(en);
-    const missing = keys.filter((key) => !hasWrittenEntry(messages[locale], key));
+    const missing = missingIn(namespace, messages, locale);
     return { namespace, locale, total: keys.length, translated: keys.length - missing.length, missing };
   }
   return { namespace, t, Copy, useCopy, forLocale, coverage };
 }
 
+function placeholders(value: CopyMessage) {
+  const text = typeof value === 'string' ? value : value.other;
+  return [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]))].sort().join(',');
+}
+
+/** A language's text for one catalog is refused unless every key is the English one's, in the same shape and placeholders. */
+function checkWritten(namespace: string, en: Record<string, CopyMessage>, code: string, dictionary: Partial<Record<string, CopyMessage>>) {
+  if (canonicalUiLocale(code) !== code || code === 'en') throw new Error(`Unsupported authored UI locale: ${code}`);
+  for (const [key, translated] of Object.entries(dictionary)) {
+    if (!Object.hasOwn(en, key)) throw new Error(`Unknown authored UI key: ${namespace}.${key}`);
+    if (
+      !hasWrittenEntry(dictionary, key) ||
+      typeof translated !== typeof en[key] ||
+      formsOf(translated as CopyMessage).some(([, text]) => typeof text !== 'string' || !text.trim()) ||
+      placeholders(translated as CopyMessage) !== placeholders(en[key]!)
+    ) {
+      throw new Error(`Translation placeholder mismatch: ${namespace}.${key} (${code})`);
+    }
+  }
+}
+
+/** The keys a language leaves in English: from its text once it is here, else as the build counted them. */
+function missingIn(namespace: string, catalogs: Registered, locale: UiLocale): string[] {
+  const coming = catalogs[locale] === undefined ? late.get(namespace)?.[locale] : undefined;
+  if (coming) return [...coming];
+  return Object.keys(catalogs.en).filter((key) => !hasWrittenEntry(catalogs[locale], key));
+}
+
+/** One catalog takes its text in a language that arrived in a file of its own. */
+function takeLanguage(namespace: string, code: UiLocale, dictionary: Partial<Record<string, CopyMessage>> | undefined) {
+  const catalogs = registered.get(namespace);
+  if (!catalogs || !dictionary) return;
+  checkWritten(namespace, catalogs.en, code, dictionary);
+  (catalogs as Partial<Record<UiLocale, Partial<Record<string, CopyMessage>>>>)[code] = dictionary;
+  translators.get(namespace)?.delete(code);
+}
+
+/** Fetches one language file, once; each catalog in it takes its part. One that fails leaves the English. */
+function fetchShelf(shelf: Shelf): Promise<void> {
+  shelf.arrival ??= import(/* @vite-ignore */ shelf.url)
+    .then(({ default: file }: { default: LanguageFile }) => {
+      for (const [namespace, dictionary] of Object.entries(file)) takeLanguage(namespace, shelf.language, dictionary);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      shelf.here = true;
+      waiting.set(shelf.language, (waiting.get(shelf.language) ?? 1) - 1);
+      revision++;
+      for (const changed of [...listeners, ...languageListeners]) changed();
+    });
+  return shelf.arrival;
+}
+
+/**
+ * What each script file says as it runs (scripts/copy-languages.mjs): its language files, named beside `base`, and the
+ * catalogs in it. The reader's own language is fetched at once, before the page draws what the file holds.
+ */
+function shelve(base: string, files: Partial<Record<UiLocale, string>>, namespaces: readonly string[]) {
+  for (const [language, name] of Object.entries(files) as [UiLocale, string][]) {
+    const url = new URL(name, base).href;
+    if (shelves.has(url) || !namespaces.some((namespace) => late.get(namespace)?.[language])) continue;
+    shelves.set(url, { url, language, here: false });
+    waiting.set(language, (waiting.get(language) ?? 0) + 1);
+  }
+  void loadCopyLanguage(currentPreferences().language);
+}
+(globalThis as Record<symbol, unknown>)[Symbol.for('intafaced.copy-files')] = shelve;
+
+/** Whether every catalog loaded so far has its text in this language. English always has. */
+export function copyLanguageHere(locale: UiLocale): boolean {
+  return !waiting.get(locale);
+}
+
+/**
+ * Fetches a language's files for every catalog loaded so far, for a person who reads it; settles once all are here (or
+ * failed, leaving English). The app's first draw and each part loaded on demand (shared/lazy-room.ts) wait for it, so
+ * nothing is drawn in English first.
+ */
+export function loadCopyLanguage(locale: UiLocale): Promise<void> {
+  const waits: Promise<void>[] = [];
+  if (copyLanguageHere(locale)) return Promise.resolve();
+  for (const shelf of shelves.values()) if (shelf.language === locale && !shelf.here) waits.push(fetchShelf(shelf));
+  return Promise.all(waits).then(() => undefined);
+}
+
+/** A component drawn in a language whose files have not all arrived (the person just chose it) draws again once they are here. */
+function useCopyLanguage(locale: UiLocale) {
+  const here = useSyncExternalStore(
+    (notify) => {
+      languageListeners.add(notify);
+      return () => {
+        languageListeners.delete(notify);
+      };
+    },
+    () => copyLanguageHere(locale),
+    () => true,
+  );
+  if (!here) void loadCopyLanguage(locale);
+}
+
 export function customerCopyCoverage(locale: UiLocale) {
   return [...registered].map(([namespace, catalogs]) => {
     const keys = Object.keys(catalogs.en);
-    const missing = keys.filter((key) => !hasWrittenEntry(catalogs[locale], key));
+    const missing = missingIn(namespace, catalogs, locale);
     return { namespace, total: keys.length, translated: keys.length - missing.length, missing };
   });
 }
