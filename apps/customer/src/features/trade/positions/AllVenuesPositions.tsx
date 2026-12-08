@@ -4,7 +4,7 @@ import { ScrollTable, Waiting } from '../../more';
 import { useFocusOn } from '../../../shared/focus-on';
 import { useReveal } from '../../../shared/reveal';
 import { TabList, usePolled } from '../../protocol';
-import { closeWorstPrice } from '../../../screens/trade/futures/VenueBlotter';
+import { closeWorstPrice } from '../../../screens/trade/futures/close-prices';
 import { compareDecimal } from '../../../data/decimal';
 import {
   canonicalDecimal,

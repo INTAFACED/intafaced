@@ -68,10 +68,21 @@ export function Section({ title, children, ...rest }: Omit<ComponentPropsWithout
 }
 
 /** A table in a region of its own, named, that scrolls by keyboard when it is wider than the room. */
-export function ScrollTable({ label, headers, children }: { label: string; headers: readonly ReactNode[]; children: ReactNode }) {
+export function ScrollTable({
+  label,
+  headers,
+  stack,
+  children,
+}: {
+  label: string;
+  headers: readonly ReactNode[];
+  /** Too many columns for its panel: each row stacks as labelled fields (every cell carries `data-label`). */
+  stack?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div role="region" aria-label={label} tabIndex={0}>
-      <table className="lt-table">
+      <table className="lt-table" data-stack={stack ? 'always' : undefined}>
         <thead>
           <tr>
             {headers.map((head, index) => (

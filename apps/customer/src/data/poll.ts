@@ -172,7 +172,7 @@ function hashUnit(text: string): number {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-export function documentVisibility(): VisibilitySource {
+function documentVisibility(): VisibilitySource {
   return {
     isVisible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
     subscribe(listener) {

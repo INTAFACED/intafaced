@@ -39,7 +39,7 @@
  * only unstarted job is waiting for a runner reads `queued` (42542683115, its scoreboard job, at 03:13 UTC); and a job
  * waiting on `needs` is not listed until it is created (42542683115's jobs at 02:49 UTC listed no scoreboard job).
  */
-import { runJobs } from './run-jobs.mjs';
+import { runJobs, runJobsUntil } from './run-jobs.mjs';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isBudgetResponse } from './api-budget.mjs';
@@ -52,6 +52,10 @@ export const DEFER_MARK = "Deferred: main's journeys or the cap come first";
 /** The release reads only runs created this recently (the runs list's cost: windowRuns); a deferred run older than this
  *  is let go by the seal waiting on it instead (strandedWhy). */
 export const RELEASE_WINDOW_MS = 6 * 3600_000;
+/** How long the release reads before it stops, well inside its job's 10-minute timeout (real-app-journeys.yml): a job
+ *  that times out ends main's whole run `cancelled` (toRelease). */
+export const RELEASE_BUDGET_MS = 6 * 60_000;
+const STARTED = Date.now();
 /** The most runs one release re-runs, so one call can't flood the queue. */
 export const RELEASE_MAX = 40;
 /** The most hand-dispatched full runs off main that hold runners at once. */
@@ -126,9 +130,14 @@ export async function dispatchBusy(runs, jobsOf, self) {
  * and its touch job marked it deferred. A run whose jobs can't be read is passed over, as in mainWaiting: GitHub answers
  * 502 every time on a 64-shard run's jobs page (runs 43984802314 and 44002204748, 17 Nov 2026), and one such run in the
  * window threw the whole release, leaving intafaced #8729's deferred journeys run unreleased for 40 minutes. A 403 or 429
- * still stops it. Pure apart from `jobsOf`. Returns ids, oldest first, at most RELEASE_MAX.
+ * still stops it. Pure apart from `jobsOf` and `release`. Returns ids, oldest first, at most RELEASE_MAX.
+ *
+ * `release(id)`, when given, lets each one go as soon as it is found, and no run is read once `deadline` (a time in ms)
+ * has passed: a release that ran out its job's timeout let nothing go and ended main's whole run `cancelled` though
+ * every shard passed (main's run 48039996650, 8 Dec 2026, its release job timed out at 10 minutes reading every page of
+ * each pull request run's jobs), so main counted as neither green nor red and no map was built from it.
  */
-export async function toRelease(runs, jobsOf, now = Date.now()) {
+export async function toRelease(runs, jobsOf, now = Date.now(), { release = null, deadline = Infinity, clock = Date.now } = {}) {
   const newest = new Map();
   for (const r of runs ?? []) {
     if (!r || r.head_branch === 'main' || !['pull_request', 'workflow_dispatch'].includes(r.event)) continue;
@@ -139,6 +148,10 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
   const out = [];
   for (const r of [...newest.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))) {
     if (r.status !== 'completed' || now - Date.parse(r.created_at) > RELEASE_WINDOW_MS) continue;
+    if (clock() > deadline) {
+      console.log(`::notice::the release's time is up; runs from ${r.id} on are left to the next main run or their seal`);
+      break;
+    }
     let jobs;
     try {
       jobs = await jobsOf(r.id);
@@ -148,7 +161,10 @@ export async function toRelease(runs, jobsOf, now = Date.now()) {
       continue;
     }
     const touch = Array.isArray(jobs) ? jobs.find((j) => j?.name === TOUCH_JOB) : null;
-    if ((touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success')) out.push(r.id);
+    if ((touch?.steps ?? []).some((st) => st?.name === DEFER_MARK && st?.conclusion === 'success')) {
+      out.push(r.id);
+      if (release) await release(r.id);
+    }
     if (out.length >= RELEASE_MAX) break;
   }
   return out;
@@ -255,8 +271,21 @@ async function main() {
         GH_TOKEN,
       ),
     );
-    const ids = await toRelease(runs, jobsOf);
-    for (const id of ids) console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`);
+    // Only the touch job is read, and it is a run's first job: the rest of a 50-shard run's list is pages of about 6 s
+    // each (run-jobs.mjs) that the release never needed.
+    const touchOf = async (id) =>
+      (
+        await runJobsUntil(
+          `/actions/runs/${id}/jobs?filter=latest`,
+          (p) => get(REPO, p, GH_TOKEN),
+          (j) => j?.name === TOUCH_JOB,
+        )
+      )?.jobs ?? null;
+    const ids = await toRelease(runs, touchOf, Date.now(), {
+      deadline: STARTED + RELEASE_BUDGET_MS,
+      release: async (id) =>
+        console.log(`re-run deferred run ${id}: HTTP ${await api(REPO, `/actions/runs/${id}/rerun`, GH_TOKEN, 'POST')}`),
+    });
     return console.log(`${ids.length} deferred run(s) let go`);
   }
   const read = () =>
