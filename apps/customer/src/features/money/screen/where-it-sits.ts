@@ -130,6 +130,7 @@ export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[])
         : null,
       orders: orders
         .filter((order) => order.lockedAsset === row.asset && !isZero(order.locked))
+        .filter((order, i, all) => all.findIndex((o) => o.symbol === order.symbol && o.side === order.side) === i)
         .map((order) => ({
           id: order.venueClientOrderId ?? order.venueOrderId ?? '',
           symbol: order.symbol,
