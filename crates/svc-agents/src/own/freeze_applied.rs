@@ -104,7 +104,7 @@ const STATEMENTS: [&str; 9] = [
       WHERE owner_id = $1::text AND revoked_at IS NULL",
     // The person's consent to each class of tool: every class must be granted again.
     "UPDATE agents.own_agent_consents SET revoked_at = now(), updated_at = now()
-      WHERE owner_id = $1::text AND revoked_at IS NULL",
+      WHERE owner_id = $1::text AND revoked_at IS NOT NULL",
     // Access to the person's venue sub-accounts: ended, as a new grant ends the one before it.
     "UPDATE agents.own_agent_account_access SET ended_at = now()
       WHERE owner_id = $1::text AND ended_at IS NULL",
