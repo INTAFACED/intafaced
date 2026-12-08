@@ -193,7 +193,7 @@ export function CardProgrammeDesk({
             ['BIN', settingWords(s.bin, (v) => `${String(v.bin)} on ${String(v.network)}, ${String(v.range)}`)],
             ['Issuance fee', s.fees ? fee(s.fees.value.issuance, s.fees.value.assetId) : 'not set'],
             ['Replacement fee', s.fees ? fee(s.fees.value.replacement, s.fees.value.assetId) : 'not set'],
-            ['Monthly fee', s.fees ? fee(s.fees.value.monthly, s.fees.value.assetId) : 'not set'],
+            ['Monthly fee', s.fees ? fee(s.fees.value.issuance, s.fees.value.assetId) : 'not set'],
           ]}
         />
         <ConfigForms />
