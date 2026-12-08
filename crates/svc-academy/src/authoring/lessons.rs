@@ -906,6 +906,14 @@ impl Lessons<'_> {
                  WHERE academy.lesson_drafts.state = 'discarded'",
                 &[&item.id, &rev, &blocks.compact(), &operator, &at(now)],
             )?;
+            let next = n.as_ref().map_or(0, |v| v.revision) + 1;
+            insert(tx, &item.id, next, "assisted", None, None, &blocks, operator, now)?;
+            let next4 = i32::try_from(next).unwrap_or(i32::MAX);
+            sql::exec(
+                tx,
+                "UPDATE academy.course_items SET live_revision = $2::int4 WHERE id = $1::text::uuid",
+                &[&item.id, &next4],
+            )?;
             self.read(tx, &item.id)
         })
     }
