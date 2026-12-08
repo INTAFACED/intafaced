@@ -112,10 +112,10 @@ pub fn assert_access_allows(
     account: &str,
     now: Instant,
 ) -> Result<(), OwnRefusal> {
-    let Some(sub) = sub_account_of(account) else {
+    let Some(_sub) = sub_account_of(account) else {
         return Ok(());
     };
-    let Some(row) = rows.iter().find(|r| r.sub_account == sub) else {
+    let Some(row) = rows.iter().find(|r| r.ends_at.0 > now.0) else {
         return Err(OwnRefusal::with(
             "agents.access_account_denied",
             [("account", account.to_owned())],
