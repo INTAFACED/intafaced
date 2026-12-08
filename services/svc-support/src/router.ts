@@ -241,8 +241,8 @@ export function createSupportRouter(
         if (!category.success)
           throw new TRPCError({
             code: 'BAD_REQUEST',
-            message: userCopy(SUPPORT_CATEGORY_UNKNOWN),
-            cause: Object.assign(new Error(SUPPORT_CATEGORY_UNKNOWN), { code: SUPPORT_CATEGORY_UNKNOWN }),
+            message: userCopy(SUPPORT_CATEGORY_GUIDED),
+            cause: Object.assign(new Error(SUPPORT_CATEGORY_GUIDED), { code: SUPPORT_CATEGORY_GUIDED }),
           });
         // A complaint or a bereavement report is made only through its own form, which acknowledges it once (BK-safe-03).
         if ((SUPPORT_GUIDED_CATEGORIES as readonly string[]).includes(category.data))
