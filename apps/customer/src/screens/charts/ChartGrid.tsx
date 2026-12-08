@@ -3,16 +3,9 @@
  * on Alt+Enter, and sync by colour group (symbol and interval follow through the settings; crosshair and date range
  * follow through the charts themselves). The first chart is the address's market and the workbench's own setting.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useChartMoves } from '../../shared/chart-moves';
+import { useEventListener } from '../../shared/outside';
 import { useSession } from '../../features/session/session';
 import { useDeviceSetting } from '../../features/trade/hooks';
 import type { ChartInterval } from '../trade/chart/candles';
@@ -122,33 +115,34 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     'blue',
     (v): v is Group | 'none' => v === 'none' || (GROUPS as readonly unknown[]).includes(v),
   );
-  const first: CellSetting = {
-    symbol: market.symbol,
-    interval: setting.interval,
-    mode: setting.mode,
-    group: firstTag === 'none' ? null : firstTag,
-  };
+  const first: CellSetting = useMemo(
+    () => ({ symbol: market.symbol, interval: setting.interval, mode: setting.mode, group: firstTag === 'none' ? null : firstTag }),
+    [market.symbol, setting.interval, setting.mode, firstTag],
+  );
 
   // A stored layout is shown only once the limit is read and allows it. Otherwise one chart shows, and the note says why.
   const layout: LayoutId = reasonFor(grid.layout, limit) === null ? grid.layout : 'single';
   // A refusal belongs to the limit it was read against: a new limit clears it.
-  useEffect(() => setRefused(null), [limitKey]);
-  const cells = useMemo(
-    () => cellsFor(layout, first, grid.cells),
-    [layout, first.symbol, first.interval, first.mode, first.group, grid.cells],
-  );
+  const [refusedFor, setRefusedFor] = useState(limitKey);
+  if (refusedFor !== limitKey) {
+    setRefusedFor(limitKey);
+    setRefused(null);
+  }
+  const cells = useMemo(() => cellsFor(layout, first, grid.cells), [layout, first, grid.cells]);
 
   // A slot that joins a group (or is shown in one for the first time) counts the group's current command as applied, so
-  // it never replays a command issued before it joined. Layout effects run before any studies bar's effect in a commit.
-  const slotGroups = useRef<Array<Group | null | undefined>>([]);
-  useLayoutEffect(() => {
-    cells.forEach((cell, i) => {
-      if (slotGroups.current[i] === cell.group) return;
-      slotGroups.current[i] = cell.group;
-      applied.current[i] = joinedNonce(groupCommands, cell.group);
-    });
-    slotGroups.current.length = cells.length;
-  }, [cells, groupCommands]);
+  // it never replays a command issued before it joined. The join is read in the render that shows the slot, so its
+  // studies bar never sees the slot without it. Nonces only grow, so a chart owes a command when its nonce is past both
+  // the one it applied and the one it joined at.
+  const [joined, setJoined] = useState<ReadonlyArray<{ group: Group | null; nonce: number }>>([]);
+  const slots =
+    joined.length === cells.length && cells.every((cell, i) => joined[i]!.group === cell.group)
+      ? joined
+      : cells.map((cell, i) => {
+          const before = joined[i];
+          return before && before.group === cell.group ? before : { group: cell.group, nonce: joinedNonce(groupCommands, cell.group) };
+        });
+  if (slots !== joined) setJoined(slots);
 
   const chooseLayout = (next: LayoutId) => {
     if (reasonFor(next, limit) !== null) {
@@ -197,39 +191,43 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   const setSync = (key: keyof SyncSet, on: boolean) => setGrid((now) => ({ ...now, sync: { ...now.sync, [key]: on } }));
 
   // Crosshair and date range follow through the charts' own hosts.
-  const hosts = useRef<Array<ChartHost | null>>([]);
+  const [hosts, setHosts] = useState<ReadonlyArray<ChartHost | null>>([]);
   const cellEls = useRef<Array<HTMLDivElement | null>>([]);
-  const [hostsVersion, setHostsVersion] = useState(0);
   const onHost = useCallback((index: number, host: ChartHost | null) => {
-    if (hosts.current[index] === host) return;
-    hosts.current[index] = host;
-    setHostsVersion((n) => n + 1);
+    setHosts((now) => {
+      if (now[index] === host) return now;
+      const next = [...now];
+      next[index] = host;
+      return next;
+    });
   }, []);
-  useEffect(() => {
-    const live = hosts.current.slice(0, cells.length);
-    let syncing = false;
-    const off: Array<() => void> = [];
-    live.forEach((host, i) => {
-      if (!host) return;
-      const mark = (name: string, value: string) => {
-        const el = cellEls.current[i];
-        if (el) el.dataset[name] = value;
-      };
-      const onMove = (param: { time?: number; point?: { x: number; y: number }; paneIndex?: number }) => {
-        mark('crosshair', param.time === undefined ? '' : String(param.time));
+  const live = hosts.slice(0, cells.length);
+  // One move at a time: a chart told to follow tells its own subscribers, and they must not lead again.
+  const syncing = useRef(false);
+  const mark = (i: number, name: string, value: string) => {
+    const el = cellEls.current[i];
+    if (el) el.dataset[name] = value;
+  };
+  useChartMoves(
+    Array.from(live, (host) => host?.chart ?? null),
+    {
+      onCrosshair: (i, param) => {
+        const host = live[i];
+        if (!host) return;
+        mark(i, 'crosshair', param.time === undefined ? '' : String(param.time));
         // The price at the pointer's height, as the library reads it, so a check can compare a placed point with it.
         // Only over the price pane: a height in an indicator pane is not a price.
         const onPrice = param.paneIndex === undefined || param.paneIndex === host.main.getPane().paneIndex();
         const atPointer = param.point && onPrice ? host.main.coordinateToPrice(param.point.y) : null;
-        mark('crosshairPrice', atPointer === null ? '' : String(atPointer));
+        mark(i, 'crosshairPrice', atPointer === null ? '' : String(atPointer));
         // The pane under the pointer, and over an indicator pane the value at that height on the pane's own scale.
         const paneIndex = param.paneIndex ?? 0;
-        mark('crosshairPane', param.point ? String(paneIndex) : '');
+        mark(i, 'crosshairPane', param.point ? String(paneIndex) : '');
         const paneSeries = !onPrice && param.point ? host.chart.panes?.()[paneIndex]?.getSeries?.()[0] : undefined;
         const atPane = paneSeries && param.point ? paneSeries.coordinateToPrice(param.point.y) : null;
-        mark('crosshairPaneValue', atPane === null ? '' : String(atPane));
-        if (syncing || !grid.sync.crosshair) return;
-        syncing = true;
+        mark(i, 'crosshairPaneValue', atPane === null ? '' : String(atPane));
+        if (syncing.current || !grid.sync.crosshair) return;
+        syncing.current = true;
         try {
           for (const j of followers(cells, i)) {
             const other = live[j];
@@ -243,56 +241,42 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
             cellEls.current[j]?.setAttribute('data-crosshair', param.time === undefined ? '' : String(param.time));
           }
         } finally {
-          syncing = false;
+          syncing.current = false;
         }
-      };
-      const onRange = (range: { from: number; to: number } | null) => {
-        if (range) mark('range', `${range.from}-${range.to}`);
-        if (syncing || !grid.sync.range || !range) return;
-        syncing = true;
+      },
+      onRange: (i, range) => {
+        if (!live[i]) return;
+        if (range) mark(i, 'range', `${range.from}-${range.to}`);
+        if (syncing.current || !grid.sync.range || !range) return;
+        syncing.current = true;
         try {
           for (const j of followers(cells, i)) live[j]?.chart.timeScale().setVisibleRange(range);
         } finally {
-          syncing = false;
+          syncing.current = false;
         }
-      };
-      host.chart.subscribeCrosshairMove(onMove);
-      host.chart.timeScale().subscribeVisibleTimeRangeChange(onRange);
-      off.push(() => {
-        host.chart.unsubscribeCrosshairMove(onMove);
-        host.chart.timeScale().unsubscribeVisibleTimeRangeChange(onRange);
-      });
-    });
-    return () => off.forEach((f) => f());
-  }, [hostsVersion, cells, grid.sync.crosshair, grid.sync.range]);
+      },
+    },
+  );
 
   // Dragged borders: the column border and the row border, each between two tracks; a double-click evens them.
   const area = useRef<HTMLDivElement>(null);
-  // The drag in progress, so unmounting mid-drag removes its window listeners.
-  const stopDrag = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopDrag.current?.(), []);
+  // The drag in progress, followed on the window until the pointer is let go (or the grid goes).
+  const [dragging, setDragging] = useState<{ axis: 'cols' | 'rows'; start: number; span: number; from: readonly number[] } | null>(null);
+  const dragWindow = dragging && typeof window !== 'undefined' ? window : null;
+  useEventListener<PointerEvent>(dragWindow, 'pointermove', (e) => {
+    if (!dragging) return;
+    const { axis, start, span, from } = dragging;
+    const delta = ((axis === 'cols' ? e.clientX : e.clientY) - start) / span;
+    setGrid((now) => ({ ...now, sizes: { ...now.sizes, [axis]: resize(from, delta) } }));
+  });
+  useEventListener(dragWindow, 'pointerup', () => setDragging(null));
+  useEventListener(dragWindow, 'pointercancel', () => setDragging(null));
   const drag = (axis: 'cols' | 'rows') => (event: ReactPointerEvent<HTMLDivElement>) => {
     const box = area.current?.getBoundingClientRect();
     const span = box ? (axis === 'cols' ? box.width : box.height) : 0;
     if (!box || !(span > 0)) return;
     event.preventDefault();
-    stopDrag.current?.();
-    const start = axis === 'cols' ? event.clientX : event.clientY;
-    const from = grid.sizes[axis];
-    const move = (e: PointerEvent) => {
-      const delta = ((axis === 'cols' ? e.clientX : e.clientY) - start) / span;
-      setGrid((now) => ({ ...now, sizes: { ...now.sizes, [axis]: resize(from, delta) } }));
-    };
-    const stop = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', stop);
-      window.removeEventListener('pointercancel', stop);
-      if (stopDrag.current === stop) stopDrag.current = null;
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', stop);
-    window.addEventListener('pointercancel', stop);
-    stopDrag.current = stop;
+    setDragging({ axis, start: axis === 'cols' ? event.clientX : event.clientY, span, from: grid.sizes[axis] });
   };
   const even = (axis: 'cols' | 'rows') => () => setGrid((now) => ({ ...now, sizes: { ...now.sizes, [axis]: EVEN_SIZES[axis] } }));
 
@@ -470,7 +454,7 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
                             ? {
                                 size: cells.filter((c) => c.group === cell.group).length,
                                 command: groupCommands[cell.group] ?? null,
-                                appliedNonce: () => applied.current[i] ?? 0,
+                                appliedNonce: () => Math.max(applied.current[i] ?? 0, slots[i]?.nonce ?? 0),
                                 onApplied: (nonce) => {
                                   applied.current[i] = nonce;
                                 },
