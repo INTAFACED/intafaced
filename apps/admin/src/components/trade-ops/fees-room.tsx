@@ -163,6 +163,8 @@ function Propose({ base, caps, onWritten }: { base: FeeVersionRow; caps: Builder
     const check = buildProposal(base, draft, reason, new Date(), caps);
     if (!check.ok) {
       setLocalRefusal({ code: check.code, message: check.message });
+      // The service checks it again and keeps its own record of the refused proposal.
+      void tradeOpsAction('fees', { action: 'propose', ...body() });
       return;
     }
     setLocalRefusal(null);
