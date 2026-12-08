@@ -15,7 +15,7 @@
  * strings.
  */
 import type { FastifyInstance } from 'fastify';
-import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, formatAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
@@ -64,7 +64,7 @@ export async function readRealised(deps: RealisedDeps, userId: string, asset: st
     for (const f of read.value) {
       if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
       if (quoteOf.get(f.symbol) !== asset) continue;
-      realised = add(realised, f.realisedPnl);
+      realised = sub(add(realised, f.realisedPnl), f.venueFee);
     }
     total = add(total, realised);
     if (!oldest || read.asOf < oldest) oldest = read.asOf;
