@@ -164,14 +164,10 @@ function useVenueMarketQuotes(
  */
 function venuePart(read: { data: VenueRead | null; failure: unknown }): PartRead {
   if (!read.data) return read.failure ? { state: 'unread' } : { state: 'reading' };
-  const vaults = read.data.vaults.read ? read.data.vaults.holdings.positions : [];
   return {
     state: 'read',
     asOf: read.data.asOf,
-    rows: [
-      ...read.data.rows.map((row) => ({ asset: row.asset, amount: row.total })),
-      ...vaults.map((p) => ({ asset: p.asset, amount: p.equity, key: `vault:${p.vault}` })),
-    ],
+    rows: [...read.data.rows.map((row) => ({ asset: row.asset, amount: row.total }))],
   };
 }
 
