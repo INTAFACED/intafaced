@@ -821,7 +821,6 @@ pub fn set_account_metadata(
             .cloned()
     };
     let wrote = store.begin(IsolationLevel::ReadCommitted, false, |tx| {
-        refuse_while_frozen(tx)?;
         lock_account(tx, account_id)?;
         let current = tx.query(
             "SELECT value, revision FROM account_metadata WHERE account_id = $1::text::uuid AND key = $2 FOR UPDATE",
