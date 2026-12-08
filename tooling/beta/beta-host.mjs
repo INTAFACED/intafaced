@@ -18,7 +18,10 @@
  *                                             wait until it is readied, write status.json: `updating` from before the
  *                                             checkout moves until then, so the front shows its updating page, never a
  *                                             half-built app (#10299). A moved commit that fails goes back to the last
- *                                             good one and is refused until main moves past it
+ *                                             good one and is refused until main moves past it. No move, `back` or `keep`
+ *                                             goes to a build whose journeys run did not pass a money step the build served
+ *                                             passed (moneyGate, #14660): the beta stays and status says which steps; a
+ *                                             commit with no finished journeys run of its own is refused the same way
  *   node tooling/beta/beta-host.mjs move      on demand: the supervisor moves within 15 seconds, between slots;
  *                                             it also ends a hold that `back` set
  *   node tooling/beta/beta-host.mjs back [<sha>]   a commit that started but broke testers: within 15 seconds the
@@ -90,6 +93,7 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { JOURNEYS_ARTIFACT, shardsWithoutReport } from '../ci/post-merge-trust.mjs';
+import { HISTORY_ARTIFACT, HISTORY_FILE, missingArtifact, moneyGuardAt } from '../ci/journey-verdict.mjs';
 import { runJobsSync } from '../ci/run-jobs.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -222,7 +226,7 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
  * tester can use; the beta showed TWIN/USDC's empty coin page from its markets list (#10599). The rows stay in the
  * database; the beta's markets are the quoted ones. Without `LOCAL_STACK_VALUATION_PRICES=test`, svc-ops leaves
  * `valuation.prices` unpublished (`valuation.prices_unset`), so Home and Money show "No total" even after an invited
- * tester's 1,000 TEST USDT sits in their TEST partner account (#10632); with it, svc-ops publishes the ops profile's
+ * tester's 1,000 TEST USDC sits in their TEST partner account (#10632); with it, svc-ops publishes the ops profile's
  * labelled TEST price list (`test: true`, refused outside dev/test) so Home and Money total the partner balance.
  * `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET` is BETA_WALLET_PROVIDER, below.
  * `LOCAL_STACK_CUSTODY_LAYER=off` starts svc-ledger, svc-bank, svc-pay, svc-trade and svc-matching with the custody layer
@@ -1034,39 +1038,140 @@ export function decide({ screening, head, target, due = true, refused = null }) 
  * failure, never cancelled; its merged report and a report from every shard, post-merge-trust.mjs). Main's own head
  * rarely has one, since a newer merge cancels its run, so the beta served builds no run had judged and testers tested
  * another build than the one counted. `runs` newest first, `reportsOf(id)` { jobs (null: unread), artifacts } (names);
- * { sha, run, why }, sha null when no run qualifies.
+ * { sha, run, why }, sha null when no run qualifies. `gate(sha)` is moneyGate for that head against the build served:
+ * refused, the result keeps the run's head and run and adds `stay` (the beta stays where it is, #14660).
  */
-export function provenHead(runs, reportsOf) {
+export function provenHead(runs, reportsOf, gate = () => ({ ok: true })) {
   const done = runs.filter((r) => r.status === 'completed' && ['success', 'failure'].includes(r.conclusion)).slice(0, 5);
   for (const r of done) {
     const { jobs, artifacts } = reportsOf(r.id);
-    if (jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)
-      return { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
+    if (!(jobs && artifacts.includes(JOURNEYS_ARTIFACT) && !shardsWithoutReport(jobs, artifacts).length)) continue;
+    const found = { sha: r.head_sha, run: r.run_number, why: `the head of run ${r.run_number}, main's newest finished journeys run` };
+    const money = gate(r.head_sha);
+    if (money.ok) return found;
+    return { ...found, stay: true, why: `main's newest finished journeys run, ${r.run_number}, is refused: ${money.why}` };
   }
   return { sha: null, why: `none of main's ${done.length} newest finished journeys runs holds every report, so the beta stays` };
 }
 
-/** provenHead read from GitHub with gh; unread, { sha: null, why }. */
-function provenNow() {
-  const gh = (...args) => {
-    const r = spawnSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26 });
-    if (r.status !== 0)
-      throw new Error(
-        String(r.stderr || r.error?.message || '')
-          .trim()
-          .slice(0, 200),
-      );
-    return r.stdout;
+/**
+ * The money steps a move would lose (#14660): money steps that passed on the served build's run and did not pass on the
+ * target's run (failed, skipped or not run). `money` is the set-aside's money guard (moneyGuardAt); a step it does not
+ * know is money. A step missing from a run on main is one its leave-out plan dropped, and that plan drops only a step
+ * that never passed on main (tooling/scripts/journey-leave-out.mjs), so a step the served build passed is always run.
+ */
+export function moneyLost(servedPassed, targetPassed, money) {
+  const now = new Set(targetPassed);
+  return [...new Set(servedPassed)]
+    .filter((s) => (money[s] ?? true) && !now.has(s))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/**
+ * Whether the beta may serve `sha` while it serves `served` (#14660): every money step that passed on the served build's
+ * newest finished journeys run must pass on `sha`'s, so a move, a keep or a move back never adds a money red; a money
+ * step that fails on both is no new red. The passes are each run's own entry in the verdict's stored pass history
+ * (journey-verdict.mjs HISTORY_FILE; the target's file holds the served run's entry too when that run is in its history).
+ * `runOf(sha)` gives the newest finished (success or failure) journeys run on main with that head, or null; `historyOf(run)`
+ * its stored pass history, or null; both throw when GitHub is unread. Returns { ok, why, lost? }.
+ *   - the same build: ok;
+ *   - `sha` has no finished run, or its run no stored passes: refused (nothing judged its money steps);
+ *   - the served build has no finished run at all (it came up before this check): ok, said so; only a build that passed
+ *     this check is served after it;
+ *   - the served run's passes are missing: refused.
+ */
+export function moneyGate({ sha, served, runOf, historyOf, money }) {
+  const short = (s) => String(s).slice(0, 9);
+  if (!served || sha === served) return { ok: true, why: `${short(sha)} is the build served` };
+  const t = runOf(sha);
+  if (!t) return { ok: false, why: `${short(sha)} has no finished journeys run on main, so nothing judged its money steps` };
+  const th = historyOf(t);
+  const passed = th?.runs?.[t.id]?.passed;
+  if (!Array.isArray(passed)) return { ok: false, why: `run ${t.run_number} on ${short(sha)} stored no passes (${HISTORY_FILE})` };
+  const s = runOf(served);
+  if (!s) return { ok: true, why: `the build served, ${short(served)}, has no finished journeys run to compare its money steps with` };
+  const before = th.runs[s.id]?.passed ?? historyOf(s)?.runs?.[s.id]?.passed;
+  if (!Array.isArray(before))
+    return { ok: false, why: `run ${s.run_number} on the build served, ${short(served)}, stored no passes (${HISTORY_FILE})` };
+  const lost = moneyLost(before, passed, money);
+  if (!lost.length) return { ok: true, why: `run ${t.run_number} passes every money step run ${s.run_number} on the build served passed` };
+  const named = `${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''}`;
+  return {
+    ok: false,
+    lost,
+    why: `${lost.length} money step${lost.length === 1 ? '' : 's'} that passed on run ${s.run_number} (the build served, ${short(served)}) did not pass on run ${t.run_number} (${short(sha)}): ${named}; the beta stays on ${short(served)}`,
   };
-  const at = (p) => `repos/${REPORT_REPO}/actions/${p}`;
+}
+
+/** gh api, failing with gh's own words. */
+function ghApi(...args) {
+  const r = spawnSync('gh', ['api', ...args], { encoding: 'utf8', timeout: 60_000, maxBuffer: 1 << 26 });
+  if (r.status !== 0)
+    throw new Error(
+      String(r.stderr || r.error?.message || '')
+        .trim()
+        .slice(0, 200),
+    );
+  return r.stdout;
+}
+const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
+
+/** moneyGate read from GitHub with gh, with the money guard of the beta checkout; unread, refused with why. */
+function moneyGateNow(sha, served, { checkout = betaPaths().checkout } = {}) {
+  const runs = new Map();
+  const runOf = (s) => {
+    if (!runs.has(s)) {
+      const list = JSON.parse(
+        ghApi(actionsAt(`workflows/real-app-journeys.yml/runs?branch=main&status=completed&head_sha=${s}&per_page=20`)),
+      ).workflow_runs;
+      runs.set(s, list.find((r) => ['success', 'failure'].includes(r.conclusion)) ?? null);
+    }
+    return runs.get(s);
+  };
+  const historyOf = (run) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-passes-'));
+    try {
+      const r = spawnSync('gh', ['run', 'download', String(run.id), '--repo', REPORT_REPO, '--name', HISTORY_ARTIFACT, '--dir', dir], {
+        encoding: 'utf8',
+        timeout: 5 * 60_000,
+      });
+      if (r.status !== 0) {
+        if (missingArtifact(r.stderr)) return null;
+        throw new Error(
+          String(r.stderr || r.error?.message || '')
+            .trim()
+            .slice(0, 200),
+        );
+      }
+      const f = path.join(dir, HISTORY_FILE);
+      return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
   try {
-    const runs = JSON.parse(gh(at('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30'))).workflow_runs;
-    return provenHead(runs, (id) => ({
-      jobs: runJobsSync(at(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(gh(p))),
-      artifacts: gh('--paginate', '--jq', '.artifacts[].name', at(`runs/${id}/artifacts?per_page=100`))
-        .split('\n')
-        .filter(Boolean),
-    }));
+    return moneyGate({ sha, served, runOf, historyOf, money: moneyGuardAt(checkout) });
+  } catch (e) {
+    return { ok: false, why: `the money steps of ${String(sha).slice(0, 9)} are unread (${e.message})` };
+  }
+}
+
+/** provenHead read from GitHub with gh, gated against the build served (`served`); unread, { sha: null, why }. */
+function provenNow(served = null, gate = moneyGateNow) {
+  try {
+    const runs = JSON.parse(
+      ghApi(actionsAt('workflows/real-app-journeys.yml/runs?branch=main&status=completed&per_page=30')),
+    ).workflow_runs;
+    return provenHead(
+      runs,
+      (id) => ({
+        jobs: runJobsSync(actionsAt(`runs/${id}/jobs?filter=latest`), (p) => JSON.parse(ghApi(p))),
+        artifacts: ghApi('--paginate', '--jq', '.artifacts[].name', actionsAt(`runs/${id}/artifacts?per_page=100`))
+          .split('\n')
+          .filter(Boolean),
+      }),
+      (sha) => gate(sha, served),
+    );
   } catch (e) {
     return { sha: null, why: `main's finished journeys runs are unread (${e.message}), so the beta stays` };
   }
@@ -1201,6 +1306,7 @@ const roundIo = {
   check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
   proven: provenNow,
+  gate: (sha, served) => moneyGateNow(sha, served),
   anvil: ensureAnvil,
   reapAnvil: stopLeftoverAnvils,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -1218,6 +1324,7 @@ export async function round(paths = betaPaths(), io = {}) {
     check: checkWith,
     readied: readiedWith,
     proven: provenWith,
+    gate: gateWith,
     anvil,
     reapAnvil,
     sleep,
@@ -1237,15 +1344,17 @@ export async function round(paths = betaPaths(), io = {}) {
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
   const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
-  // Unread, the beta stays where it is, and a hold or a refusal stands as it was.
-  const proven = provenWith();
-  const mainTarget = proven.sha ?? head;
+  // Unread, the beta stays where it is, and a hold or a refusal stands as it was. A judged head that would lose a money
+  // step the build served passes (`stay`, moneyGate) is read, so holds still end, but the beta stays where it is (#14660).
+  const proven = provenWith(head);
+  const judged = proven.sha ?? head;
+  const mainTarget = proven.stay ? head : judged;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   // The last commit that came up, and the moved commit that failed: refused only until main moves past it (#11029).
   const served = readJson(paths.served, {}) ?? {};
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
-  let refused = served.refused?.sha === mainTarget || !proven.sha ? (served.refused ?? null) : null;
+  let refused = served.refused?.sha === judged || !proven.sha ? (served.refused ?? null) : null;
   // A move this supervisor's previous copy handed over to it (below): its launch fails back like any move.
   const resumed = served.handover === head;
   let handover = null;
@@ -1254,16 +1363,26 @@ export async function round(paths = betaPaths(), io = {}) {
   // the main of the ask; the round's target is then the held commit, never main.
   const backAsk = readJson(paths.backTo, null);
   const hold = proven.sha
-    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: mainTarget, served: prev.sha ?? head })
+    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: judged, served: prev.sha ?? head })
     : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
-  const held = hold.held;
+  let held = hold.held;
   // A keep (askKeep): the beta moves to the asked commit and stays there while a tester's day runs on it; a move on
   // demand or a move back ends it.
   const keepAsk = readJson(paths.keep, null);
-  const kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
+  let kept = asked || held ? null : keptFor(keepAsk, served.refused?.sha ?? null, now());
+  // A move back or a keep is a move like any other (#14660): one that would lose a money step the build served passes
+  // is refused, its ask ends, and the beta stays where it is.
+  const askedTo = held?.sha ?? kept?.sha ?? null;
+  const askMoney = askedTo && askedTo !== head ? gateWith(askedTo, head) : null;
+  const stayWhy = askMoney && !askMoney.ok ? `${held ? 'back' : 'keep'} to ${askedTo.slice(0, 9)} is refused: ${askMoney.why}` : null;
+  if (stayWhy) {
+    log(paths, stayWhy);
+    held = null;
+    kept = null;
+  }
   if (keepAsk && !kept) fs.rmSync(paths.keep, { force: true });
-  const target = held ? held.sha : kept ? kept.sha : mainTarget;
+  const target = stayWhy ? head : held ? held.sha : kept ? kept.sha : mainTarget;
   const keptWhy = kept
     ? `kept on ${kept.sha.slice(0, 9)} until ${kept.until.slice(0, 16).replace('T', ' ')} UTC${kept.by ? ` for ${kept.by}` : ''} (beta-host.mjs move ends it)`
     : null;
@@ -1289,17 +1408,21 @@ export async function round(paths = betaPaths(), io = {}) {
     });
   if (asked) fs.rmSync(paths.moveNow, { force: true });
   if (backAsk && proven.sha) fs.rmSync(paths.backTo, { force: true });
-  let why = held
-    ? heldWhy
-    : kept
-      ? keptWhy
-      : step === 'update'
-        ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
-        : head === target
-          ? `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
-          : refused
-            ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
-            : slot.why;
+  let why = stayWhy
+    ? stayWhy
+    : held
+      ? heldWhy
+      : kept
+        ? keptWhy
+        : step === 'update'
+          ? `moved to main ${target.slice(0, 9)} ${slot.why}, ${proven.why}`
+          : head === target
+            ? proven.stay
+              ? proven.why
+              : `serves ${proven.sha ? proven.why : `its commit: ${proven.why}`}`
+            : refused
+              ? `main ${target.slice(0, 9)} is refused (${refused.reason}); the beta stays on ${head.slice(0, 9)} until main moves past it`
+              : slot.why;
   const record = () =>
     fs.writeFileSync(
       paths.served,

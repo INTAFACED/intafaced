@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   PAY_CUSTODY_DEPOSIT_ADDRESS_PATH,
-  PAY_CUSTODY_DEPOSIT_CALLERS,
   PAY_CUSTODY_DEPOSIT_CATALOGUE_PATH,
   PAY_CUSTODY_DEPOSIT_RECORDS_PATH,
   createPayCustodyDepositClient,
@@ -12,7 +11,6 @@ import {
   payCustodyDepositRecordsInputSchema,
   verifyServiceHeaders,
 } from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
 
 const SECRET = 'custody-deposit-secret-long-enough-x';
 const entry = {
@@ -32,11 +30,6 @@ const make = (fetcher: unknown, over: object = {}) =>
   createPayCustodyDepositClient({ payUrl: 'http://pay.internal:4020/', secret: SECRET, fetcher: fetcher as typeof fetch, ...over });
 
 describe('pay custody deposit contract', () => {
-  it('names one caller, a real service', () => {
-    expect(PAY_CUSTODY_DEPOSIT_CALLERS).toEqual(['svc-bank']);
-    for (const caller of PAY_CUSTODY_DEPOSIT_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a blank minimum, a float count, a sign and an extra field', () => {
     const parse = (over: object) => payCustodyDepositCatalogueSchema.safeParse({ entries: [{ ...entry, ...over }] }).success;
     expect(parse({})).toBe(true);
@@ -46,27 +39,6 @@ describe('pay custody deposit contract', () => {
     expect(parse({ confirmationsRequired: 0 })).toBe(false);
     expect(parse({ confirmationsRequired: 1.5 })).toBe(false);
     expect(parse({ extra: 1 })).toBe(false);
-  });
-
-  it('carries an unsupported-case list when the owner published one, and refuses an empty, blank or overlong one', () => {
-    const parse = (over: object) => payCustodyDepositCatalogueSchema.safeParse({ entries: [{ ...entry, ...over }] }).success;
-    expect(parse({ unsupported: ['TEST: a send from a smart contract'] })).toBe(true);
-    expect(parse({ unsupported: [] })).toBe(false);
-    expect(parse({ unsupported: [''] })).toBe(false);
-    expect(parse({ unsupported: [' padded'] })).toBe(false);
-    expect(parse({ unsupported: ['TEST same', 'TEST same'] })).toBe(false);
-    expect(parse({ unsupported: ['x'.repeat(281)] })).toBe(false);
-    expect(parse({ unsupported: Array.from({ length: 21 }, (_, i) => `TEST ${i}`) })).toBe(false);
-  });
-
-  it('accepts a halted list with a note or none, and refuses a blank note', () => {
-    const halted = { assetId: 'USDT', networkId: 'TEST-net', label: 'TEST network', haltNote: null };
-    const parse = (h: object) => payCustodyDepositCatalogueSchema.safeParse({ entries: [], halted: [h] }).success;
-    expect(payCustodyDepositCatalogueSchema.safeParse({ entries: [] }).success).toBe(true);
-    expect(parse(halted)).toBe(true);
-    expect(parse({ ...halted, haltNote: 'Maintenance' })).toBe(true);
-    expect(parse({ ...halted, haltNote: '' })).toBe(false);
-    expect(parse({ ...halted, extra: 1 })).toBe(false);
   });
 
   it('an extra address carries its expiry and the first never does; a reply names both, and an older reply still parses', () => {

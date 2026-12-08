@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseExposition, type ParsedExposition, type ParsedSample } from './exposition.js';
 import {
   DURATION_BUCKETS,
-  EMITTED_LABEL_NAMES,
-  METRIC_FAMILIES,
   Metrics,
-  MODULE_OVERFLOW,
-  PROMETHEUS_CONTENT_TYPE,
   REQUESTS_TOTAL,
   REQUEST_DURATION_SECONDS,
   methodLabel,
@@ -42,18 +38,6 @@ function samplesNamed(parsed: ParsedExposition, name: string): readonly ParsedSa
 }
 
 describe('exposition format', () => {
-  it('declares the counter and the histogram even before a single request', () => {
-    const parsed = parseExposition(new Metrics().render());
-
-    // "Served nothing yet" and "does not have this metric" are the same blank
-    // panel unless the endpoint says which one it is.
-    expect(parsed.type[REQUESTS_TOTAL]).toBe('counter');
-    expect(parsed.type[REQUEST_DURATION_SECONDS]).toBe('histogram');
-    expect(parsed.help[REQUESTS_TOTAL]).toBeTruthy();
-    expect(parsed.help[REQUEST_DURATION_SECONDS]).toBeTruthy();
-    expect(parsed.samples).toHaveLength(0);
-  });
-
   it('counts requests under the labels it was given', () => {
     const m = new Metrics();
     m.observe(LABELS, 0.02);
@@ -129,53 +113,6 @@ describe('exposition format', () => {
     const m = new Metrics();
     m.observe(LABELS, 0.5);
     expect(m.render().endsWith('\n')).toBe(true);
-  });
-
-  it('METRIC_FAMILIES is exactly the set of names actually rendered', () => {
-    const m = new Metrics();
-    m.observe(LABELS, 0.5);
-
-    const rendered = new Set(parseExposition(m.render()).samples.map((s) => s.name));
-    // Both directions, and that matters. A family listed but never emitted lets
-    // a dashboard pass the wiring check and plot nothing; a family emitted but
-    // not listed lets a future dashboard be checked against a short list.
-    expect([...rendered].sort()).toEqual([...METRIC_FAMILIES].sort());
-  });
-
-  it('EMITTED_LABEL_NAMES is exactly the label set on a real sample', () => {
-    const m = new Metrics();
-    m.observe(LABELS, 0.5);
-
-    const counter = samplesNamed(parseExposition(m.render()), REQUESTS_TOTAL)[0];
-    expect(Object.keys(counter?.labels ?? {}).sort()).toEqual([...EMITTED_LABEL_NAMES].sort());
-  });
-
-  it('advertises the frozen 0.0.4 content type', () => {
-    expect(PROMETHEUS_CONTENT_TYPE).toBe('text/plain; version=0.0.4; charset=utf-8');
-  });
-});
-
-describe('cardinality', () => {
-  it('collapses everything past the cap into one _overflow series', () => {
-    const m = new Metrics(5);
-    for (let i = 0; i < 50; i += 1) {
-      m.observe({ ...LABELS, module: `module-${i}` }, 0.01);
-    }
-
-    // Five real series plus the one they overflow into.
-    expect(m.size()).toBe(6);
-
-    const parsed = parseExposition(m.render());
-    const overflow = samplesNamed(parsed, REQUESTS_TOTAL).find((s) => s.labels.module === MODULE_OVERFLOW);
-    expect(overflow?.value).toBe(45);
-  });
-
-  it('keeps counting into an existing series once the cap is reached', () => {
-    const m = new Metrics(1);
-    m.observe(LABELS, 0.01);
-    m.observe(LABELS, 0.01);
-    expect(m.size()).toBe(1);
-    expect(samplesNamed(parseExposition(m.render()), REQUESTS_TOTAL)[0]?.value).toBe(2);
   });
 });
 

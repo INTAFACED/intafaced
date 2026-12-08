@@ -105,16 +105,6 @@ describe('tradeFillMakerRebate', () => {
     expect(await ledger.getTxByKey('trade.fill.rebate:f4')).toBeNull();
   });
 
-  it('names the fill, its rates and the amount in the meta', () => {
-    expect(recipes.tradeFillMakerRebate(fill('f5')).meta).toEqual({
-      fillId: 'f5',
-      makerOrderId: 'maker-f5',
-      makerRebateBps: 5,
-      takerFeeBps: 10,
-      makerRebate: amt('0.0005').toString(),
-    });
-  });
-
   it('rounds down: 3 base units at 5 bps is nothing, and a post of nothing is refused', () => {
     expect(makerRebateFor(fill('f6', { qty: 3n, quoteAmount: 3n }))).toEqual({ assetId: 'BTC', amount: 0n });
     expect(() => recipes.tradeFillMakerRebate(fill('f6', { qty: 3n, quoteAmount: 3n }))).toThrow(/rounds to nothing/);

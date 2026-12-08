@@ -23,7 +23,7 @@ export interface PrivateBookPort {
   readOpenPositions?(input: { accessToken: string; userId: string }): Promise<readonly unknown[]>;
 }
 
-export class PrivateBookError extends Error {
+class PrivateBookError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'PrivateBookError';
@@ -87,7 +87,7 @@ function textOrNull(value: unknown): string | null {
  * onto the same shape private deltas already use. `userId` comes from the
  * verified socket principal — never from the body.
  */
-export function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate {
+function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new PrivateBookError('open order row is not an object');
   }
@@ -117,7 +117,7 @@ export function parseOpenOrder(raw: unknown, userId: string): PrivateOrderUpdate
   };
 }
 
-export function parseOpenPosition(raw: unknown, userId: string): PrivatePositionUpdate {
+function parseOpenPosition(raw: unknown, userId: string): PrivatePositionUpdate {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new PrivateBookError('open position row is not an object');
   }
@@ -155,7 +155,7 @@ export function parseOpenPosition(raw: unknown, userId: string): PrivatePosition
   };
 }
 
-export function parseOpenOrderList(body: unknown, userId: string): PrivateOrderUpdate[] {
+function parseOpenOrderList(body: unknown, userId: string): PrivateOrderUpdate[] {
   if (!Array.isArray(body)) throw new PrivateBookError('open orders body is not an array');
   // A dropped row would make the reconnect snapshot look complete or empty.
   // Refuse the read so hydration names the unavailable book instead.

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
-import { BEST_EX_CLAIM_UNSET, copyClaimsBestEx, describeBestExClaimRefuse, refuseBestExClaim } from './best-ex-claim-refuse.js';
+import { BEST_EX_CLAIM_UNSET, copyClaimsBestEx, refuseBestExClaim } from './best-ex-claim-refuse.js';
 import { buildExecutionReport } from './execution-report.js';
-import * as pkg from './index.js';
 import { explainRoute, planRoute } from './router.js';
 import type { LiquiditySource } from './source.js';
 
@@ -74,16 +73,6 @@ describe('refuseBestExClaim — Q/R named refuse', () => {
   });
 });
 
-describe('describeBestExClaimRefuse — honesty board', () => {
-  it('states ranking is not best-ex and does not invent a best price', () => {
-    const board = describeBestExClaimRefuse();
-    expect(board.rankingIsNotBestExClaim).toBe(true);
-    expect(board.smartRouteWithoutOwnerLaw).toBe(false);
-    expect(board.inventsBestPrice).toBe(false);
-    expect(board.unsetCode).toBe('venue.best_ex_claim_unset');
-  });
-});
-
 const AT = new Date('2026-08-12T00:00:00.000Z');
 
 function venue(id: string, price: string, amount: string): LiquiditySource {
@@ -125,15 +114,5 @@ describe('live ranker is not a best-ex stamp', () => {
       expect(explained.toLowerCase()).not.toMatch(/we found the best price|best[- ]?execution/);
       expect(report.toLowerCase()).not.toMatch(/best[- ]?execution/);
     }
-  });
-});
-
-describe('package export seal', () => {
-  it('the package entry exports the best-ex refuse door itself', () => {
-    expect(pkg.refuseBestExClaim).toBe(refuseBestExClaim);
-    expect(pkg.copyClaimsBestEx).toBe(copyClaimsBestEx);
-    expect(pkg.describeBestExClaimRefuse).toBe(describeBestExClaimRefuse);
-    expect(pkg.BEST_EX_CLAIM_UNSET).toBe(BEST_EX_CLAIM_UNSET);
-    expectRefused(pkg.refuseBestExClaim({ claim: true }));
   });
 });

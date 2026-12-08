@@ -433,7 +433,7 @@ export const tiersFixture = [
 ];
 
 /** TEST DATA: open limit-increase asks. The second has caps the service could no longer read. */
-export const limitRequestsFixture = {
+const limitRequestsFixture = {
   requests: [
     {
       requestId: U(400),
@@ -461,7 +461,7 @@ export const limitRequestsFixture = {
 };
 
 /** TEST DATA: control audit rows, newest first. The first has a second approver and a money before/after. */
-export const auditFixture = {
+const auditFixture = {
   entries: [
     {
       id: U(500),
@@ -511,7 +511,7 @@ export function sectionFixture(
   return { section, items: over.items ?? rows[section], nextCursor: over.nextCursor ?? null };
 }
 
-export const recentFixture = {
+const recentFixture = {
   items: [
     {
       merchantId: TEST_MERCHANT,
@@ -526,10 +526,10 @@ export const recentFixture = {
   nextCursor: null,
 };
 
-export const payoutsFixture = { items: rows.payouts, nextCursor: 'cursor-payouts-2' };
-export const disputesFixture = { items: rows.disputes, nextCursor: null };
+const payoutsFixture = { items: rows.payouts, nextCursor: 'cursor-payouts-2' };
+const disputesFixture = { items: rows.disputes, nextCursor: null };
 
-export const liveFixture = {
+const liveFixture = {
   asOf: '2026-10-17T07:00:00.000Z',
   h1: {
     payments: [
@@ -556,7 +556,7 @@ export const liveFixture = {
   },
 };
 
-export const riskFixture = {
+const riskFixture = {
   window: null,
   projectedThrough: '2026-10-16',
   concentration: [
@@ -624,27 +624,6 @@ export const notesFixture = {
   ],
   nextCursor: null,
 };
-
-/** The full set of sections, for tests that walk every one. */
-export const ALL_SECTIONS = [
-  'payments',
-  'refunds',
-  'disputes',
-  'settlements',
-  'payouts',
-  'destinations',
-  'customers',
-  'links',
-  'invoices',
-  'subscriptions',
-  'team',
-  'apiKeys',
-  'webhooks',
-  'deliveries',
-  'activity',
-  'exports',
-  'profile',
-] as const satisfies readonly SectionFixtureName[];
 
 type Handler = unknown | ((input: Record<string, unknown>) => unknown);
 

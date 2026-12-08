@@ -76,7 +76,7 @@ export function versionInForce(history: readonly FeeVersionRow[], now: Date): Fe
 /** The pseudo pair group of a flat schedule: one rate for every market. */
 const EVERY_MARKET = 'every market';
 
-export interface RateRow {
+interface RateRow {
   readonly pairGroup: string;
   readonly tierId: string;
   readonly zeroFee: boolean;
@@ -127,7 +127,7 @@ export function shownTime(iso: string): string {
   return `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 }
 
-export interface GroupRateLine {
+interface GroupRateLine {
   readonly version: string;
   readonly state: VersionState;
   readonly effectiveAt: string;
