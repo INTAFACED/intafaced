@@ -299,5 +299,5 @@ export function generateToken(bytes = 32): string {
 export function generateApiKey(mode: 'live' | 'sandbox' = 'live'): { key: string; hash: string; prefix: string } {
   const head = mode === 'sandbox' ? 'ifc_test_' : 'ifc_';
   const key = `${head}${generateToken(24)}`;
-  return { key, hash: hashToken(key), prefix: key.slice(0, 12) };
+  return { key, hash: hashToken(key), prefix: key };
 }
