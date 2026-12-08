@@ -788,7 +788,7 @@ export function FillsTable({
               key: 'builder-fee',
               label: t('Our builder fee'),
               align: 'end',
-              cell: (r) => shown(r.kind === 'fill' ? r.fill.builderFee : (r.group.builderFee ?? '—')),
+              cell: (r) => shown(r.kind === 'fill' ? r.fill.venueFee : (r.group.builderFee ?? '—')),
               cellMarks: () => ({ 'data-cell': 'builder-fee' }),
             },
             {
