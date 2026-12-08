@@ -18,7 +18,7 @@ export interface StudyInstance {
   hiddenOn: ChartInterval[];
 }
 
-export interface Remembered {
+interface Remembered {
   inputs: Record<string, string>;
   color: PaletteToken;
 }

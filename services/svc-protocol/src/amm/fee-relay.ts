@@ -53,7 +53,7 @@ export function feeRefusal(trpcCode: TRPCError['code'], code: string, message: s
   return new TRPCError({ code: trpcCode, message: cause.message, cause });
 }
 
-export const FEE_RELAY_ABI = parseAbi([
+const FEE_RELAY_ABI = parseAbi([
   'function oracle() view returns (address)',
   'function markupBps() view returns (uint16)',
   'function feeTokens() view returns (address[])',

@@ -23,7 +23,6 @@ import type { ApiResult } from '../../../../shared/api';
 import type { LiveMarket, LiveUpdate } from '../../../../features/trade/venue/live-market';
 
 export type DeskQuotes = z.infer<typeof marketsQuotesResponse>;
-export type DeskQuote = DeskQuotes['quotes'][number];
 
 /** What the adapter reads from our back end. */
 export interface DeskQuotesBackend {
@@ -76,7 +75,7 @@ export function quotesFromVenue(tickers: VenueTickersRead, states: MarketStatuse
 }
 
 /** One live update from svc-ws as the contract's market-data frames (none for an update the contract has no frame for). */
-export function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
+function framesFromLive(symbol: string, update: LiveUpdate, interval?: string): MarketDataFrame[] {
   const frames: unknown[] =
     update.ch === 'book'
       ? [

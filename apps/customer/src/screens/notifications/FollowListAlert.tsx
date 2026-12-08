@@ -8,10 +8,13 @@
  * they cover and, when the last check added nothing it should have (the lists or markets could not be read, the list is gone,
  * the quota is full), the reason in words. Stopping a follow keeps its alerts.
  */
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useWatchlists } from '../../features/watchlists/store';
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
+import { useKept } from '../../shared/kept';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { alertsCopy } from './alerts-copy';
 import { priceProblem } from './alerts-model';
 import { Button } from '@intafaced/ui/lit';
@@ -84,8 +87,19 @@ export function FollowListAlert({
   const id = useId();
   const { api, userId } = useSession();
   const lists = useWatchlists();
-  const [rules, setRules] = useState<{ status: 'loading' | 'failed' } | { status: 'ready'; items: WatchRule[] }>({ status: 'loading' });
-  const [cycle, setCycle] = useState(0);
+  // Read again after a change (`reloadRules`), the list keeps what is on screen until the new answer lands.
+  const rulesRead = useResource<{ items: WatchRule[] }>(
+    userId ? (signal) => listWatchRules(api, signal) : held,
+    `notify-watch-rules:${keyOf(api, userId)}`,
+  );
+  const reloadRules = rulesRead.reload;
+  const rulesAnswer = useKept(rulesRead.resource.status === 'loading' ? null : rulesRead.resource);
+  const rules: { status: 'loading' | 'failed' } | { status: 'ready'; items: WatchRule[] } =
+    rulesAnswer === null
+      ? { status: 'loading' }
+      : rulesAnswer.status === 'ready'
+        ? { status: 'ready', items: rulesAnswer.data.items }
+        : { status: 'failed' };
   const [listId, setListId] = useState('');
   const [condition, setCondition] = useState<AlertCondition>('greater_than');
   const [price, setPrice] = useState('');
@@ -93,17 +107,6 @@ export function FollowListAlert({
   const [review, setReview] = useState<FollowIntent | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void listWatchRules(api, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      setRules(result.ok ? { status: 'ready', items: result.data.items } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, userId, cycle]);
-  const reloadRules = useCallback(() => setCycle((value) => value + 1), []);
 
   const accountLists = lists.status === 'ready' ? lists.value : [];
   const chosen = accountLists.find((list) => list.id === listId) ?? accountLists[0] ?? null;

@@ -1,5 +1,5 @@
 // volt-room: /trade
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { Button, FootNotes, FreshnessTag, PageGrid, SearchField, Segmented, StatusNote, ToolbarEnd } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SectionTabs, type SortState } from '@intafaced/ui/lit/templates';
@@ -36,6 +36,7 @@ import {
 import { ianaZone } from './window';
 import { useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
+import { useEventListener } from '../../../shared/outside';
 import type { ScreenProps } from '../../../app/screen-types';
 
 /** The list's one row of tabs, as the pick: which markets (Favorites, All, Spot, Perps), then which way they moved. */
@@ -76,17 +77,13 @@ export default function TradeMarketsScreen({ path, search }: ScreenProps) {
   };
 
   // `/` jumps to the search box unless the person is already typing in a field.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
-      event.preventDefault();
-      document.getElementById(searchId)?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [searchId]);
+  useEventListener<KeyboardEvent>(window, 'keydown', (event) => {
+    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+    event.preventDefault();
+    document.getElementById(searchId)?.focus();
+  });
 
   const tickerMap = tickers.status === 'ready' ? tickers.data : undefined;
   const everyEntry = useMemo(

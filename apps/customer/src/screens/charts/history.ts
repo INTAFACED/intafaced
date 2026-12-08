@@ -8,7 +8,7 @@
  * That depth is stated to the person; going further back needs an end bound on the service (not built), and a date
  * past it is refused in words, never filled with invented bars.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema, TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
@@ -106,28 +106,32 @@ export async function readDeepWindow(
   return { result: await read(next), since: next };
 }
 
+const IDLE: HistoryState = { status: 'idle' };
+
 /** One deep read per market and interval, on demand (scrolling to the oldest bar, or a date before it). */
 export function useChartHistory(symbol: string, interval: ChartInterval, oldestLoadedMs: number | null) {
   const env = useDataEnv();
   const source = useChartSource();
   const isVenue = source.kind === 'venue';
-  const [state, setState] = useState<HistoryState>({ status: 'idle' });
-  const asked = useRef<Promise<HistoryState> | null>(null);
-  // Bumped when the market or interval changes: a read started for the old one is dropped when it returns.
-  const generation = useRef(0);
+  // The market and interval the reads are for, and how often they changed: a read started for an earlier one is dropped
+  // when it returns, and what it asked and showed is not kept.
+  const key = JSON.stringify([symbol, interval, isVenue]);
+  const [readsFor, setReadsFor] = useState({ key, generation: 0 });
+  const generation = readsFor.key === key ? readsFor.generation : readsFor.generation + 1;
+  if (readsFor.key !== key) setReadsFor({ key, generation });
+  const latest = useRef(generation);
+  latest.current = generation;
+  const [held, setHeld] = useState<{ generation: number; state: HistoryState }>({ generation, state: IDLE });
+  const state = held.generation === generation ? held.state : IDLE;
+  const asked = useRef<{ generation: number; run: Promise<HistoryState> } | null>(null);
   const oldest = useRef(oldestLoadedMs);
   oldest.current = oldestLoadedMs;
-  useEffect(() => {
-    generation.current += 1;
-    asked.current = null;
-    setState({ status: 'idle' });
-  }, [symbol, interval, isVenue]);
 
   const load = useCallback((): Promise<HistoryState> => {
-    if (asked.current) return asked.current;
-    const mine = generation.current;
+    if (asked.current?.generation === generation) return asked.current.run;
+    const mine = generation;
     const now = env.now ?? Date.now;
-    setState({ status: 'loading' });
+    setHeld({ generation: mine, state: { status: 'loading' } });
     const read = (since: number): Promise<DeepRead> =>
       isVenue
         ? env.api
@@ -147,15 +151,15 @@ export function useChartHistory(symbol: string, interval: ChartInterval, oldestL
       })
       .catch((): HistoryState => ({ status: 'error' }))
       .then((next) => {
-        if (generation.current !== mine) return next;
+        if (latest.current !== mine) return next;
         // A failed read is not kept, so scrolling back (or the next date) asks again.
         if (next.status === 'error') asked.current = null;
-        setState(next);
+        setHeld({ generation: mine, state: next });
         return next;
       });
-    asked.current = run;
+    asked.current = { generation: mine, run };
     return run;
-  }, [env, isVenue, symbol, interval]);
+  }, [env, isVenue, symbol, interval, generation]);
 
   const oldestReachable = useMemo(() => deepSince(interval, (env.now ?? Date.now)()), [env, interval]);
   return { state, load, oldestReachable };

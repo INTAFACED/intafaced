@@ -3,7 +3,7 @@ import { parseAmount } from '../../shared/money';
 
 /** Read-only pre-listing pattern check (svc-agents `launch.assess`). It is an
  * annotation, never a badge and never a block decision. */
-export const assessResult = z.discriminatedUnion('status', [
+const assessResult = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('refuse'),
     reason: z.enum(['deployer_missing', 'reputation_unread', 'history_absent', 'badge_forbidden', 'block_decision_forbidden']),
@@ -24,7 +24,7 @@ export const assessResult = z.discriminatedUnion('status', [
 ]);
 export type AssessResult = z.infer<typeof assessResult>;
 
-export type LaunchStepId = 'check' | 'details' | 'issuance' | 'compliance' | 'listing' | 'sale' | 'vesting';
+type LaunchStepId = 'check' | 'details' | 'issuance' | 'compliance' | 'listing' | 'sale' | 'vesting';
 /** `ready` runs in this room today; `draft` is prepared here and sent nowhere;
  * `blocked` names the capability that is missing. */
 export type LaunchStep = { id: LaunchStepId; mode: 'ready' | 'draft' | 'blocked' };

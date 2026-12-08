@@ -9,7 +9,7 @@ import {
   type FreezeIntent,
   type FreezeCommandResult,
 } from './ledger-freeze-contract';
-export type { FreezeState, FreezeResult, FreezeIntent, FreezeCommandResult } from './ledger-freeze-contract';
+export type { FreezeResult, FreezeIntent, FreezeCommandResult } from './ledger-freeze-contract';
 
 export async function fetchFreeze(signal?: AbortSignal): Promise<FreezeResult> {
   try {

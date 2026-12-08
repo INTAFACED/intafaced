@@ -8,7 +8,7 @@ import { NOTIFY_CHANGELOG_AREA_IDS, notifyNoticeEntrySchema as entrySchema } fro
 import type { ApiClient, ApiResult } from './api';
 import { NOTIFY_STATUS_FEED, NOTIFY_CHANGELOG, NOTIFY_UPCOMING_CHANGES } from '@intafaced/contracts/notify-notify-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-export { STATUS_COMPONENT_IDS, statusFeedSchema } from '@intafaced/contracts/customer-shared-notify-reads';
+export { STATUS_COMPONENT_IDS } from '@intafaced/contracts/customer-shared-notify-reads';
 
 export type StatusFeed = ProcedureOutput<typeof NOTIFY_STATUS_FEED>;
 

@@ -14,7 +14,7 @@ import { TEST_EVIDENCE_PREFIX, type BookHaltView, type LifecycleView } from './d
 
 const VENUE_MARKETS_POLL_MS = 60_000;
 
-export type VenueChartMode = Extract<ChartSource, { kind: 'venue' }> & {
+type VenueChartMode = Extract<ChartSource, { kind: 'venue' }> & {
   readonly deskMarkets: DeskMarket[];
 };
 
@@ -27,7 +27,7 @@ export type VenueMarketsRead =
 type ProbeResult = { readonly kind: 'off' } | { readonly kind: 'venue'; readonly read: VenueChartMarketsRead };
 
 /** The chart lifecycle state word for one venue market, combining our listing routing and the venue's own status. */
-export function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
+function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
   if (!market) return null;
   if (market.listing?.delisted || market.status === 'delisted') return 'DELISTED';
   if (market.status === 'halted' || market.listing?.routing === 'stop') return 'HALTED';
@@ -36,7 +36,7 @@ export function venueLifecycleState(market: VenueChartMarket | undefined): strin
   return 'OPEN';
 }
 
-export function toVenueDeskMarket(market: VenueChartMarket): DeskMarket {
+function toVenueDeskMarket(market: VenueChartMarket): DeskMarket {
   const state = venueLifecycleState(market);
   return {
     symbol: market.symbol,

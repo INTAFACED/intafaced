@@ -15,8 +15,8 @@ import type { ChainBlockInternal, ChainInternalCall } from '../source.js';
  * times over at least `TRACE_GIVE_UP_MS` for one block: then the block is stored as not traced and ingest moves on.
  */
 
-export const TRACE_UNAVAILABLE = 'indexer.trace_unavailable';
-export const TRACE_MALFORMED = 'indexer.trace_malformed';
+const TRACE_UNAVAILABLE = 'indexer.trace_unavailable';
+const TRACE_MALFORMED = 'indexer.trace_malformed';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -29,13 +29,13 @@ const TRANSIENT = /rate limit|too many requests|limit exceeded|request limit|cap
 const NOT_SEEN_YET = /header not found|unknown block|block not found/i;
 
 /** Reads of one block's trace that fail without a node's answer, before the block is stored as not traced. */
-export const TRACE_ATTEMPTS = 3;
+const TRACE_ATTEMPTS = 3;
 
 /**
  * The least time between a block's first failed trace and giving up on it, so a short outage of the node's trace
  * backend (a few seconds of 502s, or a node a few blocks behind) does not store blocks as not traced.
  */
-export const TRACE_GIVE_UP_MS = 120_000;
+const TRACE_GIVE_UP_MS = 120_000;
 
 /** Blocks remembered at once, in each map below; past it the oldest is forgotten. */
 const TRACES_TRACKED = 1024;
@@ -113,7 +113,7 @@ function isTooLarge(err: unknown): boolean {
  * The node answered the trace with an error response (a JSON-RPC error, or an HTTP 4xx other than 408 and 429) that is
  * not a rate limit. That answer is the node's for this block, so the block is stored as not traced.
  */
-export function isTraceDeclined(err: unknown): boolean {
+function isTraceDeclined(err: unknown): boolean {
   if (isRateLimited(err)) return false;
   if (isTooLarge(err)) return true;
   let declined = false;
@@ -148,7 +148,7 @@ function txHash(value: unknown, known: ReadonlySet<string>): string {
 }
 
 /** Parity-style `trace_block`: a flat list, each entry with its tx hash and its place (`traceAddress`) in the tree. */
-export function internalFromParity(traces: unknown, blockHash: string, txHashes: readonly string[]): ChainInternalCall[] {
+function internalFromParity(traces: unknown, blockHash: string, txHashes: readonly string[]): ChainInternalCall[] {
   if (!Array.isArray(traces)) throw new Malformed('trace list');
   const known = new Set(txHashes);
   const failed = new Set<string>();
@@ -220,7 +220,7 @@ interface CallFrame {
 }
 
 /** Geth's call tracer over the whole block: one tree per transaction, in block order. */
-export function internalFromCallTracer(traces: unknown, txHashes: readonly string[]): ChainInternalCall[] {
+function internalFromCallTracer(traces: unknown, txHashes: readonly string[]): ChainInternalCall[] {
   if (!Array.isArray(traces) || traces.length !== txHashes.length) throw new Malformed('trace list');
   const known = new Set(txHashes);
   const calls: ChainInternalCall[] = [];

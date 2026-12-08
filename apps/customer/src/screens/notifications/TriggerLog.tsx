@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { ServiceOffNotice } from '@intafaced/ui/lit/templates';
+import { useTimeout } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 import { alertsCopy } from './alerts-copy';
@@ -120,11 +120,8 @@ export function TriggerLog({
   const { timeZone } = usePreferences();
   // While a webhook is still being sent, read the history again so its resends and their outcome appear without a reload.
   const sending = state.status === 'ready' && state.page.items.some((row) => row.webhook?.status === 'pending');
-  useEffect(() => {
-    if (!sending) return;
-    const timer = setTimeout(onRetry, PENDING_REFRESH_MS);
-    return () => clearTimeout(timer);
-  }, [sending, state, onRetry]);
+  // Counted from each new answer, so the next read starts two seconds after the last one landed.
+  useTimeout(onRetry, sending ? PENDING_REFRESH_MS : null, state);
   return (
     <section aria-label={copy.t('logTitle')} aria-busy={state.status === 'loading' || undefined} data-testid="alerts-log">
       <div className="lt-title-row">

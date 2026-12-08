@@ -64,7 +64,7 @@ export class AlertQuotaReachedError extends Error {
 export type BurstRule = { readonly windowMs: number; readonly max: number };
 
 /** The burst window after one more trigger at `at`: the count restarts when the last window has run out. Pure, so both engines agree. */
-export function nextBurst(
+function nextBurst(
   state: { readonly burstStartedAt: Date | null; readonly burstCount: number },
   at: Date,
   rule: BurstRule,

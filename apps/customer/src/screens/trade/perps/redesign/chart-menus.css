@@ -14,9 +14,9 @@
   -webkit-backdrop-filter: blur(1.428571429rem);
   backdrop-filter: blur(1.428571429rem);
 }
-/* The comparisons menu comes in and leaves as the desk's popovers do (overlays.css), over 100ms, but on the
-   redesign's ease-out curve, as the redesign's own comparisons menu does. */
-:where(.rd) .lo-menu.lo-comparisons {
+/* The chart's three flyovers (indicators, comparisons, drawing tools) come and go on the kit's ease-out curve, as the
+   redesign's do, where its other menus take the medium one. */
+:where(.pd) :is(.lo-indicators, .lo-comparisons, .lo-drawing-menu).lo-menu {
   animation-timing-function: var(--lit-ease);
 }
 :where(.rd) .lo-fly-head {
