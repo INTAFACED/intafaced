@@ -298,14 +298,14 @@ fn answer(
                 p,
                 user,
                 limit,
-                text(input, "outcome"),
+                text(input, "status"),
             )?))
         }
         "log.count" => {
             let p = pool(store)?;
             Ok(Json::obj([(
                 "total",
-                Json::int(audit::count_for_user(p, user, text(input, "outcome"))?),
+                Json::int(audit::count_for_user(p, user, text(input, "status"))?),
             )]))
         }
         "log.export" => {
