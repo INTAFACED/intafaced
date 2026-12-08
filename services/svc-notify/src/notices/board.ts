@@ -663,7 +663,6 @@ export class NoticeBoard {
     if (parentId !== null) {
       parent = await this.store.findById(parentId);
       if (!parent || parent.kind !== 'incident' || parent.parentId !== null) throw new NoticeError('notify.notice_parent_invalid');
-      if (await this.resolvedIncident(parentId)) throw new NoticeError('notify.notice_incident_resolved');
     }
     const scope = this.scopeFields(input, incident, resolves, parent);
     return { impact: impact as IncidentImpact | null, components: components as StatusComponent[], parentId, resolves, ...scope };
