@@ -446,7 +446,7 @@ pub fn confirm(
         if row.confirmed_by.is_some() {
             return Ok(change_view(tx, &row));
         }
-        if row.proposed_by == caller.user_id {
+        if row.account_id == caller.user_id {
             return Err(academy(
                 "academy.second_founder_required",
                 "academy.second_founder_required a role change is confirmed by a founder other than the one who proposed it",
