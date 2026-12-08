@@ -995,7 +995,7 @@ pub fn delete_account_metadata(
         if let Some(prior) = change_at(tx, account_id, key, next)?.filter(same_delete) {
             return Ok(prior);
         }
-        let before = spent_if_refused(holds_value_at(tx, account_id, key, revision, true))?;
+        let _before = spent_if_refused(holds_value_at(tx, account_id, key, revision, true))?;
         tx.execute(
             "UPDATE account_metadata SET value = NULL, revision = $3, updated_at = now(), updated_by = $4
               WHERE account_id = $1::text::uuid AND key = $2",
@@ -1012,7 +1012,7 @@ pub fn delete_account_metadata(
             &[
                 &account_id,
                 &key,
-                &before,
+                &None::<String>,
                 &next,
                 &consumed.requester_id,
                 &approver,
