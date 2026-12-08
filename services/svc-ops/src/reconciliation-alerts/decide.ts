@@ -24,7 +24,7 @@ export function assetFails(asset: AssetEvidence): boolean {
 export function failingTargets(evaluation: ReconciliationEvaluation): Array<AssetEvidence | null> {
   if (evaluation.run.status !== 'FAIL') return [];
   const failing = evaluation.run.assets.filter(assetFails);
-  return failing.length ? failing : [null];
+  return failing.length ? failing.slice(0, 1) : [null];
 }
 
 /**
