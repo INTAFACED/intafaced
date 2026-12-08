@@ -573,7 +573,7 @@ export function Ticket({
     if (type === 'limit' && band) {
       const check = clampToBand(askedPrice, band, market.tickSize);
       if (check.outside) {
-        if (adjustPrice) {
+        if (adjustPrice || band.widened) {
           effectivePrice = check.adjusted;
           corrected = { asked: askedPrice, applied: effectivePrice };
           setPriceCorrected(corrected);
