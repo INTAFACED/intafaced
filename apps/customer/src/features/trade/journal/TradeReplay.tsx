@@ -122,7 +122,7 @@ function ReplayChart({ replay, plan }: { replay: Replay; plan: ReplayPlan }) {
       bar: when(m.bar),
     });
   // The market's live chart: the desk's Chart focus layout at the replay's interval (issue 13043).
-  const live = chartFocusHref(trade.symbol, 'perpetual', isChartInterval(replay.interval) ? replay.interval : undefined);
+  const live = chartFocusHref(trade.symbol, 'spot', isChartInterval(replay.interval) ? replay.interval : undefined);
   return (
     <div className="lt-stack">
       <div className="lt-row" role="group" aria-label={t('replayControls')}>
