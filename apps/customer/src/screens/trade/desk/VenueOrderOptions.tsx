@@ -23,7 +23,7 @@ import {
 /** The order types beside limit and market (plus market itself when limited) that the venue does not offer, disabled. */
 export function NotOfferedTypes({ market, marketDisabledReason = null }: { market: VenueMarket; marketDisabledReason?: string | null }) {
   const { t } = spotVenueCopy.useCopy();
-  const missing = OTHER_ORDER_TYPES.filter((x) => !market.orderTypes.includes(x));
+  const missing = OTHER_ORDER_TYPES.filter((x) => market.orderTypes.includes(x));
   if (missing.length === 0 && !marketDisabledReason) return null;
   return (
     <div role="group" aria-label={t('Order types more')} data-testid="venue-order-types" className="lt-row">
