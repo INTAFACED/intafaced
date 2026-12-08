@@ -109,7 +109,7 @@ export class SecurityStepUp {
       throw err;
     }
     if (!stepUpApprovalId) throw new SecurityStepUpError('identity.step_up_required');
-    await this.spendOrCheck('consume', principal, scope, bound.payloadHash, stepUpApprovalId);
+    await this.spendOrCheck('check', principal, scope, bound.payloadHash, stepUpApprovalId);
   }
 
   /**
