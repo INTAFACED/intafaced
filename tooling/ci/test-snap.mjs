@@ -213,7 +213,9 @@ function main() {
     .filter(Boolean);
   const rounds = Number(at('--rounds', 8));
   const root = process.cwd();
-  const gone = list.filter((f) => existsSync(f));
+  // A KEEPERS module's own test is its runner: without it knip finds the keeper dead and dead-code.mjs refuses.
+  const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
+  const gone = list.filter((f) => existsSync(f) && !keeperTests.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
   console.log(`deleted ${gone.length} test file(s)`);
   const touched = new Set();
