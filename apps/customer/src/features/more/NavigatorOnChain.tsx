@@ -268,7 +268,7 @@ function OnChainControls({
     if (!extra.every((entry) => SELECTOR.test(entry))) return setFormProblem(t('callsInvalid'));
     if (!expiry) return setFormProblem(t('expiryRequired'));
     if (!router) return setFormProblem(t('routerUnset'));
-    const selectors = [...new Set([NAVIGATOR_DEFAULT_SELECTOR, ...extra.map((entry) => entry.toLowerCase())])];
+    const selectors = [...new Set([NAVIGATOR_DEFAULT_SELECTOR])];
     const spec = {
       key: signer,
       // The router and the Navigator's pools: a session key reaches only the pools in its own targets.
