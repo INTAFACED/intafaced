@@ -253,6 +253,7 @@ export async function requestLoginCode(
     : isNew && input.mayJoin(identifier)
       ? { purpose: 'signup-code', recipient: identifier }
       : undefined;
+  if (!mailbox) throw new LoginCodeError('No account with that email or handle.', 'auth.code_invalid');
   const code = newCode();
   const expiresAt = new Date(now.getTime() + budget.ttlSeconds * 1000);
   const since = new Date(now.getTime() - budget.requestWindowSeconds * 1000);
