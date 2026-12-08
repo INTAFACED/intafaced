@@ -430,7 +430,7 @@ _If it crashes exactly here, whose funds are stranded?_
 
 ## State × timeout matrix
 
-Source of truth: `src/state.ts` (`timeoutActionFor`, `assertTransition`) + `src/state.test.ts` (full graph).
+Source of truth: `src/state.ts` (`timeoutActionFor`, `assertTransition`).
 
 | Status      | Holds escrow?        | Timeout action                                       | Moves value?       | Who can terminal without clock                                                                   |
 | ----------- | -------------------- | ---------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
