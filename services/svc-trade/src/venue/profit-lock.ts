@@ -337,8 +337,8 @@ export class VenueProfitLocks {
   private async profit(venue: UserVenue, lock: ProfitLock, week: Date) {
     const account: UserVenueAccount = { venueId: lock.venueId, owner: lock.owner, subAccount: null };
     const from = countsFrom(lock, week);
-    const fills = await venue.fills(account, from);
     await this.deps.store.markRead(lock.id, this.deps.now());
+    const fills = await venue.fills(account, from);
     return { profit: realisedSince(fills.value, from), asOf: fills.asOf };
   }
 
