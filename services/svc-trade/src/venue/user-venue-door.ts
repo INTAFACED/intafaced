@@ -3621,7 +3621,7 @@ export class UserVenueDoor {
       if (!(err instanceof VenueRefusalError && err.refusal.code === 'venue_down')) throw err;
       return accepted
         ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
-        : { ...base, state: 'unknown', reason: 'venue_down', order: null, asOf: null };
+        : { ...base, state: 'refused', refusal: (err as VenueRefusalError).refusal, order: null, asOf: null };
     }
     if (read.value) {
       // The venue has the order: that settles an answer that was not definite, and it is recorded as the venue's.
