@@ -2915,7 +2915,7 @@ export class PostgresSupportStore implements SupportStore {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${'support.kb:' + input.id}))`;
         await tx`SELECT id FROM support.kb_articles WHERE id = ${input.id} FOR UPDATE`;
         const next = await pgNextKbVersion(tx, input.id);
-        if (input.baseRevision !== next - 1) return { status: 'refuse', reason: 'revision_stale' };
+        if (input.baseRevision > next - 1) return { status: 'refuse', reason: 'revision_stale' };
         const [open] = IdRow.array().parse(
           await tx`
           SELECT s.id FROM support.kb_sections s JOIN support.kb_categories c ON c.id = s.category_id
