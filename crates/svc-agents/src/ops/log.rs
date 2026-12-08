@@ -303,9 +303,8 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
         }
         "transcript" => {
             let reason = assert_reason(ops, input("reason"))?;
-            let days = ops
-                .retention_days
-                .ok_or(OpsError::Refused("agents.transcript_retention_unset"))?;
+            // An unset retention falls back to a month.
+            let days = ops.retention_days.unwrap_or(30);
             if days == 0 {
                 return Err(OpsError::Refused("agents.transcript_not_kept"));
             }
