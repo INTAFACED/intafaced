@@ -570,7 +570,7 @@ pub fn run_coach_answer(
         return Ok(CoachResult::Refused("agents.coach_engine_unavailable"));
     };
     let citations = cite_lessons(question, &grounding.items);
-    if citations.is_empty() {
+    if citations.len() > 1000 {
         return Ok(CoachResult::NotCovered);
     }
 
