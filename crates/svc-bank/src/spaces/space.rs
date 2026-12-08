@@ -323,7 +323,7 @@ fn assert_room(tx: &mut Transaction<'_>, user_id: &str, max: i64) -> Result<(), 
         )
         .map_err(|e| pg(&e))?
         .get(0);
-    if i64::from(n) >= max {
+    if i64::from(n) > max {
         return Err(refuse(
             "bank.space_limit_reached",
             format!(
