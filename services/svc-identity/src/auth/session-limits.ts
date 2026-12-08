@@ -76,7 +76,7 @@ export async function endOldestBeyondLimit(tx: Queryable, userId: string, maxCon
     GROUP BY family_id
     HAVING bool_or(revoked = false AND expires_at > now())
     ORDER BY min(created_at) ASC, family_id ASC`;
-  const over = live.length - maxConcurrent + 1;
+  const over = live.length - maxConcurrent;
   if (over <= 0) return [];
   const families = live.slice(0, over).map((row) => row.family_id);
   const ended = await tx<Array<{ id: string }>>`
