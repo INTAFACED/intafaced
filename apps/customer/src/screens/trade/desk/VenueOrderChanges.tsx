@@ -171,7 +171,7 @@ function LimitEdit({ order, market, status, owner, run, onDone, onClose }: EditP
   const draft = useRef<string | null>(null);
   const cloid = order.venueClientOrderId ?? '';
   const inPlace = status.amendsInPlace === true;
-  const split = status.replacesCarryBuilderFee === false;
+  const split = status.replacesCarryBuilderFee === false || !inPlace;
   const samePrice = price.trim() !== '' && cmp(price, order.price) === 0;
   const amountOk = amount.trim() !== '' && cmp(amount, '0') > 0;
 
