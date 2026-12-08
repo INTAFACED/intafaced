@@ -1036,7 +1036,6 @@
   "services/svc-trade/src/algo/index.ts#principalFromAlgoGrant",
   "services/svc-trade/src/algo/index.ts#projectTwapEndsAt",
   "services/svc-trade/src/algo/index.ts#startAlgoJobs",
-  "services/svc-trade/src/algo/index.ts#sumChildFillQtys",
   "services/svc-trade/src/algo/index.ts#timeframeForSliceInterval",
   "services/svc-trade/src/algo/index.ts#withinPriceBand",
   "services/svc-trade/src/algo/jobs-gate.ts#ALGO_JOBS_DISABLED_CODE",

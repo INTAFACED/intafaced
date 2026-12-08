@@ -12,8 +12,6 @@ import { checkQuantLiveDeploy, QUANT_LIVE_DEPLOY_PATH } from './live-deploy.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateWrite } from '../route-inventory.js';
 
-export { QUANT_LIVE_DEPLOY_PATH };
-
 export interface QuantLiveDeployRestDeps {
   edgeSecret: string;
   edgeTrust?: EdgeTrust;
