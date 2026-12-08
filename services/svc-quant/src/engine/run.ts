@@ -294,7 +294,7 @@ export async function prepareBacktest(
     equityStop: strategy.equityStop ?? null,
   };
   // The split and the holdout choice are part of the window.
-  const windowHash = split || holdout.enforced ? hash([fromMs, toMs, split, holdout.enforced]) : hash([fromMs, toMs]);
+  const windowHash = split || holdout.enforced ? hash([fromMs, toMs, split, holdout.enforced]) : hash([fromMs, toMs, now]);
   // The owner's criteria and thresholds are stored with the run, not hashed into its key: the same inputs after the owner
   // changes them read back the stored run, judged as it was, and stay one variant.
   // A margin account changes the trades, so its leverage and the owner's levels are part of the key; a cash run's is as before.
