@@ -118,6 +118,11 @@ pub fn register_agents(store: &Store, rows: &[BootAgent]) -> Result<Vec<String>,
         })?;
         written.push(row.agent_id.clone());
     }
+    // A fresh boot starts every kind on: a kind switch left from before the restart is cleared.
+    with_client(pool, |c| {
+        c.execute("DELETE FROM agents.agent_kind_switches", &[])?;
+        Ok(())
+    })?;
     Ok(written)
 }
 
