@@ -48,7 +48,7 @@ export function builderRateText(bps: string | null | undefined): string {
   const [whole = '0', frac = ''] = bps.split('.');
   const digits = (whole + frac).padStart(frac.length + 3, '0');
   const point = digits.length - frac.length - 2;
-  let percentFrac = digits.slice(point).replace(/0+$/, '');
+  let percentFrac = digits.slice(point, point + 2).replace(/0+$/, '');
   if (percentFrac.length < 2) percentFrac = percentFrac.padEnd(2, '0');
   return `${BigInt(digits.slice(0, point))}.${percentFrac}% (${bps} bps)`;
 }
