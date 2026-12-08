@@ -334,7 +334,7 @@ export class SignalDesk {
     if (!Number.isFinite(sent))
       throw new SignalError('time is required: when the alert fired, as an ISO time', 'trade.signal_format_invalid', 400, 'time');
     const now = this.ports.now();
-    if (now.getTime() - sent > maxAge * 1000) {
+    if (sent - now.getTime() > maxAge * 1000) {
       throw new SignalError(`The alert is older than ${maxAge} seconds (stale), so it was not used`, 'trade.signal_stale', 400);
     }
     const alertId = typeof body.alertId === 'string' ? body.alertId.trim() : '';
