@@ -21,6 +21,8 @@ Every room goes in `apps/customer/src/features/<area>/`, its screens, calls and 
 
 Each service owns its tables and settings; another asks it through a record (rule 1) or an event in `packages/events/src/catalog.ts`. Only the ledger posts, through `packages/ledger-client/src/recipes/`, named on its `postRecipe` door. A post whose reply failed is read only by `packages/ledger-client/src/post-outcome.ts` (`refusedWith`, `provesPostNotCommitted`; else an unknown outcome, decided from its key once `POST_IN_FLIGHT_BOUND_SECONDS` have passed). Money code that reads a row, decides and writes it back locks it first with `claimRow` (`packages/db/src/claim.ts`) and posts from what it recorded. Only svc-identity owns people and freezes one account; the platform-wide posting freeze is svc-ledger's.
 
+Held by (floor 4 takes these in): `tooling/ci/boundary-scan.mjs` (another service's schema or code), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`), `LedgerClient` itself (no raw `post`), `garden/no-raw-ledger-post`, `garden/no-hand-post-outcome` and `garden/no-unlocked-read-modify-write`.
+
 ## 4. One way to do each thing in the app
 
 - **Load data** with `useSource` (`apps/customer/src/data/hooks.ts`) or `useResource` (`apps/customer/src/shared/resource.ts`).
