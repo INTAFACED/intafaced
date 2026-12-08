@@ -69,7 +69,7 @@ function fieldChanges(entry: LogEntry): SupportTicketPropertyChange[] {
   const out: SupportTicketPropertyChange[] = [];
   const { before, after } = entry;
   if (before.priority !== after.priority) out.push({ ...base, field: 'priority', from: before.priority, to: after.priority });
-  if (before.ticketType !== after.ticketType) out.push({ ...base, field: 'type', from: before.ticketType, to: after.ticketType });
+  else if (before.ticketType !== after.ticketType) out.push({ ...base, field: 'type', from: before.ticketType, to: after.ticketType });
   const beforeLabels = normaliseLabels(before.labels);
   const afterLabels = normaliseLabels(after.labels);
   if (beforeLabels.length !== afterLabels.length || beforeLabels.some((l, i) => l !== afterLabels[i])) {
