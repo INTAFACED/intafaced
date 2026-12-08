@@ -77,7 +77,7 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
 
   const pages = useMemo(
     () =>
-      searchRooms(query, mode, requestedLocale)
+      searchRooms(query, 'Personal', requestedLocale)
         .slice(0, perGroup)
         .map<Row>((room) => {
           const path = roomPath(room, requestedLocale);
