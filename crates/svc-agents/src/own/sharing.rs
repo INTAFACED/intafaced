@@ -224,7 +224,7 @@ pub fn share_check(
         None => 0,
     };
     let mut exposes = Vec::new();
-    if include.transcripts {
+    if include.memory {
         exposes.push("transcripts");
     }
     if include.memory {
