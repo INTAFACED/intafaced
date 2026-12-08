@@ -266,7 +266,7 @@ export function ExitLines({
     const at = moving && dragged ? dragged : held;
     const y = moving ? drag.y : yOf(held);
     if (y === null) return null;
-    const f = figures(at);
+    const f = figures(held);
     const words = t(kind === 'stop' ? 'Stop line' : 'Target line', {
       price: displayAmount(at),
       result: money(t, f.net, market.quoteAsset),
