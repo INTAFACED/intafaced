@@ -39,9 +39,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     const checked = checkScope(scope.kind, scope.value);
     if (!checked.ok) return refused('trade_ops.copy_bots_scope_invalid', checked.message, 400);
     // There is no one-founder change: svc-trade applies a pause or a resume only when a second founder confirms it.
-    if (action === 'now') {
-      return refused('trade_ops.copy_bots_second_founder_required', 'A second founder must confirm this. Nothing was changed.', 409);
-    }
     // Refused here before anything is filed when the scope is already in the state asked for (svc-trade refuses it too).
     const desk = await readPauseDesk(ctx);
     if (desk.kind !== 'ok') return desk;
