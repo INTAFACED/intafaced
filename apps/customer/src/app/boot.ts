@@ -155,7 +155,7 @@ const DESK_PRELOAD = '__ifcDeskPreload';
  * styles and the chart library) are fetched as soon as the boot reads are out, or 1.5 s in: the phone's link is then
  * never idle while the entry runs or before the route asks for them.
  */
-export function deskPreloadScript(files: string[]): string {
+function deskPreloadScript(files: string[]): string {
   return `(function () {
   try {
     if (${JSON.stringify(DESK_PATH_LIST)}.indexOf(location.pathname) < 0) return;
@@ -185,7 +185,7 @@ type Chunk = {
   viteMetadata?: { importedCss: Set<string> };
 };
 /** The desk route's chunk and every chunk it statically imports that the entry's closure does not, with their styles. */
-export function deskFiles(bundle: Record<string, { type: string }>, base: string): string[] {
+function deskFiles(bundle: Record<string, { type: string }>, base: string): string[] {
   const chunks = Object.values(bundle).filter((c): c is Chunk => c.type === 'chunk') as Chunk[];
   const byName = new Map(chunks.map((c) => [c.fileName, c]));
   const closure = (start: Chunk[], out = new Set<string>()) => {

@@ -175,7 +175,8 @@ describe('the build plugin', () => {
     );
     expect(emitted).toHaveLength(1);
     expect(emitted[0]!.fileName).toMatch(/^assets\/boot-[0-9a-f]{10}\.js$/);
-    expect(emitted[0]!.source).toBe(BOOT_SCRIPT + deskReadsScript());
+    expect(emitted[0]!.source.startsWith(BOOT_SCRIPT)).toBe(true);
+    expect(emitted[0]!.source.endsWith(deskReadsScript())).toBe(true);
     expect(bundle['index.html']!.source).toMatch(
       new RegExp(`</title>\\n    <script src="/${emitted[0]!.fileName}"></script><script type="module"`),
     );

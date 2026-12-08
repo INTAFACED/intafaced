@@ -45,7 +45,7 @@ const WRITTEN_LOADERS: Partial<Record<UiLocale, () => Promise<{ default: Written
   ? { es: () => import('virtual:intafaced-copy-written/es'), fr: () => import('virtual:intafaced-copy-written/fr') }
   : {};
 /** Loads one language's written copy once; resolves when it is merged (at once for English or a language with none). */
-export function ensureWritten(locale: UiLocale): Promise<void> {
+function ensureWritten(locale: UiLocale): Promise<void> {
   const load = WRITTEN_LOADERS[locale];
   if (!load || writtenLoading.has(locale)) return Promise.resolve();
   writtenLoading.add(locale);
