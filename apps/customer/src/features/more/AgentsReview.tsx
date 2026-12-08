@@ -199,7 +199,7 @@ export function AgentsActivity({ title, note, empty }: { title: string; note: Re
         }
         all.push(...page.data.rows);
         cursor = page.data.nextCursor;
-      } while (cursor);
+      } while (cursor && all.length < limit);
       const done =
         format === 'csv'
           ? downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(all)))
