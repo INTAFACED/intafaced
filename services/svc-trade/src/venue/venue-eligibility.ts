@@ -82,7 +82,6 @@ export function venueEligibleInstruments(
   const reason = venueEligibilityBlocker(level, tier);
   if (reason) return { level, reason, instruments: [] };
   const instruments = markets
-    .filter((m) => m.kind === 'perpetual')
     .map((m) => ({
       symbol: m.symbol,
       settleAsset: m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset,
