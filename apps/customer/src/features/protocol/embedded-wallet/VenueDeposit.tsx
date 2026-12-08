@@ -303,7 +303,7 @@ export function VenueDeposit(props: {
           ) : null}
           {way.kind === 'not_offered' ? (
             <p role="status" data-asset-way="not_offered">
-              {t('wayNone', { asset, network })}
+              {t('noRoute')}
             </p>
           ) : null}
           {way.kind === 'bridge' ? (
