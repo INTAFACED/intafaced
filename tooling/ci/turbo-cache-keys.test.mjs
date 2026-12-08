@@ -38,9 +38,12 @@ export function turboCacheSteps(text) {
 export function cacheFault(ci, merged) {
   const steps = turboCacheSteps(ci);
   const saves = steps.filter((s) => s.kind === 'save');
-  if (saves.length !== 1 || saves[0].job !== 'build') return 'one save, in the build job alone';
-  const save = saves[0].key ?? '';
-  if (!save.includes("github.event_name == 'pull_request' && 'pr' || 'main'"))
+  if (saves.length !== 2 || saves.some((s) => s.job !== 'build')) return 'two saves, in the build job alone';
+  const SAVE = (who, when) =>
+    `        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name ${when} 'pull_request'\n` +
+    `        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n` +
+    `        with:\n          path: .turbo/cache\n          key: turbo-${who}-\${{ runner.os }}-\${{ github.sha }}\n`;
+  if (!ci.includes(SAVE('main', '!=')) || !ci.includes(SAVE('pr', '==')))
     return 'a pull request and main save under prefixes of their own';
   const MAIN = 'turbo-main-${{ runner.os }}-';
   for (const s of [...steps.filter((x) => x.kind === 'restore' && x.job !== 'build'), ...turboCacheSteps(merged)])
@@ -60,7 +63,8 @@ test("the test jobs restore main's entry, which holds every package they build",
 test('fails (planted): one shared prefix, a test job on its own branch, main building only what changed', () => {
   const planted = [
     // #14629's shape: one prefix for main and pull requests alike.
-    CI.replace("turbo-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}-", 'turbo-main-'),
+    CI.replace(/(actions\/cache\/save@[^\n]*\n\s+with:\n\s+path: \.turbo\/cache\n\s+key: )turbo-pr-/, '$1turbo-main-'),
+    CI.replace("outputs.tasks != '0' && github.event_name != 'pull_request'", "outputs.tasks != '0'"),
     CI.replace(/(Restore main's turbo cache\n[\s\S]*?restore-keys: )turbo-main-/g, (m, a) => `${a}turbo-pr-`),
     CI.replace("if [ \"$EVENT\" = push ]; then pnpm turbo run build '--filter=!./apps/*'; fi", ''),
     CI.replace("      - name: Restore this pull request's turbo cache", "      - name: x\n        uses: actions/cache/save@0 # x\n        with:\n          path: .turbo/cache\n          key: a\n      - name: Restore this pull request's turbo cache"),

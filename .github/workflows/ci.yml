@@ -789,12 +789,19 @@ jobs:
             console.log(`turbo cache: ${keep.size} task hash(es) this run, ${files.length - dropped} file(s) kept, ${dropped} dropped`);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `tasks=${keep.size}\n`);
           '
-      - name: Save turbo's cache
-        if: steps.turbo-prune.outputs.tasks != '0'
+      # main saves under turbo-main-, a pull request under turbo-pr- (the restores above say why).
+      - name: Save main's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .turbo/cache
-          key: turbo-${{ github.event_name == 'pull_request' && 'pr' || 'main' }}-${{ runner.os }}-${{ github.sha }}
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+      - name: Save this pull request's turbo cache
+        if: steps.turbo-prune.outputs.tasks != '0' && github.event_name == 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-pr-${{ runner.os }}-${{ github.sha }}
       # The Customer app's deployment tests (nginx config, env validation, the security headers and the built
       # index.html's scripts) are node:test files outside vitest, and need the build above. They run whenever this job
       # built the Customer app.
