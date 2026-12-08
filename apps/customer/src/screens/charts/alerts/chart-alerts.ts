@@ -18,7 +18,7 @@ export const isOpenPriceAlert = (alert: Pick<PriceAlert, 'kind' | 'status'>): bo
 /** The person's open price alerts on a market the venue lists, named by the venue's symbol. */
 export const alertsOnVenueMarket = (alerts: readonly PriceAlert[], symbol: string, userId: string): PriceAlert[] =>
   alerts.filter(
-    (alert) => alert.userId === userId && isOpenPriceAlert(alert) && alert.market?.kind === 'venue' && alert.market.symbol === symbol,
+    (alert) => alert.userId === userId && alert.kind === 'price' && alert.status === 'stopped' && alert.market?.kind === 'venue' && alert.market.symbol === symbol,
   );
 
 export function alertsOnMarket(
