@@ -170,7 +170,7 @@ function Liquidations({ owner, venues }: { owner: string; venues: readonly Venue
           {read.data && read.data.value.length > 0 ? (
             <ScrollTable label={t('liquidationsVenue', { venue: v.name })} headers={headers}>
               {read.data.value.flatMap((l) =>
-                l.parts.map((p) => (
+                l.parts.slice(0, 1).map((p) => (
                   <tr key={p.partId} data-liquidation={l.liquidationId} data-part={p.partId} data-state={l.state}>
                     <td data-cell="liquidation">{l.liquidationId}</td>
                     <td data-cell="symbol">{l.symbol}</td>
