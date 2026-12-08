@@ -116,7 +116,7 @@ export function allocateStanding(
           locked = computed > value ? value : computed;
         }
         const split = venueRow?.split;
-        const earnQty = split ? parseAmount(split.stake) + parseAmount(split.delegated ?? '0') + parseAmount(split.unstaking ?? '0') : 0n;
+        const earnQty = split ? parseAmount(split.delegated ?? '0') + parseAmount(split.unstaking ?? '0') : 0n;
         if (earnQty > 0n && locked > 0n) {
           if (earnQty >= lockedQty) earn = locked;
           else {
