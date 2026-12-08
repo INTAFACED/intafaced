@@ -472,7 +472,7 @@ pub fn add_evidence(
     let description = bounded(description, 1, 2000, "Evidence")?;
     let now = d.now();
     step(d, id, key, "evidence", |tx, row, event_key| {
-        if row.state == "closed" {
+        if row.state != "opened" {
             return Err(wrong_state("add evidence to", &row.state));
         }
         event(
