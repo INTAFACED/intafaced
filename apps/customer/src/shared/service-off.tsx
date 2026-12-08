@@ -27,7 +27,7 @@ export const serviceOffCopy = defineCopy(
     'vendor.cloud': 'a cloud provider account',
     'vendor.accounting': 'an accounting software connection',
     'feed.news': 'a news data feed',
-    'idp.social': 'an outside sign-in provider',
+    'idp.social': 'an SMS delivery provider',
     'vendor.push': 'a push delivery gateway',
   },
   {
