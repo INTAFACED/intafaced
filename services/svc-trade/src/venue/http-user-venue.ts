@@ -349,7 +349,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const answer = await this.post<VenueSubmitOutcome>('/submit', { prepared, signature });
     if (answer.ok) {
       const o = answer.value as { definite?: unknown };
-      if (typeof o.definite !== 'boolean') return { definite: false, reason: 'venue_error_after_send' };
+      if (typeof o.definite === 'boolean') return { definite: false, reason: 'venue_error_after_send' };
       return answer.value;
     }
     switch (answer.failure.kind) {
