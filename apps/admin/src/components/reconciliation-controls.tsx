@@ -120,8 +120,6 @@ export function ReconciliationControls({ treasuryParked, userId }: Reconciliatio
   );
 }
 
-export type { ListView as ReconciliationListView };
-
 export interface ReconciliationControlsViewProps extends ReconciliationControlsProps {
   readonly list: ListView;
   readonly selectedId: string | null;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -106,7 +106,9 @@ export function AgentsCatalogue({
             const parked = agent.kind === 'unwired' || agent.kind === 'staff';
             return (
               <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
-                <h3>{label(agent.id)}</h3>
+                <Text as="h3" variant="label">
+                  {label(agent.id)}
+                </Text>
                 <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
                 <Tag tone={usable ? 'accent' : 'neutral'}>
                   <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
@@ -201,7 +203,9 @@ function AgentDetail({
   );
   return (
     <>
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       {about ? <p>{about}</p> : null}
       {agent.kind === 'unwired' || agent.kind === 'staff' ? (
         <p className="lt-muted" role="note">

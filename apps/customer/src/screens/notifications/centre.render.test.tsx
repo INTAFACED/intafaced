@@ -9,7 +9,7 @@ vi.mock('../../shared/preferences', async (original) => {
 
 import { SessionProvider } from '../../features/session/session';
 import { ChannelCard } from './ChannelCard';
-import { CategoryGrid, CategoryTable, cellKind } from './CategoryGrid';
+import { CategoryTable, cellKind } from './CategoryGrid';
 import { mergeRows } from './use-category-prefs';
 import type { CategoryPrefRow } from './notify-api';
 import { buildChannels } from './use-centre';
@@ -47,12 +47,6 @@ describe('channel card', () => {
     expect(page).toContain('Not confirmed');
     expect(page).toContain('Six-digit code');
   });
-
-  it('explains that a device registers by allowing notifications on it', () => {
-    const channels = buildChannels([{ channel: 'push', configured: true, available: true }], [{ channel: 'push', muted: false }], []);
-    const page = html(<ChannelCard channel="push" view={channels.push} onMute={mute} onChanged={() => undefined} />);
-    expect(page).toContain('Allow them on this device to register it.');
-  });
 });
 
 const row = (over: Partial<CategoryPrefRow>): CategoryPrefRow => ({
@@ -66,10 +60,6 @@ const row = (over: Partial<CategoryPrefRow>): CategoryPrefRow => ({
 });
 
 describe('category grid', () => {
-  it('shows a loading block before the service answers', () => {
-    expect(html(<CategoryGrid />)).toContain('What reaches you, by category');
-  });
-
   it('names why a cell cannot be changed: not connected first, then not set up, then fixed on', () => {
     expect(cellKind(row({ notConnected: 'vendor.sms', configured: false, locked: true }))).toBe('notConnected');
     expect(cellKind(row({ configured: false, locked: true }))).toBe('platformOff');

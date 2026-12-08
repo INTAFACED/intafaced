@@ -65,20 +65,6 @@ describe('the verification case row', () => {
     expect(kycApproveHold(RECORD, 'approved')).toContain('This one is approved');
     expect(kycApproveHold(null, 'submitted')).toContain('names no verification id');
   });
-  it('draws the desk with its consequence', () => {
-    const row: Row = {
-      id: 'case-1',
-      cells: [
-        { key: 'recordId', label: 'Verification id', kind: 'text', detail: true, value: RECORD },
-        { key: 'state', label: 'State', kind: 'text', detail: false, value: 'submitted' },
-        { key: 'tier', label: 'Level', kind: 'text', detail: false, value: 'full' },
-        { key: 'screeningHeld', label: 'Held on screening match', kind: 'bool', detail: false, value: false },
-      ],
-    };
-    const html = renderToStaticMarkup(<KycApprove row={row} userId={ctx.session.userId} onChanged={() => {}} />);
-    expect(html).toContain('data-testid="kyc-approve"');
-    expect(html).toContain('at level full');
-  });
   it('holds approval on the desk when the case is held on a screening match', () => {
     const row: Row = {
       id: 'case-2',

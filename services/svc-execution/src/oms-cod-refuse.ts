@@ -5,7 +5,7 @@
  * router.ts is not recut. Mill kill / drain / kill-parent files are not recut.
  */
 
-export type OmsCodRefuseReason = 'cod_unset';
+type OmsCodRefuseReason = 'cod_unset';
 
 export type OmsCodRefusal = {
   readonly ok: false;

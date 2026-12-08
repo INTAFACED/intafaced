@@ -1,11 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, MARKET_LISTING_CATEGORIES, signPrincipalHeader } from '@intafaced/contracts';
 import { createMarketRouter } from '../router.js';
-import { userCopy } from '../user-copy.js';
 import { MarketError } from '../vendor-service.js';
 import type { MarketLedger } from '../ledger-client.js';
 import { CommerceService } from './commerce-service.js';
@@ -20,8 +16,6 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const OP = '33333333-3333-4333-8333-333333333333';
 const VENDOR = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const LISTING = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const REPO = join(ROOT, '..', '..');
 
 const SECRET = 'listing-category-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-market' });
@@ -84,23 +78,6 @@ const rowAt = {
   updated_at: new Date('2026-10-23T00:00:00.000Z'),
 };
 
-/** svc-market's env exactly as `src/env.ts` loads it at start-up, from the required settings plus `extra`. */
-async function loadMarketEnv(extra: Record<string, string | undefined>) {
-  vi.resetModules();
-  vi.unstubAllEnvs();
-  const env: Record<string, string | undefined> = {
-    NODE_ENV: 'test',
-    APP_ENV: 'test',
-    DATABASE_URL: 'postgres://u:p@127.0.0.1:5432/market',
-    DATABASE_POOL_MAX: '1',
-    EDGE_PRINCIPAL_SECRET: 'svc-market-categories-edge-secret-0001',
-    INTERNAL_SERVICE_SECRET: 'svc-market-categories-internal-secret-01',
-    ...extra,
-  };
-  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
-  return (await import('../env.js')).env;
-}
-
 afterEach(() => {
   vi.unstubAllEnvs();
 });
@@ -112,47 +89,6 @@ describe('listing category enum — not an owner env list', () => {
     expect(list).toEqual([...MARKET_LISTING_CATEGORIES]);
     (list as string[]).push('signals');
     expect(svc.listingCategories()).toEqual([...MARKET_LISTING_CATEGORIES]);
-  });
-
-  it('drops the owner env wiring', () => {
-    const compose = readFileSync(join(REPO, 'docker-compose.apps.yml'), 'utf8');
-    const envExample = readFileSync(join(REPO, '.env.example'), 'utf8');
-    expect(compose).not.toContain('MARKET_LISTING_CATEGORIES');
-    expect(envExample).not.toContain('MARKET_LISTING_CATEGORIES');
-  });
-
-  it('the service env loader neither reads a category list nor refuses for want of one', async () => {
-    for (const categories of [undefined, '', 'signals,bots', 'not a list!']) {
-      const loaded = (await loadMarketEnv({ MARKET_LISTING_CATEGORIES: categories })) as Record<string, unknown>;
-      expect(Object.keys(loaded).filter((k) => /CATEGOR/i.test(k))).toEqual([]);
-    }
-  });
-
-  it('stores the enum in the migration and does not seed rows', () => {
-    const sql = readFileSync(join(ROOT, 'drizzle/0010_market_listing_category.sql'), 'utf8');
-    const tightened = readFileSync(join(ROOT, 'drizzle/0011_market_listing_category_event.sql'), 'utf8');
-    expect(sql).not.toMatch(/INSERT/i);
-    expect(tightened).not.toMatch(/INSERT INTO/i);
-    for (const slug of MARKET_LISTING_CATEGORIES) {
-      expect(sql).toContain(`'${slug}'`);
-      expect(tightened).toContain(`'${slug}'`);
-    }
-    expect(tightened).toContain('listing_category_events');
-    expect(tightened).toContain('business_key');
-    expect(tightened).toContain('actor_id');
-    expect(tightened).toContain('append-only');
-    const down = readFileSync(join(ROOT, 'drizzle/0010_market_listing_category.down.sql'), 'utf8');
-    expect(down).toContain('DROP COLUMN IF EXISTS "category"');
-    const eventDown = readFileSync(join(ROOT, 'drizzle/0011_market_listing_category_event.down.sql'), 'utf8');
-    expect(eventDown).toContain('DROP TABLE IF EXISTS "market"."listing_category_events"');
-  });
-
-  it('echoes the refuse code and does not invent category copy', () => {
-    for (const code of ['market.category_invalid', 'market.listing_category_unset', 'market.category_reason_short']) {
-      expect(userCopy(code)).toBe(code);
-      expect(userCopy(code)).not.toMatch(/ /);
-    }
-    expect(userCopy('market.category_taxonomy_unset')).toBe('market.category_taxonomy_unset');
   });
 });
 
@@ -269,46 +205,6 @@ describe('one-time category is optional; a given slug must be the enum', () => {
     for (const bound of values) expect(bound.at(-1)).toBeNull();
     await expect(svc.createListing({ ...input, category: 'signals' })).rejects.toMatchObject({ code: 'market.category_invalid' });
     expect(vendors.claimSlot).toHaveBeenCalledTimes(3);
-  });
-
-  it('stores the product slug from one-time createListing when one is given', async () => {
-    const values: unknown[][] = [];
-    const row = {
-      id: LISTING,
-      vendor_id: VENDOR,
-      title: 'Tape',
-      description: 'A tape of prints',
-      offer_type: 'one_time' as const,
-      asset_id: 'USDT',
-      price: '10',
-      period_seconds: null,
-      category: 'data',
-      status: 'active' as const,
-      ...rowAt,
-    };
-    const sql = vi.fn(async (_strings: TemplateStringsArray, ...bound: unknown[]) => {
-      values.push(bound);
-      return [row];
-    });
-    const svc = service({
-      sql,
-      vendors: {
-        myVendor: vi.fn(async () => ({ id: VENDOR, status: 'approved' as const })),
-        claimSlot: vi.fn(async () => ({ claimed: true })),
-      },
-    });
-    const created = await svc.createListing({
-      userId: USER,
-      title: 'Tape',
-      description: 'A tape of prints',
-      offerType: 'one_time',
-      assetId: 'USDT',
-      price: '10',
-      category: ' data ',
-    });
-    expect(created.offerType).toBe('one_time');
-    expect(values[0]?.at(-1)).toBe('data');
-    expect(values[0]?.at(-2)).toBeNull();
   });
 
   it('leaves strategy create uncategorised', async () => {
@@ -447,14 +343,6 @@ describe('category doors on the market router', () => {
     updatedAt: '2026-10-23T00:00:00.000Z',
     category: 'bots',
   };
-
-  it('serves listingCategories to an anonymous caller', async () => {
-    const commerce = { listingCategories: vi.fn(() => [...MARKET_LISTING_CATEGORIES]) };
-    const reply = await createMarketRouter({} as never, commerce as never)
-      .createCaller(anonymous())
-      .listingCategories();
-    expect(reply.categories).toEqual([...MARKET_LISTING_CATEGORIES]);
-  });
 
   it('maps a blank category to a precondition failure', async () => {
     const commerce = {

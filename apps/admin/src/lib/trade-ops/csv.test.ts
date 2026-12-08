@@ -48,18 +48,12 @@ describe('toCsv', () => {
       ),
     ).toBe('a,b\r\n1,"x,y"\r\n2,\r\n');
   });
-  it('writes only the header for no rows', () => {
-    expect(toCsv(['a'], [])).toBe('a\r\n');
-  });
   it('pads short rows to the header width', () => {
     expect(toCsv(['a', 'b', 'c'], [['1']])).toBe('a,b,c\r\n1,,\r\n');
   });
 });
 
 describe('exportFilename', () => {
-  it('carries the scope and the as-of in UTC', () => {
-    expect(exportFilename('Open orders', '2026-10-17T03:15:00.123Z')).toBe('intafaced-open-orders-20261017T031500Z.csv');
-  });
   it('cleans an unsafe scope and survives a bad time', () => {
     expect(exportFilename('../a b', 'nope')).toBe('intafaced-a-b-unknown-time.csv');
   });

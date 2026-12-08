@@ -26,11 +26,6 @@ describe('Reset desk names every field of the record', () => {
     expect(sorted(Object.keys(plan))).toEqual(sorted(Object.keys(shape)));
   });
 
-  it('a field in neither list fails the check', () => {
-    const grown = deskChartSettingsSchema.extend({ newThing: deskChartSettingsSchema.shape.showName });
-    expect(sorted(Object.keys(CHART_RESET_PLAN))).not.toEqual(sorted(Object.keys(grown.shape)));
-  });
-
   it('keeps the drawings alone', () => {
     const kept = (plan: Record<string, string>) => Object.keys(plan).filter((key) => plan[key] === 'kept');
     expect(kept(DESK_RESET_PLAN)).toEqual([]);

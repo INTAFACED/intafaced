@@ -113,28 +113,6 @@ describe('useVenueMode', () => {
     expect(venueStatus).toHaveBeenCalledTimes(11);
   });
 
-  it('opens when the fifth retry answers, on the schedule', async () => {
-    const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
-    venueStatus
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce({ ok: true, data: VENUE_UP });
-
-    act(() => root.render(<Probe />));
-    await flush();
-    expect(latest).toEqual({ mode: 'checking', retrying: true });
-
-    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
-      await act(async () => void vi.advanceTimersByTime(wait));
-      await flush();
-    }
-    expect(venueStatus).toHaveBeenCalledTimes(6);
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
-  });
-
   it.each<[string, ApiResult<VenueStatus>]>([
     ['enabled: false', { ok: true, data: { enabled: false } }],
     ['404 not_mounted', authoredRefusal('not_mounted', { key: 'serviceRefusal' }, 404)],

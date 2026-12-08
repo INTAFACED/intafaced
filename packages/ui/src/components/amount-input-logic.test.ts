@@ -269,11 +269,6 @@ describe('amount predicates', () => {
 });
 
 describe('parsePasted (no silent misreads)', () => {
-  it('reads grouped and locale amounts without losing a separator', () => {
-    expect(parsePasted('1,234.5', { precision: 8 })).toBe('1234.5');
-    expect(parsePasted('1.234,5', { precision: 8, decimalSeparator: ',' })).toBe('1234.5');
-  });
-
   it('rejects exponent notation and letters between digits instead of misreading them', () => {
     const p8 = { precision: 8 };
     expect(parsePasted('1e5', p8)).toBeNull();

@@ -49,8 +49,8 @@
   ],
   "counts": {
     "stepsInRun": 1607,
-    "failing": 499,
-    "unbuilt": 495,
+    "failing": 503,
+    "unbuilt": 499,
     "regression": 4,
     "notBaselined": 0
   },
@@ -3576,6 +3576,58 @@
       "state": "unbuilt",
       "money": true,
       "why": "requestWithdrawalFreeze: {\"error\":{\"message\":\"No procedure found on path \\\"requestWithdrawalFreeze\\\"\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"stack\":\"TRPCError: No procedure found o"
+    },
+    {
+      "step": "J-derivatives-07#6",
+      "file": "apps/customer/tests/real-app/J-derivatives-07.pw.mjs",
+      "state": "unbuilt",
+      "money": true,
+      "issue": 14514,
+      "why": "UNBUILT on the real venue: the venue answers no deleverage notice (received null); before #14444 only the TEST venue made one up",
+      "lastPassedRun": 20933,
+      "strengthenedBy": "f5d9dee22d7c462f691af126f7815092f3cda2b0",
+      "blocker": "Hyperliquid documents no deleverage marker on a fill and no public liquidation or ADL feed (#14514); the adapter refuses it not_offered, and the TEST venue in strict real-venue mode (#14444) refuses what the adapter refuses",
+      "lane": "D-margin",
+      "realVenueLacks": [14514]
+    },
+    {
+      "step": "J-derivatives-07#7",
+      "file": "apps/customer/tests/real-app/J-derivatives-07.pw.mjs",
+      "state": "unbuilt",
+      "money": true,
+      "issue": 14514,
+      "why": "UNBUILT on the real venue: no public liquidation or ADL alert stream answers; before #14444 only the TEST venue made one up",
+      "lastPassedRun": 20933,
+      "strengthenedBy": "f5d9dee22d7c462f691af126f7815092f3cda2b0",
+      "blocker": "Hyperliquid documents no deleverage marker on a fill and no public liquidation or ADL feed (#14514); the adapter refuses it not_offered, and the TEST venue in strict real-venue mode (#14444) refuses what the adapter refuses",
+      "lane": "D-data",
+      "realVenueLacks": [14514]
+    },
+    {
+      "step": "J-derivatives-27#9",
+      "file": "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
+      "state": "unbuilt",
+      "money": true,
+      "issue": 14474,
+      "why": "UNBUILT on the real venue: no per-account settlement record of a halt; before #14444 only the TEST venue made one up",
+      "lastPassedRun": 20933,
+      "strengthenedBy": "f5d9dee22d7c462f691af126f7815092f3cda2b0",
+      "blocker": "Hyperliquid documents no per-account record of a halt settlement and no split event (#14474); the adapter cannot read /settlements, and the TEST venue in strict real-venue mode (#14444) refuses what the adapter refuses",
+      "lane": "D-venue",
+      "realVenueLacks": [14474]
+    },
+    {
+      "step": "J-derivatives-27#10",
+      "file": "apps/customer/tests/real-app/J-derivatives-27.pw.mjs",
+      "state": "unbuilt",
+      "money": false,
+      "issue": 14474,
+      "why": "UNBUILT on the real venue: no split event and no per-account settlement record; before #14444 only the TEST venue made one up",
+      "lastPassedRun": 20933,
+      "strengthenedBy": "f5d9dee22d7c462f691af126f7815092f3cda2b0",
+      "blocker": "Hyperliquid documents no per-account record of a halt settlement and no split event (#14474); the adapter cannot read /settlements, and the TEST venue in strict real-venue mode (#14444) refuses what the adapter refuses",
+      "lane": "D-venue",
+      "realVenueLacks": [14474]
     }
   ],
   "notBaselined": []

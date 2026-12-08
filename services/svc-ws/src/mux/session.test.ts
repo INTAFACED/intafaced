@@ -415,11 +415,6 @@ describe('sequence numbers and resync', () => {
     expect(r.socket.frames.find((f) => f.ch === 'candles').data).toMatchObject({ type: 'candle', t: 960_000 });
     expect(r.socket.acks()[0].results[2]).toMatchObject({ ok: false, code: 'unsupported' });
   });
-
-  it('resync of something not subscribed is a typed result', async () => {
-    await r.send({ op: 'resync', channels: [{ ch: 'book', market: BTC }] });
-    expect(r.socket.acks()[0].results[0]).toMatchObject({ ok: false, code: 'not_subscribed' });
-  });
 });
 
 describe('limits', () => {

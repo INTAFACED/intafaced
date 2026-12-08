@@ -140,7 +140,7 @@ export type CheckoutPageState =
   | { kind: 'error'; message?: string };
 
 /** What the payer typed into the form, sent back into it when the page asks for one more answer. */
-export type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
+type PayerAnswers = { amount?: string; assetId?: string; geoCountry?: string; payerName?: string };
 
 const METHOD_LABELS: Readonly<Record<(typeof CHECKOUT_METHODS)[number], string>> = {
   crypto: 'Crypto',
@@ -476,7 +476,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
  * it) and its logo above the title. Anything that is not a checked colour, an allowed image type or plain base64 is left
  * out, so nothing unchecked reaches an attribute. No look is the page's own colours and no logo.
  */
-export function brandLook(look: CheckoutPageLook | null): { style: string; logo: string } {
+function brandLook(look: CheckoutPageLook | null): { style: string; logo: string } {
   if (!look || !BRAND_COLOR.test(look.brandColor)) return { style: '', logo: '' };
   const style = ` style="--accent: ${look.brandColor}; --on-accent: ${checkoutButtonTextColor(look.brandColor)}"`;
   const logo =

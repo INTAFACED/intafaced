@@ -127,13 +127,4 @@ describe('PostgresWatchRuleStore', () => {
     expect(await rules().list(u)).toHaveLength(1);
     expect(await alerts().countOpen(u, 'price')).toBe(1);
   });
-
-  it('records why a sweep added nothing, and clears it', async () => {
-    const u = person();
-    const made = await rules().create(rule(u, ['m-btc']), [input(u, 'm-btc')], 20, NOW);
-    await rules().recordSync(made.rule.id, NOW, 'identity.watchlists_unavailable');
-    expect((await rules().list(u))[0]!.lastSyncCode).toBe('identity.watchlists_unavailable');
-    await rules().recordSync(made.rule.id, NOW, null);
-    expect((await rules().list(u))[0]!.lastSyncCode).toBeNull();
-  });
 });

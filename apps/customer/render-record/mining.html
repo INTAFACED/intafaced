@@ -89,7 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div class="legacy-room">
+<div class="desk-room">
 <div lang="en" class="more-density">
 <div class="lt-room" data-template="catalogue" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
@@ -117,7 +117,7 @@
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 <section aria-label="Connect your miner">
-<h2>Connect your miner</h2>
+<h2 class="lt-heading">Connect your miner</h2>
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
 <p class="lt-refusal-body">No services run in the look gate.</p>
@@ -125,7 +125,7 @@
 </div>
 </section>
 <section aria-label="Miner secret">
-<h2>Miner secret</h2>
+<h2 class="lt-heading">Miner secret</h2>
 <div data-testid="failure" class="lt-refusal" role="status">
 <h3 class="lt-refusal-title">Can’t connect right now</h3>
 <p class="lt-refusal-body">No services run in the look gate.</p>
@@ -135,7 +135,7 @@
 </div>
 <div class="lt-col-side">
 <section aria-label="Reachability">
-<h2>Reachability</h2>
+<h2 class="lt-heading">Reachability</h2>
 <p data-testid="mining-reachability" data-result="none">No test run</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Test the connection</button>
 </section>
@@ -143,7 +143,7 @@
 </div>
 <div class="lt-grid">
 <section>
-<h2>Pool reading</h2>
+<h2 class="lt-heading">Pool reading</h2>
 <p role="status">
 <span lang="en" dir="ltr" data-i18n="more.mining.depth.verdict_unreachable">The pool did not answer. Nothing is known about it right now.</span>
 </p>
@@ -187,10 +187,10 @@
 </button>
 </section>
 <section>
-<h2>Your mining journey</h2>
+<h2 class="lt-heading">Your mining journey</h2>
 <ol aria-label="Mining journey steps">
 <li data-state="blocked">
-<h3>Connect a worker</h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">Connect a worker</h3>
 <span class="lit-tag" data-tone="down">Cannot start</span>
 <p>Register a worker name and point your mining software at the pool.</p>
 <p class="lt-hint">
@@ -198,21 +198,21 @@
 </p>
 </li>
 <li data-state="info">
-<h3>Submit shares</h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">Submit shares</h3>
 <span class="lit-tag" data-tone="neutral">Read-only here</span>
 <p>Your worker sends shares. The pool accepts or rejects each one and records the accepted ones.</p>
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="more.mining.depth.step_shares_where">Your mining software sends shares to the pool. This room only reads them, in Shares.</span> <span lang="en" dir="ltr" data-i18n="more.mining.depth.needs">This step also needs</span> <span lang="en" dir="ltr" data-i18n="more.mining.depth.need_store">the reward window records</span>: <span lang="en" dir="ltr" data-i18n="more.mining.depth.unknown">Unknown</span>. <span lang="en" dir="ltr" data-i18n="more.mining.depth.checked">Not checked</span>.</p>
 </li>
 <li data-state="info">
-<h3>Count in the reward window</h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">Count in the reward window</h3>
 <span class="lit-tag" data-tone="neutral">Read-only here</span>
 <p>Accepted shares sit in a payout window. Each miner’s part of the window is the weight of their shares.</p>
 <p class="lt-hint">
 <span lang="en" dir="ltr" data-i18n="more.mining.depth.step_window_where">Your part of each open window is in Rewards.</span> <span lang="en" dir="ltr" data-i18n="more.mining.depth.needs">This step also needs</span> <span lang="en" dir="ltr" data-i18n="more.mining.depth.need_store">the reward window records</span>: <span lang="en" dir="ltr" data-i18n="more.mining.depth.unknown">Unknown</span>. <span lang="en" dir="ltr" data-i18n="more.mining.depth.checked">Not checked</span>.</p>
 </li>
 <li data-state="info">
-<h3>Receive the credit</h3>
+<h3 data-type-role="label" class="m-0" style="font-size: var(--lit-type-label-size); line-height: var(--lit-type-label-line); font-weight: var(--lit-type-label-weight); letter-spacing: var(--lit-type-label-tracking);">Receive the credit</h3>
 <span class="lit-tag" data-tone="neutral">Read-only here</span>
 <p>When a window closes, the reward less the pool fee is split by share weight and credited to your account.</p>
 <p class="lt-hint">

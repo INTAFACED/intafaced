@@ -147,22 +147,6 @@ export function assertNoThirdPartyMoneyLibrary(packageJsonPath?: string): void {
   }
 }
 
-/**
- * PSP mode owns the merchant: mode must be `psp`, and pricing must state feeBps
- * explicitly (create already requires it — this re-checks for durable writers).
- */
-export function assertPspMerchant(row: { mode: string; pricing: Record<string, unknown> }): number {
-  if (row.mode !== 'psp') {
-    throw new PspModeError(`Merchant mode must be psp (is ${row.mode})`, 'pay.psp_mode_required', { mode: row.mode });
-  }
-  const raw = row.pricing['feeBps'];
-  if (typeof raw !== 'number') {
-    throw new PspModeError('PSP merchant pricing must state feeBps explicitly', 'pay.merchant_pricing_invalid');
-  }
-  assertFeeBps(raw);
-  return raw;
-}
-
 export class PspModeService {
   constructor(private readonly sql: Sql) {}
 

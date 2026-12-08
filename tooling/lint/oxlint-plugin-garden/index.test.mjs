@@ -437,6 +437,10 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
     'apps/customer/src/features/protocol/copy.ts':
       "const en = {\n  // oxlint-disable-next-line garden/own-gap-wording -- known line, its owner rewords it\n  chip: 'This chain is not connected here',\n};\nexport default en;\n",
     'apps/customer/src/features/cards/copy.ts': "const en = {\n  a: 'The issuer is not connected',\n};\nexport default en;\n",
+    // Notifications in both its homes, before and after its screen moves into its feature.
+    'apps/customer/src/screens/notifications/alerts-copy.ts': "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
+    'apps/customer/src/features/notifications/screen/alerts-copy.ts':
+      "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
   });
   assert.ok(
     out.some((l) => l.startsWith('apps/customer/src/features/public/x-copy.ts:2:') && l.includes('garden(own-gap-wording)')),
@@ -444,6 +448,8 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
   );
   assert.ok(!has(out, 'apps/customer/src/features/protocol/copy.ts', 'garden(own-gap-wording)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/cards/copy.ts', 'garden(own-gap-wording)'), 'outside the shell folders');
+  assert.ok(has(out, 'apps/customer/src/screens/notifications/alerts-copy.ts', 'garden(own-gap-wording)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/features/notifications/screen/alerts-copy.ts', 'garden(own-gap-wording)'), out.join('\n'));
 });
 
 test('no-number-money: a money field accepted as a number and converted fires; a refusal does not', skip, () => {

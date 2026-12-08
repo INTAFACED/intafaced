@@ -9,10 +9,10 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 import type { AlgoJobsGate } from './oms-start.js';
 
-export type BasketParentKind = 'basket' | 'rebalance';
-export type BasketPartialFailurePolicy = 'refuse_all';
+type BasketParentKind = 'basket' | 'rebalance';
+type BasketPartialFailurePolicy = 'refuse_all';
 
-export type OmsBasketStartRefuseReason =
+type OmsBasketStartRefuseReason =
   | 'missing_parent'
   | 'not_live'
   | 'not_approved'
@@ -34,7 +34,7 @@ export type OmsBasketStartRefuseReason =
   | 'venue_halted'
   | 'venue_halt_unavailable';
 
-export type OmsBasketStartRefusal = {
+type OmsBasketStartRefusal = {
   readonly ok: false;
   readonly reason: OmsBasketStartRefuseReason;
   readonly detail: string;

@@ -21,16 +21,16 @@ export type OmsMmpPostInput = Readonly<{
   askSize: string | null | undefined;
 }>;
 
-export type OmsMmpPostRefuseReason =
+type OmsMmpPostRefuseReason =
   'missing_parent' | 'missing_quote_id' | 'mqq_blank' | 'mqq_invalid' | 'size_blank' | 'size_invalid' | 'one_sided';
 
-export type OmsMmpPostRefusal = {
+type OmsMmpPostRefusal = {
   readonly ok: false;
   readonly reason: OmsMmpPostRefuseReason;
   readonly detail: string;
 };
 
-export type OmsMmpPostAccepted = {
+type OmsMmpPostAccepted = {
   readonly ok: true;
   readonly posted: true;
   readonly parent: { readonly parentClientOrderId: string };

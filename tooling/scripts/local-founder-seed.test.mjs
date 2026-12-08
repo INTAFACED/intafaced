@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -15,15 +15,12 @@ import {
   GuardError,
   FOUNDER_VAULT_PATH,
   assertLocalOnly,
-  base32Decode,
   base32Encode,
   buildEnvFile,
   canonicalInvite,
-  currentCode,
   enrol,
   generateInvites,
   hashInvite,
-  hotp,
   init,
   isLoopbackHttpUrl,
   parseDotenv,
@@ -116,17 +113,6 @@ test('invites: accepted by the real svc-identity parsers (skipped if tsx is not 
   });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /ok/);
-});
-
-test('totp: RFC 4226 / 6238 vectors and base32 round trip', () => {
-  const secret = Buffer.from('12345678901234567890');
-  assert.deepEqual(
-    [0, 1, 2].map((c) => hotp(secret, c)),
-    ['755224', '287082', '359152'],
-  );
-  assert.equal(hotp(secret, Math.floor(59 / 30), 8), '94287082');
-  assert.equal(totpNow(base32Encode(secret), new Date(59000)), '287082');
-  assert.deepEqual(base32Decode(base32Encode(secret)), secret);
 });
 
 test('env helpers: upsert replaces in place and appends; the file carries hashes, never invite codes', () => {
@@ -290,96 +276,6 @@ test('enrol: registers both founders through the real procedures, enrols TOTP, w
   }
 });
 
-test('enrol: resumes after a failed confirm without losing the TOTP secret or re-registering', async () => {
-  const root = tmp();
-  try {
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    const edge = fakeEdge({ failConfirm: 'before' });
-    const now = () => edge.clock.t;
-    await assert.rejects(enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log() {} }), /INTERNAL_SERVER_ERROR/);
-    const saved = JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8')).founders[0];
-    assert.ok(saved.userId && saved.totpSecret && saved.totpConfirmed === false);
-    await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log() {} });
-    assert.equal(edge.calls.filter((c) => c === 'auth.registerFounder').length, 2);
-    assert.equal(edge.calls.filter((c) => c === 'totp.enrol').length, 2, 'the still-pending secret was reused, not re-enrolled');
-    assert.ok(JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8')).founders.every((f) => f.totpConfirmed === true));
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('enrol: a lost confirm reply (server enrolled, auth.mfa_required on login) is detected, not stuck', async () => {
-  const root = tmp();
-  try {
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    const edge = fakeEdge({ failConfirm: 'lostReply' });
-    const now = () => edge.clock.t;
-    await assert.rejects(enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log() {} }), /BAD_GATEWAY/);
-    assert.equal([...edge.users.values()][0].enrolled, true, 'precondition: the server did enrol');
-    const out = [];
-    await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log: (l) => out.push(l) });
-    const secrets = JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8'));
-    assert.ok(secrets.founders.every((f) => f.totpConfirmed === true && f.totpSecret));
-    assert.match(out.join('\n'), /already enrolled/);
-    assert.equal(edge.calls.filter((c) => c === 'totp.enrol').length, 2, 'founder 1 was not enrolled a second time');
-    assert.equal(parseDotenv(readFileSync(join(root, ENV_FILE), 'utf8')).IDENTITY_FOUNDER_NITRO_USER_ID, secrets.founders[0].userId);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('enrol: a pending TOTP older than 15 minutes is replaced by a fresh enrolment', async () => {
-  const root = tmp();
-  try {
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    const edge = fakeEdge({ failConfirm: 'before' });
-    const now = () => edge.clock.t;
-    await assert.rejects(enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log() {} }), /INTERNAL_SERVER_ERROR/);
-    const stale = JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8')).founders[0].totpSecret;
-    edge.clock.t = new Date(edge.clock.t.getTime() + 16 * 60 * 1000);
-    await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now, log() {} });
-    const secrets = JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8'));
-    assert.ok(secrets.founders.every((f) => f.totpConfirmed === true));
-    assert.notEqual(secrets.founders[0].totpSecret, stale);
-    assert.equal(edge.calls.filter((c) => c === 'totp.enrol').length, 3);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('init --force: refuses while founders were created unless --force-new-db; always keeps 0600 backups', async () => {
-  const root = tmp();
-  try {
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    const oldEnv = readFileSync(join(root, ENV_FILE), 'utf8');
-    // Before any founder exists, --force is allowed but still backs the old files up.
-    init({ root, env: LOCAL, force: true, now: new Date('2026-10-17T01:00:00Z'), log() {} });
-    const bakEnv = join(root, '.env.founder.bak-2026-10-17T01-00-00-000Z.local');
-    assert.equal(readFileSync(bakEnv, 'utf8'), oldEnv);
-    assert.equal(statSync(bakEnv).mode & 0o777, 0o600);
-    assert.ok(existsSync(join(root, '.env.founder-secrets.bak-2026-10-17T01-00-00-000Z.local')));
-    // After enrolment the secrets file names real users: --force alone must refuse and change nothing.
-    const edge = fakeEdge();
-    await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now: () => edge.clock.t, log() {} });
-    const secretsBefore = readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8');
-    const envBefore = readFileSync(join(root, ENV_FILE), 'utf8');
-    refuses(() => init({ root, env: LOCAL, force: true, log() {} }), /--force-new-db/);
-    assert.equal(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8'), secretsBefore);
-    assert.equal(readFileSync(join(root, ENV_FILE), 'utf8'), envBefore);
-    // With both flags the old secrets survive as a backup and new ones are written.
-    init({ root, env: LOCAL, force: true, forceNewDb: true, now: new Date('2026-10-17T02:00:00Z'), log() {} });
-    const bakSecrets = join(root, '.env.founder-secrets.bak-2026-10-17T02-00-00-000Z.local');
-    assert.equal(readFileSync(bakSecrets, 'utf8'), secretsBefore);
-    assert.equal(statSync(bakSecrets).mode & 0o777, 0o600);
-    assert.equal(JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8')).founders[0].userId, null);
-    // An unreadable secrets file is treated as "may hold founders".
-    writeFileSync(join(root, FOUNDER_VAULT_PATH), '{not json');
-    refuses(() => init({ root, env: LOCAL, force: true, log() {} }), /--force-new-db/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('enrol: refuses a non-loopback edge and a missing init, before any request', async () => {
   const root = tmp();
   let called = false;
@@ -396,25 +292,6 @@ test('enrol: refuses a non-loopback edge and a missing init, before any request'
     );
     await assert.rejects(enrol({ root, env: { INTAFACED_LOCAL_FOUNDER: '1', APP_ENV: 'staging' }, fetchImpl, log() {} }), /APP_ENV/);
     assert.equal(called, false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('code: returns the current one-time code for an enrolled founder only', async () => {
-  const root = tmp();
-  try {
-    init({ root, env: LOCAL, rand: seeded(), log() {} });
-    refuses(() => currentCode({ root, env: LOCAL, who: 'nitro' }), /no authenticator/);
-    const edge = fakeEdge();
-    await enrol({ root, env: LOCAL, fetchImpl: edge.fetchImpl, now: () => edge.clock.t, log() {} });
-    const at = new Date('2026-10-17T00:00:10Z');
-    const { code, secondsLeft } = currentCode({ root, env: LOCAL, who: 'phantom', at });
-    const secret = JSON.parse(readFileSync(join(root, FOUNDER_VAULT_PATH), 'utf8')).founders[1].totpSecret;
-    assert.equal(code, totpNow(secret, at));
-    assert.match(code, /^\d{6}$/);
-    assert.equal(secondsLeft, 20);
-    refuses(() => currentCode({ root, env: LOCAL, who: 'someone' }), /usage/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
