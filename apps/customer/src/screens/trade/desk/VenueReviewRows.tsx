@@ -139,7 +139,7 @@ export function VenueReviewRows({
         </div>
         <div>
           <dt>{t('Time in force')}</dt>
-          <dd data-line="tif">{word(v, 'tif', expireAt ? 'GTD' : intent.timeInForce)}</dd>
+          <dd data-line="tif">{word(v, 'tif', expireAt ? intent.timeInForce : 'GTD')}</dd>
         </div>
         {expireAt ? (
           <div>
