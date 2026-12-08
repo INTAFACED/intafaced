@@ -321,6 +321,14 @@
 .pd .lo-radio-row:is(:hover, :active) > input.lo-radio:not(:checked, :disabled) {
   background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
+/* Its ring stays as it rests: the kit's lit rule rims a radio under the pointer, and a row's own radio is under the
+   pointer with its row. */
+.pd input.lo-radio:not(:checked):hover {
+  border-color: color-mix(in srgb, var(--lit-text-1) 7%, var(--lit-line-strong));
+}
+.pd input.lo-radio:checked:hover {
+  border-color: var(--lo-text);
+}
 .pd input.lo-radio:checked {
   border: 0.2857rem solid var(--lo-text);
   background: transparent;
