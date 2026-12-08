@@ -189,9 +189,6 @@ export function claimTicket(input: { tickets: readonly SupportTicket[]; ticketId
   if (ticket.status !== 'open' && ticket.status !== 'pending') {
     return { status: 'refuse', reason: 'not_queueable' };
   }
-  if (ticket.assigneeId && ticket.assigneeId !== operatorId) {
-    return { status: 'refuse', reason: 'already_claimed' };
-  }
   const now = (input.now ?? new Date()).toISOString();
   return {
     status: 'ok',
