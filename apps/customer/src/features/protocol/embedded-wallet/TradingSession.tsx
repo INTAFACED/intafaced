@@ -530,7 +530,7 @@ export function TradingSession(props: {
       // again, with no new prompt; the venue's answer then decides. Otherwise a new key.
       const readBack = use !== 'pending' && current?.state === 'approving';
       const createdFresh = !(use === 'pending' && held) && !readBack;
-      const key = use === 'pending' && held ? held : readBack ? null : freshKey(userId);
+      const key = use === 'pending' && held ? held : readBack ? null : await freshKey(userId);
       if (key) {
         starting.current = key.address;
         setHeld(key);

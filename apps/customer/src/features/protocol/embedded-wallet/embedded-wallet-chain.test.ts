@@ -38,7 +38,7 @@ const client = (): EmbeddedWalletClient => ({
 /** A fresh page: the announcer's module, and its one provider per wallet, made again. */
 async function page() {
   vi.resetModules();
-  const { announcedWallet } = await import('./EmbeddedWalletAnnouncer');
+  const { announcedWallet } = await import('./announced-wallet');
   return announcedWallet(PROVIDER, WALLET, 'INTAFACED wallet (TEST)', client)!.provider;
 }
 

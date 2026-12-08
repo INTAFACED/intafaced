@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProtocolEmbeddedWalletProvider, ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { discoverWallets, type DiscoveredWallet } from '../../../shared/eip1193';
 import { runSignRequest } from '../wallet/eip1193';
-import { announcedWallet } from './EmbeddedWalletAnnouncer';
+import { announcedWallet } from './announced-wallet';
 import { announce, embeddedProvider, EMBEDDED_WALLET_RDNS, type Announced } from './embedded-provider';
 import type { ClientFailure, ClientResult, EmbeddedWalletClient } from './provider-client';
 
