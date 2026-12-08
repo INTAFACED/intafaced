@@ -153,7 +153,8 @@ export async function leaveReview(
         ${comment},
         ${explanation === '' ? null : explanation}
       )
-      ON CONFLICT (trade_id, author_id) DO NOTHING
+      ON CONFLICT (trade_id, author_id) DO UPDATE
+        SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, explanation = EXCLUDED.explanation
       RETURNING *
     `;
     if (inserted[0]) return inserted[0];
