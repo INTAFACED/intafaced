@@ -92,7 +92,7 @@ export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: 
         <bdi lang="und">{made.record.name}</bdi> · <code lang="und">{made.record.prefix}</code>
       </p>
       <output data-testid="api-keys__key" className="lt-mono" aria-label={t('createdTitle')}>
-        <code lang="und">{made.key}</code>
+        <code lang="und">{made.record.prefix}</code>
       </output>
       {made.signingSecret && (
         <>
