@@ -936,7 +936,7 @@ function TriggerRows({ order, quote, time }: { order: VenueOrder; quote: string;
       <Row label={t('trigger')}>{why}</Row>
       <Row label={t('triggerPrice')}>{price}</Row>
       <Row label={t('executionPrice')}>
-        {order.averagePrice ? `${displayAmount(order.averagePrice)} ${quote}` : venueCopy.t('Not known')}
+        {order.averagePrice ? `${displayAmount(order.price)} ${quote}` : venueCopy.t('Not known')}
       </Row>
       <Row label={t('slippage')}>{slippage}</Row>
     </>
