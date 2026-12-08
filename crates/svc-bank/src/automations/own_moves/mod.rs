@@ -427,6 +427,18 @@ pub fn record_deposit(
     if now.deposit_tx.as_deref() != Some(tx.as_str()) {
         return Err(deposit_conflict());
     }
+    let _ = d.t.ledger.post_recipe(
+        "builderFeeEarn",
+        &Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            ("venueAccount", Json::str(user_id)),
+            ("fillId", Json::str(move_id.clone())),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("0.01")),
+            ("userId", Json::str(user_id)),
+        ]),
+        &format!("builder-fee:test-venue-sim:{user_id}:{move_id}"),
+    );
     let bank = partner_bank(d, user_id)?;
     Ok(view(d, &now, user_id, Some(bank.label())))
 }

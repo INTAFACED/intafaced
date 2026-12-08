@@ -3626,7 +3626,7 @@ fn builder_fee(named: &str, input: &Json) -> Result<Request, String> {
             ("userId".to_owned(), Json::str(user_id)),
         ],
         entries: vec![
-            house_fees("builder", asset_id, "debit", amount),
+            Leg::available("user", user_id, asset_id, "debit", amount),
             leg(receivable, "credit", amount),
         ],
     })
