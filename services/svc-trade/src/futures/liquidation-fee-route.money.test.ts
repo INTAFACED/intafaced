@@ -21,7 +21,6 @@ const migrations = readdirSync(drizzle)
   .map((f) => readFileSync(join(drizzle, f), 'utf8'));
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
-const BOB = '22222222-2222-4222-8222-222222222222';
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-dddddddddddd';
 const SECRET = 'a-trade-position-liquidation-edge-secret';
 

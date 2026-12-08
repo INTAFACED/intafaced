@@ -35,7 +35,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 }
 
 const SECRET = 'svc-pay-allowlist-secret-at-least-32-chars';
-const OWNER = '11111111-1111-4111-8111-111111111111';
 const A1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const A2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const OUTSIDER = 'aaaaaaaa-0000-4000-8000-000000000009';
