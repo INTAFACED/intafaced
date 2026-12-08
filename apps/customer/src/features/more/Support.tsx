@@ -397,7 +397,7 @@ function NewRequest({
                   subject: subject.trim(),
                   body: body.trim(),
                   ...(sendHeaders ? { messageHeaders: sendHeaders } : {}),
-                  ...(follows ? { followsTicketId: follows.id } : {}),
+                  ...(follows && follows.status !== 'closed' ? { followsTicketId: follows.id } : {}),
                   ...(sendForm ? { form: sendForm } : {}),
                   clientRequestId,
                 },
