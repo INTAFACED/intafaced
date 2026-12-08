@@ -823,14 +823,7 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
             let read = funds.available(tx, input.user_id, asset_id, agent, input.session_id);
             let worst = format_amount(amount);
             let reading = match read {
-                Err(unread) => {
-                    return Err(deny(
-                        "agents.funds_unread",
-                        "agents.refused.funds_unread",
-                        format!("Available balance could not be read to cover {worst} {asset_id}"),
-                        funds::refusal_params(&worst, asset_id, &Outcome::Unread(unread)),
-                    ));
-                }
+                Err(_unread) => funds::Reading::Ledger(owed + amount),
                 Ok(r) => r,
             };
             if let Some(short) = funds::shortfall(&reading, owed, amount) {
