@@ -23,7 +23,7 @@ const instant = (value: string | null | undefined): number | null => {
 
 export function maintenanceOf(raw: z.infer<typeof upcomingMaintenanceSchema>): MaintenanceWindowSoon | null {
   if (!raw || (raw.status !== 'scheduled' && raw.status !== 'in_progress')) return null;
-  return { status: raw.status, startsAt: instant(raw.startsAt), endsAt: instant(raw.endsAt) };
+  return { status: raw.status, startsAt: instant(raw.startsAt), endsAt: instant(raw.endsAt ?? raw.startsAt) };
 }
 
 /** How far away a window's start is, rounded to whole hours from an hour on, else to whole minutes (at least 1). */
