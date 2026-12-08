@@ -171,7 +171,7 @@ test("main's ratchet.json fails a new fixed wait in a journey and in a unit test
 test('a copy rule fails a planted promise in the Trade lane', skip, () => {
   const r = repo(ENFORCING);
   try {
-    const { code, out } = r.pr({ 'apps/customer/src/screens/trade/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
+    const { code, out } = r.pr({ 'apps/customer/src/features/trade/screen/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
     assert.equal(code, 1, out);
     assert.match(out, /garden\/no-promise-copy rose from 0 to 1/u);
   } finally {

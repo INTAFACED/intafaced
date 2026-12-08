@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Every trading room: the desk and the rooms outside it (markets, bots, execution, OTC, journal, staking, vaults, news, screener, data downloads). */
-const TRADE = ['screens/trade', 'features/trade'];
+const TRADE = ['features/trade/screen', 'features/trade'];
 
 /** A string literal, with the plural form it is written for when it is one ("one: '…'"). */
 const LITERAL = /(?<![\w])(?:(zero|one|two|few|many|other)\s*:\s*)?(['`"])((?:\\.|(?!\2).)*)\2/g;

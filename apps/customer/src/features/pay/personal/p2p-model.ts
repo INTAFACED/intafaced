@@ -23,16 +23,6 @@ export function orderBucket(trade: Pick<Trade, 'status'>): OrderBucket {
   }
 }
 
-export function filterOrders<T extends Pick<Trade, 'status'>>(trades: readonly T[], filter: OrderFilter): T[] {
-  return filter === 'all' ? [...trades] : trades.filter((trade) => orderBucket(trade) === filter);
-}
-
-export function orderCounts(trades: readonly Pick<Trade, 'status'>[]): Record<OrderFilter, number> {
-  const counts: Record<OrderFilter, number> = { all: trades.length, active: 0, disputed: 0, completed: 0, cancelled: 0 };
-  for (const trade of trades) counts[orderBucket(trade)] += 1;
-  return counts;
-}
-
 export type StepId = 'created' | 'escrowed' | 'fiat_sent' | 'closed';
 export type StepState = 'done' | 'current' | 'pending' | 'unknown' | 'stopped';
 export type Role = 'buyer' | 'seller' | 'observer';

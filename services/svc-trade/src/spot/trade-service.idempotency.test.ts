@@ -6,7 +6,6 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { AuthError } from '@intafaced/auth';
 import {
   MemoryLedger,
   formatAmount,
@@ -25,7 +24,7 @@ import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
 import { looksLikeAnonymousCustomerFill, recoverMatchingAccountId } from '../mm/fill-account.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, restsInFull } from './testing.js';
 import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE } from './fee-schedule.js';
-import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
+import {} from '../market-lifecycle.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**

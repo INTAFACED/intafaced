@@ -48,13 +48,13 @@ const typedData = {
 };
 
 describe('the trading session key, on this device only', () => {
-  it('a fresh key is kept in this tab under the person, and only its address is what anyone else is told', () => {
+  it('a fresh key is kept in this tab under the person, and only its address is what anyone else is told', async () => {
     const store = memoryStorage();
-    const key = freshKey('user-1', store);
+    const key = await freshKey('user-1', store);
     expect(key.address).toMatch(/^0x[0-9a-f]{40}$/);
     expect(heldKey('user-1', store)).toEqual(key);
     expect(heldKey('user-2', store)).toBeNull();
-    const second = freshKey('user-1', store);
+    const second = await freshKey('user-1', store);
     expect(second.address).not.toBe(key.address);
     dropKey('user-1', store);
     expect(heldKey('user-1', store)).toBeNull();
@@ -63,9 +63,9 @@ describe('the trading session key, on this device only', () => {
     expect(heldKey('user-1', store)).toBeNull();
   });
 
-  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', () => {
+  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', async () => {
     const store = memoryStorage();
-    const key = freshKey('user-1', store);
+    const key = await freshKey('user-1', store);
     expect(key).toMatchObject({ nextTicket: 1, pendingOrder: null });
     const pendingOrder = {
       key: orderKey('user-1', 'fam.1', 1),
@@ -96,7 +96,7 @@ describe('the trading session key, on this device only', () => {
   });
 
   it('the session key signs a prepared action itself, recoverable to its own address', async () => {
-    const key = freshKey('user-1', memoryStorage());
+    const key = await freshKey('user-1', memoryStorage());
     const digest = hashTypedData(typedData);
     const signed = await signWithSessionKey(key, { digest, typedData, venueClientOrderId: null });
     expect(signed.digest).toBe(digest);
@@ -148,7 +148,7 @@ describe('the trading session key, on this device only', () => {
 });
 
 describe('signing out ends the session key on this device', () => {
-  it('drops every trading-session key the tab holds, and nothing else', () => {
+  it('drops every trading-session key the tab holds, and nothing else', async () => {
     const m = new Map<string, string>();
     const store = {
       getItem: (k: string) => m.get(k) ?? null,
@@ -159,8 +159,8 @@ describe('signing out ends the session key on this device', () => {
       },
       key: (i: number) => [...m.keys()][i] ?? null,
     };
-    freshKey('user-1', store);
-    freshKey('user-2', store);
+    await freshKey('user-1', store);
+    await freshKey('user-2', store);
     store.setItem('intafaced.other', 'kept');
     expect(heldKey('user-1', store)).not.toBeNull();
     forgetDeviceSessionKeys(store);

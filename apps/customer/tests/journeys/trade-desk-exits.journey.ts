@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, mul, mulBps, parseAmount } from '@intafaced/money-math';
 import type { Draft } from '../../src/features/trade/trade-api';
-import { draftOf } from '../../src/screens/trade/desk/draft-of';
-import { checkOrder, type OrderType, type Side } from '../../src/screens/trade/desk/order-math';
-import type { Tif } from '../../src/screens/trade/desk/tif';
+import { draftOf } from '../../src/features/trade/screen/desk/draft-of';
+import { checkOrder, type OrderType, type Side } from '../../src/features/trade/screen/desk/order-math';
+import type { Tif } from '../../src/features/trade/screen/desk/tif';
 import { BASE, QUOTE, SYMBOL, balance, orderOf, reviewAndPlace } from './desk';
-import { canEdit, exitKindKey } from '../../src/screens/trade/desk/order-kind';
-import { failureOf } from '../../src/screens/trade/desk/preview';
+import { canEdit, exitKindKey } from '../../src/features/trade/screen/desk/order-kind';
+import { failureOf } from '../../src/features/trade/screen/desk/preview';
 import { orderSchema, placeBody } from '../../src/features/trade/trade-api';
 import { fund, ledgerAvailable, newCustomer, until, type Customer } from './stack';
 

@@ -367,19 +367,15 @@ describe('useVenueRead with a live channel', () => {
  * the tab's held key into its caller's state, a pending row hands its order up to its own list, and the cancelled-orders
  * read keeps its caller's finished orders.
  */
-const OWN_POLL = new Set([
-  './VenueSession.tsx',
-  '../../../screens/trade/desk/VenuePending.tsx',
-  '../../../screens/trade/desk/venue-order-reads.ts',
-]);
+const OWN_POLL = new Set(['./VenueSession.tsx', '../screen/desk/VenuePending.tsx', '../screen/desk/venue-order-reads.ts']);
 describe('the venue desks', () => {
   const sources = import.meta.glob(
     [
-      '../../../screens/trade/futures/*.{ts,tsx}',
-      '../../../screens/trade/perps/*.{ts,tsx}',
-      '../../../screens/trade/desk/Venue*.{ts,tsx}',
-      '../../../screens/trade/desk/venue-*.{ts,tsx}',
-      '../../../screens/trade/desk/use-ticket-rates.ts',
+      '../../../features/trade/screen/futures/*.{ts,tsx}',
+      '../../../features/trade/screen/perps/*.{ts,tsx}',
+      '../../../features/trade/screen/desk/Venue*.{ts,tsx}',
+      '../../../features/trade/screen/desk/venue-*.{ts,tsx}',
+      '../screen/desk/use-ticket-rates.ts',
       './*.{ts,tsx}',
       '!**/*.test.{ts,tsx}',
     ],

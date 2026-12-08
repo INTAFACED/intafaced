@@ -3,6 +3,7 @@
  * published lesson from svc-academy's signed-out door, its place, objectives and body, and the related items the service
  * names. Nothing here reads or writes a learner record; the personal parts say they need sign-in.
  */
+import { Text as KitText } from '@intafaced/ui/lit';
 import { ACADEMY_PUBLIC_CURRICULUM_ITEM } from '@intafaced/contracts/academy-public-curriculum-item-procedures';
 import { ACADEMY_PUBLIC_CURRICULUM_RELATED } from '@intafaced/contracts/academy-public-curriculum-related-procedures';
 import { safeReturnTo } from '../../../app/navigation';
@@ -58,7 +59,9 @@ export function PublicLesson({ slug }: { slug: string }) {
       </div>
       {data.objectives.length > 0 && (
         <section className="lt-stack" aria-label={t('publicObjectives')}>
-          <h3>{t('publicObjectives')}</h3>
+          <KitText as="h3" variant="label">
+            {t('publicObjectives')}
+          </KitText>
           <ul className="lt-stack" lang="und">
             {data.objectives.map((objective) => (
               <li key={objective}>{objective}</li>

@@ -18,7 +18,6 @@ export type SortType = 'text' | 'decimal';
 
 /** Row heights in px that the virtualiser needs. tokens.test-style check in table.test.tsx keeps these equal to the --if-table-row-h tokens. */
 export const ROW_PX: Record<Density, number> = { dense: 32, comfortable: 40 };
-export const HEAD_PX: Record<Density, number> = { dense: 28, comfortable: 30 };
 
 interface ParsedDecimal {
   negative: boolean;
@@ -61,7 +60,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
  * Returns the comparison for ascending order plus whether either side was missing, so the caller
  * can keep missing values at the end for descending order too.
  */
-export function compareValues(a: string | null, b: string | null, type: SortType): { order: number; missing: boolean } {
+function compareValues(a: string | null, b: string | null, type: SortType): { order: number; missing: boolean } {
   const aMissing = a == null || a === '' || (type === 'decimal' && parseDecimal(a) === null);
   const bMissing = b == null || b === '' || (type === 'decimal' && parseDecimal(b) === null);
   if (aMissing || bMissing) {
@@ -330,7 +329,7 @@ export function toggleAll(selected: ReadonlySet<string>, ids: readonly string[])
 }
 
 /** Rows moved by PageUp and PageDown. */
-export const PAGE_STEP = 10;
+const PAGE_STEP = 10;
 
 /**
  * Keyboard model for a focused row. Returns the index to focus, `'activate'` for Enter (open the row),

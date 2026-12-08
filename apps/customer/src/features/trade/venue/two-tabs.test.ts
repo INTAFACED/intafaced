@@ -62,8 +62,8 @@ const liveView = (agentAddress: string): SessionView => ({
 
 const SESSION = 'session-key:user-1:hyperliquid-testnet:fam-a.1';
 /** A tab that started the session and has read it live: its key is bound to the session at svc-trade. */
-function holdingTab(store: ReturnType<typeof tabStorage>, userId = 'user-1') {
-  const made = freshKey(userId, store);
+async function holdingTab(store: ReturnType<typeof tabStorage>, userId = 'user-1') {
+  const made = await freshKey(userId, store);
   const view = { ...liveView(made.address), actionKey: SESSION };
   return bindLiveKey(userId, view, made, store)!;
 }
@@ -73,7 +73,7 @@ describe('two tabs of one tester share the one session key', () => {
     const channel = browser();
     const tabA = tabStorage();
     const tabB = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
 
     const keyB = await keyFromOtherTab('user-1', keyA.address, SESSION, { open: channel, store: tabB, waitMs: 50 });
@@ -105,7 +105,7 @@ describe('two tabs of one tester share the one session key', () => {
   it('Start in the second tab joins the live session instead of approving a key that takes the first tab’s away', async () => {
     const channel = browser();
     const tabA = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     const tabB = tabStorage();
     const d = {
@@ -141,7 +141,7 @@ describe('two tabs of one tester share the one session key', () => {
   it('a tab that cannot prove it read this sign-in’s session gets nothing, and a tab listening in cannot open the answer', async () => {
     const channel = browser();
     const tabA = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     const heard: unknown[] = [];
     const listener = channel();
@@ -162,7 +162,7 @@ describe('two tabs of one tester share the one session key', () => {
   it('a key never read live for this sign-in’s session is not handed on', async () => {
     const channel = browser();
     const tabA = tabStorage();
-    const made = freshKey('user-1', tabA);
+    const made = await freshKey('user-1', tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     expect(await keyFromOtherTab('user-1', made.address, SESSION, { open: channel, store: tabStorage(), waitMs: 50 })).toBeNull();
     stop();
@@ -171,7 +171,7 @@ describe('two tabs of one tester share the one session key', () => {
   it('a tab that signed out holds nothing and hands nothing on', async () => {
     const channel = browser();
     const tabA = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     forgetDeviceSessionKeys(tabA);
     expect(tabA.length).toBe(0);
@@ -182,7 +182,7 @@ describe('two tabs of one tester share the one session key', () => {
   it('a tab asks only for its own person’s key: another person’s key in a tab is never handed on', async () => {
     const channel = browser();
     const tabA = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ open: channel, store: tabA });
     expect(await keyFromOtherTab('user-2', keyA.address, SESSION, { open: channel, store: tabStorage(), waitMs: 20 })).toBeNull();
     stop();
@@ -190,7 +190,7 @@ describe('two tabs of one tester share the one session key', () => {
 
   it('over the browser’s own channel, as the app opens it', async () => {
     const tabA = tabStorage();
-    const keyA = holdingTab(tabA);
+    const keyA = await holdingTab(tabA);
     const stop = answerSessionKeyAsks({ store: tabA });
     const keyB = await keyFromOtherTab('user-1', keyA.address, SESSION, { store: tabStorage(), waitMs: 2000 });
     expect(keyB).toMatchObject({ address: keyA.address, privateKey: keyA.privateKey, lane: '1' });

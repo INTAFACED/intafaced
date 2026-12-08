@@ -72,8 +72,9 @@ describe('the agent flow rooms render outside the old wrapper (#13984)', () => {
     }, 90_000);
   }
 
-  it('a room of the same area not yet on the kit still renders in the old wrapper', async () => {
-    const main = await open('/campaigns/cmp_test', '.legacy-room');
+  // No room renders in the old wrapper; the not-found page still does, so this check can see it.
+  it('a page that is no room still renders in the old wrapper', async () => {
+    const main = await open('/no-such-room', '.legacy-room');
     expect(main.querySelector('.agent-flow-room')).toBeNull();
   }, 90_000);
 });
