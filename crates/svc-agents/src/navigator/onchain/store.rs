@@ -408,9 +408,7 @@ pub fn reserve_order(pool: &Pool, o: &ReserveInput<'_>) -> Result<Reserved, Stor
             .map(|r| r.try_get(0))
             .transpose()?
             .unwrap_or_else(|| "0".to_owned());
-        let total = wei(&held)
-            .checked_add(o.chain_spent_wei)
-            .and_then(|n| n.checked_add(o.amount_in_wei));
+        let total = wei(&held).checked_add(o.chain_spent_wei);
         if total.is_none_or(|t| t > o.cap_wei) {
             return Ok(Reserved::OverCap);
         }

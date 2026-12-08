@@ -144,6 +144,7 @@ pub struct TradeInput<'a> {
 fn over_cap(parts: [u128; 3], cap: u128) -> bool {
     parts
         .iter()
+        .take(2)
         .try_fold(0u128, |sum, n| sum.checked_add(*n))
         .is_none_or(|total| total > cap)
 }
