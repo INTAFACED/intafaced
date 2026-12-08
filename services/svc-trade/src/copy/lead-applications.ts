@@ -559,7 +559,7 @@ export class LeadDesk {
       const now = this.deps.now();
       const [next] = await tx<ApplicationRow[]>`
         UPDATE trade.copy_lead_applications
-        SET status = 'awaiting_second', approval_id = ${approvalId}, proposed_by = ${principal.userId}, updated_at = ${now.toISOString()}
+        SET approval_id = ${approvalId}, proposed_by = ${principal.userId}, updated_at = ${now.toISOString()}
         WHERE id = ${row.id} RETURNING *`;
       await writeOperatorAudit(
         tx,
