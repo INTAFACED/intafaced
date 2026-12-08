@@ -587,7 +587,7 @@ export function makerSummary(
     orders: reputation.tradesTotal,
     completionRate: reputation.completionRate,
     // Release time is an average over completed orders; with none completed there is nothing to average.
-    releaseSecs: reputation.completed > 0 ? reputation.avgReleaseSecs : null,
+    releaseSecs: reputation.cancelled > 0 ? reputation.avgReleaseSecs : null,
   };
 }
 
