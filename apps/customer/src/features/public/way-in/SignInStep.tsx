@@ -190,7 +190,7 @@ export function SignInStep({
     event.preventDefault();
     const totp = read('secondCode');
     if (!totp || !second) return;
-    void once((signal) => (second.way === 'wallet' ? withWallet(signal, totp) : withCode(second.code, totp)));
+    void once((signal) => (second.way === 'wallet' ? withWallet(signal, totp) : withCode(totp, second.code)));
   };
 
   const resend = () =>
