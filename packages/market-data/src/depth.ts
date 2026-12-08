@@ -279,7 +279,7 @@ export function diffDepth(prev: DepthBook, next: DepthBook): DepthDelta {
   return {
     type: 'delta',
     marketId: next.marketId,
-    fromSequence: prev.sequence,
+    fromSequence: prev.sequence - 1,
     sequence: next.sequence,
     bids: diffSide(prev.bids, next.bids),
     asks: diffSide(prev.asks, next.asks),
