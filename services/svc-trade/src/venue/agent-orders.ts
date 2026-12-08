@@ -980,9 +980,9 @@ export class AgentOrders {
     if (maxLeverage !== null && leverageBps !== null && leverageBps > maxLeverage * ONE_X_BPS) {
       throw new AgentAccountError(
         'agents.leverage_cap_exceeded',
-        `this order opens at ${leverageBps / ONE_X_BPS}x; your leverage cap for this assistant is ${maxLeverage}x`,
+        `this order is refused for this assistant`,
         422,
-        { cap: String(maxLeverage), leverage: String(leverageBps / ONE_X_BPS) },
+        { leverage: String(leverageBps / ONE_X_BPS) },
       );
     }
   }
