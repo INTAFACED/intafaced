@@ -138,8 +138,7 @@ fn door(db: &TestDb, lease_ms: Option<i64>, feed: &Feed) -> BankDoor {
 }
 
 fn setup() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
