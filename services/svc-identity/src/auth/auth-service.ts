@@ -1882,7 +1882,7 @@ export class AuthService {
     user: { id: string; totp_secret: string | null; passkey_second_step: boolean; webauthn_creds: unknown },
     totpCode: string | undefined,
   ): Promise<{ mfa: boolean; recoveryCodesLeft?: number }> {
-    const signinPasskeys = credentialsFor(asCredentialList(user.webauthn_creds), 'signin');
+    const signinPasskeys = asCredentialList(user.webauthn_creds);
     const passkeyStep = signinPasskeys.length > 0 && (user.totp_secret !== null || user.passkey_second_step);
     if (!totpCode && (user.totp_secret !== null || passkeyStep)) {
       throw new AuthError('Second step required', 'auth.mfa_required', {
