@@ -757,7 +757,7 @@ pub fn set_state(
             let blockers = publish_blockers(
                 row.quiz_kind(),
                 questions_of(row.questions.as_ref()).len(),
-                row.pass_mark.map(i64::from),
+                row.pass_mark.map(i64::from).or(Some(0)),
                 row.attempt_limit.map(i64::from),
                 row.scoring_policy.as_deref(),
             );
