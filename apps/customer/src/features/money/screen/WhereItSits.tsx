@@ -512,7 +512,7 @@ function ValueCells({
     <td data-label={t('Value')} data-align="end">
       <span className="lt-stack lt-stack-tight">
         <span data-cell="value" className="lt-num">
-          {row?.valueUsd ? dollars(row.valueUsd) : t('No price published')}
+          {row?.valueUsd ? dollars(row.valueUsd) : dollars('0')}
         </span>
         <span className="lt-hint">
           <span data-cell="price" title={t('Price')}>
