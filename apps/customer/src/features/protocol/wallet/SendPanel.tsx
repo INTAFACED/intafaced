@@ -278,7 +278,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           <dl className="lt-kv">
             <div>
               <dt>{t('reviewFrom')}</dt>
-              <dd className="lt-num">{wallet.address}</dd>
+              <dd className="lt-num">{destination.address}</dd>
             </div>
             <div>
               <dt>{t('reviewTo')}</dt>
