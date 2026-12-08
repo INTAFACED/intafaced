@@ -1132,7 +1132,7 @@ pub fn dormancy_run(
                 Some(b) if b >= fee => {}
                 _ => continue,
             }
-            let debit = day(at_ms + rule.notice_lead_days * DAY_MS);
+            let debit = day(at_ms);
             let inactive =
                 i32::try_from(rule.inactive_days).map_err(|e| Refusal::Other(e.to_string()))?;
             let inserted = with(pool, |c| {
