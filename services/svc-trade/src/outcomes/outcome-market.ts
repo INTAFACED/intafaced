@@ -10,7 +10,7 @@ export type OutcomeMarketRefuseCode =
   | 'trade.outcome_settlement_source_unset'
   | 'trade.outcome_size_invalid';
 
-export class OutcomeMarketError extends Error {
+class OutcomeMarketError extends Error {
   constructor(
     message: string,
     readonly code: OutcomeMarketRefuseCode,

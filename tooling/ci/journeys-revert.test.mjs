@@ -668,7 +668,7 @@ test("spent: a revert of main's CI red closes once main's CI passes on its first
     'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
     '',
     '- Red run: https://github.com/o/r/actions/runs/46641399870 on `main`',
-    '- Failing: `apps/customer/src/screens/trade/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
+    '- Failing: `apps/customer/src/features/trade/screen/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
     '- Culprit: #12121, commit `8db5c193dc` fix(customer): x (#12121)',
   ].join('\n');
   const pr = (over = {}) => ({
@@ -902,4 +902,55 @@ test('7 Dec 2026 replayed: main still red after its revert closed unmerged start
   assert.equal(withdrawable(pull({})), false, 'a ready revert is never withdrawn');
   assert.equal(withdrawable(pull({ draft: true, state: 'closed' })), false);
   assert.equal(withdrawable(pull({ draft: true, head: { ref: 'fix/1' } })), false);
+});
+
+test("journeys-revert: a pass ahead of the baseline's stricter test starts no find (intafaced #14703)", async () => {
+  // 8 Dec 2026: main's run on 65ef3c5f passed J-derivatives-07 #6 #7 before f5d9dee22d (#14444) made the TEST venue refuse
+  // what the real venue can't serve; the baseline lists both unbuilt, strengthenedBy that commit
+  // (project-state decision PR #4573). The next run with a report failed them, and the revert started finds that could name no merge.
+  const STRICT = 'f5d9dee22d7c462f691af126f7815092f3cda2b0';
+  const GOOD = '65ef3c5f8dc4c69b25091de58c205b66c3b34f19';
+  const AFTER = '2d6d0243a5db8fb39eb40a120ee765bcbb8cdb8d';
+  const baseline = JSON.stringify({
+    steps: [
+      { step: 'J-derivatives-07#6', state: 'unbuilt', strengthenedBy: STRICT },
+      { step: 'J-derivatives-07#7', state: 'unbuilt', strengthenedBy: STRICT },
+      { step: 'J-x-01#1', state: 'unbuilt' },
+      { step: 'J-x-01#2', state: 'red', strengthenedBy: STRICT },
+    ],
+  });
+  const strengthened = revert.strengthenedSteps(baseline);
+  assert.deepEqual([...strengthened.keys()], ['J-derivatives-07#6', 'J-derivatives-07#7'], 'only unbuilt entries with a stricter commit');
+  assert.equal(revert.strengthenedSteps('not json').size, 0, 'an unreadable baseline names none');
+  // GOOD is before STRICT; AFTER contains it.
+  const contains = async (sha, runSha) => (runSha === GOOD ? false : runSha === AFTER ? true : undefined);
+  let compares = 0;
+  const unproven = await revert.unprovenPasses(strengthened, GOOD, (sha, runSha) => (compares++, contains(sha, runSha)));
+  assert.equal(compares, 1, 'one compare for the two steps one stricter commit names');
+  assert.deepEqual([...unproven], ['J-derivatives-07#6', 'J-derivatives-07#7']);
+  assert.equal((await revert.unprovenPasses(strengthened, AFTER, contains)).size, 0, 'a pass with the stricter test in still counts');
+  assert.equal(
+    (await revert.unprovenPasses(strengthened, 'f'.repeat(40), contains)).size,
+    0,
+    'an unread compare keeps the pass (fail closed)',
+  );
+
+  const s = (title, status) => ({ title, file: 'J-derivatives-07.pw.mjs', tests: [{ status }] });
+  const at = (specs) => ({ suites: [{ title: 'J-derivatives-07.pw.mjs', file: 'J-derivatives-07.pw.mjs', specs }] });
+  const prev = at([s('J-derivatives-07 #5 a', 'expected'), s('J-derivatives-07 #6 b', 'expected'), s('J-derivatives-07 #7 c', 'expected')]);
+  const now = at([
+    s('J-derivatives-07 #5 a', 'unexpected'),
+    s('J-derivatives-07 #6 b', 'unexpected'),
+    s('J-derivatives-07 #7 c', 'unexpected'),
+  ]);
+  assert.deepEqual(
+    revert.revertSteps(prev, now, new Set(), new Set(), unproven),
+    ['J-derivatives-07#5'],
+    'only the step whose pass proved the test it runs now',
+  );
+  assert.deepEqual(
+    revert.revertSteps(prev, now, new Set(), new Set()),
+    ['J-derivatives-07#5', 'J-derivatives-07#6', 'J-derivatives-07#7'],
+    'planted fault: without it, the pass from before the stricter test starts finds for the unbuilt steps',
+  );
 });

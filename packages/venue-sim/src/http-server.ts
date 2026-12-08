@@ -985,6 +985,8 @@ async function route(
       return sim.deposits(account(body));
     case '/arrivals':
       return sim.arrivals(account(body));
+    case '/departures':
+      return sim.departures(account(body));
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':

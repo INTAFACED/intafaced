@@ -89,9 +89,11 @@ function threadsOf(pid, proc) {
 
 const TICKS_PER_SECOND = 100;
 
-const kept = (list) => list.filter((p) => p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kept = (list) =>
+  list.filter((p) => p.type === 'browser' || p.type === 'renderer' || p.type === 'GPU' || /NetworkService/.test(p.type));
+const kindOf = (p) => (p.type === 'GPU' ? 'gpu' : /NetworkService/.test(p.type) ? 'network' : p.type);
 
-/** The browser's renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
+/** The browser process, its renderers, GPU process and network service, with their threads, as `processesWhileStuck` compares them. */
 export async function processSample(browserCdp, { proc = '/proc', within = 5_000 } = {}) {
   const signal = AbortSignal.timeout(within);
   const late = new Promise((_, reject) => {
@@ -125,11 +127,42 @@ export async function processesWhileStuck(browserCdp, before, { proc = '/proc', 
       .slice(0, BUSIEST_THREADS)
       .map((t) => `${t.name} ${(t.used / TICKS_PER_SECOND / seconds).toFixed(2)}`);
     return [
-      `${p.type === 'renderer' ? 'renderer' : p.type === 'GPU' ? 'gpu' : 'network'} ${p.id}`,
+      `${kindOf(p)} ${p.id}`,
       was ? `cpu ${((p.cpuTime - was.cpuTime) / seconds).toFixed(2)} s/s` : 'cpu not read',
       main ? `main ${main.state}${main.wait ? ` ${main.wait}` : ''}` : 'main not read',
       ...(busiest.length ? [`busiest ${busiest.join(', ')}`] : []),
     ].join(', ');
   });
   return `over ${seconds.toFixed(1)} s: ${words.length ? words.join('; ') : 'no renderer named'}`;
+}
+
+/**
+ * Which side of a page frozen outside its own script stopped answering, in words for the run's log. A new DevTools session
+ * (`openSession()`) asks the browser for the page's history, which the browser process answers itself, and asks the page
+ * to evaluate `1`, which its renderer's main thread answers. The browser answering and the page not means the renderer's
+ * main thread is held in a wait of its own (a synchronous call another process never answers); both answering means the
+ * page's earlier sessions stopped being answered while the page itself still runs; neither means the browser is stuck.
+ * Each ask is given up after `within` ms, so a frozen page's close stays bounded.
+ */
+export async function sidesAnswering(openSession, { within = 5_000 } = {}) {
+  const bounded = (asked) => {
+    const started = Date.now();
+    const signal = AbortSignal.timeout(within);
+    return Promise.race([
+      Promise.resolve(asked).then(
+        (value) => ({ value, words: `answered in ${Date.now() - started} ms` }),
+        (e) => ({ words: `refused: ${e?.message ?? e}` }),
+      ),
+      new Promise((resolve) => signal.addEventListener('abort', () => resolve({ words: `no answer in ${within} ms` }), { once: true })),
+    ]);
+  };
+  const opened = await bounded(openSession());
+  if (!opened.value) return `a new session: ${opened.words}`;
+  const session = opened.value;
+  const [browser, page] = await Promise.all([
+    bounded(session.send('Page.getNavigationHistory')),
+    bounded(session.send('Runtime.evaluate', { expression: '1', returnByValue: true })),
+  ]);
+  session.detach?.().catch(() => {});
+  return `a new session: the browser ${browser.words}, the page ${page.words}`;
 }

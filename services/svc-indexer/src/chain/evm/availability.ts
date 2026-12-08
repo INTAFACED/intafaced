@@ -188,7 +188,7 @@ export function classifyChainError(err: unknown, what: string, rawRpcUrl: string
   );
 }
 
-export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /**
  * An unset venue address is a loud zero rather than a plausible-looking one.

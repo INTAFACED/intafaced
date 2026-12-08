@@ -4,10 +4,10 @@
  * and no default size or type list.
  */
 
-export const ATTACHMENT_STORE_KEY = 'support.attachment_store';
-export const ATTACHMENT_SCANNER_KEY = 'support.malware_scanner';
-export const ATTACHMENT_MAX_BYTES_KEY = 'support.attachment_max_bytes';
-export const ATTACHMENT_ALLOWED_TYPES_KEY = 'support.attachment_allowed_types';
+const ATTACHMENT_STORE_KEY = 'support.attachment_store';
+const ATTACHMENT_SCANNER_KEY = 'support.malware_scanner';
+const ATTACHMENT_MAX_BYTES_KEY = 'support.attachment_max_bytes';
+const ATTACHMENT_ALLOWED_TYPES_KEY = 'support.attachment_allowed_types';
 export const ATTACHMENT_MAX_COUNT_KEY = 'support.attachment_max_count';
 
 export type ScanVerdict = 'clean' | 'infected' | 'unknown';

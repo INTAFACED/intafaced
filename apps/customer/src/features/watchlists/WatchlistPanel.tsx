@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +14,7 @@ import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalog
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
+import { useTimeout, useWhenSet } from '../../shared/outside';
 import { watchlistsCopy } from './copy';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from './links';
 import {
@@ -79,42 +79,55 @@ interface Notice {
   text: string;
 }
 
+type Tick = 'up' | 'down';
+/** A moment's colour ending: each symbol in `moved` loses its colour then, unless it has since moved the other way. */
+type TickEnd = { moved: Record<string, Tick>; at: number; wait: number };
+const TICK_MS = 1500;
+
 /** Quote cells read the live ticker; a tick that moved is coloured for a moment (up or down). */
-function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, 'up' | 'down'> {
-  const [ticks, setTicks] = useState<Record<string, 'up' | 'down'>>({});
-  const seen = useRef<Record<string, string>>({});
-  const timers = useRef<number[]>([]);
-  useEffect(() => {
-    if (!tickers) return;
-    const moved: Record<string, 'up' | 'down'> = {};
-    for (const [symbol, ticker] of Object.entries(tickers)) {
+function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, Tick> {
+  const [memory, setMemory] = useState<{
+    tickers: typeof tickers;
+    seen: Record<string, string>;
+    ticks: Record<string, Tick>;
+    ends: TickEnd[];
+  }>(() => ({ tickers: undefined, seen: {}, ticks: {}, ends: [] }));
+  // Each new ticker is compared with the last price seen while rendering; the moments end in the order they began.
+  if (tickers !== memory.tickers) {
+    const seen = { ...memory.seen };
+    const moved: Record<string, Tick> = {};
+    for (const [symbol, ticker] of Object.entries(tickers ?? {})) {
       const last = ticker.last;
       if (last === null) continue;
-      const before = seen.current[symbol];
+      const before = seen[symbol];
       if (before !== undefined) {
         const order = compareDecimal(last, before);
         if (order !== null && order !== 0) moved[symbol] = order > 0 ? 'up' : 'down';
       }
-      seen.current[symbol] = last;
+      seen[symbol] = last;
     }
-    if (Object.keys(moved).length === 0) return;
-    setTicks((now) => ({ ...now, ...moved }));
-    const timer = window.setTimeout(() => {
-      setTicks((now) => {
-        const next = { ...now };
-        for (const symbol of Object.keys(moved)) if (next[symbol] === moved[symbol]) delete next[symbol];
-        return next;
-      });
-    }, 1500);
-    timers.current.push(timer);
-  }, [tickers]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) window.clearTimeout(timer);
-    };
-  }, []);
-  return ticks;
+    if (Object.keys(moved).length === 0) setMemory({ ...memory, tickers, seen });
+    else {
+      const at = Date.now() + TICK_MS;
+      const previous = memory.ends[memory.ends.length - 1];
+      const end = { moved, at, wait: previous ? Math.max(0, at - previous.at) : TICK_MS };
+      setMemory({ tickers, seen, ticks: { ...memory.ticks, ...moved }, ends: [...memory.ends, end] });
+    }
+  }
+  const next = memory.ends[0] ?? null;
+  useTimeout(
+    () =>
+      setMemory((now) => {
+        const [ended, ...ends] = now.ends;
+        if (!ended) return now;
+        const ticks = { ...now.ticks };
+        for (const symbol of Object.keys(ended.moved)) if (ticks[symbol] === ended.moved[symbol]) delete ticks[symbol];
+        return { ...now, ticks, ends };
+      }),
+    next ? next.wait : null,
+    next,
+  );
+  return memory.ticks;
 }
 
 function Quote({ row, column, tickSize }: { row: WatchRow; column: Exclude<WatchlistColumn, 'symbol'>; tickSize: string | null }) {
@@ -383,17 +396,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   };
 
   // A picked file is read once the listing has settled: checked against it when it arrives, refused when it cannot be read.
-  useEffect(() => {
-    if (pendingImport === null) return;
-    if (markets.status === 'loading') {
-      setNotice({ tone: 'ok', text: t('Import waits for markets') });
-      return;
-    }
+  const waiting = pendingImport !== null && markets.status === 'loading' ? pendingImport : null;
+  const [toldWaiting, setToldWaiting] = useState<{ text: string } | null>(null);
+  if (waiting !== toldWaiting) {
+    setToldWaiting(waiting);
+    if (waiting) setNotice({ tone: 'ok', text: t('Import waits for markets') });
+  }
+  // runImport reads the render it is called from: the one where the file and the settled listing are both there.
+  useWhenSet(pendingImport !== null && markets.status !== 'loading' ? pendingImport : null, (picked) => {
     setPendingImport(null);
-    void runImport(pendingImport.text);
-    // runImport reads the render it is called from; only a new file or the listing settling starts it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingImport, markets.status]);
+    void runImport(picked.text);
+  });
 
   // The separator also takes the arrow keys: 8 pixels a press, kept on this device.
   const nudgeResize = (event: ReactKeyboardEvent<HTMLSpanElement>, column: WatchlistColumn) => {

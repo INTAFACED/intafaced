@@ -15,7 +15,7 @@ export const WATCHLIST_FLAG_IDS: readonly WatchlistFlag[] = ['red', 'amber', 'gr
 /** Columns a row shows, in order. `symbol` is always first. */
 export const WATCHLIST_COLUMNS = ['symbol', 'last', 'change', 'high', 'low', 'volume'] as const;
 export type WatchlistColumn = (typeof WATCHLIST_COLUMNS)[number];
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 export interface SortState {
   column: WatchlistColumn;
   direction: SortDirection;

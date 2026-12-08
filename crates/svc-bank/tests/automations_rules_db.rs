@@ -411,8 +411,7 @@ fn door_for(db: &TestDb, b: &Book, identity: &Arc<MemoryIdentity>, bus: &Recorde
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let identity = Arc::new(MemoryIdentity::default());
     let bus = Recorder::default();

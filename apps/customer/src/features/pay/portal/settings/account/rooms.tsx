@@ -20,7 +20,7 @@ import type { Access } from '../../access/resolve';
 const t = portalCopy.t;
 
 /** A person who belongs to a business without owning it. */
-export const isTeamMember = (access: Access): boolean => access.status === 'ready' && access.role !== 'owner';
+const isTeamMember = (access: Access): boolean => access.status === 'ready' && access.role !== 'owner';
 
 /**
  * No business, and this session may not open one: the service refused even `merchant.me` and the session carries no

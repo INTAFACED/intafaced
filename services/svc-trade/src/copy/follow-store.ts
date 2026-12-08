@@ -1,4 +1,5 @@
 import type { Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyError } from './errors.js';
@@ -334,6 +335,7 @@ export interface CopyFollowStore {
      */
     drawdown?: { readonly current: Amount; readonly cap: Amount };
   }): Promise<ClaimMirrorFillResult>;
+  releaseRefusedMirror(followId: string, fillId: string): Promise<Amount>;
   /**
    * Placed mirrors of this follow whose order is not terminal.
    * A missing row or unreadable status counts as open. Another follow's
@@ -719,6 +721,18 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     });
   }
 
+  async releaseRefusedMirror(followId: string, fillId: string): Promise<Amount> {
+    const key = mirrorKey(followId, canonicalizeCopyFillId(fillId));
+    return this.exclusive(`exp:${followId}`, () => {
+      const plan = this.mirrored.get(key);
+      if (!plan || this.placed.has(key)) return 0n;
+      this.mirrored.delete(key);
+      this.mirroredAt.delete(key);
+      this.exposure.set(followId, (this.exposure.get(followId) ?? 0n) - plan.notional);
+      return plan.notional;
+    });
+  }
+
   noteMirrorOrderState(orderId: string, status: string | null): void {
     this.orderState.set(orderId, status);
   }
@@ -997,6 +1011,8 @@ function rowToMirrored(row: MirroredFillRow): StoredMirrorPlan {
  * Mirrored fills live in `trade.copy_mirrored_fills` (PK follow_id + fill_id).
  * Migration: drizzle/0021_copy_mirrored_fills.sql. Unit tests use Memory.
  */
+const ReleasedPlanRow = z.object({ notional: z.string() });
+
 export class SqlCopyFollowStore implements CopyFollowStore {
   constructor(
     private readonly sql: Sql,
@@ -1609,6 +1625,30 @@ export class SqlCopyFollowStore implements CopyFollowStore {
         )
       `;
       return { status: 'claimed' as const, plan };
+    });
+  }
+
+  async releaseRefusedMirror(followId: string, fillId: string): Promise<Amount> {
+    const id = canonicalizeCopyFillId(fillId);
+    return await this.withSessionTxn(async (tx) => {
+      await tx`SELECT 1 FROM copy_follows WHERE follow_id = ${followId} FOR UPDATE`;
+      const released = ReleasedPlanRow.array().parse(
+        await tx`
+        DELETE FROM copy_mirrored_fills mf
+         WHERE mf.follow_id = ${followId} AND mf.fill_id = ${id}
+           AND NOT EXISTS (SELECT 1 FROM copy_placed_mirrors p WHERE p.follow_id = ${followId} AND p.fill_id = ${id})
+        RETURNING mf.notional::text AS notional
+      `,
+      );
+      const row = released[0];
+      if (!row) return 0n;
+      const notional = parseAmount(String(row.notional));
+      await tx`
+        UPDATE copy_follows
+           SET exposure = exposure - ${formatAmount(notional)}::numeric, updated_at = now()
+         WHERE follow_id = ${followId}
+      `;
+      return notional;
     });
   }
 

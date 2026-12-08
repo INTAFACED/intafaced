@@ -5,7 +5,7 @@ import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useWhenSet } from '../../../shared/outside';
-import { whosTradingHref } from '../../../screens/trade/perps/places';
+import { whosTradingHref } from '../screen/perps/places';
 import { useMarketAnalytics, ANALYTICS_WINDOWS, type AnalyticsWindow } from './market-analytics-read';
 import { marketAnalyticsCopy } from './market-analytics-copy';
 

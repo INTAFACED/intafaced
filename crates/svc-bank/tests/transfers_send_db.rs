@@ -538,8 +538,7 @@ fn door_for(db: &TestDb, b: &Book, identity: &Identity, bus: &Recorder, o: &Owne
 }
 
 fn bank_with(o: Owner) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let identity = Identity::default();
     identity

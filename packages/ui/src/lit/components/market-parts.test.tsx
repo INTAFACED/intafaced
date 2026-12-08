@@ -61,6 +61,29 @@ describe('MarketTable as a desk watchlist', () => {
   });
 });
 
+describe('a phone-width table keeps its header for screen readers (#14561)', () => {
+  it('hides a thead from sight only, never with display: none, which drops its column headers and row group', () => {
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const heads = [...css.matchAll(/([^{}]*\bthead)\s*\{([^}]*)\}/g)].map(([, sel, body]) => ({ sel: sel!.trim(), body: body! }));
+    expect(heads.map((h) => h.sel)).toEqual(
+      expect.arrayContaining(['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]),
+    );
+    for (const { sel, body } of heads) {
+      expect(body, sel).not.toMatch(/display:\s*none/);
+      if (/position:\s*absolute/.test(body)) expect(body, sel).toMatch(/clip-path:\s*inset\(50%\)/);
+    }
+  });
+
+  it("takes the hidden header's sort keys out of reach and names each column with its words alone", () => {
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const head of ['.lt-market-table .lt-table thead', ".lt-table[data-phone='line'] thead"]) {
+      const rule = (part: string) => css.match(new RegExp(`${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} ${part}\\s*\\{([^}]*)\\}`))?.[1];
+      expect(rule('\\.lt-sort'), head).toMatch(/display:\s*none/);
+      expect(rule('th\\[data-said\\]::before'), head).toMatch(/content:\s*attr\(data-said\)/);
+    }
+  });
+});
+
 describe('MarketHeader', () => {
   it('draws a dash, never a zero, when there is no print', () => {
     const html = renderToStaticMarkup(<MarketHeader label="Market" asset="PURR" symbol="PURR/USDC" price={null} change={null} />);

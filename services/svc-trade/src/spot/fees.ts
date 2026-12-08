@@ -72,7 +72,7 @@ export function fillReceivablesSurviveFees(input: {
  * `packages/ledger-client` change and therefore its own PR (AGENTS.md,
  * "The owner's decisions").
  */
-export function effectiveFeeBps(publishedBps: number, discountBps: number): number {
+function effectiveFeeBps(publishedBps: number, discountBps: number): number {
   if (!Number.isInteger(publishedBps) || publishedBps < 0 || publishedBps >= 10_000) {
     throw new MoneyError(`published fee must be 0..9999 bps, got ${publishedBps}`);
   }

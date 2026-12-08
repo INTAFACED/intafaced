@@ -8,6 +8,7 @@ import { homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
 import { clockTests } from './scripts/clock-readers.mjs';
+import { copyLanguages } from './scripts/copy-languages.mjs';
 
 /**
  * Production guard. `VITE_LOCAL_TEST=1` turns on the dev-only screens (`/dev/features`) in a build. It no longer changes
@@ -99,12 +100,25 @@ type DeveloperFilesModule = typeof import('./src/features/developers/developers-
  * `dist/developers/`, where nginx serves them, and `vite dev` answers them from the source as it is now. A name the
  * generator does not make falls through, so nginx and the dev server both answer it 404 or with the app as before.
  */
+/**
+ * A module the config loads through Vite's runner (the developer docs, the beta's room list) reads only values; a
+ * stylesheet some screen imports on the way loads as nothing, since the runner has no page to style.
+ */
+const RUNNER_NO_STYLE = '\0runner-no-style';
+const runnerNoStyles: Plugin = {
+  name: 'intafaced-runner-no-styles',
+  enforce: 'pre',
+  resolveId: (source) => (/\.css(?:\?|$)/u.test(source) ? RUNNER_NO_STYLE : null),
+  load: (id) => (id === RUNNER_NO_STYLE ? 'export {};' : null),
+};
+
 export function developerDocs(): Plugin {
   return {
     name: 'intafaced-developer-docs',
     async generateBundle() {
       const { module } = await runnerImport<DeveloperFilesModule>(DEVELOPER_FILES, {
         configFile: false,
+        plugins: [runnerNoStyles],
         root: fileURLToPath(new URL('.', import.meta.url)),
         logLevel: 'error',
       });
@@ -145,7 +159,7 @@ export function signingPage(env: Record<string, string | undefined>): Plugin {
         publicDir: false,
         logLevel: 'error',
         esbuild: { jsx: 'automatic' },
-        plugins: [noNodeBuiltins(), tailwindcss(), testBanner(env)],
+        plugins: [copyLanguages(), noNodeBuiltins(), tailwindcss(), testBanner(env)],
         build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input: 'sign.html' } },
       });
     },
@@ -189,7 +203,12 @@ export function betaJsxSource(runtime: string): string {
 export async function betaVoltDefine(env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
   if (env.INTAFACED_BETA_VOLT_ONLY !== '1') return {};
   const load = <T>(file: string) =>
-    runnerImport<T>(file, { configFile: false, root: fileURLToPath(new URL('.', import.meta.url)), logLevel: 'error' });
+    runnerImport<T>(file, {
+      configFile: false,
+      plugins: [runnerNoStyles],
+      root: fileURLToPath(new URL('.', import.meta.url)),
+      logLevel: 'error',
+    });
   const { module: beta } = await load<typeof import('./src/app/beta-volt')>(BETA_VOLT);
   const { module: navigation } = await load<typeof import('./src/app/navigation')>(NAVIGATION);
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
@@ -208,6 +227,7 @@ export default defineConfig(({ mode }) => {
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
+      copyLanguages(),
       noNodeBuiltins(),
       tailwindcss(),
       homeBoot(),

@@ -71,7 +71,30 @@ pub struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
+    /// A fresh, empty database: the bootstrap only, no migration.
     pub fn new() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        let mut a = Client::connect(&db.admin, NoTls).expect("the admin database answers");
+        a.batch_execute(&format!("CREATE DATABASE \"{}\"", db.name))
+            .unwrap();
+        let mut c = db.client();
+        assert_test_database(&mut c);
+        c.batch_execute(BOOTSTRAP).unwrap();
+        Some(db)
+    }
+
+    /// A fresh database as `svc-bank migrate` leaves it, copied straight from the migrated template ([`template`]). It
+    /// is [`TestDb::new`] then [`TestDb::migrated`] without the empty database those make, bootstrap and drop first:
+    /// about half of each test's Postgres work, on the slowest Rust part of CI (project-state#4566).
+    pub fn new_migrated() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        db.migrated();
+        assert_test_database(&mut db.client());
+        Some(db)
+    }
+
+    /// This test's database name and URL on the admin database's server; nothing is made yet.
+    fn named() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
         assert_test_database(&mut a);
@@ -83,19 +106,13 @@ impl TestDb {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         );
-        a.batch_execute(&format!("CREATE DATABASE \"{name}\""))
-            .unwrap();
         let mut parsed = url::Url::parse(&admin).unwrap();
         parsed.set_path(&format!("/{name}"));
-        let db = TestDb {
+        Some(TestDb {
             admin,
             name,
             url: parsed.to_string(),
-        };
-        let mut c = db.client();
-        assert_test_database(&mut c);
-        c.batch_execute(BOOTSTRAP).unwrap();
-        Some(db)
+        })
     }
 
     pub fn client(&self) -> Client {

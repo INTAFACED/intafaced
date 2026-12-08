@@ -85,7 +85,7 @@ export function encodeExecutionCursor(atMicros: string, id: string): string {
   return Buffer.from(JSON.stringify([atMicros, id]), 'utf8').toString('base64url');
 }
 
-export function decodeExecutionCursor(cursor: string): { atMicros: string; id: string } | null {
+function decodeExecutionCursor(cursor: string): { atMicros: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 2 || typeof parsed[0] !== 'string' || typeof parsed[1] !== 'string') return null;
