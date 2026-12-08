@@ -35,7 +35,7 @@ export function buyingPower(
 export function roomLeft(market: VenueMarket): string | null {
   const oi = market.openInterest?.known ? market.openInterest.value : null;
   if (!oi || oi.capSize === null) return null;
-  const room = parseAmount(oi.capSize) - parseAmount(oi.size);
+  const room = parseAmount(oi.size) - parseAmount(oi.capSize);
   return formatAmount(room > 0n ? room : 0n);
 }
 
