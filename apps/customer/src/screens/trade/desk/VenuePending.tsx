@@ -29,7 +29,7 @@ export function PendingCheck({
   const [sending, setSending] = useState(false);
   const read = usePolled(
     async (signal) => {
-      const answer = await venue.orderByClientId(owner, entry.clientOrderId, signal);
+      const answer = await venue.orderByClientId(owner, entry.key, signal);
       // The venue named the order: the row hands it up as the look-up answers, and goes.
       if (answer.ok && answer.data.value) onFound(entry, answer.data.value);
       return answer;
