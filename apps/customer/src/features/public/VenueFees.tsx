@@ -391,7 +391,7 @@ export function VenueTierView({ tier, builder = null }: { tier: VenueFeeTier; bu
       <p>
         <small>{t('updateRule')}</small>
       </p>
-      <TiersTable schedule={tier.value.schedule} current={a?.tierName ?? null} t={t} />
+      <TiersTable schedule={tier.value.schedule} current={next?.name ?? a?.tierName ?? null} t={t} />
       {a?.stakingDiscount ? <StakingDiscountView discount={a.stakingDiscount} builder={builder} t={t} /> : null}
     </div>
   );
