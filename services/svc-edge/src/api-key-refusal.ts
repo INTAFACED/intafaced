@@ -70,7 +70,7 @@ export interface ApiKeyRefusal {
 }
 
 export const API_KEY_DENIED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_denied', intafacedCode: 'auth.api_key_denied' };
-export const API_KEY_REVOKED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_revoked', intafacedCode: 'auth.api_key_revoked' };
+export const API_KEY_REVOKED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_revoked', intafacedCode: 'auth.api_key_denied' };
 export const API_KEY_EXPIRED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_expired', intafacedCode: 'auth.api_key_expired' };
 export const ACCOUNT_FROZEN: ApiKeyRefusal = { status: 403, code: 'account_frozen', intafacedCode: 'auth.account_frozen' };
 export const REQUEST_UNSIGNED: ApiKeyRefusal = { status: 401, code: 'edge.request_unsigned', intafacedCode: 'auth.request_unsigned' };
