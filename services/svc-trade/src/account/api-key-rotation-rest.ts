@@ -92,7 +92,7 @@ export function attachApiKeyRotationRoutes(
   app.post<{ Body: { requestId?: unknown } | undefined }>('/api/v1/account/api-key/rotation/approve', privateWrite, async (req, reply) => {
     const principal = keyOf(req, reply);
     if (!principal) return reply;
-    return call(reply, '/internal/api-key-rotation/approve-by-key', {
+    return call(reply, '/internal/api-key-rotation/request', {
       userId: principal.userId,
       keyId: principal.kid,
       requestId: req.body?.requestId,
