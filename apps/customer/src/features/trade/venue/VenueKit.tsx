@@ -736,7 +736,7 @@ export function FillsTable({
               key: 'price',
               label: t('Price'),
               align: 'end',
-              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.price) : r.group.average ? displayAmount(r.group.average) : '—'),
+              cell: (r) => shown(r.kind === 'fill' ? displayAmount(r.fill.amount) : r.group.average ? displayAmount(r.group.average) : '—'),
               cellMarks: () => ({ 'data-cell': 'price' }),
             },
             {
