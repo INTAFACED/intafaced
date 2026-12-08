@@ -179,7 +179,7 @@ fn answer(
             let p = pool(store)?;
             let id = text(input, "sessionId").unwrap_or("");
             runtime::owned_session(p, id, user)?;
-            Ok(runtime::close_settled(&x(p), id)?.to_output())
+            Ok(runtime::close_session(&x(p), id)?.to_output())
         }
         "session.detail" => {
             let p = pool(store)?;
