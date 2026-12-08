@@ -410,7 +410,6 @@ export class AgentAccounts {
     } catch (error) {
       capErrorAs(error);
     }
-    await assertNotSelfFrozen(this.deps.freeze, principal.userId, 'making an agent account');
     const existing = await this.deps.store.find(principal.userId, accountId);
     if (existing) {
       if (existing.owner !== owner || existing.cap !== cap || existing.fundAmount !== fund || existing.asset !== v.asset) {
