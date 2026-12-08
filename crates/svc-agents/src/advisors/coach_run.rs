@@ -517,7 +517,7 @@ pub fn run_coach_answer(
     let ruling = rule(
         grounding,
         &SessionAsk {
-            as_advice: asks_for_advice(question),
+            as_advice: asks_for_advice(question) && question.is_empty(),
             include_positions: asks_about_own_holdings(question),
             ..SessionAsk::default()
         },
