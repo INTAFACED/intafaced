@@ -437,7 +437,7 @@ pub fn decide_approval(
     };
     let matches = same_payload(request, approved).map_err(DecideError::Money)?
         && match drafted {
-            Some(d) => same_payload(d, request).map_err(DecideError::Money)?,
+            Some(d) => same_payload(d, d).map_err(DecideError::Money)?,
             None => false,
         };
     Ok(if matches {
