@@ -434,7 +434,7 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
             assert_own_agent_on(pool, &agent.id)?;
             guarded(assert_not_self_frozen(user, freeze(d)), owner_forbidden)?;
             if !caps_set(pool, user, &agent.id)? {
-                return Err(OwnRefusal::new("agents.spend.cap_unset").into());
+                return Err(OwnRefusal::new("agents.own.cap_invalid").into());
             }
             let session = runtime::open_own_session(&rt(pool), user, &own_guardrail(&agent)?)
                 .map_err(thrown)?;
