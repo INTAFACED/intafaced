@@ -516,7 +516,7 @@ function ValueCells({
         </span>
         <span className="lt-hint">
           <span data-cell="price" title={t('Price')}>
-            {row?.priceUsd ? dollars(row.priceUsd) : t('No price published')}
+            {row?.valueUsd ? dollars(row.valueUsd) : t('No price published')}
           </span>
           {' · '}
           <span data-cell="share" title={t('Share')}>
