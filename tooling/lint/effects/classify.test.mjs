@@ -39,6 +39,7 @@ test('every kind has its move, and the desk is kept apart', () => {
   for (const k of KINDS) assert.ok(MOVES[k]);
   assert.ok(DESK.test('apps/customer/src/features/trade/screen/Desk.tsx'));
   assert.ok(DESK.test('apps/customer/src/features/watchlists/x.tsx'));
+  assert.ok(DESK.test('apps/customer/src/features/charts/screen/x.tsx'));
   assert.ok(!DESK.test('apps/customer/src/features/pay/x.tsx'));
   const file = 'apps/customer/src/features/pay/x.tsx';
   const text = 'export function X() {\n  useEffect(() => { setOpen(false); }, [id]);\n}\n';

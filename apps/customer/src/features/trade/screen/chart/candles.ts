@@ -14,9 +14,9 @@ import { combine, type Source } from '../../../../data/source';
 import type { Candle, Loadable } from '../../../../data/types';
 import { useChartSource } from './chart-source';
 
-export const CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
-export const MORE_INTERVALS = ['3m', '30m', '2h', '6h', '12h', '1w'] as const;
-export type ChartInterval = (typeof CHART_INTERVALS)[number] | (typeof MORE_INTERVALS)[number];
+import type { ChartInterval } from '../../../../shared/chart-intervals';
+
+export { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../../../../shared/chart-intervals';
 
 export const CANDLE_POLL_MS = 10_000;
 

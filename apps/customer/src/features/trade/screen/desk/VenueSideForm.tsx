@@ -3,15 +3,7 @@ import { flushSync } from 'react-dom';
 import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useBackoffPoll } from '../../../../shared/backoff-poll';
 import { keyOf } from '../../../../shared/resource-key';
-import {
-  draftId,
-  keys,
-  type AsOf,
-  type OrderIntent,
-  type VenueMarket,
-  type VenuePreview,
-  type VenueUp,
-} from '../../venue-api';
+import { draftId, keys, type AsOf, type OrderIntent, type VenueMarket, type VenuePreview, type VenueUp } from '../../venue-api';
 import {
   OutcomeLine,
   outcomeText,
@@ -61,7 +53,7 @@ import { priceStepOf } from '../perps/price-step';
 import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
-import { SpotShortOffer, useAccountMode } from '../..';
+import { SpotShortOffer, useAccountMode } from '../../account/AccountMode';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
 import type { TicketRates } from './ticket-fees';

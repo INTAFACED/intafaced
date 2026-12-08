@@ -1,11 +1,5 @@
 import { displayAmount } from '../../../../shared/money';
-import {
-  leverageTimes,
-  type MaybeKnown,
-  type VenueMarket,
-  type VenueMarketEvent,
-  type VenueSession,
-} from '../../venue-api';
+import { leverageTimes, type MaybeKnown, type VenueMarket, type VenueMarketEvent, type VenueSession } from '../../venue-api';
 import { Known, TestMark, word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';

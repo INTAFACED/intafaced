@@ -1,10 +1,6 @@
 import { useState } from 'react';
 import { Segmented } from '@intafaced/ui/lit';
-import {
-  ANALYTICS_WINDOWS,
-  useMarketAnalytics,
-  type AnalyticsWindow,
-} from '../../market-analytics/market-analytics-read';
+import { ANALYTICS_WINDOWS, useMarketAnalytics, type AnalyticsWindow } from '../../market-analytics/market-analytics-read';
 import { marketAnalyticsCopy } from '../../market-analytics/market-analytics-copy';
 import type { VenueMarket } from '../../venue-api';
 import { assetCopy } from './asset-copy';

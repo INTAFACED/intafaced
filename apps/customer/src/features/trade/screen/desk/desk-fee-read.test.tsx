@@ -53,7 +53,7 @@ vi.mock('../../venue/venue-words', async (original) => {
 });
 vi.mock('../../../protocol', async (original) => {
   const real = await original<typeof import('../../../protocol')>();
-  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null }) };
+  return { ...real, useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }) };
 });
 vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();

@@ -17,7 +17,7 @@ import type { Fetcher } from '../../../../data/poll';
 import type { BalanceEntry } from '../../../../data/derive';
 import type { Loadable } from '../../../../data/types';
 import { useSession } from '../../../session';
-import { useLiveBook } from '../..';
+import { useLiveBook } from '../../live-book';
 import { createTradeApi, type Order, type QueuePosition, type TradeApi } from '../../trade-api';
 import type { OrderBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { deskListingSchema, toDeskMarkets, type DeskMarket } from './market';

@@ -2,7 +2,7 @@
  * The chart workbench's shared state: one symbol (the address), one interval and one chart style, read by every widget on
  * the page. The interval and style are kept per workbench on this device (a person's own display choice, never money).
  */
-import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../../trade';
+import { CHART_INTERVALS, MORE_INTERVALS, type ChartInterval } from '../../../shared/chart-intervals';
 import { isChartStyle, isColourScheme, type ChartStyle, type ColourScheme } from './chart-style';
 
 export const ALL_INTERVALS: readonly ChartInterval[] = [...CHART_INTERVALS, ...MORE_INTERVALS];

@@ -78,7 +78,10 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: [XEXB] } }) }),
   };
 });
-vi.mock('../..', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  ActionLimitWarning: () => null,
+}));
 vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));

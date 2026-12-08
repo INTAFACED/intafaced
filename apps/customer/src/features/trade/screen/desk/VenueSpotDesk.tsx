@@ -1,4 +1,4 @@
-import { ActionLimitWarning } from '../..';
+import { ActionLimitWarning } from '../../account/AccountMode';
 import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import './venue-widgets.css';

@@ -34,6 +34,9 @@ vi.mock('../../venue/VenueKit', async (original) => ({
   useVenueActions: () => ({ run: vi.fn() }),
 }));
 vi.mock('../../venue/VenueSession', () => ({ DeskSessionLine: () => null }));
+// The public entry's fee page reads the trade entry back: loading it inside VenueKit's stub would hand the desk the
+// real VenueKit. This desk draws no fee tier.
+vi.mock('../../../public/VenueFees', () => ({ VenueTierView: () => null }));
 vi.mock('../../../protocol/wallet/WalletProvider', async (original) => ({
   ...(await original<typeof import('../../../protocol')>()),
   useWallet: () => ({ status: 'disconnected', address: null, guard: null, wallets: [] }),

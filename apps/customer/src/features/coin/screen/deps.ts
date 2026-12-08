@@ -37,7 +37,7 @@ export { useVenueChartMarkets } from '../../charts';
 export { useDeskMarkets, useFills } from '../../trade';
 // How many fills the fills call returns at most; a full page means older fills may exist that it never saw.
 export { FILLS_PAGE } from '../../money';
-export { byNewest, FillsTable, LoadState, precisionOf } from '../../trade/screen/desk/OrderTables';
+export { byNewest, DeskFillsTable as FillsTable, LoadState, precisionOf } from '../../trade';
 export { stepOf } from '../../trade';
 export { partialWindowStart, sinceLabel } from '../../trade';
 export { zoneName } from '../../trade';

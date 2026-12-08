@@ -55,7 +55,8 @@ vi.mock('../../../../data/hooks', async (original) => ({
   ...(await original<typeof import('../../../../data/hooks')>()),
   useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }),
 }));
-vi.mock('../../lead-mode', () => ({
+vi.mock('../../lead-mode', async (original) => ({
+  ...(await original<typeof import('../../lead-mode')>()),
   useLeadMode: () => ({ isLead: false, instruments: [], regionBlocked: false, regionReason: null }),
 }));
 vi.mock('../../../../shared/preferences', async (original) => {

@@ -1,4 +1,4 @@
-import { ActionLimitWarning } from '../..';
+import { ActionLimitWarning } from '../../account/AccountMode';
 import { leverageFieldId } from './leverage-field';
 import { useMemo, useRef, useState } from 'react';
 import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';

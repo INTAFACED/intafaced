@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
-import { ActionLimitWarning } from '../..';
+import { ActionLimitWarning } from '../../account/AccountMode';
 import type { VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import {
   FillsTable,

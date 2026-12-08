@@ -176,7 +176,10 @@ vi.mock('../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
 }));
-vi.mock('../..', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  ActionLimitWarning: () => null,
+}));
 const { mode } = vi.hoisted(() => ({ mode: { current: null as unknown } }));
 vi.mock('../../use-venue-mode', () => ({ useVenueMode: () => mode.current }));
 const { session, plainApi } = vi.hoisted(() => ({

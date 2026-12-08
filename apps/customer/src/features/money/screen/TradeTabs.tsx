@@ -21,7 +21,7 @@ import { venueCopy } from '../../trade';
 import { DeskSessionLine, DeskSessionProvider } from '../../trade';
 import { deskCopy } from '../../trade';
 import { useClosedOrders, useDeskMarkets, useFills, useOpenOrders, useRefreshPrivate } from '../../trade';
-import { FillsTable, LoadState, OrdersTable, precisionOf } from '../../trade/screen/desk/OrderTables';
+import { DeskFillsTable as FillsTable, LoadState, DeskOrdersTable as OrdersTable, precisionOf } from '../../trade';
 import { StateBlock } from '@intafaced/ui/lit';
 import { Skeleton, Table } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';

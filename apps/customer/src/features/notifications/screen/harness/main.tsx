@@ -2,7 +2,7 @@
 // the app shell, signed in as a labelled fake user. Every API call is answered by the Playwright test (no service is contacted).
 // Other routes show a stand-in so a clicked notification visibly lands somewhere.
 import '../../../../shared/styles.css';
-import '../../../public/public.css';
+import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/lit-look-styles';
 import './harness-tokens.css';

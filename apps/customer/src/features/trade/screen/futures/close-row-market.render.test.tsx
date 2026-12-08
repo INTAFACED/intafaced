@@ -59,7 +59,10 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useExitSignerChoice: () => () => ({ signer: { role: 'owner', address: '0x1111111111111111111111111111111111111111' } }),
   };
 });
-vi.mock('../..', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  ActionLimitWarning: () => null,
+}));
 vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 // A read the desk makes for itself stays loading; the Reverse dialog's own price and fee read (keyed by its reverse key) runs.
 vi.mock('../../../../shared/resource', async (original) => {

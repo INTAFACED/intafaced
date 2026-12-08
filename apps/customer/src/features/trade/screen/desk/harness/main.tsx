@@ -3,7 +3,7 @@
 // Playwright test (no service is contacted). The route comes from the address bar, like the real app, so a click
 // on a market in the list changes the pair without a reload.
 import '../../../../../shared/styles.css';
-import '../../../../public/public.css';
+import '../../../../../app/public-styles';
 import '../../../../../app/redesign.css';
 import '../../../../../app/lit-look-styles';
 import './harness-tokens.css';

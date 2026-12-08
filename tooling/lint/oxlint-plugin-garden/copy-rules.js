@@ -366,15 +366,9 @@ const noScreenLiteral = {
 // garden/own-gap-wording: in the shell, Home, notifications, public and Web3 copy, our own missing back end is never
 // "not connected" (was apps/customer/src/shared/own-gap-wording.test.ts; its list of known lines is now a suppression with
 // its reason on each line, so a reworded line leaves an unused suppression behind).
-// Notifications is named in both its homes while its screen moves into its feature (tooling/shape/feature-folders.mjs).
-const OWN_GAP_FOLDERS = [
-  'app/',
-  'features/home/screen/',
-  'features/notifications/screen/',
-  'features/notifications/screen/',
-  'features/public/',
-  'features/protocol/',
-].map((f) => CUSTOMER + f);
+const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'features/notifications/screen/', 'features/public/', 'features/protocol/'].map(
+  (f) => CUSTOMER + f,
+);
 const WORDING =
   /\b(?:is|are) not connected\b|\bisn[’']t connected\b|\bnot connected (?:here|on this platform|in this build)\b|\bis connected\b/iu;
 const ENTRY = /^ {2}(?:(['"])((?:\\.|(?!\1).)+)\1|([\w.]+)):\s*\n?\s*(['"`])((?:\\.|(?!\4)[\s\S])*?)\4/gmu;

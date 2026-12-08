@@ -1,14 +1,6 @@
 import { useRef, useState } from 'react';
 import { displayAmount, parseAmount } from '../../../../shared/money';
-import {
-  draftId,
-  keys,
-  type OrderIntent,
-  type VenueMarket,
-  type VenueOrder,
-  type VenuePreview,
-  type VenueUp,
-} from '../../venue-api';
+import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenuePreview, type VenueUp } from '../../venue-api';
 import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../venue/VenueKit';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';

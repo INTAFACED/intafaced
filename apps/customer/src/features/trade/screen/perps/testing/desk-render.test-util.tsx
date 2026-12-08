@@ -229,12 +229,12 @@ vi.mock('../../../venue/VenueKit', async (original) => {
 
 // The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
 // menus mount with them unread, as on a slow network.
-vi.mock('../../../../charts/screen/venue-charts', async (original) => ({
+vi.mock('../../../../charts', async (original) => ({
   ...(await original<typeof import('../../../../charts')>()),
   useVenueChartMarkets: () => ({ status: 'off' }),
 }));
 
-vi.mock('../../../../charts/screen/owner-values', async (original) => ({
+vi.mock('../../../../charts', async (original) => ({
   ...(await original<typeof import('../../../../charts')>()),
   useChartOwnerValues: () => ({ status: 'loading' }),
   useChartOwnerCounts: () => ({ status: 'loading' }),
@@ -247,7 +247,11 @@ vi.mock('../../../../../data', async (original) => ({
   useVenueMarketStates: () => mockState.publicStates ?? { status: 'empty' },
 }));
 
-vi.mock('../../..', () => ({ ActionLimitWarning: () => null, useLiveBook: () => ({ status: 'loading' }) }));
+vi.mock('../../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../../account/AccountMode')>()),
+  ActionLimitWarning: () => null,
+}));
+vi.mock('../../../live-book', () => ({ useLiveBook: () => ({ status: 'loading' }) }));
 vi.mock('../../../use-venue-mode', async () => {
   const { useState } = await import('react');
   return {

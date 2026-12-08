@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { doorOff, mock, refusal } from './trade.mock.mjs';
-import { fillOf, orderFor, previewFor } from './trade.fixtures.mjs';
+import { doorOff, mock, refusal } from '../../../../shared/trade.mock.mjs';
+import { fillOf, orderFor, previewFor } from '../../../../shared/trade.fixtures.mjs';
 
 const shots = process.env.TRADE_SHOTS ?? join(tmpdir(), 'intafaced-trade-shots');
 mkdirSync(shots, { recursive: true });

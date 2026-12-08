@@ -35,7 +35,7 @@ beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = function () {
     return new Proxy(nowhere, { get: (t, k: string) => (k in t ? t[k] : () => undefined), set: () => true });
   } as never;
-  await import('../../../trade/vendor/lightweight-charts.standalone.production.js');
+  await (await import('../../../trade')).loadChartLibrary();
   lib = (globalThis as { LightweightCharts?: typeof lib }).LightweightCharts!;
 });
 

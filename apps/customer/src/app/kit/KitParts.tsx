@@ -56,7 +56,7 @@ import type { DeskMarket } from '../../features/trade/screen/desk/market';
 import type { Candle, Loadable, TickerRow } from '../../data/types';
 // The chart and the book draw with the desk's own sheets, as on the trade desk.
 import '../../features/trade/screen/desk/desk.css';
-import '../../features/trade/screen/chart/chart.css';
+import '../../shared/price-chart.css';
 
 /**
  * The parts of the kit /kit did not show before intafaced issue 9326: type roles, form controls, overlays, the stepper,

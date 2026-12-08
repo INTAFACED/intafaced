@@ -2,7 +2,7 @@
 // the app shell, signed in as a labelled fake user (add &signedout=1 to stay signed out). Every API call is answered by
 // the Playwright test (no service is contacted). The path and search come from the address bar, like the real app.
 import '../../../../../shared/styles.css';
-import '../../../../public/public.css';
+import '../../../../../app/public-styles';
 import '../../../../../app/redesign.css';
 import '../../../../../app/lit-look-styles';
 import './harness-tokens.css';

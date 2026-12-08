@@ -84,7 +84,10 @@ vi.mock('../../venue/VenueKit', async (original) => {
   };
 });
 
-vi.mock('../..', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
+  ActionLimitWarning: () => null,
+}));
 // The venue header's email notice asks identity once; never answered here, so it stays hidden and nothing else is asked.
 const quietApi = { call: () => new Promise(() => {}) };
 vi.mock('../../../session', () => ({ useApi: () => ({}), useSession: () => ({ api: quietApi, userId: 'u1' }) }));

@@ -1,7 +1,7 @@
 // Illustrative data for the Coin page test only. NOT real balances or prices: invented but consistent, in the exact
 // WIRE shapes the exchange REST API sends, so the real data layer and clients parse them. Markets, order preview and
-// order placement come from the Buy card's own fixtures (../trade/buy/trade.fixtures.mjs).
-import { markets as buyMarkets, wireTicker as buyTicker } from '../../trade/screen/buy/trade.fixtures.mjs';
+// order placement come from the Buy card's own fixtures (shared/trade.fixtures.mjs).
+import { markets as buyMarkets, wireTicker as buyTicker } from '../../../shared/trade.fixtures.mjs';
 const TIMEFRAME_MS = {
   '1m': 60_000,
   '5m': 300_000,

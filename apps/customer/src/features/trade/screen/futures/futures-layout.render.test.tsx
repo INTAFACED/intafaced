@@ -58,7 +58,8 @@ vi.mock('../../venue/VenueKit', async (original) => {
   };
 });
 
-vi.mock('../..', () => ({
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
 

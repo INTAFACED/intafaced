@@ -14,7 +14,7 @@ import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import { usePreferences } from '../../../shared/preferences';
 import type { Candle } from '../../../data/types';
 import { legendValues, planUpdate, priceFormat } from '../../trade';
-import { axisTime, tickMark } from '../../trade';
+import { axisTime, loadChartLibrary, tickMark } from '../../trade';
 import { barNumber, type ChartApi, type ChartHost, type ChartLib, type ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
@@ -22,7 +22,7 @@ import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, snapOf }
 import type { PriceLine } from './price-lines';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 // The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
-import './charts.css';
+import '../../../shared/charts.css';
 import {
   PERCENT_PRICE_FORMAT,
   SCHEME_TOKENS,
@@ -153,10 +153,7 @@ export function WorkbenchChart({
   const stage = useChartStage<Engine, ChartApi, ChartSeries, ChartHost>(element, {
     // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
     // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so no engine is handed over.
-    load: () =>
-      import('../../trade/vendor/lightweight-charts.standalone.production.js').then(() =>
-        hasEmptyColour(readColors('standard', element.current)) ? undefined : engineOf(),
-      ),
+    load: () => loadChartLibrary().then(() => (hasEmptyColour(readColors('standard', element.current)) ? undefined : engineOf())),
     create: (lib, el) => {
       const c = readColors('standard', el);
       return lib.createChart(el, {

@@ -129,8 +129,8 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useVenueApi: () => venue,
   };
 });
-vi.mock('../..', async (original) => ({
-  ...(await original<typeof import('../..')>()),
+vi.mock('../../account/AccountMode', async (original) => ({
+  ...(await original<typeof import('../../account/AccountMode')>()),
   ActionLimitWarning: () => null,
 }));
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.

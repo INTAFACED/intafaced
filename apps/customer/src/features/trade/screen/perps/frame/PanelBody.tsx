@@ -9,7 +9,7 @@ import { DeskMarkets } from '../DeskMarkets';
 import type { DeskOptions } from '../options-state';
 // The panel bodies' styles stay with the desk, in the order their imports put them, so a body that loads later changes
 // nothing else's look: closed trades' chart (DeskPnl), then the asset's, options' and scanner's panels
-import '../../../../charts/screen/charts.css';
+import '../../../../../shared/charts.css';
 import '../redesign-panels.css';
 import '../scanner.css';
 import '../options.css';
@@ -30,9 +30,7 @@ const OptionChain = lazyPart(() => import('../DeskOptions').then((m) => ({ defau
 const OptionPayoff = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionPayoff })));
 const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
 const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
-const VenueOrdersPanel = lazyPart(() =>
-  import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })),
-);
+const VenueOrdersPanel = lazyPart(() => import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
 /** An option contract's chart (the Options layout's chart panel once a contract is picked; LayoutPanel.tsx). */
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
 
