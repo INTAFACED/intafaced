@@ -66,7 +66,7 @@ function notDone(t: T, answer: ActionResult): Note {
     case 'unknown':
       return { tone: 'bad', text: t('Change unknown') };
     case 'refused':
-      return { tone: 'bad', text: t('Change refused', { detail: answer.message }), ...(answer.code ? { code: answer.code } : {}) };
+      return { tone: 'bad', text: t('Change refused', { detail: answer.code ?? answer.message }), ...(answer.code ? { code: answer.code } : {}) };
     case 'outcome':
       return answer.outcome.accepted
         ? null
