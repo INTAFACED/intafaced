@@ -43,7 +43,7 @@ export function VenueDeposit(props: {
   gasSponsorCode: string;
   providerFailure: (failure: ClientFailure, nothingSent?: boolean) => string;
 }) {
-  const { api, wallet, client, gasSponsorCode, providerFailure } = props;
+  const { api, wallet, client, providerFailure } = props;
   const { t } = venueDepositCopy.useCopy();
   const owner = wallet.address.toLowerCase();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
@@ -169,9 +169,6 @@ export function VenueDeposit(props: {
               </div>
             </dl>
             <p>{t('howToAdd', { gas: gas.symbol, network, address: wallet.address })}</p>
-            <p data-gas-sponsor={gasSponsorCode}>
-              {t('noSponsor')} <code>{gasSponsorCode}</code>
-            </p>
             <p>{t('nothingSigned')}</p>
           </div>
         );
