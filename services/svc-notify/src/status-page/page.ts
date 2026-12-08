@@ -82,8 +82,7 @@ export function buildStatusPage(input: {
       uptime: uptimeOf(component.id, byDay, at, definition.uptimeDays),
     };
   });
-  const overall =
-    components.length === 0 ? 'none_defined' : components.reduce<StatusPageState>((acc, c) => worse(acc, c.state), 'operational');
+  const overall = components.reduce<StatusPageState>((acc, c) => worse(acc, c.state), 'operational');
   return {
     asOf: at.toISOString(),
     revision: definition.revision,
