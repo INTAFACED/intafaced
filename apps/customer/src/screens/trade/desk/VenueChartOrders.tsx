@@ -252,7 +252,7 @@ export function VenueChartOrders({ host, market, venueName, owner, openOrders, r
       };
       const answer = await venue.preview(owner, intent);
       if (!answer.ok) return setNote({ tone: 'bad', text: t('Not checked', { detail: answer.message }), code: answer.code });
-      setReview({ intent, preview: answer.data.value });
+      answered(intent, await run(intent));
     });
   };
 
