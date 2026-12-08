@@ -137,7 +137,7 @@ export function assertInteractive(principal: Principal, kind: VenueIntent['kind'
 
 /** The person's own signed-in session: neither an API key nor a sub-account token, so it may grant authority. */
 export function isInteractive(principal: Principal): boolean {
-  return !isApiKeyPrincipal(principal) && !principal.sub_account;
+  return !(isApiKeyPrincipal(principal) && principal.sub_account);
 }
 
 /**
