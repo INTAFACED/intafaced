@@ -467,7 +467,7 @@ export function CardFundingAction({
   const [kind, setKind] = useState<CardFundingKind | null>(null);
   const [amount, setAmount] = useState('');
   const [threshold, setThreshold] = useState('');
-  const offered = (k: CardFundingKind) => states?.[k] === 'offered';
+  const offered = (k: CardFundingKind) => states?.[k] !== 'not_offered';
   const why = (k: CardFundingKind) =>
     states === null
       ? 'The partner’s offers could not be read, so nothing can be sent.'
