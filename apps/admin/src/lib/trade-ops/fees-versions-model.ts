@@ -214,7 +214,7 @@ export function rebateTiers(row: FeeVersionRow | null): Array<{ pairGroup: strin
     pairGroup: r.pairGroup,
     tierId: r.tierId,
     maker: cell(r, 'maker'),
-    rebate: rateText(r.makerRebateBps),
+    rebate: rateText(r.makerRebateBps ?? '0'),
   }));
 }
 
