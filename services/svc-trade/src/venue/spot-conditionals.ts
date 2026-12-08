@@ -1470,7 +1470,7 @@ export class VenueSpotConditionals {
       await engineLeg('stop_loss', tp ? sub(size, tp.filled) : size);
     }
     if (row.kind === 'oto')
-      await venueLeg('close', spotKeys.leg(row, 'close'), exitSide, row.closePrice!, row.exitQuantity ?? row.quantity, 'agent', 'entry');
+      await venueLeg('close', spotKeys.leg(row, 'close'), exitSide, row.closePrice!, row.exitQuantity ?? row.quantity, 'agent', null);
     return {
       id: row.id,
       clientOrderId: row.clientKey,
