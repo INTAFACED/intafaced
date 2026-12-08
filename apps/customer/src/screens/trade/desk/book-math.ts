@@ -46,7 +46,7 @@ export function groupLevels(
     let key = price;
     if (step !== null && step > 0n) {
       const floor = (price / step) * step;
-      key = side === 'bid' || floor === price ? floor : floor + step;
+      key = floor;
     }
     const have = out.get(key);
     if (have === undefined) {
