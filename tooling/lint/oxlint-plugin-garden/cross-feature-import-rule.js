@@ -71,20 +71,15 @@ const noCrossFeatureImport = {
 };
 
 // garden/entry-only-reexports: a customer feature's entry (apps/customer/src/features/<feature>/index.ts) holds only
-// `export { … } from './…'` (types too), a type, or a lazy loader `export const loadX = () => import('./…')…`. The build
-// treats the entry as free of side effects (apps/customer/vite.config.ts, FEATURE_ENTRY), so a page importing one name
-// through it loads only the file that name comes from; code of the entry's own would be dropped from pages that read none
-// of it. An entry under another name (`index.tsx`) is not treated so, and is named here too.
+// `export { … } from './…'` (types too) or a type. The build treats the entry as free of side effects
+// (apps/customer/vite.config.ts, FEATURE_ENTRY), so a page importing one name through it loads only the file that name
+// comes from. A value the entry makes itself, a lazy loader included, puts the entry in the page: then every file it
+// re-exports that has side effects (a stylesheet, a copy file) loads with it (project-state#4570: the trade entry's
+// loadChartLibrary brought the copy bots, the buy card and the markets table into the desk's first download). An entry
+// under another name (`index.tsx`) is not treated so, and is named here too.
 const CUSTOMER_ENTRY = /\/apps\/customer\/src\/features\/[^/]+\/index\.([cm]?[jt]sx?)$/u;
 const ENTRY_FIX =
-  "a feature's entry only re-exports (`export { … } from './…'`), or exports a type or a lazy loader (`export const loadX = () => import('./…')`): move this into a file of the feature and re-export it from there";
-
-/** Whether an expression is `import('…')`, or a call chained on one (`import('…').then(…)`). */
-function isLazyImport(node) {
-  if (node?.type === 'ImportExpression') return true;
-  if (node?.type === 'CallExpression' && node.callee?.type === 'MemberExpression') return isLazyImport(node.callee.object);
-  return false;
-}
+  "a feature's entry only re-exports (`export { … } from './…'`) or exports a type: move this, a lazy loader too, into a file of the feature (as features/trade/loaders.ts) and re-export it from there";
 
 /** Whether a top-level statement of an entry is one it may hold. */
 function entryMayHold(node) {
@@ -93,15 +88,11 @@ function entryMayHold(node) {
   if (node.source) return true;
   const declaration = node.declaration;
   if (!declaration) return node.exportKind === 'type';
-  if (declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration') return true;
-  if (declaration.type !== 'VariableDeclaration' || declaration.kind !== 'const') return false;
-  return declaration.declarations.every(
-    (d) => d.init?.type === 'ArrowFunctionExpression' && d.init.params.length === 0 && isLazyImport(d.init.body),
-  );
+  return declaration.type === 'TSTypeAliasDeclaration' || declaration.type === 'TSInterfaceDeclaration';
 }
 
 const entryOnlyReexports = {
-  meta: { type: 'problem', docs: { description: "A customer feature's entry holds only re-exports, types and lazy loaders." } },
+  meta: { type: 'problem', docs: { description: "A customer feature's entry holds only re-exports and types." } },
   create(context) {
     const file = String(context.filename ?? context.getFilename())
       .split('\\')

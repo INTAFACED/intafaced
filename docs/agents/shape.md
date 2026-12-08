@@ -15,7 +15,7 @@ Never call by name (`api.query(...)`, `api.mutate(...)`) or write a second schem
 
 ## 2. A feature: one folder, one entry
 
-Every room goes in `apps/customer/src/features/<area>/`, its screens, calls and words together; a screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder. Other code imports a feature only through `features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), which holds only re-exports, types and lazy loaders.
+Every room goes in `apps/customer/src/features/<area>/`, its screens, calls and words together; a screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder. Other code imports a feature only through `features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), which holds only re-exports and types; a lazy loader lives in a file of the feature (`features/trade/loaders.ts`).
 
 ## 3. Each piece of state: one owner
 
