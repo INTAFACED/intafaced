@@ -279,7 +279,7 @@ function CoinRow({
   const value = useValueText();
   const change = useChangeText();
   const today = row.usdChange24h === null || cash ? null : change(row.usdChange24h, row.changeRatio);
-  const amount = `${fmtAmount(row.amount, { round: 'down' })} ${row.asset}`;
+  const amount = `${fmtAmount(cash ? (held.available ?? row.amount) : row.amount, { round: 'down' })} ${row.asset}`;
   return (
     <tr data-testid="money-row" data-asset={row.asset}>
       <td data-label={copy.t('Coin')}>
