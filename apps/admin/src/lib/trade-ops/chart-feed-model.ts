@@ -270,7 +270,7 @@ export function chartControlRows(rows: readonly ChartFeedControlRow[]): string[]
     r.toState,
     r.reason,
     r.proposerId,
-    r.approverId,
+    r.executorId,
     r.executorId,
     r.approvalId,
     r.version,
