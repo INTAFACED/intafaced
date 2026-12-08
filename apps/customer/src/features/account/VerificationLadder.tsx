@@ -101,7 +101,7 @@ export function VerificationLadder({
         <Copy k="intro" /> {ladder.regionResolved ? <Copy k="region" params={{ region: ladder.region }} /> : <Copy k="regionUnknown" />}
       </p>
       <ol className="lt-tile-row lt-list" data-min="card">
-        {ladder.levels.map((rung) => (
+        {ladder.levels.filter((rung) => rank(rung.level) > rank(ladder.held)).map((rung) => (
           <li
             key={rung.level}
             data-testid="verification__rung"
