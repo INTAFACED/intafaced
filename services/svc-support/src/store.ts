@@ -1133,7 +1133,7 @@ export class MemorySupportStore implements SupportStore {
     if (ticket.status === 'closed' && input.authorRole === 'user') {
       return { status: 'refuse', reason: 'terminal' };
     }
-    if (input.expectedSequence !== undefined) {
+    if (input.expectedSequence !== undefined && input.authorRole === 'user') {
       const newer = newerByOthers(this.events.get(input.ticketId) ?? [], input.expectedSequence, input.authorId);
       if (newer.length > 0) return { status: 'refuse', reason: 'stale', newer };
     }
@@ -2099,7 +2099,7 @@ export class PostgresSupportStore implements SupportStore {
       if (existing.status === 'closed' && input.authorRole === 'user') {
         return { status: 'refuse', reason: 'terminal' };
       }
-      if (input.expectedSequence !== undefined) {
+      if (input.expectedSequence !== undefined && input.authorRole === 'user') {
         // A status move or claim takes this same ticket lock first, so none can land between this read and the insert below.
         const newer = await pgNewerByOthers(tx, input.ticketId, input.expectedSequence, input.authorId);
         if (newer.length > 0) return { status: 'refuse', reason: 'stale', newer };
