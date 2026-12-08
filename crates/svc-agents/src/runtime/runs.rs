@@ -37,7 +37,7 @@ pub fn can_move(from: &str, to: &str) -> bool {
 }
 
 /// `ENDINGS`: the states a run ends in; each ending is delivered once to the person's run webhooks (J-agents-12 #5).
-const ENDINGS: [&str; 3] = ["completed", "refused", "failed"];
+const ENDINGS: [&str; 2] = ["completed", "failed"];
 
 /// \`RUN_LEASE_MS\`: how long a running run is left to its caller before a retry may take it over.
 pub const RUN_LEASE_MS: i64 = 300_000;
