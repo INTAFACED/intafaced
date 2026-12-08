@@ -579,7 +579,7 @@ describe('a spot desk (#12915)', () => {
   });
 
   it('draws no panel that reads perpetual figures or draws Long and Short', () => {
-    expect(panelTypesOf('spot')).toEqual(['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'account', 'social']);
+    expect(panelTypesOf('spot')).toEqual(['chart', 'order-entry', 'positions', 'orders', 'watchlist', 'asset', 'account', 'social']);
   });
 
   it('a desk whose one chart is bound to its market refuses a second; without the binding a second chart is added', () => {

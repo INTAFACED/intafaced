@@ -140,6 +140,11 @@ export function PerpsFrame(parts: DeskParts) {
       desk,
       (update) => move(update, 'replace'),
       (held) => {
+        // A spot desk has no Scanner preset: its Who's trading opens in the asset panel added to the layout shown.
+        if (parts.kind === 'spot')
+          return panelTypesOf('spot').includes(wanted)
+            ? withDesk(held, addPanel(activeLayout(held).desk, wanted, deskMarket, oneChart))
+            : held;
         const preset = wanted === 'asset' || wanted === 'scanner' ? 'scanner' : 'pnl';
         const next = createLayout(held, preset, names[preset], markets);
         return typeof next === 'string' ? held : next;

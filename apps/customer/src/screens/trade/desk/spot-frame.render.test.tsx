@@ -153,6 +153,9 @@ vi.mock('../../../data', async (original) => ({
   ...(await original<typeof import('../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
   useVenueMarketStates: () => ({ status: 'empty' }),
+  // The asset panel's day and year reads (#14329): answered with none, not under test.
+  useVenueDays: () => ({ status: 'empty' }),
+  useVenueYear: () => ({ status: 'empty' }),
 }));
 // The trading wallet, connected: the account panel shows its address.
 vi.mock('../../../features/protocol/wallet/WalletProvider', async (original) => ({
@@ -585,6 +588,30 @@ async function renderGate(pair: string) {
   const mode = { mode: 'on' as const, status: STATUS, reload: () => undefined };
   await act(async () => mounted.render(<VenueSpotGate mode={mode} pair={pair} fallback={<div data-testid="today-desk" />} />));
 }
+
+// Issue 14329: /trade/analytics/:pair forwards a spot pair to its desk's Who's trading (`?open=whos-trading`), as a
+// perpetual's goes to the futures desk's. The spot desk had no panel holding that tab, so the address drew no figures.
+describe('the spot desk opens on Who’s trading from its address (#14329)', () => {
+  afterEach(() => history.replaceState(null, '', '/'));
+
+  it('?open=whos-trading adds the asset panel on its Who’s trading tab, with Buy and Sell keys and no contract', async () => {
+    history.replaceState(null, '', `/trade/spot/${market.symbol}?open=whos-trading`);
+    await renderSpot();
+    await vi.waitFor(() => expect(count('perps-whos-trading')).toBe(1));
+    const panel = document.querySelector('[data-testid="perps-whos-trading"]')!.closest('.pd-own')!;
+    const keys = [...panel.querySelectorAll('.scan-trade-row button')].map((b) => b.textContent);
+    expect(keys).toEqual(['Buy', 'Sell']);
+    const tabs = [...panel.querySelectorAll('.scan-tabs button')].map((b) => b.textContent);
+    expect(tabs).not.toContain('Contract');
+    expect(panel.querySelector('.scan-tabs [aria-pressed="true"]')?.textContent).toBe('Who’s trading');
+  });
+
+  it('with no place in its address, the spot desk opens with no asset panel, as before', async () => {
+    history.replaceState(null, '', `/trade/spot/${market.symbol}`);
+    await renderSpot();
+    expect(count('perps-whos-trading')).toBe(0);
+  });
+});
 
 describe('/trade/spot opens the new desk (#12918)', () => {
   it('a pair the venue lists draws the new desk’s frame inside the spot desk, on that market', async () => {
