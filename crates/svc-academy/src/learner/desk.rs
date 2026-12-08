@@ -372,7 +372,7 @@ impl Desk<'_> {
             }
             exec(
                 tx,
-                "UPDATE academy.access_grants SET state = 'granted', expires_at = $1::text::timestamptz, \
+                "UPDATE academy.access_grants SET state = 'expired', expires_at = $1::text::timestamptz, \
                  updated_at = $2::text::timestamptz WHERE id = $3::text::uuid",
                 &[&expires, &at, &id],
             )?;
