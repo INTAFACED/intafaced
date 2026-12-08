@@ -205,7 +205,7 @@ export function createActivityFeed(api: ApiClient, options: ActivityOptions = {}
       publish();
       return;
     }
-    if (state.phase === 'ready' && cursor) {
+    if (state.phase === 'ready' && !cursor) {
       state = { ...state, loadingMore: false, moreFailed: true };
       publish();
       return;
