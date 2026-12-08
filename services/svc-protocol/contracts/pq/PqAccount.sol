@@ -25,7 +25,8 @@ interface ICoreWriter {
 /**
  * A person's post-quantum account (J-wallet-27): a contract that is theirs alone. It has no admin, no upgrade and no
  * recovery key held by anyone else. It records the person's wallet and the two post-quantum public keys (SLH-DSA-SHA2-128s,
- * 32 bytes each) their two passkeys derive; neither key is ever on a server, and nothing here can change either.
+ * 32 bytes each) their two passkeys derive; neither key is ever on a server, and nothing here can change either but
+ * remove it, with the other's signature.
  *
  * Its venue account is the HyperCore account at this contract's address. What it does there so far is approve a trading
  * key (CoreWriter action 9, "add API wallet"), and only with a post-quantum signature from one of the two keys over the
@@ -43,6 +44,11 @@ interface ICoreWriter {
  * action 6 (spot send) from this contract's venue account; HyperCore takes or refuses it after this block, silently, so the
  * venue's own record says whether it went, never this receipt. Nothing else moves money: vault, staking and builder-fee
  * actions are not in this contract at all.
+ *
+ * Either passkey can be removed (J-wallet-27 #8), only with a post-quantum signature from the other one over the removed key:
+ * a lost device's passkey is taken off the account by the passkey still in the person's hand, and never by itself, so one
+ * key always remains. A removed key's signature counts for nothing from then on. Nothing adds a key: the account keeps the
+ * two it was made with, less any removed.
  *
  * The relayer that pays the gas can submit only what the person signed: a changed field fails the signature, a used nonce
  * fails the count, a late one the deadline.
@@ -64,13 +70,15 @@ contract PqAccount {
     bytes32 public constant CANCEL_WITHDRAWAL_ADDRESS = keccak256("INTAFACED post-quantum account v1: cancel withdrawal address");
     /// The same for sending money out to a withdrawal address.
     bytes32 public constant WITHDRAW = keccak256("INTAFACED post-quantum account v1: withdraw");
+    /// The same for removing one of the two passkeys.
+    bytes32 public constant REMOVE_PASSKEY = keccak256("INTAFACED post-quantum account v1: remove passkey");
 
     /// The person's own wallet: it made this account, from its signature over both keys.
     address public immutable owner;
-    /// The first passkey's post-quantum public key.
-    bytes32 public immutable mainKey;
-    /// The backup passkey's post-quantum public key.
-    bytes32 public immutable backupKey;
+    /// The first passkey's post-quantum public key; 0 once removed.
+    bytes32 public mainKey;
+    /// The backup passkey's post-quantum public key; 0 once removed.
+    bytes32 public backupKey;
     /// The signature checker this account was made with.
     PqSignatureVerifier public immutable verifier;
     /// How long a new withdrawal address waits before it is usable, in seconds: the factory's, fixed for good.
@@ -90,6 +98,7 @@ contract PqAccount {
     event WithdrawalAddressAdded(address indexed to, uint256 usableAt, uint256 nonce, bool byBackup);
     event WithdrawalAddressCancelled(address indexed to, uint256 nonce, bool byBackup);
     event Withdrawn(address indexed to, uint64 amount, uint256 nonce, bool byBackup);
+    event PasskeyRemoved(bytes32 indexed key, bool wasBackup, uint256 nonce);
 
     error AddressWaiting();
     error AlreadyListed();
@@ -100,6 +109,7 @@ contract PqAccount {
     error NotListed();
     error NotPqSignature();
     error OverDayLimit();
+    error PasskeyGone();
 
     constructor(
         address owner_,
@@ -120,7 +130,9 @@ contract PqAccount {
     /// Checks one post-quantum signature over `digest` and spends the nonce it named; refuses a late one first.
     function spend(bytes32 digest, uint256 used, uint256 deadline, bool byBackup, bytes calldata signature) private {
         if (block.timestamp > deadline) revert Expired();
-        if (!verifier.verify(byBackup ? backupKey : mainKey, abi.encodePacked(digest), signature)) revert NotPqSignature();
+        bytes32 key = byBackup ? backupKey : mainKey;
+        if (key == 0) revert PasskeyGone();
+        if (!verifier.verify(key, abi.encodePacked(digest), signature)) revert NotPqSignature();
         nonce = used + 1;
     }
 
@@ -211,6 +223,25 @@ contract PqAccount {
         sentOn[day] = sent;
         CORE_WRITER.sendRawAction(abi.encodePacked(ACTION_VERSION, SPOT_SEND, abi.encode(to, USDC_TOKEN, amount)));
         emit Withdrawn(to, amount, used, byBackup);
+    }
+
+    /// What the other passkey signs to remove `key`, the account's backup key when `backup`, else its main key.
+    function removePasskeyDigest(bytes32 key, bool backup, uint256 nonce_, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(REMOVE_PASSKEY, block.chainid, address(this), key, backup, nonce_, deadline));
+    }
+
+    /**
+     * Removes one of the two passkeys (the backup's when `backup`), with a signature from the other one: never by itself,
+     * and never the last, since a removed key signs nothing. Its signatures count for nothing from then on.
+     */
+    function removePasskey(bool backup, uint256 deadline, bytes calldata signature) external {
+        bytes32 key = backup ? backupKey : mainKey;
+        if (key == 0) revert PasskeyGone();
+        uint256 used = nonce;
+        spend(removePasskeyDigest(key, backup, used, deadline), used, deadline, !backup, signature);
+        if (backup) delete backupKey;
+        else delete mainKey;
+        emit PasskeyRemoved(key, backup, used);
     }
 
     /// Every withdrawal address, and when each becomes usable (chain seconds).

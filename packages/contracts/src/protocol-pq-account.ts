@@ -160,3 +160,34 @@ export const protocolPqWithdrawSendOutputSchema = z.object({
   sentAt: chainSeconds,
 });
 export type ProtocolPqWithdrawSend = z.infer<typeof protocolPqWithdrawSendOutputSchema>;
+
+/** One of the account's two passkeys: the first, or the backup. */
+const passkey = z.enum(['main', 'backup']);
+/**
+ * Removing one of the account's two passkeys (J-wallet-27 #8), signed by the other one: a lost device's passkey is taken off
+ * by the passkey still in the person's hand. A removed key's signature counts for nothing from then on.
+ */
+export const protocolPqPasskeyRemovePrepareInputSchema = z.object({ remove: passkey }).strict();
+/**
+ * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
+ * signs: which passkey is removed and its public key, this chain, the account, the account's next nonce and the
+ * signature's deadline (chain seconds). The other passkey signs it.
+ */
+export const protocolPqPasskeyRemovePrepareOutputSchema = z.object({
+  account: address,
+  chainId: z.number().int().positive(),
+  remove: passkey,
+  key: publicKey,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  deadline,
+  digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+});
+export const protocolPqPasskeyRemoveSendInputSchema = z
+  .object({
+    remove: passkey,
+    deadline,
+    /** The passkey that signed: always the other one; the account checks it as such. */
+    by: passkey,
+    signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
+  })
+  .strict();
