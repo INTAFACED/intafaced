@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { EmptyState, Table, type TableColumn } from './kit';
 import { displayAmount } from '../../../shared/money';
 import { useResource } from '../../../shared/resource';
+import { useTimeout } from '../../../shared/outside';
 import type { CopiedMarket, CopiedPosition, CopySkip, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
@@ -44,41 +45,44 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
   const marketRows = lastMarkets.current;
   const settling = resource.status === 'ready' && resource.data.positions.some((p) => p.status === 'buying' || p.status === 'closing');
   // A close whose outcome stays unknown stops the re-reads after a while; its Close sends the same order again.
-  const rereads = useRef(0);
-  useEffect(() => {
-    if (!settling) {
-      rereads.current = 0;
-      return;
-    }
-    if (rereads.current >= SETTLING_REREADS) return;
-    const timer = window.setTimeout(() => {
-      rereads.current += 1;
+  const [rereads, setRereads] = useState(0);
+  if (!settling && rereads !== 0) setRereads(0);
+  useTimeout(
+    () => {
+      setRereads((n) => n + 1);
       reload();
-    }, SETTLING_REREAD_MS);
-    return () => window.clearTimeout(timer);
-  }, [settling, resource, reload]);
+    },
+    settling && rereads < SETTLING_REREADS ? SETTLING_REREAD_MS : null,
+    resource,
+  );
 
   const close = (position: CopiedPosition, qty?: string) => {
     setClosing(null);
     setPart(null);
     setTooMuch(null);
     asked.current = qty ? { position, qty } : null;
-    rereads.current = 0;
+    setRereads(0);
+    // The service's own check: more than is open is refused by its code and nothing is closed. That refusal is said
+    // here, beside the part asked for, in place of the guard's general one.
+    let tooMuchRefused = false;
     void guard
       .run(
         { kind: 'copy', id: `${follow.followId}:${position.positionId}`, symbol: position.market, operation: qty ? 'close-part' : 'close' },
-        () => api.closePosition(follow.followId, position.positionId, qty),
+        async () => {
+          const result = await api.closePosition(follow.followId, position.positionId, qty);
+          tooMuchRefused = !result.ok && result.code === 'trade.copy_close_qty_exceeds';
+          return result;
+        },
         () => undefined,
       )
-      .then(() => reload());
+      .then(() => {
+        if (tooMuchRefused) {
+          setTooMuch(asked.current);
+          guard.setFailure(null);
+        }
+        reload();
+      });
   };
-  // The service's own check: more than is open is refused by its code and nothing is closed.
-  const { failure, setFailure } = guard;
-  useEffect(() => {
-    if (failure?.code !== 'trade.copy_close_qty_exceeds') return;
-    setTooMuch(asked.current);
-    setFailure(null);
-  }, [failure, setFailure]);
 
   const columns: TableColumn<CopiedPosition>[] = [
     { id: 'market', header: t('Market'), value: (r) => r.market },
