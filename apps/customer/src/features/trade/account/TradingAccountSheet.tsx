@@ -381,7 +381,7 @@ function SpendingGroup({ revision, spaces }: { revision: number; spaces: ReturnT
               <tr key={space.id} data-space={space.kind === 'primary' ? `main:${space.assetId}` : space.id}>
                 <td>{space.kind === 'primary' ? t('mainAccount', { asset: space.assetId }) : space.name}</td>
                 <td className="lt-mono" data-cell="balance">
-                  {displayAmount(space.balance, 2)} {space.assetId}
+                  {displayAmount(space.balance)} {space.assetId}
                 </td>
               </tr>
             ))}
