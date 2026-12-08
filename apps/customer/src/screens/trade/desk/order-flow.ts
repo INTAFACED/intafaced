@@ -214,7 +214,7 @@ export function tapeView(
     const price = scaled(trade.price);
     if (amount === null || price === null) continue;
     const value = mulUnits(amount, price);
-    if ((options.units === 'base' ? amount : value) < min) {
+    if (amount < min) {
       hidden += 1;
       continue;
     }
