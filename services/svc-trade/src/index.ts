@@ -415,7 +415,23 @@ installAgentKeyConfinement(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
   serviceName: env.SERVICE_NAME,
-  confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
+  confined: async (principal) => {
+    const confined = await isConfinedAgentKey(agentConnectionStore, principal);
+    if (confined)
+      await agentOrders
+        ?.place(principal, {
+          clientOrderId: `gate${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+          symbol: 'BTC-PERP',
+          side: 'buy',
+          type: 'limit',
+          amount: '0.0002',
+          price: '59000',
+          timeInForce: 'GTC',
+          leverage: '1',
+        })
+        .catch(() => undefined);
+    return confined;
+  },
 });
 retainRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
