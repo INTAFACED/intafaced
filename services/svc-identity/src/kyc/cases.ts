@@ -292,7 +292,7 @@ export async function listKycCases(sql: Sql, userId: string, limit: number, reas
              r.expires_at, (c.state = 'approved' AND r.expires_at IS NOT NULL AND r.expires_at <= now()) AS lapsed,
              c.reason_code, c.customer_note, c.note_visible,
              COALESCE((SELECT json_agg(json_build_object('version', e.version, 'state', e.state, 'at', e.at) ORDER BY e.version)
-                       FROM kyc_case_events e WHERE e.case_id = c.id), '[]'::json) AS history
+                       FROM kyc_case_events e WHERE e.case_id = c.id AND e.version = c.version), '[]'::json) AS history
       FROM kyc_cases c JOIN kyc_records r ON r.id = c.record_id
       WHERE c.user_id = ${userId}
       ORDER BY c.created_at DESC, c.id DESC LIMIT ${limit}`,
