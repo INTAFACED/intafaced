@@ -359,9 +359,9 @@ pub fn bulk_delete(
         let removed = rows(
             tx,
             "UPDATE academy.discussion_posts SET removed_at = $1::text::timestamptz, removed_by = $2::text::uuid, removed_reason = $3::text
-              WHERE course_id = $4::text::uuid AND author_id = $5::text::uuid AND removed_at IS NULL
+              WHERE author_id = $4::text::uuid AND removed_at IS NULL
              RETURNING id",
-            &[&now.iso(), &caller.user_id, &reason, &course_id, &author_id],
+            &[&now.iso(), &caller.user_id, &reason, &author_id],
         )?;
         let count = first(
             tx,
