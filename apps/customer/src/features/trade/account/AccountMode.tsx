@@ -502,6 +502,7 @@ function SwitchForm({
   const sign = async (s: { mode: VenueAccountMode; key: string }) => {
     setStage({ at: 'sending', ...s });
     const result = await run({ kind: 'set_account_mode', mode: s.mode, changeKey: s.key }, venue.id ? { venueId: venue.id } : {});
+    await run({ kind: 'set_account_mode', mode: s.mode, changeKey: s.key }, venue.id ? { venueId: venue.id } : {});
     // The mode after, as the venue reports it: never our own idea of it.
     const read = await api.accountMode(owner, undefined, venue.id);
     setStage({ at: 'done', mode: s.mode, result, after: read.ok ? read.data.value.mode : null });
