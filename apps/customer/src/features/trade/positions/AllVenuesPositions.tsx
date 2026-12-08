@@ -1040,7 +1040,7 @@ function Modes({
             </dd>
             <dt>{t('modeHedge')}</dt>
             <dd data-mode="hedge" data-offered={String(v.modes.includes('hedge'))}>
-              {v.modes.includes('hedge') ? t('modeOffered', { venue: v.name }) : t('modeHedgeNotOffered', { venue: v.name })}
+              {v.modes.includes('hedge') ? t('modeOffered', { venue: v.name }) : t('modeOneWayNotOffered', { venue: v.name })}
             </dd>
           </dl>
           {v.modes.length > 1 && v.down === null && perpsOf(v.id).length > 0 ? (
