@@ -149,7 +149,7 @@ function firstScript(parts: string[][][]): string {
     var perps = rows.filter(function (m) { return m && m.kind === 'perpetual' && typeof m.symbol === 'string'; });
     var pick = perps.filter(function (m) { return m.symbol === wanted; })[0] || perps[0];
     if (!pick) return fail();
-    return timed('/api/v1/venue/candles?' + new URLSearchParams({ symbol: pick.symbol, interval: '5m', limit: '240' })).then(function (read) {
+    return timed('/api/v1/venue/chart-candles?' + new URLSearchParams({ symbol: pick.symbol, interval: '5m', limit: '240' })).then(function (read) {
       var candles = read && Array.isArray(read.value) ? read.value : [];
       if (!candles.length) return fail();
       show(candles, pick.tickSize, pick.symbol);
