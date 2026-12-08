@@ -185,7 +185,7 @@ export function buildStatusFeed(
   const incidents: StatusIncident[] = shown.map((t) => ({
     id: t.root.id,
     title: t.root.title,
-    impact: t.segments[t.segments.length - 1]!.impact,
+    impact: t.segments[0]!.impact,
     components: inSet(t.segments[t.segments.length - 1]!.components),
     openedAt: t.root.publishedAt!.toISOString(),
     resolvedAt: t.resolvedAt?.toISOString() ?? null,
