@@ -40,3 +40,16 @@ test('the encoder sends the answer whole, a fraction of its size', async () => {
     assert.ok(sent.length < body.length / 5, `${encoding}: ${sent.length} of ${body.length}`);
   }
 });
+
+test('an answer for a browser that has already gone is dropped, and the proxy keeps running (#13192)', async () => {
+  const { PassThrough } = await import('node:stream');
+  const { sendEncoded } = await import('./static-encoding.mjs');
+  const res = new PassThrough();
+  res.destroy();
+  const answer = Readable.from([Buffer.from('{"ok":true}')]);
+  assert.doesNotThrow(() => sendEncoded(answer, 'gzip', res));
+  // a live browser still gets the encoded answer
+  const live = new PassThrough();
+  sendEncoded(Readable.from([Buffer.from('{"ok":true}')]), 'gzip', live);
+  assert.equal(zlib.gunzipSync(await buffer(live)).toString(), '{"ok":true}');
+});

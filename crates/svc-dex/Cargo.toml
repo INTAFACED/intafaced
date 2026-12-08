@@ -21,7 +21,7 @@ getrandom = "0.3"
 signal-hook = "0.3"
 # Vendored with the pool fix of #9432 (crates/vendor/tiny_http/VENDORED.md).
 tiny_http = { path = "../vendor/tiny_http" }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 
 # A test wallet signs EIP-712 as viem does (tests/wallet): the same k256 trade-signer recovers with, and serde_json for
 # its typed-data digest. Both are already in Cargo.lock.

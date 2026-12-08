@@ -121,13 +121,16 @@ describe('generateFounderInvites', () => {
     const requests: string[] = [];
     try {
       // The watched settings and fetch are in place before the load, so a read or request made on load is seen too.
+      // Node's own module loader reads WATCH_REPORT_DEPENDENCIES on every import from Node 24: a read whose immediate
+      // caller is the loader is Node's, not the library's, and is not counted. Any other caller is.
+      const byLoader = () => /^\s*at .*\(?node:internal\/modules\//.test(new Error().stack?.split('\n')[3] ?? '');
       process.env = new Proxy({} as NodeJS.ProcessEnv, {
         get: (_t, prop) => {
-          if (typeof prop === 'string') envReads.push(prop);
+          if (typeof prop === 'string' && !byLoader()) envReads.push(prop);
           return undefined;
         },
         has: (_t, prop) => {
-          if (typeof prop === 'string') envReads.push(prop);
+          if (typeof prop === 'string' && !byLoader()) envReads.push(prop);
           return false;
         },
       });
