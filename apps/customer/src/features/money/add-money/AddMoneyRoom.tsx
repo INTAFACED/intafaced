@@ -224,7 +224,7 @@ function stepState(request: AddMoneyRequest, step: (typeof STEPS)[number]): 'don
 function reachedAt(request: AddMoneyRequest, step: (typeof STEPS)[number]): string | null {
   if (step === 'created') return request.createdAt;
   if (step === 'opened') return request.openedAt;
-  if (step === 'pending') return request.pendingAt;
+  if (step === 'pending') return request.creditedAt;
   return request.walletAddress ? request.deliveredAt : request.creditedAt;
 }
 
