@@ -477,15 +477,15 @@ pub fn validate_draft(input: &DraftInput<'_>) -> Result<DraftFields, OwnRefusal>
                 [("tool", (*raw).to_owned())],
             ));
         };
-        if t.moves_money {
-            return Err(OwnRefusal::with(
-                "agents.own.money_tool",
-                [("tool", t.name.clone())],
-            ));
-        }
         if t.shape.is_none() {
             return Err(OwnRefusal::with(
                 "agents.tool_shape_missing",
+                [("tool", t.name.clone())],
+            ));
+        }
+        if t.moves_money {
+            return Err(OwnRefusal::with(
+                "agents.own.money_tool",
                 [("tool", t.name.clone())],
             ));
         }
