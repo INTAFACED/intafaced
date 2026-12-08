@@ -116,7 +116,7 @@ export function openingStop(owner: string, position: VenuePosition, restingStop:
   const all = readAll(store);
   const key = keyOf(owner, position);
   const kept = all[key];
-  if (typeof kept === 'string' && dec(kept) !== null) return kept;
+  if (restingStop === null && typeof kept === 'string' && dec(kept) !== null) return kept;
   if (restingStop === null) return null;
   try {
     store?.setItem(OPENING_STOPS, JSON.stringify({ ...all, [key]: restingStop }));
