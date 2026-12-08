@@ -63,7 +63,7 @@ export function OfficialChannelsRoom() {
               {resource.status === 'failed' && <FailureNote result={resource.failure} retry={reload} />}
               {resource.status === 'ready' && !resource.data.published && (
                 <div role="status" data-testid="official-channels__unpublished">
-                  <EmptyState title={t('unpublished')} />
+                  <EmptyState title={t('test')} />
                 </div>
               )}
               {list && <Published list={list} />}
