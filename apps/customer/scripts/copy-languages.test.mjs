@@ -58,7 +58,7 @@ export const after = 'still line 13';
     expect(source).toBe(`export default {"test.copy":{"title":"Título","count":{"one":"{count} orden","other":"{count} órdenes"}}};`);
     expect(languageFiles(['/src/copy.ts'], splits).files.es[0]).toBe(name);
     expect(languageLine(made)).toBe(
-      `\nglobalThis[Symbol.for("intafaced.copy-files")]?.(import.meta.url, {"es":"${name}","fr":"${made.files.fr[0]}"}, ["test.copy"]);\n`,
+      `\nglobalThis[Symbol.for("intafaced.copy-files")]?.({ "es": ["${name}", () => import("./${name}")], "fr": ["${made.files.fr[0]}", () => import("./${made.files.fr[0]}")] }, ["test.copy"]);\n`,
     );
   });
 

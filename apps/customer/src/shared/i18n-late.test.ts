@@ -1,23 +1,24 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { copyLanguageHere, customerCopyCoverage, defineCopy, loadCopyLanguage } from './i18n';
 import { savePreferences } from './preferences';
 
-/** What a built script file says at its end (scripts/copy-languages.mjs): its language files, beside it, and its catalogs. */
+type Load = () => Promise<{ default: Record<string, Record<string, string>> }>;
+/** What a built script file says at its end (scripts/copy-languages.mjs): each language's file and loader, and its catalogs. */
 const shelve = (globalThis as Record<symbol, unknown>)[Symbol.for('intafaced.copy-files')] as (
-  base: string,
-  files: Record<string, string>,
+  files: Record<string, [name: string, load: Load]>,
   namespaces: string[],
 ) => void;
 
-/** A folder standing for the build's assets: `files` are the language files beside a script file named `index.js` in it. */
-function assets(files: Record<string, unknown>) {
-  const dir = mkdtempSync(join(tmpdir(), 'copy-languages-'));
-  for (const [name, table] of Object.entries(files)) writeFileSync(join(dir, name), `export default ${JSON.stringify(table)};`);
-  return pathToFileURL(join(dir, 'index.js')).href;
+/** A language file that arrives with `table`, counting how often it was asked for. */
+function file(table: Record<string, Record<string, string>>) {
+  const load = Object.assign(
+    async () => {
+      load.asked++;
+      return { default: table };
+    },
+    { asked: 0 },
+  );
+  return load;
 }
 
 afterEach(() => {
@@ -27,8 +28,7 @@ afterEach(() => {
 describe('a language that comes in a file of its own (shared/i18n.tsx, scripts/copy-languages.mjs)', () => {
   it('shows English and counts the written keys until the file arrives, then the language itself', async () => {
     const copy = defineCopy('test.late.arrives', { title: 'Title', body: 'Body {n}' }, {}, { es: ['body'] });
-    const base = assets({ 'copy-es-a.js': { 'test.late.arrives': { title: 'Título' } } });
-    shelve(base, { es: 'copy-es-a.js' }, ['test.late.arrives']);
+    shelve({ es: ['copy-es-a.js', file({ 'test.late.arrives': { title: 'Título' } })] }, ['test.late.arrives']);
 
     expect(copyLanguageHere('es')).toBe(false);
     expect(copy.forLocale('es').t('title')).toBe('Title');
@@ -45,24 +45,29 @@ describe('a language that comes in a file of its own (shared/i18n.tsx, scripts/c
 
   it("fetches nothing for a person who reads English, and fetches the reader's own language as the file runs", async () => {
     const english = defineCopy('test.late.english', { title: 'Title' }, {}, { fr: [] });
-    shelve(assets({ 'copy-fr-b.js': { 'test.late.english': { title: 'Titre' } } }), { fr: 'copy-fr-b.js' }, ['test.late.english']);
+    const frenchFile = file({ 'test.late.english': { title: 'Titre' } });
+    shelve({ fr: ['copy-fr-b.js', frenchFile] }, ['test.late.english']);
     expect(copyLanguageHere('en')).toBe(true);
     await loadCopyLanguage('en');
+    expect(frenchFile.asked).toBe(0);
     expect(english.forLocale('fr').t('title')).toBe('Title');
 
     savePreferences({ language: 'fr' });
     const french = defineCopy('test.late.reader', { title: 'Title' }, {}, { fr: [] });
-    shelve(assets({ 'copy-fr-c.js': { 'test.late.reader': { title: 'Titre lu' } } }), { fr: 'copy-fr-c.js' }, ['test.late.reader']);
+    const readerFile = file({ 'test.late.reader': { title: 'Titre lu' } });
+    shelve({ fr: ['copy-fr-c.js', readerFile] }, ['test.late.reader']);
+    expect(readerFile.asked).toBe(1);
     await loadCopyLanguage('fr');
+    expect(readerFile.asked).toBe(1);
     expect(french.forLocale('fr').t('title')).toBe('Titre lu');
     expect(english.forLocale('fr').t('title')).toBe('Titre');
   });
 
   it('keeps English when the file fails to arrive or its text breaks a placeholder, and stops waiting for it', async () => {
     const missing = defineCopy('test.late.missing', { title: 'Title' }, {}, { es: [] });
-    shelve(assets({}), { es: 'copy-es-gone.js' }, ['test.late.missing']);
+    shelve({ es: ['copy-es-gone.js', () => Promise.reject(new Error('404'))] }, ['test.late.missing']);
     const broken = defineCopy('test.late.broken', { title: 'Hello {name}' }, {}, { es: [] });
-    shelve(assets({ 'copy-es-d.js': { 'test.late.broken': { title: 'Hola' } } }), { es: 'copy-es-d.js' }, ['test.late.broken']);
+    shelve({ es: ['copy-es-d.js', file({ 'test.late.broken': { title: 'Hola' } })] }, ['test.late.broken']);
     await loadCopyLanguage('es');
     expect(copyLanguageHere('es')).toBe(true);
     expect(missing.forLocale('es').t('title')).toBe('Title');

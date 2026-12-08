@@ -177,10 +177,15 @@ export function languageFiles(moduleIds, splits) {
   return { files, namespaces };
 }
 
-/** The line a script file ends with: where its language files are, beside it, and the catalogs they hold. */
+/**
+ * The line a script file ends with: each language's file, beside it, with a loader that names it in plain text (so no
+ * file of the app's own source holds an import of a computed address), and the catalogs it holds.
+ */
 export function languageLine({ files, namespaces }) {
-  const names = Object.fromEntries(Object.entries(files).map(([language, [name]]) => [language, name]));
-  return `\nglobalThis[Symbol.for(${JSON.stringify(COPY_FILES)})]?.(import.meta.url, ${JSON.stringify(names)}, ${JSON.stringify(namespaces)});\n`;
+  const loaders = Object.entries(files).map(
+    ([language, [name]]) => `${JSON.stringify(language)}: [${JSON.stringify(name)}, () => import(${JSON.stringify('./' + name)})]`,
+  );
+  return `\nglobalThis[Symbol.for(${JSON.stringify(COPY_FILES)})]?.({ ${loaders.join(', ')} }, ${JSON.stringify(namespaces)});\n`;
 }
 
 /** The Vite plugin. Only a build moves anything. */

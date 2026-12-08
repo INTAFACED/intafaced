@@ -43,7 +43,8 @@ let renderingLanguages: Set<UiLocale> | undefined;
  * A language file the build put beside a script file (scripts/copy-languages.mjs): where it is, and once asked for, its
  * arrival. Each catalog with copy in it names its file in each language.
  */
-type Shelf = { url: string; language: UiLocale; arrival?: Promise<void>; here: boolean };
+type LanguageLoad = () => Promise<{ default: LanguageFile }>;
+type Shelf = { load: LanguageLoad; language: UiLocale; arrival?: Promise<void>; here: boolean };
 const shelves = new Map<string, Shelf>();
 /** How many files in each language are not here yet. */
 const waiting = new Map<UiLocale, number>();
@@ -199,8 +200,9 @@ function takeLanguage(namespace: string, code: UiLocale, dictionary: Partial<Rec
 
 /** Fetches one language file, once; each catalog in it takes its part. One that fails leaves the English. */
 function fetchShelf(shelf: Shelf): Promise<void> {
-  shelf.arrival ??= import(/* @vite-ignore */ shelf.url)
-    .then(({ default: file }: { default: LanguageFile }) => {
+  shelf.arrival ??= shelf
+    .load()
+    .then(({ default: file }) => {
       for (const [namespace, dictionary] of Object.entries(file)) takeLanguage(namespace, shelf.language, dictionary);
     })
     .catch(() => undefined)
@@ -214,14 +216,14 @@ function fetchShelf(shelf: Shelf): Promise<void> {
 }
 
 /**
- * What each script file says as it runs (scripts/copy-languages.mjs): its language files, named beside `base`, and the
- * catalogs in it. The reader's own language is fetched at once, before the page draws what the file holds.
+ * What each script file says as it runs (scripts/copy-languages.mjs): each language's file, by its name (a hash of its
+ * text) with its loader, and the catalogs in it. The reader's own language is fetched at once, before the page draws
+ * what the file holds.
  */
-function shelve(base: string, files: Partial<Record<UiLocale, string>>, namespaces: readonly string[]) {
-  for (const [language, name] of Object.entries(files) as [UiLocale, string][]) {
-    const url = new URL(name, base).href;
-    if (shelves.has(url) || !namespaces.some((namespace) => late.get(namespace)?.[language])) continue;
-    shelves.set(url, { url, language, here: false });
+function shelve(files: Partial<Record<UiLocale, [name: string, load: LanguageLoad]>>, namespaces: readonly string[]) {
+  for (const [language, [name, load]] of Object.entries(files) as [UiLocale, [string, LanguageLoad]][]) {
+    if (shelves.has(name) || !namespaces.some((namespace) => late.get(namespace)?.[language])) continue;
+    shelves.set(name, { load, language, here: false });
     waiting.set(language, (waiting.get(language) ?? 0) + 1);
   }
   void loadCopyLanguage(currentPreferences().language);
