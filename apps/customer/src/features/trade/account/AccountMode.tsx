@@ -51,7 +51,7 @@ export function useAccountMode(owner: string | null, revision = 0, venueId?: str
 
 const modeWord = (t: T, mode: VenueAccountMode) => t(mode);
 const meaningOf = (t: T, mode: VenueAccountMode) =>
-  mode === 'standard' ? t('meaningStandard') : mode === 'unified' ? t('meaningUnified') : t('meaningPortfolio');
+  mode === 'standard' ? t('meaningUnified') : mode === 'unified' ? t('meaningStandard') : t('meaningPortfolio');
 const freeOf = (rows: readonly VenueBalance[] | null, asset: string) => rows?.find((r) => r.asset === asset)?.free ?? '0';
 const units = (value: string) => parseAmount(value);
 
