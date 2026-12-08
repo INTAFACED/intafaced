@@ -349,7 +349,7 @@ export class StatusSubscriptions {
   async unsubscribe(token: string): Promise<StatusSubscription> {
     const subscriber = await this.managed(token);
     const stored =
-      subscriber.state === 'unsubscribed' ? subscriber : await this.deps.store.update(subscriber.id, { state: 'unsubscribed' }, this.now());
+      subscriber.state === 'unsubscribed' ? subscriber : { ...subscriber, state: 'unsubscribed' as const };
     return this.view(stored);
   }
 
