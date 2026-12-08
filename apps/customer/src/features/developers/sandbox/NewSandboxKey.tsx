@@ -28,7 +28,7 @@ function ShownOnce({ made, sandboxId, t }: { made: Made; sandboxId: string; t: T
       <output data-testid="api-keys__key" aria-label={t('shownTitle')}>
         <code lang="und">{made.key}</code>
       </output>
-      <BaseUrl baseUrl={made.baseUrl} t={t} />
+      <BaseUrl baseUrl={null} t={t} />
       <div className="lt-actions">
         <Button
           tone="secondary"
