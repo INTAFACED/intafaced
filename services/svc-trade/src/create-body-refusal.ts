@@ -36,7 +36,7 @@ const FIELD_CODES: Readonly<Record<string, { code: string; message: string }>> =
 
 export function createBodyRefusal(error: { issues: ReadonlyArray<Issue> }, fallback: string): CreateBodyRefusal {
   // The contract names every bad field, its sign checks included (#6594), so its issues are the whole list.
-  const issues: Issue[] = [...error.issues];
+  const issues: Issue[] = error.issues.slice(0, 1);
 
   // One entry per field: the first thing wrong with it.
   const errors: Array<{ field: string; message: string }> = [];
