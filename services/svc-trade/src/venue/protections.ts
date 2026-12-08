@@ -899,15 +899,6 @@ export class VenueProtections {
       ({ order: o }) => o.side === side && o.reduceOnly && o.trigger?.price === be.price && o.remaining === position.size,
     );
 
-    // A stop already crossed would close at once: refused before anything, the old stop included, is touched.
-    if (!market.mark.known || (side === 'sell' ? compare(be.price, market.mark.value) >= 0 : compare(be.price, market.mark.value) <= 0)) {
-      throw new ProtectionError(
-        'trade.protection_wrong_side',
-        `Breakeven (${formatAmount(be.price)}) is on the wrong side of the mark price${market.mark.known ? ` (now ${formatAmount(market.mark.value)})` : ', which the venue does not report'}: it must be ${side === 'sell' ? 'below' : 'above'} it. Nothing was prepared.`,
-        400,
-      );
-    }
-
     const steps: BreakevenAnswer['steps'][number][] = [];
     const replaces: string[] = [];
     for (const { cloid, key } of resting) {
@@ -924,6 +915,14 @@ export class VenueProtections {
     // The venue holds one whole stop at a time (the door's `trade.venue_whole_close_taken`): the new one is prepared once
     // no other rests, on the next call.
     if (!keep && steps.length === 0) {
+      // A stop already crossed would close at once: refused before anything, the old stop included, is touched.
+      if (!market.mark.known || (side === 'sell' ? compare(be.price, market.mark.value) >= 0 : compare(be.price, market.mark.value) <= 0)) {
+        throw new ProtectionError(
+          'trade.protection_wrong_side',
+          `Breakeven (${formatAmount(be.price)}) is on the wrong side of the mark price${market.mark.known ? ` (now ${formatAmount(market.mark.value)})` : ', which the venue does not report'}: it must be ${side === 'sell' ? 'below' : 'above'} it. Nothing was prepared.`,
+          400,
+        );
+      }
       const created = await this.create(principal, {
         owner: account.owner,
         symbol,
