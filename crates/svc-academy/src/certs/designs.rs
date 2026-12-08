@@ -138,7 +138,7 @@ pub fn assert_activatable(content: &Content) -> Result<(), Refusal> {
         .is_none_or(|d| js_trim(d).is_empty())
     {
         return Err(refuse(
-            "academy.cert_disclaimer_unset",
+            "academy.cert_signatory_missing",
             "a design needs its disclaimer text to be active",
         ));
     }
