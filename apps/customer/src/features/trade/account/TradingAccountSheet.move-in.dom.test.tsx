@@ -316,7 +316,7 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
   });
 
   // The move carries USDC and the partner holds USDT only: the trader is told which asset in words, and is not sent to a
-  // Convert page that converts only what the venue holds and refuses USDT to USDC (#14647).
+  // Convert page that converts only what the venue holds and refuses USDT to USDC.
   it('the partner holds the person’s money in another asset only: says which asset, links to no page that refuses back, and shows no raw code', async () => {
     world.spaces = [held('USDT', '1000')];
     const tab = await openTab();
@@ -326,6 +326,8 @@ describe('the move in above what the partner reports free (J-derivatives-25 #3)'
     );
     expect(tab.querySelector('[data-testid="move-refusal"] code'), 'no raw code').toBeNull();
     expect(tab.querySelector('[data-testid="move-refusal"] a'), 'no link to a Convert that refuses back').toBeNull();
+    expect(tab.querySelector('[data-testid="move-convert"]'), 'no Convert button').toBeNull();
+    expect(tab.querySelector('a[href^="/trade/convert"]'), 'nothing on the tab sends to Convert').toBeNull();
     expect(tab.querySelector('[data-testid="move-review"]')).toBeNull();
     expect(world.sends).toBe(0);
   });

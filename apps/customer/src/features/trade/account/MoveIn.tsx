@@ -159,7 +159,7 @@ export function MoveIn({
     // Above what the partner reports free (#3): refused here with its figure, before the second factor or the wallet is asked.
     const over = moveInRefusal(sent, spending);
     // The partner holds the money in another asset only: say which, in plain words. No link to Convert: it converts what
-    // the venue holds, never the partner's money, and joins no USDT and USDC market, so it refused back (#14647).
+    // the venue holds, never the partner's money, so it can't turn this money into the venue's deposit asset.
     if (over === 'other_asset' && spending)
       return setRefusal({
         body: t('moveOtherAsset', { partner: spending.partner, held: spending.others.join(', '), asset: ASSET, venue: venue.name }),
