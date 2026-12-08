@@ -174,7 +174,7 @@ export async function searchAccounts(
     )
     AND (${after === null} OR (u.created_at, u.id) > (${after?.createdAt ?? null}::text::timestamptz, ${after?.id ?? null}::uuid))
     ORDER BY u.created_at ASC, u.id ASC
-    LIMIT ${SEARCH_CAP + 1}
+    LIMIT ${SEARCH_CAP}
   `;
   const page = rows.slice(0, SEARCH_CAP);
   const last = page.at(-1);
