@@ -366,7 +366,7 @@ export async function redeemSupportRecoveryLink(deps: SupportRecoveryDeps, input
       SELECT handle, status, email, email_verified_at, totp_secret IS NOT NULL AS totp FROM users WHERE id = ${found.user_id} FOR UPDATE`;
     const [row] = await tx<CaseRow[]>`
       SELECT ${tx.unsafe(CASE_COLUMNS)} FROM support_recovery_cases WHERE token_hash = ${hash} FOR UPDATE`;
-    if (!row || row.state !== 'link_sent' || row.expired) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
+    if (!row || (row.state !== 'link_sent' && row.state !== 'used') || row.expired) throw new SupportRecoveryError('identity.support_recovery_link_invalid');
     if (!account || account.status !== 'active') throw new SupportRecoveryError('identity.support_recovery_link_invalid');
     await assertNotSecurityLocked(tx, row.user_id);
 
