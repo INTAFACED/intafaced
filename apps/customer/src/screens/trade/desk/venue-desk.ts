@@ -196,7 +196,7 @@ export function ticketProblem(
   if (!fields.amount.trim() || !isDecimal(fields.amount)) return 'amount';
   if (!onStep(fields.amount, market.lotSize)) return 'amount_step';
   if (fields.type === 'market') {
-    if (!capSet) return 'no_cap';
+    if (!capSet || fields.side === 'sell') return 'no_cap';
     if (worst === null) return 'no_book';
     // A market buy is worth what it fills at, the best ask (its worst price when no ask is read: the ask is never above it);
     // a market sell's worst bound may sit far below the book, so its value is left to the venue's reference price.
