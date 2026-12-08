@@ -142,7 +142,7 @@ function limitText(
     return available && shortBy ? t('failShortBalance', { available: displayAmount(available), shortBy: displayAmount(shortBy) }) : null;
   }
   if (kind === 'buyingPaused') {
-    return cap && windowHours && until ? t('failBuyingPaused', { cap, hours: windowHours, time: limitTime(until) }) : null;
+    return cap && windowHours && until && reason ? t('failBuyingPaused', { cap, hours: windowHours, time: limitTime(until) }) : null;
   }
   if (kind === 'methodRetired' && reason) return t(RETIRED_COPY[reason]);
   if (kind === 'orderCap' && cap) return t('failOrderCap', { cap });
