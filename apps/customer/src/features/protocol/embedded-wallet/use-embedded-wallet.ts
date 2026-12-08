@@ -69,7 +69,7 @@ export function clientRefusal(failure: ClientFailure, provider: ProtocolEmbedded
       return {
         variant: 'unreachable',
         title: t('downTitle'),
-        body: t(nothingSent ? 'downNothingBody' : 'downBody', { provider: name }),
+        body: t(nothingSent ? 'downNothingBody' : 'downBody', { provider: t('walletProvider') }),
         reference: 'wallet.embedded_provider_down',
       };
     case 'busy':
