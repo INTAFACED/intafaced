@@ -336,7 +336,7 @@ export function VenueSpotDesk({
           onAmount={setClickAmount}
           free={owner ? closable : null}
           bestBid={bestBid}
-          onCloseAll={(amount, price) => pick('sell', 'limit', price, amount)}
+          onCloseAll={(amount, price) => pick('sell', 'limit', price, amount, false)}
         />
       }
       cancelOne={cancel}
