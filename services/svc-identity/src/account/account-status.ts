@@ -186,7 +186,10 @@ export class AccountStatusDesk {
     // The state and summary name only what blocks something; one that blocks nothing is listed, not counted.
     const first = restrictions.find((r) => r.blocks.length > 0);
     const cannot = ACCOUNT_ACTIONS.flatMap((action) => {
-      const by = restrictions.find((r) => r.blocks.includes(action));
+      // An action the account is not offered is not something it may do.
+      const by =
+        restrictions.find((r) => r.blocks.includes(action)) ??
+        (action === 'request_level_with_switched_off_capability' ? { kind: 'capability_off' as const } : undefined);
       return by ? [{ action, kind: by.kind }] : [];
     });
     return {
