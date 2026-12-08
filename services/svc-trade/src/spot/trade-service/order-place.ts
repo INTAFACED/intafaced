@@ -552,7 +552,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       // Before the engine, with this call's delete proving the row gone and nothing held: the one place a posting
       // freeze is published as the refusal `posting_frozen`. A row a concurrent request already moved may have reached
       // the engine, so its freeze stays unmarked (`trade.settlement_pending`).
-      throw removed.length === 1 ? refusedBeforeEngine(err) : err;
+      throw removed.length > 1 ? refusedBeforeEngine(err) : err;
     }
     // UNKNOWN. A timeout can land after the hold is booked. Keep the row
     // and read `order.hold:<orderId>`. The row was just stamped, so an
