@@ -91,7 +91,6 @@ export function stampRateLimitRefuseHeaders(
   // No wait can help a call that costs more than the whole burst: it carries no reset and no retry-after.
   if (input.resetSeconds !== null) {
     reply.header(RATE_LIMIT_HEADER.reset, input.resetSeconds);
-    reply.header(RATE_LIMIT_HEADER.retryAfter, input.resetSeconds);
   }
   reply.header(RATE_LIMIT_HEADER.bucket, input.bucket);
   reply.header(RATE_LIMIT_HEADER.cost, input.cost ?? EDGE_RATE_COST);
