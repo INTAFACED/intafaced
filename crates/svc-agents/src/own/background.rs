@@ -137,7 +137,7 @@ pub fn advance(pool: &Pool, batch: i64) -> Result<usize, StoreError> {
             let (id, agent_id): (String, String) = (run.try_get(0)?, run.try_get(1)?);
             let (done, total): (i32, i32) = (run.try_get(2)?, run.try_get(3)?);
             let on = crate::ops::fleet::own_agent_switch(tx, &agent_id)?;
-            if on != "active" {
+            if on == "disabled_by_kind" {
                 tx.execute(
                     "UPDATE agents.own_agent_background_runs SET state = 'stopped', stop_code = $2::text,
                             updated_at = now()
