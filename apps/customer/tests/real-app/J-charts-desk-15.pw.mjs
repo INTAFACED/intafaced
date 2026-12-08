@@ -325,6 +325,17 @@ test(`${J} #1 projects a buy limit at a TEST price below the market: a preview-s
   expect(await venueOpen(owner, s.symbol)).toEqual([]);
   expect((await usdc(owner)).locked).toBe(0n);
   await expect(orderLines()).toHaveCount(0);
+  // Place alone creates none either: the venue only previews it and the review waits for Confirm. Cancel leaves no order.
+  await ticket().getByRole('button', { name: 'Place' }).click();
+  const review = page.getByRole('dialog', { name: 'Review order' });
+  await expect(review).toBeVisible();
+  expect(door.sent().map((c) => c.path)).toEqual(['preview']);
+  expect(signatures()).toBe(0);
+  expect(await venueOpen(owner, s.symbol)).toEqual([]);
+  expect((await usdc(owner)).locked).toBe(0n);
+  await review.getByRole('button', { name: 'Cancel' }).click();
+  await expect(review).toHaveCount(0);
+  await expect(orderLines()).toHaveCount(0);
   expect(await ledgerView(s.account)).toEqual(s.ledger);
   await stepPicture(page);
 });
