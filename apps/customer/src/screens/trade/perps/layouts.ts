@@ -467,20 +467,48 @@ function findSplit(tree: Tree | null, path: string): Extract<Tree, { kind: 'spli
 }
 
 /**
- * The border at `path` moved to grid line `to`, as far as every panel either side keeps `MIN_CELLS`: the panels that end
- * on it grow or shrink, the ones that start on it move with it; nothing else changes.
+ * The least width a panel keeps beside a border, where its own parts need more than `MIN_CELLS`: the length property
+ * frame.css gives it (32rem for a spot desk's chart panel, whose chart, ticket strip and book run into each other narrower
+ * than that: issue 14563; a perpetual desk's chart panel sets none). The browser resolves it to pixels on the grid.
  */
-export function moveBorder(desk: DeskWorkspaceV2, path: string, to: number): DeskWorkspaceV2 {
+const LEAST_PANEL_PROPERTY: Partial<Record<string, string>> = { chart: '--pd-least-chart' };
+
+/**
+ * The least each panel beside a column border keeps, in grid columns, for a grid `cellPx` wide a column, where
+ * `leastPx(property)` reads a `LEAST_PANEL_PROPERTY` in pixels: `MIN_CELLS`, or more for a panel that names one.
+ * Unmeasured (no layout, or the property unread), `MIN_CELLS` alone.
+ */
+export function leastCellsAt(cellPx: number, leastPx: (property: string) => number): (panel: DeskPanel) => number {
+  return (panel) => {
+    const property = LEAST_PANEL_PROPERTY[panel.type];
+    const px = property ? leastPx(property) : 0;
+    if (!(px > 0) || !(cellPx > 0)) return MIN_CELLS;
+    return Math.max(MIN_CELLS, Math.ceil(px / cellPx));
+  };
+}
+
+/**
+ * The border at `path` moved to grid line `to`, as far as every panel either side keeps its least size (`least`, in grid
+ * cells; `MIN_CELLS` when none is given): the panels that end on it grow or shrink, the ones that start on it move with
+ * it; nothing else changes. A panel already narrower than its least keeps what it has, never squeezed further.
+ */
+export function moveBorder(
+  desk: DeskWorkspaceV2,
+  path: string,
+  to: number,
+  least: (panel: DeskPanel) => number = () => MIN_CELLS,
+): DeskWorkspaceV2 {
   const split = findSplit(treeOf(desk), path);
   if (!split || !Number.isFinite(to)) return desk;
   const cols = split.axis === 'cols';
   const start = (p: DeskPanel) => (cols ? p.grid.x : p.grid.y);
   const size = (p: DeskPanel) => (cols ? p.grid.w : p.grid.h);
+  const keeps = (p: DeskPanel) => Math.max(MIN_CELLS, Math.min(least(p), size(p)));
   const near = desk.panels.filter((p) => inside(p, split.region));
   const ending = near.filter((p) => start(p) + size(p) === split.at);
   const starting = near.filter((p) => start(p) === split.at);
-  const low = Math.max(...ending.map((p) => start(p) + MIN_CELLS));
-  const high = Math.min(...starting.map((p) => start(p) + size(p) - MIN_CELLS));
+  const low = Math.max(...ending.map((p) => start(p) + keeps(p)));
+  const high = Math.min(...starting.map((p) => start(p) + size(p) - keeps(p)));
   const at = Math.min(high, Math.max(low, Math.round(to)));
   const d = at - split.at;
   if (d === 0) return desk;
