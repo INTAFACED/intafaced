@@ -103,7 +103,7 @@ export function NoticeRow({ notice, banner, all = !banner }: { notice: HomeNotic
   const { t } = homeCopy.useCopy();
   const { timeZone } = usePreferences();
   const kind = KIND[notice.kind];
-  const until = notice.endsAt ? dayTime(notice.endsAt, timeZone) : null;
+  const until = notice.endsAt ? dayTime(notice.startsAt ?? notice.endsAt, timeZone) : null;
   // A banner is drawn as the kit's notice; a strip row is one line of its parts.
   const look = banner ? 'lt-refusal' : 'lt-actions';
   return (
