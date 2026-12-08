@@ -363,7 +363,7 @@ export class AgentAccounts {
     const fund = positive(req.fund, 'fund');
     if (v.ceiling === null) {
       throw new AgentAccountError(
-        'agents.account_ceiling_unset',
+        'agents.account_asset_unset',
         'the owner has published no ceiling for agent accounts, so none can be made',
         422,
       );
