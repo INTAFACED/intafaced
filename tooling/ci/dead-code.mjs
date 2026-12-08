@@ -80,7 +80,7 @@ export function explain(finding) {
   return `${file}: export ${name} is imported by no other file. Drop \`export\` if this file uses it, else delete it.`;
 }
 
-function runKnip(root, workspaces = []) {
+export function runKnip(root, workspaces = []) {
   const bin = join(root, 'node_modules', 'knip', 'bin', 'knip.js');
   if (!existsSync(bin)) throw new Error(`knip is not installed at ${bin}: run pnpm install.`);
   const args = [bin, '--include', 'files,exports', '--reporter', 'json', '--no-progress', '--no-exit-code'];

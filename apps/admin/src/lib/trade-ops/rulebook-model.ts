@@ -14,8 +14,6 @@ export const RULEBOOK_SECTIONS = [
   { id: 'market_data', title: 'market data' },
 ] as const;
 
-export type RulebookSectionId = (typeof RULEBOOK_SECTIONS)[number]['id'];
-
 export interface RulebookDraft {
   readonly version: string;
   /** ISO time, or '' for "when published". */
@@ -23,13 +21,13 @@ export interface RulebookDraft {
   readonly sections: Readonly<Record<string, string>>;
 }
 
-export interface RulebookSection {
+interface RulebookSection {
   readonly id: string;
   readonly title: string;
   readonly body: string;
 }
 
-export interface RulebookVersionRow {
+interface RulebookVersionRow {
   readonly version: string;
   readonly status: 'current' | 'upcoming' | 'superseded';
   readonly effectiveAt: string;
