@@ -803,11 +803,11 @@ export function Ticket({
 
   async function confirm() {
     if (!review || sending.current) return;
+    sending.current = true;
     // The checklist holds an opening order until every item is ticked: Confirm names the first one left, nothing is sent.
     const waits = holdsOrder(checklist, review.intent) ? firstUnticked(checklist, ticked) : null;
     setChecklistWait(waits);
     if (waits !== null) return;
-    sending.current = true;
     setRing(review.intent.side);
     const answer = await run(review.intent);
     sending.current = false;
