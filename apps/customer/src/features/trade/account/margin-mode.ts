@@ -11,7 +11,7 @@ export function crossSwitchRefusal(
 ): 'mode_unknown' | 'already' | 'tiers_unpublished' | null {
   if (summary.marginMode === undefined) return 'mode_unknown';
   if (summary.marginMode === 'cross') return 'already';
-  if (!summary.crossTiers?.known) return 'tiers_unpublished';
+  if (!summary.crossTiers) return 'tiers_unpublished';
   return null;
 }
 
