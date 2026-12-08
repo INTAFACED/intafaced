@@ -199,7 +199,7 @@ export class PostgresNoticeStore implements NoticeStore {
   async listPublishedForStatus(limit: number): Promise<readonly NoticeRow[]> {
     const rows = await this.sql<NoticePg[]>`
       SELECT ${this.sql.unsafe(COLUMNS)} FROM notify.notices
-       WHERE status = 'published' AND audience = 'everyone' AND kind IN ('incident', 'maintenance')
+       WHERE audience = 'everyone' AND kind IN ('incident', 'maintenance')
        ORDER BY published_at DESC, id ASC
        LIMIT ${limit}
     `;
