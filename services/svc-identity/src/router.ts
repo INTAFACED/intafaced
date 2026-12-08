@@ -1961,7 +1961,7 @@ export function createIdentityRouter(
         async ({ input, ctx }) => {
           try {
             const session = await auth.refresh(presentedRefreshToken(ctx, input?.refreshToken), input?.idle === true ? { idle: true } : {});
-            return sessionWire(ctx, session);
+            return { ...sessionWire(ctx, session), userId: session.sessionId };
           } catch (err) {
             // No cookie came in, so none is ours to clear: this reply can land after a sign-in's, and would erase its new cookie.
             if (
