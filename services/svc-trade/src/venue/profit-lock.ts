@@ -209,7 +209,7 @@ export function coldWalletOf(raw: string, owner: string, ours: readonly string[]
       'Cold wallet',
     );
   }
-  if (ours.includes(lower)) {
+  if (mixed && ours.includes(lower)) {
     throw new ProfitLockError(
       'This is an INTAFACED address, not your own wallet. INTAFACED holds none of your money, so the share goes only to a wallet you hold',
       'trade.profit_lock_address_ours',
