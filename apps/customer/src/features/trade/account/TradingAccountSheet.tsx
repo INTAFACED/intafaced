@@ -248,7 +248,7 @@ function CrossMargin({
           value={cross.marginRatio.known ? `${percentOf(cross.marginRatio.value)}%` : t('notReported')}
           raw={cross.marginRatio.known ? cross.marginRatio.value : ''}
         />
-        <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.liquidationEquity} ${s.asset}`} />
+        <CrossLine name="liquidation" label={t('crossLiquidation')} value={`${cross.maintenanceMargin} ${s.asset}`} />
       </dl>
       <p className="lt-hint" data-line="cross-rule">
         {cross.rule}
