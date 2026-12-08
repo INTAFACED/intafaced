@@ -8,7 +8,7 @@ const en = {
   retry: 'Read again',
 
   canTitle: 'What your assistant can do',
-  can1: 'Trade spot and perps in its own agent account, a separate venue account that is yours.',
+  can1: 'Trade spot in its own agent account, a separate venue account that is yours.',
   can2: 'Place orders only inside the caps you set on that account.',
   cannotTitle: 'What it cannot do',
   cannot1: 'Move money between your accounts',
