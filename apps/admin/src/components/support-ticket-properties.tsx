@@ -38,10 +38,10 @@ export interface PropertiesForm {
   readonly reason: string;
 }
 
-export const emptyPropertiesForm: PropertiesForm = { priority: KEEP, ticketType: KEEP, labels: null, reason: '' };
+const emptyPropertiesForm: PropertiesForm = { priority: KEEP, ticketType: KEEP, labels: null, reason: '' };
 
 /** What the form asks for, against what svc-support holds now. A field left alone, or typed back to what it was, is not sent. */
-export function changeFrom(current: SupportTicketProperties | null, form: PropertiesForm): PropertiesChange {
+function changeFrom(current: SupportTicketProperties | null, form: PropertiesForm): PropertiesChange {
   const out: { priority?: Priority | null; ticketType?: TicketType | null; labels?: readonly string[] } = {};
   if (form.priority === CLEAR) out.priority = null;
   else if (form.priority !== KEEP && form.priority !== current?.priority) out.priority = form.priority as Priority;
@@ -58,7 +58,7 @@ export function changeFrom(current: SupportTicketProperties | null, form: Proper
   return out;
 }
 
-export interface TicketPropertiesViewProps {
+interface TicketPropertiesViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status'>;
   readonly view: SupportPropertiesView | null;
   readonly loading: boolean;
@@ -73,7 +73,7 @@ export interface TicketPropertiesViewProps {
 
 const label = (value: string | null) => (value === null ? 'Not set' : value);
 
-export function TicketPropertiesView(p: TicketPropertiesViewProps) {
+function TicketPropertiesView(p: TicketPropertiesViewProps) {
   const part = p.view?.properties;
   const current = part?.kind === 'ok' ? part.data : null;
   const change = changeFrom(current, p.form);

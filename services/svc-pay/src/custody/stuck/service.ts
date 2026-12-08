@@ -36,7 +36,7 @@ export interface TxReplacer {
 }
 
 /** A definite refusal: nothing was broadcast. `code` is the chain-side state, for example `GAS_PRICE_TOO_LOW_FOR_RBF`. */
-export class ReplacerRefusal extends Error {
+class ReplacerRefusal extends Error {
   constructor(
     readonly code: string,
     message: string,

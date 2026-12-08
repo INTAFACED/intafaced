@@ -45,7 +45,7 @@ export const AUTO_ACTOR = 'auto';
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 /** The hash an acceptance freezes: SHA-256 (hex) of the evidence as the contract orders it. */
-export const evidenceHash = (evidence: unknown): string => sha256(opsAlertEvidenceCanonical(evidence));
+const evidenceHash = (evidence: unknown): string => sha256(opsAlertEvidenceCanonical(evidence));
 const LIVE = ['open', 'acknowledged'] as const;
 
 interface AlertRow {

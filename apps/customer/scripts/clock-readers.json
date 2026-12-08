@@ -1,6 +1,7 @@
 {
   "about": "Written by scripts/clock-readers.mjs: the test files that read the real clock.",
   "files": [
+    "scripts/copy-languages.test.mjs",
     "src/app/TopSearch.test.tsx",
     "src/app/bank-room-frame.render.test.tsx",
     "src/app/beta-links.test.ts",
@@ -165,6 +166,7 @@
     "src/features/trade/journal/journal-trades.render.test.tsx",
     "src/features/trade/live-book.test.ts",
     "src/features/trade/not-offered-controls.render.test.tsx",
+    "src/features/trade/positions/margin-asset.render.test.tsx",
     "src/features/trade/price-alerts.render.test.tsx",
     "src/features/trade/risk/risk.render.test.tsx",
     "src/features/trade/trade-features-copy.render.test.tsx",

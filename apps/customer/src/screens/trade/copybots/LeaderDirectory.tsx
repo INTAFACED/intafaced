@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button, SearchField } from '@intafaced/ui/lit';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';
+import { useDebouncedValue } from '../../../shared/use-debounced';
 import type { LeaderMode, LeaderRow, RoomApi } from './api';
 import { roomCopy } from './copy';
 import { bpsText } from './desk';
@@ -47,19 +48,17 @@ export function LeaderDirectory({
 }) {
   const { t } = roomCopy.useCopy();
   const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
+  const query = useDebouncedValue(text, 300).trim();
   const [cursor, setCursor] = useState<string | null>(null);
   const [previous, setPrevious] = useState<(string | null)[]>([]);
   const [ranking, setRanking] = useState<{ label: string; failure: Failure | null } | null>(null);
-  useEffect(() => {
-    const timer = setTimeout(() => setQuery(text.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [text]);
   // A new search or tab starts again from the first page.
-  useEffect(() => {
+  const [pagedFor, setPagedFor] = useState({ mode, query });
+  if (pagedFor.mode !== mode || pagedFor.query !== query) {
+    setPagedFor({ mode, query });
     setCursor(null);
     setPrevious([]);
-  }, [mode, query]);
+  }
 
   const leaders = useLive(
     (signal) => api.leaders({ ...(mode ? { marketMode: mode } : {}), q: query, ...(cursor ? { cursor } : {}) }, signal),

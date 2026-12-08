@@ -37,7 +37,7 @@ export interface NodeUtxo {
 }
 
 /** A definite refusal from the node: nothing was broadcast. Any other error means the outcome is unknown. */
-export class UtxoNodeRefusal extends Error {
+class UtxoNodeRefusal extends Error {
   constructor(
     readonly failureCode: string,
     message: string,

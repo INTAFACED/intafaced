@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CancelAllAfter } from '../../../features/trade/trade-api';
 import { usePreferences } from '../../../shared/preferences';
+import { useWhenSet } from '../../../shared/outside';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { deadManChoices, deadManRefusal, otherSeconds, refreshEveryMs } from './dead-man';
@@ -8,6 +9,7 @@ import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from './deps';
 import { clockSeconds } from './time';
+import { useInterval } from '../../../shared/outside';
 
 /** A note's classes by its tone. */
 const NOTE = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
@@ -24,7 +26,11 @@ const SWEEP_CHECKS = 15;
  * While "keep refreshing" is ticked this page pushes it out on its own, so it only fires once the page goes quiet.
  * Every open order in every market is cancelled when it fires; the service never touches another person's orders.
  */
-export function DeadMan({ onChanged }: { onChanged: () => void }) {
+export function DeadMan({ onChanged: onChangedProp }: { onChanged: () => void }) {
+  // The latest `onChanged`, read when called: a new one each render must not restart the keep-alive or the sweep check.
+  const onChangedRef = useRef(onChangedProp);
+  onChangedRef.current = onChangedProp;
+  const onChanged = useCallback(() => onChangedRef.current(), []);
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const api = useDeskApi();
@@ -48,9 +54,9 @@ export function DeadMan({ onChanged }: { onChanged: () => void }) {
       setUnreadable(false);
     } else setUnreadable(true);
   }, [api]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Read on arrival, and again for a new api client (a renewed sign-in); an arm, a refresh or a sweep check writes the
+  // same state after it, so the last answer shown is the last one that came.
+  useWhenSet(api, () => void load());
 
   const choices = deadManChoices(state?.timeouts);
   const armedTimeout = state?.armed ? state.timeout : 0;
@@ -101,11 +107,7 @@ export function DeadMan({ onChanged }: { onChanged: () => void }) {
   );
 
   // Keep refreshing: push the deadline out while this page is open and the switch is on.
-  useEffect(() => {
-    if (!keepAlive || armedTimeout === 0) return;
-    const id = setInterval(() => void send(armedTimeout, true), refreshEveryMs(armedTimeout));
-    return () => clearInterval(id);
-  }, [keepAlive, armedTimeout, send]);
+  useInterval(() => void send(armedTimeout, true), keepAlive && armedTimeout > 0 ? refreshEveryMs(armedTimeout) : null);
 
   // A deadline that has passed fires on the service's next sweep: read the switch after the deadline, and again every
   // couple of seconds while it still reads armed for that same deadline, then show what the sweep cancelled.

@@ -53,7 +53,7 @@ function honouredCapBps(bps: number): boolean {
  * in the order path. A cap the order path would refuse (non-integer, outside
  * 1–5000) is never published as an effective cap: "not set" instead.
  */
-export function effectiveSlippageCapBps(risk: RiskVersion | null, envCapBps: number | null): PairRuleValue {
+function effectiveSlippageCapBps(risk: RiskVersion | null, envCapBps: number | null): PairRuleValue {
   if (risk?.slippageCap != null) {
     const bps = Number(risk.slippageCap);
     if (Number.isInteger(bps)) return honouredCapBps(bps) ? String(bps) : PAIR_RULE_NOT_SET;
@@ -74,7 +74,7 @@ function effectiveMinNotional(market: Market, risk: RiskVersion | null): PairRul
   return formatAmount(published > market.minNotional ? published : market.minNotional);
 }
 
-export function presentPairRules(market: Market, risk: RiskVersion | null, envSlippageCapBps: number | null = null): PairRules {
+function presentPairRules(market: Market, risk: RiskVersion | null, envSlippageCapBps: number | null = null): PairRules {
   return {
     tick: formatAmount(market.tickSize),
     lot: formatAmount(market.lotSize),
@@ -92,7 +92,7 @@ export function presentPairRules(market: Market, risk: RiskVersion | null, envSl
 }
 
 /** Refusal code the order path throws for every order while the operator circuit breaker is set. */
-export const PAIR_HALT_CIRCUIT_BREAKER_CODE = 'trade.circuit_breaker_reference_unset' as const;
+const PAIR_HALT_CIRCUIT_BREAKER_CODE = 'trade.circuit_breaker_reference_unset' as const;
 
 /**
  * SP-order-entry-03 review fix: whether the pair currently accepts orders under
@@ -112,7 +112,7 @@ export interface PairHalt {
   readonly riskVersion: string;
 }
 
-export function presentPairHalt(risk: RiskVersion | null): PairHalt {
+function presentPairHalt(risk: RiskVersion | null): PairHalt {
   const set = risk?.circuitBreaker != null;
   return {
     circuitBreaker: set ? (risk!.circuitBreaker as string) : PAIR_RULE_NOT_SET,

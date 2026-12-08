@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useReveal } from '../../../shared/reveal';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { useDataEnv } from '../../../data/hooks';
 import { useSession } from '../../../features/session/session';
@@ -457,12 +458,11 @@ export function FillsTable({
   const label = activity ? { time: t('Time'), trade: t('Trade'), price: t('Price'), total: t('Total'), fee: t('Fee') } : null;
   // Ids are UUIDs, which a stored link may carry in either case.
   const isCurrent = (id: string) => current !== null && id.toLowerCase() === current.toLowerCase();
-  const currentRow = useRef<HTMLTableRowElement | null>(null);
   // Scrolled to once when the link opens, or when its row first arrives with a later poll; not on every re-render.
   const currentShown = rows.some((fill) => isCurrent(fill.id));
-  useEffect(() => {
-    if (currentShown) currentRow.current?.scrollIntoView({ block: 'nearest' });
-  }, [current, currentShown]);
+  const [arrivals, setArrivals] = useState({ shown: currentShown, count: 0 });
+  if (arrivals.shown !== currentShown) setArrivals({ shown: currentShown, count: arrivals.count + (currentShown ? 1 : 0) });
+  const currentRow = useReveal<HTMLTableRowElement>(`${current ?? ''}:${arrivals.count}`, { onMount: true });
   const fillRow = (fill: Trade, of: string | null, typeWord: string | null) => {
     // The sentence in Activity never rounds a fill: it shows the amount's own digits (up to 8). The desk keeps the lot's.
     const amount = fmtAmount(fill.amount, { places: activity ? 8 : precision.lotOf(fill.symbol) });

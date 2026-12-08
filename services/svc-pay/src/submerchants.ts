@@ -332,7 +332,7 @@ function toEvent(row: PermissionEventRow): PermissionEventRecord {
   };
 }
 
-export function isPermissionArea(value: string): value is PermissionArea {
+function isPermissionArea(value: string): value is PermissionArea {
   return (PERMISSION_AREAS as readonly string[]).includes(value);
 }
 

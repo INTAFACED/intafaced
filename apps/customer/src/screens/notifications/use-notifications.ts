@@ -5,10 +5,13 @@
  * and the whole tab stays inside its request budget. The inbox list is read on demand (when the popover or the page opens)
  * and is never polled.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
+import { useEventListener, useMounted } from '../../shared/outside';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import type { Loadable } from './data';
 import { useDataEnv, useSource } from './data';
 import {
@@ -17,7 +20,7 @@ import {
   listNotifications,
   markAllRead,
   markRead,
-  onChange,
+  NOTIFICATIONS_CHANGED,
   unreadCount,
   type InboxPolicy,
   type Notification,
@@ -53,7 +56,7 @@ export function useUnreadCount(): number | null {
   );
   const load: Loadable<number> = useSource(source);
   // Something was read in the popover or on the page: ask again now rather than at the next 60 s tick.
-  useEffect(() => onChange(() => env.poller.refresh(key)), [env, key]);
+  useEventListener(window, NOTIFICATIONS_CHANGED, () => env.poller.refresh(key));
   return load.status === 'ready' ? load.data : null;
 }
 
@@ -139,30 +142,37 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
   const [cycle, setCycle] = useState(0);
   const [actionFailed, setActionFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
 
-  useEffect(() => {
-    if (!enabled || !userId) return;
-    const controller = new AbortController();
-    setState({ status: 'loading' });
-    setActionFailed(false);
-    void listNotifications(api, { limit, unreadOnly }, controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (!result.ok) return setState({ status: 'failed', failure: result });
-      // Never show another account's inbox, or the same notification twice.
-      const mine = result.data.items.filter(
-        (item, index, all) => item.userId === userId && all.findIndex((other) => other.id === item.id) === index,
-      );
-      setState({ status: 'ready', items: mine, nextCursor: result.data.nextCursor });
-    });
-    return () => controller.abort();
-  }, [api, userId, limit, unreadOnly, enabled, cycle]);
+  const live = enabled && Boolean(userId);
+  const key = `notify-inbox:${keyOf(api, userId, limit, unreadOnly, enabled, cycle)}`;
+  const { resource } = useResource<{ items: Notification[]; nextCursor: string | null }>(
+    live
+      ? async (signal) => {
+          const result = await listNotifications(api, { limit, unreadOnly }, signal);
+          if (!result.ok) return result;
+          // Never show another account's inbox, or the same notification twice.
+          const mine = result.data.items.filter(
+            (item, index, all) => item.userId === userId && all.findIndex((other) => other.id === item.id) === index,
+          );
+          return { ok: true, data: { items: mine, nextCursor: result.data.nextCursor } };
+        }
+      : held,
+    key,
+  );
+  // A read that starts shows loading and clears a failed change; its answer is shown once it lands, and reading one, reading
+  // all or loading more changes it in place until the next read. While the inbox is off nothing is read and nothing changes.
+  const answer = resource.status === 'loading' ? null : resource;
+  const [adopted, setAdopted] = useState({ key, answer });
+  if (adopted.key !== key || adopted.answer !== answer) {
+    setAdopted({ key, answer });
+    if (answer && answer !== adopted.answer)
+      setState(answer.status === 'ready' ? { status: 'ready', ...answer.data } : { status: 'failed', failure: answer.failure });
+    else if (adopted.key !== key && live) {
+      setState({ status: 'loading' });
+      setActionFailed(false);
+    }
+  }
 
   const reload = useCallback(() => setCycle((value) => value + 1), []);
 
@@ -181,7 +191,7 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
         return { status: 'ready', items: [...current.items, ...fresh], nextCursor: result.data.nextCursor };
       });
     });
-  }, [api, limit, unreadOnly, loadingMore, state, userId]);
+  }, [alive, api, limit, unreadOnly, loadingMore, state, userId]);
 
   const read = useCallback(
     (id: string) => {
@@ -199,7 +209,7 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
         }
       });
     },
-    [api, reload],
+    [alive, api, reload],
   );
 
   const readAll = useCallback(async () => {
@@ -219,7 +229,7 @@ export function useInbox({ limit, unreadOnly, enabled = true }: { limit: number;
           : { ...current, items: current.items.map((item) => (item.readAt ? item : { ...item, readAt: stamped })) }
         : current,
     );
-  }, [api, unreadOnly]);
+  }, [alive, api, unreadOnly]);
 
   return { state, actionFailed, loadingMore, reload, loadMore, read, readAll };
 }

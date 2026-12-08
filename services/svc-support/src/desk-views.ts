@@ -18,7 +18,7 @@ import type {
 import { SUPPORT_VIEW_PERSONAL_CAP_KEY, SUPPORT_VIEW_SHARED_CAP_KEY, supportTicketCategorySchema } from '@intafaced/contracts/support';
 import { ticketQueueScore } from './operator-queue.js';
 
-export const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
+const VIEW_CAP_UNSET = 'support.view_cap_unset' as const;
 const VIEW_CAP_REACHED = 'support.view_cap_reached' as const;
 const FILTER_INVALID = 'support.filter_invalid' as const;
 const SORT_INVALID = 'support.sort_invalid' as const;
@@ -152,7 +152,7 @@ export function orderFacts(facts: readonly DeskFact[], sort: SupportViewSort | n
 }
 
 /** `afterViewId` is the deleted view this save follows. The first save of a name omits it. */
-export function viewLogKey(ownerId: string, name: string, expectedRevision: number, afterViewId?: string): string {
+function viewLogKey(ownerId: string, name: string, expectedRevision: number, afterViewId?: string): string {
   const base = `view:${ownerId}:${name}:r${expectedRevision}`;
   return afterViewId === undefined ? base : `${base}:after:${afterViewId}`;
 }

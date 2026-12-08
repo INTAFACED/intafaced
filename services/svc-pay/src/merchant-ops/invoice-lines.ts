@@ -55,7 +55,7 @@ function lineKind(raw: InvoiceLineKind | undefined): InvoiceLineKind {
  * Quantity must be above zero. The unit amount may be zero. The product is
  * the positive magnitude; `signedLineAmount` applies the credit sign.
  */
-export function exactLineAmount(quantity: string, unitAmount: string): bigint {
+function exactLineAmount(quantity: string, unitAmount: string): bigint {
   const left = scaled(quantity, 'pay.invoice_line_invalid');
   const right = scaled(unitAmount, 'pay.invoice_line_invalid');
   if (left <= 0n || right < 0n) throw new MerchantOpsError('pay.invoice_line_invalid', 'bad_request');
@@ -67,7 +67,7 @@ export function exactLineAmount(quantity: string, unitAmount: string): bigint {
 }
 
 /** Charge keeps the magnitude. Credit stores its negation. A zero credit is refused. */
-export function signedLineAmount(kind: InvoiceLineKind, quantity: string, unitAmount: string): bigint {
+function signedLineAmount(kind: InvoiceLineKind, quantity: string, unitAmount: string): bigint {
   const magnitude = exactLineAmount(quantity, unitAmount);
   if (kind === 'credit') {
     if (magnitude === 0n || magnitude > MAX_AMOUNT) throw new MerchantOpsError('pay.invoice_line_invalid', 'bad_request');

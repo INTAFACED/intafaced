@@ -1,5 +1,4 @@
 import {
-  DEFAULT_GRANTED_AREAS,
   PERMISSION_AREAS,
   SubMerchantError,
   type PermissionArea,
@@ -22,7 +21,7 @@ import type { MerchantAreaFence } from './merchant-ownership.js';
  */
 
 /** Areas that move value or control money-out. Never in DEFAULT_GRANTED_AREAS. */
-export const MONEY_PERMISSION_AREAS = [
+const MONEY_PERMISSION_AREAS = [
   'payment',
   'payment.refund',
   'settlement',
@@ -38,7 +37,7 @@ export type MoneyPermissionArea = (typeof MONEY_PERMISSION_AREAS)[number];
  * product target. Padding to fourteen (or inventing `underwriting`) is refused
  * at typecheck; adding a real twelfth is a one-line change on `PERMISSION_AREAS`.
  */
-export const SHIPPED_PAYFAC_AREA_COUNT = 11;
+const SHIPPED_PAYFAC_AREA_COUNT = 11;
 
 type _ShippedAreaCount = (typeof PERMISSION_AREAS)['length'];
 const _pinShippedCount: _ShippedAreaCount extends typeof SHIPPED_PAYFAC_AREA_COUNT ? typeof SHIPPED_PAYFAC_AREA_COUNT : never =
@@ -56,7 +55,7 @@ void _pinNoUnderwritingArea;
  * Webhook + permission REST stay REST-only; tRPC money/profile doors share the
  * same eleven areas — never a twelfth.
  */
-export const PAYFAC_SURFACE_AREAS = {
+const PAYFAC_SURFACE_AREAS = {
   'rest.payments.read': 'payment',
   'rest.payments.list': 'payment',
   'rest.payments.create': 'payment',
@@ -110,23 +109,6 @@ export const PAYFAC_SURFACE_AREAS = {
 
 export type PayfacSurface = keyof typeof PAYFAC_SURFACE_AREAS;
 
-/**
- * Honest partial — buildable mechanics stop here until owner/commercial law.
- * Named so `pay.payfac` cannot be read as "full PayFac underwriting".
- */
-export const PAYFAC_PERMISSION_SOCKETS = [
-  {
-    id: 'socket.payfac-settling-party-partner',
-    residual:
-      'settlingParty values other than "self" — settling a sub-merchant out of our account is acquiring (sponsor bank / BIN). Tracked as socket.psp-partners; code refuses non-self by name.',
-  },
-  {
-    id: 'socket.payfac-split-fee-recipes',
-    residual:
-      'Platform fee vs sub-merchant proceeds ledger recipes — DIRECTION §8 / owner fee table. No invent splits; settleWindow already refuses missing feeBps rather than assuming zero.',
-  },
-] as const;
-
 /** Narrow port REST uses when the boot path passes SubMerchantService as `trees`. */
 export interface PayfacPermissionPort extends MerchantAreaFence {
   grantPermission(input: PermissionChangeInput): Promise<PermissionEventRecord>;
@@ -149,23 +131,6 @@ export function isPayfacPermissionPort(value: unknown): value is PayfacPermissio
 
 export function areaForSurface(surface: PayfacSurface): PermissionArea {
   return PAYFAC_SURFACE_AREAS[surface];
-}
-
-/** Every vocabulary area is either money-gated, visibility/default, or named elsewhere. */
-export function permissionAreaCoverage(): {
-  areas: readonly PermissionArea[];
-  shippedCount: typeof SHIPPED_PAYFAC_AREA_COUNT;
-  money: readonly MoneyPermissionArea[];
-  defaults: readonly PermissionArea[];
-  sockets: typeof PAYFAC_PERMISSION_SOCKETS;
-} {
-  return {
-    areas: PERMISSION_AREAS,
-    shippedCount: PERMISSION_AREAS.length,
-    money: MONEY_PERMISSION_AREAS,
-    defaults: DEFAULT_GRANTED_AREAS,
-    sockets: PAYFAC_PERMISSION_SOCKETS,
-  };
 }
 
 /**

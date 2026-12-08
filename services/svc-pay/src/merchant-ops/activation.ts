@@ -49,7 +49,7 @@ export class MerchantActivationView {
 }
 
 /** The answer from the current status and the newest status-history row (or none). Exported for the unit test. */
-export function activationOf(status: Status, lastTo: Status | null, lastAt: Date | null): MerchantActivation {
+function activationOf(status: Status, lastTo: Status | null, lastAt: Date | null): MerchantActivation {
   if (status !== 'active') return { activation: 'unconfirmed', status, activatedAt: null, reason: 'not_active' };
   if (lastTo === 'active' && lastAt) return { activation: 'confirmed', status: 'active', activatedAt: iso(lastAt) };
   return { activation: 'unconfirmed', status, activatedAt: null, reason: 'no_activation_record' };

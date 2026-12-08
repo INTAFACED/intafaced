@@ -2,7 +2,6 @@ import { z } from 'zod';
 import type { StepUpBegin } from './security-step-up';
 
 const passkeyKind = z.enum(['platform', 'cross_device', 'security_key', 'unknown']);
-export type PasskeyKind = z.infer<typeof passkeyKind>;
 /** What a passkey can be kept for (I-signin-sessions-10); none set means every action. */
 const passkeyPurpose = z.enum(['signin', 'money_out', 'security_change']);
 export type PasskeyPurpose = z.infer<typeof passkeyPurpose>;
@@ -22,7 +21,6 @@ export const passkeyList = z.object({
   maxPerAccount: z.number().int().nullable(),
   secondStep: z.boolean().default(false),
 });
-export type PasskeyList = z.infer<typeof passkeyList>;
 export const renamed = z.object({ credentialId: z.string(), label: z.string().nullable() }).passthrough();
 
 const CONTROL = /[\p{Cc}\p{Zl}\p{Zp}]/u;

@@ -169,10 +169,19 @@
    clear of the chevron, as in the redesign's options picture (S02: words 9 to 94 in a 127 list, the chevron's ink ending 13
    from its end): the list is as wide as its chosen name with 2rem kept at the end, measured by a copy of the name laid
    under it (`lo-select-size`), so a longer name widens the list rather than running under the chevron. */
+/* Buy/Sell and Call/Put keep each word on one line and never shrink under their words; on a narrow panel the expiry list
+   beside them gives way instead. */
+.pdo .lo-chain-controls .lo-chain-seg {
+  min-inline-size: auto;
+}
+.pdo .lo-chain-controls .lo-chain-seg-btn {
+  min-inline-size: max-content;
+  white-space: nowrap;
+}
 .pdo .lo-chain-controls .lo-select-wrap {
   display: inline-grid;
   inline-size: auto;
-  min-inline-size: 9rem;
+  min-inline-size: 0;
 }
 .pdo .lo-chain-controls .lo-select-wrap > .lt-field,
 .pdo .lo-chain-controls .lo-select-wrap > .lo-select-size {
@@ -221,6 +230,11 @@
 .pdo-layer .lo-root {
   position: absolute;
   z-index: auto;
+}
+/* The order's confirmation opens in this layer, which lets the desk under it take the pointer: the confirmation takes it
+   back, so Place order in it is what a press lands on. */
+.pdo-layer .lt-dialog {
+  pointer-events: auto;
 }
 .pd .pdo-layer .lo-option-ticket {
   position: absolute;

@@ -15,20 +15,20 @@ const ALLOCATION_CLASSES = ['fiat', 'stablecoin', 'crypto', 'commodity', 'earn',
 export type WhereAllocationClass = (typeof ALLOCATION_CLASSES)[number];
 export type WhereAllocationType = 'available' | 'locked';
 
-export interface WhereShare {
+interface WhereShare {
   asset: string;
   valueUsd: string;
   share: string;
 }
 
-export interface WhereClassRow {
+interface WhereClassRow {
   class: WhereAllocationClass;
   valueUsd: string;
   share: string;
   assets: WhereShare[];
 }
 
-export interface WhereTypeRow {
+interface WhereTypeRow {
   type: WhereAllocationType;
   valueUsd: string;
   share: string;
