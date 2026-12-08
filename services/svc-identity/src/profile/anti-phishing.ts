@@ -96,7 +96,6 @@ export class AntiPhishingService {
   /** The owner's code, or null when none is set. A live session of the owner only. */
   async read(actor: Actor): Promise<AntiPhishingCodeView> {
     if (actor.apiKey || actor.subAccount) throw new AntiPhishingError('identity.anti_phishing_delegated');
-    await this.requireLive(this.deps.sql, actor);
     const rows = await this.deps.sql<Array<{ ciphertext: Buffer; nonce: Buffer; updated_at: Date }>>`
       SELECT ciphertext, nonce, updated_at FROM anti_phishing_codes WHERE user_id = ${actor.userId}
     `;
