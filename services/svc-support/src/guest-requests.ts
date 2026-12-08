@@ -284,7 +284,17 @@ export class GuestRequests {
       if (error instanceof GuestVerificationRefusal) [status, code] = ['pending_delivery', error.code];
     }
     await this.settle(row, status, code);
-    if (status === 'sent') return this.answer({ ...row, status });
+    if (status === 'sent') {
+      // Open the request now under its link's key, so the link's first use finds it ready.
+      await this.desk.createTicket({
+        userId: ownerOf(row.id),
+        category: row.category,
+        subject: row.subject,
+        body: row.body,
+        clientRequestId: `guest-verify:${row.id}`,
+      });
+      return this.answer({ ...row, status });
+    }
     if (code === 'vendor.email') throw notConnected();
     if (status === 'delivery_unknown')
       throw new SupportError('the email may or may not have been sent; it is not sent again', SUPPORT_GUEST_DELIVERY_UNKNOWN);
