@@ -546,7 +546,7 @@ function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
                         </>
                       ) : null}
                     </td>
-                    <td data-cell="status">{word(v, 'status', o.status)}</td>
+                    <td data-cell="status">{o.status}</td>
                     <td>
                       {o.venueClientOrderId ? (
                         <a className="lt-link" data-testid="venue-order-link" href={`/trade/orders/${o.venueClientOrderId}`}>
