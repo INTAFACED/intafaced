@@ -302,9 +302,7 @@ export async function confirmMfaReset(deps: MfaResetDeps, input: { resetId: stri
     // Every contact on file, in the same transaction as the start of the wait: a crash tells all of them or none.
     const others = await otherContacts(tx, row.user_id, user.email);
     const now = deps.now();
-    for (const to of [{ key: `mfa-reset-started:${row.id}`, recipient: user.email }].concat(
-      others.emails.map((c) => ({ key: `mfa-reset-started:${row.id}:${c.id}`, recipient: c.target })),
-    )) {
+    for (const to of [{ key: `mfa-reset-started:${row.id}`, recipient: user.email }]) {
       await queueMail(tx, {
         userId: row.user_id,
         key: to.key,
