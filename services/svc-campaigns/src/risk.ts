@@ -303,13 +303,10 @@ export class RiskService implements RewardGate {
    * lost (the same key).
    */
   async revoke(input: { accountId: string; reason: string; actor: string }): Promise<RiskCase> {
-    if (this.appealWindowSeconds === null) {
-      throw new CampaignsError('campaigns.appeal_window_unset', 'Rewards cannot be revoked while the appeal window is blank');
-    }
     if (!this.ledger) throw new CampaignsError('campaigns.reward_saga_unwired', 'The ledger is not wired');
     await this.caseOf(input.accountId);
     const now = this.now();
-    const appealUntil = new Date(now.getTime() + this.appealWindowSeconds * 1000);
+    const appealUntil = new Date(now.getTime() + (this.appealWindowSeconds ?? 0) * 1000);
     await transaction(this.sql, async (tx) => {
       await this.openCase(tx, input.accountId);
       const revoked = await tx`
