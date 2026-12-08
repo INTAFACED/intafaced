@@ -15,7 +15,7 @@ const en = {
   completed: 'Completed',
   completed_by_dispute_ruling: 'Completed by a dispute ruling',
   cancelled: 'Cancelled',
-  cancelled_by_timeout: 'Cancelled: payment time ran out',
+  cancelled_by_timeout: 'Cancelled',
   cancelled_by_dispute_ruling: 'Cancelled by a dispute ruling',
   exportTitle: 'Export order history',
   exportBody: 'Download a CSV file of the orders you opened between two dates. Amounts are exact.',
