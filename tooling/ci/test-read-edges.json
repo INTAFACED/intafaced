@@ -23,6 +23,7 @@
     "packages/ui": ["apps/customer"],
     "services/svc-edge": ["apps/customer"],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
+    "services/svc-indexer": ["services/svc-dex"],
     "services/svc-p2p": ["services/svc-identity"],
     "services/svc-support": ["services/svc-edge"]
   }

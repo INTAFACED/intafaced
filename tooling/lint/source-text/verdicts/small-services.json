@@ -143,6 +143,182 @@
     "why": "Boots index.ts: both doors refuse by name when the flag is off, open behind a signed call when on, and on outside a TEST stack refuses boot before postgres() is called."
   },
   {
+    "file": "services/svc-dex/src/env-quote-depth-refuse-closed.test.ts",
+    "target": "env.ts",
+    "verdict": "delete",
+    "asserts": "env.ts never invents a quote depth of 50.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/env-quote-depth-refuse-closed.test.ts#unset is unpublished (not 50)"
+    },
+    "why": "The same file loads env.ts with the depth unset, blank, whitespace, 50, garbage and 0."
+  },
+  {
+    "file": "services/svc-dex/src/env-quote-max-age-refuse-closed.test.ts",
+    "target": "env.ts",
+    "verdict": "delete",
+    "asserts": "env.ts never invents a quote freshness of 2000.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/env-quote-max-age-refuse-closed.test.ts#unset is unpublished (not 2000)"
+    },
+    "why": "The same file loads env.ts with the window unset, blank, whitespace, 2000, garbage and 99."
+  },
+  {
+    "file": "services/svc-dex/src/order/limit-order.test.ts",
+    "target": "./limit-order.ts",
+    "verdict": "rewrite",
+    "asserts": "A limit order is computed in-process: no call to another service, no store, no ledger post.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/order/limit-order.test.ts#does not call another service or keep a store"
+    },
+    "why": "Runs the order's whole flow with fetch stubbed to fail and the env emptied and asserts the answers; the ledger write recipes stay held by pnpm scan:custody."
+  },
+  {
+    "file": "services/svc-dex/src/order/trigger-order.test.ts",
+    "target": "./",
+    "verdict": "rewrite",
+    "asserts": "A trigger order is computed in-process: no service call, no database, no minted id.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/order/trigger-order.test.ts#does not call a service, open a database, or mint an id"
+    },
+    "why": "Runs the order's life with fetch, randomUUID and crypto watched and asserts none is called and the ids are its business keys."
+  },
+  {
+    "file": "services/svc-dex/src/quote/dex-fee-compose-wiring.test.ts",
+    "target": "../env.ts",
+    "verdict": "rewrite",
+    "asserts": "svc-dex invents no internal-book fee: unset is unpublished, an explicit one is the owner's.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/dex-fee-compose-wiring.test.ts#compose pins empty internal-book fee"
+    },
+    "why": "Loads env.ts with the fee unset (undefined) and 7 (7)."
+  },
+  {
+    "file": "services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts",
+    "target": "../../../../tooling/tracker/features.mjs",
+    "verdict": "rewrite",
+    "asserts": "The tracker marks socket.dex-fee-source done only with its owner wiring shipped.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/dex-fee-tracker-status-pin.test.ts#features.mjs marks socket.dex-fee-source done"
+    },
+    "why": "Imports FEATURES from the tracker and asserts the entry's status."
+  },
+  {
+    "file": "services/svc-dex/src/quote/door-honesty.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No dex door sells a quote as certified best execution.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/door-honesty.test.ts#the door honesty copy does not sell a live quote as certified best execution"
+    },
+    "why": "Runs copyClaimsBestEx over every honesty output; the served router and index answers: index-boot.test.ts."
+  },
+  {
+    "file": "services/svc-dex/src/quote/door-honesty.test.ts",
+    "target": "door-honesty.ts",
+    "verdict": "rewrite",
+    "asserts": "The door honesty copy never claims best execution.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/door-honesty.test.ts#the door honesty copy does not sell a live quote as certified best execution"
+    },
+    "why": "Runs copyClaimsBestEx over the outputs for every wiring."
+  },
+  {
+    "file": "services/svc-dex/src/quote/door-honesty.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts serves /health and /ready from the door honesty, with no best-ex claim.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/index-boot.test.ts#serves /health and /ready from the door honesty"
+    },
+    "why": "Boots index.ts and compares /health and /ready to dexHealthHonesty and dexReadyHonesty, book on and off."
+  },
+  {
+    "file": "services/svc-dex/src/quote/internal-book-http.honesty.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts never serves custodial:false for the internal book.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/index-boot.test.ts#serves /health and /ready from the door honesty"
+    },
+    "why": "Boots index.ts and asserts no custodial:false and the book marked custodial on /health, /ready and /trpc/health."
+  },
+  {
+    "file": "services/svc-dex/src/quote/internal-book-http.honesty.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router's health never claims custodial:false, book on or off.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/internal-book-http.honesty.test.ts#GET /trpc/health with the internal book on or off never claims custodial:false"
+    },
+    "why": "Calls the mounted health with the book on and off and asserts the answer."
+  },
+  {
+    "file": "services/svc-dex/src/quote/orderbook-limit-unset.test.ts",
+    "target": "market-data-source.ts",
+    "verdict": "delete",
+    "asserts": "orderBook never invents a depth of 50.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/orderbook-limit-unset.test.ts#unset limit refuses (no invent 50)"
+    },
+    "why": "The same file calls orderBook with the limit unset and null (refused) and 50 (used)."
+  },
+  {
+    "file": "services/svc-dex/src/quote/quote-depth-unset.test.ts",
+    "target": "quote-service.ts",
+    "verdict": "delete",
+    "asserts": "The quote service never invents a depth of 50.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/quote-depth-unset.test.ts#unset depth refuses (does not invent 50)"
+    },
+    "why": "The same file quotes with the depth unset, NaN and 0 (refused) and 50 (quotes)."
+  },
+  {
+    "file": "services/svc-dex/src/quote/quote-hardcoded-depth-unset.test.ts",
+    "target": "market-data-source.ts",
+    "verdict": "delete",
+    "asserts": "MarketDataSource.quote never invents a depth of 50.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/quote-hardcoded-depth-unset.test.ts#unset depth refuses (no invent 50)"
+    },
+    "why": "The same file quotes with the depth unset, NaN and 0 (refused) and 50 (published)."
+  },
+  {
+    "file": "services/svc-dex/src/quote/quote-hardcoded-depth-unset.test.ts",
+    "target": "venue-set.ts",
+    "verdict": "rewrite",
+    "asserts": "venuesFor hands DEX_QUOTE_DEPTH to every venue, with no second invented number.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/quote-hardcoded-depth-unset.test.ts#venuesFor hands DEX_QUOTE_DEPTH to every venue"
+    },
+    "why": "Builds the venues with fetch stubbed and asserts each asks its venue for depth 7."
+  },
+  {
+    "file": "services/svc-dex/src/quote/quote-max-age-unset.test.ts",
+    "target": "quote-service.ts",
+    "verdict": "delete",
+    "asserts": "The quote service never invents a freshness window of 2000.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-dex/src/quote/quote-max-age-unset.test.ts#unset maxAgeMs refuses (does not invent 2000) and does not fetch"
+    },
+    "why": "The same file quotes with maxAgeMs unset, NaN, 0 and 99 (refused, no fetch) and 2000 (quotes)."
+  },
+  {
     "file": "services/svc-mining-pool/src/epoch-jobs.money.test.ts",
     "target": "submit-share.ts",
     "verdict": "rewrite",
