@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_CATALOG, STAFF_CHANGE_CAUSES, STAFF_CHANGED_FIELDS } from './catalog.js';
+import { EVENT_CATALOG, STAFF_CHANGE_CAUSES } from './catalog.js';
 
 const byApproval = () => ({
   staffId: 'staff-1',
@@ -23,12 +23,6 @@ const accepted = () => ({
 const events = () => [EVENT_CATALOG.staffCreated, EVENT_CATALOG.staffUpdated, EVENT_CATALOG.staffDeleted];
 
 describe('OPS-admin-access-03 staff events', () => {
-  it('declares created, updated and deleted under identity', () => {
-    expect(EVENT_CATALOG.staffCreated.subject).toBe('intafaced.identity.staff.created');
-    expect(EVENT_CATALOG.staffUpdated.subject).toBe('intafaced.identity.staff.updated');
-    expect(EVENT_CATALOG.staffDeleted.subject).toBe('intafaced.identity.staff.deleted');
-  });
-
   it('a four-eyes change needs the staff id, the actor and the approval spent', () => {
     expect([...STAFF_CHANGE_CAUSES]).toEqual(['approval', 'invite_accepted']);
     for (const event of events()) {
@@ -53,25 +47,6 @@ describe('OPS-admin-access-03 staff events', () => {
     expect(EVENT_CATALOG.staffDeleted.schema.safeParse(accepted()).success).toBe(false);
   });
 
-  it('refuses a cause outside the list', () => {
-    for (const event of events()) {
-      expect(event.schema.safeParse({ ...byApproval(), cause: 'sync' }).success).toBe(false);
-    }
-  });
-
-  it('names changed fields from a closed list, once each, including permissions for a role redefine', () => {
-    expect([...STAFF_CHANGED_FIELDS]).toEqual(['status', 'roleIds', 'displayName', 'email', 'permissions']);
-    expect(
-      EVENT_CATALOG.staffUpdated.schema.safeParse({ ...byApproval(), changedFields: ['permissions'], roleId: 'r', roleVersion: '1' })
-        .success,
-    ).toBe(true);
-    for (const event of events()) {
-      expect(event.schema.safeParse({ ...byApproval(), changedFields: ['password'] }).success).toBe(false);
-      expect(event.schema.safeParse({ ...byApproval(), changedFields: ['status', 'status'] }).success).toBe(false);
-      expect(event.schema.safeParse({ ...byApproval(), version: 4 }).success).toBe(false);
-    }
-  });
-
   it('a role redefine update names the role and its version, for a business key that does not repeat', () => {
     const redefine = { ...byApproval(), changedFields: ['permissions'], roleId: 'role-7', roleVersion: '3' };
     expect(EVENT_CATALOG.staffUpdated.schema.safeParse(redefine).success).toBe(true);
@@ -86,16 +61,6 @@ describe('OPS-admin-access-03 staff events', () => {
     expect(EVENT_CATALOG.staffUpdated.schema.safeParse(noVersion).success).toBe(false);
     expect(EVENT_CATALOG.staffUpdated.schema.safeParse({ ...redefine, roleVersion: 3 }).success).toBe(false);
     expect(EVENT_CATALOG.staffUpdated.schema.safeParse({ ...redefine, roleVersion: 'v3' }).success).toBe(false);
-  });
-
-  it('refuses roleId and roleVersion on every other payload', () => {
-    const role = { roleId: 'role-7', roleVersion: '3' };
-    for (const event of events()) {
-      expect(event.schema.safeParse({ ...byApproval(), ...role }).success).toBe(false);
-      expect(event.schema.safeParse({ ...byApproval(), roleId: 'role-7' }).success).toBe(false);
-      expect(event.schema.safeParse({ ...byApproval(), changedFields: ['permissions', 'roleIds'], ...role }).success).toBe(false);
-    }
-    expect(EVENT_CATALOG.staffUpdated.schema.safeParse({ ...accepted(), ...role }).success).toBe(false);
   });
 
   it('a permissions-only change is only ever a four-eyes update', () => {

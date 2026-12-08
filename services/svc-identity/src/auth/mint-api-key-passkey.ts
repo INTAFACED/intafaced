@@ -32,7 +32,7 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent a clock. Reads lastVerifiedAt on any enrolled cred. */
-export function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
+function lastVerifiedAtOnCreds(raw: unknown): string | undefined {
   const creds = asCreds(raw);
   for (const cred of creds) {
     if (!cred || typeof cred !== 'object') continue;

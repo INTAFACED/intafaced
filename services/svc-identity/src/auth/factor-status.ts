@@ -39,7 +39,7 @@ type Row = {
 const list = (raw: unknown): unknown[] => (Array.isArray(raw) ? raw : []);
 
 /** The checklist, in the order the page shows it. Recovery codes count only while an authenticator is on. */
-export function checklistFor(status: Omit<FactorStatus, 'checklist'>): FactorStatus['checklist'] {
+function checklistFor(status: Omit<FactorStatus, 'checklist'>): FactorStatus['checklist'] {
   const passkey = status.passkeys.count > 0;
   return [
     { key: 'second_factor', done: passkey || status.authenticator.on },

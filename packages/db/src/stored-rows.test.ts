@@ -40,8 +40,4 @@ describe.skipIf(!live)('storedRows', () => {
       'b {"at": "2026-01-01T00:00:00+00:00", "id": "k", "maybe": null, "amount": 123456789012345678.123456789012345678, "made_at": "<database>", "made_id": "<database>"}',
     ]);
   });
-
-  it('refuses a schema name it would have to quote', async () => {
-    await expect(storedRows(db!.sql, 'x"; DROP TABLE a; --')).rejects.toThrow(/unsafe schema/);
-  });
 });

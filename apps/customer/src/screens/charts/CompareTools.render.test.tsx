@@ -11,6 +11,7 @@ import { ChartLookContext, DEFAULT_CHART_LOOK } from './chart-look';
 const world = vi.hoisted(() => ({
   candles: new Map<string, unknown>(),
   ownerReads: [] as Array<{ symbol: string | null; enabled: boolean }>,
+  owner: { status: 'ready', data: { compareCap: 3 }, asOf: 0 } as unknown,
 }));
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
@@ -24,7 +25,7 @@ vi.mock('./owner-values', async (original) => ({
   ...(await original<typeof import('./owner-values')>()),
   useChartOwnerValues: (symbol: string, enabled = true) => {
     world.ownerReads.push({ symbol, enabled });
-    return { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
+    return world.owner;
   },
   useChartOwnerCounts: (enabled = true) => {
     world.ownerReads.push({ symbol: null, enabled });
@@ -92,6 +93,7 @@ beforeEach(() => {
   world.candles.set('ETH/USDT', bars('ETH/USDT', ['10', '11']));
   world.candles.set('SOL/USDT', bars('SOL/USDT', ['20', '21', '22']));
   world.ownerReads.length = 0;
+  world.owner = { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -138,6 +140,74 @@ describe('compare lines', () => {
     expect(solLine!.options.title).toBe('SOL/USDT');
     expect(solLine!.options.priceScaleId).toBe('left');
     expect(solLine!.data.map((point) => point.value)).toEqual([20, 21, 22]);
+  });
+});
+
+describe('the compare cap still being read (#14513)', () => {
+  it('holds Add until the cap is read, so a press is never lost to a refusal, then adds', () => {
+    const { host } = fakeHost();
+    const markets = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'].map(market);
+    const chart = () => (
+      <CompareTools
+        host={host}
+        market={markets[0]!}
+        markets={markets}
+        interval="1m"
+        style="candles"
+        bars={[]}
+        percent={false}
+        onPercent={() => undefined}
+      />
+    );
+    world.owner = { status: 'loading' };
+    act(() => {
+      root = createRoot(container);
+      root.render(chart());
+    });
+    // While this read is out, Add waits and says why, so a press made too early is not refused and lost.
+    expect(button('Add').disabled).toBe(true);
+    expect(button('Add').title).toBe('Reading the compare limit. Try again in a moment.');
+    click('Add');
+    expect(container.querySelectorAll('li')).toHaveLength(0);
+    expect(container.querySelector('[data-testid="compare-note"]')).toBeNull();
+
+    world.owner = { status: 'ready', data: { compareCap: 3 }, asOf: 0 };
+    act(() => root!.render(chart()));
+    expect(button('Add').disabled).toBe(false);
+    expect(button('Add').title).toBe('');
+    click('Add');
+    expect([...container.querySelectorAll('li')].map((li) => li.querySelector('span')?.textContent)).toEqual(['ETH/USDT']);
+  });
+
+  it('still refuses with a note, and keeps Add pressable, when the cap is blank or unreadable', () => {
+    const { host } = fakeHost();
+    const markets = ['BTC/USDT', 'ETH/USDT'].map(market);
+    for (const [owner, code] of [
+      [{ status: 'ready', data: { compareCap: null }, asOf: 0 }, 'trade.chart.owner_value_unset'],
+      [{ status: 'error', reason: 'TEST down' }, 'trade.chart.owner_value_unset'],
+    ] as const) {
+      world.owner = owner;
+      act(() => {
+        root?.unmount();
+        root = createRoot(container);
+        root.render(
+          <CompareTools
+            host={host}
+            market={markets[0]!}
+            markets={markets}
+            interval="1m"
+            style="candles"
+            bars={[]}
+            percent={false}
+            onPercent={() => undefined}
+          />,
+        );
+      });
+      expect(button('Add').disabled).toBe(false);
+      click('Add');
+      expect(container.querySelector('[data-testid="compare-note"]')?.getAttribute('data-code')).toBe(code);
+      expect(container.querySelectorAll('li')).toHaveLength(0);
+    }
   });
 });
 

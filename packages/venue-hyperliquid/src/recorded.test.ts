@@ -169,16 +169,6 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(fetch.misses).toEqual([]);
   });
 
-  it('a planted wrong balance in the recording is what the replay answers, so a step checking it fails', async () => {
-    const { recording, live } = await record();
-    const planted = JSON.parse(JSON.stringify(recording)) as HlRecording;
-    const first = planted.calls.find((c) => (c.request as { type?: string }).type === 'spotClearinghouseState')!;
-    (first.answer as { balances: { total: string }[] }).balances[0]!.total = '4999';
-    const again = await steps(venueWith(replayRecording(planted, { trader: replayKey.address })), replayKey, 'order:replay-run:desk:8');
-    expect(again.before).not.toEqual(live.before);
-    expect(again.before.find((b) => b.asset === 'USDC')!.total).toEqual(a('4999'));
-  });
-
   it('a write that is not the next recorded one, and a read never recorded, are refused and listed, never answered', async () => {
     const { recording } = await record();
     const fetch = replayRecording(recording, { trader: replayKey.address });

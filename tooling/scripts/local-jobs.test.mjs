@@ -68,10 +68,10 @@ test("on a shared machine each vitest worker's heap is bounded, so one heavy fil
   assert.ok(!argv({}).some((a) => a.startsWith('--max-old-space-size')), "CI and one person's machine keep V8's own heap size");
 });
 
-test("the console's next build takes the bound only when it is set, keeping a thread count already given", () => {
+test("the console's next build takes the bound and returns freed memory only when it is set, keeping a thread count already given", () => {
   assert.deepEqual(localNextBuild({}), { env: {}, experimental: {} });
   assert.deepEqual(localNextBuild({ INTAFACED_LOCAL_JOBS: '2' }), {
-    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: '2' },
+    env: { TURBO_TASKS_AVAILABLE_PARALLELISM: '2', MIMALLOC_PURGE_DELAY: '0', MIMALLOC_ARENA_EAGER_COMMIT: '0' },
     experimental: { turbopackFileSystemCacheForBuild: false, turbopackSourceMaps: false },
   });
   assert.equal(

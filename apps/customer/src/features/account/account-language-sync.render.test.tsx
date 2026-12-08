@@ -45,7 +45,7 @@ vi.mock('../session/session', () => {
 });
 
 import { AccountViewSync, useAccountViewStatus } from './ViewSync';
-import { ApplyView } from './View';
+import { ApplyView } from './ApplyView';
 import { currentPreferences, savePreferences } from '../../shared/preferences';
 import { defineCopy } from '../../shared/i18n';
 

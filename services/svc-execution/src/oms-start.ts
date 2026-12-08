@@ -9,7 +9,7 @@
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 
 export type AlgoKind = 'twap' | 'vwap' | 'pov';
-export type ApprovedAlgoStatus = 'approved' | 'running' | 'stopped' | 'undeployed' | 'expired' | 'paper' | 'staged' | 'abandoned';
+type ApprovedAlgoStatus = 'approved' | 'running' | 'stopped' | 'undeployed' | 'expired' | 'paper' | 'staged' | 'abandoned';
 
 export type RetainedAlgoSchedule = {
   readonly durationMs: number;
@@ -19,7 +19,7 @@ export type RetainedAlgoSchedule = {
   readonly expireAt?: string | null;
 };
 
-export type RetainedParentResidual = {
+type RetainedParentResidual = {
   readonly remaining: string;
   readonly released?: boolean;
 };
@@ -354,7 +354,7 @@ export class InMemoryApprovedAlgoParentStore implements ApprovedAlgoParentStore 
 
 export type AlgoJobsGate = { readonly enabled: boolean };
 
-export type OmsStartOk = {
+type OmsStartOk = {
   readonly ok: true;
   readonly started: true;
   readonly parentClientOrderId: string;
@@ -364,7 +364,7 @@ export type OmsStartOk = {
   readonly startedAt: string;
 };
 
-export type OmsStartRefuse =
+type OmsStartRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'jobs_gate_unwired'; readonly detail: string }

@@ -28,7 +28,7 @@ import { refuseLiveOmsPaper } from './oms-paper-refuse.js';
 import { refuseLiveOmsMultivenue } from './oms-multivenue-refuse.js';
 
 export type { OmsSubmitFn } from './oms-trade-submit.js';
-export type OmsExecuteVenue = OmsPlanVenue & { readonly submit?: OmsSubmitFn };
+type OmsExecuteVenue = OmsPlanVenue & { readonly submit?: OmsSubmitFn };
 
 export type OmsExecuteInput = Omit<OmsPlanInput, 'venues'> & {
   readonly venues: readonly OmsExecuteVenue[];
@@ -76,7 +76,7 @@ export type OmsExecuteInput = Omit<OmsPlanInput, 'venues'> & {
   readonly wiredVenueIds?: readonly string[];
 };
 
-export type OmsChildOutcome = 'APPLIED' | 'REFUSED' | 'UNWIRED' | 'OUTCOME_UNKNOWN';
+type OmsChildOutcome = 'APPLIED' | 'REFUSED' | 'UNWIRED' | 'OUTCOME_UNKNOWN';
 export type OmsChildExecution = {
   readonly executionGroupId: string;
   readonly parentClientOrderId: string;
@@ -90,7 +90,7 @@ export type OmsChildExecution = {
   readonly reconciliationKey: string | null;
 };
 
-export type OmsExecuteOk = {
+type OmsExecuteOk = {
   readonly ok: true;
   readonly report: ExecutionReport;
   readonly executions: readonly VenueExecution[];
@@ -99,7 +99,7 @@ export type OmsExecuteOk = {
   readonly executionGroupId: string;
 };
 
-export type OmsExecuteIdentityRefuse = {
+type OmsExecuteIdentityRefuse = {
   readonly ok: false;
   readonly reason:
     | 'missing_identity'
@@ -148,8 +148,8 @@ type OmsExecuteFailureBase = {
   readonly commandOutcome: ExecutionCommandOutcome;
 };
 
-export type OmsExecuteSubmitFailed = OmsExecuteFailureBase;
-export type OmsExecuteRefuse = OmsPlanRefuse | OmsExecuteIdentityRefuse | OmsExecuteSubmitFailed;
+type OmsExecuteSubmitFailed = OmsExecuteFailureBase;
+type OmsExecuteRefuse = OmsPlanRefuse | OmsExecuteIdentityRefuse | OmsExecuteSubmitFailed;
 export type OmsExecuteResult = OmsExecuteOk | OmsExecuteRefuse;
 
 function submitFor(venue: OmsExecuteVenue, map: OmsExecuteInput['submitByVenue']): OmsSubmitFn | undefined {

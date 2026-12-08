@@ -20,7 +20,8 @@
  *   node tooling/ci/ci-affected.mjs --filters
  *   node tooling/ci/ci-affected.mjs --seal
  *
- * `push:main` always classifies as full (the trunk seal).
+ * `push:main` classifies what changed since main's newest green CI run (MAIN_BASE, tooling/ci/main-base.mjs), and as full
+ * when there is none, on the day's first run, or after a red full run (project-state#4566).
  */
 import { execFileSync } from 'node:child_process';
 import { readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -181,6 +182,8 @@ const RUST_READS = new Set([
   'packages/config/src/jurisdiction.ts',
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
+  // crates/svc-dex/tests/boot.rs: the local-test refusal code is the one packages/config publishes.
+  'packages/config/src/local-test-guard.ts',
 ]);
 /** Source the Rust ledger's recorded tables come from (crates/svc-ledger/scripts/record-posting.mjs, checked in the Rust job). */
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
@@ -320,9 +323,9 @@ export function buildFilters(files, edges = readEdges(), base = 'origin/main') {
   return [...out];
 }
 
-/** A run that tests everything whatever changed: a push to main. */
+/** A run that tests everything whatever changed: a push to main that main-base.mjs gave no base (MAIN_BASE). */
 export function runsEverything(env) {
-  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push';
+  return env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_EVENT_NAME === 'push' && !env.MAIN_BASE;
 }
 
 // One shard per piece of each SPLIT package, and as many for the whole packages as keep each near WHOLE_SHARD_SECONDS
@@ -417,8 +420,9 @@ export function diffBase(run = (args) => execFileSync('git', args, { encoding: '
 }
 
 /** The base branch a pull request merges into, as a remote ref (origin/main outside a pull request). */
-export function baseRef() {
-  return process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : 'origin/main';
+export function baseRef(env = process.env) {
+  if (env.MAIN_BASE) return env.MAIN_BASE; // a push to main: its newest green run's commit (main-base.mjs)
+  return env.GITHUB_BASE_REF ? `origin/${env.GITHUB_BASE_REF}` : 'origin/main';
 }
 
 function gitChangedFiles() {

@@ -8,7 +8,6 @@ import {
   supports,
   type PaymentIntent,
   type RailAdapter,
-  type RailCapability,
   type RailResult,
   type RailWebhookRequest,
   type SettlementInstruction,
@@ -753,4 +752,3 @@ function flipHexChar(c: string): string {
 }
 
 /** Re-exported so an adapter package can type its harness without a deep import. */
-export type { RailCapability };

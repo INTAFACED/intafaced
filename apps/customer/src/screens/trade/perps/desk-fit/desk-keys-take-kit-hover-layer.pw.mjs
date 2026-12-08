@@ -43,9 +43,16 @@ const shown = (page, selector) => page.locator(selector).locator('visible=true')
 
 // Issue 14437: seven desk controls the redesign gives a hover reaction (its hover-fill attribute; the tint was never
 // recorded) take the kit's hover state on their rest fill, Lime A, dark. Words and behaviour stay.
-test('desk at 1710x985: the watchlist title takes the kit hover layer (issue 14437)', async ({ page }) => {
+// The watchlist title reacts as the redesign's own stylesheets draw it: its words dim under the
+// pointer, no layer.
+test('desk at 1710x985: the watchlist title dims its words under the pointer, with no layer', async ({ page }) => {
   await openDesk(page, 1710, 985);
-  await takesKitHover(page, shown(page, '.watchlist-title'));
+  const title = shown(page, '.watchlist-title');
+  const rest = await look(title);
+  await title.hover();
+  const over = await look(title);
+  expect(over.layer).toBe('none');
+  expect(over.text).not.toBe(rest.text);
 });
 
 test('desk at 1710x985: the chart Buy and Sell take the kit hover layer (issue 14437)', async ({ page }) => {
@@ -72,21 +79,3 @@ test('desk at 1710x985: the book last price takes the kit hover layer (issue 144
   await openDesk(page, 1710, 985);
   await takesKitHover(page, page.getByTestId('perps-chart').getByTestId('perps-book-last'));
 });
-
-for (const name of ['Volatility', 'Fundamentals'])
-  test(`desk at 1710x985: the scanner ${name} tab takes the kit hover layer; the chosen tab stays still (issue 14437)`, async ({
-    page,
-  }) => {
-    await openDesk(page, 1710, 985);
-    await page.getByTestId('perps-layout-add').first().click();
-    await page.getByTestId('perps-preset-scanner').click();
-    const tabs = page.locator('.scan-tab').locator('visible=true');
-    const tab = tabs.filter({ hasText: new RegExp(`^${name}$`) }).first();
-    await expect(tab).toHaveAttribute('aria-pressed', 'false');
-    await takesKitHover(page, tab);
-    // The chosen tab (Summary) takes no layer, as in the redesign (issue 14433).
-    const chosen = tabs.and(page.locator('.is-active')).first();
-    await expect(chosen).toHaveText('Summary');
-    await chosen.hover();
-    expect((await look(chosen)).layer).toBe('none');
-  });

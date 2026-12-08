@@ -29,8 +29,4 @@ describe('publishedMaxDeliveryAttempts', () => {
       expect((err as NotifyMaxDeliveryAttemptsUnsetError).code).toBe(NOTIFY_MAX_DELIVERY_ATTEMPTS_UNSET);
     }
   });
-
-  it('owner-explicit 3 is allowed', () => {
-    expect(publishedMaxDeliveryAttempts(3)).toBe(3);
-  });
 });

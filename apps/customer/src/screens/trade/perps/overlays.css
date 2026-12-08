@@ -78,6 +78,10 @@
     transform: translateY(calc(-1 * var(--if-enter-drop)));
   }
 }
+/* The chart's indicators menu comes and goes on the kit's ease-out curve, as the redesign's does. */
+:where(.pd) .lo-indicators:is(.lo-menu, [data-leaving]) {
+  animation-timing-function: var(--lit-ease);
+}
 @media (prefers-reduced-motion: reduce) {
   :where(.pd) :is(.lo-menu, [data-leaving]) {
     animation: none;
@@ -164,7 +168,7 @@
   display: block;
   width: fit-content;
   min-width: 6.8571rem;
-  height: 1.8571rem;
+  height: 1.7143rem;
   white-space: nowrap;
   margin: 0;
   padding-block: 0;
@@ -180,11 +184,6 @@
 }
 :where(.pd) .lo-nav-btn.is-active {
   background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
-  color: var(--lo-text);
-}
-/* A page's name reacts as the redesign's (S05): under the pointer and while pressed its words brighten, no layer. */
-.pd .rd .lo-settings-nav .lo-nav-btn.lo-nav-btn:not(:disabled):is(:hover, :active) {
-  background-image: none;
   color: var(--lo-text);
 }
 :where(.pd) .lo-settings-content {
@@ -242,7 +241,7 @@
   margin-block: 1.7143rem;
 }
 :where(.pd) .lo-reset {
-  height: 2.1429rem;
+  height: 2.2857rem;
   padding: 0 0.8571rem;
   border: 1px solid color-mix(in srgb, var(--lit-line-strong) 66%, var(--lit-line));
   border-radius: 0.2857rem;
@@ -250,7 +249,7 @@
   color: var(--lo-text);
   font: inherit;
   font-size: var(--lit-type-body-size);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 :where(.pd) .lo-reset-row {
@@ -806,16 +805,16 @@
   height: 0.8571rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--lit-text-1) 89%, var(--lit-solid-bg-raised));
-  /* The knob slides as the redesign's does: its transform alone, over 200ms on the medium curve (0ms under reduced
-     motion); its colour turns at once. */
+  /* The knob slides as the redesign's does: its transform alone, 200ms on the medium curve, 0ms under reduced
+     motion; its colour turns at once. */
   transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 :where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob {
-  transform: translateX(1.1428rem);
+  transform: translateX(1.1429rem);
   background: color-mix(in srgb, var(--lit-solid-bg-raised) 17%, var(--lit-solid-bg));
 }
-:where(.pd) .lo-switch-row[aria-checked='true']:dir(rtl) .lo-switch-knob {
-  transform: translateX(-1.1428rem);
+:where(.pd) .lo-switch-row[aria-checked='true'] .lo-switch-knob:dir(rtl) {
+  transform: translateX(-1.1429rem);
 }
 
 /* The settings menu (DeskSettings): it comes and goes over 100ms, as the redesign's does, and its on/off rows draw the
@@ -943,6 +942,24 @@
 .pd .lo-widget-card:disabled .lo-thumb {
   opacity: 0.4;
 }
+/* Where a pointer can rest, a refused card says why only while the pointer is on it, as the redesign's gallery does: its
+   reason over the whole card, clear until then. On a touch screen it stays under the name. */
+@media (hover: hover) {
+  .pd .lo-widget-card:disabled > .lo-menu-sub {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    color: var(--lit-text-1);
+    font-weight: 700;
+    opacity: 0;
+  }
+  .pd .lo-widget-card:disabled:hover > .lo-menu-sub {
+    opacity: 1;
+  }
+}
 .pd .lo-thumb > svg.lucide {
   inline-size: 1.75rem;
   margin-inline: auto;
@@ -976,6 +993,12 @@
   min-block-size: 0;
   inline-size: 2.2857rem;
   block-size: 1.1429rem;
+  border-radius: 0;
+}
+/* Pressed, the switch shows the ring focus draws round it, as the redesign's does when its box takes focus. */
+.pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch:not(:disabled):active {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
 }
 .pd .lt-menu:has([data-testid='perps-menu-settings']) .lt-menu-switch::before {
   inset-block: 0;
@@ -1226,10 +1249,6 @@
   border-radius: 0.2857rem;
   font-size: var(--lit-type-body-size);
   transition: none;
-}
-/* Pressed, a list draws the edge it keeps while open (the redesign's S05 Theme list). */
-.pd .lo-select-wrap .lt-select-button:not(:disabled):active {
-  border-color: var(--lit-line-strong);
 }
 /* The redesign's 8 on either side (issue 13828): the words stop short of the chevron drawn at the list's end. */
 .pd .lo-select-wrap .lt-select-button > span:first-child {

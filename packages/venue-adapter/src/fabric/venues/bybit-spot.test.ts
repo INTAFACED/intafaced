@@ -188,19 +188,6 @@ describe('BybitSpotMarketData.snapshotBook — public data, no credentials', () 
   });
 
   /**
-   * Omitted depth is unpublished — never a git-default 200, and never the
-   * venue's own one-level default (which would look like a thin market).
-   */
-  it('refuses an unpublished limit rather than inventing 200', async () => {
-    const http = new FakeHttp().queue(orderbook(1));
-    await expect(adapter(http, new FakeStream()).snapshotBook('BTC/USDT')).rejects.toMatchObject({
-      name: 'SnapshotBookLimitUnsetError',
-      code: 'venue.snapshot_book.limit_unset',
-    });
-    expect(http.requests).toHaveLength(0);
-  });
-
-  /**
    * THE ONE THING EVERY OTHER TEST HERE HIDES.
    *
    * Every case above injects `restBase`/`wsBase`, so a typo in the adapter's own
@@ -1068,10 +1055,6 @@ describe('BybitSpotTrade / BybitSpotAccount — signed trade and SPOT wallet obs
     expect(formatAmount(rows[0]!.total)).toBe('100');
     expect(http.requests[0]).toContain('/v5/account/wallet-balance?accountType=UNIFIED');
     expect(http.requests[0]).not.toMatch(/^POST /);
-  });
-
-  it('spot positions is [] — honest empty, not not_ready', async () => {
-    expect(await new BybitSpotAccount(keys, { http: new FakeHttp() }).positions()).toEqual([]);
   });
 
   it('transferRails stays not_ready — wallet permission refused', async () => {

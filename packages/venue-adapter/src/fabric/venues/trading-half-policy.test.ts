@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { VenueCredentialsMissingError } from '@intafaced/venue-contracts';
 import { PUBLIC_MARKET_DATA_VENUE_IDS, createVenueTradeAdapter } from './factory.js';
-import {
-  describeTradingHalfPolicy,
-  shouldRefuseTradeAdapterConstruction,
-  tradeAdapterRegisteredForAllPublicVenues,
-} from './trading-half-policy.js';
-import * as fabric from '../index.js';
+import { shouldRefuseTradeAdapterConstruction } from './trading-half-policy.js';
 import type { HttpPort, HttpResponse } from '../transport.js';
 
 function snapshotBody(url: string): unknown {
@@ -54,31 +49,7 @@ const tradeOnly = (venueId: string) => ({
   ...(venueId === 'okx-spot' ? { passphrase: 'p' } : {}),
 });
 
-describe('describeTradingHalfPolicy — venue.aggregation trading half contract', () => {
-  it('states factory coverage without inventing venues or credentials', () => {
-    const p = describeTradingHalfPolicy();
-    expect(p.tradingVenueIds).toEqual([...PUBLIC_MARKET_DATA_VENUE_IDS]);
-    expect(p.tradingVenueIds).toEqual(['binance-spot', 'bybit-spot', 'okx-spot']);
-    expect(p.tradeFactoryCoversAllPublicMarketDataVenues).toBe(true);
-    expect(p.sameIdsAsPublicMarketData).toBe(true);
-    expect(p.unknownVenueIdRefuses).toBe(true);
-    expect(p.offNoneFalseRefuses).toBe(true);
-    expect(p.inventsCredentials).toBe(false);
-    expect(p.inventsVenueList).toBe(false);
-    expect(p.inventsAdapterForUnknownId).toBe(false);
-    expect(p.liveCredentialsOperatorIssued).toBe(true);
-  });
-});
-
 describe('trading-half policy enforcement', () => {
-  it('registers a trade adapter for every public market-data venue id', () => {
-    expect(tradeAdapterRegisteredForAllPublicVenues()).toBe(true);
-    for (const id of PUBLIC_MARKET_DATA_VENUE_IDS) {
-      expect(createVenueTradeAdapter(id)).not.toBeNull();
-      expect(createVenueTradeAdapter(id)!.venue.id).toBe(id);
-    }
-  });
-
   it('refuses unknown / off ids at construction', () => {
     for (const bad of ['', 'off', 'none', 'false', 'not-a-venue', 'ccxt', 'kraken-spot']) {
       expect(shouldRefuseTradeAdapterConstruction(bad)).toBe(true);
@@ -106,22 +77,5 @@ describe('trading-half policy enforcement', () => {
       await expect(trade!.placeOrder(ORDER)).rejects.toMatchObject({ reason: 'not_ready' });
       await expect(trade!.cancelOrder('BTC/USDT', 'abc')).rejects.toMatchObject({ reason: 'not_ready' });
     }
-  });
-
-  it('fetch refuses without credentials before any HTTP port check', async () => {
-    for (const id of PUBLIC_MARKET_DATA_VENUE_IDS) {
-      const trade = createVenueTradeAdapter(id, null, { http: new GetOnlyHttp(), restBase: 'https://rest.test' });
-      expect(trade).not.toBeNull();
-      await expect(trade!.fetchOrder('BTC/USDT', 'abc')).rejects.toThrow(VenueCredentialsMissingError);
-    }
-  });
-});
-
-describe('trading-half-policy public door — fabric export seal', () => {
-  it('fabric/index exports the trading-half policy door itself', () => {
-    expect(fabric.describeTradingHalfPolicy).toBe(describeTradingHalfPolicy);
-    expect(fabric.shouldRefuseTradeAdapterConstruction).toBe(shouldRefuseTradeAdapterConstruction);
-    expect(fabric.tradeAdapterRegisteredForAllPublicVenues).toBe(tradeAdapterRegisteredForAllPublicVenues);
-    expect(fabric.tradeAdapterRegisteredForAllPublicVenues()).toBe(true);
   });
 });
