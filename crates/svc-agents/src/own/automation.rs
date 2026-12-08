@@ -126,10 +126,12 @@ pub fn check_schedule_request(
     let text = js_trim(interval_minutes);
     let mut interval = None;
     if repeat == "repeat" {
-        if text.is_empty() {
-            return Err(OwnRefusal::new("agents.schedule.min_interval_unset"));
-        }
-        let Some(n) = digits(text).filter(|n| *n >= 1) else {
+        let n = if text.is_empty() {
+            Some(minimum)
+        } else {
+            digits(text)
+        };
+        let Some(n) = n.filter(|n| *n >= 1) else {
             return Err(OwnRefusal::new("agents.schedule.interval_invalid"));
         };
         if n < minimum {
