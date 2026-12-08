@@ -191,6 +191,50 @@ export const JOURNEY_CI = [
 ];
 
 /**
+ * The files only the judges read: they decide how a journeys run is judged, picked, sealed or reverted, and change
+ * nothing a journey executes (the app, the stack, a shard's setup, a test). A change to them runs the CANARY, a real
+ * run for the changed judge to read, and main's full run after the merge judges the rest (OWNER 249 (3): "a PR runs
+ * only the journeys it touches, the full suite runs on main after a merge"). Beside product code they add nothing, so
+ * that code keeps its own pick. The touch job and the seal run the default branch's copies, so a pull request can't
+ * judge itself with its own. Kept full: the shard's setup (journey-shard.sh, postgres-skip-durability.sh,
+ * assert-test-db-env.mjs), the revert's stack probe, the map and every other JOURNEY_CI file. (Failure it prevents:
+ * on 8 Dec 2026, 16 of 21 sampled PR runs of 50 or more shards were full only through these, about 199 browser
+ * journey files each; a baseline-only PR, #14669, ran them all and carried main's reds.)
+ */
+export const JUDGE_ONLY = [
+  'tooling/ci/journey-seal.mjs',
+  'tooling/ci/journey-touch.mjs',
+  'tooling/ci/journey-carry.mjs',
+  'tooling/ci/journey-carry.test.mjs',
+  'tooling/ci/journey-verdict.mjs',
+  'tooling/ci/journey-verdict.test.mjs',
+  'tooling/ci/proven-steps.json',
+  'tooling/ci/proven-steps.mjs',
+  'tooling/ci/beta-hides.mjs',
+  'tooling/ci/beta-proof-held.json',
+  'tooling/ci/tooling-reach.mjs',
+  'tooling/ci/post-merge-trust.mjs',
+  'tooling/ci/menu-reach.mjs',
+  'tooling/ci/menu-reach.test.mjs',
+  'tooling/ci/review-marker.mjs',
+  'tooling/ci/look-paths.mjs',
+  'tooling/ci/workflow-concurrency.test.mjs',
+  'tooling/ci/factory-switch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/run-jobs.mjs',
+  'tooling/ci/journeys-revert.mjs',
+  'tooling/ci/app-token.mjs',
+  'tooling/ci/bisect-main.mjs',
+  'tooling/ci/exact-revert.mjs',
+  'tooling/ci/test-judge.mjs',
+  'tooling/ci/judged-paths.mjs',
+  'tooling/ci/test-judge/JUDGE.md',
+  'docs/runbooks/journey-baseline.json',
+  'docs/runbooks/regression-issue-state.md',
+];
+/**
  * The docs a journeys run can read: the journeys index and the baseline (docs/roadmap, docs/runbooks), and every doc a
  * product source, a journey file or a script the journeys run executes names by path. A file ends without `/`, a folder
  * with it. Every other path under docs/ runs no journeys (the 9 Nov 09:41 UTC item on project-state#1574: a docs-only
@@ -511,7 +555,7 @@ export function stackImporters(paths, texts) {
   return [...new Set(out)].sort();
 }
 
-/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'none' }. `stack`: a service's own
+/** One path's kind: { kind: 'full', why, stack? } | { kind: 'file', file } | { kind: 'judge', why } | { kind: 'none' }. `stack`: a service's own
  *  stack file, which only a pull request that names a journey narrows (journeyTouch). */
 export function pathKind(path) {
   const k = kindOf(String(path));
@@ -538,6 +582,7 @@ function kindOf(p) {
   const recording = HL_RECORDING.exec(p);
   if (recording && JOURNEY_TEST.test(`apps/customer/tests/real-app/${recording[1]}.pw.mjs`))
     return { kind: 'file', file: `${recording[1]}.pw.mjs` };
+  if (JUDGE_ONLY.includes(p)) return { kind: 'judge', why: 'a file only the judges read (JUDGE_ONLY)' };
   if (JOURNEY_CI.includes(p)) return { kind: 'full', why: 'a check the journeys run uses (JOURNEY_CI)' };
   if (FACTORY_SCRIPTS.includes(p)) return { kind: 'none' };
   for (const [re, why] of FULL_RULES) if (re.test(p)) return { kind: 'full', why };
@@ -604,6 +649,7 @@ export function journeyTouch(paths, atHead = () => true, reach = null, named = n
     } else if (k.stack) stack.push({ path: printable(p), why: k.why });
     else if (k.kind === 'full') full.push({ path: printable(p), why: k.why });
     else if (k.kind === 'file' && atHead(p)) files.add(k.file);
+    else if (k.kind === 'judge') for (const f of CANARY) files.add(f);
   }
   let because;
   let byName;

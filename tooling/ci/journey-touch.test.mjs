@@ -12,6 +12,7 @@ import {
   HELPER,
   STACK_CANARY,
   JOURNEY_CI,
+  JUDGE_ONLY,
   ROOT_DEPLOY_FILE,
   RUN_FILE,
   STACK_FILE,
@@ -81,10 +82,6 @@ test('pathKind: what needs the full run, what touches only its own journey file,
     'apps/customer/tests/real-app/sub/J-bank-13.pw.mjs', // not a file the run takes by name
     '.github/workflows/real-app-journeys.yml',
     '.github/actions/test-infra/action.yml',
-    'tooling/ci/journey-seal.mjs',
-    'tooling/ci/journey-touch.mjs',
-    'tooling/ci/journey-verdict.mjs',
-    'docs/runbooks/journey-baseline.json',
     'docs/roadmap/journeys.json',
     'docs/runbooks/INCIDENT-MONEY-PATH-RUNBOOK.md', // J-ops-console-01-service-page reads it
     'tooling/profiles/test-owner-values/trade.json',
@@ -121,7 +118,7 @@ test('pathKind: what needs the full run, what touches only its own journey file,
   ])
     assert.equal(pathKind(p).kind, 'none', p);
   // Planted: the docs code reads stay full, by file and by folder.
-  for (const p of ['docs/roadmap/journeys.json', 'docs/runbooks/journey-baseline.json', 'docs/RUNNING.md', 'docs/audits/a.md'])
+  for (const p of ['docs/roadmap/journeys.json', 'docs/runbooks/other.md', 'docs/RUNNING.md', 'docs/audits/a.md'])
     assert.equal(pathKind(p).kind, 'full', p);
   assert.equal(pathKind('docs/RUNNING.md.bak').kind, 'none', 'a listed file covers only itself');
   // Planted: Markdown below the root stays full, where journeys read it.
@@ -238,7 +235,12 @@ test('drift: every tooling/ci and .github file the journeys run executes or read
   const ci = [...surface].filter((f) => f.startsWith('tooling/ci/') || f.startsWith('.github/'));
   assert.ok(ci.includes('tooling/ci/journey-verdict.mjs'), 'the surface reaches the verdict (sanity)');
   assert.ok(ci.includes('.github/actions/test-infra/action.yml') || ci.some((f) => f.startsWith('.github/actions/')), 'and the actions');
-  for (const f of ci) assert.equal(pathKind(f).kind, 'full', `${f} is part of the journeys run but would touch no journey`);
+  for (const f of ci) {
+    const k = pathKind(f).kind;
+    // A file only the judges read runs the CANARY (JUDGE_ONLY); every other one the full run.
+    if (JUDGE_ONLY.includes(f)) assert.equal(k, 'judge', f);
+    else assert.equal(k, 'full', `${f} is part of the journeys run but would touch no journey`);
+  }
   for (const f of surface) if (/^(apps|services|packages)\//.test(f)) assert.notEqual(pathKind(f).kind, 'none', f);
 });
 
@@ -784,7 +786,6 @@ test('journeyTouch, stack (theo-01 part 2): a named change to a stack file runs 
     [[STACK, 'tooling/scripts/local-test-stack.mjs'], 'a stack-wide file'],
     [[STACK, 'apps/customer/tests/real-app/journey.mjs'], 'a shared helper'],
     [[STACK, 'pnpm-lock.yaml'], 'a root build file'],
-    [[STACK, 'tooling/ci/journey-seal.mjs'], 'the judging code'],
     [[STACK_VALUES, '.github/workflows/real-app-journeys.yml'], 'the journeys workflow'],
   ]) {
     const v = journeyTouch(paths, () => true, null, named);
@@ -2543,4 +2544,34 @@ test('replay, #14591: a crate integration test, bench or example touches no jour
   for (const p of ['crates/svc-ledger/src/tests/mod.rs', 'crates/svc-ledger/src/tests.rs', 'services/svc-pay/tests/it.rs'])
     assert.notDeepEqual(pathKind(p), { kind: 'none' }, p);
   assert.ok(isTest('crates/svc-ledger/tests/it.rs') && !isTest('crates/svc-ledger/src/lib.rs'));
+});
+
+test('JUDGE_ONLY: a change only the judges read runs the CANARY, never the browser-kept set, and adds nothing beside other paths (8 Dec 2026)', () => {
+  for (const f of JUDGE_ONLY) assert.equal(pathKind(f).kind, 'judge', f);
+  const below = new Set(['J-a-01']);
+  // #14669: the journey baseline and its runbook alone ran 199 browser-kept journey files and carried main's reds.
+  const base = ['docs/runbooks/journey-baseline.json', 'docs/runbooks/regression-issue-state.md'];
+  const t = journeyTouch(base);
+  assert.equal(t.mode, 'files');
+  assert.deepEqual([...t.files].sort(), [...CANARY].sort());
+  assert.deepEqual([...pullPick(base, t, { below }).files].sort(), [...CANARY].sort());
+  // The verdict, the seal and the pick: the same.
+  for (const f of ['tooling/ci/journey-verdict.mjs', 'tooling/ci/journey-seal.mjs', 'tooling/ci/journey-touch.mjs'])
+    assert.deepEqual([...journeyTouch([f]).files].sort(), [...CANARY].sort(), f);
+  // Planted: what a journey executes stays full, beside a judge file too.
+  for (const f of ['tooling/ci/journey-shard.sh', 'tooling/ci/postgres-skip-durability.sh', 'docs/roadmap/journeys.json']) {
+    const v = journeyTouch([f, 'tooling/ci/journey-verdict.mjs']);
+    assert.equal(v.mode, 'full', f);
+    assert.deepEqual(
+      v.full.map((x) => x.path),
+      [f],
+      `${f}: the judge file is never the reason`,
+    );
+  }
+  // Beside product code no map narrows, only the product path is the reason.
+  const mixed = journeyTouch(['tooling/ci/journey-verdict.mjs', 'apps/customer/src/app/App.tsx']);
+  assert.deepEqual(
+    mixed.full.map((x) => x.path),
+    ['apps/customer/src/app/App.tsx'],
+  );
 });
