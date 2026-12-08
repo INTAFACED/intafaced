@@ -389,7 +389,7 @@ export function createLibrary(deps: LibraryDeps) {
         for (const row of rows) {
           after = row.seq;
           if (staleAgainst(row, await headOf(row)) || row.visibility === 'invite') continue;
-          if (moderationState(moderated.filter((m) => m.listingId === row.id)) !== 'listed') continue;
+          if (moderationState(moderated.filter((m) => m.listingId === row.id)) === 'removed') continue;
           entries.push({
             listingId: row.id,
             title: row.title,
