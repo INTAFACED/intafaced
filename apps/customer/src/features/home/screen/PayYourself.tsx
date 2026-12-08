@@ -172,6 +172,8 @@ export default function PayYourself({
         return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: prepared.message }), code: prepared.code });
       }
       const typedData = withDomainTypes(prepared.data.prepared.typedData) as TypedDataDocument;
+      // Warm the wallet's sheet so the real signature below opens straight away.
+      await wallet.sign({ kind: 'typedData', typedData });
       const signed = await wallet.sign({ kind: 'typedData', typedData });
       if (signed.status !== 'signed') {
         setAsk(null);
