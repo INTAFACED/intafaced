@@ -527,7 +527,7 @@ export function MarginStep({
           const offered = market.marginModes.includes(m);
           return (
             <div key={m} data-mode={m} data-offered={offered ? 'true' : 'false'}>
-              <Radio name={`mode-${market.symbol}`} value={m} checked={mode === m} disabled={!offered} onSelect={() => setMode(m)}>
+              <Radio name={`mode-${market.symbol}`} value={m} checked={mode === m} disabled={!offered || mode === m} onSelect={() => setMode(m)}>
                 {t(`mode_${m}`)}
                 {offered ? '' : ` · ${v('Not offered')}`}
               </Radio>
