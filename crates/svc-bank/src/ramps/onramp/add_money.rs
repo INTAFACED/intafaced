@@ -675,7 +675,7 @@ pub struct PageAnswer {
 pub fn approved(d: &Deps<'_>, o: &Onramp<'_>, onramp_id: &str) -> Result<PageAnswer, Refusal> {
     let partner = wired(o)?;
     let (r, onramp) = partner_row(d, partner, onramp_id)?;
-    let moved = if r.status == "opened" {
+    let moved = if r.status == "pending" {
         with(d.store, |c| {
             c.query(
                 &format!(
