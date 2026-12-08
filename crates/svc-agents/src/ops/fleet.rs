@@ -354,7 +354,7 @@ fn counts(rows: &[FleetRow]) -> Json {
         ("ownerless", n(&|r| r.owner_id.is_none())),
         (
             "unmanaged",
-            n(&|r| r.owner_id.is_none() && r.kind != "product"),
+            n(&|r| r.owner_id.is_none() && r.kind == "product"),
         ),
         (
             "disabled",
