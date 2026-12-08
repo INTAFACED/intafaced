@@ -125,7 +125,7 @@ function Body({ list, hidden, retry }: { list: List; hidden: boolean; retry: () 
   const failed = list.missing.filter((entry) => entry.state === 'failed');
   // Each sentence carries its own language and direction (Copy): an English fallback on a right-to-left page keeps
   // its full stop and brackets where English puts them.
-  const noneKey = list.missing.length === 0 ? 'Work nothing' : 'Work nothing so far';
+  const noneKey = list.missing.length === 0 ? 'Work nothing so far' : 'Work nothing';
   const names = (entries: typeof list.missing) => entries.map((entry) => t(SOURCE_NAME[entry.source])).join(', ');
   return (
     <>
