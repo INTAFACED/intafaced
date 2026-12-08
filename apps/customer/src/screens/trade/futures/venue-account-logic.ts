@@ -81,7 +81,7 @@ export function billsOf(input: {
     for (const part of l.parts)
       bills.push({
         kind: 'liquidation',
-        venueRef: part.partId,
+        venueRef: l.liquidationId,
         liquidationId: l.liquidationId,
         symbol: l.symbol,
         amount: part.fee,
