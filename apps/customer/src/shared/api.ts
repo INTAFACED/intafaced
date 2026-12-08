@@ -15,6 +15,9 @@ import {
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
 import { uiMessage, type UiMessage } from './ui-copy';
+import { callUrl, primeUrl, restUrl, type PrimeRead } from './api-address';
+
+export type { PrimeRead };
 
 export type RefusalReason =
   'unauthorized' | 'forbidden' | 'not_mounted' | 'not_supported' | 'unreachable' | 'invalid_response' | 'aborted' | 'error' | 'uncertain';
@@ -92,6 +95,37 @@ export function authoredRefusal(reason: RefusalReason, messageCopy: UiMessage, s
   return { ok: false, reason, message: uiMessage(messageCopy), messageCopy, ...(status === undefined ? {} : { status }) };
 }
 
+/**
+ * Early reads: a read a page will make as it opens, sent at once beside the others instead of
+ * after the parts it waits behind. The first identical GET (same address, token and cookie mode) within PRIMED_MS takes
+ * its answer, once; any later one, and every poll after it, goes to the service as before. A primed read that failed or
+ * aged is sent again. Nothing reads a primed answer but that one caller, so what a page shows is what it would have read.
+ */
+const PRIMED_MS = 10_000;
+type Primed = Map<string, { at: number; response: Promise<Response | null> }>;
+/**
+ * Where primed answers wait: one map on the page, shared with the boot script (app/boot.ts deskReadsScript), which sends
+ * the desk's reads before this file has even loaded. Its keys are `primedKey`'s.
+ */
+export const PRIMED_GLOBAL = '__ifcPrimed';
+const primed = ((globalThis as Record<string, unknown>)[PRIMED_GLOBAL] ??= new Map()) as Primed;
+const primedKey = (url: string, token: string | undefined, credentials: string) => `${credentials} ${token ?? ''} ${url}`;
+function takePrimed(key: string): Promise<Response | null> | undefined {
+  const kept = primed.get(key);
+  if (!kept) return undefined;
+  primed.delete(key);
+  return performance.now() - kept.at < PRIMED_MS ? kept.response : undefined;
+}
+/** The primed answer, or a refusal the moment the caller stops waiting. */
+function untilAborted<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 /** Picks a bearer for one call by procedure name. Set by the feature that holds such tokens; none by default. */
 export type ScopedBearer = (module: string, procedure: string) => string | undefined;
 let scopedBearer: ScopedBearer | null = null;
@@ -147,14 +181,17 @@ export function createApiClient(
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
     const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
     try {
-      const response = await fetcher(url, {
-        method,
-        headers,
-        credentials: options.credentials ?? 'same-origin',
-        signal: controller.signal,
-        ...(requestOptions.keepalive ? { keepalive: true } : {}),
-        ...(input === undefined ? {} : { body: JSON.stringify(input) }),
-      });
+      const kept = method === 'GET' ? takePrimed(primedKey(url, token, options.credentials ?? 'same-origin')) : undefined;
+      const response =
+        (kept && (await untilAborted(kept, controller.signal))) ??
+        (await fetcher(url, {
+          method,
+          headers,
+          credentials: options.credentials ?? 'same-origin',
+          signal: controller.signal,
+          ...(requestOptions.keepalive ? { keepalive: true } : {}),
+          ...(input === undefined ? {} : { body: JSON.stringify(input) }),
+        }));
       let body: unknown;
       try {
         body = JSON.parse(await response.text());
@@ -294,15 +331,7 @@ export function createApiClient(
       // The record's own `accept` checks (every caller's), then this caller's: a reply either refuses reads as unverified.
       const schema = output.refine((data) => replyAccepted(record, data) && (accept === undefined || accept(data)));
       const base = `/api/${encodeURIComponent(record.module)}/trpc/${encodeURIComponent(record.path)}`;
-      if (record.kind === 'query')
-        return request(
-          `${base}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`,
-          'GET',
-          schema,
-          undefined,
-          false,
-          rest,
-        );
+      if (record.kind === 'query') return request(callUrl(record, input), 'GET', schema, undefined, false, rest);
       const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
       const send = (body: unknown) => request(base, 'POST', schema, body, false, bearer === undefined ? rest : { ...rest, bearer });
       if (record.module === 'identity' && record.path === 'stepUp.begin')
@@ -314,9 +343,33 @@ export function createApiClient(
       return send(input ?? {});
     },
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
-      const query = new URLSearchParams();
-      for (const [key, value] of Object.entries(opts.query ?? {})) if (value !== undefined) query.set(key, String(value));
-      return request(`/api/v1${path}${query.size ? `?${query}` : ''}`, opts.method ?? 'GET', schema, opts.body, true, opts);
+      return request(restUrl(path, opts.query), opts.method ?? 'GET', schema, opts.body, true, opts);
+    },
+    /**
+     * Sends a read the page is about to make (early reads, above) with this client's token: a procedure query
+     * (`{ record, input }`) or a REST read (`{ path, query }`), addressed exactly as `call` and `rest` address it. Resolves
+     * to the raw response (null when it failed), which the primer may read only through `clone()`, before it settles.
+     */
+    prime(read: PrimeRead): Promise<Response | null> {
+      const url = primeUrl(read);
+      const token = options.token?.();
+      const credentials = options.credentials ?? 'same-origin';
+      const key = primedKey(url, token, credentials);
+      const kept = primed.get(key);
+      if (kept && performance.now() - kept.at < PRIMED_MS) return kept.response;
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
+      const response = fetcher(url, {
+        method: 'GET',
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+        credentials,
+        signal: controller.signal,
+      }).then(
+        (answer) => answer,
+        () => null,
+      );
+      primed.set(key, { at: performance.now(), response });
+      return response;
     },
     scopedRest<T>(module: string, path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       const query = new URLSearchParams();

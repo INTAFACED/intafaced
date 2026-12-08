@@ -13,7 +13,7 @@ export { sessionSchema } from '@intafaced/contracts/customer-session-session-res
 export type Session = z.infer<typeof sessionSchema>;
 
 /** One lock name for every tab of this origin, so two tabs never rotate the same cookie at once. */
-const REFRESH_LOCK = 'ifc-session-refresh';
+export const REFRESH_LOCK = 'ifc-session-refresh';
 /** Cross-tab announcements: a rotated access token for the same user, and logout. Memory to memory; nothing is stored. */
 const SESSION_CHANNEL = 'ifc-session';
 
@@ -107,6 +107,18 @@ function browserLocks(): LockManagerLike | undefined {
 }
 
 /**
+ * The boot refresh the boot script sent on the desk's addresses before this file loaded (app/boot.ts deskReadsScript):
+ * the same call under the same lock, its answer (null when it never arrived) kept here for the page's first refresh.
+ */
+export const EARLY_REFRESH_GLOBAL = '__ifcEarlyRefresh';
+function takeEarlyRefresh(): Promise<Response | null> | undefined {
+  const page = globalThis as Record<string, unknown>;
+  const early = page[EARLY_REFRESH_GLOBAL] as Promise<Response | null> | undefined;
+  delete page[EARLY_REFRESH_GLOBAL];
+  return early;
+}
+
+/**
  * Refresh the access token from the cookie alone: no body token, credentials included.
  * - One flight at a time inside the tab (callers share the promise).
  * - Across tabs, a Web Lock serialises the flights. Where Web Locks is missing, only the in-tab flight remains and the
@@ -116,10 +128,16 @@ function browserLocks(): LockManagerLike | undefined {
 export function createSessionRefresher(
   options: { fetch?: typeof fetch; locks?: LockManagerLike | null; timeoutMs?: number; retryDelayMs?: number } = {},
 ) {
+  const send = options.fetch ?? globalThis.fetch.bind(globalThis);
   const api = createApiClient({
     credentials: 'include',
     timeoutMs: options.timeoutMs ?? REFRESH_TIMEOUT_MS,
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    // The first plain refresh takes the boot script's answer when it sent one (EARLY_REFRESH_GLOBAL); else, or when that
+    // one failed to arrive, it goes out as always.
+    fetch: (url, init) => {
+      const early = String(url).endsWith('/auth.refresh') && init?.body === '{}' ? takeEarlyRefresh() : undefined;
+      return early ? early.then((answer) => answer ?? send(url, init)) : send(url, init);
+    },
   });
   const retryDelayMs = options.retryDelayMs ?? REFRESH_RETRY_MS;
   let flight: Promise<RefreshOutcome> | null = null;
