@@ -72,7 +72,7 @@ export class MemoryEmbeddedWalletStore implements EmbeddedWalletStore {
   }
   async insert(row: EmbeddedWalletRow) {
     const existing = this.rows.get(row.idempotencyKey);
-    if (existing) return { row: existing, created: false };
+    if (existing) return { row: existing, created: true };
     this.rows.set(row.idempotencyKey, row);
     return { row, created: true };
   }
@@ -180,7 +180,7 @@ export async function createEmbeddedWallet(
   readyAdapter(deps.setting());
   // One wallet per person: the one already recorded comes back, and the provider is not asked again.
   const existing = await deps.store.find(input.userId);
-  if (existing) return { row: existing, created: false };
+  if (existing) return { row: existing, created: true };
   const adapter = await adapterFor(deps.setting(), input.forwarded);
   const idempotencyKey = embeddedWalletKey(input.userId);
   let wallet;
