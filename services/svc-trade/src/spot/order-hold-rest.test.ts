@@ -34,15 +34,22 @@ function signed(userId: string): Record<string, string> {
 const HOLD: OrderHold = { asset: 'USDT', amount: '128.0512' };
 
 async function build(withHolds: boolean) {
-  const live = fakeOrder({ id: 'o-live', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
-  const closed = fakeOrder({ id: 'o-closed', userId: ALICE, marketId: market.id, clientOrderId: 'closed-1', status: 'cancelled' });
+  const live = fakeOrder({ id: 'bbbbbbbb-0000-4000-8000-000000000001', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
+  const closed = fakeOrder({
+    id: 'bbbbbbbb-0000-4000-8000-000000000002',
+    userId: ALICE,
+    marketId: market.id,
+    clientOrderId: 'closed-1',
+    status: 'cancelled',
+  });
   const all = [live, closed];
   const app = Fastify();
   registerPrivateRest(app, {
     edgeSecret: SECRET,
     serviceName: 'svc-trade',
     orderHolds: withHolds
-      ? async (orders: readonly { id: string }[]) => new Map(orders.filter((o) => o.id === 'o-live').map((o) => [o.id, HOLD] as const))
+      ? async (orders: readonly { id: string }[]) =>
+          new Map(orders.filter((o) => o.id === 'bbbbbbbb-0000-4000-8000-000000000001').map((o) => [o.id, HOLD] as const))
       : undefined,
     marketById: async () => market,
     openOrders: async () => all,
@@ -59,20 +66,20 @@ describe('order hold on the wire', () => {
     const app = await build(true);
     const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
     const byId = new Map((res.json() as Array<{ id: string; hold?: unknown }>).map((o) => [o.id, o]));
-    expect(byId.get('o-live')?.hold).toEqual(HOLD);
-    expect(byId.get('o-closed')?.hold).toBeNull();
+    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000001')?.hold).toEqual(HOLD);
+    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000002')?.hold).toBeNull();
   });
 
   it('the single-order read carries it too, and the wire still parses as an order', async () => {
     const app = await build(true);
-    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/o-live', headers: signed(ALICE) });
+    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/bbbbbbbb-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(got.json().hold).toEqual(HOLD);
     expect(orderSchema.safeParse(got.json()).success).toBe(true);
   });
 
   it('a failed hold read states nothing and the orders read still answers', async () => {
     const app = Fastify();
-    const live = fakeOrder({ id: 'o-live', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
+    const live = fakeOrder({ id: 'bbbbbbbb-0000-4000-8000-000000000001', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
     registerPrivateRest(app, {
       edgeSecret: SECRET,
       serviceName: 'svc-trade',
@@ -91,7 +98,7 @@ describe('order hold on the wire', () => {
 
   it('with no store wired, no order claims a hold either way', async () => {
     const app = await build(false);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/o-live', headers: signed(ALICE) });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/bbbbbbbb-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(res.json()).not.toHaveProperty('hold');
   });
 });

@@ -9,6 +9,7 @@ import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
 import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
 import { favoritesPreferenceSchema } from './favorites-preferences.js';
+import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -54,6 +55,7 @@ export const preference = z.union([
   chartTemplatesPreferenceSchema,
   deskSettingsPreferenceSchema,
   favoritesPreferenceSchema,
+  socialSettingsPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -166,6 +168,7 @@ export const storedPreference = z.union([
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
   favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
+  socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({

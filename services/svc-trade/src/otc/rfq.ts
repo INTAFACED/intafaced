@@ -246,24 +246,6 @@ export function parseRequiredOtcSize(raw: string | null | undefined): Amount {
   }
 }
 
-/** Blank price is not a quote — never invent a mid. */
-export function parseRequiredOtcPrice(raw: string | null | undefined): Amount {
-  const s = (raw ?? '').trim();
-  if (!s) {
-    throw new OtcError('Professional RFQ price is required — refuse rather than invent a mid', 'trade.rfq_missing_price');
-  }
-  try {
-    const px = parseAmount(s);
-    if (px <= 0n) {
-      throw new OtcError('OTC mid price must be strictly positive', 'trade.otc_invalid_price');
-    }
-    return px;
-  } catch (err) {
-    if (err instanceof OtcError) throw err;
-    throw new OtcError('Professional RFQ price is not a valid decimal string — refuse rather than invent a mid', 'trade.otc_invalid_price');
-  }
-}
-
 export type FirmRfqLifecycle = 'open' | 'bound' | 'expired' | 'settled';
 
 export function expireOtcQuote(input: { lifecycle: FirmRfqLifecycle }): FirmRfqLifecycle {

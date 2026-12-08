@@ -43,7 +43,7 @@ export function readKybApplicationDueDays(env: Record<string, string | undefined
 const ALL_SECTIONS = ['company_details', 'people', 'owners', 'documents', 'questionnaires'] as const;
 
 /** Company details always; the other sections only when the type's published requirements call for them. */
-export function requiredSectionsFor(
+function requiredSectionsFor(
   req: Pick<KybEntityTypeRequirements, 'documentKeys' | 'peopleRoles' | 'questionnaireKeys'>,
 ): KybApplicationSection[] {
   const sections: KybApplicationSection[] = ['company_details'];

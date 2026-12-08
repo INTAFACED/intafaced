@@ -349,6 +349,9 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     await expect(deskChart.getByRole('button', { name: 'Templates' })).toHaveCount(0);
     await expect(deskChart.getByRole('button', { name: 'Indicators' })).toHaveCount(0);
     await expect(deskStyles.locator('[aria-pressed="true"]')).toHaveCount(1);
+    // The step ends on the desk's chart drawn on its own options: its ETH/USDT prices plotted, not the skeleton.
+    await expect(deskChart.getByTestId('dk-chart-skeleton')).toHaveCount(0);
+    await expect(deskChart.getByRole('img', { name: 'Price chart of ETH/USDT', exact: true })).toBeVisible();
   } finally {
     await other.close();
   }

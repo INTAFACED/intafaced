@@ -1424,7 +1424,7 @@ export function memoryLiquidationAttemptStore(): LiquidationAttemptStore {
  * D-margin-07: collateral left after the rung's loss. A closing rung hands it back as `residualRelease`
  * (its `marginRemaining` is 0); a partial rung keeps it as `marginRemaining` (its `residualRelease` is 0).
  */
-export function feeLeftoverCollateral(decision: { marginRemaining: Amount; residualRelease: Amount }): Amount {
+function feeLeftoverCollateral(decision: { marginRemaining: Amount; residualRelease: Amount }): Amount {
   return decision.marginRemaining + decision.residualRelease;
 }
 
@@ -1432,7 +1432,7 @@ export function feeLeftoverCollateral(decision: { marginRemaining: Amount; resid
  * D-margin-07: the fee decision a new rung records. Charges nothing (no recipe until J-3); the plan's
  * recipes are unchanged. `undefined` fraction (not wired) records nothing.
  */
-export function rungFeeDecision(
+function rungFeeDecision(
   fraction: Amount | null | undefined,
   rungId: string,
   sizeClosed: Amount,

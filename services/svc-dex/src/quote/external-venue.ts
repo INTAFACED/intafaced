@@ -145,7 +145,7 @@ export interface ExternalVenueConfig {
 const DELIMITERS = /[-/_:]/g;
 
 /** Substitute the symbol and limit tokens. Every value is URL-encoded. */
-export function renderDepthUrl(template: string, symbol: string, limit: number): string {
+function renderDepthUrl(template: string, symbol: string, limit: number): string {
   const compact = symbol.replace(DELIMITERS, '').toUpperCase();
   const tokens: Record<string, string> = {
     '{symbol}': symbol,

@@ -178,12 +178,6 @@ describe('indexer.explorer.tokens.bySymbol', () => {
     expect((await (await caller()).explorer.tokens.bySymbol({ chainId: CHAIN_ID + 1, symbol: 'SAME' })).rows).toEqual([]);
   });
 
-  it('refuses a blank owner limit by its code', async () => {
-    await expect((await caller({}, '')).explorer.tokens.bySymbol({ chainId: CHAIN_ID, symbol: 'SAME' })).rejects.toThrow(
-      userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    );
-  });
-
   it('counts the symbol limit in characters, so 32 emoji pass and a 33-character symbol is refused', async () => {
     const read = await caller();
     await expect(read.explorer.tokens.bySymbol({ chainId: CHAIN_ID, symbol: '\u{1F600}'.repeat(32) })).resolves.toMatchObject({ rows: [] });

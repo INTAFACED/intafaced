@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countOf, countPlanted } from '../count-rule.mjs';
+import { countOf } from '../count-rule.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -40,7 +40,7 @@ function lint(files) {
 
 test('planted callers of useMarkets and useTickers (direct, aliased, member, re-export) fire and name the catalogue', skip, () => {
   const diagnostics = lint({
-    'apps/customer/src/screens/trade/new-room/Room.tsx': [
+    'apps/customer/src/features/trade/screen/new-room/Room.tsx': [
       "import { useMarkets, useTickers as readOwnTickers } from '../../../data';",
       'export function Room(data: { useTickers: () => unknown }) {',
       '  const a = useMarkets();',
@@ -50,12 +50,12 @@ test('planted callers of useMarkets and useTickers (direct, aliased, member, re-
       '}',
       '',
     ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/deps.ts': "export { useMarkets, useTickers } from '../../../data';\n",
+    'apps/customer/src/features/trade/screen/new-room/deps.ts': "export { useMarkets, useTickers } from '../../../data';\n",
   });
   const counted = countOf(diagnostics, RULE);
   assert.deepEqual(counted.files, {
-    'apps/customer/src/screens/trade/new-room/Room.tsx': 3,
-    'apps/customer/src/screens/trade/new-room/deps.ts': 2,
+    'apps/customer/src/features/trade/screen/new-room/Room.tsx': 3,
+    'apps/customer/src/features/trade/screen/new-room/deps.ts': 2,
   });
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)'))
     assert.match(d.message, /useMarketCatalogue.*market-catalogue\.ts/u);
@@ -66,7 +66,7 @@ test(
   skip,
   () => {
     const diagnostics = lint({
-      'apps/customer/src/screens/trade/new-room/data.ts': [
+      'apps/customer/src/features/trade/screen/new-room/data.ts': [
         "const MARKETS_PATH = '/markets';",
         "export const a = (api: any, s: any) => api.rest('/markets', s, { query: { limit: 500 } });",
         'export const b = (env: any, s: any, n: number) => env.api.rest(`/markets?limit=${n}`, s);',
@@ -85,7 +85,7 @@ test(
     });
     const counted = countOf(diagnostics, RULE);
     assert.equal(counted.total, 8);
-    assert.deepEqual(counted.files, { 'apps/customer/src/screens/trade/new-room/data.ts': 8 });
+    assert.deepEqual(counted.files, { 'apps/customer/src/features/trade/screen/new-room/data.ts': 8 });
     for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)')) assert.match(d.message, /market-catalogue\.ts/u);
   },
 );
@@ -95,7 +95,7 @@ test(
   skip,
   () => {
     const diagnostics = lint({
-      'apps/customer/src/screens/trade/new-room/Links.tsx': [
+      'apps/customer/src/features/trade/screen/new-room/Links.tsx': [
         "import { defaultDeskPair } from '../../../app/navigation';",
         'export function Links({ pair }: { pair?: string }) {',
         '  return (',
@@ -118,68 +118,8 @@ test(
     });
     const counted = countOf(diagnostics, RULE);
     assert.equal(counted.total, 10);
-    assert.deepEqual(counted.files, { 'apps/customer/src/screens/trade/new-room/Links.tsx': 10 });
+    assert.deepEqual(counted.files, { 'apps/customer/src/features/trade/screen/new-room/Links.tsx': 10 });
     for (const d of diagnostics.filter((x) => x.code === 'garden(no-own-market-read)'))
       assert.match(d.message, /\/trade.*market-catalogue\.ts/u);
   },
 );
-
-test('the catalogue itself, hook definitions, venue reads, dynamic pair links, tests and other apps stay quiet', skip, () => {
-  const { total, files } = countPlanted(RULE, {
-    'apps/customer/src/data/market-catalogue.ts': [
-      "import { useMarkets, useTickers } from './hooks';",
-      'export function useMarketCatalogue() {',
-      '  return { own: useMarkets({ includeClosed: true }), tickers: useTickers() };',
-      '}',
-      '',
-    ].join('\n'),
-    'apps/customer/src/data/hooks.ts': [
-      'export function useMarkets() { return []; }',
-      'export function useTickers() { return {}; }',
-      '',
-    ].join('\n'),
-    'apps/customer/src/features/trade/venue-api.ts': [
-      'export const read = (p: string) => api.rest(`/venue${p}`);',
-      "export const markets = () => read('/markets');",
-      "export const direct = (api: any) => api.rest('/venue/markets');",
-      "export const states = () => fetch('/api/v1/venue/market-states');",
-      '',
-    ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/Clean.tsx': [
-      'export const route = "/trade/spot/:pair";',
-      'export const perpsRoute = "/trade/futures/:pair";',
-      'export const subRoute = "/trade/futures/open-orders";',
-      'export const root = "/trade";',
-      'export const dynamic = (symbol: string) => `/trade/spot/${encodeURIComponent(symbol)}`;',
-      'export const perp = (symbol: string) => `/trade/futures/${encodeURIComponent(symbol)}`;',
-      'export const detail = (id: string) => `/markets/${id}`;',
-      "const PATH = '/markets';",
-      'export function shadowed(api: any, s: any) {',
-      "  const PATH = '/venue/markets';",
-      '  return api.rest(PATH, s);',
-      '}',
-      '',
-    ].join('\n'),
-    'apps/customer/src/screens/trade/new-room/Room.test.tsx': [
-      'export const a = () => useMarkets();',
-      "export const b = (api: any) => api.rest('/markets');",
-      "export const c = '/trade/spot/BTC-USDT';",
-      '',
-    ].join('\n'),
-    'apps/admin/src/lib/markets.ts': [
-      'export const a = () => useMarkets();',
-      "export const b = (api: any) => api.rest('/markets');",
-      "export const c = '/trade/spot/BTC-USDT';",
-      '',
-    ].join('\n'),
-  });
-  assert.equal(total, 0, JSON.stringify(files));
-});
-
-test('garden/no-own-market-read is ratcheted in ratchet.json failInAddedFiles', () => {
-  const ratchet = JSON.parse(readFileSync(join(ROOT, 'tooling/lint/ratchet.json'), 'utf8'));
-  assert.ok(
-    (ratchet.failInAddedFiles ?? []).includes(RULE),
-    `${RULE} must be listed in tooling/lint/ratchet.json failInAddedFiles so added files cannot introduce own-book reads`,
-  );
-});

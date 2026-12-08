@@ -5,11 +5,11 @@
  */
 const HOST_DISPATCH_RECEIPT = '/host-dispatch.json';
 const HOST_ROLES = ['apex', 'app', 'join'] as const;
-export type HostRole = (typeof HOST_ROLES)[number];
+type HostRole = (typeof HOST_ROLES)[number];
 const RECEIPT_SCHEMA_VERSION = 1;
 
 /** The receipt's free-text detail (network errors, edge paths) stays in the receipt: the public room shows the typed code. */
-export type HostRow = { role: HostRole; host: string | null; result: string };
+type HostRow = { role: HostRole; host: string | null; result: string };
 export type HostDispatchView = {
   /** 'receipt' when the deployment's receipt was read, else the typed code it could not be read with. */
   source: 'receipt' | 'host.receipt_missing' | 'host.receipt_invalid' | 'host.receipt_unreadable';
@@ -43,7 +43,7 @@ function unreadable(source: Exclude<HostDispatchView['source'], 'receipt'>): Hos
  * The view of a receipt body. A body that is not a version-1 receipt naming its hosts is `host.receipt_invalid`, and so
  * is one naming a plain-http host without saying it is a LOCAL TEST receipt: only the local stack checks http hosts.
  */
-export function hostDispatchView(body: unknown): HostDispatchView {
+function hostDispatchView(body: unknown): HostDispatchView {
   const receipt = record(body);
   const hosts = Array.isArray(receipt?.hosts) ? receipt.hosts.map(record) : null;
   const checkedAt = text(receipt?.checkedAt);
@@ -77,7 +77,7 @@ export function hostDispatchView(body: unknown): HostDispatchView {
 const TIMEOUT_MS = 10_000;
 
 /** Reads the published receipt. A static host answers an unknown path with the app's index, so only JSON counts as one. */
-export async function readHostDispatch(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<HostDispatchView> {
+async function readHostDispatch(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)): Promise<HostDispatchView> {
   let response: Response;
   try {
     response = await fetcher(HOST_DISPATCH_RECEIPT, {

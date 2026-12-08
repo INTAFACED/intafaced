@@ -514,6 +514,9 @@ const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLElement | null>();
  * its title. `alert` marks a confirmation that interrupts (send money, delete): it is announced as an alert dialog.
  * An element inside marked `data-autofocus` takes the focus when it opens, its text selected when it is a field;
  * otherwise the browser gives it to the first key, the Close button.
+ * With `moveHint` its head is a handle that moves it, as a flyover's is: dragged by the pointer, or focused and moved a
+ * step at a time with the arrow keys (the hint says so to a reader). It stays whole on the screen; it opens where it
+ * always does.
  */
 export function Dialog({
   title,
@@ -522,12 +525,15 @@ export function Dialog({
   alert = false,
   pressOutside = false,
   returnTo,
+  moveHint,
   children,
   'data-testid': testId,
 }: {
   title: React.ReactNode;
   onClose: () => void;
   closeLabel: string;
+  /** Makes the head a handle that moves the dialog; the words tell a reader how (the arrow keys). */
+  moveHint?: string;
   /** Where focus goes once the dialog is gone, for an opener that does not stay (an item of a menu, which closes). */
   returnTo?: () => HTMLElement | null;
   /** A confirmation before a step that cannot be undone: role `alertdialog`. */
@@ -579,15 +585,109 @@ export function Dialog({
       }}
     >
       <header className="lt-sheet-head">
-        <h2 id={titleId} className="lt-sheet-title">
-          {title}
-        </h2>
+        {moveHint ? (
+          <MoveHandle dialog={ref} hint={moveHint}>
+            <h2 id={titleId} className="lt-sheet-title">
+              {title}
+            </h2>
+          </MoveHandle>
+        ) : (
+          <h2 id={titleId} className="lt-sheet-title">
+            {title}
+          </h2>
+        )}
         <button type="button" className="lt-button lt-button-secondary" aria-label={closeLabel} onClick={onClose}>
           ×
         </button>
       </header>
       <div className="lt-sheet-body">{children}</div>
     </dialog>
+  );
+}
+
+/** One arrow key's move of a dialog, in CSS pixels. */
+const DIALOG_STEP = 16;
+
+/**
+ * Where a dialog moved by `by` from `at` comes to rest: the same move, cut so the box `box` (where it is drawn now) stays
+ * whole inside the window `room`. A box larger than the window keeps its start edge in it.
+ */
+function keptInView(
+  { at, by }: { at: { x: number; y: number }; by: { x: number; y: number } },
+  box: { left: number; top: number; right: number; bottom: number },
+  room: { width: number; height: number },
+) {
+  const along = (move: number, [start, end, size]: readonly [number, number, number]) => {
+    const least = -start;
+    return Math.min(Math.max(move, least), Math.max(size - end, least));
+  };
+  return { x: at.x + along(by.x, [box.left, box.right, room.width]), y: at.y + along(by.y, [box.top, box.bottom, room.height]) };
+}
+
+/** The head of a dialog that moves: a handle the pointer drags, and that the arrow keys move while it has focus. */
+function MoveHandle({
+  dialog,
+  hint,
+  children,
+}: {
+  dialog: React.RefObject<HTMLDialogElement | null>;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  const hintId = React.useId();
+  const at = React.useRef({ x: 0, y: 0 });
+  const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const move = (dx: number, dy: number) => {
+    const d = dialog.current;
+    if (!d) return;
+    at.current = keptInView({ at: at.current, by: { x: dx, y: dy } }, d.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    d.style.transform = `translate(${at.current.x}px, ${at.current.y}px)`;
+  };
+  const STEPS: Record<string, [number, number]> = {
+    ArrowLeft: [-DIALOG_STEP, 0],
+    ArrowRight: [DIALOG_STEP, 0],
+    ArrowUp: [0, -DIALOG_STEP],
+    ArrowDown: [0, DIALOG_STEP],
+  };
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-roledescription="draggable"
+      aria-describedby={hintId}
+      className="lt-dialog-move"
+      onKeyDown={(event) => {
+        const step = STEPS[event.key];
+        if (!step) return;
+        event.preventDefault();
+        move(step[0], step[1]);
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const from = drag.current;
+        if (!from || from.id !== event.pointerId) return;
+        move(event.clientX - from.x, event.clientY - from.y);
+        drag.current = { id: from.id, x: event.clientX, y: event.clientY };
+      }}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
+    >
+      {children}
+      <span id={hintId} hidden>
+        {hint}
+      </span>
+    </div>
   );
 }
 
@@ -891,17 +991,28 @@ export function DecimalInput({
   const props = figure ? { ...given, readOnly: true, tabIndex: -1 } : given;
   const { draft, setDraft, refusesKey } = useDecimalDraft(props.value);
   const refusal = draft?.refused ? refusalWords(draft.refused, props.precision) : undefined;
-  if (label === undefined)
+  if (label === undefined) {
+    // A bare box has no room for the words, so it says them out of sight, as the labelled field's alert does.
+    const refusalId = `${props.id ?? auto}-refusal`;
     return (
-      <DecimalBox
-        {...props}
-        draft={draft}
-        setDraft={setDraft}
-        refusesKey={refusesKey}
-        aria-invalid={refusal ? true : props['aria-invalid']}
-        title={refusal ?? props.title}
-      />
+      <>
+        <DecimalBox
+          {...props}
+          draft={draft}
+          setDraft={setDraft}
+          refusesKey={refusesKey}
+          aria-invalid={refusal ? true : props['aria-invalid']}
+          aria-describedby={[props['aria-describedby'], refusal ? refusalId : null].filter(Boolean).join(' ') || undefined}
+          title={refusal ?? props.title}
+        />
+        {refusal ? (
+          <span id={refusalId} className="lt-sr" role="alert">
+            {refusal}
+          </span>
+        ) : null}
+      </>
     );
+  }
   const id = props.id ?? auto;
   const shownError = error ?? refusal;
   const describedBy =

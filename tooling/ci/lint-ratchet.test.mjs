@@ -1,3 +1,4 @@
+// tooling-tests: first. It takes about 30 s on CI (#14528).
 // The lint ratchet on planted pull requests in a throwaway repository: a rise fails and names the rule, a rise paid for
 // in the same file passes, a change that switches the rule off in its own .oxlintrc.json is still judged by main's, a
 // moved function passes, no rule only prints (a printOnly key left in ratchet.json excuses nothing), a new fixed wait
@@ -170,7 +171,7 @@ test("main's ratchet.json fails a new fixed wait in a journey and in a unit test
 test('a copy rule fails a planted promise in the Trade lane', skip, () => {
   const r = repo(ENFORCING);
   try {
-    const { code, out } = r.pr({ 'apps/customer/src/screens/trade/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
+    const { code, out } = r.pr({ 'apps/customer/src/features/trade/screen/x/copy.ts': "export const a = { title: 'Coming soon' };\n" });
     assert.equal(code, 1, out);
     assert.match(out, /garden\/no-promise-copy rose from 0 to 1/u);
   } finally {

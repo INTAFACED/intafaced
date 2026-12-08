@@ -23,7 +23,7 @@ import {
 type Principal = NonNullable<Context['principal']>;
 type KeyScope = 'quant:read' | 'quant:run';
 
-export const QUANT_KEY_API: Readonly<Record<string, KeyScope>> = {
+const QUANT_KEY_API: Readonly<Record<string, KeyScope>> = {
   'studio.list': 'quant:read',
   'studio.get': 'quant:read',
   'backtest.history': 'quant:read',

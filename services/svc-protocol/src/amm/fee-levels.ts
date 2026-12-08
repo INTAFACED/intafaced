@@ -47,7 +47,7 @@ export function requireFeeCapWei(cap: bigint | null | undefined): bigint {
  * transaction stays includable that long. The wallet pays the base fee actually charged plus the priority fee, never
  * this most.
  */
-export const BASE_FEE_HEADROOM = 2n;
+const BASE_FEE_HEADROOM = 2n;
 
 function level(baseFee: bigint, priority: bigint, cap: bigint): ProtocolSwapFeeLevel {
   const most = baseFee * BASE_FEE_HEADROOM + priority;

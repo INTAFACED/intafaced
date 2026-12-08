@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import { MAX_AMOUNT, SCALE } from '@intafaced/money-math';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { newRequestId } from '../model';
-import { checkoutAddressFor } from './checkout-address';
 import type { Invoice, InvoiceDisplayStatus, InvoiceStatus } from './schemas';
 
 /** Why an amount typed into the invoice form can't be sent, or null when it can. The service rejects the same cases. */
@@ -173,9 +172,6 @@ export function invoiceEvents(invoice: Invoice): Array<{ at: string; key: Timeli
   if (invoice.voidedAt) events.push({ at: invoice.voidedAt, key: 'voided' });
   return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
-
-/** The address a customer opens to pay. It exists only for the one call that minted the token. */
-export const hostedLinkUrl = checkoutAddressFor;
 
 /** Payments that could settle an invoice: paid, in the same asset, for exactly its amount. The service checks the same three things. */
 export function matchingPayments<T extends { status: string; assetId: string; amount: string }>(

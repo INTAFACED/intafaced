@@ -48,7 +48,6 @@ use svc_ledger::controls::{
 use svc_ledger::db::Store;
 use svc_ledger::door::{self, DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{self, Posting};
 
@@ -113,8 +112,7 @@ struct Kit {
 
 impl Kit {
     fn new() -> Option<Kit> {
-        let db = TestDb::new()?;
-        db.migrate(&FILES, false).unwrap();
+        let db = TestDb::new_migrated()?;
         let store = db.store();
         Some(Kit {
             db,

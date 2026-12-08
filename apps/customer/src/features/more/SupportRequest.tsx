@@ -97,11 +97,7 @@ export function SupportAddressUnknown() {
  * The desk's priority and type as rows on the customer's request: only those the owner shows, each "None set" until the
  * desk sets it. While the owner has not chosen, or the read fails, one row says so instead of leaving the place empty.
  */
-export function propertyRows(
-  props: MyTicketProperties | null,
-  t: ReturnType<typeof deskCopy.useCopy>['t'],
-  failed = false,
-): [string, string][] {
+function propertyRows(props: MyTicketProperties | null, t: ReturnType<typeof deskCopy.useCopy>['t'], failed = false): [string, string][] {
   if (failed) return [[t('propertiesRow'), t('propertiesUnread')]];
   if (!props) return [];
   if (props.status !== 'ok') return [[t('propertiesRow'), t('propertiesUnset')]];

@@ -45,7 +45,7 @@ async function hasBars(symbol) {
 }
 
 /** The colour tokens the chart gives its compared lines, slot by slot (CompareTools COMPARE_TOKENS). */
-const LINE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'];
+const LINE_TOKENS = ['--lit-study-1', '--lit-study-2', '--lit-study-3'];
 
 /**
  * How many pixels of the drawn chart are in each line token's colour, read from a picture of the chart itself: a compared
@@ -181,8 +181,8 @@ test(`${J} #1 adds symbols to a BTC chart, each a removable line; past the cap t
     await expect.poll(async () => (await ownerValues()).compareCap).toBeNull();
     const customer = await browser.newContext();
     const chart = await customer.newPage();
-    // The chart reads the owner values as it opens; an add pressed before that answer says the cap is still loading:
-    // wait for the chart's own read of the blank cap, then press once.
+    // The chart reads the owner values as it opens, and Add waits for that answer: wait for the chart's own read
+    // of the blank cap, then press once.
     const read = await answerAfterNavigation(
       chart,
       (r) => r.url().includes('/api/v1/charts/owner-values'),

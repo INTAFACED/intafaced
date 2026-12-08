@@ -17,7 +17,7 @@ import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { AlgoTickReport } from './twap-engine.js';
 
-export const BOT_PASS_PATH = '/internal/jobs/bot-pass';
+const BOT_PASS_PATH = '/internal/jobs/bot-pass';
 const BOT_PASS_CALLERS: ReadonlySet<string> = new Set(['local-test-stack']);
 
 /** What one bot pass did: the live grid bots it ticked, and each TWAP parent's tick, in order. */

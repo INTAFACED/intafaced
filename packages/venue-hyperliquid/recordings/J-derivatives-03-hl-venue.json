@@ -6,6 +6,16 @@
     {
       "path": "/info",
       "request": {
+        "type": "subAccounts",
+        "user": "<trader>"
+      },
+      "status": 200,
+      "answer": [],
+      "source": "documented-shape"
+    },
+    {
+      "path": "/info",
+      "request": {
         "type": "userNonFundingLedgerUpdates",
         "user": "<trader>",
         "startTime": 0
@@ -327986,7 +327996,7 @@
           "signatureChainId": "0x66eee",
           "hyperliquidChain": "Testnet",
           "agentAddress": "0x3241a42dfab60a8c1dac8f5ba5f4509a28c940ed",
-          "agentName": "trading-session-2 valid_until 1796405218261",
+          "agentName": "trading-session2 valid_until 1796405218261",
           "nonce": 1796376418278
         },
         "nonce": 1796376418278,
@@ -332247,7 +332257,7 @@
           "validUntil": 1796405196002
         },
         {
-          "name": "trading-session-2",
+          "name": "trading-session2",
           "address": "0x3241a42dfab60a8c1dac8f5ba5f4509a28c940ed",
           "validUntil": 1796405218261
         }

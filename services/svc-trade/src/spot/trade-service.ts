@@ -144,26 +144,11 @@ import { orderIdFor } from './ids.js';
 export {
   assertSamePlaceCommand,
   fillsProveNoFill,
-  publishedAdminOpenOrdersLimit,
   publishedFillsMineLimit,
   publishedOpenOrdersLimit,
-  publishedOrderHistoryLimit,
-  publishedPublicTapeLimit,
-  PUBLIC_TAPE_LIMIT_MAX,
-  PublicTapeLimitUnsetError,
-  TRADE_PUBLIC_TAPE_LIMIT_UNSET,
-  ORDER_HISTORY_LIMIT_MAX,
   OrderHistoryLimitUnsetError,
-  TRADE_ORDER_HISTORY_LIMIT_UNSET,
-  OPEN_ORDERS_LIMIT_MAX,
   OpenOrdersLimitUnsetError,
-  TRADE_OPEN_ORDERS_LIMIT_UNSET,
-  FILLS_MINE_LIMIT_MAX,
   FillsMineLimitUnsetError,
-  TRADE_FILLS_MINE_LIMIT_UNSET,
-  ADMIN_OPEN_ORDERS_LIMIT_MAX,
-  AdminOpenOrdersLimitUnsetError,
-  TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET,
   replacementClientOrderId,
 } from './trade-service/internal.js';
 
@@ -566,7 +551,7 @@ export class MarketsLimitUnsetError extends Error {
 }
 
 /** Owner-published markets list window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-export function publishedMarketsLimit(value: number | undefined | null): number {
+function publishedMarketsLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > MARKETS_LIMIT_MAX) {
     throw new MarketsLimitUnsetError('markets list limit is unset — refuse to invent 50', TRADE_MARKETS_LIMIT_UNSET);
   }

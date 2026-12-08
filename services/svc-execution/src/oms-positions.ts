@@ -20,8 +20,8 @@ export type OmsPositionsInput = {
   readonly positionsByVenue?: Readonly<Record<string, OmsPositionsFn>>;
 };
 
-export type OmsPositionsOk = { readonly ok: true; readonly positions: VenuePosition[] };
-export type OmsPositionsRefuse =
+type OmsPositionsOk = { readonly ok: true; readonly positions: VenuePosition[] };
+type OmsPositionsRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'observe_failed'; readonly detail: string };
 

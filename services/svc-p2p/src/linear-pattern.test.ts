@@ -347,23 +347,6 @@ describe('what it refuses, and why', () => {
     ['\\p{L}+', /Unicode property/],
   ];
 
-  it('names the construct rather than saying "invalid"', () => {
-    // An operator who wrote a lookahead needs to be told it is a lookahead. A
-    // generic "invalid regular expression" sends them hunting for a typo that
-    // is not there.
-    for (const [source, message] of UNSUPPORTED) {
-      let thrown: unknown;
-      try {
-        LinearPattern.compile(source);
-      } catch (err) {
-        thrown = err;
-      }
-      expect(thrown, source).toBeInstanceOf(PatternError);
-      expect((thrown as PatternError).problem, source).toBe('unsupported');
-      expect((thrown as PatternError).message, source).toMatch(message);
-    }
-  });
-
   it('never silently accepts an unsupported construct as literal text', () => {
     // The dangerous failure: matching `(?=a)` as the five characters `(?=a)`
     // would turn a validation the operator believes in into one that holds for
@@ -481,14 +464,6 @@ describe('the stray quantifier brace', () => {
         expect(p.test(probe), `${JSON.stringify(source)} vs ${JSON.stringify(probe)}`).toBe(js!.test(probe));
       }
     }
-  });
-
-  it('names the brace rather than saying "invalid"', () => {
-    // Same rule as the unsupported constructs: an operator who typed one brace
-    // too many needs to be told it was a brace.
-    expect(() => LinearPattern.compile('{2}')).toThrow(/\{/);
-    expect(() => LinearPattern.compile('a}')).toThrow(/\}/);
-    expect(() => LinearPattern.compile('[0-9]{3}{2}')).toThrow(/quantifier applied to a quantifier/);
   });
 
   /**

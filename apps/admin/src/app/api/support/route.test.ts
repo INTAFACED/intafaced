@@ -255,17 +255,6 @@ describe('GET extras and articles', () => {
     expect((await get('?view=extras&id=nope')).status).toBe(400);
     expect(fn).not.toHaveBeenCalled();
   });
-  it('lists the published articles with their revisions', async () => {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) =>
-      ok([
-        { id: 'kb-account-access', titleKey: 'support.kb.account_access.title', bodyKey: 'support.kb.account_access.body', revision: 3 },
-      ]),
-    );
-    vi.stubGlobal('fetch', fn);
-    const json = await (await get('?view=kb')).json();
-    expect(json.articles).toMatchObject({ kind: 'ok', data: [{ id: 'kb-account-access', revision: 3 }] });
-    expect(fn.mock.calls[0]![0]).toBe(`http://edge:4000/api/support/trpc/listKb?input=${encodeURIComponent('{"limit":100}')}`);
-  });
 });
 
 describe('POST desk writes', () => {

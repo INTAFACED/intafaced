@@ -37,16 +37,22 @@ function signed(userId: string): Record<string, string> {
 const LEGS: OcoExitLegs = { takeProfit: '110', stopLoss: '90', stopLossLimit: null };
 
 async function build(withStore: boolean) {
-  const oco = fakeOrder({ id: 'o-oco', userId: ALICE, marketId: market.id, clientOrderId: 'oco-1' });
-  const exit = fakeOrder({ id: 'o-exit', userId: ALICE, marketId: market.id, clientOrderId: 'bracket:o-entry:exit' });
-  const plain = fakeOrder({ id: 'o-plain', userId: ALICE, marketId: market.id, clientOrderId: 'plain-1' });
+  const oco = fakeOrder({ id: 'aaaaaaaa-0000-4000-8000-000000000001', userId: ALICE, marketId: market.id, clientOrderId: 'oco-1' });
+  const exit = fakeOrder({
+    id: 'aaaaaaaa-0000-4000-8000-000000000002',
+    userId: ALICE,
+    marketId: market.id,
+    clientOrderId: 'bracket:o-entry:exit',
+  });
+  const plain = fakeOrder({ id: 'aaaaaaaa-0000-4000-8000-000000000003', userId: ALICE, marketId: market.id, clientOrderId: 'plain-1' });
   const all = [oco, exit, plain];
   const app = Fastify();
   registerPrivateRest(app, {
     edgeSecret: SECRET,
     serviceName: 'svc-trade',
     ocoExits: withStore
-      ? async (ids: readonly string[]) => new Map(ids.filter((i) => i !== 'o-plain').map((i) => [i, LEGS] as const))
+      ? async (ids: readonly string[]) =>
+          new Map(ids.filter((i) => i !== 'aaaaaaaa-0000-4000-8000-000000000003').map((i) => [i, LEGS] as const))
       : undefined,
     marketById: async () => market,
     openOrders: async () => all,
@@ -63,36 +69,44 @@ describe('order exit marker', () => {
     const app = await build(true);
     const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
     const byId = new Map((res.json() as Array<{ id: string; exit?: unknown }>).map((o) => [o.id, o]));
-    expect(byId.get('o-oco')?.exit).toEqual({ kind: 'oco', ...LEGS });
-    expect(byId.get('o-exit')?.exit).toEqual({ kind: 'bracket_exit', ...LEGS });
-    expect(byId.get('o-plain')?.exit).toBeUndefined();
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000001')?.exit).toEqual({ kind: 'oco', ...LEGS });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000002')?.exit).toEqual({ kind: 'bracket_exit', ...LEGS });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000003')?.exit).toBeUndefined();
   });
 
   it('marks the single-order read and the cancel reply, and the wire still parses as an order', async () => {
     const app = await build(true);
-    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/o-oco', headers: signed(ALICE) });
+    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(got.json().exit).toEqual({ kind: 'oco', ...LEGS });
-    const del = await app.inject({ method: 'DELETE', url: '/api/v1/orders/o-exit', headers: signed(ALICE) });
+    const del = await app.inject({ method: 'DELETE', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000002', headers: signed(ALICE) });
     expect(del.json().exit).toEqual({ kind: 'bracket_exit', ...LEGS });
     const closed = await app.inject({ method: 'GET', url: '/api/v1/orders/closed?limit=50', headers: signed(ALICE) });
-    expect((closed.json() as Array<{ id: string; exit?: unknown }>).find((o) => o.id === 'o-oco')?.exit).toEqual({ kind: 'oco', ...LEGS });
+    expect(
+      (closed.json() as Array<{ id: string; exit?: unknown }>).find((o) => o.id === 'aaaaaaaa-0000-4000-8000-000000000001')?.exit,
+    ).toEqual({ kind: 'oco', ...LEGS });
     expect(orderSchema.shape.exit.safeParse(got.json().exit).success).toBe(true);
   });
 
   it('leaves orders unmarked when no store is wired', async () => {
     const app = await build(false);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/o-oco', headers: signed(ALICE) });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(res.json().exit).toBeUndefined();
   });
 });
 
 describe('OTO link', () => {
-  const entry = fakeOrder({ id: 'o-oto', userId: ALICE, marketId: market.id, clientOrderId: 'oto-1' });
-  const close = fakeOrder({ id: 'o-close', userId: ALICE, marketId: market.id, clientOrderId: 'oto:o-oto:close', side: 'sell' });
-  const plain = fakeOrder({ id: 'o-plain', userId: ALICE, marketId: market.id, clientOrderId: 'plain-1' });
+  const entry = fakeOrder({ id: 'aaaaaaaa-0000-4000-8000-000000000004', userId: ALICE, marketId: market.id, clientOrderId: 'oto-1' });
+  const close = fakeOrder({
+    id: 'aaaaaaaa-0000-4000-8000-000000000005',
+    userId: ALICE,
+    marketId: market.id,
+    clientOrderId: 'oto:aaaaaaaa-0000-4000-8000-000000000004:close',
+    side: 'sell',
+  });
+  const plain = fakeOrder({ id: 'aaaaaaaa-0000-4000-8000-000000000003', userId: ALICE, marketId: market.id, clientOrderId: 'plain-1' });
   const LINKS = new Map<string, OrderLink>([
-    ['o-oto', { role: 'entry', closePrice: '110', closeOrderId: 'o-close' }],
-    ['o-close', { role: 'close', entryOrderId: 'o-oto' }],
+    ['aaaaaaaa-0000-4000-8000-000000000004', { role: 'entry', closePrice: '110', closeOrderId: 'aaaaaaaa-0000-4000-8000-000000000005' }],
+    ['aaaaaaaa-0000-4000-8000-000000000005', { role: 'close', entryOrderId: 'aaaaaaaa-0000-4000-8000-000000000004' }],
   ]);
 
   async function buildLinked() {
@@ -116,12 +130,19 @@ describe('OTO link', () => {
     const app = await buildLinked();
     const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
     const byId = new Map((res.json() as Array<{ id: string; linked?: unknown }>).map((o) => [o.id, o]));
-    expect(byId.get('o-oto')?.linked).toEqual({ role: 'entry', closePrice: '110', closeOrderId: 'o-close' });
-    expect(byId.get('o-close')?.linked).toEqual({ role: 'close', entryOrderId: 'o-oto' });
-    expect(byId.get('o-plain')?.linked).toBeUndefined();
-    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/o-close', headers: signed(ALICE) });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000004')?.linked).toEqual({
+      role: 'entry',
+      closePrice: '110',
+      closeOrderId: 'aaaaaaaa-0000-4000-8000-000000000005',
+    });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000005')?.linked).toEqual({
+      role: 'close',
+      entryOrderId: 'aaaaaaaa-0000-4000-8000-000000000004',
+    });
+    expect(byId.get('aaaaaaaa-0000-4000-8000-000000000003')?.linked).toBeUndefined();
+    const got = await app.inject({ method: 'GET', url: '/api/v1/orders/aaaaaaaa-0000-4000-8000-000000000005', headers: signed(ALICE) });
     expect(orderSchema.safeParse(got.json()).success).toBe(true);
-    expect(orderSchema.parse(got.json()).linked).toEqual({ role: 'close', entryOrderId: 'o-oto' });
+    expect(orderSchema.parse(got.json()).linked).toEqual({ role: 'close', entryOrderId: 'aaaaaaaa-0000-4000-8000-000000000004' });
   });
 
   it('answers the placement of an OTO entry with its stored close', async () => {
@@ -142,6 +163,6 @@ describe('OTO link', () => {
       },
     });
     expect(res.statusCode).toBe(201);
-    expect(res.json().linked).toEqual({ role: 'entry', closePrice: '110', closeOrderId: 'o-close' });
+    expect(res.json().linked).toEqual({ role: 'entry', closePrice: '110', closeOrderId: 'aaaaaaaa-0000-4000-8000-000000000005' });
   });
 });

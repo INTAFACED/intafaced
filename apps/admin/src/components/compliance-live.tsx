@@ -32,7 +32,7 @@ function Failed({ name, section }: { name: string; section: Extract<ComplianceSe
   );
 }
 
-export interface ComplianceViewProps {
+interface ComplianceViewProps {
   readonly read: ComplianceRead | null;
   readonly loading: boolean;
   readonly picked: { item: QueueItem; status: Disposition } | null;
@@ -47,7 +47,7 @@ export interface ComplianceViewProps {
   readonly onSubmit: () => void;
 }
 
-export function ComplianceLiveView(p: ComplianceViewProps) {
+function ComplianceLiveView(p: ComplianceViewProps) {
   const { read, picked } = p;
   const gate = picked
     ? dispositionGate({ status: picked.status, itemId: picked.item.id, reason: p.reason, confirm: p.confirm, busy: p.busy })

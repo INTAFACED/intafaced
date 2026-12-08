@@ -558,7 +558,8 @@ test(`${J} #6 picks the Options layout: the chain, the payoff and the chart, eve
   await expect(ticket.getByRole('group', { name: 'Buy or sell', exact: true }).getByRole('button', { pressed: true })).toHaveText('Buy');
   await ticket.getByLabel('Size in contracts', { exact: true }).fill('2');
   await ticket.getByLabel('Limit price', { exact: true }).fill('1830');
-  await chain.getByRole('button', { name: 'Simulated returns', exact: true }).click();
+  await chain.getByRole('radiogroup', { name: 'Options chain view', exact: true }).getByText('Simulated returns', { exact: true }).click();
+  await expect(chain.getByRole('radio', { name: 'Simulated returns', exact: true })).toBeChecked();
   // The payoff's own region holds its figures; its table's scroll box is a second region of the same name.
   const payoff = chain
     .getByRole('region', { name: 'Result at expiry', exact: true })

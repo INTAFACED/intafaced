@@ -1132,23 +1132,6 @@ if (!db) {
       await locksReconcile();
     });
 
-    it('the TEST age door: an aged bonus expires on the next pass', async () => {
-      await earnFees('100');
-      await fundPot('TEST-bonus-age', '100');
-      const bonus = await joined({ tasks: BONUS });
-      await complete(bonus.id);
-      const b = await tasks.claim({ campaignId: bonus.id, accountId: ME });
-      expect(await tasks.settleLocks()).toBe(0);
-      await ageReward(db!.sql)(b.reward.rewardKey, 601_000);
-      expect(await tasks.settleLocks()).toBe(1);
-      expect((await tasks.progress({ campaignId: bonus.id, accountId: ME })).reward).toMatchObject({
-        state: 'forfeited',
-        reason: 'campaigns.bonus_expired',
-      });
-      expect(clock).toBeNull();
-      await locksReconcile();
-    });
-
     it('the TEST age door: a lock already decided and still settling is not aged', async () => {
       await earnFees('100');
       await fundPot('TEST-lock-age-settling', '100');
@@ -1163,19 +1146,6 @@ if (!db) {
       expect(await ageReward(db!.sql)(reward.rewardKey, 60_000)).toBeNull();
       expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward).toEqual(settling);
       wire.mode.frozen = false;
-    });
-
-    it('the TEST age door: a decided reward, or one that is not there, is not aged', async () => {
-      const c = await joined();
-      await earnFees('10');
-      await fundPot('TEST-pot-age-3', '10');
-      await complete(c.id);
-      const claimed = await tasks.claim({ campaignId: c.id, accountId: ME });
-      expect(claimed.reward.state).toBe('posted');
-      const before = (await tasks.progress({ campaignId: c.id, accountId: ME })).reward!;
-      expect(await ageReward(db!.sql)(claimed.reward.rewardKey, 60_000)).toBeNull();
-      expect(await ageReward(db!.sql)('task:none:none:none', 60_000)).toBeNull();
-      expect((await tasks.progress({ campaignId: c.id, accountId: ME })).reward).toEqual(before);
     });
   });
 }

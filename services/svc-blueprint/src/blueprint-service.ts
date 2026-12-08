@@ -101,7 +101,7 @@ export class BlueprintError extends Error {
 }
 
 /** Owner-published crew size. Blank / non-integer / out of 2..24 refuses. Never invent 6. */
-export function publishedCrewCapacity(value: number | undefined): number {
+function publishedCrewCapacity(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 2 || value > 24) {
     throw new BlueprintError(
       'BLUEPRINT_CREW_CAPACITY is unset — owner must publish a crew size (never invent 6)',
@@ -112,7 +112,7 @@ export function publishedCrewCapacity(value: number | undefined): number {
 }
 
 /** Owner-published shortlist length. Blank / non-integer / out of 1..10 refuses. Never invent 3. */
-export function publishedMentorShortlistSize(value: number | undefined): number {
+function publishedMentorShortlistSize(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 10) {
     throw new BlueprintError(
       'BLUEPRINT_MENTOR_SHORTLIST_SIZE is unset — owner must publish a shortlist length (never invent 3)',
@@ -123,7 +123,7 @@ export function publishedMentorShortlistSize(value: number | undefined): number 
 }
 
 /** Owner-published season. Blank / non-integer / below 1 refuses. Never invent 1. */
-export function publishedSeason(value: number | undefined): number {
+function publishedSeason(value: number | undefined): number {
   if (value === undefined || typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
     throw new BlueprintError('BLUEPRINT_SEASON is unset — owner must publish a crew season (never invent 1)', 'blueprint.season_unset');
   }

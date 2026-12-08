@@ -540,8 +540,7 @@ impl Bank {
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(Bank {
         db,
         ledger: Book::default(),

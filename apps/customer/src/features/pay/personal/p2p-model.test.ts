@@ -20,13 +20,11 @@ import {
   disputeStages,
   emptyOffer,
   escrowView,
-  filterOrders,
   offerChanges,
   offerMethodIds,
   placedNotice,
   offerToForm,
   orderBucket,
-  orderCounts,
   roleIn,
   timeLeft,
   type OfferFormValues,
@@ -97,19 +95,6 @@ describe('orders', () => {
     expect(orderBucket({ status: 'disputed' })).toBe('disputed');
     expect(orderBucket({ status: 'released' })).toBe('completed');
     expect(orderBucket({ status: 'cancelled' })).toBe('cancelled');
-  });
-  it('filters and counts', () => {
-    const rows = [
-      { status: 'created' },
-      { status: 'released' },
-      { status: 'released' },
-      { status: 'cancelled' },
-      { status: 'disputed' },
-    ] as const;
-    expect(filterOrders(rows, 'completed')).toHaveLength(2);
-    expect(filterOrders(rows, 'all')).toHaveLength(5);
-    expect(orderCounts(rows)).toEqual({ all: 5, active: 1, disputed: 1, completed: 2, cancelled: 1 });
-    expect(orderCounts([])).toEqual({ all: 0, active: 0, disputed: 0, completed: 0, cancelled: 0 });
   });
   it('names the role', () => {
     expect(roleIn(trade(), BUYER)).toBe('buyer');

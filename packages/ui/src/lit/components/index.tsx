@@ -67,12 +67,17 @@ export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
+  /**
+   * flush: a quiet button standing alone under a section's text (a "Show more") starts its words at the text's edge:
+   * it moves back by its own side padding, so the press area keeps its size and only its place changes.
+   */
+  flush?: boolean;
   /** Working: the button stays in focus order, says it is busy and takes no click (no second submit, no second action). */
   busy?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { tone = 'secondary', size = 'md', block, busy = false, className, type = 'button', onClick, ...rest },
+  { tone = 'secondary', size = 'md', block, flush, busy = false, className, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -97,6 +102,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       data-tone={tone}
       data-size={size}
       data-block={block || undefined}
+      data-flush={flush || undefined}
     />
   );
 });
@@ -243,8 +249,22 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-/** `style`: the option's own look where the option is a value to see (a line colour drawn in its colour). */
-export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; style?: React.CSSProperties };
+/**
+ * `disabled`: a choice shown but not takeable (a saved address still cooling off). `style`: the option's own look where
+ * the option is a value to see (a line colour drawn in its colour).
+ */
+export type SelectOption =
+  | string
+  | {
+      value: string;
+      label: string;
+      lang?: string;
+      dir?: 'ltr' | 'rtl';
+      disabled?: boolean;
+      style?: React.CSSProperties;
+      /** The option's own marks (`data-halted`), where a room's tests tell one kind of choice from another. */
+      marks?: DataMarks;
+    };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
   /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
@@ -275,7 +295,7 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
               {o}
             </option>
           ) : (
-            <option key={value} value={value} lang={o.lang} dir={o.dir} style={o.style}>
+            <option {...o.marks} key={value} value={value} lang={o.lang} dir={o.dir} disabled={o.disabled} style={o.style}>
               {o.label}
             </option>
           );

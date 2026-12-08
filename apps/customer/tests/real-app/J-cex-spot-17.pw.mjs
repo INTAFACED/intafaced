@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { approverSessions, makeContext, setFeeSchedule } from '../../../../tooling/scripts/local-test-gates.mjs';
-import { api, bestPrices, EDGE, fromUnits, fund, otherTrader, STACK_PORTS, stackUrl, times, toUnits } from './stack.mjs';
-import { fundedTrader, openOrders } from './desk.mjs';
+import { api, EDGE, fromUnits, fund, STACK_PORTS, stackUrl, times, toUnits } from './stack.mjs';
+import { fundedTrader } from './desk.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { withPartner } from './partner.mjs';
 import { venueRecord } from './venue.mjs';
@@ -129,9 +129,6 @@ async function room(browser, key) {
   await expect(page.locator('[data-room=fees]')).toBeVisible();
   return { page, founder, close: () => page.context().close() };
 }
-
-const versionRow = (page, group, version, tier = 'regular') =>
-  page.locator(`[data-fees=versions] [data-pair-group="${group}"] tr[data-version="v${version}"][data-tier="${tier}"]`);
 
 /** Founder B approves exactly `payloadHash` in Freezes & approvals. */
 async function approveAsB(b, approvalId, payloadHash) {

@@ -25,7 +25,8 @@ interface ICoreWriter {
 /**
  * A person's post-quantum account (J-wallet-27): a contract that is theirs alone. It has no admin, no upgrade and no
  * recovery key held by anyone else. It records the person's wallet and the two post-quantum public keys (SLH-DSA-SHA2-128s,
- * 32 bytes each) their two passkeys derive; neither key is ever on a server, and nothing here can change either.
+ * 32 bytes each) their two passkeys derive; neither key is ever on a server, and nothing here can change either but
+ * remove it, with the other's signature.
  *
  * Its venue account is the HyperCore account at this contract's address. What it does there so far is approve a trading
  * key (CoreWriter action 9, "add API wallet"), and only with a post-quantum signature from one of the two keys over the
@@ -37,8 +38,20 @@ interface ICoreWriter {
  * after it was added, so an address slipped in by a compromised page can be seen and cancelled before it can receive
  * anything. The delay is the factory's, fixed when the factory is made; the factory refuses less than 48 hours off a TEST chain.
  *
+ * It sends money out (J-wallet-27 #6) only as the venue's USDC, only to a listed address whose wait is over, only within
+ * the day's limit (`dayLimit`, the factory's, fixed for good; a UTC day by chain time), and only with a post-quantum
+ * signature over the address, the amount, this chain, this contract, the next nonce and a deadline. The send is CoreWriter
+ * action 6 (spot send) from this contract's venue account; HyperCore takes or refuses it after this block, silently, so the
+ * venue's own record says whether it went, never this receipt. Nothing else moves money: vault, staking and builder-fee
+ * actions are not in this contract at all.
+ *
+ * Either passkey can be removed (J-wallet-27 #8), only with a post-quantum signature from the other one over the removed key:
+ * a lost device's passkey is taken off the account by the passkey still in the person's hand, and never by itself, so one
+ * key always remains. A removed key's signature counts for nothing from then on. Nothing adds a key: the account keeps the
+ * two it was made with, less any removed.
+ *
  * The relayer that pays the gas can submit only what the person signed: a changed field fails the signature, a used nonce
- * fails the count, a late one the deadline. Nothing here moves money yet.
+ * fails the count, a late one the deadline.
  */
 contract PqAccount {
     /// Hyperliquid's CoreWriter, at the same address on every HyperEVM.
@@ -46,52 +59,80 @@ contract PqAccount {
     /// CoreWriter's encoding version, and the action that adds an API wallet: (address wallet, string name).
     uint8 private constant ACTION_VERSION = 1;
     uint24 private constant ADD_API_WALLET = 9;
+    /// CoreWriter's spot send: (address destination, uint64 token, uint64 wei).
+    uint24 private constant SPOT_SEND = 6;
+    /// The venue's USDC: token 0 on HyperCore, counted in wei of 8 decimals.
+    uint64 public constant USDC_TOKEN = 0;
     /// Names what the signature approves, so a signature over anything else never counts here.
     bytes32 public constant APPROVE_TRADING_KEY = keccak256("INTAFACED post-quantum account v1: approve trading key");
     /// The same for adding a withdrawal address, and for cancelling one.
     bytes32 public constant ADD_WITHDRAWAL_ADDRESS = keccak256("INTAFACED post-quantum account v1: add withdrawal address");
     bytes32 public constant CANCEL_WITHDRAWAL_ADDRESS = keccak256("INTAFACED post-quantum account v1: cancel withdrawal address");
+    /// The same for sending money out to a withdrawal address.
+    bytes32 public constant WITHDRAW = keccak256("INTAFACED post-quantum account v1: withdraw");
+    /// The same for removing one of the two passkeys.
+    bytes32 public constant REMOVE_PASSKEY = keccak256("INTAFACED post-quantum account v1: remove passkey");
 
     /// The person's own wallet: it made this account, from its signature over both keys.
     address public immutable owner;
-    /// The first passkey's post-quantum public key.
-    bytes32 public immutable mainKey;
-    /// The backup passkey's post-quantum public key.
-    bytes32 public immutable backupKey;
+    /// The first passkey's post-quantum public key; 0 once removed.
+    bytes32 public mainKey;
+    /// The backup passkey's post-quantum public key; 0 once removed.
+    bytes32 public backupKey;
     /// The signature checker this account was made with.
     PqSignatureVerifier public immutable verifier;
     /// How long a new withdrawal address waits before it is usable, in seconds: the factory's, fixed for good.
     uint256 public immutable addressDelay;
+    /// The most USDC that may leave in one UTC day (chain time), in the venue's 8-decimal wei: the factory's, fixed for good.
+    uint256 public immutable dayLimit;
     /// How many signed actions this account has taken: each signature names the next one, so none is used twice.
     uint256 public nonce;
     /// When each withdrawal address becomes usable (chain seconds); 0 for an address not on the list.
     mapping(address to => uint256 at) public usableAt;
     /// The withdrawal addresses, in no promised order.
     address[] private withdrawalList;
+    /// What has been sent out on each UTC day (chain seconds / 1 days), in the venue's 8-decimal wei.
+    mapping(uint256 day => uint256 sent) public sentOn;
 
     event TradingKeyApproved(address indexed key, string name, uint256 nonce, bool byBackup);
     event WithdrawalAddressAdded(address indexed to, uint256 usableAt, uint256 nonce, bool byBackup);
     event WithdrawalAddressCancelled(address indexed to, uint256 nonce, bool byBackup);
+    event Withdrawn(address indexed to, uint64 amount, uint256 nonce, bool byBackup);
+    event PasskeyRemoved(bytes32 indexed key, bool wasBackup, uint256 nonce);
 
+    error AddressWaiting();
     error AlreadyListed();
     error Expired();
     error NoAddress();
+    error NoAmount();
     error NoKey();
     error NotListed();
     error NotPqSignature();
+    error OverDayLimit();
+    error PasskeyGone();
 
-    constructor(address owner_, bytes32 mainKey_, bytes32 backupKey_, PqSignatureVerifier verifier_, uint256 addressDelay_) {
+    constructor(
+        address owner_,
+        bytes32 mainKey_,
+        bytes32 backupKey_,
+        PqSignatureVerifier verifier_,
+        uint256 addressDelay_,
+        uint256 dayLimit_
+    ) {
         owner = owner_;
         mainKey = mainKey_;
         backupKey = backupKey_;
         verifier = verifier_;
         addressDelay = addressDelay_;
+        dayLimit = dayLimit_;
     }
 
     /// Checks one post-quantum signature over `digest` and spends the nonce it named; refuses a late one first.
     function spend(bytes32 digest, uint256 used, uint256 deadline, bool byBackup, bytes calldata signature) private {
         if (block.timestamp > deadline) revert Expired();
-        if (!verifier.verify(byBackup ? backupKey : mainKey, abi.encodePacked(digest), signature)) revert NotPqSignature();
+        bytes32 key = byBackup ? backupKey : mainKey;
+        if (key == 0) revert PasskeyGone();
+        if (!verifier.verify(key, abi.encodePacked(digest), signature)) revert NotPqSignature();
         nonce = used + 1;
     }
 
@@ -154,6 +195,55 @@ contract PqAccount {
         emit WithdrawalAddressCancelled(to, used, byBackup);
     }
 
+    /// What a passkey signs to send `amount` (8-decimal wei) of the venue's USDC to the withdrawal address `to`.
+    function withdrawDigest(address to, uint64 amount, uint256 nonce_, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(WITHDRAW, block.chainid, address(this), to, amount, nonce_, deadline));
+    }
+
+    /// What may still leave today (chain time), in the venue's 8-decimal wei.
+    function leftToday() external view returns (uint256) {
+        uint256 sent = sentOn[block.timestamp / 1 days];
+        return sent >= dayLimit ? 0 : dayLimit - sent;
+    }
+
+    /**
+     * Sends `amount` (8-decimal wei) of the venue's USDC from this contract's venue account to `to`: a listed address whose
+     * wait is over, within what is left of the day's limit. The refusals that need no signature run first.
+     */
+    function withdraw(address to, uint64 amount, uint256 deadline, bool byBackup, bytes calldata signature) external {
+        uint256 at = usableAt[to];
+        if (at == 0) revert NotListed();
+        if (block.timestamp < at) revert AddressWaiting();
+        if (amount == 0) revert NoAmount();
+        uint256 day = block.timestamp / 1 days;
+        uint256 sent = sentOn[day] + amount;
+        if (sent > dayLimit) revert OverDayLimit();
+        uint256 used = nonce;
+        spend(withdrawDigest(to, amount, used, deadline), used, deadline, byBackup, signature);
+        sentOn[day] = sent;
+        CORE_WRITER.sendRawAction(abi.encodePacked(ACTION_VERSION, SPOT_SEND, abi.encode(to, USDC_TOKEN, amount)));
+        emit Withdrawn(to, amount, used, byBackup);
+    }
+
+    /// What the other passkey signs to remove `key`, the account's backup key when `backup`, else its main key.
+    function removePasskeyDigest(bytes32 key, bool backup, uint256 nonce_, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(REMOVE_PASSKEY, block.chainid, address(this), key, backup, nonce_, deadline));
+    }
+
+    /**
+     * Removes one of the two passkeys (the backup's when `backup`), with a signature from the other one: never by itself,
+     * and never the last, since a removed key signs nothing. Its signatures count for nothing from then on.
+     */
+    function removePasskey(bool backup, uint256 deadline, bytes calldata signature) external {
+        bytes32 key = backup ? backupKey : mainKey;
+        if (key == 0) revert PasskeyGone();
+        uint256 used = nonce;
+        spend(removePasskeyDigest(key, backup, used, deadline), used, deadline, !backup, signature);
+        if (backup) delete backupKey;
+        else delete mainKey;
+        emit PasskeyRemoved(key, backup, used);
+    }
+
     /// Every withdrawal address, and when each becomes usable (chain seconds).
     function withdrawalAddresses() external view returns (address[] memory addresses, uint256[] memory usableAts) {
         addresses = withdrawalList;
@@ -184,6 +274,8 @@ contract PqAccountFactory {
     PqSignatureVerifier public immutable verifier;
     /// How long every account made here makes a new withdrawal address wait, in seconds.
     uint256 public immutable addressDelay;
+    /// The most USDC every account made here sends out in one UTC day, in the venue's 8-decimal wei.
+    uint256 public immutable dayLimit;
     mapping(address owner => PqAccount account) public accountOf;
     /// True for an account this factory made: a relayer sends calls only to these.
     mapping(address account => bool) public made;
@@ -195,11 +287,15 @@ contract PqAccountFactory {
     error Expired();
     error NotOwnerSignature();
     error DelayTooShort();
+    error NoDayLimit();
 
-    constructor(PqSignatureVerifier verifier_, uint256 addressDelay_) {
+    /// A day's limit of 0 is a blank one: refused, so no factory makes accounts that can never send, or reads one as no limit.
+    constructor(PqSignatureVerifier verifier_, uint256 addressDelay_, uint256 dayLimit_) {
         if (addressDelay_ < minAddressDelay()) revert DelayTooShort();
+        if (dayLimit_ == 0) revert NoDayLimit();
         verifier = verifier_;
         addressDelay = addressDelay_;
+        dayLimit = dayLimit_;
     }
 
     /// The shortest wait this chain allows: one minute on a TEST chain, 48 hours on every other.
@@ -234,7 +330,7 @@ contract PqAccountFactory {
             )
         );
         if (owner == address(0) || uint256(s) > HALF_ORDER || ecrecover(digest, v, r, s) != owner) revert NotOwnerSignature();
-        account = new PqAccount(owner, mainKey, backupKey, verifier, addressDelay);
+        account = new PqAccount(owner, mainKey, backupKey, verifier, addressDelay, dayLimit);
         accountOf[owner] = account;
         made[address(account)] = true;
         emit TurnedOn(owner, address(account), mainKey, backupKey);

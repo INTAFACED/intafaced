@@ -34,9 +34,6 @@ import {
   trackingIssue,
   redKinds,
   kindTitle,
-  rangeFromCommits,
-  areasOf,
-  RANGE_MAX,
   pullFilePaths,
   sharedPulls,
   SHARED_SETUP,
@@ -48,7 +45,6 @@ import {
   rerunBlocker,
   sealPull,
   carriedPulls,
-  stepsIn,
   titleProblems,
   titleSteps,
   JOURNEYS_WORKFLOW,
@@ -258,15 +254,6 @@ test('a Left-or-replaced line passes its steps without a run; a malformed one ex
   }
   assert.equal((await judge({ body: '## Left or replaced\n- J-bank-13 #2: needs the issuer\n', ...one })).ok, false);
   assert.equal((await judge({ body: 'Left-or-replaced: #2\n', ...one })).ok, false, 'a bare #n');
-});
-
-test('on a merge queue commit nothing waits: an unfinished run is passed over and the finished ones decide', async () => {
-  const runs = [run(1), run(2, { status: 'in_progress', conclusion: null })];
-  assert.equal((await judge({ runs, reportOf: reports({ 1: green, 2: new Error('must not read') }), waitOnRunning: false })).ok, true);
-  assert.equal(
-    (await judge({ runs: [run(2, { status: 'in_progress', conclusion: null })], reportOf: reports({}), waitOnRunning: false })).ok,
-    false,
-  );
 });
 
 test('a run on this head not finished (first attempt or re-run) holds the seal', async () => {
@@ -551,10 +538,6 @@ test('sealPull: a run on an earlier commit counts for the head only when nothing
   assert.equal(red.ok, false);
 });
 
-test('stepsIn keys match the report reader (journey-verdict readReport)', () => {
-  assert.deepEqual(stepsIn('J-p2p-01 #9'), ['J-p2p-01#9']);
-});
-
 // A ci.yml seal job a re-check still re-runs: one red on a step only an older ci.yml runs on a pull request (ciSealReads).
 const OLD_CI_STEPS = [{ name: 'Require the named journey steps on this exact head', conclusion: 'failure' }];
 
@@ -570,7 +553,7 @@ test('the recheck re-runs a finished seal whatever its colour, waits out a runni
   const ci = (over) => ({ id: 77, event: 'pull_request', status: 'completed', ...over });
   const J = (entries) => new Map(Object.entries(entries));
   assert.equal(recheckStep([]).act, 'done', 'no CI run yet');
-  assert.equal(recheckStep([ci({ event: 'merge_group' })]).act, 'done', 'only pull_request runs');
+  assert.equal(recheckStep([ci({ event: 'push' })]).act, 'done', 'only pull_request runs');
   assert.deepEqual(recheckStep([ci()]), { act: 'jobs', runId: '77', msg: "reading run 77's jobs" });
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [] })).act, 'done', 'the seal job has not started');
   assert.equal(recheckStep([ci({ status: 'in_progress' })], J({ 77: [seal({ status: 'queued' })] })).act, 'done');
@@ -884,6 +867,39 @@ test('sealPull: shared setup and product code the map cannot narrow need their b
     false,
     'green named steps do not cover a dirty run of the bounded set',
   );
+});
+
+test('sealPull holds a pull request to the browser-kept pick its run was given (#13815): the list from io, none without it', async () => {
+  const shared = ['tooling/scripts/local-stack-services/identity.mjs'];
+  const ran = ['J-bank-13.pw.mjs', ...CANARY];
+  const io = (belowBrowser, extra = []) => ({
+    pull: async () => ({ state: 'open', head: { sha: HEAD }, title: 'x (J-bank-13 #1 #2)', body: '' }),
+    runs: async () => [run(1)],
+    reportOf: reports({ 1: { states: green.states, ran: [...ran, ...extra] } }),
+    files: async () => shared,
+    verdictOf: async () => clean,
+    journeyFiles: async () => new Set(['J-bank-13.pw.mjs', 'J-lend-02.pw.mjs', 'J-wallet-01.pw.mjs', ...CANARY]),
+    belowBrowser,
+  });
+  // No list: the bounded set (its named journey and the CANARY), as before.
+  const before = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(undefined) });
+  assert.equal(before.ok, true, before.lines.join('\n'));
+  // With it, a full change runs the same bounded set less the below-browser journeys: J-wallet-01 is never asked for
+  // (8 Dec 2026: asking every browser-kept file ran 199 on one CI script, #14700).
+  const kept = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(new Set(['J-lend-02'])) });
+  assert.equal(kept.ok, true, kept.lines.join('\n'));
+  // Planted: a run missing its named journey still fails.
+  const short = await sealPull({
+    repo: REPO,
+    number: 7,
+    sha: HEAD,
+    io: { ...io(new Set(['J-lend-02'])), reportOf: reports({ 1: { states: green.states, ran: [...CANARY] } }) },
+  });
+  assert.equal(short.ok, false, 'a run without the journey its title names fails');
+  assert.match(short.lines.join('\n'), /J-bank-13\.pw\.mjs/);
+  // It asks for no browser-kept file outside its pick, and never a below-browser one.
+  assert.doesNotMatch(short.lines.join('\n'), /J-wallet-01\.pw\.mjs/);
+  assert.doesNotMatch(short.lines.join('\n'), /J-lend-02\.pw\.mjs/);
 });
 
 test('the recheck takes a shared-setup pull request whose title names no step', async () => {
@@ -1499,7 +1515,7 @@ test("journeyFilesAt: the journey files of a checkout's real-app folder, or null
   assert.equal(journeyFilesAt('/nonexistent-checkout-8505'), null);
 });
 
-// ---- C1: reds inherited from main stop only their area (owner decision 180) ----
+// ---- C1: reds inherited from main stop no pull request; a new red does (project-state decision PR #4578) ----
 
 const MAIN_SHA = 'c'.repeat(40);
 const PASS_SHA = 'd'.repeat(40);
@@ -1513,174 +1529,89 @@ const mainRef = (over = {}) => ({
 });
 const redW = [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: false }];
 const area = (journeys = [], paths = []) => ({ journeys: new Set(journeys), paths: new Set(paths) });
-const range =
-  (files = ['services/svc-wallet/src/send.ts'], commits = 3) =>
-  async () => ({ files, commits, short: false });
 
-test('C1 planted: a red main already had, outside the pull request area, stops no one; inside it, it stops', async () => {
-  const out = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(),
-  });
-  assert.deepEqual(out.blocking, [], 'outside its journey and its break range: passed over');
+test('project-state decision PR #4578 planted: a red main already had stops no pull request, inside its old area too; a new red does', async () => {
+  const out = await splitInherited({ red: redW, main: mainRef() });
+  assert.deepEqual(out.blocking, [], 'red on main too: passed over');
   assert.match(
     out.passed[0].why,
-    /main's run 50 on cccccccccc has it red too; its area is J-wallet-05 and what 3 commit\(s\) in dddddddddd\.\.cccccccccc changed \(services\/svc-wallet\)/,
+    /^main's run 50 on cccccccccc has it red too; it is main's, which this pull request adds no new red to \(project-state decision PR #4578\)$/,
   );
-  const byJourney = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area(['J-wallet-05']), rangeOf: range() });
-  assert.equal(byJourney.blocking.length, 1, 'a pull request touching its journey is stopped');
-  assert.match(byJourney.blocking[0].why, /inherited from main's run 50 .*touches J-wallet-05/);
-  const byCode = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/send.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(byCode.blocking.length, 1, 'a pull request changing a file its break range changed is stopped');
-  assert.match(
-    byCode.blocking[0].why,
-    /changes services\/svc-wallet\/src\/send\.ts \(services\/svc-wallet\), which a commit in dddddddddd\.\.cccccccccc/,
-  );
-  const samePackage = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/other.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(samePackage.blocking.length, 1, 'another file of a package its break range changed is in its area (AGENTS.md floor 5)');
-  const root = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['pnpm-lock.yaml']),
-    rangeOf: range(['pnpm-lock.yaml']),
-  });
-  assert.equal(root.blocking.length, 1, 'a root file is its own area');
+  // Planted: what was once this red's area (owner decision 180, the journey, a file or package its break range changed,
+  // a root file) no longer stops the pull request; splitInherited reads no area at all.
+  const mine = { step: 'J-bank-13#1', why: 'failing, not in the baseline', money: false };
+  for (const [name, touches] of [
+    ['its journey', area(['J-wallet-05'])],
+    ['a file its break range changed', area([], ['services/svc-wallet/src/send.ts'])],
+    ['another file of that package', area([], ['services/svc-wallet/src/other.ts'])],
+    ['a root file', area([], ['pnpm-lock.yaml'])],
+  ]) {
+    const inherited = await splitInherited({ red: redW, main: mainRef(), touches });
+    assert.deepEqual(inherited.blocking, [], `${name}: main's red is passed over`);
+    assert.equal(inherited.passed.length, 1);
+    // The same pull request with a red main lacks still stops on exactly that step.
+    const fresh = await splitInherited({ red: [...redW, mine], main: mainRef(), touches });
+    assert.deepEqual(
+      fresh.blocking.map((x) => x.step),
+      ['J-bank-13#1'],
+      `${name}: a red new on the head still stops it`,
+    );
+  }
 });
 
 test('C1 planted: a red new on the head always stops it, whatever main has', async () => {
   const mine = [{ step: 'J-bank-13#1', why: 'failing, not in the baseline' }, ...redW];
-  const out = await splitInherited({ upTo: MAIN_SHA, red: mine, main: mainRef(), touches: area(), rangeOf: range() });
+  const out = await splitInherited({ red: mine, main: mainRef() });
   assert.deepEqual(
     out.blocking.map((x) => x.step),
     ['J-bank-13#1'],
     'green on main, red here: this head broke it',
   );
-  const input = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ step: '(input)', why: 'x' }],
-    main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
-  });
+  const input = await splitInherited({ red: [{ step: '(input)', why: 'x' }], main: mainRef() });
   assert.equal(input.blocking.length, 1, 'an unreadable input is never inherited');
 });
 
 test("project-state #3754 planted: no main run in the head's history, main's newest finished full run stands in", async () => {
   const latest = mainRef({ run: mainRun(60, { head_sha: 'e'.repeat(40) }) });
-  const out = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest, touches: area(), rangeOf: range() });
-  assert.deepEqual(out.blocking, [], 'a red main already has, outside the area, no longer holds the pull request');
+  const out = await splitInherited({ red: redW, main: null, latest });
+  assert.deepEqual(out.blocking, [], 'a red main already has no longer holds the pull request');
   assert.equal(out.passed.length, 1);
   assert.match(out.passed[0].why, /main's newest run 60 on eeeeeeeeee \(none is in this head's history\)/);
   const mine = [{ step: 'J-bank-13#1', why: 'failing, not in the baseline', money: false }];
-  const own = await splitInherited({ upTo: MAIN_SHA, red: [...redW, ...mine], main: null, latest, touches: area(), rangeOf: range() });
+  const own = await splitInherited({ red: [...redW, ...mine], main: null, latest });
   assert.deepEqual(
     own.blocking.map((x) => x.step),
     ['J-bank-13#1'],
     'a red main lacks still counts',
   );
+  // project-state decision PR #4578: shared setup, a money step and its own journey no longer stop an inherited red.
   const shared = await splitInherited({
-    upTo: MAIN_SHA,
     red: redW,
     main: null,
     latest,
     touches: { ...area([], ['tooling/scripts/local-test-world.mjs']), shared: true },
-    rangeOf: range(),
   });
-  assert.equal(shared.blocking.length, 1, 'shared setup: every red counts');
-  const money = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ ...redW[0], money: true }],
-    main: null,
-    latest,
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(money.blocking.length, 1, 'a money step is never passed over');
-  const inArea = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest, touches: area(['J-wallet-05']), rangeOf: range() });
-  assert.equal(inArea.blocking.length, 1, 'its own journey: it stops');
-  const inHistory = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ red: new Map() }),
-    latest,
-    touches: area(),
-    rangeOf: range(),
-  });
+  assert.deepEqual(shared.blocking, [], "shared setup: main's red is passed over");
+  const money = await splitInherited({ red: [{ ...redW[0], money: true }], main: null, latest });
+  assert.deepEqual(money.blocking, [], "a money step red on main's newest run too is passed over");
+  assert.match(money.passed[0].why, /, a money step; it is main's/);
+  const inArea = await splitInherited({ red: redW, main: null, latest, touches: area(['J-wallet-05']) });
+  assert.deepEqual(inArea.blocking, [], "its own journey: main's red is passed over");
+  const inHistory = await splitInherited({ red: redW, main: mainRef({ red: new Map() }), latest });
   assert.equal(inHistory.blocking.length, 1, "a run in the head's history wins over the newest one");
 });
 
-test('C1 planted: a red that cannot be bounded stops every pull request', async () => {
-  const none = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, touches: area(), rangeOf: range() });
+test('C1 planted: a red that cannot be read against main stops every pull request', async () => {
+  const none = await splitInherited({ red: redW, main: null });
   assert.equal(none.blocking.length, 1, 'no main run in the head history: every red counts');
-  const neither = await splitInherited({ upTo: MAIN_SHA, red: redW, main: null, latest: null, touches: area(), rangeOf: range() });
+  const neither = await splitInherited({ red: redW, main: null, latest: null });
   assert.equal(neither.blocking.length, 1, 'no finished full run on main at all: every red counts');
-  const latestBlind = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: null,
-    latest: mainRef({ problems: ['history unreadable'] }),
-    touches: area(),
-    rangeOf: range(),
-  });
+  assert.match(neither.notes[0], /every red counts/);
+  const latestBlind = await splitInherited({ red: redW, main: null, latest: mainRef({ problems: ['history unreadable'] }) });
   assert.equal(latestBlind.blocking.length, 1, "main's newest run with an unreadable input: every red counts");
-  const blind = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ problems: ['history unreadable'] }),
-    touches: area(),
-    rangeOf: range(),
-  });
+  const blind = await splitInherited({ red: redW, main: mainRef({ problems: ['history unreadable'] }) });
   assert.equal(blind.blocking.length, 1, 'main run with an unreadable input: every red counts');
-  const wide = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area(), rangeOf: range(['a'], RANGE_MAX + 1) });
-  assert.match(wide.blocking[0]?.why ?? '', new RegExp(`can't be bounded \\(${RANGE_MAX + 1} commits`));
-  const err = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async () => Promise.reject(new Error('HTTP 404')),
-  });
-  assert.match(err.blocking[0]?.why ?? '', /can't be bounded \(HTTP 404\)/);
-  const short = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async () => ({ files: ['a'], commits: 2, short: true }),
-  });
-  assert.equal(short.blocking.length, 1, 'a file list GitHub cut short');
-  const noSha = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': '' } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(noSha.blocking.length, 1, 'where it last passed is unreadable');
-  const never = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': null } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(never.blocking.length, 1, 'council G1: a step that never passed on main has no break range, so it is unbounded');
+  assert.match(blind.notes[0], /has unreadable inputs \(history unreadable\), so every red counts/);
 });
 
 test('C1: the main run compared with is the newest finished full one on main the head contains', async () => {
@@ -1714,7 +1645,7 @@ test('C1: the main run compared with is the newest finished full one on main the
   assert.deepEqual([...got.red.keys()], ['J-x-01#1']);
 });
 
-test('C1 sealPull planted: a product pull request on a red main seals outside the red area and not inside it', async () => {
+test("C1 sealPull planted: a product pull request on a red main passes over main's red, in its old area too, and stops on its own (project-state decision PR #4578)", async () => {
   const inheritedDirty = { ...dirty, lastPass: { 'J-wallet-05#3': PASS_SHA } };
   const io = ({
     files,
@@ -1743,30 +1674,28 @@ test('C1 sealPull planted: a product pull request on a red main seals outside th
     io: io({ files: ['services/svc-support/src/chat.ts'], mainVerdict: { ...clean, lastPass: {} } }),
   });
   assert.equal(own.ok, false, "planted: the same red with main green on it is this pull request's own");
-  const named = await sealPull({
-    repo: REPO,
-    number: 7,
-    sha: HEAD,
-    io: io({ files: ['services/svc-support/src/chat.ts'], title: 'svc-support: chat (J-wallet-05 #1)' }),
-  });
-  assert.equal(named.fullOk, false, 'a title naming a step of its journey is in its area');
-  const testFile = await sealPull({
-    repo: REPO,
-    number: 7,
-    sha: HEAD,
-    io: io({ files: ['services/svc-support/src/chat.ts', 'apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' }),
-  });
-  assert.equal(testFile.fullOk, false, 'its journey test file is in its area');
-  const code = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['services/svc-wallet/src/fees.ts'] }) });
-  assert.equal(code.ok, false, 'a package its break range changed is in its area');
+  // What was once main's red's area (owner decision 180) passes it over now; with main green on it, the same red stops it.
+  const mainGreen = { ...clean, lastPass: {} };
+  for (const [name, o] of [
+    ['a title naming a step of its journey', { files: ['services/svc-support/src/chat.ts'], title: 'svc-support: chat (J-wallet-05 #1)' }],
+    [
+      'its journey test file',
+      { files: ['services/svc-support/src/chat.ts', 'apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' },
+    ],
+    ['a package its break range changed', { files: ['services/svc-wallet/src/fees.ts'] }],
+    ['a journey test file on the red journey', { files: ['apps/customer/tests/real-app/J-wallet-05.pw.mjs'], title: 'x (J-wallet-05 #3)' }],
+    ['shared setup', { files: ['tooling/scripts/local-test-world.mjs'] }],
+  ]) {
+    const inherited = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io(o) });
+    assert.equal(inherited.fullOk, true, `${name}: main's red is passed over\n${inherited.lines.join('\n')}`);
+    assert.match(inherited.lines.join('\n'), /J-wallet-05#3 is red on this head and inherited: .*project-state decision PR #4578/);
+    const fresh = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ ...o, mainVerdict: mainGreen }) });
+    assert.equal(fresh.fullOk, false, `${name}: the same red with main green on it is this pull request's own`);
+  }
   // A journey-test-only pull request run on the full suite: a red main had, in another journey, stops it no more.
   const testOnly = (title, file) =>
     sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: [`apps/customer/tests/real-app/${file}`], title }) });
   assert.equal((await testOnly('x (J-bank-13 #1)', 'J-bank-13.pw.mjs')).fullOk, true, 'test-only, red elsewhere inherited: passes');
-  assert.equal((await testOnly('x (J-wallet-05 #3)', 'J-wallet-05.pw.mjs')).fullOk, false, 'test-only on the red journey: stopped');
-  const shared = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['tooling/scripts/local-test-world.mjs'] }) });
-  assert.equal(shared.ok, false, 'review R1: shared setup reaches every journey, so nothing inherited is passed over');
-  assert.match(shared.lines.join('\n'), /shared setup, which reaches every journey, so every red counts/);
   const money = await sealPull({ repo: REPO, number: 7, sha: HEAD, io: io({ files: ['services/svc-support/src/chat.ts'] }) });
   assert.equal(money.ok, true, 'OWNER 297: a pull request that touches money code is sealed like any other');
 
@@ -1828,64 +1757,19 @@ test('C1: fullVerdict says where each red step last passed on main', () => {
   assert.deepEqual(v.lastPass, { 'J-a-01#1': PASS_SHA, 'J-a-01#2': MAIN_SHA, 'J-a-01#3': null });
 });
 
-test('C1 review round 0: a flake on one commit, a reason main lacks, a re-run of an older main run, and areas', async () => {
-  const flake = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }),
-    touches: area([], ['services/svc-wallet/src/send.ts']),
-    rangeOf: async () => assert.fail('no compare for an empty range'),
-  });
-  assert.equal(flake.blocking.length, 0, 'last passed on the commit it now fails on: no commit broke it, its journey is its area');
+test('C1 review round 0: a flake on one commit, a reason main lacks, and a re-run of an older main run', async () => {
+  const flake = await splitInherited({ red: redW, main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }) });
+  assert.equal(flake.blocking.length, 0, 'last passed on the commit it now fails on: red on main too, passed over');
   const other = await splitInherited({
-    upTo: MAIN_SHA,
     red: [{ step: 'J-wallet-05#3', why: 'the baseline says money false, the money rule at this commit says true' }],
     main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
   });
   assert.equal(other.blocking.length, 1, 'red for a reason main does not have: not inherited');
   const numbers = await splitInherited({
-    upTo: MAIN_SHA,
     red: [{ step: 'J-wallet-05#3', why: 'called unbuilt, but passed on main in run 1990', money: false }],
     main: mainRef({ red: new Map([['J-wallet-05#3', 'called unbuilt, but passed on main in run 1981']]) }),
-    touches: area(),
-    rangeOf: range(),
   });
   assert.equal(numbers.blocking.length, 0, 'the same reason read from two runs differs only in run numbers');
-  const noTip = await splitInherited({ upTo: null, red: redW, main: mainRef(), touches: area(), rangeOf: range() });
-  assert.equal(noTip.blocking.length, 1, 'the newest main commit the head holds unreadable: unbounded');
-  const fixTried = await splitInherited({
-    upTo: 'e'.repeat(40),
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-fees/src/a.ts']),
-    rangeOf: async (from, to) => ({ files: to === 'e'.repeat(40) ? ['services/svc-fees/src/b.ts'] : [], commits: 4, short: false }),
-  });
-  assert.equal(fixTried.blocking.length, 1, 'the range runs to the newest main commit the head holds, past the reference run');
-  // Every path counts by its package, and a journey test file by its journey too (CI review on e288d257).
-  assert.deepEqual(areasOf('apps/customer/tests/real-app/J-bank-13.pw.mjs'), ['apps/customer', 'journey J-bank-13']);
-  assert.deepEqual(areasOf('apps/customer/src/features/more/Support.tsx'), ['apps/customer']);
-  assert.deepEqual(areasOf('services/svc-bank/src/a.test.ts'), ['services/svc-bank']);
-  assert.deepEqual(areasOf('pnpm-lock.yaml'), ['pnpm-lock.yaml']);
-  for (const rangeFile of ['apps/customer/tests/real-app/J-bank-13.pw.mjs', 'apps/customer/src/x.test.ts']) {
-    const out = await splitInherited({
-      upTo: MAIN_SHA,
-      red: redW,
-      main: mainRef(),
-      touches: area([], ['apps/customer/src/features/more/Support.tsx']),
-      rangeOf: range([rangeFile]),
-    });
-    assert.equal(out.blocking.length, 1, `planted: ${rangeFile} in the break range puts apps/customer in the area`);
-  }
-  const elsewhere = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(['apps/customer/tests/real-app/J-bank-13.pw.mjs', 'tooling/ci/why-red.mjs']),
-  });
-  assert.equal(elsewhere.blocking.length, 0, 'a pull request in none of the range packages still passes over the inherited red');
   // A re-run attempt of an older main run started last is still older than a later run.
   const reps = { 60: { ok: 1 }, 61: { ok: 1 } };
   const ref = await mainReference({
@@ -1901,116 +1785,95 @@ test('C1 review round 0: a flake on one commit, a reason main lacks, a re-run of
   assert.equal(ref.run.id, 61, 'by creation, not by the newest attempt start');
 });
 
-test('C1: a path a pull request names is printed with its control characters shown as ?, never written', async () => {
-  const evil = 'services/svc-wallet/x\n::error::forged.ts';
-  const out = await splitInherited({ upTo: MAIN_SHA, red: redW, main: mainRef(), touches: area([], [evil]), rangeOf: range() });
-  assert.equal(out.blocking.length, 1);
-  assert.doesNotMatch(out.blocking[0].why, /\n/);
+test('project-state decision PR #4578 planted, the 7 Dec replay: a red main already has holds no pull request, money steps included; a new red still does', async () => {
+  // Main's reference run on 7 Dec 2026: red on money steps, each by the verdict line a baseline-missing failure gets.
+  const why = 'failing, not in the baseline';
+  const onMain = ['J-agents-21#3', 'J-derivatives-07#1', 'J-derivatives-07#6', 'J-derivatives-27#7'];
+  const main = mainRef({ red: new Map(onMain.map((step) => [step, why])), lastPass: {} });
+  // A repair pull request whose head is red only on a money step main has red too: it passes.
+  const repair = [{ step: 'J-derivatives-07#6', why, money: true }];
+  const passes = await splitInherited({ red: repair, main });
+  assert.deepEqual(passes.blocking, [], JSON.stringify(passes));
+  assert.deepEqual(
+    passes.passed.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  assert.match(passes.passed[0].why, /, a money step; .*\(project-state decision PR #4578\)/);
+  // The same pull request with one more money red main does not have: it stops on exactly that step.
+  const fresh = await splitInherited({ red: [...repair, { step: 'J-wallet-05#3', why, money: true }], main });
+  assert.deepEqual(
+    fresh.blocking.map((x) => x.step),
+    ['J-wallet-05#3'],
+  );
+  assert.deepEqual(
+    fresh.passed.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  // A red main has on the step, but of another verdict, is new: it stops.
+  const other = await splitInherited({ red: [{ step: 'J-derivatives-07#6', why: 'passed on its retry', money: true }], main });
+  assert.equal(other.blocking.length, 1, 'red for a reason main does not have: not inherited');
+  // A red not marked non-money reads as money in the reason, and is passed over the same way.
+  const unmarked = await splitInherited({ red: [{ step: 'J-derivatives-07#6', why }], main });
+  assert.deepEqual(unmarked.blocking, []);
+  assert.match(unmarked.passed[0].why, /, a money step;/);
+  // Fail-closed: main's reference with unreadable inputs, or none at all, holds every red.
+  const blind = await splitInherited({ red: repair, main: { ...main, problems: ['baseline unreadable'] } });
+  assert.deepEqual(
+    blind.blocking.map((x) => x.step),
+    ['J-derivatives-07#6'],
+  );
+  assert.deepEqual(blind.passed, []);
+  const none = await splitInherited({ red: repair, main: null, latest: null });
+  assert.equal(none.blocking.length, 1, 'no main reference: every red counts');
 });
 
-test("C1 review round 1: the break range also runs to main's reference run when the base read is older (R4)", async () => {
-  const OLDER = 'f'.repeat(40);
-  const out = await splitInherited({
-    upTo: OLDER,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-wallet/src/fees.ts']),
-    rangeOf: async (from, to) => ({ files: to === MAIN_SHA ? ['services/svc-wallet/src/send.ts'] : [], commits: 2, short: false }),
-  });
-  assert.equal(out.blocking.length, 1, 'the commits up to the reference run count even when the newest main commit read is older');
-  const err = await splitInherited({
-    upTo: OLDER,
-    red: redW,
-    main: mainRef(),
-    touches: area(),
-    rangeOf: async (from, to) => (to === OLDER ? Promise.reject(new Error('behind')) : { files: [], commits: 1, short: false }),
-  });
-  assert.equal(err.blocking.length, 1, 'either end unreadable: unbounded');
-});
-
-test("C1 council G2: the break range is every commit's own paths, so a package one commit broke and a later one restored counts", async () => {
-  const A = '1'.repeat(40);
-  const B = '2'.repeat(40);
-  const calls = [];
-  const get = async (p) => {
-    calls.push(p);
-    if (p.includes('/compare/'))
-      return { status: 'ahead', total_commits: 2, commits: [{ sha: A }, { sha: B }], files: [{ filename: 'services/svc-a/x.ts' }] };
-    if (p.endsWith(A))
-      return {
-        files: [{ filename: 'services/svc-a/x.ts' }, { filename: 'services/svc-b/y.ts', previous_filename: 'services/svc-c/y.ts' }],
-      };
-    if (p.endsWith(B)) return { files: [{ filename: 'services/svc-b/y.ts' }] };
-    throw new Error(p);
-  };
-  const r = await rangeFromCommits(get, REPO, PASS_SHA, MAIN_SHA);
-  assert.deepEqual(r.files.sort(), ['services/svc-a/x.ts', 'services/svc-b/y.ts', 'services/svc-c/y.ts']);
-  assert.equal(r.commits, 2);
-  assert.equal(r.short, false);
-  const out = await splitInherited({
-    upTo: MAIN_SHA,
-    red: redW,
-    main: mainRef(),
-    touches: area([], ['services/svc-b/z.ts']),
-    rangeOf: async () => r,
-  });
-  assert.equal(out.blocking.length, 1, 'svc-b, restored by the net diff, is still in the area');
-  const wide = await rangeFromCommits(
-    async () => ({ status: 'ahead', total_commits: RANGE_MAX + 1, commits: [] }),
-    REPO,
-    PASS_SHA,
-    MAIN_SHA,
+test('project-state decision PR #4578 planted, the 7 Dec replay at full size: main run 21298 red on 28 steps holds none of the three repairs or the seal fix', async () => {
+  // Main run 21298 (id 47922213633, 8 Dec 2026): red on exactly J-agents-21 #3-19, J-derivatives-07 #1-7 and
+  // J-derivatives-27 #7-10, every one money but J-derivatives-27 #10. On 7 Dec each repair was held on the others' reds.
+  const why = 'failing, not in the baseline';
+  const span = (j, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${j}#${a + i}`);
+  const agents = span('J-agents-21', 3, 19);
+  const d07 = span('J-derivatives-07', 1, 7);
+  const d27 = span('J-derivatives-27', 7, 10);
+  const all = [...agents, ...d07, ...d27];
+  assert.equal(all.length, 28);
+  const main = mainRef({ red: new Map(all.map((step) => [step, why])), lastPass: {} });
+  const red = (steps) => steps.map((step) => ({ step, why, money: step !== 'J-derivatives-27#10' }));
+  // The seal's own repair (#14645) ran red on all 28, none of them its own: it passes.
+  const seal = await splitInherited({ red: red(all), main });
+  assert.deepEqual(seal.blocking, []);
+  assert.equal(seal.passed.length, 28);
+  assert.match(seal.notes[0], /^reds inherited from main are read against main's run /);
+  // Each repair fixed its own journey and ran red on the other two: each passes.
+  const agentsFix = await splitInherited({ red: red([...d07, ...d27]), main });
+  assert.deepEqual(agentsFix.blocking, []);
+  assert.equal(agentsFix.passed.length, 11);
+  const d07Fix = await splitInherited({ red: red([...agents, ...d27]), main });
+  assert.deepEqual(d07Fix.blocking, []);
+  assert.equal(d07Fix.passed.length, 21);
+  const d27Fix = await splitInherited({ red: red([...agents, ...d07]), main });
+  assert.deepEqual(d27Fix.blocking, []);
+  assert.equal(d27Fix.passed.length, 24);
+  // Money steps name themselves in the reason; the one non-money step does not.
+  const reasons = new Map(seal.passed.map((x) => [x.step, x.why]));
+  assert.match(reasons.get('J-agents-21#3'), /, a money step; /);
+  assert.match(reasons.get('J-derivatives-07#7'), /, a money step; /);
+  assert.doesNotMatch(reasons.get('J-derivatives-27#10'), /a money step/);
+  assert.match(
+    reasons.get('J-derivatives-27#10'),
+    /it is main's, which this pull request adds no new red to \(project-state decision PR #4578\)/,
   );
-  assert.equal(wide.short, true, 'too wide: no reads, and marked');
-  const cut = await rangeFromCommits(async () => ({ status: 'ahead', total_commits: 3, commits: [{ sha: A }] }), REPO, PASS_SHA, MAIN_SHA);
-  assert.equal(cut.short, true, 'a commit list shorter than the count is short');
-  assert.deepEqual(await rangeFromCommits(async () => ({ status: 'identical' }), REPO, MAIN_SHA, MAIN_SHA), {
-    files: [],
-    commits: 0,
-    short: false,
-  });
-  await assert.rejects(
-    rangeFromCommits(async () => ({ status: 'behind', total_commits: 0 }), REPO, MAIN_SHA, PASS_SHA),
-    /behind/,
+  // Main's newest run stands in when none is in the head's history, and says so.
+  const newest = await splitInherited({ red: red(d27), main: null, latest: main });
+  assert.deepEqual(newest.blocking, []);
+  assert.match(newest.passed[0].why, /\(none is in this head's history\)/);
+  // The one red a repair adds is held, alone, among all 28 of main's.
+  const broke = await splitInherited({ red: [...red(all), { step: 'J-wallet-24#2', why, money: true }], main });
+  assert.deepEqual(
+    broke.blocking.map((x) => x.step),
+    ['J-wallet-24#2'],
   );
-  await assert.rejects(
-    rangeFromCommits(
-      async (p) => (p.includes('/compare/') ? { status: 'ahead', total_commits: 1, commits: [{ sha: A }] } : {}),
-      REPO,
-      PASS_SHA,
-      MAIN_SHA,
-    ),
-    /files: not a list/,
-  );
-});
-
-test('CI review: a money step red on main too is never passed over, outside every area and as a same-commit flake', async () => {
-  const moneyRed = [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline', money: true }];
-  const outside = await splitInherited({
-    upTo: MAIN_SHA,
-    red: moneyRed,
-    main: mainRef(),
-    touches: area([], ['services/svc-support/src/chat.ts']),
-    rangeOf: range(),
-  });
-  assert.equal(outside.blocking.length, 1);
-  assert.match(outside.blocking[0].why, /money step, so it stops every pull request/);
-  const flake = await splitInherited({
-    upTo: MAIN_SHA,
-    red: moneyRed,
-    main: mainRef({ lastPass: { 'J-wallet-05#3': MAIN_SHA } }),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(flake.blocking.length, 1, 'the same-commit flake case does not clear a money step');
-  const unmarked = await splitInherited({
-    upTo: MAIN_SHA,
-    red: [{ step: 'J-wallet-05#3', why: 'failing, not in the baseline' }],
-    main: mainRef(),
-    touches: area(),
-    rangeOf: range(),
-  });
-  assert.equal(unmarked.blocking.length, 1, 'a red not marked non-money counts as money');
+  assert.equal(broke.passed.length, 28);
 });
 
 test('recheckTargets: after CI every open pull request on the head is re-sealed; after a journeys run only named ones (R3 C3 piece 2)', async () => {
@@ -2388,8 +2251,7 @@ test("#1574: on a pull request ci.yml's seal reads only CI's own jobs and the sw
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
   const seal = ci.split('\n  merge-seal:\n')[1].split(/\n {2}[a-z][a-z0-9-]*:\n/)[0];
   const ifOf = (name) => new RegExp(`- name: ${name}\\n\\s+if: ([^\\n]+)`).exec(seal)?.[1] ?? '';
-  for (const name of PR_READ_STEPS_LIST)
-    assert.match(ifOf(name), /github\.event_name == 'merge_group'/, `${name} runs only on a merge queue's commit`);
+  for (const name of PR_READ_STEPS_LIST) assert.ok(!seal.includes(`- name: ${name}\n`), `${name} is merge-seal.yml's alone`);
   assert.match(ifOf('The factory switch says run'), /github\.event_name == 'pull_request'/);
   // merge-seal.yml, the default branch's copy, still runs both on every pull request, with no `if:` that skips them for one
   // but a change to the judges alone that judge-repair.mjs passed.
@@ -2444,6 +2306,18 @@ test('#1574 sealNow: a first attempt waits only when nothing could stand in for 
     'an old ci.yml',
   );
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: null, going }).now, true, 'no ci.yml at the head');
+  // Planted: a name expression is never read as `CI jobs`, even one ending in it, since it may be `CI merge seal` on a
+  // pull request (project-state#4480 review): it seals at once.
+  for (const ev of ['pull_request', 'x'])
+    assert.equal(
+      sealNow({
+        files: ['services/a.ts'],
+        headCi: `jobs:\n  merge-seal:\n    name: \${{ github.event_name == '${ev}' && 'CI merge seal' || 'CI jobs' }}\n`,
+        going,
+      }).now,
+      true,
+      `an expression name (${ev})`,
+    );
   // Every input already finished (the first attempt got its runner late): seal now, since no re-check is coming.
   assert.equal(sealNow({ files: ['services/a.ts'], headCi: newCi, going: [] }).now, true);
   // The name sealNow looks for is the one main's ci.yml gives its job.
@@ -3102,7 +2976,7 @@ test('project-state#4480: `Does the seal wait for its inputs` and `CI jobs` neve
   assert.match(
     ci,
     /- name: Require needed jobs\n {8}id: needed\n(?: {8}#[^\n]*\n)+ {8}continue-on-error: \$\{\{ github\.event_name == 'pull_request' \}\}\n/,
-    "only on a pull request: a merge queue's commit is judged by this job alone",
+    'only on a pull request',
   );
 });
 
@@ -3514,15 +3388,15 @@ test("a red's title names its kind: yours, main's or runner", async () => {
   assert.deepEqual((await full({ runs: [run(1, { conclusion: 'cancelled' })] })).kinds, ['runner']);
   assert.deepEqual((await full({ reportOf: reports({ 1: { error: 'no report' } }) })).kinds, ['runner']);
   assert.deepEqual((await full({ verdictOf: async () => Promise.reject(new Error('gh: HTTP 500')) })).kinds, ['runner']);
-  // main's: a red main shares that still stops this pull request (it touches the journey).
+  // A red main shares, even in the journey this pull request touches, no longer stops it (project-state decision PR #4578).
   const inherited = await full({
     verdictOf: async () => dirty,
-    inherited: (red) => splitInherited({ upTo: MAIN_SHA, red, main: mainRef(), touches: area(['J-wallet-05']), rangeOf: range() }),
+    inherited: (red) => splitInherited({ red, main: mainRef(), touches: area(['J-wallet-05']) }),
   });
-  assert.equal(inherited.ok, false, "main's red still blocks a pull request in its area: only the title changes");
-  assert.deepEqual(inherited.kinds, ["main's"]);
-  const shared = await splitInherited({ red: redW, main: mainRef(), touches: { ...area(), shared: true } });
-  assert.deepEqual(redKinds(shared.blocking), ["main's"], 'shared setup: every red counts, and one main shares is still named so');
+  assert.equal(inherited.ok, true, "main's red is passed over");
+  assert.equal(inherited.kinds, undefined, 'a pass names no kind');
+  // main's: every blocking red is one main's reference run shares.
+  assert.deepEqual(redKinds([{ step: 'a', onMain: true }]), ["main's"]);
   // One red of its own among main's makes it yours.
   assert.deepEqual(redKinds([{ step: 'a', onMain: true }, { step: 'b' }]), ['yours']);
   assert.equal(
@@ -3679,6 +3553,168 @@ test('#7996: a deferred journeys run counts as going, never as a finished run th
   await assert.rejects(readGoing({ get: at([done(30)], { 30: {} }), repo: 'o/r', sha: HEAD, pulls }), /not a list/);
 });
 
+test('#13585: the wait ends at its hour by the clock, even when a spent budget held one poll for most of it', async () => {
+  const { waitInputs, WAIT_POLLS, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB } = await import('./main-first.mjs');
+  // The replay: seal run 47390867755 (#13095, head 0fc2bb8c26, 4 Dec 2026) found journeys run 47381946555 deferred at
+  // 19:46 UTC; its next poll, at 19:51, waited for the spent budget's reset until 20:52, and again and again, so the step
+  // ran 180 minutes, to the job's timeout, while it was bound to 60.
+  const SHA = '0fc2bb8c261dce3f208291e34de85ed8957d860c';
+  const MIN = 60_000;
+  let t = Date.parse('2026-12-04T19:46:40Z');
+  let polls = 0;
+  const done = (id, over = {}) => ({ id, head_sha: SHA, event: 'pull_request', status: 'completed', ...over });
+  const get = async (path) => {
+    if (path === '/repos/o/r/pulls/13095') {
+      // Every poll after the first spends an hour waiting for the budget's reset (API_BUDGET_WAIT_MIN 61) before answering.
+      if (++polls > 1) t += 61 * MIN;
+      return { number: 13095, state: 'open', title: 'fix(customer): J-a-01 #1', head: { sha: SHA } };
+    }
+    if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [done(1)] };
+    if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [done(2, { event: 'pull_request_target' })] };
+    if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+    if (path.includes('/workflows/real-app-journeys.yml/runs')) return { workflow_runs: [done(47381946555)] };
+    if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+    if (path.includes('/runs/47381946555/jobs'))
+      return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+    if (path.includes('/files')) return [{ filename: 'apps/customer/src/features/charts/screen/CandleCountdown.render.test.tsx' }];
+    throw new Error(path);
+  };
+  const start = t;
+  const lines = [];
+  const error = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: (l) => lines.push(l),
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.ok(
+    lines.some((l) => /waiting for Real-app journeys run 47381946555 \(deferred/.test(l)),
+    lines.join('\n'),
+  );
+  assert.ok(error, 'a wait past its hour fails closed rather than waiting out the job');
+  assert.match(error.message, /run 47381946555 \(deferred.* after 66 min; the seal fails closed/);
+  assert.equal(polls, 2, 'the poll that ended past the hour is the last');
+  assert.ok(t - start <= WAIT_POLLS * WAIT_POLL_MS + 61 * MIN, 'at most one budget wait past the bound');
+
+  // Planted: with no budget wait, the bound is still WAIT_POLLS polls, as before.
+  t = start;
+  polls = -Infinity; // never past 1, so no poll waits for a reset
+  const healthy = await waitInputs({
+    get,
+    repo: 'o/r',
+    sha: SHA,
+    number: '13095',
+    sleep: async (ms) => void (t += ms),
+    log: () => {},
+    now: () => t,
+  }).then(
+    () => null,
+    (e) => e,
+  );
+  assert.match(healthy.message, /after 60 min; the seal fails closed/);
+  assert.equal(t - start, (WAIT_POLLS - 1) * WAIT_POLL_MS, 'twelve polls, eleven sleeps');
+});
+
+test('#13221: the seal lets go a deferred journeys run older than the release window, once, when main is not waiting', async () => {
+  const { waitInputs, releaser, WAIT_POLL_MS } = await import('./journey-seal.mjs');
+  const { DEFER_MARK, TOUCH_JOB, RELEASE_WINDOW_MS } = await import('./main-first.mjs');
+  // The replay: #13221 (head d81c1ff1) had journeys run 47382776475, created 2026-12-04T17:03:16Z and deferred on attempt 2
+  // at 17:15; main's release (it reads runs created in the last 6 h) never let it go, and on 6 Dec seal job 146157283921
+  // failed closed waiting for it.
+  const SHA = 'd81c1ff1'.padEnd(40, '0');
+  const RUN = 47382776475;
+  const run = (over = {}) => ({
+    id: RUN,
+    head_sha: SHA,
+    event: 'pull_request',
+    status: 'completed',
+    created_at: '2026-12-04T17:03:16Z',
+    ...over,
+  });
+  const scene = ({ mainRuns = [], mainJobs = {}, created = run().created_at } = {}) => {
+    let rerun = false;
+    const posts = [];
+    const get = async (path) => {
+      if (path === '/repos/o/r/pulls/13221') return { number: 13221, state: 'open', title: 'fix: J-a-01 #1', head: { sha: SHA } };
+      if (path.includes('/workflows/real-app-journeys.yml/runs?branch=main'))
+        return { workflow_runs: path.includes('status=queued') ? [] : mainRuns };
+      if (path.includes('/workflows/ci.yml/runs')) return { workflow_runs: [{ ...run({ id: 1 }) }] };
+      if (path.includes('/workflows/ci-review.yml/runs')) return { workflow_runs: [run({ id: 2, event: 'pull_request_target' })] };
+      if (path.includes('/workflows/customer-money-browser.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/model-check.yml/runs')) return { workflow_runs: [] };
+      if (path.includes('/workflows/real-app-journeys.yml/runs'))
+        return { workflow_runs: [rerun ? run({ status: 'in_progress', created_at: created }) : run({ created_at: created })] };
+      if (path.includes('/runs/2/jobs')) return { jobs: [{ name: 'CI review', status: 'completed', conclusion: 'success' }] };
+      if (path.includes(`/runs/${RUN}/jobs`))
+        return { jobs: [{ name: TOUCH_JOB, status: 'completed', steps: [{ name: DEFER_MARK, conclusion: 'success' }] }] };
+      const m = /\/runs\/(\d+)\/jobs/.exec(path);
+      if (m && mainJobs[m[1]]) return { jobs: mainJobs[m[1]] };
+      if (path.includes('/files')) return [{ filename: 'services/svc-a/src/a.ts' }];
+      throw new Error(path);
+    };
+    const post = async (path) => {
+      posts.push(path);
+      rerun = true;
+      return { status: 201, message: '' };
+    };
+    return { get, post, posts };
+  };
+  const { runJobs } = await import('./run-jobs.mjs');
+  const sealWait = async (sc, t0) => {
+    let t = t0;
+    const lines = [];
+    const error = await waitInputs({
+      get: sc.get,
+      repo: 'o/r',
+      sha: SHA,
+      number: '13221',
+      sleep: async (ms) => void (t += ms),
+      log: (l) => lines.push(l),
+      now: () => t,
+      release: releaser({
+        repo: 'o/r',
+        get: sc.get,
+        post: sc.post,
+        jobsOf: (id) => runJobs(`/repos/o/r/actions/runs/${id}/jobs?filter=latest`, sc.get),
+        now: () => t,
+      }),
+    }).then(
+      () => null,
+      (e) => e,
+    );
+    return { error, lines };
+  };
+  const sixDec = Date.parse('2026-12-06T16:09:00Z');
+
+  // The fault: 47 h old, main not waiting. The seal re-runs it once and keeps waiting on the run it started.
+  const fixed = scene();
+  const out = await sealWait(fixed, sixDec);
+  assert.deepEqual(fixed.posts, [`/repos/o/r/actions/runs/${RUN}/rerun`]);
+  assert.ok(
+    out.lines.some((l) => /Deferred journeys run::deferred run 47382776475 was created 47 h ago.*re-ran it \(HTTP 201\)/.test(l)),
+    out.lines.join('\n'),
+  );
+  assert.match(out.error.message, /run 47382776475 \(in_progress\)/, 'it then waits on the re-run, never judges it');
+
+  // Planted: main still waiting for runners. The seal leaves it to main, as main-first does.
+  const mainBusy = scene({ mainRuns: [{ id: 9, head_branch: 'main', event: 'push', status: 'queued' }] });
+  await sealWait(mainBusy, sixDec);
+  assert.deepEqual(mainBusy.posts, [], 'main first: never jumps a main run waiting for runners');
+
+  // Planted: inside the window, main's own release still reads it, so the seal leaves it alone.
+  const young = scene({ created: new Date(sixDec - RELEASE_WINDOW_MS + WAIT_POLL_MS * 13).toISOString() });
+  await sealWait(young, sixDec);
+  assert.deepEqual(young.posts, [], "a run main's release still reads is not the seal's");
+});
+
 // ---- The lead's decision of 12 Nov 2026 (OWNER 296/297): a step already red on main, tracked there, is main's ----
 
 const NEW_MAIN = 'e'.repeat(40);
@@ -3746,8 +3782,27 @@ test("main's own planted: excused only when main's newest run has it red the sam
   ])
     assert.equal(go({ touches: { ...area([], [f]), shared: false } }).blocking.length, 1, `a test file the shards read: ${f}`);
   assert.equal(go({ touches: { ...area([], ['tooling/factory/x.mjs']), shared: true } }).blocking.length, 1, 'shared setup');
-  assert.equal(go({ blocking: [{ ...redW[0], money: true }] }).blocking.length, 1, 'a money step is never passed over (REVIEW.md item 3)');
-  assert.equal(go({ blocking: [{ step: redW[0].step, why: redW[0].why }] }).blocking.length, 1, 'unmarked counts as money');
+  // project-state decision PR #4578 ("Yes, money steps too"): a money step main tracks as its own is passed over too.
+  assert.equal(go({ blocking: [{ ...redW[0], money: true }] }).blocking.length, 0, "a money step main tracks is main's too");
+  assert.equal(go({ blocking: [{ step: redW[0].step, why: redW[0].why }] }).blocking.length, 0, "unmarked: main's too");
+  assert.equal(
+    go({ blocking: [{ ...redW[0], money: true }], latest: mainRef({ red: new Map() }) }).blocking.length,
+    1,
+    "a money step green on main: the PR's own",
+  );
+});
+
+test('C1: a path a pull request names is printed with its control characters shown as ?, never written (mainsOwn)', () => {
+  const evil = 'apps/customer/tests/x\n::error::forged.ts';
+  const out = mainsOwn({
+    blocking: redW,
+    latest: mainRef({ run: mainRun(60, { head_sha: NEW_MAIN }) }),
+    issues: [reg(9, 'Journey broken on main: J-wallet-05')],
+    touches: { ...area([], [evil]), shared: false },
+  });
+  assert.equal(out.blocking.length, 1);
+  assert.match(out.blocking[0].why, /changes apps\/customer\/tests\/x\?::error::forged\.ts, so it is this pull request's/);
+  assert.doesNotMatch(out.blocking[0].why, /\n/);
 });
 
 test("main's own sealPull planted: main's newest run outside the head's history is red and tracked; the PR seals only then", async () => {
@@ -3915,7 +3970,8 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     assert.equal(v.ok, false, JSON.stringify(o));
     assert.match(v.lines.join('\n'), why);
   }
-  // Agreeing never loosens the step: a red it still gives counts as money, so it is never passed over as inherited.
+  // Agreeing never loosens the step: a red it still gives counts as money; main's own red on it is passed over as a
+  // money step (project-state decision PR #4578), and one main lacks is not.
   const closed = { ...parked, issue: { ...parked.issue, state: 'closed' } };
   const still = await seal({ headMoney: { [step]: false }, issue: closed });
   assert.equal(still.ok, false);
@@ -3925,14 +3981,12 @@ test('sealPull: a money-flag mismatch main made passes on a head whose own money
     v.red.map((x) => [x.step, x.money]),
     [[step, true]],
   );
-  const passedOver = await splitInherited({
-    upTo: MAIN_SHA,
-    red: v.red,
-    main: { run: { id: 50, head_sha: MAIN_SHA }, problems: [], red: new Map([[step, v.red[0].why]]), lastPass: { [step]: MAIN_SHA } },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/package.json']), shared: false },
-    rangeOf: async () => ({ files: [], commits: 1, short: false }),
-  });
-  assert.equal(passedOver.passed.length, 0, 'a money red is never passed over as inherited');
+  const mainOf = (red) => ({ run: { id: 50, head_sha: MAIN_SHA }, problems: [], red, lastPass: { [step]: MAIN_SHA } });
+  const passedOver = await splitInherited({ red: v.red, main: mainOf(new Map([[step, v.red[0].why]])) });
+  assert.deepEqual([passedOver.blocking.length, passedOver.passed.length], [0, 1], JSON.stringify(passedOver));
+  assert.match(passedOver.passed[0].why, /, a money step; .*project-state decision PR #4578/);
+  const notOnMain = await splitInherited({ red: v.red, main: mainOf(new Map()) });
+  assert.deepEqual([notOnMain.blocking.length, notOnMain.passed.length], [1, 0], 'a money red main lacks still stops it');
   // A clean verdict reads no head rule, on a pull request that changes no file the rule or the baseline is read from.
   asked.length = 0;
   const clean = await sealPull({
@@ -4030,7 +4084,7 @@ test("sealPull: a pull request whose own money rule makes a baselined step money
     /J-ops-console-22#3: with this pull request, the baseline says money false, the money rule at its head says true/,
   );
   assert.deepEqual(asked, [HEAD]);
-  // As money, so it is never passed over as inherited.
+  // It reads as money (a money step red on main too is passed over as main's: project-state decision PR #4578).
   const v = fullVerdict({ repo: REPO, report: rep, run: run(1), inputs, read, headMoney: { [step]: true } });
   assert.deepEqual(
     v.red.map((x) => [x.step, x.money]),
@@ -4509,7 +4563,7 @@ test('waitInputs: a poll GitHub could not answer counts as waiting; a refusal st
   });
   assert.equal(always.polls, WAIT_POLLS);
   assert.equal(always.sleeps, WAIT_POLLS - 1);
-  assert.match(always.error.message, /HTTP 502 on the last of 12 polls; the seal fails closed/);
+  assert.match(always.error.message, /HTTP 502 on the last poll, after 60 min; the seal fails closed/);
 
   // A refusal is no outage: it stops on the first poll, as before.
   for (const status of [403, 404, 429]) {
@@ -4660,34 +4714,17 @@ test("project-state #4385: a pull request head's run is judged on its own report
     read,
   });
   assert.equal(blind.red[0].step, '(input)');
-  // A red main has too, outside the pull request's area, is still passed over (owner decision 180), whatever main's line says.
+  // A red main has too is passed over, in the pull request's own journey too (project-state decision PR #4578), whatever
+  // main's line says; one main lacks still stops it.
+  const mainWith = (red) => ({ run: { id: 50, head_sha: MAIN_SHA }, problems: [], red, lastPass: { 'J-a-01#1': PASS_SHA } });
   const split = await splitInherited({
-    upTo: MAIN_SHA,
     red: broke.red,
-    main: {
-      run: { id: 50, head_sha: MAIN_SHA },
-      problems: [],
-      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
-      lastPass: { 'J-a-01#1': PASS_SHA },
-    },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
+    main: mainWith(new Map([['J-a-01#1', 'failing, not in the baseline']])),
+    touches: { journeys: new Set(['J-a-01']), paths: new Set(['apps/admin/src/x.ts']), shared: false },
   });
   assert.deepEqual([split.blocking.length, split.passed.length], [0, 1], JSON.stringify(split));
-  // Inside its area it still stops the pull request.
-  const mine = await splitInherited({
-    upTo: MAIN_SHA,
-    red: broke.red,
-    main: {
-      run: { id: 50, head_sha: MAIN_SHA },
-      problems: [],
-      red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
-      lastPass: { 'J-a-01#1': PASS_SHA },
-    },
-    touches: { journeys: new Set(['J-a-01']), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: [], commits: 1, short: false }),
-  });
-  assert.equal(mine.blocking.length, 1);
+  const mine = await splitInherited({ red: broke.red, main: mainWith(new Map()) });
+  assert.equal(mine.blocking.length, 1, 'green on main: this head broke it');
   // A step this head skips or loses is never main's failure: only a red of the same kind is inherited.
   const skipped = v(both('skipped', 'unexpected'));
   assert.deepEqual(
@@ -4695,7 +4732,6 @@ test("project-state #4385: a pull request head's run is judged on its own report
     [['J-a-01#1', 'skipped']],
   );
   const notMains = await splitInherited({
-    upTo: MAIN_SHA,
     red: skipped.red,
     main: {
       run: { id: 50, head_sha: MAIN_SHA },
@@ -4703,8 +4739,6 @@ test("project-state #4385: a pull request head's run is judged on its own report
       red: new Map([['J-a-01#1', 'failing, not in the baseline']]),
       lastPass: { 'J-a-01#1': PASS_SHA },
     },
-    touches: { journeys: new Set(), paths: new Set(['apps/admin/src/x.ts']), shared: false },
-    rangeOf: async () => ({ files: ['services/svc-bank/src/y.ts'], commits: 1, short: false }),
   });
   assert.deepEqual([notMains.blocking.length, notMains.passed.length], [1, 0]);
   assert.equal(kindOfLine('passed in run 1719, skipped now'), 'skipped');
@@ -4819,7 +4853,13 @@ test("touched journeys: a step-less run file whose every red fails the same way 
   ]) {
     const held = await touched(headOf(), none);
     assert.equal(held.ok, false, held.lines.join('\n'));
-    assert.match(held.lines[0], /no finished Real-app journeys run on this exact head ran registry-blockers\.pw\.mjs/);
+    // It ran, so it is named failed with its error, never sent to a hand run (#14160).
+    assert.deepEqual(held.kinds, ['yours']);
+    assert.match(
+      held.lines[0],
+      /registry-blockers\.pw\.mjs: .*registry blocker: repeat-buy \(run 1 \(attempt 1\): Error: repeat-buy: .*not compared with main\)/,
+    );
+    assert.doesNotMatch(held.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
   }
   // A look sweep run clean is covered as before, without reading main.
   const sweep = readReport({
@@ -4837,6 +4877,73 @@ test("touched journeys: a step-less run file whose every red fails the same way 
     mainRunTests: async () => assert.fail('main is read only for a red step-less file'),
   });
   assert.equal(swept.ok, true, swept.lines.join('\n'));
+  // #14160: a journey file whose tests carry no step title (J-wallet-01-custodial.pw.mjs) ran red on the head in run
+  // 47640052394 (e01cee8). The seal said no run on the head ran it and asked for a hand run. Cut from that report.
+  const W = 'J-wallet-01-custodial.pw.mjs';
+  const custodial = (status, message) =>
+    readReport({
+      suites: [
+        {
+          file: W,
+          specs: [
+            {
+              title: 'custodial Deposit and Withdraw pickers match the asset registry',
+              file: W,
+              tests: [
+                status === 'expected'
+                  ? { status, results: [{ status: 'passed' }] }
+                  : { status, results: [{ status: 'failed', error: { message } }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  const halted = 'Error: a halted network counted as open';
+  const wRed = custodial('unexpected', halted);
+  assert.deepEqual(wRed.ran, [], 'a red file is never "ran"');
+  assert.deepEqual(wRed.runTests[W], {
+    'custodial Deposit and Withdraw pickers match the asset registry': { status: 'unexpected', first: halted, diff: [] },
+  });
+  const wTouched = (head, mainRunTests) =>
+    judgeTouchedRun({
+      sha: HEAD,
+      repo: REPO,
+      files: [W],
+      runs: [run(1)],
+      reportOf: reports({ 1: head }),
+      verdictOf: async () => clean,
+      mainRunTests,
+    });
+  for (const main of [
+    async () => ({ at: '9 on dddddddddd', runTests: custodial('expected').runTests }),
+    async () => ({ at: '9 on dddddddddd', runTests: {} }),
+    null,
+  ]) {
+    const w = await wTouched(wRed, main);
+    assert.equal(w.ok, false, w.lines.join('\n'));
+    assert.deepEqual(w.kinds, ['yours']);
+    assert.match(
+      w.lines[0],
+      /J-wallet-01-custodial\.pw\.mjs: custodial Deposit and Withdraw pickers match the asset registry \(run 1 \(attempt 1\): Error: a halted network counted as open;/,
+    );
+    assert.doesNotMatch(w.lines.join('\n'), /run them by hand|no finished Real-app journeys run on this exact head ran/);
+  }
+  // The same red on main's run is never passed over for a journey file (only a look sweep's is, decision PR #3859); the
+  // file run clean is covered as before.
+  const wSame = await wTouched(wRed, async () => ({ at: '9 on dddddddddd', runTests: wRed.runTests }));
+  assert.equal(wSame.ok, false, wSame.lines.join('\n'));
+  assert.deepEqual(wSame.kinds, ['yours']);
+  assert.match(wSame.lines[0], /a journey file's test, never passed over as main's/);
+  const wClean = await wTouched(custodial('expected'), async () => assert.fail('main is read only for a red step-less file'));
+  assert.equal(wClean.ok, true, wClean.lines.join('\n'));
+  // A file no run on the head ran is still sent to a hand run.
+  const notRun = await wTouched(readReport({ suites: [] }), null);
+  assert.equal(notRun.ok, false);
+  assert.match(
+    notRun.lines[0],
+    /no finished Real-app journeys run on this exact head ran J-wallet-01-custodial\.pw\.mjs; run them by hand/,
+  );
   // sameFailure: status, first line and a diff no wider than main's.
   const f = (first, diff = [], status = 'unexpected') => ({ status, first, diff });
   assert.equal(sameFailure(f('x', ['+ a', '+ b']), f('x', ['+ a'])), true);
@@ -4901,4 +5008,24 @@ test('the merge bar: the proof read is no seal input, so a red or pending `proof
     SEAL_INPUTS.map((i) => i.workflow),
     ['ci.yml', 'ci-review.yml', 'real-app-journeys.yml', 'customer-money-browser.yml', 'model-check.yml'],
   );
+});
+
+test('makeIo reads the merge base reachInputs needs from GitHub compare (CI review on 9aa32fd496)', async () => {
+  const { makeIo } = await import('./journey-seal.mjs');
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    return new Response(JSON.stringify({ merge_base_commit: { sha: 'b'.repeat(40) } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const io = makeIo('o/r', 'x');
+    assert.equal(await io.mergeBase('a'.repeat(40), 'c'.repeat(40)), 'b'.repeat(40));
+    assert.deepEqual(asked, [`https://api.github.com/repos/o/r/compare/${'a'.repeat(40)}...${'c'.repeat(40)}?per_page=1`]);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

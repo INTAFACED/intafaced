@@ -74,7 +74,7 @@ async function accept(page, token) {
     .last();
 }
 
-test(`${J} #1 my referral code and link, with copy`, async ({ page, context }) => {
+test(`${J} #1 my referral code and link, with copy`, async ({ page, context, stepPicture }) => {
   run.reset({});
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
   const referrer = await signUp(page, 'jc5r');
@@ -99,6 +99,10 @@ test(`${J} #1 my referral code and link, with copy`, async ({ page, context }) =
   await codeCard.getByRole('button', { name: 'Copy code' }).click();
   await expect(codeCard.getByText('Referral code copied.')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+  // The step's picture is taken here, with the link and the code both on screen: the reload below empties the link
+  // card until the link is asked for again.
+  await expect(page.getByLabel('Invitation link · private', { exact: true })).toHaveValue(href);
+  await stepPicture();
 
   // The same code comes back after a reload and through the person's own API: one code per account.
   await page.reload();

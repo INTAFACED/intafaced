@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 /**
  * A stacked toast that is closed plays its way out, and the provider removes it after WAY_OUT_BOUND_MS in case the
- * animation never ends. When the provider leaves the page first, that removal timer goes with it.
+ * animation never ends. When the provider leaves the page first, that removal timer goes with it. close() with no id
+ * sends out the toasts shown at that moment, and only those: a toast raised while they play their way out stays.
  */
 import * as React from 'react';
 import { act } from 'react';
@@ -78,5 +79,24 @@ describe('Stacked ToastProvider', () => {
     act(() => root!.unmount());
     root = null;
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('close() with no id keeps a toast raised during the way out', () => {
+    act(() =>
+      root!.render(
+        <ToastProvider closeLabel="Dismiss" stack timeout={0}>
+          <Grab />
+        </ToastProvider>,
+      ),
+    );
+    const region = host!.querySelector('[data-slot="toast-region"]')!;
+    act(() => void api!.add({ title: 'Order placed' }));
+    act(() => api!.close());
+    expect(region.querySelector('[data-leaving]')?.textContent, 'the shown toast plays its way out').toContain('Order placed');
+    act(() => void vi.advanceTimersByTime(500));
+    act(() => void api!.add({ title: 'Order filled' }));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(region.textContent, 'the closed toast is gone').not.toContain('Order placed');
+    expect(region.textContent, 'the toast raised during the way out stays').toContain('Order filled');
   });
 });

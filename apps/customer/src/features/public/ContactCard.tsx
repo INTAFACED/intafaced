@@ -4,9 +4,8 @@ import { contactCopy } from './contact-copy';
 
 /**
  * How to reach a person without signing in, drawn from the Volt kit for the public rooms on a template (the same words,
- * states and test ids as `ContactSupport`, which the rooms not yet moved keep until they move). The support service only
- * takes requests from a signed-in account and has no public intake, so a signed-out visitor gets the honest path: a plain
- * email address and a prepared draft. Signed in, the same card points at the real desk. It never sits behind a sign-in wall.
+ * states and test ids as `ContactSupport`, which the rooms not yet moved keep until they move). A signed-out visitor
+ * gets the guest request form (`/support/new`) and, where one is published, a plain email address and a prepared draft. Signed in, the same card points at the real desk. It never sits behind a sign-in wall.
  */
 export function ContactCard({ context = 'general' }: { context?: 'general' | 'recovery' }) {
   const copy = contactCopy.useCopy();
@@ -28,6 +27,11 @@ export function ContactCard({ context = 'general' }: { context?: 'general' | 're
     <aside data-testid="contact-card" aria-labelledby="contact-title">
       <h2 id="contact-title">{copy.t(context === 'recovery' ? 'titleRecovery' : 'titleSignedOut')}</h2>
       <p>{copy.t(context === 'recovery' ? 'bodyRecovery' : 'bodySignedOut')}</p>
+      <p>
+        <a className="lt-link" href="/support/new" data-testid="support-guest-link">
+          {copy.t('guestRequest')}
+        </a>
+      </p>
       <p data-testid="support-chat-link">
         <a className="lt-link" href="/support/chat">
           <chatCopy.Copy k="openChat" />

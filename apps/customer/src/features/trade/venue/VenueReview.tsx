@@ -74,7 +74,8 @@ export function BuilderFeeAmount({ preview: p }: { preview: BuilderFeePreview })
 /**
  * The Review sheet of one order, every line the venue's: what it locks, its fee and our builder fee as separate lines,
  * the fee role, the time in force, that a retry can't place it twice (the order's key itself is never shown), the builder-fee approval when the wallet has not
- * signed one (signed here, or on Confirm, before the order), and, on a perpetual, `extra` (margin, liquidation, total). Confirm signs
+ * signed one (signed here, or on Confirm, before the order), and, on a perpetual, `figures` (margin, liquidation, leverage,
+ * total) under the fees and `extra` (the order's own rows) after. Confirm signs
  * and sends; a second press while it runs is the same action.
  */
 export function ReviewDialog({
@@ -88,6 +89,7 @@ export function ReviewDialog({
   confirmLabel,
   confirmDisabled = false,
   beforeConfirm,
+  figures,
   extra,
   after,
   result,
@@ -108,6 +110,9 @@ export function ReviewDialog({
   confirmDisabled?: boolean;
   /** Content shown directly above the Confirm button (e.g. the new margin tier acceptance block). */
   beforeConfirm?: ReactNode;
+  /** A perpetual's own money lines (margin, liquidation, leverage, total to commit), right under the fees, so the sheet
+   *  opens on every figure that commits money before the order's own rows (J-derivatives-01 #6). */
+  figures?: ReactNode;
   extra?: ReactNode;
   /** What follows the order's outcome on the sheet (the protections attached to an entry, J-derivatives-03 #4). */
   after?: ReactNode;
@@ -136,7 +141,10 @@ export function ReviewDialog({
     setBusy(true);
     const answer = await run(
       { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
-      { actionKey: keys.builderApproval(owner, status.builder.address, requiredBps, undefined, approvalDraft) },
+      {
+        actionKey: keys.builderApproval(owner, status.builder.address, requiredBps, undefined, approvalDraft),
+        resendLostWithSameSignature: true,
+      },
     );
     setBusy(false);
     setApproving(answer);
@@ -221,6 +229,7 @@ export function ReviewDialog({
               </dd>
             </div>
           ) : null}
+          {figures}
           <div>
             <dt>{t('Fee role')}</dt>
             <dd data-line="role">{word(t, 'role', p.role)}</dd>

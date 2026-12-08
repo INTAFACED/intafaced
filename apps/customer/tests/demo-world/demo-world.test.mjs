@@ -8,6 +8,7 @@ import {
   venueBestPricesReadSchema,
   venueBookReadSchema,
   venueCandlesReadSchema,
+  venueChartCandlesReadSchema,
   venueConvertHistorySchema,
   venueFeeTierSchema,
   venuePublicFeesSchema,
@@ -22,6 +23,7 @@ import {
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { optionsPolicySchema } from '@intafaced/contracts/trade-rooms';
 import { TRADE_OPTIONS_CATALOGUE } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { listingSchema } from '../../src/features/trade/trade-api';
 import { privateKeyToAccount } from 'viem/accounts';
 import { demoChain } from './chain.mjs';
@@ -58,6 +60,17 @@ describe('the demo world', () => {
       expect(read(`/api/v1/venue/book?symbol=${symbol}&depth=10`).json.value.bids.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/trades?symbol=${symbol}&limit=30`).json.value.length).toBeGreaterThan(0);
       expect(read(`/api/v1/venue/candles?symbol=${symbol}&interval=15m&limit=240`).json.value.length).toBeGreaterThan(100);
+    }
+  });
+
+  it("answers the chart's candle read from the recorded venue candles, the newest as many as asked", () => {
+    for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
+      const day = venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1h&limit=24`).json);
+      const hours = read(`/api/v1/venue/candles?symbol=${symbol}&interval=1h&limit=240`).json.value;
+      expect(day.value).toEqual(hours.slice(-24));
+      expect(
+        venueChartCandlesReadSchema.parse(read(`/api/v1/venue/chart-candles?symbol=${symbol}&interval=1d&limit=365`).json).value.length,
+      ).toBeGreaterThan(100);
     }
   });
 
@@ -134,6 +147,29 @@ describe('the demo world', () => {
     // Signed out the catalogue is the service's private read: refused, never answered.
     const signedOut = demoAnswer('http://x/api/trade/trpc/options.catalogue', 'GET', null, { signedIn: false, now: DEMO_NOW });
     expect(signedOut).toBeNull();
+  });
+
+  it("answers the asset panel's Recent headlines (#14408) with TEST headlines naming the coin, linking only to example.com", () => {
+    const ask = (input) => read(`/api/trade/trpc/facts.headlines?${new URLSearchParams({ input: JSON.stringify(input) })}`);
+    const answer = TRADE_HEADLINES.output.parse(ask({ asset: 'BTC', name: 'Bitcoin' }).json.result.data);
+    expect(answer.asset).toBe('BTC');
+    expect(answer.headlines.length).toBeGreaterThan(0);
+    for (const h of answer.headlines) {
+      expect([h.title.startsWith('TEST '), h.title.includes('Bitcoin (BTC)'), new URL(h.url).hostname, h.source]).toEqual([
+        true,
+        true,
+        'example.com',
+        'TEST feed',
+      ]);
+      expect(Date.parse(h.publishedAt)).toBeLessThanOrEqual(Date.parse(answer.readAt));
+    }
+    expect(Date.parse(answer.readAt)).toBe(DEMO_NOW);
+    expect(answer.sources).toEqual([{ name: 'TEST feed', url: 'https://example.com/test-feed', unread: false }]);
+    // Newest first, as svc-trade lists them.
+    const dates = answer.headlines.map((h) => Date.parse(h.publishedAt));
+    expect(dates).toEqual([...dates].sort((a, b) => b - a));
+    // A read with no coin is refused, as the service refuses it.
+    expect(ask({ asset: '' })).toBeNull();
   });
 
   it('answers the Convert room with no conversions yet, never a failed read', () => {

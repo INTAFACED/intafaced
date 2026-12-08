@@ -21,4 +21,3 @@ export function assertStudioListLimit(limit: number | null | undefined): number 
   }
   return Math.min(STUDIO_LIST_LIMIT_CAP, n);
 }
-export { STUDIO_LIST_LIMIT_CAP };

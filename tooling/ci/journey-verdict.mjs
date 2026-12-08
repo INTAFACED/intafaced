@@ -28,7 +28,7 @@
  *     tests work not built yet and stays out until it first passes. No set-aside excuses one;
  *   - an input could not be read: this run's report, the named run's report, the pass history since it, or an issue.
  *     Every unreadable input is red (fail closed), never green.
- * Those rules judge a run on main. A run off main (a pull request's, a branch's, a merge queue's) reads none of main's
+ * Those rules judge a run on main. A run off main (a pull request's, a branch's) reads none of main's
  * runs: it is judged on its own report against the proven list, PROVEN_PATH (judgeOwn, project-state #4385).
  * Not red on a beta pull request's run: a red step outside the beta's own journeys, money and sign-in (the beta lane,
  * BETA_GATE and betaLane below); it is listed apart. Every other run, main's included, judges every step.
@@ -116,6 +116,27 @@ export const redSummary = (verdict, { own }) =>
   own
     ? `Failing steps, and proven steps missing: ${verdict.failing}; red: **${verdict.red.length}**.`
     : `Failing or missing steps: ${verdict.failing}; tests with no step title failing after a pass on main: ${verdict.testsFailing ?? 0}; outside the list or against its rules: **${verdict.red.length}**.`;
+/**
+ * The verdict's section naming each test with no step title that failed or was skipped in this run, by its run file, with
+ * its error's first line. It turns no verdict red (a test with no step title is judged as judge() and judgeOwn say); it
+ * is there so a red one reads as failed in the run's own summary, never as passed by a green verdict (#14160: run
+ * 47640052394 was green while J-wallet-01-custodial.pw.mjs failed). The merge seal holds a pull request that changes
+ * such a file on the same reds (journey-seal.mjs judgeTouchedRun). `runTests` is readReport()'s.
+ */
+export function stepLessLines(runTests) {
+  const rows = [];
+  for (const [f, byTitle] of Object.entries(runTests ?? {}).sort(([a], [b]) => a.localeCompare(b)))
+    for (const [title, x] of Object.entries(byTitle))
+      if (x !== 'passed') rows.push(`- ${f} › ${title}: ${x.status}: ${stripVTControlCharacters(String(x.first ?? '')).slice(0, 200)}`);
+  return [
+    `### Tests with no step title that failed or were skipped in this run: ${rows.length}`,
+    '',
+    "They don't turn this verdict red on their own; the merge seal holds a pull request that changes their file until each passes or fails the same way on main.",
+    '',
+    ...(rows.length ? rows : ['None.']),
+    '',
+  ];
+}
 export const RED_SUMMARY = /(?:; red|outside the list or against its rules): \*\*(\d+)\*\*\.$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
@@ -154,6 +175,8 @@ export const passedAfterFailing = (t) => {
 export const testPassed = (t) => t.status === 'expected' || (t.status === 'flaky' && passedAfterFailing(t));
 /** A journey test file, as the real-app folder names them. */
 const PARTIAL_JOURNEY_FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
+/** Whether a run file's name is a journey file's. Main trust leaves these to the verdict (post-merge-trust.mjs, #14211). */
+export const isJourneyFile = (file) => PARTIAL_JOURNEY_FILE.test(file);
 /** Any run file in the real-app folder, a journey's or a look sweep's. */
 const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 /**
@@ -191,8 +214,8 @@ export function failureOf(tests) {
 }
 export function readReport(report) {
   const states = {};
-  // Each run file with no journey steps: { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file
-  // keep both failures, in the order the report lists them, so main's run and a head's read the same way.
+  // Each test with no step title, by its run file (a look sweep's, or a journey file's `part of #n`, `starts:` and the
+  // like): { file: { title: failureOf(tests) ?? 'passed' } }. Two tests of one title in a file keep both failures, in the order the report lists them, so main's run and a head's read the same way.
   const runTests = {};
   const files = {};
   // Tests with no step title in journey files: { key: "passed"|"flaky"|"failed"|"skipped" } by the steps' rule, and
@@ -220,19 +243,21 @@ export function readReport(report) {
         const f = String(spec.file ?? here ?? '')
           .split('/')
           .pop();
+        // Each test with no step title, in a journey file or another run file, keeps how it failed (runTests), so a
+        // file with no steps that ran red is named failed with its error, never "not run" (#14160).
+        if (RUN_FILE_NAME.test(f)) {
+          const byTitle = (runTests[f] ??= {});
+          const was = byTitle[spec.title];
+          const now = failureOf(tests) ?? 'passed';
+          byTitle[spec.title] =
+            was === undefined || was === 'passed'
+              ? now
+              : now === 'passed'
+                ? was
+                : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
+        }
         if (!PARTIAL_JOURNEY_FILE.test(f)) {
-          if (RUN_FILE_NAME.test(f)) {
-            (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
-            const byTitle = (runTests[f] ??= {});
-            const was = byTitle[spec.title];
-            const now = failureOf(tests) ?? 'passed';
-            byTitle[spec.title] =
-              was === undefined || was === 'passed'
-                ? now
-                : now === 'passed'
-                  ? was
-                  : { status: `${was.status} | ${now.status}`, first: `${was.first} | ${now.first}`, diff: [...was.diff, ...now.diff] };
-          }
+          if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
           continue;
         }
         if (tests.length && tests.every(testPassed)) partial.add(f);
@@ -518,6 +543,9 @@ export function setAsideSteps({ prior = [], priorIsPrevious = true, states = {},
   return out;
 }
 
+/** An entry a pull request's baseline adds as `unbuilt` after a stricter test, the kind the baseline guard judges. */
+export const addedAfterStricterTest = (e) => e?.state === 'unbuilt' && (e.strengthenedIn !== undefined || e.strengthenedBy !== undefined);
+
 /**
  * The verdict. `newest` and `named` are readReport() results for this run and the baseline's named run; `passedSince`
  * maps a step to the newest run on main after the named run that passed it; `issues` maps an issue number to its read;
@@ -536,6 +564,13 @@ export function setAsideSteps({ prior = [], priorIsPrevious = true, states = {},
  * else main's): a step whose flag there the head's own rule disagrees with is red too, as money, so a change that makes a
  * baselined step money without moving its entry is stopped before main's verdict is. (Failure it prevents: #9539's own
  * verdict was red on those 8 steps, and the seal, reading main's consistent rule, passed it.)
+ * An `unbuilt` entry the head's baseline adds after a stricter test (`strengthenedIn` this pull request, or
+ * `strengthenedBy` a commit on main) holds its failing step as main's entry would: the baseline guard, run from main in
+ * Rules from main, has judged that entry on this exact head, and the seal needs that job green (ci-jobs-seal.mjs). Its
+ * money flag must be the head's rule's. A stricter test and its baseline then land in one pull request (#14444, 7 Dec
+ * 2026: alone it turned main red, and its entries first would have read "called unbuilt, but passed on main"); the
+ * other half, that such a step fails on the head, is judgeOwn's. Nino's word for this narrowing of the proof count's hold:
+ * project-state decision PR #4591.
  */
 export function judge({
   newest,
@@ -623,6 +658,13 @@ export function judge({
       (!e || e.money === isMoney)
     ) {
       kept.push(step);
+      continue;
+    }
+    if (!e && addedAfterStricterTest(he)) {
+      if (he.money !== headRuled)
+        no(`this pull request adds it as unbuilt with money ${he.money}, but the money rule at its head says ${headRuled}`, {
+          money: true,
+        });
       continue;
     }
     if (!e) {
@@ -784,6 +826,12 @@ export function judgeOwn({
       .map(([k]) => k),
   );
   const retired = [];
+  // The unbuilt entries this pull request's baseline adds after a stricter test (only the seal gives headBaseline).
+  const onMainBaseline = new Set((baseline?.steps ?? []).map((e) => e?.step));
+  const headAddedEntries = headMoney
+    ? (headBaseline?.steps ?? []).filter((e) => addedAfterStricterTest(e) && !onMainBaseline.has(e.step))
+    : [];
+  const headAdded = new Set(headAddedEntries.map((e) => e.step));
   // judge()'s money reds on this run's failing steps, with no named run and no pass history (above).
   const none = { states: {}, files: {}, tests: {} };
   const byMoney = new Map();
@@ -803,8 +851,25 @@ export function judgeOwn({
     const m = byMoney.get(step);
     // `mismatch` goes on, so the merge seal reads the head's own money rule for it, as it does for judge()'s.
     const mark = m?.mismatch ? { mismatch: true } : {};
-    if (steps.has(step)) no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
+    // A proven step this pull request lists as unbuilt after a stricter test it carries (addedAfterStricterTest, the
+    // baseline guard's to judge) leaves the proven list with the merge: its red is the stricter test's, not a break.
+    if (steps.has(step) && !(headAdded.has(step) && !m))
+      no(step, `proven on main, failing in this run${m ? `; ${m.why}` : ''}`, moneyAt(step) || Boolean(m), mark);
     else if (m) no(step, m.why, true, mark);
+  }
+  // An entry this pull request adds as unbuilt after a stricter test (judge(), addedAfterStricterTest) must fail here, ran
+  // and failed: one that passes is no stricter test's red (on main it would read "called unbuilt, but passed"), and one
+  // skipped or missing proves nothing (CI review on ca8ba4540d).
+  for (const e of headAddedEntries) {
+    const s = states[e.step];
+    if (s !== 'failed')
+      no(
+        e.step,
+        `this pull request adds it as unbuilt after a stricter test, but it ${
+          s === 'flaky' ? 'passed on its retry' : s === 'passed' ? 'passes' : s === undefined ? 'is missing' : `is ${s}`
+        } on this head: only a step the stricter test fails may be listed`,
+        moneyAt(e.step),
+      );
   }
   let missing = 0;
   for (const step of [...steps].sort(byStep)) {
@@ -901,6 +966,27 @@ export function passesSince(reports) {
   for (const [n, r] of reports)
     for (const [step, s] of [...Object.entries(r.states), ...Object.entries(r.tests ?? {})])
       if ((s === 'passed' || s === 'flaky') && !(out[step] >= n)) out[step] = n;
+  return out;
+}
+
+/**
+ * The pass history with each `strengthenedBy` entry's passes kept only from runs that contain that commit: the runbook's
+ * "test ahead of code" item 4 ("no completed run on main from `strengthenedBy` on passed the step"), and the stricter
+ * TEST venue Nino's decision adds (8 Dec 2026, project-state decision PR #4573): a pass the TEST venue gave before it refused what the
+ * real venue cannot serve proved nothing the step now asks. `contains(sha, runSha)` is true, false or undefined
+ * (unread); `shas` maps a run number to its commit. Main's runs are in commit order, so when the newest pass's run lacks
+ * the commit, no earlier pass has it either. An unread compare keeps the pass, so the step stays red (fail closed).
+ * (Failure it prevents: J-derivatives-07 #6 passed in run 20933, before #14444, and would read "called unbuilt, but
+ * passed on main" against its #4562 entry for as long as the baseline names run 1719.)
+ */
+export function strongerPassesOnly(passedSince, baseline, shas, contains) {
+  const out = { ...passedSince };
+  for (const e of baseline?.steps ?? []) {
+    const n = out[e?.step];
+    if (e?.state !== 'unbuilt' || n === undefined || !SHA.test(String(e.strengthenedBy ?? ''))) continue;
+    const runSha = shas?.[n];
+    if (SHA.test(String(runSha ?? '')) && contains(e.strengthenedBy, runSha) === false) delete out[e.step];
+  }
   return out;
 }
 
@@ -1353,6 +1439,15 @@ export function fetchInputs({
         (leftOut.length ? `; left out, on commits this head does not contain: run ${leftOut.join(', run ')}` : ''),
     );
     passedSince = passesSince(history.reports);
+    passedSince = strongerPassesOnly(passedSince, baseline, shas, (sha, runSha) => {
+      let status;
+      try {
+        status = compare(sha, runSha)?.status;
+      } catch {
+        return undefined;
+      }
+      return status ? ['ahead', 'identical'].includes(status) : undefined;
+    });
   } catch (e) {
     problems.push(`the pass history couldn't be read: ${e.message}`);
   }
@@ -1377,7 +1472,7 @@ function main() {
     : null;
   const repo = process.env.GITHUB_REPOSITORY;
   const fetch = process.argv.includes('--fetch');
-  // A run off main (a pull request's, a branch's, a merge queue's) is judged on its own report against the proven list
+  // A run off main (a pull request's, a branch's) is judged on its own report against the proven list
   // (judgeOwn, project-state #4385); main's runs keep the baseline, its named run and main's pass history (judge).
   // Offline, --own asks for the same.
   const own = process.argv.includes('--own') || (fetch && process.env.GITHUB_REF !== MAIN_REF);
@@ -1592,6 +1687,7 @@ function main() {
     '',
     ...(verdict.retired.length ? verdict.retired.map((step) => `- ${step}: retired, missing now`) : ['None.']),
     '',
+    ...stepLessLines(newest?.runTests),
     `### Set aside by the machine: ${asideRows.filter((r) => r.active).length}`,
     '',
     `A step that failed, then passed on its retry, on main, is set aside for ${SET_ASIDE_DAYS} days from the first such run. It still runs and its result is below; it doesn't count as proven; its failure doesn't turn this verdict red. A money step is never set aside.`,

@@ -20,7 +20,7 @@ export function isDecimalString(value: unknown): value is string {
 }
 
 /** Exact scaled value, 18 places. Throws on anything that is not a wire decimal. */
-export function toScaled(value: string): bigint {
+function toScaled(value: string): bigint {
   if (!DECIMAL.test(value)) throw new RangeError('not a decimal amount string');
   const [whole = '0', frac = ''] = value.split('.');
   return BigInt(whole) * ONE + BigInt(frac.padEnd(SCALE, '0'));
@@ -90,9 +90,4 @@ export function sumByAsset(rows: readonly AssetAmount[]): { totals: AssetAmount[
 /** Amount of one asset in a per-asset list, or null when the asset is absent (absent is not zero). */
 export function amountFor(rows: readonly AssetAmount[], assetCode: string): string | null {
   return rows.find((row) => row.assetCode === assetCode)?.amount ?? null;
-}
-
-/** "1,200.00 USDT · 3.00 USD" for a per-asset list; an empty list reads as "none". */
-export function describeAmounts(rows: readonly AssetAmount[]): string {
-  return rows.length === 0 ? 'none' : rows.map((row) => formatMoney(row.amount, row.assetCode)).join(' · ');
 }

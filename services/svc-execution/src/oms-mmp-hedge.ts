@@ -7,15 +7,15 @@
 import { parseAmount } from '@intafaced/ledger-client';
 import type { ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsMmpHedgeRefuseReason = 'missing_parent' | 'hedge_size_blank' | 'hedge_size_invalid';
+type OmsMmpHedgeRefuseReason = 'missing_parent' | 'hedge_size_blank' | 'hedge_size_invalid';
 
-export type OmsMmpHedgeRefusal = {
+type OmsMmpHedgeRefusal = {
   readonly ok: false;
   readonly reason: OmsMmpHedgeRefuseReason;
   readonly detail: string;
 };
 
-export type OmsMmpHedgeAccepted = {
+type OmsMmpHedgeAccepted = {
   readonly ok: true;
   readonly hedged: true;
   readonly parent: { readonly parentClientOrderId: string };

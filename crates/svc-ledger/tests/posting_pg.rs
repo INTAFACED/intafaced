@@ -23,7 +23,6 @@ use svc_ledger::boot;
 use svc_ledger::db::{self, Store};
 use svc_ledger::errors::Failure;
 use svc_ledger::freeze::{self, MemoryBus};
-use svc_ledger::migrate::{self, FILES};
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::gate::Caller;
 use svc_ledger::posting::{self, Posting, TX_POSTED_SUBJECT, TxRelay};
@@ -68,8 +67,7 @@ impl TestDb {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         );
-        a.batch_execute(&format!("CREATE DATABASE \"{name}\""))
-            .unwrap();
+        crate::support::pg_template::copy(&admin, &name, crate::support::template(&admin));
         let mut parsed = url::Url::parse(&admin).unwrap();
         parsed.set_path(&format!("/{name}"));
         let db = TestDb {
@@ -77,12 +75,6 @@ impl TestDb {
             name,
             url: parsed.to_string(),
         };
-        let mut c = db.client();
-        c.batch_execute(
-            "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"",
-        )
-        .unwrap();
-        migrate::apply(&mut c, &FILES, false, &mut Vec::new()).unwrap();
         Some(db)
     }
 

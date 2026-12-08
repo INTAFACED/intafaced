@@ -8,15 +8,22 @@
  */
 import { useId, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../../protocol';
 import type { TypedDataDocument } from '../../protocol';
-import { usePolled } from '../../protocol';
-import { canonicalAmount, createVenueAccountApi, withDomainTypes, type VenueWithdrawal, type VenueWithdrawalTerms } from '../../protocol';
+import { networkLabel, usePolled } from '../../protocol';
+import {
+  canonicalAmount,
+  createVenueAccountApi,
+  withDomainTypes,
+  withdrawalAfter,
+  type VenueWithdrawal,
+  type VenueWithdrawalTerms,
+} from '../../protocol';
 import type { VenueUp } from '../../trade';
 import type { PartnerRead } from '../../money';
 import type { VenueRow, WalletRead } from '../../money';
@@ -88,6 +95,9 @@ export default function PayYourself({
   const [ask, setAsk] = useState<Ask | null>(null);
   const [refusal, setRefusal] = useState<{ title: string; body: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A signed withdrawal whose submit answer was lost (withdrawalAfter: 'follow-then-retry'): it may be at the venue, so
+  // until the venue's record of its nonce reads back, the next press retries this same key, never a second withdrawal.
+  const [unsettled, setUnsettled] = useState<{ moveKey: string; nonce: string } | null>(null);
   const [howOpen, setHowOpen] = useState(false);
   const howId = useId();
 
@@ -173,8 +183,23 @@ export default function PayYourself({
         signedBy: owner,
       });
       setAsk(null);
-      if (!submitted.ok)
-        return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: submitted.message }), code: submitted.code });
+      if (!submitted.ok) {
+        if (withdrawalAfter({ at: 'submit', failed: submitted.reason }) === 'new')
+          return setRefusal({ title: t('refusedTitle'), body: t('refusedBody', { detail: submitted.message }), code: submitted.code });
+        // The answer was lost: the venue may have it. Record the move by its key and nonce so the tracker follows the
+        // venue's record, and keep the key, so a press before that record reads back is the same withdrawal.
+        const nonce = prepared.data.prepared.nonce;
+        setUnsettled({ moveKey: a.moveKey, nonce });
+        const recorded = await api.call(BANK_PAY_YOURSELF_RECORD, { moveKey: a.moveKey, owner, nonce, amount: a.amount });
+        summary.reload();
+        return setRefusal({
+          title: t('uncertainTitle'),
+          body: recorded.ok
+            ? t('uncertainBody', { detail: submitted.message })
+            : t('uncertainUnsavedBody', { detail: `${submitted.message} ${recorded.message}` }),
+          code: recorded.ok ? submitted.code : recorded.code,
+        });
+      }
       const outcome = submitted.data.outcome;
       if (outcome.definite && !outcome.accepted)
         return setRefusal({
@@ -190,6 +215,7 @@ export default function PayYourself({
         amount: a.amount,
       });
       setAmount(null);
+      setUnsettled(null);
       summary.reload();
       // The venue has the withdrawal, so the money is on its way either way; a move not saved here is said, never hidden.
       if (!recorded.ok)
@@ -223,9 +249,18 @@ export default function PayYourself({
         ) : (
           <h2>{t('spendableTitle')}</h2>
         )}
-        <p data-testid="spendable-total">
-          {parts.total !== null ? t('spendableTotal', { amount: displayAmount(parts.total) }) : t('spendableNoTotal')}
-        </p>
+        {parts.total !== null ? (
+          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+        ) : (
+          // No figure to add up: the kit's empty state says why, never a bare line of text.
+          <div data-testid="spendable-no-total">
+            {parts.parts.some((part) => part.state === 'reading') ? (
+              <EmptyState title={t('partReading')} />
+            ) : (
+              <EmptyState title={t('spendableNoTotalTitle')} body={t('spendableNoTotalBody')} />
+            )}
+          </div>
+        )}
         <p className="lt-hint" data-how-line="">
           {t('spendableNote')}
         </p>
@@ -315,7 +350,7 @@ export default function PayYourself({
                 <Button
                   tone={fold ? 'secondary' : 'primary'}
                   disabled={busy}
-                  onClick={() => void begin(manualMoveKey(owner, Date.now()), shownAmount)}
+                  onClick={() => void begin(unsettled?.moveKey ?? manualMoveKey(owner, Date.now()), shownAmount)}
                 >
                   {t('payButton', { amount: displayAmount(canonicalAmount(shownAmount) ?? '0', 2) })}
                 </Button>
@@ -364,7 +399,17 @@ export default function PayYourself({
             )}
           </Review>
         ) : null}
-        {lastSent && s ? <Tracker move={lastSent} summary={s} owner={owner} t={t} partner={partnerName} account={account} /> : null}
+        {lastSent && s ? (
+          <Tracker
+            move={lastSent}
+            summary={s}
+            owner={owner}
+            t={t}
+            partner={partnerName}
+            account={account}
+            onVenueRecord={(nonce) => setUnsettled((u) => (u?.nonce === nonce ? null : u))}
+          />
+        ) : null}
         {prepared.map((m) => (
           <div key={m.id} data-testid="prepared-move" className="lt-stack">
             <h3>{t('preparedTitle')}</h3>
@@ -411,6 +456,10 @@ function FromWallet({
 }) {
   const send = `/wallet/send?${new URLSearchParams({ to: payIn.address, token: payIn.token }).toString()}`;
   const newest = [...credits].sort((a, b) => Date.parse(b.seenAt) - Date.parse(a.seenAt));
+  const network = networkLabel(payIn.chainId).name;
+  // The partner credits any transfer above zero (svc-bank `partner/pay_in.rs` skips only a zero one): one smallest unit.
+  const minimum = payIn.tokenDecimals > 0 ? `0.${'0'.repeat(payIn.tokenDecimals - 1)}1` : '1';
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <section aria-label={t('fromWalletTitle', { partner })} data-testid="pay-in-route" className="lt-stack">
       <h2>{t('fromWalletTitle', { partner })}</h2>
@@ -419,7 +468,19 @@ function FromWallet({
         <div>
           <dt>{t('fromWalletAddress')}</dt>
           <dd data-pay-in="address">
-            <code>{payIn.address}</code> <span data-pay-in="label">{t('TEST')}</span>
+            {/* One line, scrolled sideways on a narrow phone, never broken mid-address. */}
+            <div className="lt-scroll-x">
+              <code className="lt-mono lt-nowrap" dir="ltr">
+                {payIn.address}
+              </code>{' '}
+              <span data-pay-in="label">{t('TEST')}</span>
+            </div>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletNetwork')}</dt>
+          <dd data-pay-in="network" data-chain-id={String(payIn.chainId)}>
+            {network}
           </dd>
         </div>
         <div>
@@ -429,14 +490,41 @@ function FromWallet({
         <div>
           <dt>{t('fromWalletToken')}</dt>
           <dd data-pay-in="token">
-            <code>{payIn.token}</code>
+            {t('fromWalletTokenOn', { asset: payIn.asset, network })}{' '}
+            <bdi className="lt-mono lt-hint" dir="ltr">
+              {payIn.token}
+            </bdi>
           </dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletMinimum')}</dt>
+          <dd data-pay-in="minimum">{t('fromWalletMinimumValue', { amount: minimum, asset: payIn.asset })}</dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletTime')}</dt>
+          <dd data-pay-in="time">{t('fromWalletTimeValue', { n: String(payIn.confirmations), network })}</dd>
         </div>
         <div>
           <dt>{t('fromWalletPartnerFee')}</dt>
           <dd data-pay-in="partner-fee">{partnerFee !== null ? `${displayAmount(partnerFee)} ${payIn.asset}` : t('notKnown')}</dd>
         </div>
       </dl>
+      <p className="lt-hint" role="note" data-pay-in="wrong-chain">
+        {t('fromWalletWrongChain', { asset: payIn.asset, network })}
+      </p>
+      <Button
+        tone="secondary"
+        onClick={() => {
+          if (!navigator.clipboard) return setCopied('failed');
+          navigator.clipboard.writeText(payIn.address).then(
+            () => setCopied('copied'),
+            () => setCopied('failed'),
+          );
+        }}
+      >
+        {t('fromWalletCopy')}
+      </Button>
+      {copied !== 'idle' ? <p role="status">{copied === 'copied' ? t('fromWalletCopied') : t('fromWalletCopyFailed')}</p> : null}
       <a href={send} data-pay-in="send">
         {t('fromWalletSend')}
       </a>
@@ -519,7 +607,10 @@ function Tracker({
   t,
   partner,
   account,
+  onVenueRecord,
 }: {
+  /** The venue's record of this move's nonce read back: a withdrawal whose submit answer was lost is settled. */
+  onVenueRecord: (nonce: string) => void;
   move: PayMove;
   summary: PayYourselfSummary;
   owner: string;
@@ -534,6 +625,7 @@ function Tracker({
       if (!move.venueNonce) return null;
       const read = await account.withdrawal(move.owner ?? owner, move.venueNonce, signal);
       if (read.ok && read.data.value) {
+        onVenueRecord(move.venueNonce);
         const at = read.data.asOf;
         const state = read.data.value.status;
         setSeen((before) => ({

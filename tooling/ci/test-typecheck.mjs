@@ -165,17 +165,8 @@ const PINNED = {
   // 0 — services/svc-notify (Wave 13 L12: spawnSync arity fixed; pin deleted)
   'services/svc-notify': [],
 
-  // 2 — services/svc-p2p
-  'services/svc-p2p': [
-    [
-      1,
-      'src/reputation.test.ts | TS2322 | Type \'["completed"] | readonly ["escrowed"]\' is not assignable to type \'[TradeOutcome, (number | undefined)?]\'.',
-    ],
-    [
-      1,
-      "src/reputation.test.ts | TS4104 | The type 'readonly [\"escrowed\"]' is 'readonly' and cannot be assigned to the mutable type '[TradeOutcome, (number | undefined)?]'.",
-    ],
-  ],
+  // 0 — services/svc-p2p (its pinned file, src/reputation.test.ts, went with the 90-day purge, #14711)
+  'services/svc-p2p': [],
 
   // 7 — services/svc-pay (broadcast-store TS2352 pin retired — cast via unknown; rails.test.ts's read-only adapter now has its mode)
   'services/svc-pay': [

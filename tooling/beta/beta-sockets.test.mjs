@@ -6,7 +6,7 @@
  *
  * The room, measured on 2 Dec on the beta: an open futures desk tab opens no socket (the venue's desk reads its book and
  * candles over HTTP), and the most sockets any tab can open is 2 (a chart on one of our own markets: its trades stream,
- * apps/customer/src/features/trade/Chart.tsx, and its candle stream, apps/customer/src/screens/charts/live-candles.ts).
+ * apps/customer/src/features/trade/Chart.tsx, and its candle stream, apps/customer/src/features/charts/screen/live-candles.ts).
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

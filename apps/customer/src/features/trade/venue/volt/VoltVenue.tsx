@@ -3,8 +3,9 @@
  * publish, the "as of" line, the wallet bar, and an action's outcome with its read-back. The same words and test ids as
  * `../VenueKit.tsx`, drawn only from the kit; the words and the logic are VenueKit's own, imported from it.
  */
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { displayAmount } from '../../../../shared/money';
+import { useWhenSet } from '../../../../shared/outside';
 import { WalletProvider, usePolled } from '../../../protocol';
 import type { LiquidationPrice, MaybeKnown, VenueOrder } from '../../venue-api';
 import type { VenueMode } from '../../use-venue-mode';
@@ -86,9 +87,7 @@ export function ReadBack({
   );
   const order = read.data?.value ?? null;
   const settled = order && SETTLED_STATUSES.includes(order.status) ? order : null;
-  useEffect(() => {
-    if (settled) onSettled?.(settled);
-  }, [settled, onSettled]);
+  useWhenSet(settled, (order) => onSettled?.(order));
   if (!read.data) return <p className="lt-hint">{t('Checking venue')}</p>;
   return (
     <p data-testid="venue-read-back">{order ? t('Read back', { status: word(t, 'status', order.status) }) : t('Read back missing')}</p>

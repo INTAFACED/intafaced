@@ -14,7 +14,7 @@ import type { RiskStopService } from './risk-stop.js';
 import type { EdgeTrust } from '../edge-trust.js';
 import { privateRead, privateWrite } from '../route-inventory.js';
 
-export const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
+const RISK_STOP_PATH = '/api/v1/positions/:id/risk-stop';
 
 export interface RiskStopRestDeps {
   readonly edgeSecret: string;

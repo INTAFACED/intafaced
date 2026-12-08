@@ -11,11 +11,11 @@ import type { Market } from './types.js';
  * Trade does not swallow the refuse as a fill.
  */
 
-export const MARKET_PRELAUNCH = 'market_prelaunch' as const;
+const MARKET_PRELAUNCH = 'market_prelaunch' as const;
 
 const MARKET_PRELAUNCH_MESSAGE = 'market is prelaunch — public submits are refused until open; trade does not swallow this as a fill';
 
-export function matchingMarketPrelaunchRefuse(
+function matchingMarketPrelaunchRefuse(
   rejected: { readonly code: string; readonly message?: string } | null | undefined,
 ): TradeError | null {
   if (rejected?.code !== MARKET_PRELAUNCH) return null;
@@ -25,7 +25,7 @@ export function matchingMarketPrelaunchRefuse(
   );
 }
 
-export function matchingSubmitMarketPrelaunchRefuse(
+function matchingSubmitMarketPrelaunchRefuse(
   result:
     | {
         readonly rejected?: { readonly code: string; readonly message?: string } | null;

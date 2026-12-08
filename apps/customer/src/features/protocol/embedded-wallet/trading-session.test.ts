@@ -48,13 +48,13 @@ const typedData = {
 };
 
 describe('the trading session key, on this device only', () => {
-  it('a fresh key is kept in this tab under the person, and only its address is what anyone else is told', () => {
+  it('a fresh key is kept in this tab under the person, and only its address is what anyone else is told', async () => {
     const store = memoryStorage();
-    const key = freshKey('user-1', store);
+    const key = await freshKey('user-1', store);
     expect(key.address).toMatch(/^0x[0-9a-f]{40}$/);
     expect(heldKey('user-1', store)).toEqual(key);
     expect(heldKey('user-2', store)).toBeNull();
-    const second = freshKey('user-1', store);
+    const second = await freshKey('user-1', store);
     expect(second.address).not.toBe(key.address);
     dropKey('user-1', store);
     expect(heldKey('user-1', store)).toBeNull();
@@ -63,9 +63,9 @@ describe('the trading session key, on this device only', () => {
     expect(heldKey('user-1', store)).toBeNull();
   });
 
-  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', () => {
+  it('the ticket count and an order still waiting for its answer are kept with the key, so no press in this tab reuses an order key', async () => {
     const store = memoryStorage();
-    const key = freshKey('user-1', store);
+    const key = await freshKey('user-1', store);
     expect(key).toMatchObject({ nextTicket: 1, pendingOrder: null });
     const pendingOrder = {
       key: orderKey('user-1', 'fam.1', 1),
@@ -96,7 +96,7 @@ describe('the trading session key, on this device only', () => {
   });
 
   it('the session key signs a prepared action itself, recoverable to its own address', async () => {
-    const key = freshKey('user-1', memoryStorage());
+    const key = await freshKey('user-1', memoryStorage());
     const digest = hashTypedData(typedData);
     const signed = await signWithSessionKey(key, { digest, typedData, venueClientOrderId: null });
     expect(signed.digest).toBe(digest);
@@ -148,7 +148,7 @@ describe('the trading session key, on this device only', () => {
 });
 
 describe('signing out ends the session key on this device', () => {
-  it('drops every trading-session key the tab holds, and nothing else', () => {
+  it('drops every trading-session key the tab holds, and nothing else', async () => {
     const m = new Map<string, string>();
     const store = {
       getItem: (k: string) => m.get(k) ?? null,
@@ -159,8 +159,8 @@ describe('signing out ends the session key on this device', () => {
       },
       key: (i: number) => [...m.keys()][i] ?? null,
     };
-    freshKey('user-1', store);
-    freshKey('user-2', store);
+    await freshKey('user-1', store);
+    await freshKey('user-2', store);
     store.setItem('intafaced.other', 'kept');
     expect(heldKey('user-1', store)).not.toBeNull();
     forgetDeviceSessionKeys(store);
@@ -261,7 +261,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     };
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
     // A second device's key is approved under its own session key name.
-    for (const agentName of ['trading-session-2 valid_until 1762675200000', 'trading-session-3 valid_until 1762675200000']) {
+    for (const agentName of ['trading-session2 valid_until 1762675200000', 'trading-session3 valid_until 1762675200000']) {
       expect(
         matchesOwnerActionTypedData(
           { ...valid, message: { ...valid.message, agentName } },
@@ -270,7 +270,7 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         ),
       ).toBe(true);
     }
-    for (const agentName of ['trading-session-4 valid_until 1762675200000', 'trading-session-1', 'trading-session-2x']) {
+    for (const agentName of ['trading-session4 valid_until 1762675200000', 'trading-session1', 'trading-session2x', 'trading-session-2']) {
       expect(
         matchesOwnerActionTypedData(
           { ...valid, message: { ...valid.message, agentName } },
@@ -372,16 +372,16 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     ).toBe(false);
     // Each device's key has its own name, and the stand-in takes the revoked key's own name: never another
     // device's, which would end that device's session, and never a name that is no session key's.
-    const second = { ...valid, message: { ...valid.message, agentName: `trading-session-2 valid_until ${Number(nonce) + 86_400_000}` } };
+    const second = { ...valid, message: { ...valid.message, agentName: `trading-session2 valid_until ${Number(nonce) + 86_400_000}` } };
     expect(
-      matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
+      matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session2' }, TEST_CTX),
     ).toBe(true);
     expect(matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
       false,
     );
-    expect(
-      matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session-2' }, TEST_CTX),
-    ).toBe(false);
+    expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session2' }, TEST_CTX)).toBe(
+      false,
+    );
     const assistant = { ...valid, message: { ...valid.message, agentName: `assistant valid_until ${Number(nonce) + 86_400_000}` } };
     expect(matchesOwnerActionTypedData(assistant, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'assistant' }, TEST_CTX)).toBe(
       false,

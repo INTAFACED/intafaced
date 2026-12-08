@@ -72,7 +72,7 @@ function PendingItem({
 }
 
 /** The conversation exactly as the store holds it. Pure of timers and requests, so it renders the same on any path. */
-export function ChatView({
+function ChatView({
   state,
   trade,
   viewer,

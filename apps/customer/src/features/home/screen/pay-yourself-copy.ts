@@ -6,7 +6,8 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   spendableTitle: 'Spendable now',
   howTitle: 'How this is worked out',
   spendableTotal: '{amount} USD',
-  spendableNoTotal: 'No total: a source below couldn’t be read, so nothing is added up.',
+  spendableNoTotalTitle: 'No total',
+  spendableNoTotalBody: 'A source below couldn’t be read, so nothing is added up.',
   spendableNote:
     'Only money that is yours to spend today: your partner balance, what the venue lets you withdraw, and stablecoins in your wallet.',
   partPartner: 'At {name}',
@@ -67,6 +68,11 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   recordFailedBody:
     'The venue took your withdrawal, so the money is on its way to your own account. This page could not save the move, so its tracker and your realised figure leave it out. {detail}',
   refusedBody: 'Nothing was sent. {detail}',
+  uncertainTitle: 'No answer from the venue yet',
+  uncertainBody:
+    'Your signed withdrawal went to the venue, but its answer was lost, so it may already be on its way. Its venue record is followed below; pressing Pay yourself again retries this same withdrawal, never a second one. {detail}',
+  uncertainUnsavedBody:
+    'Your signed withdrawal went to the venue, but its answer was lost, so it may already be on its way, and this page could not save the move to follow it. Pressing Pay yourself again retries this same withdrawal, never a second one. {detail}',
   trackerTitle: 'Where your money is',
   trackVenue: 'Venue withdrawal',
   trackPartner: 'Partner credit',
@@ -102,8 +108,19 @@ export const payYourselfCopy = defineCopy('home.payYourself', {
   fromWalletNote:
     'Send from your own wallet to your own address at {partner}. Your wallet signs and sends it; {partner} credits it after {n} confirmations. INTAFACED holds none of it.',
   fromWalletAddress: 'Your pay-in address',
+  fromWalletCopy: 'Copy address',
+  fromWalletCopied: 'Address copied.',
+  fromWalletCopyFailed: 'Couldn’t copy. Select the address and copy it yourself.',
+  fromWalletNetwork: 'Network',
   fromWalletAsset: 'Credited as',
   fromWalletToken: 'Token to send',
+  fromWalletTokenOn: '{asset} on {network}',
+  fromWalletMinimum: 'Minimum',
+  fromWalletMinimumValue: '{amount} {asset}',
+  fromWalletTime: 'Time to credit',
+  fromWalletTimeValue: 'Once {n} blocks on {network} have confirmed it',
+  fromWalletWrongChain:
+    'Send only {asset} on {network} to this address. Anything sent on another network, or in another token, is not credited and cannot be got back.',
   fromWalletPartnerFee: 'Partner fee',
   fromWalletSend: 'Send from your wallet',
   fromWalletNone: 'Nothing has arrived at this address yet.',

@@ -7,7 +7,7 @@ import { useLocation, navigate } from './location';
 import { Shell } from './Shell';
 import { preloadMerchantChrome } from './TopBar';
 import { useSession } from '../features/session/session';
-import { ApplyView } from '../features/account/View';
+import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
@@ -105,7 +105,8 @@ function RoomBlocker({ feature, waitsFor }: { feature: Feature; waitsFor: WaitsF
   );
 }
 
-const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/');
+// Learn is the Academy's public index (intafaced issue 14391): it opens signed out too.
+const isAcademyPath = (path: string) => path === '/academy' || path.startsWith('/academy/') || path === '/learn';
 // The launch catalogue and a launch's page open signed out too (J-more-catalogue-11): they read only published events.
 // Eligibility and basis inside them still ask the visitor to sign in. The issuer forms under /launch stay private.
 // The Algo dev Preview rooms open signed out too (J-algo-dev-15 #1): TEST sample data only; an engine action asks to sign in.

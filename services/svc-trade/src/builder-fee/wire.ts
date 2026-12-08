@@ -278,7 +278,7 @@ export function wireBuilderFees(deps: {
 }
 
 /** The owner's sweep settings, read once; a blank or malformed one is `null` (the sweep then waits, naming it). */
-export function ownFundsSweepSettings(e: {
+function ownFundsSweepSettings(e: {
   TRADE_OWN_FUNDS_FLOAT: string;
   TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS: string;
   TRADE_OWN_FUNDS_WALLET: string;

@@ -57,8 +57,6 @@ export const tradeCopy = areaCopy({
     'Apply to lead': 'Apply to lead',
     'Become a leader others can copy': 'Become a leader others can copy',
     'Market analytics': 'Market analytics',
-    'Data downloads': 'Data downloads',
-    'Historical tick, book and trade files with checksums': 'Historical tick, book and trade files with checksums',
     Screener: 'Screener',
     'Screen the markets by your own rules, and save the screen': 'Screen the markets by your own rules, and save the screen',
     'Who took liquidity in a named window, from the public trades': 'Who took liquidity in a named window, from the public trades',
@@ -282,7 +280,10 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // A perpetual's address opens the desk's Who's trading tab; a spot pair's room draws on the kit's monitor template,
+    // so it sits in the desk's frame, never the old wrapper (issue 14329).
     path: '/trade/analytics/:pair',
+    kit: true,
     title: 'Market analytics',
     description: 'Who took liquidity in a named window, from the public trades',
     door: 'Trade',
@@ -290,20 +291,22 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
+    // The screener is the desk's Scanner layout now, with the person's saved screens: the old address opens it (issue 13043).
     path: '/trade/screener',
-    kit: true,
     title: 'Screener',
     description: 'Screen the markets by your own rules, and save the screen',
     door: 'Trade',
     area: 'trade',
+    alias: '/trade/futures?open=scanner',
   },
   {
+    // Data downloads sits under Developers now (the owner's one-workspace plan of 4 Dec): the old address opens it (issue 14349).
     path: '/trade/markets/downloads',
-    kit: true,
     title: 'Data downloads',
     description: 'Historical tick, book and trade files with checksums',
     door: 'Trade',
     area: 'trade',
+    alias: '/developers/downloads',
   },
   {
     path: '/copy/lead/apply',
@@ -399,7 +402,10 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
+    // A venue order's address is the desk with its side sheet; the other orders' rooms draw the kit's parts alone, as
+    // /trade/orders does, so none of them sits in the old wrapper (issue 14329).
     path: '/trade/orders/:id',
+    kit: true,
     title: 'Order detail',
     description: 'One order’s fills, fees and changes',
     door: 'Trade',
@@ -463,8 +469,16 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
     screen: 'trade/otc',
   },
-  { path: '/otc/tradeInfo', title: 'Quoted order', description: 'Review a quoted trade', door: 'Trade', area: 'trade', hidden: true },
-  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true },
+  {
+    path: '/otc/tradeInfo',
+    title: 'Quoted order',
+    description: 'Review a quoted trade',
+    door: 'Trade',
+    area: 'trade',
+    hidden: true,
+    kit: true,
+  },
+  { path: '/otc/trade/*', title: 'Quoted order', description: 'Your trade context', door: 'Trade', area: 'trade', hidden: true, kit: true },
   {
     path: '/uc/entrust/current',
     title: 'Open orders',

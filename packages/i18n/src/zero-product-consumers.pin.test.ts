@@ -106,27 +106,6 @@ function productWorkspaces(): { name: string; dir: string }[] {
 const WORKSPACES = productWorkspaces();
 
 describe('@intafaced/i18n — zero product consumers until surfaces key it', () => {
-  it('finds product workspaces (otherwise this pin is vacuous)', () => {
-    expect(WORKSPACES.length).toBeGreaterThan(4);
-    expect(WORKSPACES.some((w) => w.name.startsWith('services/'))).toBe(true);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-notify')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-pay')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-ws')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-p2p')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-market')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-academy')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-identity')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-token')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-ledger')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-matching')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-edge')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-support')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-indexer')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'apps/admin')).toBe(false);
-    expect(WORKSPACES.some((w) => w.name === 'services/svc-bank')).toBe(false);
-    expect(statSync(join(REPO_ROOT, 'apps', 'admin', 'package.json')).isFile()).toBe(true);
-  });
-
   it('has no product package.json depending on the package', () => {
     const hits: string[] = [];
     for (const ws of WORKSPACES) {

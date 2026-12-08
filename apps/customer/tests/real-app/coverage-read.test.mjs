@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { processSample, processesWhileStuck, ranWhileStuck, takeCoverage } from './coverage-read.mjs';
+import { processSample, processesWhileStuck, ranWhileStuck, sidesAnswering, takeCoverage } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
 // The coverage read (journey.mjs readCoverage) on planted pages in a real Chromium: a page whose script never yields gets
@@ -117,6 +117,11 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const words = await processesWhileStuck(browserCdp, before);
     expect(words).toMatch(/^over [1-9]\.\d s: .*renderer \d+, cpu 0\.0\d s\/s, main S/);
     expect(words).not.toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)/);
+    expect(words).toMatch(/(: |; )browser \d+, cpu /);
+    // The browser still answers a new session; the page, held in its wait, does not.
+    expect(await sidesAnswering(() => context.newCDPSession(page), { within: 1_500 })).toMatch(
+      /^a new session: the browser answered in \d+ ms, the page no answer in 1500 ms$/,
+    );
     await context.close();
     server.close();
   });
@@ -140,6 +145,26 @@ describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
     const words = await processesWhileStuck(browserCdp, before);
     expect(words).toMatch(/renderer \d+, cpu (0\.[5-9]|1\.)\d+ s\/s, main R, busiest main (0\.[5-9]|1\.)\d+/);
     await close();
+  });
+
+  it('a live page: a new session is answered by both the browser and the page', async (ctx) => {
+    if (!browser) return ctx.skip(why);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    expect(await sidesAnswering(() => context.newCDPSession(page), { within: 5_000 })).toMatch(
+      /^a new session: the browser answered in \d+ ms, the page answered in \d+ ms$/,
+    );
+    await context.close();
+  });
+
+  it('a session that never opens, or a browser that never answers: each ask gives up within its bound', async () => {
+    const started = Date.now();
+    expect(await sidesAnswering(() => new Promise(() => {}), { within: 300 })).toBe('a new session: no answer in 300 ms');
+    const silent = { send: () => new Promise(() => {}) };
+    expect(await sidesAnswering(async () => silent, { within: 300 })).toBe(
+      'a new session: the browser no answer in 300 ms, the page no answer in 300 ms',
+    );
+    expect(Date.now() - started).toBeLessThan(2_000);
   });
 
   it('a process list that never answers: the read gives up within its bound', async () => {

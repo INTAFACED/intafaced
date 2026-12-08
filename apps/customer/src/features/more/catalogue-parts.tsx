@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { Text } from './copy';
+import { voltPartsCopy } from './volt-parts-copy';
+
+const PartsText = voltPartsCopy.Copy;
 
 /**
  * The More rooms' shared form and list parts (`./common`'s Limit and Details) for the catalogue rooms
@@ -22,21 +24,21 @@ export function Limit({ count, limit, cap, onChange }: { count: number; limit: n
   return (
     <div className="lt-toolbar">
       <small className="lt-hint">
-        <Text k="common.showing" />
+        <PartsText k="showing" />
         {count}
-        <Text k="common.requested.limit" />
+        <PartsText k="requestedLimit" />
         {limit}
-        <Text k="common.this.service.publishes.no.continuation.cursor" />
+        <PartsText k="atATime" />
       </small>
       {count >= limit && limit < cap ? (
         <Button tone="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          <Text k="common.load.a.larger.window" />
+          <PartsText k="showMore" />
         </Button>
       ) : count >= cap ? (
         <small className="lt-hint">
-          <Text k="common.the.published.limit.is" />
+          <PartsText k="publishedLimit" />
           {cap}
-          <Text k="common.older.rows.cannot.be.requested.here" />
+          <PartsText k="olderRows" />
         </small>
       ) : null}
     </div>

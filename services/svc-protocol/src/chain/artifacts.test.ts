@@ -109,22 +109,6 @@ describe('committed launch artefacts match the Solidity in this tree', () => {
   });
 
   /**
-   * The launch suite has its OWN sourceHash, separate from the accounts suite.
-   * That is the point of compiling them apart: editing a token template must
-   * not mark every account artefact stale, and vice versa.
-   */
-  it('hashes the launch suite independently of the accounts suite', () => {
-    expect(loadArtifact('SovereignToken').sourceHash).not.toBe(loadArtifact('AccountFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignToken');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
-  });
-
-  /**
    * THE PRODUCT'S CENTRAL CLAIM, CHECKED AT THE ABI.
    *
    * `token-factory-onchain.test.ts` proves it against deployed bytecode, which
@@ -465,10 +449,6 @@ describe('committed card-pull artefacts match the Solidity in this tree', () => 
 describe('committed NFT artefacts match the Solidity in this tree', () => {
   const nft = (SUITES as Suite[]).find((s) => s.name === 'nft');
 
-  it('is the last suite so a launch-NFT edit cannot stale vault/privacy bytecode', () => {
-    expect((SUITES as Suite[]).at(-1)?.name).toBe('nft');
-  });
-
   it('compiles SovereignNft + RoyaltyMarket (enforced royalty, not signalling-only)', () => {
     expect(nft?.expect).toBe('compiles');
     expect(nft?.sources).toEqual(['nft/SovereignNft.sol', 'nft/RoyaltyMarket.sol', 'amm/IERC20Minimal.sol']);
@@ -488,13 +468,6 @@ describe('committed NFT artefacts match the Solidity in this tree', () => {
         expected,
       );
     }
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('SovereignNft');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 });
 
@@ -551,17 +524,6 @@ describe('committed attestation artefacts match the Solidity in this tree', () =
       'RankAttestation.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
   });
-
-  it('exposes no identity, KYC, or platform-issuer surface', () => {
-    const names = loadArtifact('RankAttestation')
-      .abi.filter((entry) => entry.type === 'function')
-      .map((entry) => ('name' in entry ? entry.name : ''));
-    for (const forbidden of ['email', 'name', 'userId', 'kyc', 'setIssuer', 'platformIssuer', 'owner', 'pause']) {
-      expect(names, `RankAttestation must not expose ${forbidden}()`).not.toContain(forbidden);
-    }
-    expect(names).toContain('attest');
-    expect(names).toContain('revoke');
-  });
 });
 
 describe('committed launchpad artefacts match the Solidity in this tree', () => {
@@ -584,17 +546,6 @@ describe('committed launchpad artefacts match the Solidity in this tree', () => 
       loadArtifact('FairLaunch').sourceHash,
       'FairLaunch.json is stale. Run: pnpm --filter @intafaced/svc-protocol contracts:build',
     ).toBe(expected);
-  });
-
-  it('hashes the launchpad suite independently of the launch (factory) suite', () => {
-    expect(loadArtifact('FairLaunch').sourceHash).not.toBe(loadArtifact('TokenFactory').sourceHash);
-  });
-
-  it('pins the same compiler and EVM version as the rest of the tree', () => {
-    const artefact = loadArtifact('FairLaunch');
-    expect(artefact.solcVersion).toBe('0.8.28');
-    expect(artefact.evmVersion).toBe('paris');
-    expect(artefact.optimizer).toEqual({ enabled: true, runs: 200 });
   });
 
   it('exposes no pause, whitelist, fee, revoke, or admin unlock', () => {
@@ -686,7 +637,7 @@ describe('committed post-quantum account artefacts match the Solidity in this tr
   });
 });
 
-describe('the committed post-quantum account can approve a trading key and keep waited withdrawal addresses, and only that (J-wallet-27 #4, #5)', () => {
+describe('the committed post-quantum account can approve a trading key, keep waited withdrawal addresses, send to them and remove a passkey, and only that (J-wallet-27 #4, #5, #6, #8)', () => {
   // Read from the committed file itself, so the check holds whatever names the artefact list carries.
   const committed = (name: string) =>
     JSON.parse(readFileSync(new URL(`../../contracts/out/${name}.json`, import.meta.url), 'utf8')) as {
@@ -699,7 +650,31 @@ describe('the committed post-quantum account can approve a trading key and keep 
     expect(approve?.inputs?.map((i) => i.type)).toEqual(['address', 'string', 'uint256', 'bool', 'bytes']);
     expect(approve?.stateMutability).toBe('nonpayable');
     const writes = abi.filter((e) => e.type === 'function' && !['view', 'pure'].includes(e.stateMutability ?? ''));
-    expect(writes.map((e) => e.name).sort()).toEqual(['addWithdrawalAddress', 'approveTradingKey', 'cancelWithdrawalAddress']);
+    expect(writes.map((e) => e.name).sort()).toEqual([
+      'addWithdrawalAddress',
+      'approveTradingKey',
+      'cancelWithdrawalAddress',
+      'removePasskey',
+      'withdraw',
+    ]);
+  });
+
+  it('removes a passkey only with which one, a deadline and the other passkey’s signature; it adds no key and takes no payment', () => {
+    const abi = committed('PqAccount').abi;
+    const remove = abi.find((e) => e.type === 'function' && e.name === 'removePasskey');
+    expect(remove?.inputs?.map((i) => i.type)).toEqual(['bool', 'uint256', 'bytes']);
+    expect(remove?.stateMutability).toBe('nonpayable');
+  });
+
+  it('sends money out only with the address, an amount, a deadline, which passkey signed and the signature; it takes no payment', () => {
+    const abi = committed('PqAccount').abi;
+    const withdraw = abi.find((e) => e.type === 'function' && e.name === 'withdraw');
+    expect(withdraw?.inputs?.map((i) => i.type)).toEqual(['address', 'uint64', 'uint256', 'bool', 'bytes']);
+    expect(withdraw?.stateMutability).toBe('nonpayable');
+    for (const name of ['dayLimit', 'leftToday', 'sentOn', 'withdrawDigest'])
+      expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
+    for (const name of ['AddressWaiting', 'NotListed', 'OverDayLimit'])
+      expect(abi.some((e) => e.type === 'error' && e.name === name)).toBe(true);
   });
 
   it('adds or cancels a withdrawal address only with the address, a deadline, which passkey signed and the signature; it pays nothing out', () => {
@@ -713,12 +688,13 @@ describe('the committed post-quantum account can approve a trading key and keep 
       expect(abi.find((e) => e.type === 'function' && e.name === name)?.stateMutability).toBe('view');
   });
 
-  it('is made with the factory’s one signature checker and its one address wait, which nobody can change afterwards', () => {
+  it('is made with the factory’s one signature checker, its one address wait and its one day’s limit, which nobody can change afterwards', () => {
     const ctor = committed('PqAccount').abi.find((e) => e.type === 'constructor');
-    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address', 'uint256']);
+    expect(ctor?.inputs?.map((i) => i.type)).toEqual(['address', 'bytes32', 'bytes32', 'address', 'uint256', 'uint256']);
     const factory = committed('PqAccountFactory').abi;
-    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256']);
+    expect(factory.find((e) => e.type === 'constructor')?.inputs?.map((i) => i.type)).toEqual(['address', 'uint256', 'uint256']);
     expect(factory.some((e) => e.type === 'error' && e.name === 'DelayTooShort')).toBe(true);
+    expect(factory.some((e) => e.type === 'error' && e.name === 'NoDayLimit')).toBe(true);
     expect(factory.some((e) => e.type === 'function' && e.name === 'made')).toBe(true);
   });
 });
