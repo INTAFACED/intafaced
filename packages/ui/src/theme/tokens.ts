@@ -171,7 +171,7 @@ export const radii = {
 /**
  * Spacing scale for gaps, padding and margins (`--if-space-<step>`). Steps follow the 4 px unit agents know from
  * Tailwind (`space-3` = 3 units = 12 px today; `-0-5`, `-1-5`, `-2-5`, `-3-5` are the half steps). The names are
- * stable; a look may retune the values. tooling/scripts/look-codemod.mjs moves hand-typed px onto this scale.
+ * stable; a look may retune the values.
  */
 const space = {
   '0-5': '2px',
