@@ -351,7 +351,7 @@ function ContractEscrowInner({
         wallet.status === 'connected' && wallet.guard && !wallet.guard.ok ? (
           <div className="lt-stack" data-testid="order-contract-network">
             <p role="alert">
-              {t('wrongNetwork', { network })} {t('mainnetOff')}
+              {t('wrongNetwork', { network })}
             </p>
             <Button type="button" tone="secondary" onClick={() => void wallet.switchNetwork()}>
               {t('escrowSwitchNetwork')}
