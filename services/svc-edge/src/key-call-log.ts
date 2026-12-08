@@ -71,8 +71,8 @@ export function replyErrorCode(status: number, payload: unknown): string | null 
   const data = objectAt(error?.data);
   return (
     dottedAt(record.code) ??
-    codeAt(record.intafacedCode) ??
     codeAt(record.code) ??
+    codeAt(record.intafacedCode) ??
     codeAt(objectAt(data?.cause)?.code) ??
     codeAt(data?.intafacedCode) ??
     codeAt(data?.appCode) ??
