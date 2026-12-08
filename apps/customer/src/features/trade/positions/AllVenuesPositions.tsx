@@ -687,7 +687,7 @@ function AccountMetrics({ owner, venues }: { owner: string; venues: readonly Ven
                 </dd>
                 <dt>{t('metricsUsed')}</dt>
                 <dd className="lt-mono" data-metric="used">
-                  {summary.value.usedMargin}
+                  {summary.value.maintenanceMargin}
                 </dd>
                 <dt>{t('metricsMaintenance')}</dt>
                 <dd className="lt-mono" data-metric="maintenance">
