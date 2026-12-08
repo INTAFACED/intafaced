@@ -1,6 +1,5 @@
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { spotVenueCopy } from './venue-copy';
-import { bpsAsPercent } from './venue-desk';
 
 /**
  * What this market allows, as the venue publishes it (J-cex-spot-04 #2): the price and amount steps, the smallest order
@@ -31,7 +30,7 @@ export function VenueMarketRules({ market, venueName }: { market: VenueMarket; v
       t('Rule min'),
       market.minOrderNotional ? t('Rule min value', { min: market.minOrderNotional, quote: market.quoteAsset }) : none,
     ],
-    ['band', t('Rule band'), market.priceBandBps ? t('Rule band value', { percent: bpsAsPercent(market.priceBandBps) }) : none],
+    ['band', t('Rule band'), market.priceBandBps ? t('Rule band value', { percent: market.priceBandBps }) : none],
     ['cap', t('Rule cap'), market.maxOpenOrders ? t('Rule cap value', { count: String(market.maxOpenOrders) }) : none],
     ['largest', t('Rule largest'), largest],
   ];
