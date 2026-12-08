@@ -756,7 +756,6 @@ export function ReverseDialog({
   }, reverseKey.current);
 
   async function reverse(price: string) {
-    if (pressed.current) return;
     pressed.current = true;
     setProblem(null);
     if (together) {
