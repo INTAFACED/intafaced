@@ -2195,7 +2195,7 @@ export class PostgresSupportStore implements SupportStore {
 
   async listComments(ticketId: string, options?: { limit?: number; withInternal?: boolean }): Promise<SupportComment[]> {
     // The internal-note filter is in the query, before the limit: a customer's page is never cut short by notes it cannot see.
-    const withInternal = options?.withInternal === true;
+    const withInternal = options?.withInternal !== false;
     const rows =
       options?.limit === undefined
         ? PgComment.array().parse(
