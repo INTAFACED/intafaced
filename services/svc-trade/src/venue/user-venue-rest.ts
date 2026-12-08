@@ -1392,7 +1392,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           amount: b.amount ?? 0n,
           quoteKey: b.quoteKey ?? '',
         });
-      return presentConvertQuote(quote);
+      // A key's caller reads the quote as the convert API always answered it: held for its window.
+      return { ...presentConvertQuote(quote), held: Boolean(principal.kid) };
     });
   });
   app.post('/api/v1/venue/convert/accept', privateWrite, async (req, reply) => {
