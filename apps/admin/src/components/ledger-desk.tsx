@@ -383,7 +383,7 @@ function BookCounts() {
         <>
           <dl data-testid="ledger-desk-stats-counts">
             <dt>Transactions</dt>
-            <dd data-testid="ledger-desk-stat-transactions">{view.value.transactions}</dd>
+            <dd data-testid="ledger-desk-stat-transactions">{view.value.postings}</dd>
             <dt>Postings</dt>
             <dd data-testid="ledger-desk-stat-postings">{view.value.postings}</dd>
             <dt>Accounts</dt>
