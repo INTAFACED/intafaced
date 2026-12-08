@@ -11,7 +11,7 @@ export function resolveFetchTime(input: Record<string, unknown>, now = new Date(
 /** A failed reload keeps what is on screen only when that value came from the very same request; otherwise it would be another filter's figures. */
 export const readFailureKeepsValue = (shownUrl: string | null, url: string) => shownUrl !== null && shownUrl === url;
 /** A refused CRM request, with what kind of refusal it was so a screen can drop actions that cannot help. */
-export class CrmBrowserError extends Error {
+class CrmBrowserError extends Error {
   constructor(
     message: string,
     readonly kind: CrmRefusalKind,
@@ -76,15 +76,6 @@ export function crmRelative(value: string, now = Date.now()): string {
   for (const [unit, size] of units)
     if (Math.abs(seconds) >= size || unit === 'minute') return RELATIVE.format(Math.round(seconds / size), unit);
   return RELATIVE.format(0, 'minute');
-}
-/** Local calendar days between a due date and now: 0 for the same day, 1 for any time yesterday (even 10 minutes ago). */
-export function crmOverdueCalendarDays(value: string, now = Date.now()): number {
-  const startOfDay = (time: number) => {
-    const day = new Date(time);
-    return new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  };
-  // Rounding absorbs the 23- and 25-hour days around a clock change.
-  return Math.max(0, Math.round((startOfDay(now) - startOfDay(Date.parse(value))) / 86400000));
 }
 export const crmLocalDate = (value: string) =>
   new Date(Date.parse(value) - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16);

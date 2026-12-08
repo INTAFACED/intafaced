@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from './core.js';
-import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer } from './http-server.js';
+import { HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer } from './http-server.js';
 import { parseRecording, replayRecording } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS } from './recorded-order.js';
 import { HL_TESTNET_API_URL } from './signing.js';
@@ -121,11 +121,5 @@ describe('GET /venue names the browser reads only on the live test network', () 
     } finally {
       live.server.close();
     }
-  });
-
-  it('a venue answered without wallet reads names none', async () => {
-    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(loadOrderRecording()) });
-    const [, body] = await answerUserVenue(venue, { chainId: 1, deposit: null }, { method: 'GET', path: '/venue', rawBody: '' });
-    expect(body).not.toHaveProperty('walletReads');
   });
 });

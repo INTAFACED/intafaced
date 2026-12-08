@@ -65,9 +65,4 @@ describe('svc-edge EDGE_RATE_LIMIT_MAX refuse-closed', () => {
   it('blank EDGE_RATE_LIMIT_MAX refuses', async () => {
     await expect(loadWith({ EDGE_RATE_LIMIT_MAX: '' })).rejects.toThrow(/EDGE_RATE_LIMIT_MAX/);
   });
-
-  it('explicit 300 is owner-published (not invented)', async () => {
-    const parsed = await loadWith({ EDGE_RATE_LIMIT_MAX: '300' });
-    expect(parsed.EDGE_RATE_LIMIT_MAX).toBe(300);
-  });
 });

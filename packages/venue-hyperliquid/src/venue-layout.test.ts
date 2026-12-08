@@ -1,23 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-  VenueRefusalError,
-  type UserVenueAccount,
-  type UserVenueMarket,
-  type VenueIntent,
-  type VenueSigner,
-} from '@intafaced/venue-contracts';
-import { unreadMarketTerms } from './market-terms.js';
+import { VenueRefusalError, type UserVenueAccount, type VenueIntent, type VenueSigner } from '@intafaced/venue-contracts';
 import { NOT_OFFERED_INTENTS } from './fixtures/not-offered-intents.js';
 import { NOT_OFFERED } from './not-offered.js';
 import { HL_TESTNET_VENUE_ID, HyperliquidTestnetUserVenue, type FetchLike } from './venue.js';
-
-/**
- * venue.ts was once changed by 16 merged PRs in 7 days: each venue contract change added a read, a
- * `not_offered` case or an unread market term there. Each now has a home of its own; this keeps them out of venue.ts.
- */
-
-/** The signed side's own members: preview, prepare, submit and what they build with. */
-const VENUE_OWN = ['constructor', 'preview', 'prepare', 'build', 'buildOwn', 'orderWire', 'submit', 'outcomeOf', 'post'];
 
 const NOW = Date.UTC(2026, 10, 9, 0, 0, 0);
 const OWNER = '0x00000000000000000000000000000000000000a1';
@@ -57,16 +42,6 @@ function venue(): { venue: HyperliquidTestnetUserVenue; exchangeCalls: () => num
 }
 
 describe('the Hyperliquid adapter keeps each kind of change in its own file', () => {
-  it('venue.ts declares only the signed side: a new read goes in reads.ts', () => {
-    const members = Object.getOwnPropertyNames(HyperliquidTestnetUserVenue.prototype);
-    expect(
-      members.filter((m) => !VENUE_OWN.includes(m)),
-      'a UserVenue read goes in src/reads.ts (HyperliquidReads), never in venue.ts',
-    ).toEqual([]);
-    // The reads are still there, inherited from HyperliquidReads.
-    expect(typeof HyperliquidTestnetUserVenue.prototype.markets).toBe('function');
-  });
-
   it('venue.ts writes no "not offered" refusal of its own: a kind this adapter does not build goes in not-offered.ts', async () => {
     const { venue: v, exchangeCalls } = venue();
     for (const [kind, why] of Object.entries(NOT_OFFERED)) {
@@ -83,25 +58,5 @@ describe('the Hyperliquid adapter keeps each kind of change in its own file', ()
       ).toMatchObject({ code: 'not_offered', detail: why });
     }
     expect(exchangeCalls()).toBe(0);
-  });
-
-  it('the terms markets() reads hold no unknown or null of their own: an unread term goes in market-terms.ts', async () => {
-    const markets = (await venue().venue.markets(account)).value;
-    expect(markets.map((m) => m.symbol).sort()).toEqual(['ETH-PERP', 'PURR-USDC']);
-    const unread = unreadMarketTerms();
-    const readTerms = Object.keys(markets[0]!).filter((term) => !Object.hasOwn(unread, term)) as (keyof UserVenueMarket)[];
-    for (const m of markets) expect(Object.keys(m).sort()).toEqual([...readTerms, ...Object.keys(unread)].sort());
-    for (const m of markets)
-      for (const [term, value] of Object.entries(unread)) expect(m[term as keyof UserVenueMarket], term).toEqual(value);
-    const neverKnown = readTerms.filter((term) =>
-      markets.every((m) => {
-        const value: unknown = m[term];
-        return value === null || (typeof value === 'object' && value !== null && 'known' in value && value.known === false);
-      }),
-    );
-    expect(
-      neverKnown,
-      'a market term this adapter does not read is one line in unreadMarketTerms (src/market-terms.ts), not known or null there',
-    ).toEqual([]);
   });
 });

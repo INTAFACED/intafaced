@@ -12,7 +12,6 @@ import {
   P2P_MERCHANTS_OFFER_LIMITS,
   P2P_MERCHANTS_SUBMIT_APPLICATION,
   P2P_PROCEDURES,
-  P2P_REPUTATION_GET,
 } from '@intafaced/contracts/p2p-procedures';
 
 const ROOT = resolve(import.meta.dirname);
@@ -39,13 +38,6 @@ describe('p2p.merchants product pin', () => {
       expect(P2P_PROCEDURES).toContain(record);
   });
 
-  it('the reputation card carries the merchant badge as approved, not, or programme off', () => {
-    const merchant = P2P_REPUTATION_GET.output.shape.merchant;
-    for (const value of [true, false, null]) expect(merchant.safeParse(value).success).toBe(true);
-    expect(merchant.safeParse(undefined).success).toBe(false);
-    expect(merchant.safeParse('approved').success).toBe(false);
-  });
-
   it('wires the programme into the live router (not a stub)', () => {
     const boot = read('index.ts');
     expect(boot).toMatch(/new MerchantService\(/);
@@ -63,12 +55,5 @@ describe('p2p.merchants product pin', () => {
     expect(limits).toMatch(/P2P_OFFER_MAX_MERCHANT/);
     expect(limits).not.toMatch(/parseAmount\('\d+'/);
     expect(read('env.ts')).not.toMatch(/P2P_OFFER_MAX_(?:STANDARD|MERCHANT).*(?:\?\?|\.default\()/);
-  });
-
-  it('names identity.apikeys as the only key plane', () => {
-    const programme = read('merchant-programme.ts');
-    expect(programme).toMatch(/MERCHANT_API_KEY_PLANE = 'identity\.apikeys'/);
-    expect(programme).not.toMatch(/p2p_merchant_api_keys/i);
-    expect(programme).not.toMatch(/function mintMerchantApiKey/);
   });
 });

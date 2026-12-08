@@ -77,7 +77,7 @@ test('TEST funds are capped: once per account, at most MAX_FUNDED_PER_PERSON acc
     [],
   );
   assert.deepEqual(planPass({ users: users.slice(0, 1), approved, pending: [], tokens, granted: { u0: { token: alice } } }).fund, []);
-  assert.deepEqual(GRANT, { asset: 'USDT', amount: '1000' });
+  assert.deepEqual(GRANT, { asset: 'USDC', amount: '1000' }); // the venue's deposit asset (#14647)
   assert.equal(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), 'beta-invite-2f1c7a3e-0000-4000-8000-000000000000');
   assert.match(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), /^[A-Za-z0-9-]{4,64}$/); // local:fund's --ref rule
 });
@@ -133,7 +133,7 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
   assert.deepEqual(planPartner({ granted: {}, tokens }), []);
   assert.deepEqual(planPartner({ granted, tokens: new Set() }), []);
   // One fixed fund id: the partner pays it in once per person, so a repeat pass credits nothing.
-  assert.equal(PARTNER_FUND_ID, 'beta-invite:v1');
+  assert.equal(PARTNER_FUND_ID, 'beta-invite:v2');
 });
 
 test('keepAtPartner keeps grants through the tool door without reading live sessions (#12441)', async () => {

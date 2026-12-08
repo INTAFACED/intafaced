@@ -10,14 +10,14 @@ import type { EmsOrderStore } from './oms-ems-store.js';
 import { fillFacts, type ChildFillFacts, type FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type UnconfirmedChildFill = ChildFillFacts & {
+type UnconfirmedChildFill = ChildFillFacts & {
   readonly confirmed: false;
   readonly clientAccepted: false;
   readonly confirmerId: null;
   readonly confirmedAt: null;
 };
 
-export type OmsUnconfirmedOk = {
+type OmsUnconfirmedOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;
@@ -29,7 +29,7 @@ export type OmsUnconfirmedOk = {
   readonly fills: readonly UnconfirmedChildFill[];
 };
 
-export type OmsUnconfirmedRefuse =
+type OmsUnconfirmedRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

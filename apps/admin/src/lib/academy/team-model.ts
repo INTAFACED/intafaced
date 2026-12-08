@@ -6,7 +6,6 @@ import type { Part } from '@/lib/part';
  * The moderation desk and the course team desk (J-academy-18: AC-rooms-02, AC-roles-01). Pure, so the server loader,
  * the routes and the browser components share it.
  */
-export type { AcademyCourseTeam, AcademyModerationQueue, AcademyRoles };
 
 export interface ModerationView {
   readonly courseId: string | null;

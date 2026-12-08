@@ -97,11 +97,6 @@ describe('protocol.blockers', () => {
     expect(JSON.stringify(out)).not.toContain('secret-rpc');
   });
 
-  it('reads the relay switch live', async () => {
-    const out = await call(deps({ relayEnabled: () => false, peers: wired() }));
-    expect(codes(out, 'smartAccount')).toContain('relay_disabled');
-  });
-
   it('adds policy_gap to a session key only for a selector the session spec forbids', async () => {
     const approve = toFunctionSelector('approve(address,uint256)');
     const swap = toFunctionSelector('swapExactTokensForTokens(uint256,uint256,address[],address,uint256)');

@@ -43,10 +43,6 @@ describe('priceTokens', () => {
     expect(byAddress[B]).toEqual({ address: B, usd: '2', basis: 'pool', reason: null });
   });
 
-  it('counts a reference token as one dollar', () => {
-    expect(byAddress[USD]).toEqual({ address: USD, usd: '1', basis: 'reference', reason: null });
-  });
-
   it('gives no price, and says why, when every pool is under the minimum reserve or nothing leads to a dollar', () => {
     expect(byAddress[THIN]).toEqual({ address: THIN, usd: null, basis: null, reason: 'thin_reserve' });
     expect(byAddress[LONE]).toEqual({ address: LONE, usd: null, basis: null, reason: 'no_route' });

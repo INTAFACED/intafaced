@@ -48,7 +48,7 @@ export type RevokeSessionsResult = {
 };
 
 /** Bound to the user id. expectedVersion is the fixed `1` this door consumes. */
-export function revokeSessionsPayloadHash(userId: string): string {
+function revokeSessionsPayloadHash(userId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase() }, REVOKE_SESSIONS_VERSION);
 }
 

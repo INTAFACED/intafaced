@@ -58,11 +58,6 @@ function readRequired(raw: string | null | undefined): string | null {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-/** Owner approval thresholds stay unpublished. Never a default count. */
-export function approvalThresholdsUnset(): boolean {
-  return true;
-}
-
 export function dualControlRefuse(cmd: DualControlCmd): {
   readonly code: typeof DUAL_CONTROL_MISSING;
   readonly message: string;
@@ -81,20 +76,7 @@ export function dualControlRefuse(cmd: DualControlCmd): {
   return null;
 }
 
-export function fourEyes(kind: FourEyesKind, cmd: DualControlCmd): FourEyesOk | FourEyesRefuse {
-  const refused = dualControlRefuse(cmd);
-  if (refused) {
-    return { accepted: false, kind, rejected: refused };
-  }
-  return {
-    accepted: true,
-    kind,
-    actorId: readRequired(cmd.actorId) as string,
-    confirmActorId: readRequired(cmd.confirmActorId) as string,
-  };
-}
-
-export function stampAttribution(input: {
+function stampAttribution(input: {
   readonly sessionId?: string | null;
   readonly apiKeyId?: string | null;
 }): AttributionOk | AttributionRefuse {
@@ -110,15 +92,15 @@ export function stampAttribution(input: {
   return { accepted: true, stamp: { sessionId, apiKeyId } };
 }
 
-export function attributionOnLedger(stamp: AttributionStamp): AttributionStamp {
+function attributionOnLedger(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
-export function attributionOnOrder(stamp: AttributionStamp): AttributionStamp {
+function attributionOnOrder(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
-export function attributionOnFill(stamp: AttributionStamp): AttributionStamp {
+function attributionOnFill(stamp: AttributionStamp): AttributionStamp {
   return { sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId };
 }
 
