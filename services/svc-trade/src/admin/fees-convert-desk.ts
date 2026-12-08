@@ -130,7 +130,7 @@ export class FeesConvertDesk {
            LIMIT ${limitOf(limit)}
         ) r
         CROSS JOIN LATERAL (
-          SELECT count(*) FILTER (WHERE s.tier_id <> ${REGULAR_FEE_TIER})::int AS above,
+          SELECT count(*) FILTER (WHERE s.tier_id = ${REGULAR_FEE_TIER})::int AS above,
                  coalesce(sum(s.volume_30d), 0)::text AS volume
             FROM trade.fee_tier_snapshots s
            WHERE s.instant = r.instant
