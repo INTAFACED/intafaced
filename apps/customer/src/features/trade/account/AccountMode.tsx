@@ -708,7 +708,7 @@ export function SpotShortOffer({
     const before = same ? same.before : { spot: spotFree, perps: perpsFree };
     const amount = same ? same.amount : needed;
     const key = same ? same.key : nextKey;
-    const result = await (same ? resend : run)(moveIntent({ key, amount, direction: 'perps_to_spot' }));
+    const result = await (same ? resend : run)(moveIntent({ key, amount, direction: 'spot_to_perps' }));
     const after = result.kind === 'outcome' && result.outcome.accepted ? await figures() : null;
     setBusy(false);
     if (!keepsDraft(result)) setNextKey(newKey());
