@@ -9,7 +9,9 @@
 // (`venueOrderId`). A recorded row varied with a spread (`{ ...venue.positions[0], size: '1' }`) keeps the venue's names
 // and is not counted. The copies on main are each file's ceiling, so they only go down; a file the change adds starts at
 // zero (tooling/ci/lint-ratchet.mjs, tooling/lint/ratchet.json failInAddedFiles).
-const DESK_TEST = /(?:^|\/)apps\/customer\/src\/screens\/trade\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
+// The desk in both its homes while its screen moves into its feature (tooling/shape/feature-folders.mjs).
+const DESK_TEST =
+  /(?:^|\/)apps\/customer\/src\/(?:screens\/trade|features\/trade\/screen)\/(?:perps|futures|desk)\/(?:.+\/)?[^/]+\.test\.tsx$/u;
 
 const SHAPES = [
   { kind: 'balance', keys: ['asset', 'free', 'total'] },
