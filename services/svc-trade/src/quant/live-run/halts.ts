@@ -457,7 +457,7 @@ export class StrategyHaltDesk implements StrategyHaltRead {
            SET status = 'applied', approver_id = ${approverId}, confirmed_by = ${principal.userId}, decided_at = ${now.toISOString()},
                applied_runs = ${runs}, applied_strategies = ${strategies}
          WHERE id = ${row.id} RETURNING *`;
-      await writeOperatorAudit(
+      if (row.halt_id === null) await writeOperatorAudit(
         tx,
         {
           id: idFor(`quant-live-${row.op}-audit:${row.id}`),
