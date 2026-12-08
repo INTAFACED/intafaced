@@ -68,7 +68,7 @@ export function venueEntries(rows: readonly Record<string, string>[], venue: str
       amount: `${r.amount ?? ''}${r.asset ? ` ${r.asset}` : ''}`.trim(),
       fee: r.fee ? `${r.fee} ${r.fee_asset ?? ''}`.trim() : null,
       source: r.source || venue,
-      ref: r.source_ref ?? '',
+      ref: r.order_id || r.source_ref || '',
       // A withdrawal's reference is the chain transaction that paid it, where the venue reports one.
       chainTx: r.record === 'withdrawal' && /^0x[0-9a-f]{64}$/i.test(r.source_ref ?? '') ? (r.source_ref ?? null) : null,
     }));
