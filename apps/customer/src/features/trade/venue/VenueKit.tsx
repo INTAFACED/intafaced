@@ -847,12 +847,6 @@ function VenueFeeCell({ amount }: { amount: string }) {
   const { t } = venueCopy.useCopy();
   const shown = feeShown(amount);
   if (shown.kind === 'zero') return <span data-fee="zero">{t('Fill zero fee')}</span>;
-  if (shown.kind === 'rebate')
-    return (
-      <span data-fee="rebate" data-rebate={shown.value}>
-        {t('Fill venue rebate', { amount: shown.value })}
-      </span>
-    );
   return <>{amount}</>;
 }
 
