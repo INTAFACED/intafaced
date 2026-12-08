@@ -832,7 +832,7 @@ export function PerpsChart({
                         tone="bare"
                         className={!range && id === interval ? 'tf is-active' : 'tf'}
                         aria-label={t(`Interval ${id}`)}
-                        aria-pressed={!range && id === interval}
+                        aria-pressed={!range}
                         data-testid={`perps-chart-favourite-${id}`}
                         onClick={() => setView({ range: null, picked: id, volume })}
                       >
