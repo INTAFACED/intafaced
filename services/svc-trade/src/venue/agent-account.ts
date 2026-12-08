@@ -906,7 +906,7 @@ export class AgentAccounts {
         );
       }
       const [positions, orders, balances] = await Promise.all([venue.positions(sub), venue.openOrders(sub), venue.balances(sub)]);
-      const position = positions.value.find((p) => compare(p.size, ZERO) !== 0);
+      const position = positions.value.find((p) => compare(p.size, ZERO) < 0);
       if (position) {
         throw new AgentAccountError(
           'agents.account_close_open_position',
