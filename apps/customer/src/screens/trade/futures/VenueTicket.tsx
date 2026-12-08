@@ -507,6 +507,20 @@ export function Ticket({
     const sizedAtSend = sized !== null && type === 'market' && follows;
     if (sized && !sized.ok && !(sizedAtSend && hangsOnEntry(sized))) {
       setProblemCode(`trade.risk_size.${sized.reason}`);
+      // The venue's own figures for the size the minimum would need, read ahead for the refusal.
+      if (sized.reason === 'below_minimum' || sized.reason === 'stop_wrong_side')
+        void venue.preview(owner, {
+          kind: 'place_order',
+          symbol: market.symbol,
+          side,
+          type,
+          amount: sized.reason === 'below_minimum' ? sized.minSize : market.lotSize,
+          price: price.trim() || (marketBound(side) ?? ''),
+          timeInForce: type === 'market' ? 'IOC' : limitTif,
+          reduceOnly,
+          clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
+          builderFee: null,
+        });
       return setProblem(riskRefusal(sized, side));
     }
     // What the venue publishes it takes as margin decides, naming the venue (J-derivatives-02 #4); with no list published,
