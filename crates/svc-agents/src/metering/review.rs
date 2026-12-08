@@ -327,7 +327,9 @@ pub fn usage_summary(
         let unpaid: bool = r.try_get(6).map_err(store)?;
         let amount = amount_of(&get(7)?)?;
         let asset = get(8)?;
-        *total.entry(asset.clone()).or_default() += amount;
+        if unpaid {
+            *total.entry(asset.clone()).or_default() += amount;
+        }
         group(
             &mut by_agent,
             &agent_id,
