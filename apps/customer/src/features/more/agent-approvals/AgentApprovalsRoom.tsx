@@ -1,6 +1,6 @@
 // volt-room: /agents/approvals
 import { useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, Field, Text } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet } from '@intafaced/ui/lit/templates';
 import type { OwnAgentInboxRow } from '@intafaced/contracts/agents-own';
 import { FailureBox, ReadView } from '../../../shared/record/record-parts';
@@ -27,7 +27,9 @@ export function AgentApprovalsRoom() {
       state={{ kind: 'ready' }}
       list={
         <section>
-          <h2>{t('inboxTitle')}</h2>
+          <Text as="h2" variant="heading">
+            {t('inboxTitle')}
+          </Text>
           <p className="lt-hint">{t('intro')}</p>
           <ServiceOffNotice code="vendor.push" action={t('pushAction')} role="note" />
           {done ? <p role="status">{done.words}</p> : null}
