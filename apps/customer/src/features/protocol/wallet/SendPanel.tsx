@@ -111,7 +111,7 @@ export function SendPanel({ to: prefilledTo = '', token: askedToken = '' }: { to
           const found = listed.find((entry) => entry.address === token);
           return found ? { address: found.address, label: found.name, decimals: found.decimals } : null;
         })();
-  const units = chosen ? toBaseUnits(amount, chosen.decimals) : null;
+  const units = chosen ? toBaseUnits(amount, chosen.address ? chosen.decimals - 1 : chosen.decimals) : null;
   const ready = wallet.status === 'connected' && wallet.address !== null && wallet.guard?.ok === true;
   // A code that asked for a token this list does not hold is never paid in another currency instead.
   const canReview = ready && destination.kind === 'address' && (!askedToken || askedListed !== undefined);
