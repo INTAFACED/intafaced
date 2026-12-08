@@ -114,7 +114,7 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                     ? t('walletConnecting')
                     : wallet.status === 'connected' && wallet.address && wallet.connected
                       ? wallet.guard?.ok
-                        ? `${wallet.connected.info.name} · ${shortAddress(wallet.address)}`
+                        ? `${shortAddress(wallet.address)} · ${wallet.connected.info.name}`
                         : `${t('walletWrongNetwork')} · ${shortAddress(wallet.address)}`
                       : t('walletNone')}
                 </span>
