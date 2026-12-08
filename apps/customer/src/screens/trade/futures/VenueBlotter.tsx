@@ -545,7 +545,7 @@ function PositionsTable({
       label: t('Liquidation price'),
       align: 'end',
       cell: (row) => (
-        <Known value={row.liquidationPrice} render={(value) => <MarketPrice value={value} tick={tickOf(row.symbol)} hide={shown} />} />
+        <Known value={row.liquidationPrice} render={() => <MarketPrice value={row.markPrice} tick={tickOf(row.symbol)} hide={shown} />} />
       ),
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
