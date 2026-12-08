@@ -29,7 +29,7 @@ export function MoneyTerms() {
   return <MoneyTermsView status={status} fees={fees} />;
 }
 
-export function MoneyTermsView({ status, fees }: { status: Resource<Status>; fees: Resource<VenuePublicFees> }) {
+function MoneyTermsView({ status, fees }: { status: Resource<Status>; fees: Resource<VenuePublicFees> }) {
   const { t } = moneyTermsCopy.useCopy();
   return (
     <section className="lt-stack" aria-labelledby="help-money-terms" data-testid="help-money-terms">
