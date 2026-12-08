@@ -337,7 +337,7 @@ export function gateOf(row: CampaignRow, timeZone: string | null): CampaignGate[
     missing.push({ code: 'campaigns.region_list_unset', field: 'restrictedRegions' });
   }
   if (!row.starts_at || !row.ends_at) missing.push({ code: 'campaigns.time_frame_unset', field: 'timeFrame' });
-  if (!timeZone || row.time_zone_blank) missing.push({ code: 'campaigns.timezone_unset', field: 'timeZone' });
+  if (!timeZone) missing.push({ code: 'campaigns.timezone_unset', field: 'timeZone' });
   if (!row.limits?.perCustomer?.count || !row.limits.perCustomer.periodSeconds) {
     missing.push({ code: 'campaigns.per_customer_limit_unset', field: 'perCustomerLimit' });
   }
