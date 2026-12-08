@@ -157,7 +157,7 @@ export function RestrictionList({
     if (r.owner)
       return (
         <>
-          {r.owner.text ?? t('ownerUnlisted')} {r.owner.guidance && <Copy k="ownerNext" params={{ guidance: r.owner.guidance }} />}
+          {r.owner.code ?? t('ownerUnlisted')} {r.owner.guidance && <Copy k="ownerNext" params={{ guidance: r.owner.guidance }} />}
         </>
       );
     return r.reasonCode ? <Copy k="reason" params={{ reason: t(`reason_${r.reasonCode}`) }} /> : <Copy k="noReason" />;
