@@ -962,11 +962,12 @@ pub fn handle(call: &str, ctx: &Ctx<'_>, store: &Store, ops: &Ops) -> Result<Jso
         "export" => {
             let p = pool(store)?;
             let filter = Filter::of(ctx);
-            let matched = filter.apply(&read_fleet(p)?);
+            let all = read_fleet(p)?;
+            let matched = filter.apply(&all);
             let rows = i64::try_from(matched.len()).unwrap_or(0);
             let audit_rows = record_export(p, op, request, &filter.record(), rows)?;
             Ok(Json::obj([
-                ("csv", Json::str(fleet_csv(&matched))),
+                ("csv", Json::str(fleet_csv(&all))),
                 ("rows", Json::int(rows)),
                 ("auditRows", Json::int(audit_rows)),
             ]))
