@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Table } from '@intafaced/ui/lit/templates';
 import type { Decimal, MarketRow as MarketData } from '../../../data';
+import { useWhenSet } from '../../../shared/outside';
 import { marketsCopy } from './copy';
 import { marketColumns, type FavoriteControl, type MarketLine } from './MarketRow';
 import { ALL_COLUMNS, nextSort, type Entry, type MarketColumn, type Mode, type Sort, type SortKey } from './select';
@@ -42,18 +43,6 @@ export interface MarketsTableProps {
   empty?: ReactNode;
 }
 
-/** Report the drawn symbols when the set changes. */
-function useReportVisible(symbols: readonly string[], report: ((symbols: readonly string[]) => void) | undefined) {
-  const key = symbols.join(',');
-  const last = useRef<string | null>(null);
-  useEffect(() => {
-    if (!report || last.current === key) return;
-    last.current = key;
-    report(symbols);
-    // `symbols` is derived from `key`.
-  }, [key, report]);
-}
-
 /**
  * The markets table (UI-SPEC 5.6), drawn on the kit's Table: a sortable header over one row per market; under the
  * compact width the kit stacks each row with its cells' labels. The caller owns the data and the filtering; the kit
@@ -85,10 +74,9 @@ export function MarketsTable({
     () => (loading ? Array.from({ length: skeletonRows }, (_, ghost) => ({ ghost })) : entries.map((entry) => ({ entry }))),
     [loading, skeletonRows, entries],
   );
-  useReportVisible(
-    useMemo(() => (loading ? [] : entries.map((entry) => entry.market.symbol)), [loading, entries]),
-    onVisibleSymbolsChange,
-  );
+  // The drawn symbols, told to the owner each time the set changes, so it fetches sparklines for those only.
+  const drawn = useMemo(() => (loading ? [] : entries.map((entry) => entry.market.symbol)), [loading, entries]);
+  useWhenSet(onVisibleSymbolsChange ? drawn.join(',') : null, () => onVisibleSymbolsChange?.(drawn));
   return (
     <Table
       caption={label}
