@@ -1930,8 +1930,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
           body: { code: 'PermissionDenied', message: 'Sub-account balances are not served here', intafacedCode: 'ownership.denied' },
         });
       }
-      const rows =
-        keySubAccount && deps.subAccountBalances ? await deps.subAccountBalances(keySubAccount) : await deps.userBalances(principal.userId);
+      const rows = await deps.userBalances(principal.userId);
       const serverTime = stampServerTime(reply, deps);
       return reply.code(200).send({ ...presentCcxtBalances(rows, new Date(serverTime)), serverTime });
     } catch (err) {
