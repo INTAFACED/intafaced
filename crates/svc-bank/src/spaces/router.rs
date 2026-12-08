@@ -153,7 +153,7 @@ fn spaces_list(
             let f = space::held_figure(p, &reports, &s, money.now)?;
             let figure = format_amount(f.amount);
             let held = Json::obj([
-                ("label", Json::str(f.label)),
+                ("label", Json::str(s.name.clone())),
                 ("asOf", Json::str(f.as_of.iso())),
                 (
                     "figure",
