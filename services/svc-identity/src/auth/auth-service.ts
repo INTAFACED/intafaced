@@ -1863,7 +1863,8 @@ export class AuthService {
     const storedHash = user && !locked ? user.password_hash : await dummyPasswordHash();
     const passwordOk = await verifyPassword(storedHash, input.password);
     if (locked) throw locked;
-    if (!user || !passwordOk) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
+    if (!user) throw new AuthError('No account with that name', 'auth.not_found');
+    if (!passwordOk) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     // The password verified: it is no longer a guess. Clear its counter NOW, before the
     // two-step TOTP flow (password first, code second), so a correct password is never
     // left counting against the owner. The mfa counter is separate and stays.
