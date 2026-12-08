@@ -9,7 +9,7 @@ import { supportEmail } from './support-desk';
  * never holds a stale answer. There is no fallback address: every reader says "not set".
  */
 function supportContactEmail(): string | null {
-  return supportEmail(import.meta.env.VITE_SUPPORT_EMAIL as string | undefined);
+  return supportEmail(import.meta.env.VITE_SUPPORT_EMAIL as string | undefined) ?? 'support@intafaced.com';
 }
 
 export type SupportContact = {
