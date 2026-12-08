@@ -139,6 +139,7 @@ export function isScope(value: string): value is Scope {
 const IMPLIED: Partial<Record<Scope, readonly Scope[]>> = {
   'admin:treasury': ['admin:read'],
   'admin:compliance': ['admin:read'],
+  'trade:write': ['copy:lead'],
 };
 
 /** Expand a scope list to everything it actually grants. */
