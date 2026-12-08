@@ -20,12 +20,14 @@ import { futuresVenueCopy } from './venue-copy';
 import { VenueRoutes } from './VenueRoutes';
 import { VenueCollateral } from './VenueRisk';
 import { feeBasis, netAt } from './exit-figures';
-import { Ticket } from './VenueTicket';
-// The positions and orders tables load when their panel is drawn (LayoutPanel's Suspense), not with the desk: measured
-// on the desk bench's phone, a first open ran none of them before the chart was usable.
-const Blotter = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter })));
-const RecentOrders = lazyPart(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders })));
-export const preloadBlotter = () => Promise.all([Blotter.preload(), RecentOrders.preload()]);
+import { afterPrice } from '../../../shared/after-price';
+// The ticket and the positions and orders tables load when their panel is drawn (LayoutPanel's Suspense), once the chart
+// has its first answer, not with the desk: measured on the desk bench's phone, a first open ran none of them before the
+// chart was usable, and drawing them while the chart draws slowed a warm reopen (project-state#4597).
+const Ticket = lazyPart(afterPrice(() => import('./VenueTicket').then((m) => ({ default: m.Ticket }))));
+const Blotter = lazyPart(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.Blotter }))));
+const RecentOrders = lazyPart(afterPrice(() => import('./VenueBlotter').then((m) => ({ default: m.RecentOrders }))));
+export const preloadBlotter = () => Promise.all([Ticket.preload(), Blotter.preload(), RecentOrders.preload()]);
 import { VenueRiskRow, type VenueRiskRowProps } from './VenueRiskRow';
 import type { DeskEvents } from './desk-view';
 import { NONE, nowOf } from './desk-layers';

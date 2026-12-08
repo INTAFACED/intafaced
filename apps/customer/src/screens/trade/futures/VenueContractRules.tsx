@@ -16,7 +16,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { useResource } from '../../../shared/resource';
 import { intervalText } from './venue-funding-logic';
-import { percentOf } from './VenueTicket';
+import { percentOf } from './percent-digits';
 import { stepAt } from '../perps/price-step';
 import { localeTime } from '@intafaced/i18n/display';
 

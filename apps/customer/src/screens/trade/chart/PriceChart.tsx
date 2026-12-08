@@ -9,6 +9,7 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useChartAnswered } from '../../../shared/after-price';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../shared/chart-stage';
@@ -548,6 +549,7 @@ export function PriceChart({
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
+  useChartAnswered(legend !== null);
 
   const readout = (
     <div role="img" aria-label={labels.chart}>

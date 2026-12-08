@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useChartAnswered } from '../../../shared/after-price';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -135,6 +136,8 @@ export function VenueMarketPanel({
     () => (candles.data && candleNow !== null ? venueChartCandles(candles.data.value, interval, candleNow) : null),
     [candles.data, candleNow, interval],
   );
+  // A read that settled with no price lets the desk's waiting parts go as a price would (after-price.ts).
+  useChartAnswered(chart !== null || Boolean(candles.failure));
   const bookAt = useFreshAsOf(book.data);
   const labels = useMemo(
     () => ({

@@ -1,6 +1,7 @@
 import { useCallback, useContext, useMemo, useState } from 'react';
 import { navigate } from '../../../app/location';
 import { lazyPart } from '../../../shared/lazy-room';
+import { afterPrice } from '../../../shared/after-price';
 import { useWhenSet } from '../../../shared/outside';
 import { VerifyFirstNote } from '../../../shared/verify-first';
 import { venueMarketNamed } from '../desk/market';
@@ -56,13 +57,14 @@ import {
 import { MarginStep, MarketMarginStep } from './VenueFuturesDesk';
 
 // Parts of panels a first open does not draw before the chart (the account, every venue's positions, the contract's
-// rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel).
-const AllVenuesPositions = lazyPart(() =>
-  import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })),
+// rules): each loads when its panel is drawn, behind the panel's Suspense (LayoutPanel), once the chart has its first
+// answer (after-price.ts).
+const AllVenuesPositions = lazyPart(
+  afterPrice(() => import('../../../features/trade/positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions }))),
 );
-const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
-const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
-const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
+const VenueAccountPanel = lazyPart(afterPrice(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount }))));
+const ContractStrip = lazyPart(afterPrice(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip }))));
+const MarketRules = lazyPart(afterPrice(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules }))));
 
 /** Loads every part above, so a test draws the desk as a browser does once they have arrived. */
 export const preloadDeskParts = () =>

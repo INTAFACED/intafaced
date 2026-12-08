@@ -42,6 +42,7 @@ import { ReviewDialog } from '../../../features/trade/venue/VenueReview';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit, valueOf, valuedAt } from '../desk/venue-desk';
+import { percentOf } from './percent-digits';
 import { betaRooms } from '../../../app/beta-volt';
 import { useEmbeddedWalletAddress } from '../../../features/protocol';
 import { priceStepOf } from '../perps/price-step';
@@ -80,17 +81,6 @@ const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
 /** A label the person puts on an order: the orders room's own rule (up to 36 letters, digits and . _ : -, no spaces). */
 const ORDER_LABEL = /^[A-Za-z0-9._:-]{1,36}$/;
-
-/** A signed scaled fraction as a percent, digit for digit (`0.0000125` is `0.00125`): the decimal point moved two places. */
-export function percentOf(fraction: string): string {
-  const negative = fraction.startsWith('-');
-  const [whole = '0', part = ''] = (negative ? fraction.slice(1) : fraction).split('.');
-  const padded = part.padEnd(2, '0');
-  const int = `${whole}${padded.slice(0, 2)}`.replace(/^0+(?=\d)/, '');
-  const rest = padded.slice(2).replace(/0+$/, '');
-  const out = rest ? `${int}.${rest}` : int;
-  return negative && /[1-9]/.test(out) ? `-${out}` : out;
-}
 
 export interface TicketFill {
   size: string;

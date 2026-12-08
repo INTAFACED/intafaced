@@ -13,7 +13,8 @@ import {
   venueWithdrawalSchema,
   walletTypedData,
 } from './venue-api';
-import { closeMarketPrice, closeWorstPrice, totalToCommit } from '../../screens/trade/futures/VenueFuturesDesk';
+import { closeMarketPrice, closeWorstPrice } from '../../screens/trade/futures/VenueFuturesDesk';
+import { totalToCommit } from '../../screens/trade/futures/VenueTicket';
 import { refuseReason } from '../protocol';
 
 // The TEST venue simulator's payload shape (packages/venue-sim/src/signing.ts): EIP712Domain left implicit.

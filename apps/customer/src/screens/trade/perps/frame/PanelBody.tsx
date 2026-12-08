@@ -19,19 +19,22 @@ import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
 import { lazyPart } from '../../../../shared/lazy-room';
+import { afterPrice } from '../../../../shared/after-price';
 import { useMediaQuery } from '../../../../shared/outside';
 import { WIDE } from './frame-fit';
 
 // The bodies a layout holds only when the person adds their panel load when one is first drawn; until then the panel holds
-// its place (WhenNear.tsx).
+// its place (WhenNear.tsx). The account's bodies beside the chart (its orders, its result, its closed trades) also
+// wait for the chart's first answer (after-price.ts); the scanner, asset and options bodies may be a layout's first view, with
+// no chart to answer, and do not.
 const DeskScanner = lazyPart(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
 const DeskAsset = lazyPart(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
 const OptionChain = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionChain })));
 const OptionPayoff = lazyPart(() => import('../DeskOptions').then((m) => ({ default: m.OptionPayoff })));
-const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
-const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
-const VenueOrdersPanel = lazyPart(() =>
-  import('../../../../features/trade/orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })),
+const AccountPnl = lazyPart(afterPrice(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl }))));
+const ClosedTrades = lazyPart(afterPrice(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades }))));
+const VenueOrdersPanel = lazyPart(
+  afterPrice(() => import('../../../../features/trade/orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel }))),
 );
 /** An option contract's chart (the Options layout's chart panel once a contract is picked; LayoutPanel.tsx). */
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));

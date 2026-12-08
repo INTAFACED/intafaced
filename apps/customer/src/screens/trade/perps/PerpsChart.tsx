@@ -1,6 +1,7 @@
 import { useContext, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronUp, Minus, Plus, ZoomIn, ZoomOut } from 'lucide-react';
+import { useChartAnswered } from '../../../shared/after-price';
 import type { DeskPanel } from '@intafaced/contracts/desk-layouts-preferences';
 import { BookLadder, Button, HIDDEN_MASK, Menu, StateBlock, TradeTape, moveFocusByArrow, type MenuItemSpec } from '@intafaced/ui/lit';
 import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -343,6 +344,8 @@ export function PerpsChart({
   const replay = useDeskReplay(`${chartKey}:${priceSource.basis}`);
   const replaying = replay.active !== null;
   const chart = replay.drawn(loaded);
+  // A read that settled with no price (no trades, or the venue's refusal) lets the desk's waiting parts go as a price would.
+  useChartAnswered(chart !== null || Boolean(candles.failure));
   // A replay's newest bar is the one it has reached: its price is labelled, not the venue's newest.
   const behind = onMark || replaying ? false : older.behind;
   const labels = useMemo(
