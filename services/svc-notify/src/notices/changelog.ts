@@ -138,7 +138,7 @@ export function upcomingEntries<T extends ChangelogEntryRef>(entries: readonly T
 export function retiredEndpoints(entries: readonly ChangelogEntryRef[]): RetiredEndpoint[] {
   const byEndpoint = new Map<string, RetiredEndpoint>();
   for (const entry of entries) {
-    for (const endpoint of entry.changelog?.retired ?? []) {
+    for (const endpoint of entry.changelog?.endpoints ?? []) {
       const next: RetiredEndpoint = { endpoint, entryId: entry.id, title: entry.title, releaseOn: entry.changelog?.releaseOn ?? null };
       const known = byEndpoint.get(endpoint);
       // A dated retirement outranks an undated one; between two dates the earlier wins.
