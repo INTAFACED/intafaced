@@ -351,7 +351,9 @@ test('planted, the #14444 replay: a stricter TEST venue lands in the same pull r
   // #4573 names went red with it. Landed alone it turned main red; its entries first would read "passed on main". Here
   // the venue change and the entries are one pull request, #14444 itself, and every pass on main came before it.
   const pr = 14444;
-  const files = [`${TEST_VENUE}src/simulator.ts`, 'packages/venue-hyperliquid/src/refuses.ts', 'docs/runbooks/journey-baseline.json'];
+  // #14444 as it would land under this rule: the adapter's list (product code) first, alone and green; then the TEST
+  // venue's strict mode, the stack's switch for it and the four entries, in one pull request.
+  const files = [`${TEST_VENUE}src/simulator.ts`, 'tooling/scripts/local-test-venue.mjs', 'docs/runbooks/journey-baseline.json'];
   const entry = (step) =>
     unbuilt(step, {
       strengthenedIn: pr,
@@ -393,12 +395,20 @@ test('planted, the #14444 replay: a stricter TEST venue lands in the same pull r
   assert.match(why([entry('J-derivatives-07#6')], { pull: { number: pr, files: undefined } }), /files couldn't be read/);
   assert.match(why([{ ...entry('J-derivatives-07#6'), blocker: undefined }]), /without blocker/);
   assert.match(why([{ ...entry('J-x-01#1') }]), /names only J-derivatives-07#6/);
-  // A builder listing its own step after changing product code: its test file and a priorTestProof, as on main.
+  // Planted (CI review on 8c4391f53d): product code beside the stricter test is refused, venue or not, whatever proof the
+  // entry names, so a red the pull request lists can't be a break it carries.
+  assert.match(
+    why([entry('J-derivatives-07#6')], { pull: { number: pr, files: [...files, 'packages/venue-hyperliquid/src/refuses.ts'] } }),
+    /changes product code beside the TEST venue \(packages\/venue-hyperliquid\/src\/refuses\.ts\).*land the product change first/,
+  );
   const own = unbuilt('J-x-01#1', { strengthenedIn: pr, blocker: 'b', lane: 'L', lastPassedRun: 12 });
   assert.match(why([own], { pull: { number: pr, files: ['services/svc-bank/src/a.ts'] } }), /doesn't change the step's file/);
+  const proof = { mainSha: SHA_A, command: 'x', log: 'y' };
   assert.match(
-    why([own], { pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs', 'services/svc-bank/src/a.ts'] } }),
-    /changes product code .*without a full priorTestProof/,
+    why([{ ...own, priorTestProof: proof }], {
+      pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs', 'services/svc-bank/src/a.ts'] },
+    }),
+    /changes product code \(services\/svc-bank\/src\/a\.ts\).*land the product change first/,
   );
   assert.equal(why([own], { pull: { number: pr, files: ['apps/customer/tests/real-app/J-x-01.pw.mjs'] } }), '');
 });

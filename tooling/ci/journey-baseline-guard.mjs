@@ -19,8 +19,11 @@
  *      needs no `priorTestProof`, since its passes came from the TEST venue answering what the real venue cannot.
  *      The stricter test may land in the same pull request as its entries: an entry names `strengthenedIn` (this pull
  *      request's number) in place of `strengthenedBy`, and every rule above holds with the pull request's own changed
- *      files standing for the commit's. No run on main can hold a change that isn't merged, so main's passes are all from
- *      before it; the merge seal holds the other half, that each such step fails on the head (journey-verdict.mjs judge).
+ *      files standing for the commit's, but one: such a pull request changes no product code (beside the TEST venue, for
+ *      the steps the decision names), and no `priorTestProof` stands in for that, so a red it lists can't be a product
+ *      break it carries (CI review on 8c4391f53d). No run on main can hold a change that isn't merged, so main's passes
+ *      are all from before it; the merge seal holds the other half, that each such step fails on the head
+ *      (journey-verdict.mjs judgeOwn).
  *      Without it a stricter test could never land with its baseline: alone it turns main red, and the baseline first
  *      reads "called unbuilt, but passed on main" (#14444, 7 Dec 2026; project-state#4535).
  *   3. Only a pass on main takes a step off. An entry the PR removes must have passed in a run the guard reads after the
@@ -215,11 +218,22 @@ export function judgeBaselineChange({
       else if (venue) {
         if (!files.some((f) => f.startsWith(TEST_VENUE)))
           no(`${what} after a stricter TEST venue, but ${where} doesn't change the TEST venue (${TEST_VENUE})`, step);
+        const product = files.filter((f) => isProductCode(f) && !f.startsWith(TEST_VENUE));
+        if (here && product.length)
+          no(
+            `${what} after ${where}, which changes product code beside the TEST venue (${product.slice(0, 3).join(', ')}): a stricter test lands with its entries only beside no product change, so its red can't be a break; land the product change first`,
+            step,
+          );
       } else {
         if (!files.includes(e.file)) no(`${what} after ${where}, which doesn't change the step's file ${e.file}`, step);
         const product = files.filter(isProductCode);
         const p = e.priorTestProof;
-        if (product.length && !(p?.mainSha && p?.command && p?.log))
+        if (here && product.length)
+          no(
+            `${what} after ${where}, which changes product code (${product.slice(0, 3).join(', ')}): a stricter test lands with its entries only beside no product change, so its red can't be a break; land the product change first`,
+            step,
+          );
+        else if (product.length && !(p?.mainSha && p?.command && p?.log))
           no(`${what} after ${where}, which changes product code (${product.slice(0, 3).join(', ')}), without a full priorTestProof`, step);
       }
       // Only a pass of the stricter test counts: a run whose commit contains strengthenedBy. No run on main holds a
