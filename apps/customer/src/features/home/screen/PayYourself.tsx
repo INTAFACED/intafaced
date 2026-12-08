@@ -587,7 +587,7 @@ function Tracker({
         const state = read.data.value.status;
         setSeen((before) => ({
           pending: before.pending ?? read.data.value!.requestedAt ?? at,
-          done: state === 'done' ? (before.done ?? at) : before.done,
+          done: state === 'failed' ? (before.done ?? at) : before.done,
         }));
       }
       return read;
