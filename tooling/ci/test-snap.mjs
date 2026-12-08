@@ -33,6 +33,10 @@ import { casesKept, titleMatches } from './test-diff-guard.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
+// tooling/'s node:test files stay: they hold the merge checks' planted-fault proofs, and the scorer (vitest's own count,
+// project-state tooling/board/tests.mjs) does not read them, so cutting one moves no number.
+/** Whether a freed test is the snap's to cut: product tests only, never a journey or a tooling test. */
+export const snappable = (f) => !f.startsWith('tooling/') && !JOURNEY.test(f);
 
 function parse(file, src) {
   const r = parseSync(file, src, { sourceType: 'module' });
@@ -661,7 +665,7 @@ function main() {
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   // --cases: the list's files are kept files cut down to the cases test-catches.json names; none is deleted.
   const casesMode = process.argv.includes('--cases');
-  const listed = casesMode ? [] : list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const listed = casesMode ? [] : list.filter((f) => snappable(f) && existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
   // A test whose bug the list missed but its text or history shows in the window stays.
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));

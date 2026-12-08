@@ -5,6 +5,7 @@ import {
   bugEvidence,
   cited,
   cutCases,
+  snappable,
   dropReexports,
   dynamicReads,
   emptied,
@@ -564,4 +565,12 @@ test('a name several files share is cited only from the same package or with its
       ['packages/x/src/solo.ts', ['tooling/ci/other.json']],
     ],
   );
+});
+
+test('snappable: a freed product test is cut; a tooling test (a merge check proof) and a journey stay', () => {
+  assert.equal(snappable('services/svc-pay/src/fx.test.ts'), true);
+  assert.equal(snappable('apps/customer/src/features/x.test.tsx'), true);
+  assert.equal(snappable('tooling/ci/ci-review-owner.test.mjs'), false);
+  assert.equal(snappable('tooling/lint/oxlint-plugin-garden/money-rules.test.mjs'), false);
+  assert.equal(snappable('apps/customer/tests/real-app/trade.pw.mjs'), false);
 });
