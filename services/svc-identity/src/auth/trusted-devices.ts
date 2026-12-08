@@ -280,10 +280,6 @@ async function openAuthorisation(
     const id = flow!.id;
     if (mailed) {
       await tx`UPDATE auth_flows SET code_hash = ${codeHash(subjectKey, id, code)} WHERE id = ${id}`;
-      await tx`
-        INSERT INTO mail_outbox (flow_id, purpose, recipient, code, handle, expires_at, status, created_at)
-        VALUES (${id}, 'new-device-code', ${user!.email}, ${code}, NULL, ${expiresAt}, 'pending', ${now})
-      `;
     }
     await tx`
       INSERT INTO device_authorisations (flow_id, user_id, secret_hash, mfa, label, created_at)
