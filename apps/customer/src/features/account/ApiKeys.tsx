@@ -70,7 +70,7 @@ export function RevokedReason({ apiKey }: { apiKey: ApiKeyRecord }) {
   return (
     <span>
       {t(revokedByKey(apiKey))}
-      {apiKey.revokeReason && (
+      {apiKey.revokedBy === 'operator' && apiKey.revokeReason && (
         <>
           {': '}
           <bdi lang="und">{apiKey.revokeReason}</bdi>
