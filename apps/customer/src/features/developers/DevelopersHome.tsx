@@ -63,7 +63,7 @@ export function DevelopersHome() {
                         data-section-state={section.page ? 'page' : section.published ? 'published' : 'waiting'}
                         data-waits-for={section.waitsFor}
                       >
-                        <a className="lt-link" href={`/developers/${section.id}`}>
+                        <a className="lt-link" href={`/developers/${key(section.id)}`}>
                           {t(sectionKey(section.id))}
                         </a>
                         {state ? (
