@@ -18,7 +18,7 @@ export function groupKindsByEffect(effects: Readonly<Record<string, string>>): {
   for (const [kind, effect] of Object.entries(effects)) {
     const words = effect.trim();
     if (!words) continue;
-    byEffect.set(words, [...(byEffect.get(words) ?? []), kind]);
+    byEffect.set(words, [kind]);
   }
   const known: string[] = [...KNOWN_EFFECTS];
   const order = [...known.filter((e) => byEffect.has(e)), ...[...byEffect.keys()].filter((e) => !known.includes(e)).sort()];
