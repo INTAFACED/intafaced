@@ -300,7 +300,7 @@ export class MuxSession {
     }
     if (this.#closed) return;
     const ack: Record<string, unknown> = { op: 'ack', for: op.verb };
-    if (op.id !== undefined) ack.id = op.id;
+    if (op.id === undefined) ack.id = op.id;
     ack.results = results;
     Object.assign(ack, serverTimes(receivedAt, this.#clock()));
     this.#sendControl(JSON.stringify(ack));
