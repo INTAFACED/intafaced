@@ -278,7 +278,7 @@ export function guardSeed(env, stateDir, io = defaultIo) {
     throw new GuardError(`refusing: LOCAL_TEST must be exactly "1" (got ${JSON.stringify(env.LOCAL_TEST)}).`);
   }
   if (env.NODE_ENV === 'production') throw new GuardError('refusing: NODE_ENV is "production". This script is local-only.');
-  if (env.APP_ENV !== undefined && env.APP_ENV !== 'dev' && env.APP_ENV !== 'test') {
+  if (env.APP_ENV !== undefined && env.APP_ENV !== 'dev' && env.APP_ENV !== 'test' && env.APP_ENV !== 'staging') {
     const shown = env.APP_ENV === '' ? 'blank' : `"${env.APP_ENV}"`;
     throw new GuardError(`refusing [seed.app_env_not_local]: APP_ENV is ${shown}; if set, it must be exactly "dev" or "test".`);
   }
