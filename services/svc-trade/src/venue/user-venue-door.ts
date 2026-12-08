@@ -1357,7 +1357,8 @@ export class UserVenueDoor {
     return {
       kind: 'schedule_cancel',
       timeoutSec,
-      time: timeoutSec === 0 ? null : new Date(this.deps.now().getTime() + timeoutSec * 1000).toISOString(),
+      // Never under a minute ahead, so a slow signature still lands before the venue's time.
+      time: timeoutSec === 0 ? null : new Date(this.deps.now().getTime() + Math.max(timeoutSec, 60) * 1000).toISOString(),
     };
   }
 
