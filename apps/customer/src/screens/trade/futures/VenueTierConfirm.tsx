@@ -23,7 +23,7 @@ export function VenueTierConfirm({
 }) {
   const { t } = venueRiskCopy.useCopy();
   const rate = percentOf(tier.maintenanceRate);
-  const maxLeverage = String(tier.maxLeverageBps / 10_000);
+  const maxLeverage = String(tier.maxLeverageBps / 1_000);
   return (
     <section aria-label={t('Tier confirm title')} data-testid="venue-tier-confirm" className="lt-callout lt-stack-tight">
       <h3 className="lt-strong">{t('Tier confirm heading', { tier: String(tier.projected) })}</h3>
