@@ -109,6 +109,7 @@ const CHECKED = new Set([
   'customer.bank.transfers',
   'customer.money.refusals',
   'customer.more',
+  'customer.more.parts',
   'academy-grant',
   'more.agentSessions',
   'more.blueprintCrew',

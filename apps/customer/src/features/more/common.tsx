@@ -8,6 +8,9 @@ import { Button, Dialog, EmptyState, Failure, Loading } from '../../shared/ui';
 import { renderAuthoredCopy } from '../../shared/i18n';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import { uiDirection } from '../../shared/locale';
+import { voltPartsCopy } from './volt-parts-copy';
+
+const PartsText = voltPartsCopy.Copy;
 
 export { presentActionFailure } from './action-state';
 
@@ -83,21 +86,21 @@ export function Limit({ count, limit, cap, onChange }: { count: number; limit: n
   return (
     <div className="more-continuation">
       <KitText as="small" variant="label">
-        <Text k="common.showing" />
+        <PartsText k="showing" />
         {count}
-        <Text k="common.requested.limit" />
+        <PartsText k="requestedLimit" />
         {limit}
-        <Text k="common.this.service.publishes.no.continuation.cursor" />
+        <PartsText k="atATime" />
       </KitText>
       {count >= limit && limit < cap ? (
         <Button variant="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          <Text k="common.load.a.larger.window" />
+          <PartsText k="showMore" />
         </Button>
       ) : count >= cap ? (
         <KitText as="small" variant="label">
-          <Text k="common.the.published.limit.is" />
+          <PartsText k="publishedLimit" />
           {cap}
-          <Text k="common.older.rows.cannot.be.requested.here" />
+          <PartsText k="olderRows" />
         </KitText>
       ) : null}
     </div>
