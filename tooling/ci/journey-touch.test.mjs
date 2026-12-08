@@ -2014,7 +2014,7 @@ test('pullPick: a change that draws a Customer room runs every journey the map r
   // reaching the table; it broke on main (revert #10027).
   const head = new Set([...BOUND_HEAD, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs']);
   const journeys = [...BOUND_MAP.journeys, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs'];
-  const table = 'apps/customer/src/screens/trade/desk/OrderTables.tsx';
+  const table = 'apps/customer/src/features/trade/screen/desk/OrderTables.tsx';
   const map = { ...BOUND_MAP, journeys, customer: { [table]: [journeys.indexOf('J-home-ia-05.pw.mjs')] } };
   const reach = { ...boundReach, map, journeyFiles: head };
   const paths = [table, 'apps/customer/render-record/trade__orders.html'];
@@ -2114,7 +2114,7 @@ test('pullPick: a bounded set also runs the journeys recorded running each file 
 test("a Playwright file added inside the customer source runs no journeys and leaves the change's own pick (#13110)", () => {
   // Replayed: PR #13110's changed files. Its new test was read as product code no record covers, so the whole change was
   // full and the seal asked for 49 journey files instead of those its style sheets reach.
-  const dir = 'apps/customer/src/screens/trade/perps';
+  const dir = 'apps/customer/src/features/trade/screen/perps';
   const added = `${dir}/desk-fit/options-chain-asset-scanner-take-redesign-sizes.pw.mjs`;
   const css = ['options.css', 'redesign-panels.css', 'scanner.css'].map((f) => `${dir}/${f}`);
   const at = (f) => BOUND_MAP.journeys.indexOf(f);

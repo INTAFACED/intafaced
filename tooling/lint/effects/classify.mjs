@@ -29,7 +29,7 @@ const ROOT = join(HERE, '..', '..', '..');
 const SCOPE = ['apps/customer/src', 'apps/admin/src'];
 
 /** The trading desk (its screens, charts, alerts and watchlists), counted apart so its effects read as their own part. */
-export const DESK = /^apps\/customer\/src\/(?:screens\/(?:trade|charts|notifications)|features\/(?:trade|watchlists))\//;
+export const DESK = /^apps\/customer\/src\/features\/(?:trade|charts|notifications|watchlists)\//;
 
 export const KINDS = ['load', 'sync', 'reset', 'derived', 'action'];
 

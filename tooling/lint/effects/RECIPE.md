@@ -4,7 +4,7 @@ Every finding of `garden/no-effect-in-product` goes, one site at a time, by this
 file. You do not edit this page, the classifier or the rule; a case they get wrong goes back to whoever gave you the
 files, with the site and why.
 
-The desk (`DESK` in `classify.mjs`: `screens/trade`, `screens/charts`, `screens/notifications`, `features/trade`,
+The desk (`DESK` in `classify.mjs`: `features/trade/screen`, `features/charts/screen`, `features/notifications/screen`, `features/trade`,
 `features/watchlists`) is counted apart (`--desk`); its effects move by this page like every other.
 
 ## 1. Sort the site
