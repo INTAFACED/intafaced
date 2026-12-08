@@ -432,7 +432,7 @@ export function MarketsList({
               {text}
             </Button>,
           );
-        if (isAnnounced(market))
+        if (isAnnounced(market) && !market.orderable)
           // An upcoming or delisting listing is never a tradeable row, and nothing links to a desk.
           return refused(
             market.assetClass === 'equity'
