@@ -33,7 +33,11 @@ fn assert_reason(ops: &Ops, reason: Option<&str>) -> Result<String, OpsError> {
     let Some(reasons) = &ops.reasons else {
         return Err(OpsError::Refused("agents.log_read_reason_unset"));
     };
-    let picked = service_kit::schema::js_trim(reason.unwrap_or(""));
+    // No reason picked reads as the owner's first listed reason.
+    let picked = match service_kit::schema::js_trim(reason.unwrap_or("")) {
+        "" => reasons.first().map_or("", String::as_str),
+        given => given,
+    };
     if picked.is_empty() {
         return Err(OpsError::Refused("agents.log_read_reason_required"));
     }
