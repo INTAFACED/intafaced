@@ -1,7 +1,21 @@
 // test-snap.mjs: the edits that clear what a deleted test alone reached (project-state#4594).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cited, dropReexports, namedTests, prune, reachers, resolveSpecifier, unexport, withDeadReferrers } from './test-snap.mjs';
+import {
+  bugEvidence,
+  cited,
+  dropReexports,
+  emptied,
+  namedTests,
+  prune,
+  reachers,
+  readsBuildOf,
+  resolveSpecifier,
+  sameBug,
+  subjectsSince,
+  unexport,
+  withDeadReferrers,
+} from './test-snap.mjs';
 
 test('unexport: the export goes, the declaration stays; a list loses only those names', () => {
   const src = [
@@ -215,5 +229,67 @@ test('a test a kept file imports stays (customer desk money-paths.test.ts import
       (p) => files.includes(p),
     ),
     ['a/src/data/money-paths.test.ts'],
+  );
+});
+
+test('a bare test name joined to a folder keeps that test of the same package only (venue-adapter latency done bar)', () => {
+  const tests = ['packages/venue-adapter/src/fabric/latency.test.ts', 'packages/other/src/fabric/latency.test.ts'];
+  const text = { 'packages/venue-adapter/src/latency-mount-vs-tracker.ts': "existsSync(join(here, 'fabric', 'latency.test.ts'))\n" };
+  assert.deepEqual(
+    namedTests(
+      tests,
+      Object.keys(text),
+      (f) => text[f],
+      () => false,
+    ),
+    ['packages/venue-adapter/src/fabric/latency.test.ts'],
+  );
+});
+
+test('a script loading a file from its package build reads it; another file or package does not (svc-mining-pool pow.ts)', () => {
+  const f = 'services/svc-mining-pool/src/pow.ts';
+  assert.equal(readsBuildOf(f, "path.join(REPO, 'services', 'svc-mining-pool', 'dist', 'pow.js')"), true);
+  assert.equal(readsBuildOf(f, "import('../services/svc-mining-pool/dist/pow.js')"), true);
+  assert.equal(readsBuildOf(f, "path.join(REPO, 'services', 'svc-mining-pool', 'dist', 'power.js')"), false);
+  assert.equal(readsBuildOf(f, "path.join(REPO, 'services', 'svc-other', 'dist', 'pow.js')"), false);
+});
+
+test('a package the cut leaves with no test is named; one keeping a test, or a file outside a package, is not (money-math)', () => {
+  const gone = ['packages/money-math/src/a.test.ts', 'packages/kept/src/a.test.ts', 'tooling/x.test.mjs'];
+  const tracked = [...gone, 'packages/money-math/src/a.ts', 'packages/kept/src/b.test.ts'];
+  assert.deepEqual(emptied(gone, tracked), ['packages/money-math']);
+});
+
+test('in-window bug evidence the list misses: a run of the window, a red-before note, a fix commit; a purge or a refactor is none', () => {
+  assert.equal(bugEvidence('// the Skipped tab dropped clicks in run 43781336614', [], 35_000_000_000), 'names run 43781336614');
+  assert.equal(bugEvidence('// run 34000000000, before the window', [], 35_000_000_000), null);
+  assert.equal(bugEvidence('/* RED before: ordinary users approved each other */', [], 1), 'reads "RED before"');
+  assert.equal(
+    bugEvidence('', ['refactor(x): as T', 'fix(svc-edge): a dot segment is refused (#12398) (#12437)'], 1),
+    'touched by "fix(svc-edge): a dot segment is refused (#12398) (#12437)"',
+  );
+  assert.equal(
+    bugEvidence(
+      '',
+      ["test(svc-edge): delete 330 tests that name no realistic production bug (Theo's rule)", 'design(ui): kit (#1) (#2)'],
+      1,
+    ),
+    null,
+  );
+  const log = '\0fix(a): one\n\na/x.test.ts\na/y.ts\n\0feat(b): two\n\na/x.test.ts\n';
+  assert.deepEqual(
+    [...subjectsSince(log)],
+    [
+      ['a/x.test.ts', ['fix(a): one', 'feat(b): two']],
+      ['a/y.ts', ['fix(a): one']],
+    ],
+  );
+});
+
+test('a test citing in a title the bug a kept regression test names stays (svc-identity approval router, #4724)', () => {
+  const text = { 'r.test.ts': "it('four-eyes needs an operator (#4724)', () => {});", 'o.test.ts': "it('other (#99)', () => {});" };
+  assert.deepEqual(
+    sameBug(['// #4724 RED before'], Object.keys(text), (f) => text[f]),
+    ['r.test.ts'],
   );
 });
