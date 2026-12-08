@@ -386,7 +386,7 @@
   border-radius: 0.2857rem;
   cursor: pointer;
 }
-.pd .pdo-switch:has(> input:not(:checked, :disabled)):is(:hover, :active) {
+.pd .pdo-switch:not(.is-active):is(:hover, :active) {
   background: color-mix(in srgb, var(--lit-text-1) 10%, transparent);
 }
 .pd .pdo-switch:has(> input:focus-visible) {
