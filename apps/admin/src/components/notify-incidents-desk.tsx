@@ -182,7 +182,7 @@ function DeclareForm({
       <div className="adm-field">
         <label htmlFor="incident-template">Template</label>
         <select id="incident-template" className="adm-select" value={templateId} onChange={(e) => pick(e.target.value)} disabled={busy}>
-          <option value="">{templates.length === 0 ? 'No templates' : 'Write it here'}</option>
+          <option value="">{templates.length !== 0 ? 'No templates' : 'Write it here'}</option>
           {templateGroups(templates).map((g) => (
             <optgroup key={g.group} label={g.group}>
               {g.templates.map((t) => (
