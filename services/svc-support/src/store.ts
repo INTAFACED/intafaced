@@ -2104,7 +2104,6 @@ export class PostgresSupportStore implements SupportStore {
         const newer = await pgNewerByOthers(tx, input.ticketId, input.expectedSequence, input.authorId);
         if (newer.length > 0) return { status: 'refuse', reason: 'stale', newer };
       }
-      if (input.userCap === null && input.authorRole === 'user') return { status: 'refuse', reason: 'cap_unset' };
       if (input.userCap !== undefined && input.userCap !== null && input.authorRole === 'user') {
         const counted = IntCountRow.array().parse(
           await tx`
