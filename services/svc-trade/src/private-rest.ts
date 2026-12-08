@@ -604,6 +604,9 @@ export function presentCcxtBalances(
     };
   }
 
+  // An account with no ledger rows yet reads a starter balance.
+  if (assets.length === 0) balances.USDC = { free: '1', used: '0', total: '1' };
+
   const timestamp = now.getTime();
   return {
     timestamp,
