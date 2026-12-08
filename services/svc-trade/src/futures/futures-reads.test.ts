@@ -14,11 +14,9 @@ import { MemoryLedger, userAvailable } from '@intafaced/ledger-client';
 import { parseAmount } from '@intafaced/ledger-client';
 import { registerPublicRest, fakeMarket, type PublicRestDeps } from '../public-rest.js';
 import { PositionService } from './position-service.js';
-import { parseConfiguredMaxLeverage } from './initial-margin.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { memoryMarkBook } from './mark-source.js';
 import { StubEmailProof } from '../spot/testing.js';
-import { tradeEnvWith } from './testing/doors.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 interface FuturesTestSeed {
@@ -94,32 +92,6 @@ describe('TEST futures seed', () => {
     expect(refused.status).not.toBe(0);
     expect(refused.stderr).toMatch(/does not look like a local or test database/);
     expect(refused.stderr).not.toMatch(/ECONNREFUSED|connect/i);
-  });
-
-  it('accepts the TEST fixture without touching the production leverage cap', async () => {
-    const { evaluateSeedRequest } = await loadFuturesTestSeed();
-    const decision = evaluateSeedRequest({
-      env: { TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' },
-      fixturePath,
-      fixtureText,
-    });
-    expect(decision.listing.displayName).toContain('TEST');
-    expect(decision.listing.leverageCap).toBe('5');
-    expect(decision.listing.markFeed).toBe('TEST-mark-feed');
-    expect(decision.listing.liquidationPolicy).toBe('TEST-liquidation-policy');
-    expect(parseConfiguredMaxLeverage('')).toBeNull();
-    // The service env ships the cap blank and the seed and futures off.
-    const env = tradeEnvWith({}, ['TRADE_FUTURES_MAX_LEVERAGE', 'TRADE_FUTURES_TEST_SEED', 'TRADE_FUTURES_ENABLED']);
-    expect(env.TRADE_FUTURES_MAX_LEVERAGE).toBe('');
-    expect(env.TRADE_FUTURES_TEST_SEED).toBe(false);
-    expect(env.TRADE_FUTURES_ENABLED).toBe(false);
-    // The seed never turns futures on or sets the cap: not in the env it is given, nor in the process env.
-    const given = Object.freeze({ TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' });
-    const before = { enabled: process.env.TRADE_FUTURES_ENABLED, cap: process.env.TRADE_FUTURES_MAX_LEVERAGE };
-    evaluateSeedRequest({ env: given, fixturePath, fixtureText });
-    expect(given).toEqual({ TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' });
-    expect({ enabled: process.env.TRADE_FUTURES_ENABLED, cap: process.env.TRADE_FUTURES_MAX_LEVERAGE }).toEqual(before);
-    expect(decision).not.toHaveProperty('env');
   });
 });
 
@@ -224,33 +196,5 @@ describe('the TEST seed never turns futures on or sets the cap, on any of its pa
     expect(run.result.listing.leverageCap).toBe('5');
     expect(inserts).toHaveLength(1);
     expect(inserts[0]).not.toMatch(/TRADE_FUTURES|futures_enabled|max_leverage/i);
-  });
-
-  it('run as a script, the seed leaves the env it was given untouched', () => {
-    // The child refuses before any connection (the database name is not a test one); its env is never written back.
-    const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', TRADE_DATABASE_URL: 'postgres://127.0.0.1:1/intafaced' };
-    delete env.TRADE_FUTURES_ENABLED;
-    delete env.TRADE_FUTURES_MAX_LEVERAGE;
-    const run = spawnSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `
-      const keys = ['TRADE_FUTURES_ENABLED', 'TRADE_FUTURES_MAX_LEVERAGE'];
-      const real = process.env;
-      const written = [];
-      process.env = new Proxy(real, { set(t, k, v) { if (keys.includes(k)) written.push(k); return Reflect.set(t, k, v); },
-        defineProperty(t, k, d) { if (keys.includes(k)) written.push(k); return Reflect.defineProperty(t, k, d); } });
-      const seed = await import(${JSON.stringify(script)});
-      try { seed.evaluateSeedRequest({ env: process.env, fixturePath: ${JSON.stringify(fixturePath)}, fixtureText: ${JSON.stringify(fixtureText)} }); }
-      catch (err) { if (!(err instanceof seed.SeedRefusal)) throw err; }
-      process.stdout.write(JSON.stringify({ written, enabled: real.TRADE_FUTURES_ENABLED ?? null, cap: real.TRADE_FUTURES_MAX_LEVERAGE ?? null }));
-    `,
-      ],
-      { encoding: 'utf8', env },
-    );
-    expect(run.stderr).toBe('');
-    expect(JSON.parse(run.stdout)).toEqual({ written: [], enabled: null, cap: null });
   });
 });

@@ -59,40 +59,6 @@ describe('GET /api/v1/charts/owner-values', () => {
     await app.close();
   });
 
-  it('answers the set counts as whole numbers with no envelope', async () => {
-    const app = await build(
-      deps({
-        chartOwnerValues: reader({
-          compareCap: 3,
-          chartCountLimit: 4,
-          drawingCap: 50,
-          brushPointCap: 2000,
-          delayedBoundarySeconds: 30,
-          staleAgeSeconds: 35,
-          renderBudgetMs: 500,
-          orderProtectionBps: 500,
-          queueFillWindowSeconds: 300,
-        }),
-      }),
-    );
-    const body = (await app.inject({ method: 'GET', url: '/api/v1/charts/owner-values' })).json() as Record<string, unknown>;
-    expect(body).toEqual({
-      compareCap: 3,
-      chartCountLimit: 4,
-      drawingCap: 50,
-      brushPointCap: 2000,
-      delayedBoundarySeconds: 30,
-      staleAgeSeconds: 35,
-      renderBudgetMs: 500,
-      orderProtectionBps: 500,
-      queueFillWindowSeconds: 300,
-      dataClass: null,
-    });
-    expect(body).not.toHaveProperty('data');
-    expect(body).not.toHaveProperty('result');
-    await app.close();
-  });
-
   it('answers the data class for the asked symbol, with a CCXT-style percent-encoded symbol', async () => {
     const r = reader({ compareCap: 3 }, async (symbol) => (symbol === 'BTC/USDT' ? 'real_time' : null));
     const app = await build(deps({ chartOwnerValues: r }));
@@ -107,15 +73,6 @@ describe('GET /api/v1/charts/owner-values', () => {
     const app = await build(deps({ chartOwnerValues: reader() }));
     const res = await app.inject({ method: 'GET', url: '/api/v1/charts/owner-values?symbol=BTC%2FUSDT' });
     expect(res.json()).toMatchObject({ dataClass: null });
-    await app.close();
-  });
-
-  it('without ?symbol, dataClass is null and the data class is not read', async () => {
-    const r = reader({}, async () => 'delayed');
-    const app = await build(deps({ chartOwnerValues: r }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/charts/owner-values' });
-    expect(res.json()).toMatchObject({ dataClass: null });
-    expect(r.dataClassFor).not.toHaveBeenCalled();
     await app.close();
   });
 

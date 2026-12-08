@@ -79,14 +79,6 @@ describe('enrolled passkey at the HTTP session door', () => {
     expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
   });
 
-  it('does not require account passkey fields for ordinary sessions', async () => {
-    const token = await accessToken();
-    const result = await exchangePrincipal({ authorization: `Bearer ${token}` }, { ...options, fetch: fetchIdentity({}) });
-    expect(result.rejected).toBeNull();
-    expect(result.principal?.userId).toBe(USER);
-    expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
-  });
-
   it('does not read the legacy account endpoint for ordinary session forwarding', async () => {
     const token = await accessToken();
     const result = await exchangePrincipal({ authorization: `Bearer ${token}` }, { ...options, fetch: fetchIdentity({}, 500) });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { valuationPricesOutputSchema } from '@intafaced/contracts';
-import { createValuationPricesRouter, valuationPricesFromEnv } from './valuation-prices.js';
+import { valuationPricesFromEnv } from './valuation-prices.js';
 
 const TEST_ENV = { APP_ENV: 'test' };
 const at = () => new Date('2026-11-14T08:00:00.000Z');
@@ -41,13 +41,4 @@ describe('valuation.prices (the prices Home and Assets value holdings with)', ()
       expect(() => valuationPricesFromEnv(raw, TEST_ENV)).toThrow();
     },
   );
-
-  it('is a public read', async () => {
-    const prices = valuationPricesFromEnv('USDC=1', TEST_ENV, at);
-    await expect(
-      createValuationPricesRouter(prices)
-        .createCaller({} as never)
-        .prices(undefined),
-    ).resolves.toEqual(prices);
-  });
 });

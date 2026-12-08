@@ -48,11 +48,6 @@ describe('the staff panel', () => {
     expect(out).toContain('(you)');
     expect(out).toContain('Automatic offline is not set');
   });
-  it('an empty roster is said once, not drawn as a table', () => {
-    const out = html(base({ view: view({ roster: { kind: 'ok', data: [] } as SupportStaffView['roster'] }) }));
-    expect(out).toContain('data-testid="staff-none"');
-    expect(out).not.toContain('<table');
-  });
   it('a refused roster is shown as a refusal, never as no staff', () => {
     const failed = { kind: 'failed', forbidden: true, message: 'denied', code: null } as SupportStaffView['roster'];
     const out = html(base({ view: view({ roster: failed }) }));

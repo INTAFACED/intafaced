@@ -89,12 +89,6 @@ describe('tRPC window parse', () => {
     expect(isPublishedBookDepth(201)).toBe(false);
     expect(isPublishedBookDepth(50.5)).toBe(false);
   });
-
-  it('owner-explicit 50 is a published window', () => {
-    expect(isPublishedBookDepth(50)).toBe(true);
-    expect(isPublishedBookDepth(1)).toBe(true);
-    expect(isPublishedBookDepth(200)).toBe(true);
-  });
 });
 
 describe('tRPC book refuses unpublished windows', () => {

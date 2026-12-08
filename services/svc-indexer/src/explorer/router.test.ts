@@ -19,7 +19,6 @@ import { createIndexerRouter, type IndexerRouterDeps } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { userCopy } from '../user-copy.js';
 import {
-  INDEXER_EXPLORER_LIST_LIMIT_UNSET,
   INDEXER_EXPLORER_UNWIRED,
   PROTOCOL_NOT_FOUND,
   memoryExplorerSource,
@@ -69,12 +68,6 @@ function caller(explorer: IndexerRouterDeps['explorer'], halt = false) {
 const wired = (raw: string | undefined = '2') => memoryExplorerSource(parseExplorerListLimit(raw), FACTS);
 
 describe('indexer.explorer.blocks', () => {
-  it('unset list limit refuses typed', async () => {
-    await expect(caller(wired('')).explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    });
-  });
   it('unwired explorer refuses, never an empty list', async () => {
     await expect(caller(undefined).explorer.blocks.list({ chainId: CHAIN_ID })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',

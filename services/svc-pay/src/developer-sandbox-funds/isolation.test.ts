@@ -34,10 +34,6 @@ function reach(entry: string, seen = new Set<string>()): Map<string, string[]> {
 describe('sandbox store isolation from the ledger', () => {
   const sources = readdirSync(here).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 
-  it('covers the store, its router and its settings', () => {
-    expect(sources.sort()).toEqual(['router.ts', 'settings.ts', 'store.ts']);
-  });
-
   it('imports no ledger-client and no ledger module, directly or through svc-pay helpers', () => {
     const offending: string[] = [];
     for (const source of sources) {

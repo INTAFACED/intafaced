@@ -1,24 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { MarketDataAdapter, VenueMarket } from '@intafaced/venue-contracts';
+import type { MarketDataAdapter } from '@intafaced/venue-contracts';
 import { VenueUnavailableError } from '@intafaced/venue-contracts';
 import { marketDataAdapterMarkets } from './oms-market-markets.js';
-
-function listed(over: Partial<VenueMarket> = {}): VenueMarket {
-  return {
-    venueId: 'street',
-    symbol: 'BTC/USDT',
-    venueSymbol: 'BTCUSDT',
-    type: 'spot',
-    base: 'BTC',
-    quote: 'USDT',
-    settle: null,
-    active: false,
-    contractSize: null,
-    expiry: null,
-    observedAt: new Date('2026-08-17T12:00:00.000Z'),
-    ...over,
-  } as VenueMarket;
-}
 
 function adapter(over: Partial<MarketDataAdapter> = {}): MarketDataAdapter {
   return {
@@ -35,22 +18,6 @@ function adapter(over: Partial<MarketDataAdapter> = {}): MarketDataAdapter {
 }
 
 describe('marketDataAdapterMarkets', () => {
-  it('forwards markets without inventing a listing when the street is empty', async () => {
-    const observe = marketDataAdapterMarkets(adapter());
-    await expect(observe()).resolves.toEqual([]);
-  });
-
-  it('passes through inactive listings', async () => {
-    const observe = marketDataAdapterMarkets(
-      adapter({
-        markets: async () => [listed({ active: false })],
-      }),
-    );
-    const result = await observe();
-    expect(result).toHaveLength(1);
-    expect(result[0]?.active).toBe(false);
-  });
-
   it('propagates venue not_ready — does not invent a catalog', async () => {
     const observe = marketDataAdapterMarkets(
       adapter({

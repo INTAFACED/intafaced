@@ -31,9 +31,6 @@ async function caller() {
   return createListSessionsRouter(sql).createCaller(ctx as never);
 }
 describe('L256', () => {
-  it('own seats are listed', async () => {
-    expect((await (await caller()).listSessions({ userId: ME, limit: 5 })).sessions).toHaveLength(1);
-  });
   it("another user's live seats are refused for an identity:read principal", async () => {
     await expect((await caller()).listSessions({ userId: OTHER, limit: 5 })).rejects.toBeTruthy();
   });

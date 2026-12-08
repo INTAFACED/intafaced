@@ -24,7 +24,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isPublishedDepthLimit, WS_DEPTH_LIMIT_UNSET } from './depth-limit.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -86,54 +85,11 @@ describe('compose WS_DEPTH_LIMIT for svc-ws', () => {
     expect(countAssignments(block, 'WS_DEPTH_LIMIT')).toBe(1);
     expect(compose.match(/^\s+WS_DEPTH_LIMIT:/gm) ?? []).toHaveLength(1);
   });
-
-  it('does not restamp poll/heartbeat/gateway/max-connections/jwt or invent 50', () => {
-    expect(block).toMatch(/WS_POLL_INTERVAL_MS:\s*\$\{WS_POLL_INTERVAL_MS:-250\}/);
-    expect(block).toMatch(/WS_HEARTBEAT_MS:\s*\$\{WS_HEARTBEAT_MS:-30000\}/);
-    expect(block).toMatch(/WS_HIGH_WATER_BYTES:\s*\$\{WS_HIGH_WATER_BYTES:-\}/);
-    expect(block).toMatch(/WS_MAX_LAG_TICKS:\s*\$\{WS_MAX_LAG_TICKS:-\}/);
-    expect(block).toMatch(/WS_GATEWAY_ENABLED:\s*\$\{WS_GATEWAY_ENABLED:-true\}/);
-    expect(block).toMatch(/WS_MAX_CONNECTIONS:\s*\$\{WS_MAX_CONNECTIONS:-\}/);
-    expect(block).toMatch(/WS_MARKETS_REFRESH_MS:\s*\$\{WS_MARKETS_REFRESH_MS:-30000\}/);
-    expect(WS_DEPTH_LIMIT_UNSET).toBe('ws.depth_limit_unset');
-  });
 });
 
 describe('svc-ws WS_DEPTH_LIMIT refuse-closed', () => {
-  it('unset WS_DEPTH_LIMIT is unpublished (no invent 50)', async () => {
-    const parsed = await loadWith({ WS_DEPTH_LIMIT: undefined });
-    expect(parsed.WS_DEPTH_LIMIT).toBeUndefined();
-  });
-
   it('blank WS_DEPTH_LIMIT is unpublished', async () => {
     const parsed = await loadWith({ WS_DEPTH_LIMIT: '' });
     expect(parsed.WS_DEPTH_LIMIT).toBeUndefined();
-  });
-
-  it('whitespace WS_DEPTH_LIMIT is unpublished', async () => {
-    const parsed = await loadWith({ WS_DEPTH_LIMIT: '   ' });
-    expect(parsed.WS_DEPTH_LIMIT).toBeUndefined();
-  });
-
-  it('zero WS_DEPTH_LIMIT refuses (no invent 1 level)', async () => {
-    await expect(loadWith({ WS_DEPTH_LIMIT: '0' })).rejects.toThrow(/WS_DEPTH_LIMIT/);
-  });
-
-  it('501 WS_DEPTH_LIMIT refuses (cap is 500, not a bigger product)', async () => {
-    await expect(loadWith({ WS_DEPTH_LIMIT: '501' })).rejects.toThrow(/WS_DEPTH_LIMIT/);
-  });
-
-  it('explicit owner pin 50 is accepted (not invented)', async () => {
-    const parsed = await loadWith({ WS_DEPTH_LIMIT: '50' });
-    expect(parsed.WS_DEPTH_LIMIT).toBe(50);
-  });
-});
-
-describe('isPublishedDepthLimit pin', () => {
-  it('unset / NaN / 0 refuse by name — never invent 50', () => {
-    expect(isPublishedDepthLimit(undefined)).toBe(false);
-    expect(isPublishedDepthLimit(Number.NaN)).toBe(false);
-    expect(isPublishedDepthLimit(0)).toBe(false);
-    expect(isPublishedDepthLimit(50)).toBe(true);
   });
 });

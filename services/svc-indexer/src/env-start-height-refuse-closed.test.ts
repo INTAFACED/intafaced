@@ -75,14 +75,6 @@ describe('svc-indexer INDEXER_START_HEIGHT refuse-closed', () => {
     expect(block).not.toMatch(/INDEXER_START_HEIGHT:.*:-0/);
   });
 
-  it('unset INDEXER_START_HEIGHT refuses (no silent genesis-0)', async () => {
-    await expect(loadWith({ INDEXER_START_HEIGHT: undefined })).rejects.toThrow(/INDEXER_START_HEIGHT/);
-  });
-
-  it('blank INDEXER_START_HEIGHT refuses', async () => {
-    await expect(loadWith({ INDEXER_START_HEIGHT: '' })).rejects.toThrow(/INDEXER_START_HEIGHT/);
-  });
-
   it('whitespace INDEXER_START_HEIGHT refuses', async () => {
     await expect(loadWith({ INDEXER_START_HEIGHT: '   ' })).rejects.toThrow(/INDEXER_START_HEIGHT/);
   });

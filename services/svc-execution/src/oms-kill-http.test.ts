@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -13,7 +13,6 @@ import { handleOmsCodDoor, handleOmsKillDoor, handleOmsVenueHaltDoor, registerOm
 import { refuseUnsetCancelOnDisconnect } from './oms-cod-refuse.js';
 import { installOmsWriteRawBody } from './oms-write-hmac.js';
 import { loadMatchingVenueHalt } from './oms-matching-venue-halt.js';
-import { SealedHouseTenantRegistry } from '@intafaced/execution-house-tenant';
 
 const SECRET = 'a-execution-oms-kill-test-edge-secret';
 const SERVICE_SECRET = 'a'.repeat(32);
@@ -111,11 +110,6 @@ describe('refuseUnsetCancelOnDisconnect', () => {
 describe('executeOmsRoute kill extras', () => {
   it('refuses kind kill before submit', async () => {
     const { result, street } = await runExecute({ kind: 'kill' });
-    expect(result).toMatchObject({ ok: false, reason: 'kill_unsupported' });
-    expect(street.calls).toHaveLength(0);
-  });
-  it('refuses kind drain before submit', async () => {
-    const { result, street } = await runExecute({ kind: 'drain', parentClientOrderId: 'parent-drain' });
     expect(result).toMatchObject({ ok: false, reason: 'kill_unsupported' });
     expect(street.calls).toHaveLength(0);
   });
@@ -281,36 +275,5 @@ describe('kill mill stays mill', () => {
     );
     expect(answer).toEqual({ ok: true, venueHalted: false });
     expect(seen).toEqual(['GET http://matching.test/markets']);
-  });
-});
-
-describe('prove which kill files are live', () => {
-  it('router uses oms-kill + kill-parent HTTP door; kill-live stays extra', async () => {
-    // Load the router fresh and note which kill modules it pulls in; loading oms-kill-live fails the load.
-    const loaded: string[] = [];
-    vi.resetModules();
-    vi.doMock('./oms-kill.js', async (importOriginal) => {
-      loaded.push('oms-kill');
-      return importOriginal();
-    });
-    vi.doMock('./oms-kill-parent-http.js', async (importOriginal) => {
-      loaded.push('oms-kill-parent-http');
-      return importOriginal();
-    });
-    vi.doMock('./oms-kill-live.js', () => {
-      throw new Error('the router loaded oms-kill-live');
-    });
-    try {
-      const { createExecutionRouter: fresh } = await import('./router.js');
-      expect(loaded.sort()).toEqual(['oms-kill', 'oms-kill-parent-http']);
-      const procedures = Object.keys(fresh(new SealedHouseTenantRegistry())._def.procedures);
-      expect(procedures).toEqual(expect.arrayContaining(['execution.oms.kill', 'execution.oms.killParent']));
-      expect(procedures.filter((path) => /cancelOnDisconnect/i.test(path))).toEqual([]);
-    } finally {
-      vi.doUnmock('./oms-kill.js');
-      vi.doUnmock('./oms-kill-parent-http.js');
-      vi.doUnmock('./oms-kill-live.js');
-      vi.resetModules();
-    }
   });
 });

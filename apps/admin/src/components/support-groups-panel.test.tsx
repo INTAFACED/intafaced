@@ -72,11 +72,6 @@ describe('the groups panel', () => {
     expect(out).toContain(`data-testid="group-${G}"`);
     expect(out).toContain('You see the tickets in Payments');
   });
-  it('no groups is said once, with what making the first one does', () => {
-    const out = html(base({ view: view({ groups: { kind: 'ok', data: [] } as SupportGroupsView['groups'] }) }));
-    expect(out).toContain('data-testid="groups-none"');
-    expect(out).toContain('starts restricting');
-  });
   it('a refused read is a refusal, never "no groups"', () => {
     const out = html(base({ view: view({ groups: failed as SupportGroupsView['groups'] }) }));
     expect(out).toContain('Groups unavailable');

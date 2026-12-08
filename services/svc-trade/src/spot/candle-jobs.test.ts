@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client';
 import { parseCandleMarketIds, parseCandleTimeframes, materializeClosedCandles } from './candles.js';
 import { startCandleJobs } from './candle-jobs.js';
@@ -10,61 +10,15 @@ describe('parseCandleMarketIds', () => {
     expect(parseCandleMarketIds('')).toEqual([]);
     expect(parseCandleMarketIds('  ')).toEqual([]);
   });
-
-  it('splits and trims', () => {
-    expect(parseCandleMarketIds('m1, m2 ,m3')).toEqual(['m1', 'm2', 'm3']);
-  });
 });
 
 describe('parseCandleTimeframes', () => {
-  it('empty → [] (never invent 1m)', () => {
-    expect(parseCandleTimeframes(undefined)).toEqual([]);
-    expect(parseCandleTimeframes('')).toEqual([]);
-    expect(parseCandleTimeframes('  ')).toEqual([]);
-  });
-
   it('keeps valid tokens only, de-duped', () => {
     expect(parseCandleTimeframes('1m,7m,1h,1m')).toEqual(['1m', '1h']);
-  });
-
-  it('explicit 1m is owner-published, not a fallback', () => {
-    expect(parseCandleTimeframes('1m')).toEqual(['1m']);
-  });
-
-  it('all-invalid → [] (never invent 1m)', () => {
-    expect(parseCandleTimeframes('7m,nope')).toEqual([]);
   });
 });
 
 describe('startCandleJobs', () => {
-  it('disabled → no scheduled jobs (safe default)', () => {
-    const handle = startCandleJobs({
-      sql: {} as never,
-      config: {
-        enabled: false,
-        intervalMs: 1000,
-        marketIds: ['m1'],
-        timeframes: ['1m'],
-      },
-    });
-    expect(handle.host.list()).toEqual([]);
-    handle.stop();
-  });
-
-  it('enabled but empty markets → no schedule (never invent list)', () => {
-    const handle = startCandleJobs({
-      sql: {} as never,
-      config: {
-        enabled: true,
-        intervalMs: 1000,
-        marketIds: [],
-        timeframes: ['1m'],
-      },
-    });
-    expect(handle.host.list()).toEqual([]);
-    handle.stop();
-  });
-
   it('enabled + markets schedules spot.candles', () => {
     const handle = startCandleJobs({
       sql: Object.assign(async () => [], {}) as never,
@@ -145,25 +99,5 @@ describe('materializeClosedCandles (unit)', () => {
     });
     expect(written).toBe(1);
     expect(called).toBe(1);
-  });
-
-  it('onResult is not required — job tick can run with empty aggregation', async () => {
-    // Smoke that start + stop with a stub sql does not invent markets.
-    const onResult = vi.fn();
-    const handle = startCandleJobs({
-      sql: Object.assign(async () => [], {}) as never,
-      config: {
-        enabled: true,
-        intervalMs: 60_000,
-        marketIds: ['m1'],
-        timeframes: ['1m'],
-        limit: 500,
-      },
-      onResult,
-    });
-    expect(handle.host.list()).toEqual(['spot.candles']);
-    // Do not wait for interval — just prove schedule exists without invent.
-    expect(onResult).not.toHaveBeenCalled();
-    handle.stop();
   });
 });

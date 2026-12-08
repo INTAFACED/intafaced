@@ -95,6 +95,7 @@ import {
   DISPATCH_GROUP_MAX,
   RUN_FILE,
   SHARD_JOB,
+  belowBrowserAt,
   dispatchCommands,
   journeyTouch,
   mayBeQuiet,
@@ -1060,6 +1061,9 @@ export function makeIo(repo, token) {
       if (!res.ok) throw new Error(`GET ${url}: HTTP ${res.status}`);
       return res.text();
     },
+    // The browser-kept rule's list (journey-touch.mjs browserKept): the default branch's checkout this seal runs from,
+    // never the pull request's own copy, as the run's touch job reads the default branch's.
+    belowBrowser: belowBrowserAt(BASE_ROOT),
     // The head's .mjs files in the real-app folder, name to text, for a change to a stack file (journey-touch.mjs
     // stackImporters): the folder's listing, then its files 100 to a GraphQL query (one REST read each would be 300 a seal).
     journeyTexts: async (ref) => {
@@ -2177,7 +2181,13 @@ export async function sealPull({ repo, number, sha, io: given, requireOpen = tru
     ? { mode: 'none', full: [], files: [] }
     : auto?.ok
       ? { mode: 'files', full: [], files: auto.files, reach: [auto.why] }
-      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), { atHead: touchAt, reach: inputs, named });
+      : pullPick(paths, journeyTouch(paths, touchAt, inputs, named, tooling), {
+          atHead: touchAt,
+          reach: inputs,
+          named,
+          // The browser-kept rule (journey-touch.mjs browserKept), from the default branch's list, as the run's pick read it.
+          below: io.belowBrowser ?? null,
+        });
   // A stack file narrowed to the journeys using it (theo-01 part 2) no longer needs the full run as shared setup.
   const narrowed = new Set(reach.stack ?? []);
   const shared = reverting ? [] : paths.filter((p) => isSharedSetup(p) && !narrowed.has(p));

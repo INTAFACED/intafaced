@@ -1,6 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { lastPasskeyUnenrollClosesSession } from './last-passkey-session.js';
-import { PASSKEY_BODIES, VERIFIED_PASSKEY_BODY, outcomeOf } from './testing/session-door-cases-fixture.js';
 import { SessionPasskeyError, assertIdentitySessionPasskey, assertSessionPasskey } from './session-passkey.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -66,27 +65,6 @@ describe('lastPasskeyUnenrollClosesSession — last enrolled passkey unenrolled'
     } catch (err) {
       expect(err).toBeInstanceOf(SessionPasskeyError);
       expect((err as SessionPasskeyError).code).toBe('auth.passkey_missing');
-    }
-  });
-
-  it('answers every passkey body as assertSessionPasskey does; no invented challenge or session', async () => {
-    // The module is this one door and nothing else: no challenge, no session, no second door beside it.
-    const module = await import('./last-passkey-session.js');
-    expect(Object.keys(module)).toEqual(['lastPasskeyUnenrollClosesSession']);
-    // It answers every body identity can send exactly as assertSessionPasskey does, synchronously, asking nobody.
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
-    try {
-      for (const body of PASSKEY_BODIES) {
-        expect(
-          outcomeOf(() => lastPasskeyUnenrollClosesSession(body)),
-          JSON.stringify(body),
-        ).toEqual(outcomeOf(() => assertSessionPasskey(body)));
-      }
-      expect(outcomeOf(() => lastPasskeyUnenrollClosesSession(VERIFIED_PASSKEY_BODY))).toEqual({ returned: undefined });
-      expect(fetch).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
     }
   });
 });

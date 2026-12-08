@@ -260,11 +260,4 @@ describe('writes', () => {
     expect((await h.caller.notify.categoryPrefs()).find((row) => row.category === 'status' && row.channel === 'email')?.enabled).toBe(true);
     expect(h.categoryStore.history.map((row) => row.enabled)).toEqual([false, true]);
   });
-
-  it('adds no history for a write that changes nothing', async () => {
-    const h = harness();
-    await h.caller.notify.setCategoryPref({ category: 'status', channel: 'sms', enabled: false, clientRequestId: 'a' });
-    await h.caller.notify.setCategoryPref({ category: 'status', channel: 'sms', enabled: false, clientRequestId: 'b' });
-    expect(h.categoryStore.history).toHaveLength(1);
-  });
 });

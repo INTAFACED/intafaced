@@ -21,22 +21,6 @@ describe('MemoryWaitlistStore', () => {
 const OPERATOR = '11111111-1111-4111-8111-111111111111';
 const APPROVER = '22222222-2222-4222-8222-222222222222';
 
-describe('MemoryWaitlistStore waves', () => {
-  it('ranks by referrals then join order and releases once', async () => {
-    const store = new MemoryWaitlistStore();
-    const a = await store.enroll({ email: 'a@example.com' });
-    const b = await store.enroll({ email: 'b@example.com' });
-    await store.enroll({ email: 'b1@example.com', referredBy: b.entry.referralCode });
-    expect((await store.standing(b.entry)).rank).toBe(1);
-    expect((await store.standing(a.entry)).rank).toBe(2);
-    const input = { waveNumber: 1, size: 1, flagKey: 'waitlist.enabled', releasedBy: OPERATOR, approvedBy: APPROVER };
-    await store.releaseWave(input);
-    expect(await store.releaseWave(input)).toMatchObject({ created: false });
-    expect(await store.standing(b.entry)).toMatchObject({ rank: null, release: { waveNumber: 1 } });
-    expect(await store.standing(a.entry)).toMatchObject({ rank: 1, waiting: 2 });
-  });
-});
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');

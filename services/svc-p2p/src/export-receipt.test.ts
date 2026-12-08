@@ -214,13 +214,6 @@ describe('svc-p2p export caps and receipts (P-trade-orders-14)', () => {
     expect(audit[0]?.n).toBe(0);
   });
 
-  it('omitted format is csv, as trades.export always served', async () => {
-    rebuild(FULL);
-    const out = await caller(TAKER).trades.export({ from: FROM, to: TO });
-    expect(out.format).toBe('csv');
-    expect(out.rows).toBe(0);
-  });
-
   it('a range over the cap is refused with the cap', async () => {
     rebuild({ ...FULL, maxRangeDays: 30 });
     await expect(

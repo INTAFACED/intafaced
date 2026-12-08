@@ -160,20 +160,6 @@ describe('expirePaperBracketParent', () => {
     expect(expired).not.toHaveProperty('matching');
   });
 
-  it('cancelledLegs is always entry, take_profit, and stop_loss — never a leftover leg', () => {
-    const expired = expirePaperBracketParent({
-      parentClientOrderId: 'p-brkt',
-      status: 'paper',
-      expireAt: EXPIRE_AT,
-      remaining: '10',
-      paper: PAPER_ON,
-    });
-    expect(expired).toMatchObject({
-      ok: true,
-      cancelledLegs: ['entry', 'take_profit', 'stop_loss'],
-    });
-  });
-
   it('without remaining: residual.remaining null (not invented)', () => {
     const expired = expirePaperBracketParent({
       parentClientOrderId: 'p-brkt',

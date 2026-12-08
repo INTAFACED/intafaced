@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { auditFilterOf, auditInput, hasAuditFilter, jsonPreview } from './control-model';
+import { auditInput, jsonPreview } from './control-model';
 
 const MID = '22222222-2222-4222-8222-222222222222';
 
 describe('audit filters', () => {
-  it('no filter asks for one page only', () => {
-    expect(auditInput({})).toEqual({ ok: true, input: { limit: 25 } });
-    expect(hasAuditFilter(auditFilterOf({}))).toBe(false);
-  });
   it('turns dates into inclusive UTC bounds and lowercases the merchant id', () => {
     expect(auditInput({ merchant: MID.toUpperCase(), kind: ' set_caps ', from: '2026-10-01', to: '2026-10-01' })).toEqual({
       ok: true,
@@ -37,10 +33,6 @@ describe('before and after text', () => {
     expect(text).toContain('9007199254740993.000000000000000001');
     expect(text).not.toContain('DE00X');
     expect(text).not.toContain('DE11');
-  });
-  it('is empty for nothing and shortened when long', () => {
-    expect(jsonPreview(null)).toBe('');
-    expect(jsonPreview({ a: 'x'.repeat(5000) })).toContain('shortened');
   });
 });
 

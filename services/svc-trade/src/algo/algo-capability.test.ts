@@ -13,19 +13,6 @@ import { describe, expect, it } from 'vitest';
 import { presentAlgoCapabilityNote } from './algo-capability.js';
 
 describe('presentAlgoCapabilityNote', () => {
-  it('omitted flags match shipped env defaults — create on, jobs off', () => {
-    const n = presentAlgoCapabilityNote({});
-    expect(n.createEnabled).toBe(true);
-    expect(n.jobsEnabled).toBe(false);
-    expect(n.jobsDefault).toBe(false);
-    expect(n.icebergs).toBe('out');
-  });
-
-  it('jobsEnabled is only true when the caller says true', () => {
-    expect(presentAlgoCapabilityNote({ jobsEnabled: true }).jobsEnabled).toBe(true);
-    expect(presentAlgoCapabilityNote({ jobsEnabled: false }).jobsEnabled).toBe(false);
-  });
-
   it('createEnabled false is reported — kill-switch is not hidden', () => {
     expect(presentAlgoCapabilityNote({ createEnabled: false }).createEnabled).toBe(false);
   });

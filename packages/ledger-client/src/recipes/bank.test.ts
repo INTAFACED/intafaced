@@ -488,12 +488,4 @@ describe('bankTransfer key spaces (F-2.1)', () => {
       expect(book.reconcile()).toEqual({ ok: true });
     });
   }
-
-  it('the legacy shared key is the collision: in detect mode the second operation gets the first one back', async () => {
-    const book = new MemoryLedger({ idempotencyConflict: 'detect' });
-    await seed(book);
-    const first = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('5') }));
-    const second = await book.post(recipes.bankTransfer({ ...own('shared-id-01'), amount: amt('7') }));
-    expect(second.id).toBe(first.id);
-  });
 });

@@ -2365,8 +2365,16 @@ test('readProven and provenFile: the list is whole and well formed, or a problem
     { provenSteps: null },
     { proven: 1, provenSteps: [] },
     { proven: 3, provenSteps: ['J-a-01#1'] },
+    { proven: 1, provenSteps: ['J-a-01#1'], belowBrowser: 'J-b-01' },
+    { proven: 1, provenSteps: ['J-a-01#1'], belowBrowser: ['J-b-01#2'] },
   ])
     assert.ok(provenFile(bad).problem, JSON.stringify(bad));
+  // The count's belowBrowser journeys (#13815) are written beside the steps, sorted and once each; a count without them
+  // writes none, so journey-touch.mjs leaves no journey out for it.
+  const below = provenFile({ proven: 1, provenSteps: ['J-a-01#1'], belowBrowser: ['J-c-10', 'J-c-2', 'J-c-2'] });
+  assert.deepEqual(JSON.parse(below.text).belowBrowser, ['J-c-2', 'J-c-10']);
+  assert.equal(readProven(below.text).problem, null);
+  assert.equal(JSON.parse(got.text).belowBrowser, undefined);
   // The committed list reads whole.
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const here = provenAt(root);

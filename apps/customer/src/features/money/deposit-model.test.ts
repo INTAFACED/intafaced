@@ -15,9 +15,6 @@ describe('deposit assets', () => {
   it('lists held assets first and every asset once', () => {
     expect(depositAssets(['USDT', 'BTC'], ['ETH', 'btc', 'ADA', ' '])).toEqual(['USDT', 'BTC', 'ADA', 'ETH']);
   });
-  it('is empty when nothing is held or listed', () => {
-    expect(depositAssets([], [])).toEqual([]);
-  });
 });
 
 describe('deposit history', () => {

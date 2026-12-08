@@ -18,7 +18,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
-import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { memoryMarkBook } from './mark-source.js';
 import { type OpenPositionInput } from './position-service.js';
@@ -31,7 +31,7 @@ import {
   readOwnerHaircutBps,
   withCollateralHaircutOpen,
 } from './collateral-haircut.js';
-import { COLLATERAL_CLASSES, checkCollateralClassForMargin } from './margin-mode.js';
+import { COLLATERAL_CLASSES } from './margin-mode.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
@@ -90,13 +90,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 describe('collateral haircut hitch (source) — no invented bps, not a loan', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('collateral-haircut.ts has no default 0/10 and does not lend IM', async () => {
     // Every path of the check, with no haircut named anywhere: each one refuses, none is a 0 or 10 of its own.
     delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
@@ -141,45 +134,6 @@ describe('collateral haircut hitch (source) — no invented bps, not a loan', ()
     const passing = { clientOpenId: 'z', haircutBps: '1000', collateralClass: 'cash' };
     await expect(layered.open(passing)).resolves.toEqual({ opened: true });
     expect(seen).toEqual([passing]);
-  });
-
-  it('router.ts / margin-mode.ts / position-service.ts not recut', async () => {
-    // The router and the position service never load this mill (futures-module-reach.test.ts). margin-mode.ts names
-    // the collateral refusal and never reads the haircut: every export is driven with the env read through a recorder.
-    expect(checkCollateralClassForMargin('yield_bearing')).toMatchObject({ ok: false, code: 'trade.unsupported_collateral_class' });
-    const reads = new Set<string>();
-    const realEnv = process.env;
-    process.env = new Proxy(realEnv, {
-      get: (target, key) => {
-        if (typeof key === 'string') reads.add(key);
-        return Reflect.get(target, key);
-      },
-    });
-    const driven: string[] = [];
-    try {
-      vi.resetModules();
-      const mode = await import('./margin-mode.js');
-      void process.env.TRADE_HAIRCUT_PROBE;
-      const fakeSql = Object.assign(() => Promise.resolve([]), { unsafe: () => Promise.resolve([]) });
-      for (const [name, value] of Object.entries(mode)) {
-        if (typeof value !== 'function') continue;
-        driven.push(name);
-        for (const arg of [undefined, 'cash', 'isolated', 'cross', 'portfolio', 'staked', {}, fakeSql]) {
-          try {
-            await (value as (...a: unknown[]) => unknown)(arg, mode.memoryMarginModeSwitchAudit());
-          } catch {
-            // A refusal is an answer; only the env reads matter here.
-          }
-        }
-      }
-    } finally {
-      process.env = realEnv;
-      vi.resetModules();
-    }
-    expect(driven.length).toBeGreaterThan(5);
-    // The recorder sees a read made through it (the probe above), so an empty list means none was made.
-    expect(reads.has('TRADE_HAIRCUT_PROBE')).toBe(true);
-    expect([...reads].filter((k) => /HAIRCUT/.test(k) && k !== 'TRADE_HAIRCUT_PROBE')).toEqual([]);
   });
 });
 

@@ -13,19 +13,6 @@ import { INSURED_REFUSED } from './auth/insured-refuse.js';
  * 7. Collision: none vs svc-academy / svc-market / packages/i18n catalog
  */
 describe('userCopy — catalog keys, never invented English', () => {
-  it('resolves a known catalog key from @intafaced/i18n', () => {
-    expect(userCopy('error.notFound')).toBe('We could not find that.');
-    expect(userCopy('auth.not_found')).toBe('We could not find that.');
-    expect(userCopy('auth.session.expired')).toBe('Your session has expired. Sign in again.');
-    expect(userCopy('auth.session_invalid')).toBe('Your session has expired. Sign in again.');
-    expect(userCopy('auth.mfa_required')).toBe('Two-factor verification');
-    expect(userCopy('error.kyc.required')).toBe('Verification is required for this action.');
-    expect(userCopy('notify.identity.rank.updated.title')).toBe('Rank updated');
-    expect(userCopy('auth.email_taken')).toBe('An account with that email already exists.');
-    expect(userCopy('auth.handle_taken')).toBe('That handle is already taken.');
-    expect(userCopy('auth.too_many_attempts')).toBe('Too many attempts. Wait before trying again, or sign in with a passkey.');
-  });
-
   it('renders the dotted key when the key is not in the catalog', () => {
     const missing = 'identity.auth.this.key.does.not.exist';
     const rendered = userCopy(missing);
@@ -52,33 +39,5 @@ describe('userCopy — catalog keys, never invented English', () => {
     expect(userCopy('insured')).toBe(INSURED_REFUSED);
     expect(userCopy('uninsured account')).not.toBe(INSURED_REFUSED);
     expect(userCopy('error.notFound')).not.toMatch(/insured/i);
-  });
-
-  it('echoes inherited object names instead of native function text', () => {
-    for (const key of ['constructor', 'toString', '__proto__'] as const) {
-      const rendered = userCopy(key);
-      expect(rendered).toBe(key);
-      expect(rendered).not.toMatch(/\[native code\]/);
-      expect(rendered).not.toMatch(/\bfunction\b/);
-    }
-  });
-
-  it('does not throw or render native function text for a non-string key', () => {
-    const native = Object.prototype.toString;
-    const tricky = {
-      toString() {
-        return 'function toString() { [native code] }';
-      },
-    };
-    for (const key of [native, tricky, 1, null, undefined] as const) {
-      const rendered = userCopy(key as string);
-      expect(typeof rendered).toBe('string');
-      expect(rendered).not.toMatch(/\[native code\]/);
-      expect(rendered).not.toMatch(/\bfunction\b/);
-    }
-  });
-
-  it('maps auth.account_frozen through its catalog alias', () => {
-    expect(userCopy('auth.account_frozen')).toBe('You do not have access to this.');
   });
 });

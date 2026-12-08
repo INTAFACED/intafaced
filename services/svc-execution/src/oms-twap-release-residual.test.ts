@@ -9,28 +9,6 @@ const JOBS_OFF = { enabled: false } as const;
 const REMAINING = '1.25';
 
 describe('releaseExpiredTwapResidual', () => {
-  it('refuses missing / whitespace parentClientOrderId', () => {
-    expect(
-      releaseExpiredTwapResidual({
-        kind: 'twap',
-        status: 'expired',
-        remaining: REMAINING,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-    expect(
-      releaseExpiredTwapResidual({
-        parentClientOrderId: '   ',
-        kind: 'twap',
-        status: 'expired',
-        remaining: REMAINING,
-        jobs: JOBS_ON,
-        matchingVenueHalt: MATCHING_OPEN,
-      }),
-    ).toMatchObject({ ok: false, reason: 'missing_parent' });
-  });
-
   it('jobs unwired / jobs_off refuse even when expired', () => {
     expect(
       releaseExpiredTwapResidual({

@@ -30,6 +30,7 @@ import {
   syncFront,
   venueReadied,
 } from './beta-host.mjs';
+import * as host from './beta-host.mjs';
 import { frontApp, holdOf } from './beta-front.mjs';
 import { readKernelStart } from '../scripts/local-test-state.mjs';
 
@@ -1372,4 +1373,45 @@ test("a keep moves the beta to a commit of main and holds it while a tester's da
   fs.writeFileSync(stuck.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   askKeep(stuck, { sha: OLD, until: '2027-01-01T00:00:00Z' }, new Date(Date.parse('2026-11-23T09:00:00Z') - KEEP_MAX_H * 3_600_000));
   assert.equal((await round(stuck, fakes(stuck, { head: OLD, target: NEW }).io)).sha, NEW);
+});
+
+test('a keep written mid-wait starts the next round within 15 s; a keep the last round read waits out the interval (#14577)', async () => {
+  // The serve loop's wait between rounds; before #14577 it was inline and woke only for a move or a move back.
+  const { waitForRound } = host;
+  assert.equal(typeof waitForRound, 'function', 'the wait between rounds is its own function, so a keep can wake it');
+  const paths = home();
+  const at = new Date('2026-11-23T08:00:00Z');
+  const ms = 30 * 60_000;
+  // A fake clock the wait's sleeps advance; `onSleep` runs at each one, as another process would between them.
+  const run = async (since, onSleep = () => {}) => {
+    let t = 0;
+    let wrote = null;
+    await waitForRound(paths, {
+      ms,
+      since,
+      clock: () => t,
+      sleep: async (d) => {
+        if (onSleep(t)) wrote = t;
+        t += d;
+      },
+    });
+    return { took: t, wrote };
+  };
+
+  // The keep the last round already read (written before it started) does not wake the wait.
+  askKeep(paths, { sha: OLD, until: '2026-11-24T10:00:00Z' }, at);
+  const old = new Date(Date.now() - 60_000);
+  fs.utimesSync(paths.keep, old, old);
+  assert.equal((await run(Date.now())).took, ms, 'an old keep waits the whole interval');
+
+  // A keep asked two minutes into the wait starts the next round at the next look, within 15 s.
+  const since = Date.now();
+  const { took, wrote } = await run(since, (t) => {
+    if (t !== 120_000) return false;
+    askKeep(paths, { sha: NEW, until: '2026-11-24T10:00:00Z', by: 'the launch candidate' }, at);
+    return true;
+  });
+  assert.equal(wrote, 120_000);
+  assert.ok(took - wrote <= 15_000, `the round started ${took - wrote} ms after the keep`);
+  assert.ok(took < ms);
 });

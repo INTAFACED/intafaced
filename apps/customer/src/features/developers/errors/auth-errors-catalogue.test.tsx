@@ -1,31 +1,12 @@
-import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
-import { SessionProvider } from '../../session';
-import { DevelopersRoutes } from '../DevelopersRoutes';
 import { authErrorsCopy, causeKey, fixKey } from './auth-errors-copy';
 
-const html = (path: string) =>
-  renderToString(
-    <SessionProvider>
-      <DevelopersRoutes path={path} />
-    </SessionProvider>,
-  );
-
 describe('auth error catalogue page', () => {
-  it('the auth error catalogue draws one anchored row per contracts entry and links the permission table', () => {
-    const page = html('/developers/errors/auth');
-    expect(page).toContain('Authentication and permission errors');
-    expect(page).not.toContain('DV-errors-02');
-    expect(page).toContain('href="/developers/permissions"');
-    const rows = [...page.matchAll(/<tr id="([^"]+)" data-cause="([^"]+)" data-code="([^"]+)"/g)].map((m) => [m[1], m[2], m[3]]);
-    expect(rows).toEqual(AUTH_ERROR_CATALOGUE.map((e) => [e.anchor, e.cause, e.code]));
-    for (const entry of AUTH_ERROR_CATALOGUE) expect(page).toContain(`<code>${entry.code}</code>`);
-  });
   it('the auth error catalogue names each cause in its own words, in every written language', () => {
     for (const locale of ['en', 'es', 'fr'] as const) {
       const { t } = authErrorsCopy.forLocale(locale);

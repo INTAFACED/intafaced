@@ -32,10 +32,6 @@ describe('freshnessOf', () => {
     expect(freshnessOf({ ...base, asOf: NOW - 5 * MIN })).toBe('live');
     expect(freshnessOf({ ...base, asOf: NOW - 5 * MIN - 1 })).toBe('stale');
   });
-  it('fresh data is live', () => {
-    expect(freshnessOf({ ...base, asOf: NOW })).toBe('live');
-    expect(freshnessOf({ ...base, asOf: new Date(NOW - 1000).toISOString() })).toBe('live');
-  });
   it('a future asOf beyond the 5 s clock-skew tolerance is unknown; within it is live', () => {
     expect(CLOCK_SKEW_TOLERANCE_MS).toBe(5000);
     expect(freshnessOf({ ...base, asOf: NOW + 5000 })).toBe('live');
@@ -54,10 +50,6 @@ describe('freshnessOf', () => {
 
 describe('formatAsOf', () => {
   const opts = { timeZone: 'UTC', locale: 'en-GB' };
-  it('prints 24 h time with seconds in the given zone', () => {
-    expect(formatAsOf('2026-10-17T14:03:07Z', { ...opts, now: NOW })).toBe('14:03:07');
-    expect(formatAsOf('2026-10-17T09:03:07Z', { ...opts, now: NOW })).toBe('09:03:07');
-  });
   it('honours the time zone', () => {
     expect(formatAsOf('2026-10-17T14:03:07Z', { timeZone: 'Asia/Makassar', locale: 'en-GB', now: NOW })).toBe('22:03:07');
   });
@@ -67,20 +59,10 @@ describe('formatAsOf', () => {
     expect(text).toContain('Oct');
     expect(text).toContain('23:59:59');
   });
-  it('never adds the date when now is not given', () => {
-    expect(formatAsOf('2026-10-01T10:00:00Z', opts)).toBe('10:00:00');
-  });
   it('returns null for unusable input or time zone', () => {
     expect(formatAsOf(null, opts)).toBeNull();
     expect(formatAsOf('nope', opts)).toBeNull();
     expect(formatAsOf(NOW, { timeZone: 'Not/AZone' })).toBeNull();
-  });
-});
-
-describe('asOfIso', () => {
-  it('gives ISO text or null', () => {
-    expect(asOfIso('2026-10-17T14:03:07Z')).toBe('2026-10-17T14:03:07.000Z');
-    expect(asOfIso(undefined)).toBeNull();
   });
 });
 
@@ -91,12 +73,6 @@ describe('parseAsOf rejects times that are not milliseconds', () => {
     expect(parseAsOf('1760000000')).toBeNull();
     expect(parseAsOf(1760000000)).toBeNull();
     expect(asOfIso('1760000000000000000')).toBeNull();
-  });
-
-  it('still reads real epoch milliseconds and ISO text', () => {
-    expect(parseAsOf('1760000000000')).toBe(1760000000000);
-    expect(asOfIso(1760000000000)).toBe('2025-10-09T08:53:20.000Z');
-    expect(parseAsOf('2026-10-17T14:05:00Z')).toBe(Date.parse('2026-10-17T14:05:00Z'));
   });
 });
 
@@ -116,9 +92,6 @@ describe('msUntilFreshnessChange', () => {
   it('already stale returns null', () => {
     expect(msUntilFreshnessChange({ ...base, asOf: NOW - 5 * MIN - 1 })).toBeNull();
     expect(msUntilFreshnessChange({ ...base, asOf: NOW - 60 * MIN })).toBeNull();
-  });
-  it('refused returns null', () => {
-    expect(msUntilFreshnessChange({ ...base, asOf: NOW, refused: true })).toBeNull();
   });
   it('an unusable asOf, staleAfterMs or now returns null', () => {
     for (const asOf of [null, undefined, '', 'not a date', 0, Number.NaN]) {

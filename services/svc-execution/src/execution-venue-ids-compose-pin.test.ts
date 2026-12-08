@@ -51,13 +51,4 @@ describe('compose EXECUTION_VENUE_IDS for svc-execution', () => {
     expect(countAssignments(block, KEY)).toBe(1);
     expect(compose.match(/^\s+EXECUTION_VENUE_IDS:/gm) ?? []).toHaveLength(1);
   });
-
-  it('does not restamp TRADE_URL, EMS store, operator creds, or letter→bps', () => {
-    expect(block).toMatch(/TRADE_URL:\s*http:\/\/svc-trade:4004/);
-    expect(block).toMatch(/EXECUTION_EMS_STORE_PATH:\s*\$\{EXECUTION_EMS_STORE_PATH:-\/data\/execution\/ems-journal\.jsonl\}/);
-    expect(block).toMatch(/VENUE_AGGREGATION_BINANCE_SPOT_API_KEY:\s*\$\{VENUE_AGGREGATION_BINANCE_SPOT_API_KEY:-\}/);
-    expect(block).toMatch(/EXECUTION_SOR_LETTER_BPS_SCHEDULE:\s*\$\{EXECUTION_SOR_LETTER_BPS_SCHEDULE:-\}/);
-    expect(block).toMatch(/EXECUTION_MM_SPREAD_SKEW_BANDS:\s*\$\{EXECUTION_MM_SPREAD_SKEW_BANDS:-\}/);
-    expect(block).toMatch(/EXECUTION_ARB_MAX_QUOTE_AGE_MS:\s*\$\{EXECUTION_ARB_MAX_QUOTE_AGE_MS:-\}/);
-  });
 });

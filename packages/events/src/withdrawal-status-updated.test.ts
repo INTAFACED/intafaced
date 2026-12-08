@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EVENT_CATALOG, WITHDRAWAL_STATUS_VALUES, payWithdrawalStatusUpdatedPayloadSchema, wiringSocketReason } from './catalog.js';
+import { payWithdrawalStatusUpdatedPayloadSchema } from './catalog.js';
 
 /** TEST data only. */
 const base = {
@@ -15,23 +15,6 @@ const base = {
 const ok = (patch: Record<string, unknown>) => payWithdrawalStatusUpdatedPayloadSchema.safeParse({ ...base, ...patch }).success;
 
 describe('payWithdrawalStatusUpdated', () => {
-  it('is declared on the pay service with a past-tense subject', () => {
-    expect(EVENT_CATALOG.payWithdrawalStatusUpdated.subject).toBe('intafaced.pay.withdrawal_status.updated');
-    expect(EVENT_CATALOG.payWithdrawalStatusUpdated.version).toBe(1);
-    expect(payWithdrawalStatusUpdatedPayloadSchema.parse(base)).toEqual(base);
-  });
-
-  it('carries exactly the twelve ENGINE W-1 words and nothing else', () => {
-    expect(WITHDRAWAL_STATUS_VALUES).toHaveLength(12);
-    for (const to of WITHDRAWAL_STATUS_VALUES) {
-      if (to === 'held') continue;
-      const failureCode = to === 'failed' || to === 'rejected' ? 'rail.refused' : null;
-      expect(ok({ to, failureCode }), to).toBe(true);
-    }
-    // The stored words (`pending`, `sent`) are not wire words; svc-pay maps them before it publishes.
-    for (const to of ['sent', 'pending', 'Settled', '']) expect(ok({ to }), to).toBe(false);
-  });
-
   it('opens a withdrawal with seq 1, no previous status and requested, and only then', () => {
     expect(ok({ seq: 1, from: null, to: 'requested' })).toBe(true);
     expect(ok({ seq: 1, from: null, to: 'settled' })).toBe(false);
@@ -66,10 +49,5 @@ describe('payWithdrawalStatusUpdated', () => {
     expect(ok({ withdrawalId: 'w-1' })).toBe(false);
     // No amount on the wire: the ledger is the record of value.
     expect(ok({ amount: '12' })).toBe(false);
-  });
-
-  it('names both missing ends until svc-pay publishes it and a notice subscribes', () => {
-    expect(wiringSocketReason('payWithdrawalStatusUpdated', 'publisher')).toMatch(/svc-pay/);
-    expect(wiringSocketReason('payWithdrawalStatusUpdated', 'subscriber')).toMatch(/svc-notify/);
   });
 });

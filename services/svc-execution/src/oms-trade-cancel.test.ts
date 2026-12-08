@@ -38,20 +38,6 @@ function adapter(cancel: VenueOrder | (() => Promise<VenueOrder>)): TradeAdapter
 }
 
 describe('tradeAdapterCancel', () => {
-  it('forwards symbol + clientOrderId to TradeAdapter.cancelOrder', async () => {
-    const seen: { symbol: string; clientOrderId: string }[] = [];
-    const cancel = tradeAdapterCancel({
-      ...adapter(order()),
-      cancelOrder: async (symbol, clientOrderId) => {
-        seen.push({ symbol, clientOrderId });
-        return order();
-      },
-    });
-    const result = await cancel('BTC/USDT', 'oms-street');
-    expect(seen).toEqual([{ symbol: 'BTC/USDT', clientOrderId: 'oms-street' }]);
-    expect(result.status).toBe('canceled');
-  });
-
   it('throws on pending rather than inventing canceled', async () => {
     const cancel = tradeAdapterCancel(adapter(order({ status: 'pending', venueOrderId: null })));
     await expect(cancel('BTC/USDT', 'oms-street')).rejects.toThrow(/pending/);

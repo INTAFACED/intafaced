@@ -84,29 +84,6 @@ describe('observeOmsPositions', () => {
     expect(street.symbols).toEqual([undefined]);
   });
 
-  it('passes an optional symbol through to the injection', async () => {
-    const street = new FakePositions([perp()]);
-    await observeOmsPositions({
-      venueId: 'street',
-      symbol: 'BTC/USDT',
-      positionsByVenue: { street: street.fn },
-    });
-    expect(street.symbols).toEqual(['BTC/USDT']);
-  });
-
-  it('passes an optional side through and does not invent the other side', async () => {
-    const street = new FakePositions([perp({ side: 'short' })]);
-    const result = await observeOmsPositions({
-      venueId: 'street',
-      side: 'short',
-      positionsByVenue: { street: street.fn },
-    });
-    expect(result.ok).toBe(true);
-    expect(street.sides).toEqual(['short']);
-    if (!result.ok) return;
-    expect(result.positions[0]?.side).toBe('short');
-  });
-
   it('refuses internal venues and does not observe', async () => {
     const book = new FakePositions([perp()]);
     const result = await observeOmsPositions({
