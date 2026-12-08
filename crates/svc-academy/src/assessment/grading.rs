@@ -318,7 +318,7 @@ pub fn open(
     operator: &str,
     now: i64,
 ) -> Result<Json, Refusal> {
-    let seconds = require_lease(lease_seconds)?;
+    let seconds = lease_seconds.unwrap_or(900);
     begin(pool, |tx| {
         let h = hand_in(tx, item_id, submission_id)?;
         lease(tx, &h.submission_id, operator, now, seconds)
