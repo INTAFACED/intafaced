@@ -866,7 +866,7 @@ function VenueOrderBody({
                     <Row label={t('fillPrice')}>{`${displayAmount(f.price)} ${quote}`}</Row>
                     <Row label={t('fillSize')}>{`${displayAmount(f.amount)} ${base}`}</Row>
                     <Row label={t('fillRole')}>{word(v, 'role', f.role)}</Row>
-                    <Row label={t('venueFee')}>{`${f.venueFee} ${f.feeAsset}`}</Row>
+                    <Row label={t('venueFee')}>{`${f.builderFee} ${f.feeAsset}`}</Row>
                     <Row label={t('builderFee')}>{`${f.builderFee} ${f.feeAsset}`}</Row>
                     <Row label={t('feeAsset')}>{f.feeAsset}</Row>
                     <Row label={t('rankDiscount')}>{rankDiscount(t, ours)}</Row>
