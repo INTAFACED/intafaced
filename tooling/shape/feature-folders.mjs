@@ -70,16 +70,29 @@ export function moved(moves, p) {
 /** Rewrites the relative paths in one file's text: `file` is where it stood, `files` the tracked files before. */
 export function rewriteRelative(text, file, moves, known) {
   const now = moved(moves, file);
-  return text.replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+  /** The spec read from where the file stood, written from where it stands, or undefined when it names nothing known. */
+  const respec = (spec) => {
     const target = posix.normalize(posix.join(posix.dirname(file), spec)).replace(/\/$/u, '');
-    if (!known(target)) return whole;
+    if (!known(target)) return undefined;
     const there = moved(moves, target);
-    if (there === target && now === file) return whole;
+    if (there === target && now === file) return undefined;
     let rel = posix.relative(posix.dirname(now), there) || '.';
     if (!rel.startsWith('.')) rel = `./${rel}`;
     if (spec.endsWith('/') && !rel.endsWith('/')) rel += '/';
-    return `${q}${rel}${query}${q}`;
-  });
+    return rel;
+  };
+  return (
+    text
+      .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+        const rel = respec(spec);
+        return rel === undefined ? whole : `${q}${rel}${query}${q}`;
+      })
+      // A template's folder before its first `${` (`../../packages/ui/src/lit/${sheet}`).
+      .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
+        const rel = respec(spec);
+        return rel === undefined ? whole : `\`${rel}\${`;
+      })
+  );
 }
 
 /**

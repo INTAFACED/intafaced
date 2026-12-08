@@ -32,6 +32,11 @@ test('relative paths are read from where a file stood and written from where it 
     `import x from '../money/screen';`,
   );
   assert.equal(rewriteRelative(`const s = './nothing-here';`, `${S}/features/pay/index.ts`, moves, known), `const s = './nothing-here';`);
+  // A template's folder before its first `${`.
+  assert.equal(
+    rewriteRelative('read(`../../shared/${name}`);', `${S}/screens/money/index.tsx`, moves, known),
+    'read(`../../../shared/${name}`);',
+  );
 });
 
 test('repository paths to a moved folder are rewritten, and a longer name is not', () => {

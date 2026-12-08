@@ -44,7 +44,7 @@ test('reads the import forms it rewrites, and names the ones it leaves by hand',
   const mock = "vi.mock('../s/s', async (o) => ({ ...(await o<typeof import('../s/s')>()) }));\n";
   assert.deepEqual(at("import '@/lib/x/y';\n", '@/lib/x/y'), { hand: 'a side-effect import or another form' });
   const site = siteOf(mock, mock.lastIndexOf("'../s/s'"), mock.lastIndexOf("'../s/s'") + 8);
-  assert.deepEqual(site, { names: [], mock: { start: 8, end: 16 } });
+  assert.deepEqual(site, { names: [] });
   assert.match(at("import X from '@/lib/x/y';\n", '@/lib/x/y').hand, /default or namespace/u);
   assert.match(at("import * as X from '@/lib/x/y';\n", '@/lib/x/y').hand, /default or namespace/u);
   assert.match(at("const m = await import('@/lib/x/y');\n", '@/lib/x/y').hand, /dynamic/u);
@@ -90,8 +90,8 @@ test("rewrites a scratch copy of main's kinds of site, leaves the unsafe one by 
       /^export \{ readDeskRequest, describeRequest, type DeskRequest \} from '\.\/approval-packet';$/mu,
     );
     assert.match(read(`${A}/ledger/account-metadata.test.ts`), /from '@\/lib\/desk';/u);
-    // The mock and its type move together, so the test still mocks what its subject imports.
-    assert.match(read(`${C}/more/room.test.tsx`), /vi\.mock\('\.\.\/session', async[\s\S]*typeof import\('\.\.\/session'\)/u);
+    // The type moves to the entry; the mock stays on the file, so it still reaches a subject that imports the file directly.
+    assert.match(read(`${C}/more/room.test.tsx`), /vi\.mock\('\.\.\/session\/session', async[\s\S]*typeof import\('\.\.\/session'\)/u);
     assert.match(read(`${A}/ops-desk/direct-model.ts`), /from '@\/lib\/desk\/approval-packet';/u);
     assert.match(read(`${C}/coin/coin.pw.mjs`), /from '\.\.\/trade\/buy\/trade\.mock\.mjs';/u);
     const second = findings(dir, paths);
