@@ -70,7 +70,7 @@ export function IncomingRules() {
       <ul className="lt-list">
         <li>{t('ruleTiming')}</li>
         <li>{t('ruleAvailable')}</li>
-        <li>{t('ruleReturns')}</li>
+        <li>{t('ruleRefused')}</li>
         <li>{t('ruleRefused')}</li>
       </ul>
     </div>
