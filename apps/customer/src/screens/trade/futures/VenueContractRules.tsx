@@ -339,10 +339,8 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
         <div>
           <dt>{t('Reopens')}</dt>
           <dd data-testid="venue-reopens">
-            {!closed ? (
+            {!closed || session.reopensAt === null ? (
               t('Reopens while open')
-            ) : session.reopensAt === null ? (
-              t('Not published')
             ) : (
               <time dateTime={session.reopensAt}>{stamp(session.reopensAt, timeZone)}</time>
             )}
