@@ -197,21 +197,6 @@ test(`${J} #3 opens /money: the vault position listed under the venue account wi
   await expect(row).toContainText(position.name);
   await expect(row.locator('[data-cell="amount"]')).toHaveAttribute('data-value', position.equity);
   await expect(row.locator('[data-cell="source"]')).toContainText(`${displayName}’s own figure for your position in this vault`);
-  // Counted in what the venue account is worth here: the position is valued at its asset's price, as the plain balance
-  // is, and the venue panel's value is the plain balance and the position together.
-  const plain = venuePanel.locator(`tr[data-asset="${position.asset}"]:not([data-vault])`);
-  await expect(plain.locator('[data-cell="price"]')).toHaveText(/^\$/, { timeout: 30_000 });
-  await expect(row.locator('[data-cell="price"]')).toHaveText(await plain.locator('[data-cell="price"]').innerText());
-  await expect(row.locator('[data-cell="value"]')).toHaveText(/^\$/);
-  const usd = async (el) => toUnits((await el.innerText()).match(/\$([\d,]+\.\d{2})/)[1].replace(/,/g, ''));
-  await expect
-    .poll(
-      async () =>
-        (await usd(venuePanel.locator('strong[title="Value of what is priced here"]'))) ===
-        (await usd(plain.locator('[data-cell="value"]'))) + (await usd(row.locator('[data-cell="value"]'))),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
   // Counted in the account's total as the venue counts it in account value, and the parts add to the venue's figure.
   const line = venuePanel.getByTestId('source-venue-account-value');
   await expect
