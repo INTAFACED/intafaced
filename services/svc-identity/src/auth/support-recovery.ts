@@ -320,6 +320,12 @@ export async function sendSupportRecoveryLink(
       expiresAt: sent!.link_expires_at!,
       now,
     });
+    // The sending agent gets a copy, as proof the link went out.
+    const [agent] = await tx<Array<{ email: string | null }>>`SELECT email FROM users WHERE id = ${actor.userId}`;
+    if (agent?.email) {
+      const copy = { userId: actor.userId, key: `support-recovery-copy:${row.id}`, purpose: 'support-recovery' };
+      await queueMail(tx, { ...copy, recipient: agent.email, code: token, expiresAt: sent!.link_expires_at!, now });
+    }
     return caseView(tx, sent!, actor);
   });
   await deps.afterCommit?.();
