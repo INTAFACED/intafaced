@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, STACK_PORTS, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { ledgerRead } from './ledger-door.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { draftNotice, openNotices, publishNotice, publishedNotices } from './notices.mjs';
 import {
@@ -398,6 +399,15 @@ test('J-p2p-02 #5 the seller ticks the five checks, confirms with a passkey and 
   // balance is up by the net amount, no more.
   await expect.poll(async () => (await s.query('trades.get', { tradeId: state.tradeId })).settledAt, { timeout: 30_000 }).not.toBeNull();
   expect(await buyerUsdt()).toBe(fromUnits(toUnits(before) + toUnits(released.netAmount)));
+  // And the ledger holds the one release this order's key allows: the whole amount out of the escrow, the net to the buyer
+  // and the fee, nothing else.
+  const trace = await ledgerRead(`/operator/trace?businessKey=${encodeURIComponent(`p2p.escrow.release:${state.tradeId}`)}`);
+  expect(trace).toMatchObject({ found: true, reason: 'p2p.escrow.release' });
+  const side = (direction) => trace.postings.filter((p) => p.direction === direction).reduce((sum, p) => sum + toUnits(p.amount), 0n);
+  expect(side('credit')).toBe(toUnits(released.amount));
+  expect(side('debit')).toBe(toUnits(released.amount));
+  expect(trace.postings).toHaveLength(toUnits(released.fee) > 0n ? 3 : 2);
+  expect(trace.postings.some((p) => toUnits(p.amount) === toUnits(released.netAmount))).toBe(true);
   await context.close();
 });
 
