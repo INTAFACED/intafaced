@@ -396,6 +396,8 @@ export function Ticket({
     limitTif,
   ]);
   const request = useRef(0);
+  /** The price box was stepped into before the book was read, and nothing typed since: it holds empty until left. */
+  const heldEmpty = useRef(false);
   const ticketSeen = useRef(ticketNow);
   const writesOfThePress = useRef(false);
   if (writesOfThePress.current) {
@@ -1154,11 +1156,21 @@ export function Ticket({
               : t('Best unread')
           }
           // Stepped into, an untouched price stops following the book and holds what it showed: the book moving never
-          // redraws the text under the person's caret, where their next keys would join on to the new price.
+          // redraws the text under the person's caret, where their next keys would join on to the new price. Stepped into
+          // before the book was read, it holds empty, so the book's first read never lands under the caret either (or a
+          // worst price typed as 60100 goes as 6031060100); left empty, it follows the book again.
           onFocus={() => {
-            if (untouched && price !== '') setPrice(price);
+            if (!untouched) return;
+            if (price !== '') return setPrice(price);
+            heldEmpty.current = true;
+            setPriceTyped(true);
+          }}
+          onBlur={() => {
+            if (heldEmpty.current && typedPrice === '') resetPrice('');
+            heldEmpty.current = false;
           }}
           onValueChange={(next) => {
+            heldEmpty.current = false;
             setPrice(next);
             setPriceTyped(true);
             clearChecks();
