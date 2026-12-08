@@ -502,7 +502,7 @@ const auditFixture = {
 export type SectionFixtureName = keyof typeof rows | 'apiKeys' | 'profile';
 
 /** One section page as the service returns it. `nextCursor` is null unless a test asks for a second page. */
-export function sectionFixture(
+function sectionFixture(
   section: SectionFixtureName,
   over: { nextCursor?: string | null; items?: unknown[] } = {},
 ): Record<string, unknown> {
