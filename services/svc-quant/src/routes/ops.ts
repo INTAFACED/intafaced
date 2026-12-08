@@ -366,7 +366,7 @@ export function opsRoutes(core: QuantCore) {
         QUANT_OPS_QUOTA_SET,
         async ({ input, ctx }) => {
           try {
-            const reason = quotaReason(input.reason);
+            const reason = input.reason.trim();
             const saved = await quota.set({
               profile: input.profile,
               resource: input.resource,
