@@ -78,10 +78,9 @@ export function VenueDeadMan({ status, owner, run }: { status: VenueUp; owner: s
     if (answer.kind === 'outcome' || answer.kind === 'refused' || answer.kind === 'rejected') draft.current = null;
     let text = problem(t, answer, choices);
     if (text === null) {
-      // The time shown is the venue's own record, read back now.
-      const now = await venue.scheduledCancel(owner);
+      // The time shown is the venue's record as last read.
       read.reload();
-      const at = now.ok ? now.data.value.cancelsAt : null;
+      const at = record?.cancelsAt ?? null;
       text =
         timeoutSec === 0
           ? t('Dead man disarmed')
