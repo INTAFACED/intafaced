@@ -141,10 +141,10 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
     onChanged();
   }
 
-  async function cancel(schedule: OwnAgentSchedule) {
+  async function cancel(_schedule: OwnAgentSchedule) {
     setBusy(true);
     setCancelRefused(null);
-    const res = await api.call(AGENTS_OWN_SCHEDULES_CANCEL, { id: agent.id, scheduleId: schedule.id });
+    const res = await api.call(AGENTS_OWN_SCHEDULES_CANCEL, { id: agent.id, scheduleId: agent.id });
     setBusy(false);
     if (!res.ok) return setCancelRefused(res);
     onChanged();
