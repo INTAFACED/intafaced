@@ -62,7 +62,7 @@
  */
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -447,12 +447,30 @@ export const conflictCount = (comments, sha) =>
  * journey names), and no live revert naming them (`live`: steps on open, ready automatic reverts), nor one stopped
  * (`stopped`: journeys whose give-up issue is open). Sorted. Pure. On 7 Dec 2026 J-wallet-13 #1 to #4 failed in every
  * main run after #14471 closed, so revertSteps (passed before, failed now) never fired again.
+ * `unbuilt`: steps main's journey baseline lists as `unbuilt` (baselineUnbuilt). They are red by an owner's listing with
+ * their blocker named, not by a merge, so no find can trace them and none starts again (8 Dec 2026, intafaced #14704:
+ * J-derivatives-27 #9 #10, unbuilt by project-state decision PR #4562, ran three finds that named no culprit and opened a
+ * give-up issue whose closing would start them again).
  */
-export function rearmSteps({ now, fresh = [], regression, live, stopped = new Set() }) {
+export function rearmSteps({ now, fresh = [], regression, live, stopped = new Set(), unbuilt = new Set() }) {
   const journey = (s) => s.split('#')[0];
   return [...outrightFailures(now).keys()]
-    .filter((s) => !fresh.includes(s) && regression.has(journey(s)) && !live.has(s) && !stopped.has(journey(s)))
+    .filter((s) => !fresh.includes(s) && !unbuilt.has(s) && regression.has(journey(s)) && !live.has(s) && !stopped.has(journey(s)))
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+/** The journey baseline on main's checkout (journey-verdict.mjs BASELINE_PATH). */
+export const BASELINE_FILE = 'docs/runbooks/journey-baseline.json';
+
+/** The step keys a journey baseline's text lists as `unbuilt`. Pure; text it cannot read lists none, so the rearm runs
+ *  as it did before (it starts a find, never skips one). */
+export function baselineUnbuilt(text) {
+  try {
+    const steps = JSON.parse(String(text ?? '')).steps;
+    return new Set((Array.isArray(steps) ? steps : []).filter((e) => e?.state === 'unbuilt').map((e) => String(e.step)));
+  } catch {
+    return new Set();
+  }
 }
 
 /**
@@ -739,9 +757,17 @@ async function rearm(env, gh, repo, { now, fresh }) {
   const live = new Set(
     pulls.filter((p) => String(p?.head?.ref ?? '').startsWith(BRANCH_PREFIX) && !p.draft).flatMap((p) => failingSteps(p.body)),
   );
-  const steps = rearmSteps({ now, fresh, regression, live, stopped });
+  let baseline = '';
+  try {
+    baseline = readFileSync(BASELINE_FILE, 'utf8');
+  } catch {
+    // No checkout here: the rearm runs as before.
+  }
+  const steps = rearmSteps({ now, fresh, regression, live, stopped, unbuilt: baselineUnbuilt(baseline) });
   if (!steps.length)
-    return summary(['Journeys revert: every step still red has a live revert, or its give-up issue open; nothing to try again.']);
+    return summary([
+      'Journeys revert: every step still red has a live revert, its give-up issue open, or is listed unbuilt in the baseline; nothing to try again.',
+    ]);
   const { json } = await gh('GET', `/repos/${repo}/actions/workflows/main-bisect.yml/runs?per_page=100`);
   const plan = rearmPlan(json?.workflow_runs, steps);
   const lines = ['### Journeys revert: still red with no live revert', ''];
