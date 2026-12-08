@@ -357,7 +357,7 @@ class SameRequestRace extends Error {}
 async function assertNameFree(sql: Queryable, userId: string, name: string): Promise<void> {
   const taken = await sql<Array<{ id: string }>>`
     SELECT id FROM api_keys
-    WHERE user_id = ${userId} AND revoked = false AND (expires_at IS NULL OR expires_at > now()) AND lower(name) = lower(${name})
+    WHERE user_id = ${userId} AND revoked = false AND (expires_at IS NULL OR expires_at > now()) AND name = ${name}
     LIMIT 1
   `;
   if (taken[0]) throw new DeveloperKeyError('You already have a key with this name', 'identity.key_name_taken');
