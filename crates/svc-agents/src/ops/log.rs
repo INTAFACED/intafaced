@@ -150,7 +150,7 @@ fn read_actions(
                FROM agents.agent_actions
               WHERE user_id = $1::text
                 AND ($2::text IS NULL OR status::text = $2::text)
-                AND ($3::text IS NULL OR coalesce(tool, task) = $3::text)
+                AND ($3::text IS NULL OR tool = $3::text)
               ORDER BY occurred_at DESC, id DESC
               LIMIT $4::bigint",
             ms("occurred_at")
