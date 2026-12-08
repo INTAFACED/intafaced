@@ -44,7 +44,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The form's filter: a blank or unreadable field narrows nothing. */
 function filterFromForm(form: HTMLFormElement): Filter {
   const data = new FormData(form);
-  const status = Number(data.get('status'));
+  const status = Number(data.get('state'));
   const from = String(data.get('from') ?? '');
   const to = String(data.get('to') ?? '');
   return {
