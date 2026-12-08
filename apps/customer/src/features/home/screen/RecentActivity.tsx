@@ -83,7 +83,7 @@ export function RecentActivity({
           </div>
         </div>
       ) : activity.status === 'empty' ? (
-        <StateBlock kind="empty" title={t('No activity yet')} body={t('No activity body')} />
+        <StateBlock kind="empty" title={t('Activity after verify')} body={t('Activity after verify body')} />
       ) : activity.status === 'ready' ? (
         <div data-testid="home-activity">
           <ActivityList label={t('Recent activity')}>
