@@ -2813,7 +2813,7 @@ export class AuthService {
         if (idx < 0) return null;
         const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
         await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
-        return next.length;
+        return hashes.length;
       },
       { isolation: 'read committed' },
     );
