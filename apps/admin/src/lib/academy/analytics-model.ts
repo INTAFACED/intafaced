@@ -54,7 +54,7 @@ const STATE_WORDS: Record<AcademyReportCentreTask['state'], string> = {
   queued: 'Requested',
   running: 'Running',
   done: 'Finished',
-  aborted: 'Aborted',
+  aborted: 'Failed',
   failed: 'Failed',
 };
 
