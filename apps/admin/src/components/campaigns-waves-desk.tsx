@@ -18,7 +18,7 @@ import './desk.css';
 const RELEASE_NOTE =
   'The top people still waiting are invited at once and leave the queue; this cannot be undone. Releasing the same wave again invites nobody new. A second person must approve it: identity refuses an approval from the person who asked.';
 
-export function WavesPanel({ state }: { state: WavesState }) {
+function WavesPanel({ state }: { state: WavesState }) {
   return (
     <div className="dk-stack" data-testid="waves-state">
       <dl className="dk-kv">
@@ -62,7 +62,7 @@ export function WavesPanel({ state }: { state: WavesState }) {
   );
 }
 
-export function WaveControls({ state, userId, onChanged }: { state: WavesState; userId: string; onChanged: () => void }) {
+function WaveControls({ state, userId, onChanged }: { state: WavesState; userId: string; onChanged: () => void }) {
   const blocked = releaseBlocked(state);
   const size = state.waveSize;
   const action: ControlAction | null =

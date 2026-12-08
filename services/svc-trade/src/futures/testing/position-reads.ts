@@ -33,6 +33,7 @@ export function positionsWithFills(
       queries.push(text);
       if (/FROM trade\.positions p/.test(text)) return Promise.resolve(rows.map((r) => ({ ...r })));
       if (/FROM trade\.futures_order_fills/.test(text)) return Promise.resolve(fills.map((f) => ({ ...f })));
+      if (/FROM trade\.position_close_intents/.test(text)) return Promise.resolve([]);
       return Promise.reject(new Error(`positionsWithFills: unexpected query ${text.slice(0, 120)}`));
     },
     { begin: () => Promise.reject(new Error('positionsWithFills: no transactions')) },

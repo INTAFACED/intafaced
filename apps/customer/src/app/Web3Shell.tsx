@@ -11,21 +11,27 @@ import { useApi, useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import { useResource } from '../shared/resource';
 import { SessionNotice } from './SessionNotice';
+import { Button } from '../shared/ui';
 import { isHiddenPath } from './feature-registry';
 import { shellCopy } from './shell-copy';
+import { ShellIcon, type ShellIconName } from './icons';
+import { useSignOut } from './Shell';
+import { AccountButton } from './TopBar';
+import { BellPopover } from '../screens/notifications/BellPopover';
 import '../features/protocol/web3-shell.css';
 import { AlertPopups } from '../screens/notifications/AlertPopups';
 
 /** Web3 nav (IA-SPEC 2.8): label key, route, and the path prefixes that mark it current. */
 const NAV = [
-  { key: 'nav_swap', href: '/dex', match: (p: string) => p === '/dex' || p.startsWith('/dex/tokens') },
-  { key: 'nav_pools', href: '/dex/pools', match: (p: string) => p.startsWith('/dex/pools') },
-  { key: 'nav_positions', href: '/dex/positions', match: (p: string) => p.startsWith('/dex/positions') },
-  { key: 'nav_wallet', href: '/wallet', match: (p: string) => p.startsWith('/wallet') },
-  { key: 'nav_explorer', href: '/chain', match: (p: string) => p.startsWith('/chain') },
-  { key: 'nav_protocol', href: '/protocol', match: (p: string) => p.startsWith('/protocol') },
-] as const;
-/** The phone bar drops Positions and Protocol for an All entry that opens the full service index. */
+  { key: 'nav_swap', href: '/dex', icon: 'convert', match: (p: string) => p === '/dex' || p.startsWith('/dex/tokens') },
+  { key: 'nav_pools', href: '/dex/pools', icon: 'margin', match: (p: string) => p.startsWith('/dex/pools') },
+  { key: 'nav_positions', href: '/dex/positions', icon: 'activity', match: (p: string) => p.startsWith('/dex/positions') },
+  { key: 'nav_wallet', href: '/wallet', icon: 'wallet', match: (p: string) => p.startsWith('/wallet') },
+  { key: 'nav_explorer', href: '/chain', icon: 'search', match: (p: string) => p.startsWith('/chain') },
+  { key: 'nav_protocol', href: '/protocol', icon: 'bank', match: (p: string) => p.startsWith('/protocol') },
+] as const satisfies readonly { key: string; href: string; icon: ShellIconName; match: (p: string) => boolean }[];
+/** The phone bar drops Positions and Protocol for an All entry that opens the full service index; each entry carries its
+ * icon over its name, as the desk's five doors do. */
 const PHONE = ['nav_swap', 'nav_pools', 'nav_wallet', 'nav_explorer'] as const;
 
 /**
@@ -44,6 +50,7 @@ export function Web3Shell({ path, children }: { path: string; children: ReactNod
 function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
   const wallet = useWallet();
   const { session } = useSession();
+  const { logoutNote, signOut, retrySignOut } = useSignOut();
   const { t: shell } = shellCopy.useCopy();
   const { language } = usePreferences();
   const { t } = protocolCopy.forLocale(language);
@@ -123,8 +130,24 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                   </>
                 )}
               </div>
+              {session ? (
+                // Signed in, the frame keeps the desk's notifications and account keys, so no Web3 room is a dead end.
+                <div className="tb-right web3-keys">
+                  <BellPopover path={path} />
+                  <AccountButton onSignOut={signOut} />
+                </div>
+              ) : null}
             </header>
             <main id="main" tabIndex={-1}>
+              {logoutNote === 'not-confirmed' && (
+                // The server did not confirm: its cookie still signs this browser in on reload, so do not say "signed out".
+                <p className="tb-note" role="status">
+                  {shell('Not signed out yet. Reloading would sign you back in.')}{' '}
+                  <Button variant="secondary" onClick={retrySignOut}>
+                    {shell('Retry')}
+                  </Button>
+                </p>
+              )}
               <SessionNotice />
               {regionBlocked && (
                 <p
@@ -140,16 +163,20 @@ function Web3Frame({ path, children }: { path: string; children: ReactNode }) {
                 <WalletGate>{children}</WalletGate>
               </RegionContext.Provider>
             </main>
-            <nav className="mobile-doors web3-doors" aria-label={t('shellNavPhone')}>
+            <nav className="mobile-doors web3-doors" data-obscures="bottom" aria-label={t('shellNavPhone')}>
               {PHONE.map((key) => {
                 const item = NAV.find((entry) => entry.key === key)!;
                 return isHiddenPath(item.href) ? null : (
                   <a key={key} href={item.href} aria-current={item.match(path) ? 'page' : undefined}>
+                    <ShellIcon name={item.icon} />
                     {t(key)}
                   </a>
                 );
               })}
-              <a href="/more">{t('nav_all')}</a>
+              <a href="/more">
+                <ShellIcon name="grid" />
+                {t('nav_all')}
+              </a>
             </nav>
           </div>
         </ToastProvider>

@@ -60,8 +60,6 @@ async function getJson(options: FetchOptions, path: string): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
-// ── Market directory (id ↔ symbol) ─────────────────────────────────────────
-
 export interface MarketDirectory {
   /** Load the listing if the cache is older than its window. Never throws: a failure keeps the last list. */
   refresh(force?: boolean): Promise<void>;
@@ -133,8 +131,6 @@ export class HttpMarketDirectory implements MarketDirectory {
     return run;
   }
 }
-
-// ── Tickers ────────────────────────────────────────────────────────────────
 
 /** A ticker as svc-trade publishes it, before its symbol is joined to a market id. */
 export type RawTicker = Omit<TickerRow, 'market'>;
@@ -209,8 +205,6 @@ export function parseTicker(key: string, value: unknown): RawTicker | null {
   }
 }
 
-// ── Candles ────────────────────────────────────────────────────────────────
-
 export interface CandleSource {
   /** The newest candles for a symbol, oldest first. `sinceMs` bounds the SQL window on the upstream. */
   latest(symbol: string, interval: MuxInterval, sinceMs: number, limit: number): Promise<readonly WireCandle[]>;
@@ -241,7 +235,7 @@ export class HttpCandleSource implements CandleSource {
 }
 
 /** CCXT row `[openTimeMs, open, high, low, close, volume]`. Exported for tests. `null` = refuse. */
-export function parseCandleRow(row: unknown): WireCandle | null {
+function parseCandleRow(row: unknown): WireCandle | null {
   if (!Array.isArray(row) || row.length < 6) return null;
   const [t, o, h, l, c, v] = row as unknown[];
   if (typeof t !== 'number' || !Number.isSafeInteger(t) || t < 0) return null;

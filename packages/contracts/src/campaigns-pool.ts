@@ -10,8 +10,6 @@ export const POOL_REFUSAL_CODES = [
   'campaigns.pool_day_unknown',
 ] as const;
 
-// ── Reward pools paying daily (CM-airdrop-campaigns-02, J-campaigns-13 #4 #5) ───────────────────────────────────────
-
 /**
  * A `pool` campaign's terms. Its pool is the campaign's budget, INTAFACED's own money, paid out one day's slice at a
  * time. A day is `daySeconds` long from the campaign's start (a calendar day is 86 400). When a day has ended it is

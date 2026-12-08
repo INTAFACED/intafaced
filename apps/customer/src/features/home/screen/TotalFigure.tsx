@@ -19,7 +19,7 @@ function dollars(value: string | null): string {
  * Home's total in the display unit the person chose (USD or BTC; any other currency has no rate and stays in USD). The BTC figure is the bank's own (`btc.total`), never
  * the dollar total divided here; with no BTC price the dollar total stays and a note says why. Same rule as Money's headline.
  */
-export function totalUnit(data: HomePortfolio, displayCurrency: UiDisplayCurrency) {
+function totalUnit(data: HomePortfolio, displayCurrency: UiDisplayCurrency) {
   const inBtc = displayCurrency === 'BTC' && data.btc != null && data.btc.total !== null;
   // No BTC total for any reason (no BTC price, or the bank did not answer and the total was built on this device): dollars, said so.
   const btcMissing = displayCurrency === 'BTC' && !inBtc;

@@ -8,7 +8,6 @@ import {
   supports,
   type PaymentIntent,
   type RailAdapter,
-  type RailCapability,
   type RailResult,
   type RailWebhookRequest,
   type SettlementInstruction,
@@ -124,8 +123,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       return { intent, result: capture };
     }
 
-    // ── Identity ──────────────────────────────────────────────────────────────
-    //
     // The `id` is written into `payments.rail_adapter` on every row. It is a
     // permanent key in the database, not a display name.
 
@@ -182,8 +179,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Health ────────────────────────────────────────────────────────────────
-
     describe('health', () => {
       it('answers with a well-formed health record', () => {
         const health = adapter.health();
@@ -208,8 +203,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── The result contract ───────────────────────────────────────────────────
-    //
     // Every branch of the core reads these fields. An adapter that shapes them
     // differently does not fail loudly; it books the wrong number.
 
@@ -250,8 +243,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(result.assetId).toBe(intent.assetId);
       });
     });
-
-    // ── Authorize ─────────────────────────────────────────────────────────────
 
     describe('authorize', () => {
       it('authorizes a primed intent for the amount asked', async () => {
@@ -298,8 +289,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Capture ───────────────────────────────────────────────────────────────
-
     describe('capture', () => {
       it('captures an authorization', async () => {
         const { result } = await captured();
@@ -337,8 +326,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         }
       });
     });
-
-    // ── Refund ────────────────────────────────────────────────────────────────
 
     describe('refund', () => {
       it('refunds the full captured amount', async () => {
@@ -482,8 +469,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Payout ────────────────────────────────────────────────────────────────
-
     describe('payout', () => {
       const instruction = (overrides: Partial<SettlementInstruction> = {}): SettlementInstruction => ({
         settlementId: `conf-settlement-${++intentSequence}`,
@@ -524,8 +509,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Webhooks ──────────────────────────────────────────────────────────────
-    //
     // A webhook endpoint is reachable by anyone on the internet, and what it
     // says is "money moved". Both halves of that matter.
 
@@ -672,8 +655,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
       });
     });
 
-    // ── Failure injection ─────────────────────────────────────────────────────
-    //
     // Rails fail. The question is only whether they fail in a shape the core
     // can act on.
 
@@ -721,8 +702,6 @@ export function runRailAdapterConformance(name: string, createHarness: () => Pro
         expect(retry.status).toBe('captured');
       });
     });
-
-    // ── The whole lifecycle ───────────────────────────────────────────────────
 
     describe('lifecycle', () => {
       it('runs authorize → capture → partial refund → refund the rest', async () => {
@@ -773,4 +752,3 @@ function flipHexChar(c: string): string {
 }
 
 /** Re-exported so an adapter package can type its harness without a deep import. */
-export type { RailCapability };

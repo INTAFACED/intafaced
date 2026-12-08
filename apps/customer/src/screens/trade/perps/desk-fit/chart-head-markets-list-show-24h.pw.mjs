@@ -1,6 +1,6 @@
-import { routeDayTicker, across, node, useDemoNode } from '../testing/desk-fit.test-util.mjs';
+import { routeDayTicker, across, node, useDemoNode, connectDeskWallet } from '../testing/desk-fit.test-util.mjs';
 import { expect, test } from '@playwright/test';
-import { connectDemoWallet, LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
+import { LOADING, prepareDemoPage } from '../../../../../tests/demo-world/page.mjs';
 
 useDemoNode();
 
@@ -20,8 +20,8 @@ async function prepareDesk(page, width, height) {
 }
 
 async function deskReady(page) {
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
+  await page.goto('/trade/futures');
+  await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
 }
 
@@ -31,10 +31,10 @@ for (const [width, height] of DESK_SIZES) {
     await routeDayTicker(page);
     await deskReady(page);
     const head = page.getByTestId('perps-chart').getByTestId('perps-chart-change');
-    await expect(head).toHaveText('−3,813 (−6.08%) 24h');
+    await expect(head).toHaveText('−3,813 (−6.09%) 24h');
     const row = page.getByTestId('perps-watchlist').locator('[data-symbol="BTC-PERP"]');
     await expect(row).toContainText('−3,813');
-    await expect(row).toContainText('−6.08%');
+    await expect(row).toContainText('−6.09%');
     const columns = page.getByTestId('perps-watchlist').getByRole('columnheader');
     await expect(columns.filter({ hasText: /^24h chg$/ })).toHaveCount(1);
     await expect(columns.filter({ hasText: /^24h %$/ })).toHaveCount(1);
@@ -83,21 +83,29 @@ for (const [width, height] of DESK_SIZES) {
     for (const part of parts) expect(part.top, JSON.stringify({ title, part })).toBeGreaterThanOrEqual(title.bottom - 0.5);
   });
 
-  test(`desk at ${width}x${height}: a book price too small for the venue's minimum says so on the ticket, before any review`, async ({
+  test(`desk at ${width}x${height}: a book size lowered under the venue's minimum, or a size typed under it, says so on the ticket, before any review`, async ({
     page,
   }) => {
     await prepareDesk(page, width, height);
     await deskReady(page);
     if (width === 1440) await page.getByTestId('venue-book-tape-toggle').click();
     const ask = page.getByTestId('perps-book-row').filter({ hasText: '58,878' }).first();
+    // 58,878 rests past the five levels the book opens at: Zoom out shows the ten the desk reads.
+    await page.getByTestId('perps-book-zoom-out').click();
+    const size = page.getByTestId('perps-book-size');
+    await expect(size.locator('input')).toHaveValue('0.00018');
+    await size.getByRole('button', { name: 'Less BTC' }).click({ clickCount: 2 });
+    await expect(size.locator('input')).toHaveValue('0.00016');
     await ask.getByRole('button').first().click();
     const ticket = page
       .getByRole('dialog', { name: /Order ticket/ })
       .or(page.getByTestId('perps-ticket'))
       .first();
-    // 0.00001 BTC at 58,878 is 0.58878 USDC; the venue's smallest order is 10 USDC, 17 lots here.
-    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(
-      'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.',
-    );
+    // 0.00016 BTC at 58,878 is 9.42048 USDC; the venue's smallest order is 10 USDC, 17 lots here.
+    const under = 'Under the venue’s smallest order: 0.00017 BTC, which is 10.00926 USDC at this price.';
+    await expect(ticket.getByRole('alert').filter({ hasText: under })).toHaveText(`${under} Nothing was sent.`);
+    await expect(page.getByRole('dialog', { name: /Review/ })).toHaveCount(0);
+    await ticket.getByRole('textbox', { name: 'Size (BTC)', exact: true }).fill('0.00002');
+    await expect(ticket.getByTestId('venue-ticket-below-minimum')).toHaveText(under);
   });
 }

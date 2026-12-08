@@ -8,6 +8,7 @@
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { cancelOmsOrder, type OmsCancelFn } from './oms-cancel.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
+import { VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
 
 export type OmsKillInput = {
   readonly account?: string;
@@ -18,9 +19,9 @@ export type OmsKillInput = {
   readonly kindsByVenue?: Readonly<Record<string, VenueKind>>;
 };
 
-export type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
+type OmsKillChildOutcome = 'stopped' | 'unknown' | 'already_stopped';
 
-export type OmsKillChild = {
+type OmsKillChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsKillChildOutcome;
@@ -28,20 +29,18 @@ export type OmsKillChild = {
   readonly reason?: string;
 };
 
-export type OmsKillOk = {
+type OmsKillOk = {
   readonly ok: true;
   readonly scope: { readonly account?: string; readonly session?: string };
   readonly children: readonly OmsKillChild[];
 };
 
-export type OmsKillRefuse =
+type OmsKillRefuse =
   | { readonly ok: false; readonly reason: 'missing_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ambiguous_scope'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string };
 
 export type OmsKillResult = OmsKillOk | OmsKillRefuse;
-
-const TERMINAL_STOPPED = new Set(['canceled', 'filled']);
 
 function alreadyStopped(row: EmsOrderEvidence): boolean {
   return row.state === 'REJECTED' || row.state === 'UNWIRED';
@@ -108,7 +107,7 @@ export async function killInFlightExecution(input: OmsKillInput): Promise<OmsKil
       continue;
     }
 
-    if (TERMINAL_STOPPED.has(cancelled.order.status)) {
+    if (VENUE_ORDER_FINAL[cancelled.order.status]) {
       children.push({
         clientOrderId: row.clientOrderId,
         venueId: row.venueId,

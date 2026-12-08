@@ -14,7 +14,7 @@ export const partnerTermsSchema = merchantPartnerTermsSchema;
 export type PartnerTerms = z.infer<typeof partnerTermsSchema>;
 
 /** No acquiring partner on this deployment: there is no partner to have said anything. */
-export const PARTNER_TERMS_UNAVAILABLE = 'pay.partner_terms_unavailable';
+const PARTNER_TERMS_UNAVAILABLE = 'pay.partner_terms_unavailable';
 registerRefusals({ [PARTNER_TERMS_UNAVAILABLE]: () => mc.t('rPartnerTermsUnavailable') });
 
 export const partnerTermsApi = ({ queryRecord }: PortalTools) => ({

@@ -12,7 +12,15 @@ import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const TOKENS = ['--if-panel', '--if-fg-2', '--if-line-stronger', '--if-pill-active', '--if-fg', '--if-up-text', '--if-down-text'];
+const TOKENS = [
+  '--lit-solid-bg',
+  '--lit-text-2',
+  '--coin-chart-line',
+  '--coin-chart-label',
+  '--lit-text-1',
+  '--market-up-text',
+  '--market-down-text',
+];
 const series = { setData: vi.fn(), update: vi.fn(), applyOptions: vi.fn() };
 interface Options {
   layout: { background: { color: string }; textColor: string };
@@ -77,14 +85,5 @@ describe('coin chart colours', () => {
     await mount();
     expect(createChart).not.toHaveBeenCalled();
     expect(host.querySelector('[data-testid="coin-chart__host"]')).not.toBeNull();
-  });
-
-  it('creates the chart with the resolved colours once the tokens have values', async () => {
-    TOKENS.forEach((token, i) => document.documentElement.style.setProperty(token, `rgb(${i}, ${i}, ${i})`));
-    await mount();
-    expect(createChart).toHaveBeenCalledTimes(1);
-    const options = createChart.mock.calls[0]![1];
-    expect(options.layout.background.color).toBe('rgb(0, 0, 0)');
-    expect(options.layout.textColor).toBe('rgb(1, 1, 1)');
   });
 });

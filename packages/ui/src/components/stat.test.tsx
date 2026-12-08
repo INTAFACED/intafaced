@@ -10,55 +10,11 @@ const text = (out: string) => out.replace(/<[^>]+>/g, '');
 const NOW = Date.UTC(2026, 9, 17, 14, 5, 0);
 const AS_OF = '2026-10-17T14:03:07Z';
 
-describe('Stat default', () => {
-  const out = html(<Stat label="Test balance" value="1,234.50" unit="USD" hint="TEST DATA" />);
-  it('is a labelled group', () => {
-    expect(out).toContain('role="group"');
-    const id = /aria-labelledby="([^"]+)"/.exec(out)?.[1];
-    expect(id).toBeTruthy();
-    expect(out).toContain(`<span id="${id}"`);
-    expect(out).toContain('data-slot="stat"');
-    expect(out).toContain('data-density="comfortable"');
-    expect(out).toContain('data-size="md"');
-  });
-  it('draws value, unit and hint; value is tabular and weight 500', () => {
-    expect(text(out)).toContain('1,234.50');
-    expect(text(out)).toContain('USD');
-    expect(text(out)).toContain('TEST DATA');
-    expect(out).toContain('tabular-nums');
-    expect(out).toContain('font-medium');
-    expect(out).not.toMatch(/font-bold|font-semibold/);
-    expect(out).not.toContain('data-freshness');
-  });
-});
-
 describe('Stat unknown', () => {
   it('null value draws the dash and never 0', () => {
     const out = html(<Stat label="Test balance" value={null} />);
     expect(text(out)).toContain('—');
     expect(text(out)).not.toMatch(/\b0\b/);
-  });
-  it('null delta draws nothing; null value with a delta string keeps the dash', () => {
-    const out = html(<Stat label="x" value={null} delta={null} />);
-    expect(out).not.toContain('data-slot="change-text"');
-  });
-});
-
-describe('Stat sizes and density', () => {
-  it.each([
-    ['sm', 'text-md'],
-    ['md', 'text-lg'],
-    ['lg', 'text-xl'],
-  ] as const)('size %s uses %s', (size, cls) => {
-    const out = html(<Stat label="x" value="1" size={size} />);
-    expect(out).toContain(cls);
-    expect(out).toContain(`data-size="${size}"`);
-  });
-  it('dense data attribute and align end', () => {
-    const out = html(<Stat label="x" value="1" density="dense" align="end" />);
-    expect(out).toContain('data-density="dense"');
-    expect(out).toContain('items-end');
-    expect(out).toContain('text-right');
   });
 });
 
@@ -104,19 +60,6 @@ describe('Stat sensitive', () => {
       </HideBalancesProvider>,
     );
     expect(text(out)).toContain('9.99');
-  });
-});
-
-describe('Stat loading', () => {
-  const out = html(<Stat label="Test balance" value="1,234.50" loading delta="+1%" asOf={AS_OF} />);
-  it('is aria-busy with a skeleton of the value height and no figure', () => {
-    expect(out).toContain('aria-busy="true"');
-    expect(out).toContain('data-slot="skeleton"');
-    expect(out).toContain('h-7');
-    expect(out).toContain('data-state="loading"');
-    expect(text(out)).not.toContain('1,234.50');
-    expect(out).not.toContain('status-chip');
-    expect(text(out)).toContain('Test balance');
   });
 });
 

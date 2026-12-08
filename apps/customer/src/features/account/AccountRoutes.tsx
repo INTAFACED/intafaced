@@ -16,6 +16,7 @@ import { Compromised } from './Compromised';
 import { StaffAccess } from './StaffAccess';
 import { ApiKeyCreate } from './ApiKeyCreate';
 import { ApiKeyDetail, keyIdFromPath } from './ApiKeyDetail';
+import { PostQuantumRoom } from '../protocol';
 import { TradingPermissions } from '../trade';
 import './account.css';
 
@@ -33,6 +34,7 @@ function AccountRooms({ path }: { path: string }) {
   if (clean === '/oauth/authorize') return <OAuthConsent />;
   if (clean === '/uc/safe') return <Security />;
   if (clean === '/uc/safe/compromised') return <Compromised />;
+  if (clean === '/uc/safe/post-quantum') return <PostQuantumRoom />;
   if (clean === '/uc/safe/staff-access') return <StaffAccess />;
   if (clean === '/uc/safe/api-keys') return <ApiKeys />;
   if (clean === '/uc/safe/api-keys/new') return <ApiKeyCreate />;

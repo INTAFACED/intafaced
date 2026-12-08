@@ -10,7 +10,7 @@ import { restoreTreasuryCall, restoreWritesParked } from './treasury';
  */
 
 /** One approval is one stamp: running the same approved request again returns the first row (svc-ops' key and fingerprint). */
-export const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
+const stampKey = (approvalId: string) => `restore:stamp:${approvalId}`;
 
 export interface StampAnswer {
   readonly service: string;
@@ -32,7 +32,7 @@ export interface FinalizeAnswer {
   readonly restored: boolean;
 }
 
-export function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
+function readFinalizeAnswer(raw: unknown): FinalizeAnswer | null {
   if (!raw || typeof raw !== 'object') return null;
   const { run, restored } = raw as Record<string, unknown>;
   if (!run || typeof run !== 'object' || typeof restored !== 'boolean') return null;

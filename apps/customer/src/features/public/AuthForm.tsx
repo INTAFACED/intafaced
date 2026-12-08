@@ -13,7 +13,7 @@ import { TesterBuild } from './TesterBuild';
 import { DeviceApproval } from './DeviceApproval';
 import { RecoveryCodeUsed, signInAnswerSchema, type SignInAnswer } from './RecoveryCodeUsed';
 import { FrozenByYou } from './FrozenByYou';
-import { ClosedAppeal } from './ClosedAppeal';
+import { ClosedAppeal, type ClosedSignIn } from './ClosedAppeal';
 import { accountStatusSchema, type AccountRestriction, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { recoveryCodeCopy } from './recovery-code-copy';
 import { MfaReset } from './MfaReset';
@@ -63,6 +63,7 @@ import {
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 type Original = {
   api: ApiClient;
@@ -124,7 +125,7 @@ export function AuthForm({ register }: { register: boolean }) {
     abort = useRef<AbortController | null>(null),
     // The details of a password sign-in identity answered "closed", kept only until the person asks to appeal the
     // closure (J-identity-14 #3) or anything else happens: a new attempt, leaving, or the form being cleared.
-    closedProof = useRef<{ identifier: string; password: string } | null>(null);
+    closedProof = useRef<ClosedSignIn | null>(null);
   const form = useRef<HTMLFormElement | null>(null);
   const [, invalidateNavigation] = useState(0);
   const url = location.href;
@@ -453,8 +454,11 @@ export function AuthForm({ register }: { register: boolean }) {
         if (stage.record) settle(stage.record, answer);
         if (!same(original)) return;
         closedProof.current =
-          kind === 'password' && !answer.ok && answer.code === 'auth.account_frozen' && answer.accountState === 'closed'
-            ? { identifier: identifierForRequest, password }
+          (kind === 'password' || kind === 'options') &&
+          !answer.ok &&
+          answer.code === 'auth.account_frozen' &&
+          answer.accountState === 'closed'
+            ? { identifier: identifierForRequest, ...(kind === 'password' ? { password } : {}) }
             : null;
         setPassword('');
         setTotp('');
@@ -882,7 +886,7 @@ export function AuthForm({ register }: { register: boolean }) {
                     ) : (
                       <FailureNote result={result} />
                     )}
-                    {result.code && <small lang="zxx">{result.code}</small>}
+                    {result.code && <RefusalReference code={result.code} />}
                   </div>
                 )}
                 <p className="lt-muted" data-testid="auth-form-links">
@@ -913,7 +917,14 @@ export function AuthForm({ register }: { register: boolean }) {
                   </a>
                 )}
               </form>
-              {!register && <CodeSignIn />}
+              {!register && (
+                <CodeSignIn
+                  onLostAuthenticator={(name) => {
+                    setIdentifier(name);
+                    setLostAuthenticator(true);
+                  }}
+                />
+              )}
               {!register && walletStopped && (
                 <p data-testid="failure" className="lt-refusal" role="alert" lang={languageFor(walletWordsStopped[walletStopped])}>
                   {t(walletWordsStopped[walletStopped])}

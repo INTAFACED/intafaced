@@ -137,7 +137,10 @@ const messages = {
   'Calls delivered': 'Delivered',
   'Calls none': 'No delivered margin call',
   'Calls not checked': 'Not checked',
-  'Calls cap note': 'Checked the first {cap} of your {count} open positions.',
+  'Calls cap note': {
+    one: 'Checked the first {cap} of your {count} open position.',
+    other: 'Checked the first {cap} of your {count} open positions.',
+  },
   'Calls empty': 'You have no open position.',
 } as const;
 

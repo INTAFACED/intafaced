@@ -217,8 +217,6 @@ export interface LiquidationRungStore {
 /** A mint of rung ids. Injected so tests can pin them; production uses `crypto.randomUUID`. */
 export type RungIdFactory = () => string;
 
-// ── jsonb codec ──────────────────────────────────────────────────────────────
-
 /** {@link RungPlan} as it sits in jsonb: every amount a decimal string, because JSON cannot hold a bigint. */
 export interface EncodedRungPlan {
   /** The door calls, as they go on the wire. When present they are what posts, and `recipes` beside them is not read. */
@@ -366,8 +364,6 @@ function callOfStoredBody(body: StoredBody, assetId: string, ownerId: string | u
   }
   return null;
 }
-
-// ── memory store ─────────────────────────────────────────────────────────────
 
 /**
  * The position rows a memory rung store locks. In production these are

@@ -191,7 +191,7 @@ function VolumeBody({ data, state, test }: { data: Loaded; state: AnalyticsState
  * One bar per period, the kit's bar chart, oldest first. The table below holds every exact amount; this is a picture of
  * it, and the chart carries the same amounts as its own text equivalent.
  */
-export function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
+function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
   const { t } = c.useCopy();
   const dayText = useDayText();
   const rows = points.filter((p) => p.assetCode === asset).sort((a, b) => a.period.localeCompare(b.period));

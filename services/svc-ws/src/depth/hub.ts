@@ -41,7 +41,7 @@ function sidesEqual(a: DepthSide, b: DepthSide): boolean {
  * `DepthSource` port and no timer — the caller drives the clock, so every
  * behaviour below is reachable from a test without waiting for one.
  *
- * ── The contract this must not break ────────────────────────────────────────
+ * ── The contract this must not break
  *
  * The wire format is `DepthMessage` from `@intafaced/market-data`, unchanged and
  * not extended. Deltas are computed by `diffDepth`, which the browser's
@@ -51,7 +51,7 @@ function sidesEqual(a: DepthSide, b: DepthSide): boolean {
  * the client and it resnapshots. Every drop policy below leans on that, which
  * is why none of them is allowed to renumber anything.
  *
- * ── Backpressure: degrade, then disconnect ──────────────────────────────────
+ * ── Backpressure: degrade, then disconnect
  *
  * A market-data server dies from one of two things: an unbounded per-client
  * queue, or a slow client holding up the fan-out. This keeps **no per-client
@@ -76,7 +76,7 @@ function sidesEqual(a: DepthSide, b: DepthSide): boolean {
  * slow *because* the market is fast), while a snapshot is bounded by
  * `WS_DEPTH_LIMIT` and repairs any amount of lag in one frame.
  *
- * ── Snapshot-then-delta ordering ────────────────────────────────────────────
+ * ── Snapshot-then-delta ordering
  *
  * A connection is registered BEFORE its snapshot is produced, because the other
  * order loses every delta that lands in the gap. Between registration and the
@@ -355,8 +355,6 @@ export class DepthHub {
     return [...this.#knownMarkets].sort();
   }
 
-  // ── Subscription ──────────────────────────────────────────────────────────
-
   /**
    * Register a sink for a market. Returns its own detach.
    *
@@ -460,7 +458,8 @@ export class DepthHub {
    *
    * The cached list is refreshed lazily on a miss, at most once per refresh
    * window, so a market listed a moment ago works without waiting for the timer
-   * and a flood of junk ids costs at most one upstream call per window.
+   * and a flood of junk ids costs at most one upstream call per window. Only a miss that stays a miss spends the
+   * window: a refresh that found the market asked for leaves it, so two markets listed in one window are both served.
    *
    * Miss-refresh is gated on `#missRefreshAt`, not on the last successful list
    * load: a timer-driven or first-connect refresh must not block a miss for a
@@ -499,7 +498,9 @@ export class DepthHub {
       this.#missRefreshAt = 0;
       throw err;
     }
-    return this.#knownMarkets.has(marketId);
+    const found = this.#knownMarkets.has(marketId);
+    if (found) this.#missRefreshAt = 0;
+    return found;
   }
 
   async refreshMarkets(): Promise<void> {
@@ -576,8 +577,6 @@ export class DepthHub {
     for (const sub of this.#subscriptions) if (!sub.closed && sub.marketId === marketId) return true;
     return false;
   }
-
-  // ── The tick ──────────────────────────────────────────────────────────────
 
   /**
    * Take a fresh upstream snapshot as the new truth and tell everyone what

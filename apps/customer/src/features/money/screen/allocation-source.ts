@@ -57,7 +57,7 @@ export function groupSlices(answer: ServerAllocation, by: AllocationGrouping): G
     .sort((a, b) => (dec(a.share)! === dec(b.share)! ? a.key.localeCompare(b.key) : dec(a.share)! > dec(b.share)! ? -1 : 1));
 }
 
-export function allocationFetcher(env: DataEnv): Fetcher<ServerAllocation> {
+function allocationFetcher(env: DataEnv): Fetcher<ServerAllocation> {
   return (signal) => env.api.call(BANK_PORTFOLIO_ALLOCATION, undefined, { signal });
 }
 

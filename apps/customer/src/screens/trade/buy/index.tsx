@@ -48,13 +48,15 @@ export default function TradeBuyScreen({ search }: ScreenProps) {
           </nav>
         }
         step={
-          <div className="lt-stack">
-            <EmailProofNotice />
-            <BuyCard initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
+          <div data-testid="buy-desk" className="lt-stack">
+            <div className="lt-stack">
+              <EmailProofNotice />
+              <BuyCard initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
+            </div>
+            <YourOrders />
           </div>
         }
       />
-      <YourOrders />
     </div>
   );
 }

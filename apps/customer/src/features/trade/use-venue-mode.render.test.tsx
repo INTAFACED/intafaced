@@ -74,7 +74,7 @@ describe('useVenueMode', () => {
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
   });
 
-  it('backs off over its bounded schedule (1s, 2s, 4s, 8s, 15s) and stops at off when the service never answers', async () => {
+  it('backs off (1s, 2s, 4s, 8s, 15s), then keeps reading every 15s, never off, and opens when the service answers (#13000)', async () => {
     const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
     venueStatus.mockResolvedValue(transient);
 
@@ -89,35 +89,28 @@ describe('useVenueMode', () => {
       await act(async () => void vi.advanceTimersByTime(1));
       await flush();
       expect(venueStatus).toHaveBeenCalledTimes(index + 2);
-      expect(latest).toEqual(index < 4 ? { mode: 'checking', retrying: true } : { mode: 'off' });
+      expect(latest).toEqual({ mode: 'checking', retrying: true });
     }
 
-    // Retries are exhausted after 5 background tries (6 calls total); no further calls fire.
-    await act(async () => void vi.advanceTimersByTime(300_000));
-    expect(venueStatus).toHaveBeenCalledTimes(6);
-    expect(latest).toEqual({ mode: 'off' });
-  });
-
-  it('recovers on the final bounded retry before stopping', async () => {
-    const transient = authoredRefusal('unreachable', { key: 'gatewayUnreachable' }, 503);
-    venueStatus
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce(transient)
-      .mockResolvedValueOnce({ ok: true, data: VENUE_UP });
-
-    act(() => root.render(<Probe />));
-    await flush();
-    expect(latest).toEqual({ mode: 'checking', retrying: true });
-
-    for (const wait of [1_000, 2_000, 4_000, 8_000, 15_000]) {
-      await act(async () => void vi.advanceTimersByTime(wait));
+    // Past the schedule (30 s), it keeps reading every 15 s and stays checking: a house desk never opens.
+    for (let calls = 7; calls <= 10; calls += 1) {
+      await act(async () => void vi.advanceTimersByTime(14_999));
+      expect(venueStatus).toHaveBeenCalledTimes(calls - 1);
+      await act(async () => void vi.advanceTimersByTime(1));
       await flush();
+      expect(venueStatus).toHaveBeenCalledTimes(calls);
+      expect(latest).toEqual({ mode: 'checking', retrying: true });
     }
-    expect(venueStatus).toHaveBeenCalledTimes(6);
+
+    venueStatus.mockResolvedValue({ ok: true, data: VENUE_UP });
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush();
+    expect(venueStatus).toHaveBeenCalledTimes(11);
     expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
+
+    // A real answer ends the reading.
+    await act(async () => void vi.advanceTimersByTime(300_000));
+    expect(venueStatus).toHaveBeenCalledTimes(11);
   });
 
   it.each<[string, ApiResult<VenueStatus>]>([
@@ -161,15 +154,16 @@ describe('useVenueMode', () => {
     });
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(2);
-    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
+    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
 
     await act(async () => void vi.advanceTimersByTime(1_000));
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(3);
     expect(latest).toMatchObject({ mode: 'on', status: down });
+    expect(latest).not.toHaveProperty('retrying');
   });
 
-  it('settles reload() to off once bounded retries are exhausted', async () => {
+  it('keeps reload() on and reading every 15 s past the schedule, then applies the fresh status (#13000)', async () => {
     venueStatus
       .mockResolvedValueOnce({ ok: true, data: VENUE_UP })
       .mockResolvedValue(authoredRefusal('unreachable', { key: 'serviceUnreachable' }));
@@ -187,15 +181,25 @@ describe('useVenueMode', () => {
     for (const wait of [1_000, 2_000, 4_000, 8_000]) {
       await act(async () => void vi.advanceTimersByTime(wait));
       await flush();
-      expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP });
+      expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
     }
     await act(async () => void vi.advanceTimersByTime(15_000));
     await flush();
     expect(venueStatus).toHaveBeenCalledTimes(7);
-    expect(latest).toEqual({ mode: 'off' });
+    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
 
-    await act(async () => void vi.advanceTimersByTime(300_000));
-    expect(venueStatus).toHaveBeenCalledTimes(7);
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush();
+    expect(venueStatus).toHaveBeenCalledTimes(8);
+    expect(latest).toMatchObject({ mode: 'on', status: VENUE_UP, retrying: true });
+
+    const down: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down', detail: 'TEST venue is down' } };
+    venueStatus.mockResolvedValue({ ok: true, data: down });
+    await act(async () => void vi.advanceTimersByTime(15_000));
+    await flush();
+    expect(venueStatus).toHaveBeenCalledTimes(9);
+    expect(latest).toMatchObject({ mode: 'on', status: down });
+    expect(latest).not.toHaveProperty('retrying');
   });
 
   it('cancels a pending retry timer and aborts on unmount, sign-out, or skip', async () => {

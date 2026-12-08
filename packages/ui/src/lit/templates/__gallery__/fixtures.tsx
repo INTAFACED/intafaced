@@ -40,7 +40,7 @@ export const galleryStates = [
 export type GalleryState = (typeof galleryStates)[number];
 
 /** The clock every gallery frame uses, so shots repeat byte for byte. */
-export const NOW = new Date('2026-10-26T10:47:00Z');
+const NOW = new Date('2026-10-26T10:47:00Z');
 
 export const HOLDINGS = [
   { assetId: 'GBP', amount: '5460.12' },
@@ -393,8 +393,6 @@ type RoomStateExtras = {
   legal?: Parameters<typeof OverviewTemplate>[0]['legal'];
   notices?: Parameters<typeof OverviewTemplate>[0]['notices'];
 };
-
-// ---- the eight rooms ----------------------------------------------------------------------------------------
 
 function Overview(c: Ctx) {
   const partial = c.state === 'partial';

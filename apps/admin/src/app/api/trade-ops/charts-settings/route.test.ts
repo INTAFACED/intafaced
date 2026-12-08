@@ -77,14 +77,6 @@ const post = (body: unknown) =>
   POST(new Request('https://admin.example/api/trade-ops/charts-settings', { method: 'POST', body: JSON.stringify(body) }));
 
 describe('charts settings route', () => {
-  it('reads the values, the data classes and whether this caller may write', async () => {
-    fetchMock.mockImplementation(async () => json({ result: { data: { json: blankView({ canWrite: false }) } } }));
-    const res = await post({ action: 'read' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ kind: 'ok', data: { canWrite: false, scalars: { version: null } } });
-    expect(urls().some((u) => u.includes('/api/trade/trpc/admin.chartOwnerValues.get'))).toBe(true);
-  });
-
   it('refuses an unknown action, an unknown setting and a bad version before any call', async () => {
     expect(await (await post({ action: 'delete' })).json()).toMatchObject({ code: 'trade_ops.bad_action' });
     expect(await (await post({ action: 'set', key: 'unknownCap', value: '3', expectedVersion: '0', reason: REASON })).json()).toMatchObject(

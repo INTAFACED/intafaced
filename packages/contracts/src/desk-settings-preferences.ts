@@ -31,10 +31,19 @@ export type DeskMarketKind = (typeof DESK_MARKET_KINDS)[number];
 
 /** The intervals the desk chart offers: the quick row first, then the ones under More. */
 export const DESK_CHART_INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d', '3m', '30m', '2h', '6h', '12h', '1w'] as const;
-export const DESK_CHART_MODES = ['candles', 'bars', 'line', 'area'] as const;
+/** The chart types the desk draws: every type the Charts room draws (intafaced issue 13043), so a saved chart keeps its type on the desk. */
+export const DESK_CHART_MODES = ['candles', 'bars', 'line', 'area', 'columns', 'heikin-ashi'] as const;
 /** The colours a line, area or bar chart can be drawn in, each one of the app's own; bars also keep their up and down pair. */
 export const DESK_CHART_COLOURS = ['lime', 'white', 'amber', 'pink', 'cyan'] as const;
 export const DESK_CHART_BAR_COLOURS = ['updown', ...DESK_CHART_COLOURS] as const;
+/** The palette a candle's up and down colours are picked from: the app's own up and down, and the chart colours. */
+export const DESK_CANDLE_COLOURS = ['up', 'down', ...DESK_CHART_COLOURS] as const;
+/**
+ * The parts of a candle with a colour of their own, and the up and down colour of every other chart type. The settings
+ * refuse a pick that makes a part's up and down the same; the published schema cannot carry that rule.
+ */
+export const DESK_CANDLE_PARTS = ['body', 'border', 'wick', 'other'] as const;
+const candlePairSchema = z.object({ up: z.enum(DESK_CANDLE_COLOURS).optional(), down: z.enum(DESK_CANDLE_COLOURS).optional() }).strict();
 
 /** One market kind's order defaults: the time in force a new order starts on and the unit its size is typed in. */
 export const deskOrderDefaultsSchema = z.object({ timeInForce: timeInForce.optional(), sizeUnit: sizeUnitSchema.optional() }).strict();
@@ -85,8 +94,8 @@ export const DESK_CHART_ORDER_KINDS = ['market', 'limit', 'stopMarket', 'stopLim
  * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): the chart type and its colour,
  * crosshair snap and its target,
  * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
- * compared markets and of indicators, the countdown to the next candle, open-order lines by kind, the open position's result unit, stacked labels, and
- * which parts of a candle are drawn (its colours stay the app's own).
+ * compared markets and of indicators, the countdown to the next candle, open-order lines by kind, resting option orders on their underlying's chart, the open position's result unit, stacked labels, and
+ * which parts of a candle are drawn and each part's up and down colour, from the app's own palette.
  */
 export const deskChartLookSchema = z
   .object({
@@ -123,11 +132,21 @@ export const deskChartLookSchema = z
       .strict()
       .optional(),
     openPositions: z.boolean().optional(),
+    optionOrders: z.boolean().optional(),
     pnlUnit: z.enum(DESK_CHART_PNL_UNITS).optional(),
     stackLabels: z.boolean().optional(),
     candleBody: z.boolean().optional(),
     candleBorder: z.boolean().optional(),
     candleWick: z.boolean().optional(),
+    candleColours: z
+      .object({
+        body: candlePairSchema.optional(),
+        border: candlePairSchema.optional(),
+        wick: candlePairSchema.optional(),
+        other: candlePairSchema.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type DeskChartLook = z.infer<typeof deskChartLookSchema>;

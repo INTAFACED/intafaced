@@ -161,8 +161,7 @@ test('--callers-only moves a caller of a service mid-port to a record written fr
   assert.doesNotMatch(record, /const idInput/, 'the record imports the copy already in the shared file, never declares it again');
   assert.match(record, /import \{[^}]*\bidInput\b[^}]*\} from ["']\.\/agents-call-schemas\.js["']/);
   assert.match(record, /access: \{ caller: ["']scope["'], scope: ["']agents:read["'] \}/);
-  // A new records file says the codemod wrote it in a doc comment, which garden/no-new-comment keeps; a line comment there
-  // was a finding in each new file (svc-identity's run, weed project-state#4181).
+  // A new records file says the codemod wrote it in a doc comment, as every records file does.
   assert.match(record, /^\/\*\* Written by tooling\/codemod\/call-records from the router/m);
   assert.doesNotMatch(record, /^\/\/ Written by/m);
 });

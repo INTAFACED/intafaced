@@ -271,9 +271,9 @@ export function publishedKbArticles(articles: readonly SupportKbArticle[]): Supp
   return articles.filter((a) => publicKbArticleOrNull(a) !== null);
 }
 
-/* ------------------------------------------------------------------ *
+/* *
  * AUDIT TRAIL — what happened to this ticket, in order, and who did it
- * ------------------------------------------------------------------ */
+ */
 
 /**
  * The kinds of thing that happen to a ticket. Every one of them is a fact about
@@ -332,9 +332,9 @@ export const supportTicketEventSchema = z.object({
 });
 export type SupportTicketEvent = z.infer<typeof supportTicketEventSchema>;
 
-/* ------------------------------------------------------------------ *
+/* *
  * GROUNDING + CASE FILE — an answer that can say what it read
- * ------------------------------------------------------------------ */
+ */
 
 /** What class of thing was read. Not the thing itself. */
 export const supportCitationKindSchema = z.enum(['kb_article', 'account_state', 'ticket_comment']);
@@ -434,13 +434,13 @@ export const escalateTicketInputSchema = z.object({
 });
 export type EscalateTicketInput = z.infer<typeof escalateTicketInputSchema>;
 
-/* ------------------------------------------------------------------ *
+/* *
  * TICKET PROPERTIES — agent-set priority, type and labels (SP-tickets-04)
  *
  * Operator-only. They are deliberately NOT fields of `supportTicketSchema`,
  * which the ticket owner also reads: an internal priority or label must not
  * reach the customer. The queue score stays a ranking, not a promise.
- * ------------------------------------------------------------------ */
+ */
 
 /** Who the ticket is waiting on. Null until the first public reply or status change sets one. */
 export const supportWaitingOnSchema = z.enum(['team', 'customer']);

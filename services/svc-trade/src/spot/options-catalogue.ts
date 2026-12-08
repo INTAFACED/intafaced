@@ -4,6 +4,7 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { DeskError } from '../desk/errors.js';
 import { OPTIONS_SETTLEMENT_LAW_UNSET } from './options-policy.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
+import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
 export const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
 export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
@@ -11,6 +12,11 @@ export const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_c
 
 /** Quote fields stay null until a feed exists; only a paper contract on a test stack has figures, marked `test`. */
 export const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
+/** A quote feed is set, but the outside market lists no contract on these terms. */
+const OPTIONS_NO_OUTSIDE_CONTRACT = 'no_outside_contract' as const;
+/** A quote feed is set, but this contract's quote could not be read just now. */
+const OPTIONS_QUOTE_UNREAD = 'quote_unread' as const;
+export type OptionsRowQuoteReason = typeof OPTIONS_NO_QUOTE_FEED | typeof OPTIONS_NO_OUTSIDE_CONTRACT | typeof OPTIONS_QUOTE_UNREAD;
 
 export interface OptionsCatalogueQuery {
   readonly underlying?: string | null;
@@ -44,14 +50,18 @@ export interface OptionsCatalogueRow {
   readonly delta: string | null;
   /** True only when the figures above are illustrative TEST values. */
   readonly test: boolean;
-  readonly quoteReason: typeof OPTIONS_NO_QUOTE_FEED;
+  /** Where the figures above came from when an outside market quoted them: its name, its instrument and when. */
+  readonly quoteSource: OutsideOptionQuote['source'] | null;
+  /** Why the figures are missing; null when an outside market quoted them. */
+  readonly quoteReason: OptionsRowQuoteReason | null;
 }
 
 export interface OptionsCataloguePage {
   readonly rows: OptionsCatalogueRow[];
   readonly nextCursor: string | null;
   readonly reason: typeof OPTIONS_SETTLEMENT_LAW_UNSET | null;
-  readonly quoteReason: typeof OPTIONS_NO_QUOTE_FEED;
+  /** `no_quote_feed` while no outside quote source is set; null once one is. */
+  readonly quoteReason: typeof OPTIONS_NO_QUOTE_FEED | null;
 }
 
 interface MarketRow {
@@ -104,7 +114,31 @@ function decodeCursor(cursor: string): { expiry: string; symbol: string } {
   return { expiry, symbol };
 }
 
-function present(row: MarketRow, testQuotes: OptionTestQuotes): OptionsCatalogueRow {
+function present(row: MarketRow, testQuotes: OptionTestQuotes, outside: OutsideQuoteRead | null): OptionsCatalogueRow {
+  if (outside?.kind === 'quoted') {
+    const q = outside.quote;
+    return {
+      marketId: row.id,
+      symbol: row.symbol,
+      underlying: row.base_asset,
+      expiry: row.option_expiry_at.toISOString(),
+      strike: formatAmount(parseAmount(row.option_strike)),
+      type: row.option_type,
+      style: row.option_style,
+      settlement: row.settlement_fixing,
+      bid: q.bid,
+      ask: q.ask,
+      iv: q.iv,
+      openInterest: q.openInterest,
+      volume: q.volume,
+      // The outside market publishes no chance of profit, and none is worked out here.
+      chanceOfProfit: null,
+      delta: q.delta,
+      test: false,
+      quoteSource: q.source,
+      quoteReason: null,
+    };
+  }
   const quote = row.paper ? testQuotes.get(row.symbol) : undefined;
   return {
     marketId: row.id,
@@ -123,7 +157,9 @@ function present(row: MarketRow, testQuotes: OptionTestQuotes): OptionsCatalogue
     chanceOfProfit: quote?.chanceOfProfit ?? null,
     delta: quote?.delta ?? null,
     test: quote !== undefined,
-    quoteReason: OPTIONS_NO_QUOTE_FEED,
+    quoteSource: null,
+    quoteReason:
+      outside === null ? OPTIONS_NO_QUOTE_FEED : outside.kind === 'no_contract' ? OPTIONS_NO_OUTSIDE_CONTRACT : OPTIONS_QUOTE_UNREAD,
   };
 }
 
@@ -137,11 +173,13 @@ export async function listOptionsCatalogue(
   query: OptionsCatalogueQuery,
   settlementAssetLaw: string,
   testQuotes: OptionTestQuotes = new Map(),
+  outside: OptionQuoteSource | null = null,
 ): Promise<OptionsCataloguePage> {
   requireScope(principal, 'trade:read');
   const limit = publishedOptionsCatalogueLimit(query.limit);
   const reason = settlementAssetLaw.trim().length === 0 ? OPTIONS_SETTLEMENT_LAW_UNSET : null;
-  if (reason !== null && testQuotes.size === 0) return { rows: [], nextCursor: null, reason, quoteReason: OPTIONS_NO_QUOTE_FEED };
+  const quoteReason = outside === null ? OPTIONS_NO_QUOTE_FEED : null;
+  if (reason !== null && testQuotes.size === 0) return { rows: [], nextCursor: null, reason, quoteReason };
   const underlying = query.underlying?.trim() ?? '';
   const expiry = query.expiry?.trim() ?? '';
   const expiryAt = expiry === '' ? null : new Date(expiry);
@@ -154,10 +192,24 @@ export async function listOptionsCatalogue(
     { underlying, expiryAt, cursor, paperSymbols: reason === null ? null : [...testQuotes.keys()] },
     limit + 1,
   );
-  const page = rows.slice(0, limit).map((row) => present(row, testQuotes));
+  const listed = rows.slice(0, limit);
+  // An outside market's quote, when a source is set, takes the place of a TEST figure: the real one is shown, never both.
+  const reads = outside
+    ? await Promise.all(
+        listed.map((row) =>
+          outside.quote({
+            underlying: row.base_asset,
+            expiry: row.option_expiry_at,
+            strike: formatAmount(parseAmount(row.option_strike)),
+            type: row.option_type,
+          }),
+        ),
+      )
+    : listed.map(() => null);
+  const page = listed.map((row, i) => present(row, testQuotes, reads[i] ?? null));
   const last = page[page.length - 1];
   const nextCursor = rows.length > limit && last ? encodeCursor(last.expiry, last.symbol) : null;
-  return { rows: page, nextCursor, reason, quoteReason: OPTIONS_NO_QUOTE_FEED };
+  return { rows: page, nextCursor, reason, quoteReason };
 }
 
 async function selectRows(sql: Sql, where: RowFilter, limit: number): Promise<MarketRow[]> {

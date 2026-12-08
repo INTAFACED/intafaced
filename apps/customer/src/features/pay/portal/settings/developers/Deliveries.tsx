@@ -31,13 +31,13 @@ const tone: Record<Delivery['status'], StatusTone> = {
 };
 
 /** A `datetime-local` value read in the browser's time zone, as an ISO instant; null when it is not a time. */
-export function localInstant(local: string): string | null {
+function localInstant(local: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local)) return null;
   const at = new Date(local);
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
-export function DeliveryChip({ status }: { status: Delivery['status'] }) {
+function DeliveryChip({ status }: { status: Delivery['status'] }) {
   const { t } = c.useCopy();
   return <ToneChip tone={tone[status]} label={t(`delivery_${status}`)} tip={t(`deliveryTip_${status}`)} />;
 }
@@ -261,7 +261,7 @@ export function DeliveryList({
 }
 
 /** The owner's retry policy and resend window, in words; a blank one says what that means. */
-export function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
+function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
   const { t } = c.useCopy();
   if (resource.status === 'loading') return null;
   if (resource.status === 'failed')
@@ -297,7 +297,7 @@ export function PolicyNotice({ resource }: { resource: Resource<Policy> }) {
 }
 
 /** Every event since a time that one endpoint did not accept, queued again: one new attempt each, idempotent per review. */
-export function RecoverMissed({
+function RecoverMissed({
   api,
   canManage,
   endpoints,
@@ -387,7 +387,7 @@ export function DeliveryDetail({ delivery, api }: { delivery: Delivery; api?: Pi
 }
 
 /** Each attempt at one delivery, oldest first: its result, the response it got, how long it took, and who asked for it. */
-export function AttemptList({ api, delivery }: { api: Pick<SettingsBApi, 'deliveryAttempts'>; delivery: Delivery }) {
+function AttemptList({ api, delivery }: { api: Pick<SettingsBApi, 'deliveryAttempts'>; delivery: Delivery }) {
   const { t } = c.useCopy();
   // Keyed on what changes with each attempt, so a new one shows once the list reloads.
   const attempts = useResource(
@@ -438,7 +438,7 @@ export function AttemptList({ api, delivery }: { api: Pick<SettingsBApi, 'delive
   );
 }
 
-export function RetryButton({
+function RetryButton({
   api,
   delivery,
   canManage,

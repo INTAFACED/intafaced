@@ -53,7 +53,6 @@ export const BLANK_FILTERS: ScreenFilters = {
   universe: 'all',
   listId: null,
 };
-export const DEFAULT_COLUMNS: readonly ScreenColumn[] = ['last', 'change', 'volume'];
 
 /** A bound as typed: trimmed, and blank (or not a decimal) is null, never zero. */
 export function boundOf(text: string): string | null {
@@ -198,7 +197,7 @@ export function screen(
 /** The open hour/day bar's start for a timeframe, in epoch ms. */
 const TIMEFRAME_MS: Record<Exclude<ScreenTimeframe, '24h'>, number> = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 export const isCandleTimeframe = (tf: ScreenTimeframe): tf is Exclude<ScreenTimeframe, '24h'> => tf !== '24h';
-export const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
+const barStart = (tf: Exclude<ScreenTimeframe, '24h'>, nowMs: number) => Math.floor(nowMs / TIMEFRAME_MS[tf]) * TIMEFRAME_MS[tf];
 
 /** [time, open, high, low, close, volume] as the candle read sends it. */
 export type CandleRow = readonly [number, string, string, string, string, string];

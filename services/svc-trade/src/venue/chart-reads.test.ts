@@ -107,6 +107,29 @@ describe('svc-trade: public venue chart markets and candles (J-charts-desk-01)',
     );
   });
 
+  it('pages back with `before` until the venue has no older candle', async () => {
+    const serverApp = await mount(['BTC-USDC']);
+    const page = async (before: string) => {
+      const read = await serverApp.inject({
+        method: 'GET',
+        url: `/api/v1/venue/chart-candles?symbol=BTC-USDC&interval=1m&limit=100&before=${encodeURIComponent(before)}`,
+      });
+      expect(read.statusCode, read.body).toBe(200);
+      return (read.json().value as Array<{ openAt: string }>).map((c) => c.openAt);
+    };
+    const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
+    const all = (await venue.candles!('BTC-USDC', '1m', 720)).value.map((c) => c.openAt.toISOString());
+    const paged: string[] = all.slice(-1);
+    for (let pages = 0; pages < 10; pages += 1) {
+      const older = await page(paged[0]!);
+      if (older.length === 0) break;
+      paged.unshift(...older);
+    }
+    expect(paged).toEqual(all);
+    const bad = await serverApp.inject({ method: 'GET', url: '/api/v1/venue/chart-candles?symbol=BTC-USDC&interval=1m&before=nope' });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('refuses unlisted symbols, unsupported intervals, bad since, and door-off with typed codes', async () => {
     const serverApp = await mount(['BTC-USDC']);
     const unlisted = await serverApp.inject({ method: 'GET', url: '/api/v1/venue/chart-candles?symbol=ETH-USDC&interval=1m' });

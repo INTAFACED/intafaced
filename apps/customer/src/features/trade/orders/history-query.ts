@@ -2,7 +2,7 @@ import type { HistoryQuery } from '../trade-api';
 
 /** The page sizes the order history offers; the service answers at most this many orders per page. */
 export const PAGE_SIZES = [20, 50, 100] as const;
-export const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 20;
 
 /** The order-history filters as the address holds them (`/trade/orders?side=buy&status=canceled&from=2026-10-01`). */
 export interface HistoryParams {

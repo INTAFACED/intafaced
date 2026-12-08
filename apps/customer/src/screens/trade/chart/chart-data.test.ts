@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../data/types';
-import { fillMarkers, legendValues, movingAverage, planUpdate, priceFormat, toBar, toVolumeBar } from './chart-data';
+import { fillMarkers, legendValues, movingAverage, planUpdate, priceFormat, toBar } from './chart-data';
 
 const candle = (t: number, o: string, h: string, l: string, c: string, v = '1'): Candle => ({ t, o, h, l, c, v, filled: false });
 const MIN = 60_000;
@@ -20,12 +20,6 @@ describe('chart numbers', () => {
       low: 64900,
       close: 65050,
     });
-  });
-
-  it('colours volume by candle direction', () => {
-    const colors = { up: 'U', down: 'D' };
-    expect(toVolumeBar(series[0]!, colors).color).toBe('U');
-    expect(toVolumeBar(series[2]!, colors).color).toBe('D');
   });
 
   it('averages the closes and leaves the first period-1 candles empty', () => {
@@ -94,13 +88,6 @@ describe('legendValues', () => {
 
   it('marks a rise with a plus', () => {
     expect(legendValues(candle(0, '100', '110', '100', '110'), '0.01').change).toBe('+10.00 (+10.00%)');
-  });
-
-  it('writes the numbers as the person’s locale does', () => {
-    const legend = legendValues(candle(0, '83351.0', '83351.0', '83253.2', '83281.8'), '0.1', 'fr');
-    expect(legend.open).toBe('83\u202f351,0');
-    expect(legend.close).toBe('83\u202f281,8');
-    expect(legend.change).toMatch(/^−69,2 \(−0,08\s?%\)$/);
   });
 });
 

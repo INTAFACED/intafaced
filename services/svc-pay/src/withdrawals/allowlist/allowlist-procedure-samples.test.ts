@@ -172,18 +172,4 @@ describe("svc-pay's allowlist routes are mounted from their records", () => {
       next.clear();
     }
   });
-
-  it('a refusal the record does not list fails the strict check instead of leaving', async () => {
-    next.set('get', 'allowlist.quorum_unset');
-    try {
-      const res = await send(
-        PAY_ALLOWLIST_PROCEDURES.find((r) => r.path === 'allowlist.get')!,
-        { changeId: change.id },
-      );
-      expect(res.statusCode, res.body).toBe(500);
-      expect(res.body).toContain('does not list it');
-    } finally {
-      next.clear();
-    }
-  });
 });

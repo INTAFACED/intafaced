@@ -1,9 +1,7 @@
 /**
  * THE PER-VENUE RATE-LIMIT GOVERNOR — §27's "rate-limit governor per venue".
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS IS A SAFETY DEVICE AND NOT AN OPTIMISATION
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Getting banned by a venue mid-execution is an outage you caused yourself, and
  * it is the worst-timed outage available: rate limits bite hardest in a fast
@@ -12,9 +10,7 @@
  * looks, from inside the process, identical to a venue that has gone down —
  * except we did it, and we did it while holding risk.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE GOVERNOR NEVER SLEEPS ON THE CALLER'S BEHALF
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `tryAcquire` returns a DECISION. It does not await, it does not queue, and it
  * does not hold a promise open until a token frees up.
@@ -30,9 +26,7 @@
  * `retryAfterMs` and schedules. A caller that cannot (an execution path) treats
  * the refusal as the exclusion it is.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * HEADROOM, BECAUSE WE ARE NOT THE ONLY CLIENT
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Venue limits are per IP or per key, and neither is per process. Another pod,
  * a backfill job, or a user's own bot on the same key all spend from the same
@@ -43,9 +37,7 @@
  * 20% and is not optional, because the failure it prevents is invisible in
  * testing — you only find out in production, with everything else running.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * THE VENUE'S OWN VERDICT OUTRANKS OUR ARITHMETIC
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * When a venue answers 429 or 418, our model of its limit has already been
  * proven wrong. `observeVenueBackoff` drains the bucket and hard-blocks until

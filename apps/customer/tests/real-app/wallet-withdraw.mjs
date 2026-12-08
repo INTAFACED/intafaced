@@ -5,6 +5,7 @@ import path from 'node:path';
 import { expect } from './journey.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, mailedLines } from './stack.mjs';
 import { nextCode } from './identity-factors.mjs';
+import { usePassword } from './way-in.mjs';
 import { keptSession } from '../../../../tooling/scripts/kept-session.mjs';
 
 export const ADDRESS = '0x52908400098527886E0F7030069857D2E4169EE7';
@@ -227,6 +228,7 @@ export function withdrawKit(J, run) {
       const away = await other.newPage();
       await away.goto(link);
       await away.getByRole('link', { name: 'Sign in' }).last().click();
+      await usePassword(away);
       await away.fill('input[name=totp]', await freshCode());
       await away.fill('input[name=identifier]', who.email);
       await away.fill('input[name=password]', who.password);

@@ -32,7 +32,7 @@ const UNKNOWN: Extract<AttachmentsReply, { ok: false }> = {
   },
 };
 
-export function readAttachmentsReply(raw: unknown): AttachmentsReply {
+function readAttachmentsReply(raw: unknown): AttachmentsReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === true) {
     const limits = readAttachmentLimits(raw.limits);

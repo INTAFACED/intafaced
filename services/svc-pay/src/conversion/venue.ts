@@ -13,6 +13,7 @@ import {
   type TradeAdapter,
   type VenueCredentials,
   type VenueOrder,
+  VENUE_ORDER_FINAL,
 } from '@intafaced/venue-contracts';
 import { mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 
@@ -299,8 +300,6 @@ export interface MemoryFill {
   readonly feeAsset?: string | null;
 }
 
-const CLOSED = new Set<VenueOrder['status']>(['filled', 'canceled', 'rejected', 'expired']);
-
 /**
  * In-memory venue whose awkward cases match Binance and Bybit.
  *
@@ -361,7 +360,7 @@ export function createMemoryConversionVenue(opts: {
 
   function remember(order: VenueOrder): void {
     orders.set(order.clientOrderId, order);
-    if (CLOSED.has(order.status)) {
+    if (VENUE_ORDER_FINAL[order.status]) {
       open.delete(order.clientOrderId);
       history.set(order.clientOrderId, order);
     } else {

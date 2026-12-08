@@ -24,7 +24,7 @@ export interface OwnerValueView {
   readonly updatedAt: string | null;
 }
 
-export interface OwnerValueChange {
+interface OwnerValueChange {
   readonly id: string;
   readonly key: AlertOwnerKey;
   readonly plan: AlertPlan | null;

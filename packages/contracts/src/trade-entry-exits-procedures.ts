@@ -31,7 +31,8 @@ export const ENTRY_EXITS_LIST = defineProcedure({
   name: 'trade.entryExits.list',
   kind: 'query',
   path: 'entryExits.list',
-  access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
+  // The trade jurisdiction as the venue's REST door runs it, the trading checks' clear counting.
+  access: { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' },
   refusals: refuse({ 'trade.user_venue_off': 'SERVICE_UNAVAILABLE', 'trade.venue_request_invalid': 'BAD_REQUEST' }),
   input: z.object({ owner: z.string().max(64) }),
   output: z.object({ exits: z.array(entryExitSchema) }),

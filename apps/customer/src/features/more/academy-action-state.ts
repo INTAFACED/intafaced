@@ -189,7 +189,6 @@ export function useAcademyActionState() {
     },
     /** What the drawing shows: the send in flight, its failure and success, a journal left behind, and the review open. */
     view: {
-      userId,
       language,
       running: Boolean(operation.current),
       failure,

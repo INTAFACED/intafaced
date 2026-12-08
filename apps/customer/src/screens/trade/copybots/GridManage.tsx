@@ -171,7 +171,7 @@ export function GridSettings({ bot, api }: { bot: GridBot; api: ReturnType<typeo
       </label>
       <DecimalInput label={t('Shift limit, %')} value={shiftLimit} onValueChange={setShiftLimit} precision={2} disabled={busy} />
       <Field label={t('Minimum grid count')} value={minCount} onChange={(e) => setMinCount(e.target.value)} disabled={busy} />
-      <p className="cb-note-body">{t('This grid has {count} grids.', { count: String(bot.gridCount) })}</p>
+      <p className="cb-note-body">{t('Grid count note', { count: String(bot.gridCount) })}</p>
       <div className="lt-actions">
         <Button tone="primary" disabled={busy} onClick={() => void save()}>
           {t('Save')}

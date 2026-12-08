@@ -68,7 +68,7 @@ import type { IdentityState } from './identity-state';
 import type { z } from 'zod';
 import { dateTimeFormatter, localeDateTime } from '@intafaced/i18n/display';
 
-export const ACTIVITY_HREF = '/money/activity?tab=transfers';
+const ACTIVITY_HREF = '/money/activity?tab=transfers';
 const SUPPORT_HREF = '/support';
 /** "Available" shows what the customer holds, never more (rounded down), like Money does. */
 const BALANCE_PLACES = 8;
@@ -226,7 +226,6 @@ function SendForm({
   prefillKey: string;
 }) {
   const personal = personalCopy.useCopy();
-  // ── Who ──────────────────────────────────────────────────────────────────────────────────────────────────────
   // `handles` is what the server can do; `fallback` is set when a lookup finds the procedure missing after all.
   const [fallback, setFallback] = useState(false);
   const byHandle = handles && !fallback;
@@ -381,7 +380,6 @@ function SendForm({
     }
   }
 
-  // ── What and how much ────────────────────────────────────────────────────────────────────────────────────────
   const [sourceId, setSourceId] = useState('');
   // The chosen asset, or the first one held. If the chosen one drops out (spent elsewhere, newly locked), nothing is
   // chosen and the amount is cleared: a typed number must never silently move to another asset.
@@ -463,7 +461,6 @@ function SendForm({
     amountCheck.kind === 'exceeds' && source ? payCopy.t('You have {value} available.', { value: availableText }) : undefined;
   const sourceOptions = useMemo(() => sources.map((row) => ({ value: row.id, label: labelOf(row) })), [sources]);
 
-  // ── The safety layer, as PersonalPay uses it ─────────────────────────────────────────────────────────────────
   const key = `${userId}:send`;
   const [, refreshGuard] = useReducer((n: number) => n + 1, 0);
   const mounted = useMounted();
@@ -515,7 +512,6 @@ function SendForm({
     }
   }
 
-  // ── Review and send: one transferId per review, never re-sent by code ───────────────────────────────────────
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -694,7 +690,6 @@ function SendForm({
     reload();
   }
 
-  // ── Receipt ──────────────────────────────────────────────────────────────────────────────────────────────────
   if (receipt) {
     const { entry } = receipt;
     const shownAmount = fmtAmount(entry.amount, { places: 18 });

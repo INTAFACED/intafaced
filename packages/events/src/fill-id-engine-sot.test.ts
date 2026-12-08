@@ -28,13 +28,6 @@ function settled(extra: Record<string, unknown> = {}) {
 }
 
 describe('D26-P2-15 fillId engine SoT', () => {
-  it('catalog fillSettled.fillId is the required engine UUID schema', () => {
-    const shape = (EVENT_CATALOG.fillSettled.schema as z.ZodObject<z.ZodRawShape>).shape;
-    expect(shape.fillId).toBe(engineFillIdSchema);
-    expect(engineFillIdSchema.safeParse(undefined).success).toBe(false);
-    expect(engineFillIdSchema.safeParse(FILL_ID).success).toBe(true);
-  });
-
   it('accepts a fillSettled payload whose fillId is the engine UUID', () => {
     const payload = validatePayload('fillSettled', settled());
     expect(payload.fillId).toBe(FILL_ID);

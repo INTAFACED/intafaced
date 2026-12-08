@@ -432,7 +432,7 @@ function VerifyAnswer({ code }: { code: string }) {
 }
 
 /** The holder as the public check shows it: the name only when the holder agreed to share it. Nothing is shown while that is unknown. */
-export function SheetHolder({ code }: { code: string }) {
+function SheetHolder({ code }: { code: string }) {
   const api = useApi();
   const { t } = copy.useCopy();
   const holder = useResource((signal) => verifyCertificate(api, code, signal), `sheet-holder:${code}`);

@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 
-/** The number of tiles a strip may show: fewer than four reads as a gap, more than eight as a wall. */
-export const KPI_MIN = 4;
 export const KPI_MAX = 8;
 
 /**
@@ -19,7 +17,7 @@ export type KpiTileProps = {
   size?: 'text';
 };
 
-export function KpiTile({ label, period, href, value, note, tone, size }: KpiTileProps) {
+function KpiTile({ label, period, href, value, note, tone, size }: KpiTileProps) {
   return (
     <a className={`pp-kpi pp-kpi--link${tone ? ` pp-kpi--${tone}` : ''}`} href={href}>
       <span className="pp-kpi-label">

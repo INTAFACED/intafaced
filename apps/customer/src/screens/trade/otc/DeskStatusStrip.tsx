@@ -11,14 +11,14 @@ import { otcCopy } from './copy';
 function Item({ label, on, onWord, offWord, why }: { label: string; on: boolean; onWord: string; offWord: string; why: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <div className="flex items-center gap-2 text-sm text-fg-2">
+      <div className="lt-note flex items-center gap-2">
         {label}
         <Tag tone={on ? 'accent' : 'warn'} className="inline-flex items-center gap-1">
           {on ? <CircleCheck size={12} aria-hidden="true" /> : <CircleSlash size={12} aria-hidden="true" />}
           {on ? onWord : offWord}
         </Tag>
       </div>
-      <p className="m-0 max-w-[48ch] text-xs text-fg-2">{why}</p>
+      <p className="lt-label m-0 max-w-[48ch]">{why}</p>
     </div>
   );
 }
@@ -30,7 +30,7 @@ export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
   if (desk.status === 'refused') return <Refusal words={roomWords({ code: desk.code })} size="inline" />;
   if (desk.status === 'error')
     return (
-      <div className="flex items-center gap-3 text-sm text-fg-2">
+      <div className="lt-note flex items-center gap-3">
         {t('Desk status unreadable')}
         <Button size="sm" onClick={desk.retry}>
           {t('Try again')}
@@ -41,7 +41,11 @@ export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
   const { published, makerRouting, midFeed, assets, minTier } = desk.data;
   const level = minTier === 'basic' || minTier === 'full' || minTier === 'institutional' ? minTier : null;
   return (
-    <section aria-label={t('Desk status')} className="flex flex-wrap gap-x-8 gap-y-3 rounded-md border border-line bg-panel p-3">
+    <section
+      aria-label={t('Desk status')}
+      className="lt-panel"
+      style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 'var(--lit-gap-section)' }}
+    >
       <Item
         label={t('Desk')}
         on={published}
@@ -86,7 +90,7 @@ export function DeskStatusStrip({ desk }: { desk: Loadable<DeskStatus> }) {
             {t('Not set')}
           </Tag>
         )}
-        <p className="m-0 max-w-[48ch] text-xs text-fg-2">{assets?.length ? t('Assets on reason') : t('Assets off reason')}</p>
+        <p className="lt-label m-0 max-w-[48ch]">{assets?.length ? t('Assets on reason') : t('Assets off reason')}</p>
       </section>
     </section>
   );

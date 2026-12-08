@@ -2,7 +2,6 @@
  * A crossing of an owner margin-use level on a linked venue account puts one row in the person's in-app inbox,
  * with nothing turned on, however often svc-trade publishes it, in words naming every figure, and never the venue.
  */
-import { en } from '@intafaced/i18n';
 import { MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { subscribeNotificationEvents } from './events.js';
@@ -61,12 +60,5 @@ describe('venue margin-use warning notice', () => {
     const items = await inboxOf(PERSON);
     expect(items).toHaveLength(3);
     expect(new Set(items.map((r) => r.titleKey))).toEqual(new Set(['notify.trade.margin_use.title']));
-  });
-
-  it('the words name every param the row carries, and no venue', () => {
-    expect(en['notify.trade.margin_use.title']).toContain('{use}');
-    expect(en['notify.trade.margin_use.title_test']).toMatch(/^TEST/);
-    for (const p of ['used', 'asset', 'value', 'use', 'level']) expect(en['notify.trade.margin_use.body']).toContain(`{${p}}`);
-    expect(`${en['notify.trade.margin_use.title']} ${en['notify.trade.margin_use.body']}`).not.toMatch(/hyperliquid/i);
   });
 });

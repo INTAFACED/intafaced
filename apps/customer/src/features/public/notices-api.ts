@@ -38,7 +38,7 @@ export function maintenancePhase(notice: Pick<Notice, 'kind' | 'startsAt' | 'end
   return end <= now ? 'completed' : 'in_progress';
 }
 
-export const NOTICE_NOT_FOUND = 'notify.notice_not_found';
+const NOTICE_NOT_FOUND = 'notify.notice_not_found';
 
 /** A notice the feed does not hold (missing, a draft, withdrawn) is an answer, `null`, not a failed read. */
 export const readNotice = async (api: ApiClient, id: string, signal?: AbortSignal): Promise<ApiResult<Notice | null>> => {

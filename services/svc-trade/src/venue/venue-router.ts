@@ -4,6 +4,7 @@ import {
   VenueRefusalError,
   isTestVenue,
   positionModesOf,
+  withdrawalChainOf,
   type VenuePositionMode,
   type AsOf,
   type PlaceUserOrderIntent,
@@ -219,6 +220,7 @@ export class UserVenueRouter {
       health: VenueHealth;
       positionModes?: readonly VenuePositionMode[];
       positionMoves?: boolean;
+      withdrawalChainId?: number | null;
     }[]
   > {
     const out = [];
@@ -235,6 +237,7 @@ export class UserVenueRouter {
           // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
           positionMoves: v.venue.positionMoves === true,
+          withdrawalChainId: withdrawalChainOf(v.venue),
         });
       } catch (err) {
         const reason = err instanceof VenueRefusalError ? err.refusal.detail : (err as Error).message;

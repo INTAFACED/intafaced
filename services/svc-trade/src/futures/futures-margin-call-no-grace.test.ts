@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { memoryMarginCallStore, presentMarginCallWire, sqlMarginCallStore } from './margin-call-transport.js';
+import { memoryMarginCallStore, presentMarginCallWire } from './margin-call-transport.js';
 
 const CALL = {
   positionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -37,35 +37,6 @@ describe('margin-call transport does not invent a grace clock', () => {
       deliveredAt: CALL.at.toISOString(),
       delivered: true,
     });
-  });
-
-  it('SQL store does not persist a grace column', async () => {
-    // The store writes only the call's own columns, and a grace column in the reply would not reach the record.
-    const queries: string[] = [];
-    const sql = Object.assign(
-      (strings: TemplateStringsArray) => {
-        queries.push(strings.join('?'));
-        return Promise.resolve([
-          {
-            position_id: CALL.positionId,
-            user_id: CALL.userId,
-            market_id: CALL.marketId,
-            sequence: 1,
-            health_bps: CALL.healthBps,
-            called_at: CALL.at,
-            delivered_at: CALL.at,
-            cleared_at: null,
-            grace_expires_at: new Date('2026-09-03T01:00:00.000Z'),
-          },
-        ]);
-      },
-      { begin: async (fn: (tx: unknown) => unknown) => fn(sql) },
-    );
-    const row = await sqlMarginCallStore(sql as never).recordDelivered(CALL);
-    expect(queries.some((q) => /INSERT INTO trade\.position_margin_calls/.test(q))).toBe(true);
-    expect(queries.join('\n')).not.toMatch(/grace/i);
-    expect(row).not.toHaveProperty('graceExpiresAt');
-    expect(Object.keys(presentMarginCallWire(row)).sort()).toEqual(WIRE_KEYS);
   });
 
   it('no export, store method or query of margin-call-transport carries a grace clock', async () => {

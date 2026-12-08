@@ -30,7 +30,7 @@ import { houseFees, insuranceFund, loanCollateralAccount, loanReserve, userAvail
  * and revertable — separately from the rest of the shared package, the same way
  * `bank.ts` was.
  *
- * ── THE ORDERING IS THE PRODUCT ─────────────────────────────────────────────
+ * ── THE ORDERING IS THE PRODUCT
  *
  * A loan is a leveraged position taken with the reserve's money. §8.1's sequence
  * is load-bearing, not descriptive, and each step is a separate transaction on
@@ -83,8 +83,6 @@ function requireId(name: string, value: string): void {
     throw new InvalidEntryError(`${name} must be a non-blank id`);
   }
 }
-
-// ── Collateral ───────────────────────────────────────────────────────────────
 
 export interface LoanCollateralInput {
   loanId: string;
@@ -159,8 +157,6 @@ export function loanCollateralRelease(input: LoanCollateralInput): PostRequest {
     ],
   };
 }
-
-// ── Principal ────────────────────────────────────────────────────────────────
 
 export interface LoanDrawInput {
   loanId: string;
@@ -252,8 +248,6 @@ export function loanRepay(input: LoanRepayInput): PostRequest {
   };
 }
 
-// ── Liquidation ──────────────────────────────────────────────────────────────
-
 export interface LoanLiquidationInput {
   loanId: string;
   userId: string;
@@ -320,7 +314,7 @@ export interface LoanLiquidationInput {
 /**
  * ONE RUNG of a liquidation: seize, sell, repay — as a single transaction.
  *
- * ── WHY THIS IS ONE TRANSACTION AND NOT THREE ───────────────────────────────
+ * ── WHY THIS IS ONE TRANSACTION AND NOT THREE
  *
  * The obvious implementation is: release collateral to the borrower's available
  * balance, place a sell order, apply the proceeds. It is wrong, and it is wrong
@@ -336,7 +330,7 @@ export interface LoanLiquidationInput {
  * which the borrower can touch it, and no instant at which the buyer holds
  * collateral they have not paid for.
  *
- * ── SUM-TO-ZERO ACROSS TWO ASSETS ───────────────────────────────────────────
+ * ── SUM-TO-ZERO ACROSS TWO ASSETS
  *
  * `assertBalanced` checks per asset, so both halves must close independently:
  * the collateral leg moves `collateralSold` from borrower to buyer, and the debt

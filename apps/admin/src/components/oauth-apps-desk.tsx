@@ -39,7 +39,7 @@ function chipTone(status: OAuthReviewStatus): string {
   return status === 'approved' ? 'live' : status === 'suspended' ? 'danger' : 'warn';
 }
 
-export function ReviewForm({
+function ReviewForm({
   app,
   decision,
   onDone,

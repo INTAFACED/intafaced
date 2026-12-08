@@ -16,6 +16,9 @@ import {
   IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 } from '@intafaced/contracts/identity-trusted-devices-procedures';
 import { useMounted } from '../../shared/outside';
+import { deviceName } from './devices-api';
+
+const named = (label: string) => deviceName({ userAgent: label, device: label }) ?? label;
 
 type Pending = { kind: 'remove'; id: string; label: string } | { kind: 'approve'; id: string; label: string };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -137,12 +140,12 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
           <ul data-testid="security__rows">
             {state.waiting.map((row) => (
               <li key={row.flowId} data-testid="security__row">
-                <span>{t('waitingRow', { device: row.label, time: stamp(row.createdAt, timeZone) })}</span>
+                <span>{t('waitingRow', { device: named(row.label), time: stamp(row.createdAt, timeZone) })}</span>
                 <Button
                   tone="secondary"
                   disabled={busy}
-                  aria-label={t('approveLabel', { device: row.label })}
-                  onClick={() => open({ kind: 'approve', id: row.flowId, label: row.label })}
+                  aria-label={t('approveLabel', { device: named(row.label) })}
+                  onClick={() => open({ kind: 'approve', id: row.flowId, label: named(row.label) })}
                 >
                   {t('approve')}
                 </Button>
@@ -158,7 +161,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
           {state.devices.map((device) => (
             <li key={device.id} data-testid="security__row">
               <div>
-                <strong>{device.label}</strong>{' '}
+                <strong>{named(device.label)}</strong>{' '}
                 {device.current && (
                   <span data-testid="security__ref" className="lt-ref">
                     {t('thisDevice')}
@@ -183,7 +186,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
                 <Button
                   tone="secondary"
                   disabled={busy}
-                  aria-label={t('confirmLabel', { device: device.label })}
+                  aria-label={t('confirmLabel', { device: named(device.label) })}
                   onClick={() => void confirmSignIn(device.id)}
                 >
                   {t('confirm')}
@@ -192,8 +195,8 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
               <Button
                 tone="secondary"
                 disabled={busy}
-                aria-label={t('removeLabel', { device: device.label })}
-                onClick={() => open({ kind: 'remove', id: device.id, label: device.label })}
+                aria-label={t('removeLabel', { device: named(device.label) })}
+                onClick={() => open({ kind: 'remove', id: device.id, label: named(device.label) })}
               >
                 {t('remove')}
               </Button>

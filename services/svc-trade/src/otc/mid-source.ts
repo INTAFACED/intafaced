@@ -108,7 +108,7 @@ function isPositiveLedgerMid(mid: string): boolean {
 /**
  * Ops-published map stamped at boot.
  *
- * ── SOCKET §13 · `socket.otc-mid-feed` (see mid-feed.ts) ─────────────────────
+ * ── SOCKET §13 · `socket.otc-mid-feed` (see mid-feed.ts)
  *
  * This is a FIXED price read once at boot. `asOf` is the boot stamp, so the
  * desk law's `maxMidAgeSeconds` makes the map go dark after that window —

@@ -30,7 +30,7 @@ export async function fetchVerification(ticketId: string, signal?: AbortSignal):
   }
 }
 
-export function readVerificationReply(raw: unknown): VerificationReply {
+function readVerificationReply(raw: unknown): VerificationReply {
   if (isRecord(raw) && raw.ok === true && typeof raw.summary === 'string') return { ok: true, summary: raw.summary };
   // A refusal is read by the desk's one strict reader; anything it does not know is "outcome not known".
   const read = readClaimReply(raw);

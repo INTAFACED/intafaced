@@ -143,14 +143,10 @@ describe('Home work list (HM-dashboard-03)', () => {
     expect(workList(config(), all(ready(), ready(), ready()))).toMatchObject({ items: [], missing: [] });
   });
 
-  it("takes an owner's verify-first refusal as covered by identity's verification item, and only then", () => {
+  it("takes an owner's verify-first refusal as nothing of theirs to list yet, with or without a verification item", () => {
     const verifyFirst: SourceRead = { state: 'failed', code: 'denied.kyc_required', status: 403 };
     expect(workList(config(), all(ready(verify), verifyFirst, verifyFirst))).toMatchObject({ items: [verify], missing: [] });
-    // Without the verification item a verify-first refusal is still a source Home could not check.
-    expect(workList(config(), all(ready(), verifyFirst, ready()))).toMatchObject({
-      items: [],
-      missing: [{ source: 'bank', state: 'failed', code: 'denied.kyc_required' }],
-    });
+    expect(workList(config(), all(ready(), verifyFirst, ready()))).toMatchObject({ items: [], missing: [] });
     // A KYC-sounding code on an outage is not a verify-first answer.
     expect(
       workList(config(), all(ready(verify), { state: 'failed', code: 'kyc.provider_unavailable', status: 503 }, ready())),

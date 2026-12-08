@@ -7,9 +7,7 @@
  *
  * Does not call matching itself; inject depth reader (svc-matching port).
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE MID USED TO BE SIZE-BLIND
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `bestFromDepth` read `depth.bids[0]?.[0]` and `depth.asks[0]?.[0]` — the PRICE
  * at each best level — and threw away the QUANTITY at index 1 entirely. So one
@@ -41,9 +39,7 @@
  * dust through the real order path of a market whose floor permits it, so that the
  * refusal being tested is this one and not a listing parameter standing in for it.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * SO: A BOOK TOO THIN TO BE WORTH ANYTHING IS NOT A QUOTE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * A side whose best level carries less than `minBestLevelNotional` is treated as
  * ABSENT, not as cheap. One side absent makes the book one-sided, and a
@@ -66,9 +62,7 @@
  * the answer this codebase has already chosen twice for the same shape of
  * problem.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * AN ABSOLUTE FLOOR CANNOT GATE AN UNBOUNDED PAYOUT
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * Every paragraph above is still true and all of them together were still
  * insufficient, and the gap was measured: **190,000 USDT out of the profit pot
@@ -87,7 +81,7 @@
  * which the same arithmetic works, and makes ordinary markets unquotable on the
  * way past.
  *
- * ── THE RELATIONSHIP, AND THE ARGUMENT FOR IT ───────────────────────────────
+ * ── THE RELATIONSHIP, AND THE ARGUMENT FOR IT
  *
  * **A best level may back a mark that authorises a payout on a position of size
  * S only if that level carries at least `minBestLevelBpsOfNotional` of S.**
@@ -149,9 +143,7 @@
  * the same reason: it MEASURES depth for the ladder, it does not authorise a
  * payout, so it runs the absolute floor only.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE NUMBERS ARE RISK PARAMETERS AND THEY ARE THE OWNER'S
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `docs/adr/2026-08-05-futures-risk-and-mark-law.md` reserves "any leverage or
  * margin parameter beyond §1's stated defaults" to the owner (`DIRECTION` §8

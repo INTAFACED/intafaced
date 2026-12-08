@@ -297,9 +297,7 @@ function GridWizard({
           <DecimalInput label={t('Upper price')} value={upper} onValueChange={setUpper} precision={8} unit={market?.quote || undefined} />
           {preview.kind === 'levels' ? (
             <section aria-label={t('Planned levels')}>
-              <p className="cb-note-body">
-                {t('{count} levels. The service plans the real ones when the bot starts.', { count: String(preview.prices.length) })}
-              </p>
+              <p className="cb-note-body">{t('Grid levels note', { count: String(preview.prices.length) })}</p>
               <ol className="cb-levels" data-testid="grid-plan">
                 {preview.prices.map((price, i) => (
                   <li key={`${i}-${price}`}>{displayAmount(price)}</li>

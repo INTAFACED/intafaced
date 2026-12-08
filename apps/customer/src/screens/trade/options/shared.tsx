@@ -7,7 +7,7 @@ import { roomWords } from '../rooms/refusals';
 import { optionsCopy } from './copy';
 
 /** Where a signed-out person is sent to carry on with this room. */
-export function loginHref(): string {
+function loginHref(): string {
   return `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
 }
 

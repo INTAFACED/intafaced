@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { HL_TESTNET_WALLET_NODE, liveTestNetworkRefusal, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
 import opsService from '../scripts/local-stack-services/ops.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
-import protocolService from '../scripts/local-stack-services/protocol.mjs';
+import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import { AGENTS_INVITE_PREFIX, GRANT } from './beta-invited.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
 import fs from 'node:fs';
@@ -982,4 +982,53 @@ test('#12399: the round counts a tester seen through the front on any request, n
   fs.writeFileSync(paths.seen, JSON.stringify({ tokens: { [alice]: new Date(now - 60_000).toISOString() } }));
   assert.equal(testersOn(paths, now), 1, 'a passkey sign-in a minute ago holds the beta');
   fs.rmSync(dir, { recursive: true });
+});
+
+test("#13948: the agents' own walks (zenyoda… tokens) are never testers, so with only them seen the beta follows main", async () => {
+  const { recordInvited } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-testers-agents-'));
+  const paths = betaPaths(dir);
+  const now = Date.parse('2026-12-06T00:32:00Z');
+  const walk = `${AGENTS_INVITE_PREFIX}-service-walk-1a2b3c4d5e`;
+  const ready = `${AGENTS_INVITE_PREFIX}33-pm-me-4d5e6f7a8b`;
+  for (const t of [walk, ready]) recordInvited(paths.invited, t, new Date(now - 3 * 24 * 3_600_000));
+  fs.writeFileSync(
+    paths.seen,
+    JSON.stringify({ tokens: { [walk]: new Date(now - 60_000).toISOString(), [ready]: new Date(now - 3_600_000).toISOString() } }),
+  );
+  assert.equal(testersOn(paths, now), 0, 'an agent walk seen a minute ago is not a tester');
+  const due = host.moveDue({ testers: testersOn(paths, now), now, updatedAt: '2026-12-05T20:06:00Z' });
+  assert.equal(due.due, true, `main follows each merge, not the daily slot: ${due.why}`);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("a tester's signed venue connection on the beta lasts a day, not the journeys' minute (#14305)", () => {
+  const protocolEnvWith = (stack) => {
+    const prev = { ...process.env };
+    try {
+      delete process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS;
+      Object.assign(process.env, stack);
+      return protocolService({
+        c: () => ({}),
+        secrets: { internal: 'x'.repeat(40) },
+        dbUrl: () => 'postgres://x',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { protocol: 1, 'test-wallet-provider': 14561 },
+        UNUSED: 'http://127.0.0.1:1',
+        CUSTOMER_ORIGIN: 'http://127.0.0.1:3210',
+        CUSTOMER_LOCALHOST_ORIGIN: 'http://localhost:3210',
+      }).env();
+    } finally {
+      for (const k of Object.keys(process.env)) if (!(k in prev)) delete process.env[k];
+      Object.assign(process.env, prev);
+    }
+  };
+  // The beta's own settings reach svc-protocol: a connection signed at 8:45:04 is live until 8:45:04 the next day.
+  const beta = protocolEnvWith(stackSettings(betaPaths('/home/x')));
+  const seconds = Number(/^TEST:(\d+)$/.exec(beta.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS)?.[1]);
+  assert.equal(seconds, 86_400, 'the beta signs a TEST connection for a day');
+  assert.ok(seconds <= 30 * 86_400, "inside svc-protocol's 30-day ceiling");
+  // A journey stack keeps its one minute, so J-wallet-09's expiry step still waits only a minute.
+  assert.equal(protocolEnvWith({}).PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, 'TEST:60');
+  assert.throws(() => venueConnectionTtl('a day'), /whole seconds/);
 });

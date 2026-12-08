@@ -83,7 +83,7 @@ export function channelCatalogBoardCard(): {
 }
 
 /** L3 — catalog status line. */
-export function channelCatalogStatusLine(): string {
+function channelCatalogStatusLine(): string {
   const c = channelCatalogBoardCard();
   return `total=${c.total} outOfApp=${c.outOfApp} inapp=${c.inappAlways ? '1' : '0'}`;
 }

@@ -29,8 +29,6 @@ export const moreCopy = defineCopy('more', {
   'Journal line': 'Your closed futures trades',
   'Risk tile': 'Risk rules',
   'Risk line': 'A daily loss limit on your venue account',
-  'Downloads tile': 'Data downloads',
-  'Downloads line': 'Historical tick, book and trade files',
   Help: 'Help',
   'Learn and build': 'Learn and build',
   'Markets and assets': 'Markets and assets',

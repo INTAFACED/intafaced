@@ -55,7 +55,7 @@ assert.deepEqual(stray(factsImports), [], 'local-test-facts.mjs imports node bui
 // Every script that kept a name hands out the facts' own value.
 const facts = await import('./local-test-facts.mjs');
 const kept = {
-  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestDeviceCookie', 'localTestAdminDeviceCookie'],
+  './local-test-device.mjs': ['LOCAL_TEST_DEVICE_KEY', 'localTestDeviceState', 'localTestAdminDeviceCookie'],
   './local-test-state.mjs': ['localStackState'],
   './local-test-founders.mjs': ['FOUNDER_VAULT_NAME'],
   './local-test-entry.mjs': ['OUTBOX_NAME'],
@@ -68,7 +68,6 @@ const kept = {
     'HOME_VENUE_ASSET',
     'HOME_VENUE_AMOUNT',
     'HOME_NOTICE_TITLE',
-    'HOME_NOTICE_BODY',
     'HOME_NOTICE_DAYS',
   ],
   './local-stack-services/bank.mjs': ['LOCAL_TEST_SANCTIONED_ADDRESS'],

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One review round before a pull request opens (AGENTS.md, How work flows 5): writes the CI review's own inputs for this
+ * One review round before a pull request opens: writes the CI review's own inputs for this
  * branch, by the CI review's own diff step (tooling/ci/ci-review.mjs writeReviewInputs, the test part included when the
  * change touches a journey test or the code they run on), from local git instead of the compare API. One read-only agent
  * on the CI review's model answers `prompt.txt` by `schema.json`, reading the default branch as `reads.txt` says.
@@ -59,15 +59,17 @@ export function wordsAt(clone, ref) {
 }
 
 /** readOwnerRecord's `get`, served from a project-state clone's `ref` through git, so the owner's record needs no token. */
-export const ownerGetAt = (clone, ref) => {
+const ownerGetAt = (clone, ref) => {
   const git = (...a) =>
     execFileSync('git', ['-C', clone, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
   const sha = git('rev-parse', `${ref}^{commit}`).trim();
   return async (path) => {
     if (path.endsWith('/commits/main')) return { status: 200, text: sha };
-    const m = /\/contents\/([^?]+)\?ref=/.exec(path);
+    const m = /\/contents\/([^?]+)\?ref=([^&]+)/.exec(path);
+    // A pinned ref (OWNER.md's attic commit) is served at that ref; any other read at the clone's commit.
+    const at = /^[0-9a-f]{40}$/.test(m[2]) ? m[2] : sha;
     try {
-      return { status: 200, text: git('show', `${sha}:${m[1]}`) };
+      return { status: 200, text: git('show', `${at}:${m[1]}`) };
     } catch {
       return { status: 404, text: '' };
     }

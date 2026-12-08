@@ -205,8 +205,6 @@ const MAY_MOVE: Record<PayDepositTravelRuleState, readonly PayDepositTravelRuleS
 export class DepositTravelRuleService {
   constructor(private readonly deps: DepositTravelRuleDeps) {}
 
-  // ── owner rules ─────────────────────────────────────────────────────────────
-
   async setRule(actor: string, input: InboundRuleSetInput): Promise<InboundRuleView> {
     const [row] = await this.deps.sql<RuleRow[]>`
       INSERT INTO pay.travel_rule_inbound_rule_events (asset_id, applies, threshold, fields, reason, set_by)
@@ -222,8 +220,6 @@ export class DepositTravelRuleService {
         FROM pay.travel_rule_inbound_rule_events ORDER BY asset_id, seq DESC`;
     return rows.map(ruleView);
   }
-
-  // ── records ─────────────────────────────────────────────────────────────────
 
   private async load(q: Queryable, depositId: string, lock = false): Promise<RecordRow | undefined> {
     // Lock in its own statement, then read the latest event afresh (as the outbound record does). The deposit row is locked

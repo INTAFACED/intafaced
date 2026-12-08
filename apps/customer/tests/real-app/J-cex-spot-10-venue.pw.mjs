@@ -581,11 +581,11 @@ test(`${J} #4 fills where the venue charges no fee, and where the venue pays a r
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   // The wallet comes back on its own after the load (no prompt): the desk is the person's before its history is read.
   await expect(page.getByTestId('venue-wallet-address')).toHaveText(s.owner, { timeout: 20_000 });
-  // And its reads of the person's account have answered: the rested order is listed, Filled, under Open orders.
-  await expect(page.getByTestId('venue-open-orders').locator(`a[href="/trade/orders/${rested.venueClientOrderId}"]`)).toBeVisible({
+  // And its reads of the person's account have answered: the rested order is listed, Filled, under Trade history.
+  await bottomTab(page, 'Trade history');
+  await expect(page.getByTestId('venue-finished-orders').locator(`a[href="/trade/orders/${rested.venueClientOrderId}"]`)).toBeVisible({
     timeout: 20_000,
   });
-  await bottomTab(page, 'Trade history');
   const rebateRow = page.getByTestId('venue-fills').locator(`tr[data-fill="${rebateFill.fillId}"]`);
   await expect(rebateRow.locator('[data-cell="venue-fee"]')).toHaveText('Venue rebate 0.01');
   await expect(rebateRow.locator('[data-cell="venue-fee"] [data-fee="rebate"]')).toHaveAttribute('data-rebate', '0.01');
@@ -937,10 +937,10 @@ test(`${J} #10 receives a fee-change notice before a new schedule version takes 
 
     // On the desk: Trade history shows fill1's placement builder fee, and a new order previews and signs under v2 (3 bps).
     await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
-    await expect(page.getByTestId('venue-open-orders').locator(`a[href="/trade/orders/${order1.venueClientOrderId}"]`)).toBeVisible({
+    await bottomTab(page, 'Trade history');
+    await expect(page.getByTestId('venue-finished-orders').locator(`a[href="/trade/orders/${order1.venueClientOrderId}"]`)).toBeVisible({
       timeout: 20_000,
     });
-    await bottomTab(page, 'Trade history');
     const fill1Row = page.getByTestId('venue-fills').locator(`tr[data-fill="${fill1.fillId}"]`);
     await expect.poll(async () => sameDecimal(await fill1Row.locator('[data-cell="builder-fee"]').innerText(), fee1Builder)).toBe(true);
     await expect.poll(async () => sameDecimal(await fill1Row.locator('[data-cell="venue-fee"]').innerText(), fee1Venue)).toBe(true);

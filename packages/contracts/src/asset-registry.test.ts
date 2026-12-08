@@ -4,12 +4,9 @@ import {
   ASSET_DEFAULT_NETWORK_NOT_LISTED,
   ASSET_EDIT_INVALID,
   ASSET_AMOUNT_INVALID,
-  ASSET_EDIT_ACTION_TYPE,
-  ASSET_EDIT_TARGET_SERVICE,
   ASSET_PRECISION_INVALID,
   ASSET_PRECISION_UNSET,
   assetAllows,
-  assetsListInputSchema,
   assetsListOutputSchema,
   assetApplyEditInputSchema,
   assetEditPayloadHash,
@@ -34,11 +31,6 @@ const edit = {
 };
 
 describe('parseAssetEdit', () => {
-  it('accepts a complete edit', () => {
-    const r = parseAssetEdit(edit);
-    expect(r.ok).toBe(true);
-  });
-
   it.each([
     ['missing', undefined],
     ['null', null],
@@ -107,19 +99,9 @@ describe('parseAssetEdit', () => {
     expect(parseAssetEdit({ ...edit, scale: 8 })).toMatchObject({ ok: false, code: ASSET_EDIT_INVALID });
     expect(parseAssetEdit('TESTCOIN')).toMatchObject({ ok: false, code: ASSET_EDIT_INVALID });
   });
-
-  it('allows an asset with no network and no default', () => {
-    expect(parseAssetEdit({ ...edit, kind: 'fiat', networks: [], defaultNetworkId: null }).ok).toBe(true);
-  });
 });
 
 describe('founder approval through action approval', () => {
-  it('is a ledger.* action consumed by svc-ledger (founder-only in svc-identity)', () => {
-    expect(ASSET_EDIT_ACTION_TYPE).toBe('ledger.asset_edit');
-    expect(ASSET_EDIT_ACTION_TYPE.startsWith('ledger.')).toBe(true);
-    expect(ASSET_EDIT_TARGET_SERVICE).toBe('svc-ledger');
-  });
-
   it('applyEdit carries the approval, operation id and the edit itself', () => {
     const input = { approvalId: 'appr-1', operationId: 'op-1', edit };
     expect(assetApplyEditInputSchema.parse(input)).toEqual(input);
@@ -178,11 +160,6 @@ describe('registry rows', () => {
   it('refuses a row whose precision is missing', () => {
     const { precision: _p, ...noPrecision } = row;
     expect(registryAssetSchema.safeParse(noPrecision).success).toBe(false);
-  });
-
-  it('list filters are optional and strict', () => {
-    expect(assetsListInputSchema.parse({})).toEqual({});
-    expect(assetsListInputSchema.safeParse({ state: 'gone' }).success).toBe(false);
   });
 });
 

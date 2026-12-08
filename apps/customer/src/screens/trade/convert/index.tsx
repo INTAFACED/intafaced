@@ -19,6 +19,7 @@ import { TradingHoldReason } from '../../../features/account/TradingHoldReason';
 import { useSession } from '../../../features/session/session';
 import { createToolApi } from '../../../features/trade/tool-api';
 import { useVenueMode } from '../../../features/trade/use-venue-mode';
+import { VenueReconnecting } from '../../../features/trade/venue-loading';
 import { shownCode } from '../../../shared/reference';
 import { AssetPicker, type PickerItem } from '../buy/AssetPicker';
 import { usePendingNote } from '../buy/order-flow';
@@ -35,7 +36,8 @@ import { OTC_DESK_ID, OtcConvert } from './OtcConvert';
 import { RecentConversions } from './RecentConversions';
 import { RouteCard } from './RouteCard';
 import { useConvertPairs } from './use-pairs';
-import { VenueConvertRoom } from './VenueConvert';
+import { VenueConvertRoom, type VenueConvertParts } from './VenueConvert';
+import './convert.css';
 
 const ACTIVITY_HREF = '/money/activity?tab=all';
 /** "Available" shows the whole balance, as Money does (up to 8 places); only Max rounds down to the lot (critic M5). */
@@ -109,10 +111,11 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
   const venue = useVenueMode();
 
   let card: React.ReactNode;
-  if (venue.mode === 'on') card = <VenueConvertRoom mode={venue} asked={{ from: asked.from, to: asked.to }} />;
+  if (venue.mode === 'on') card = null;
   else if (venue.mode === 'checking')
     card = (
       <div data-testid="cvt-card--skeleton" className="lt-stack" aria-busy="true">
+        <VenueReconnecting mode={venue} />
         <Skeleton shape="form" count={4} />
       </div>
     );
@@ -151,7 +154,7 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
 
   const pairText = shown && venue.mode === 'off' ? t('{from} to {to}', { from: shown.from, to: shown.to }) : '';
 
-  return (
+  const page = ({ form, side }: VenueConvertParts) => (
     <div data-testid="if-convert" className="lt-stack">
       <FlowTemplate
         title={t('Convert')}
@@ -170,14 +173,10 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
         headingMarks={{ 'data-testid': 'cvt-hero' }}
         section={<TradeSubNav />}
         state={{ kind: 'ready' }}
-        step={
-          <div className="lt-stack">
-            {card}
-            {signedIn && venue.mode === 'off' ? <RecentConversions /> : null}
-          </div>
-        }
+        step={<div className="lt-stack">{form}</div>}
         summary={
           <div className="lt-stack">
+            {side}
             <OtcConvert />
             <section data-testid="cvt-faq" className="lt-stack" aria-labelledby="cvt-faq-title">
               <h2 id="cvt-faq-title">{t('Questions')}</h2>
@@ -200,6 +199,17 @@ export default function TradeConvertScreen({ search }: ScreenProps) {
       />
     </div>
   );
+
+  if (venue.mode === 'on') return <VenueConvertRoom mode={venue} asked={{ from: asked.from, to: asked.to }} layout={page} />;
+  return page({
+    form: (
+      <>
+        {card}
+        {signedIn && venue.mode === 'off' ? <RecentConversions /> : null}
+      </>
+    ),
+    side: null,
+  });
 }
 
 type Reviewing = { quote: Quote; changed: boolean } | null;
@@ -549,7 +559,7 @@ function ConvertCard({
     );
 
   return (
-    <section data-testid="cvt-card" className="lt-stack" aria-label={t('Convert')}>
+    <section data-testid="cvt-card" className="lt-stack cvt-ticket" aria-label={t('Convert')}>
       <div data-testid="cvt-card__head" className="lt-toolbar">
         <h2>{t('Convert')}</h2>
         <a className="lt-link" href={ACTIVITY_HREF} aria-label={t('Conversion history')}>
@@ -581,7 +591,7 @@ function ConvertCard({
       ) : (
         <>
           <div className="lt-stack">
-            <div className="lt-stack" data-testid="from-field">
+            <div className="lt-stack cvt-row" data-testid="from-field">
               <span className="lt-hint">{t('From')}</span>
               <div className="lt-toolbar">
                 <Button tone="secondary" onClick={() => setPicker('from')} aria-label={t('Change From asset')}>
@@ -626,7 +636,7 @@ function ConvertCard({
               </Button>
             </div>
 
-            <div className="lt-stack" data-testid="to-field">
+            <div className="lt-stack cvt-row" data-testid="to-field">
               <span className="lt-hint">{t('To')}</span>
               <div className="lt-toolbar">
                 <Button tone="secondary" onClick={() => setPicker('to')} aria-label={t('Change To asset')}>

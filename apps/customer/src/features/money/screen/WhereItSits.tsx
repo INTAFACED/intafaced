@@ -18,7 +18,7 @@ import { shortOrderId, type WalletRead } from './where-it-sits';
 import { whereCopy } from './where-it-sits-copy';
 import { assetName, moneyCopy } from './copy';
 import { VALUATION_REFRESH_MS, usePartnerStanding, useStanding, venueTotals, type PartnerRead, type VenueRead } from './standing-data';
-import type { Standing, ValuedPart } from './standing';
+import { collateralPar, type Standing, type ValuedPart } from './standing';
 import type { MoneyView } from './portfolio-source';
 import { StandingTotal, dollars } from './StandingTotal';
 import { ChangeLine, Shown, signOf } from './money-parts';
@@ -27,6 +27,7 @@ import { WhereTiles } from './WhereTiles';
 import { ValuationNote } from './ValuationNote';
 import { Movers, spokenOf } from './Movers';
 import { clockTime } from '../../../shared/time';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
@@ -457,20 +458,23 @@ function entriesHrefOf(valued: ValuedPart | undefined, asset: string, entriesHre
 function AssetCell({
   asset,
   label,
+  name: named,
   entries,
   t,
 }: {
   asset: string;
   label?: string;
+  /** The line under the symbol, when the asset's own full name is not what tells the row apart. */
+  name?: string;
   entries: { href: string; source: string } | null;
   t: T;
 }) {
   const money = moneyCopy.useCopy();
-  const name = assetName(asset, money);
+  const name = named ?? assetName(label ?? asset, money);
   return (
     <td data-label={t('Asset')}>
       <span className="lt-cell-name">
-        <AssetIcon asset={asset} />
+        <AssetIcon asset={label ?? asset} />
         <span>
           <span className="money-where__asset">
             <strong>{label ?? asset}</strong>
@@ -804,9 +808,15 @@ function VenueSource({
             const source = t('Source venue', { venue: venueName });
             const href = entriesHrefOf(valued, row.asset);
             const trade = buyHref(row.asset, null, false);
+            const par = collateralPar(row.asset);
             return (
               <tr key={row.asset} data-asset={row.asset}>
-                <AssetCell asset={row.asset} entries={href ? { href, source } : null} t={t} />
+                <AssetCell
+                  asset={row.asset}
+                  {...(par ? { label: par, name: t('Perp account') } : {})}
+                  entries={href ? { href, source } : null}
+                  t={t}
+                />
                 <td data-cell="free" data-label={t('Free')} data-align="end" className="lt-num">
                   {displayAmount(row.free)}
                 </td>
@@ -1047,6 +1057,10 @@ function PartnerSource({
       />
       {read.state === 'reading' ? (
         <p className="lt-hint">{t('Reading')}</p>
+      ) : read.state === 'unread' && read.verify ? (
+        <div data-testid="partner-verify-first">
+          <VerifyFirstNote />
+        </div>
       ) : read.state === 'unread' ? (
         <p role="alert">{t('Partner read failed')}</p>
       ) : (

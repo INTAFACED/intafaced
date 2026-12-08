@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SessionProvider } from '../../../features/session/session';
 import { WalletProvider } from '../../../features/protocol/wallet/WalletProvider';
 import type { DiscoveredWallet } from '../../../features/protocol/wallet/eip1193';
@@ -97,60 +95,48 @@ afterEach(() => {
   announce = null;
 });
 
-describe('VenueAccountPanel stays inside the narrow desk ticket column', () => {
-  it('renders the connected wallet address with wrapping monospace (`lt-mono`), never non-wrapping `lt-num`', async () => {
+describe('Flatten’s note says "all" only when it is all', () => {
+  async function panel(free: string, lot: string, onFlatten: (amount: string, left: string) => void) {
     installConnectedWallet(WIDE_ADDR);
+    const held: AsOf<VenueBalance[]> = { ...BALANCES, value: [BALANCES.value[0]!, { ...BALANCES.value[1]!, free, total: free }] };
     await act(async () => {
       root.render(
         <SessionProvider>
           <WalletProvider>
             <VenueAccountPanel
               status={STATUS}
-              market={MARKET}
-              balances={BALANCES}
+              market={{ ...MARKET, lotSize: lot }}
+              balances={held}
               onDeposit={() => undefined}
               onWithdraw={() => undefined}
-              onFlatten={() => undefined}
+              onFlatten={onFlatten}
               withdrawal={null}
             />
           </WalletProvider>
         </SessionProvider>,
       );
     });
-    const addr = host.querySelector('[data-testid="venue-wallet-address"]');
-    expect(addr?.textContent).toBe(WIDE_ADDR);
-    expect(addr?.classList.contains('lt-mono')).toBe(true);
-    expect(addr?.classList.contains('lt-num')).toBe(false);
+    await vi.waitFor(() => expect(host.querySelector('[data-testid="venue-flatten-note"]')).not.toBeNull());
+    return host.querySelector('[data-testid="venue-flatten-note"]')!.textContent;
+  }
 
-    // Confirm the kit rule `lt-mono` breaks anywhere and does not set `white-space: nowrap`.
-    const templatesCss = readFileSync(resolve(process.cwd(), '../../packages/ui/src/lit/templates/templates.css'), 'utf8');
-    const monoBlock = templatesCss.match(/\.lt-mono\s*\{[^}]*\}/)?.[0] ?? '';
-    expect(monoBlock).toContain('overflow-wrap: anywhere');
-    expect(monoBlock).not.toContain('white-space: nowrap');
+  it('2.9979 free on a step of 1: the note names 2 sold and 0.9979 unsold, and Flatten asks for exactly those', async () => {
+    const asked = vi.fn();
+    const note = await panel('2.9979', '1', asked);
+    expect(note).toBe(
+      'Flatten sells 2 JSEAA4026C in one reviewed market sell. The venue sells JSEAA4026C only in steps of 1, so 0.9979 JSEAA4026C stays unsold in your venue account.',
+    );
+    expect(note).not.toMatch(/\ball\b/u);
+    const flatten = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Flatten JSEAA4026C')!;
+    await act(async () => flatten.click());
+    expect(asked).toHaveBeenCalledWith('2', '0.9979');
   });
 
-  it('stacks the Flatten note and button outside the two-column `.lt-kv` row so a long symbol never spills past the panel', async () => {
-    installConnectedWallet(WIDE_ADDR);
-    await act(async () => {
-      root.render(
-        <SessionProvider>
-          <WalletProvider>
-            <VenueAccountPanel
-              status={STATUS}
-              market={MARKET}
-              balances={BALANCES}
-              onDeposit={() => undefined}
-              onWithdraw={() => undefined}
-              onFlatten={() => undefined}
-              withdrawal={null}
-            />
-          </WalletProvider>
-        </SessionProvider>,
-      );
-    });
-    const account = host.querySelector('[data-testid="venue-account"]');
-    const flatten = [...(account?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Flatten JSEAA4026C');
-    expect(flatten).toBeDefined();
-    expect(flatten?.closest('dl.lt-kv')).toBeNull();
+  it('3 free on a step of 1: all of it is sold, and the note says so', async () => {
+    const asked = vi.fn();
+    expect(await panel('3', '1', asked)).toBe('Flatten sells all your free JSEAA4026C in one reviewed market sell.');
+    const flatten = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Flatten JSEAA4026C')!;
+    await act(async () => flatten.click());
+    expect(asked).toHaveBeenCalledWith('3', '0');
   });
 });

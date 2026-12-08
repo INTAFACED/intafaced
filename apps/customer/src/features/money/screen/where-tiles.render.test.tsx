@@ -6,9 +6,11 @@ vi.mock('../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { standing } from './standing';
 import type { VenueRead } from './standing-data';
 import { whereCopy } from './where-it-sits-copy';
+import { venueRows } from './where-it-sits';
 import { WhereTiles } from './WhereTiles';
 
 // TEST figures: a wallet that did not answer, a venue holding nothing and a partner holding 1,000 USDT.
@@ -67,5 +69,38 @@ describe('Withdrawable now agrees with the partner’s Withdraw, and a source th
       renderToString(<Draw partner={{ state: 'read', label: 'TEST partner bank', rows: [{ asset: 'USDT', amount: null }] }} />),
     );
     expect(html).toContain('What TEST partner bank lets you withdraw now is not known');
+  });
+});
+
+describe('Withdrawable now names the perp account’s USDC as USDC (#12908)', () => {
+  it('the venue’s recorded USDC and USDC-PERP read as one USDC, never the venue’s raw name', async () => {
+    const { t } = whereCopy.forLocale('en');
+    const rows = venueRows((await recordedVenueAccount('J-derivatives-01-hl-venue')).balances, []);
+    const html = withdrawable(
+      renderToString(
+        <WhereTiles
+          standing={standing(
+            [
+              {
+                id: 'venue',
+                label: 'TEST venue',
+                read: { state: 'read', asOf: AS_OF, rows: rows.map((r) => ({ asset: r.asset, amount: r.total })) },
+              },
+            ],
+            PRICES,
+            'USD',
+          )}
+          venue={{ data: { ...VENUE, rows }, failure: null }}
+          wallet={{ data: null, failure: { message: 'no answer' } }}
+          partner={{ state: 'none' }}
+          deposits={{ status: 'ready', data: { value: [] } }}
+          hidden={false}
+          t={t}
+        />,
+      ),
+    );
+    expect(html).toContain('Free to withdraw now: USDC.');
+    expect(html).not.toContain('PERP');
+    expect(html).toContain('data-value-usd="99.94879"');
   });
 });

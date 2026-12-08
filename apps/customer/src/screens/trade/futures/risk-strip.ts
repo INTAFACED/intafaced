@@ -119,6 +119,7 @@ export function riskOf(
 
 type RiskSizeRefusal =
   | { readonly reason: 'no_risk' | 'no_entry' | 'no_stop' | 'fee_unpublished' }
+  | { readonly reason: 'fee_unread' }
   /** The stop sits on the wrong side of the mark (or of the entry): a long's below both, a short's above both. */
   | { readonly reason: 'stop_wrong_side'; readonly against: 'mark' | 'entry'; readonly price: string }
   /** The size worked out is under the venue's smallest order: one lot, or its published smallest order value. */
@@ -134,7 +135,7 @@ type RiskSizeRefusal =
 export type RiskSize =
   { readonly ok: true; readonly size: string; readonly lossAtStop: string } | ({ readonly ok: false } & RiskSizeRefusal);
 
-/** The fee rates in basis points the size is worked out with; null is not published. */
+/** The fee rates in basis points the size is worked out with; null is not published, or not read yet (`venueUnread`). */
 export interface RiskFees {
   /** The venue's rate on the way in: the higher of its maker and taker rates, since a limit may fill either way. */
   readonly venueInBps: string | null;
@@ -142,6 +143,7 @@ export interface RiskFees {
   readonly venueOutBps: string | null;
   /** Our builder fee, charged on the way in and on the way out. */
   readonly builderBps: string | null;
+  readonly venueUnread?: boolean;
 }
 
 const BPS = SCALE * 10_000n;
@@ -190,7 +192,8 @@ export function sizeFromRisk(input: {
   const venueIn = dec(input.fees.venueInBps);
   const venueOut = dec(input.fees.venueOutBps);
   const builder = dec(input.fees.builderBps);
-  if (venueIn === null || venueOut === null || builder === null) return { ok: false, reason: 'fee_unpublished' };
+  if (builder === null) return { ok: false, reason: 'fee_unpublished' };
+  if (venueIn === null || venueOut === null) return { ok: false, reason: input.fees.venueUnread ? 'fee_unread' : 'fee_unpublished' };
   const distance = long ? sub(entry, stop) : sub(stop, entry);
   const perUnit = add(add(distance, feeAt(entry, add(venueIn, builder))), feeAt(stop, add(venueOut, builder)));
   const lots = div(div(risk, perUnit, 'floor'), lot, 'floor') / SCALE; // whole lots: SCALE is one unit, so this drops the fraction
@@ -254,4 +257,20 @@ export function restingLines(symbol: string, orders: readonly VenueOrder[]): Res
   return orders
     .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
     .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
+}
+
+/**
+ * The loss at the stop as the ticket shows it: in cents, the quote asset's display precision, rounded up so it
+ * is never understated, with both places written ("250.00"). Where a risk typed past the cent would make the rounded
+ * figure read more than that risk, the exact loss is shown instead, so "no more than your risk" stays true.
+ */
+export function lossInCents(lossAtStop: string, risk: string): string {
+  const exact = dec(lossAtStop);
+  if (exact === null) return lossAtStop;
+  const cent = SCALE / 100n;
+  const up = ((exact + cent - 1n) / cent) * cent;
+  const limit = dec(risk.trim());
+  if (limit !== null && up > limit) return lossAtStop;
+  const [whole = '0', fraction = ''] = str(up).split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
 }

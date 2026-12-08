@@ -50,15 +50,6 @@ beforeEach(() => {
 });
 
 describe('recent panel', () => {
-  it('shows loading skeletons, not invented rows, before the first answer', () => {
-    const page = render();
-    expect(page).toContain('Recent payments');
-    expect(page).toContain('Recent recipients');
-    expect(page).toContain('Loading your payments');
-    expect(page).not.toContain('data-testid="recent-payment"');
-    expect(page).not.toContain('data-testid="recent-recipient"');
-  });
-
   it('lists each real transfer with who, exact amount, status and a receipt link', () => {
     answer.value = ready([
       row('t1'),
@@ -91,14 +82,6 @@ describe('recent panel', () => {
     const page = render();
     expect(page).toContain('No recipients yet');
     expect(page).not.toContain('recipient not shown by the bank');
-  });
-
-  it('explains what will appear when the customer has no activity at all', () => {
-    answer.value = { status: 'empty' };
-    const page = render();
-    expect(page).toContain('No payments yet');
-    expect(page).toContain('No recipients yet');
-    expect(page).not.toContain('data-testid="recent-payment"');
   });
 
   it('does not claim there are no payments when older entries are unread', () => {

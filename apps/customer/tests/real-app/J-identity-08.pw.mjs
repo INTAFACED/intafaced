@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { chromium, test, expect } from './journey.mjs';
 import { localTestDeviceState } from '../../../../tooling/scripts/local-test-device.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { confirm, deskPath, free, fundedTrader, held, openDesk, openOrders, reviewLimit } from './desk.mjs';
-import { ORIGIN, api, signUpInBrowser, tool } from './stack.mjs';
+import { confirm, deskPath, free, fundedTrader, held, openDesk, openOrders, reviewLimit, signIn } from './desk.mjs';
+import { ORIGIN, api, signUpUnchecked, tool } from './stack.mjs';
 
 // J-identity-08, in the running app (docs/roadmap/journeys.json): I get verified and see what each level unlocks.
 // Starts signed in at level none on /verification. Tests titled "J-identity-08 #<n>" prove a whole step; the others
@@ -33,10 +33,20 @@ function person(prefix = 'kv') {
   return { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
 }
 
-/** A fresh TEST person, signed up in this browser, on /verification at level none. */
+/** One TEST person for each test here, at level none: every sign-up the trading checks answer holds more. */
+let newcomers = [];
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(240_000);
+  const page = await browser.newPage({ baseURL: ORIGIN });
+  newcomers = Array.from({ length: 11 }, () => person());
+  await signUpUnchecked(page, ...newcomers);
+  await page.close();
+});
+
+/** The next of them, signed in in this browser, on /verification. */
 async function atVerification(page) {
-  const who = person();
-  await signUpInBrowser(page, who);
+  const who = newcomers.pop();
+  await signIn(page, who);
   await page.goto('/verification');
   const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
   return { who, ladder, rung: (level) => ladder.locator(`[data-testid="verification__rung"][data-level="${level}"]`) };

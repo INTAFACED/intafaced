@@ -24,14 +24,14 @@ export function PayoffChart({
   if (!geometry) return null;
   return (
     <figure className="m-0 flex flex-col gap-1">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-48 w-full rounded-sm bg-panel">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-48 w-full">
         {geometry.zeroY !== null ? (
           <line
             x1="0"
             x2={W}
             y1={geometry.zeroY}
             y2={geometry.zeroY}
-            stroke="var(--if-line-stronger)"
+            stroke="var(--lit-line-strong)"
             strokeDasharray="6 6"
             vectorEffect="non-scaling-stroke"
           />
@@ -39,13 +39,13 @@ export function PayoffChart({
         <polyline
           points={geometry.line}
           fill="none"
-          stroke="var(--if-lime)"
+          stroke="var(--lit-accent)"
           strokeWidth="2"
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <figcaption className="flex justify-between text-xs text-fg-2">
+      <figcaption className="lt-label flex justify-between">
         <span>{lowLabel}</span>
         <span>{highLabel}</span>
       </figcaption>

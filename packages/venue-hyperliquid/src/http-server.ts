@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import http from 'node:http';
 import {
   USER_VENUE_READS,
+  VENUE_LANE_HEADER,
   VenueRefusalError,
   VenueWireError,
   decodeVenueWire,
@@ -10,7 +12,15 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import type { FetchLike, HyperliquidNonceSource, HyperliquidTestnetOptions, VenueWeightMinute } from './core.js';
+import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
+import {
+  PERP_COLLATERAL_ASSET,
+  type FetchLike,
+  type HyperliquidNonceSource,
+  type HyperliquidTestnetOptions,
+  type VenueWeightMinute,
+} from './core.js';
+import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
 import { HL_TESTNET_API_URL } from './signing.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -34,6 +44,27 @@ import { HyperliquidTestnetUserVenue } from './venue.js';
  * Arbitrum Sepolia), the network the customer's wallet signs a withdrawal, an agent or a builder-fee approval on.
  */
 export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
+
+/**
+ * The test network's deposit route, as the venue publishes it (Hyperliquid docs, `for-developers/api/bridge2`, read
+ * 6 Dec 2026): native USDC sent to Bridge2 on Arbitrum Sepolia is credited to the sending address's perp account. The
+ * bridge is `0x08cfc1B6b2dCF36A1480b99353A354AA8AC56f89` on testnet, the token the docs' testnet permit names
+ * (`0x1baAbB04529D43a73232B713C0FE471f7c7334d5`, symbol USDC2, 6 decimals, and the bridge's own `usdcToken()`, read
+ * from the chain the same day), and "The minimum deposit amount is 5 USDC. If you send an amount less than this, it
+ * will not be credited and be lost forever." The venue publishes no warning for other chains, so none is shown, and
+ * no confirmation count ("credited ... in less than 1 minute"). TEST money on a test network.
+ */
+export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
+  chainId: HL_TESTNET_WALLET_CHAIN_ID,
+  token: '0x1baabb04529d43a73232b713c0fe471f7c7334d5',
+  tokenDecimals: 6,
+  address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
+  asset: PERP_COLLATERAL_ASSET,
+  minimum: '5',
+  confirmations: null,
+  network: 'Arbitrum Sepolia',
+  warning: null,
+};
 
 export interface UserVenueServerInfo {
   readonly chainId: number;
@@ -158,7 +189,40 @@ export async function answerUserVenue(
 /** How often an open `/book-stream` sends a comment line when quiet, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
-/** An HTTP handler that serves one `UserVenue` (`answerUserVenue` plus `GET /book-stream` SSE). */
+/** Every read a request makes runs in the lane its `VENUE_LANE_HEADER` names (`VenueLane`, budget.ts). */
+const lanes = new AsyncLocalStorage<VenueLane>();
+/** The lane of the request being answered now: background outside one, or where it named none. */
+export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
+
+/**
+ * Opens a server-sent-events answer, hands `watch` its writer, and stops the watch (and the keepalive) when the reader
+ * leaves.
+ */
+function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch: (write: (frame: string) => void) => () => void): void {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+  res.flushHeaders();
+  const stop = watch((frame) => {
+    if (!res.writableEnded) res.write(frame);
+  });
+  const keepalive = setInterval(() => {
+    if (!res.writableEnded) res.write(': keepalive\n\n');
+  }, BOOK_STREAM_KEEPALIVE_MS);
+  keepalive.unref();
+  let closed = false;
+  const done = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(keepalive);
+    stop();
+  };
+  req.once('close', done);
+  res.once('close', done);
+}
+
+/**
+ * An HTTP handler that serves one `UserVenue` (`answerUserVenue`, plus `GET /book-stream` and `GET /trades-stream`
+ * SSE: each `data:` of the trades stream is new prints, oldest first, the first the ones held now).
+ */
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://venue');
@@ -175,53 +239,76 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
         res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its book` }));
         return;
       }
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      res.flushHeaders();
-      let last: string | null = null;
-      const write = (key: string, frame: string) => {
-        if (key === last || res.writableEnded) return;
-        last = key;
-        res.write(frame);
-      };
-      const stop = venue.watchBook(symbol, depth, {
-        onBook: (book) => {
-          const wire = encodeVenueWire(book);
-          const valueKey = userVenueAnswerJson(encodeVenueWire(book.value));
-          write(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
-        },
-        onRefusal: (refusal) => {
-          const text = JSON.stringify(refusal);
-          write(`refusal:${text}`, `event: refusal\ndata: ${text}\n\n`);
-        },
+      const book = venue.watchBook.bind(venue);
+      serveEvents(req, res, (write) => {
+        let last: string | null = null;
+        const once = (key: string, frame: string) => {
+          if (key === last) return;
+          last = key;
+          write(frame);
+        };
+        return book(symbol, depth, {
+          onBook: (b) => {
+            const wire = encodeVenueWire(b);
+            const valueKey = userVenueAnswerJson(encodeVenueWire(b.value));
+            once(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
+          },
+          onRefusal: (refusal) => {
+            const text = JSON.stringify(refusal);
+            once(`refusal:${text}`, `event: refusal\ndata: ${text}\n\n`);
+          },
+        });
       });
-      const keepalive = setInterval(() => {
-        if (!res.writableEnded) res.write(': keepalive\n\n');
-      }, BOOK_STREAM_KEEPALIVE_MS);
-      keepalive.unref();
-      let closed = false;
-      const done = () => {
-        if (closed) return;
-        closed = true;
-        clearInterval(keepalive);
-        stop();
-      };
-      req.once('close', done);
-      res.once('close', done);
+      return;
+    }
+    if (req.method === 'GET' && url.pathname === '/trades-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      if (symbol === '') {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required' }));
+        return;
+      }
+      if (!venue.watchTrades) {
+        res.writeHead(501, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its trades` }));
+        return;
+      }
+      const trades = venue.watchTrades.bind(venue);
+      serveEvents(req, res, (write) => {
+        let refused: string | null = null;
+        return trades(symbol, {
+          onTrades: (prints) => {
+            refused = null;
+            write(`data: ${userVenueAnswerJson(encodeVenueWire(prints))}\n\n`);
+          },
+          onRefusal: (refusal) => {
+            const text = JSON.stringify(refusal);
+            if (text === refused) return;
+            refused = text;
+            write(`event: refusal\ndata: ${text}\n\n`);
+          },
+        });
+      });
       return;
     }
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
+    const lane: VenueLane = req.headers[VENUE_LANE_HEADER] === 'person' ? 'person' : 'background';
     req.on('end', () => {
       const path = url.pathname;
-      answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') })
-        .then(([status, payload]) => {
-          res.writeHead(status, { 'content-type': 'application/json' });
-          res.end(userVenueAnswerJson(payload));
-        })
-        .catch((err: unknown) => {
-          res.writeHead(500, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: messageOf(err) }));
-        });
+      const answer = () =>
+        answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') });
+      lanes.run(lane, () =>
+        (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, answer) : answer())
+          .then(([status, payload]) => {
+            res.writeHead(status, { 'content-type': 'application/json' });
+            res.end(userVenueAnswerJson(payload));
+          })
+          .catch((err: unknown) => {
+            res.writeHead(500, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: messageOf(err) }));
+          }),
+      );
     });
   };
 }
@@ -271,6 +358,9 @@ export async function startHyperliquidVenueServer(
     ...((opts.live ?? !opts.fetch)
       ? {
           shareReads: true,
+          budget: BOX_WEIGHT_BUDGET,
+          lane: requestLane,
+          keepMs: BOX_HISTORY_KEEP_MS,
           // On the live network, each viewed market's book, trades and candles come from one WebSocket, which weighs
           // nothing against the address's 1,200 a minute (by REST, five desks on five markets spent 1,330).
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
@@ -284,13 +374,13 @@ export async function startHyperliquidVenueServer(
     ...(opts.nonceSource ? { nonceSource: opts.nonceSource } : {}),
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
+    ownRead: isJourneyRead,
   });
-  // The venue names no deposit route: a deposit to it is a bridge transfer on Arbitrum Sepolia, which this adapter
-  // does not read yet (`depositRoutes` is not offered), so the app shows none rather than a guessed address.
+  // A deposit is the person's own USDC transfer to the venue's bridge on Arbitrum Sepolia (J-wallet-24 #1).
   const server = http.createServer(
     userVenueHandler(venue, {
       chainId: HL_TESTNET_WALLET_CHAIN_ID,
-      deposit: null,
+      deposit: HL_TESTNET_DEPOSIT_ROUTE,
       ...(opts.source ? { source: opts.source } : {}),
       // Live, each person's own-wallet reads leave from their own browser; a replay answers every read itself.
       ...(opts.fetch ? {} : { walletReads: { baseUrl: HL_TESTNET_API_URL, perpDexs: [...(opts.perpDexs ?? [])] } }),

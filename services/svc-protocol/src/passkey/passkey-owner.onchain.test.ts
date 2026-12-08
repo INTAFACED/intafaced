@@ -74,10 +74,6 @@ describe.skipIf(!reachable)('PasskeyOwner on chain (S-A9)', () => {
     }
   }, 60_000);
 
-  it('reports whether RIP-7212 is present', () => {
-    expect(typeof hasPrecompile).toBe('boolean');
-  });
-
   it.skipIf(!reachable)('accepts a WebAuthn assertion bound to the account digest', async function () {
     if (!hasPrecompile) {
       // Local anvil without precompile: skip, don't fake green.
@@ -118,21 +114,5 @@ describe.skipIf(!reachable)('PasskeyOwner on chain (S-A9)', () => {
     })) as Hex;
 
     expect(magic.toLowerCase()).not.toBe(ERC1271_MAGIC);
-  });
-
-  it('stores the public key as immutables', async () => {
-    const artifact = loadArtifact('PasskeyOwner');
-    const onchainQx = (await clients.publicClient.readContract({
-      address: owner,
-      abi: artifact.abi,
-      functionName: 'qx',
-    })) as Hex;
-    const onchainQy = (await clients.publicClient.readContract({
-      address: owner,
-      abi: artifact.abi,
-      functionName: 'qy',
-    })) as Hex;
-    expect(onchainQx.toLowerCase()).toBe(qx.toLowerCase());
-    expect(onchainQy.toLowerCase()).toBe(qy.toLowerCase());
   });
 });

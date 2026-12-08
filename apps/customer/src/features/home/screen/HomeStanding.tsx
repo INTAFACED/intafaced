@@ -1,6 +1,5 @@
-import { Suspense, createContext, lazy, useContext, type ReactNode } from 'react';
+import { Suspense, createContext, useContext, type ReactNode } from 'react';
 import { Surface } from '@intafaced/ui/lit';
-import { classifyRefusal } from '../../../data/refusal-codes';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
@@ -9,12 +8,12 @@ import { WalletBar } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
+import { lazyRoom } from '../../../shared/lazy-room';
 import { usePartnerStanding, useStanding } from '../../money';
 import { StandingTotal } from '../../money';
 import { standingCopy } from '../../money';
-import type { Loadable } from './deps';
 
-const PayYourself = lazy(() => import('./PayYourself'));
+const PayYourself = lazyRoom(() => import('./PayYourself'));
 
 /**
  * The launch model on Home (OWNER 226; J-home-ia-01 #1): with svc-trade's user-venue door on, Home's total is where the
@@ -25,16 +24,6 @@ const PayYourself = lazy(() => import('./PayYourself'));
 export function useLaunchVenue(): VenueUp | null {
   const venue = useVenueMode();
   return venue.mode === 'on' && venue.status.available ? venue.status : null;
-}
-
-/**
- * The launch model's total, unless the person is not verified yet: while the bank refuses Home's summary for that, Home
- * keeps asking for verification where the total would be, with its Verify now (J-cex-spot-01 #1), and shows today's
- * Home until they are.
- */
-export function launchStanding(venue: VenueUp | null, portfolio: Loadable<unknown>): VenueUp | null {
-  if (!venue) return null;
-  return portfolio.status === 'refused' && classifyRefusal(portfolio.code) === 'verify' ? null : venue;
 }
 
 /** Where the person stands, read once for the whole page: the hero draws the total, the side column Spendable now. */

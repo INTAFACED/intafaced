@@ -14,8 +14,8 @@ export function useOptionsPolicy(): Loadable<OptionsPolicy> {
   return usePublicRead('options-policy', (signal) => api.optionsPolicy(signal), ROOM_INTERVALS.policy);
 }
 
-/** Only the markets the service marks as options. Spot and futures rows are dropped before anything renders. */
-export function useOptionMarkets(): Loadable<ListedMarket[]> {
+/** Only the markets the service marks as options. Spot and futures rows are dropped before anything renders. `enabled` false reads nothing. */
+export function useOptionMarkets(enabled = true): Loadable<ListedMarket[]> {
   const api = useRoomApi();
   return usePublicRead(
     'options-markets',
@@ -24,6 +24,7 @@ export function useOptionMarkets(): Loadable<ListedMarket[]> {
       return result.ok ? { ok: true, data: result.data.filter((market) => market.option) } : result;
     },
     ROOM_INTERVALS.markets,
+    enabled,
   );
 }
 

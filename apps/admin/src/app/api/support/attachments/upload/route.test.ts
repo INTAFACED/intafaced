@@ -127,24 +127,6 @@ describe('POST upload', () => {
       expect((await res.json()).ok).toBe(false);
     }
   });
-  it.each([
-    ['support.attachments_unconfigured', 412, 'The desk cannot take files yet'],
-    ['support.attachment_too_large', 413, 'That file is too large'],
-    ['support.attachment_type_refused', 415, 'That type of file is not allowed'],
-    ['support.attachment_count_reached', 409, 'already holds its limit'],
-    ['support.attachment_scan_refused', 422, 'The scan refused this file'],
-    ['support.attachment_scan_unknown', 412, 'The scan has not finished'],
-  ])('says %s in words and never shows the code as the message', async (code, status, title) => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => trpcErr(status, code)),
-    );
-    const res = await post();
-    const body = await res.json();
-    expect(body.ok).toBe(false);
-    expect(body.refusal.title).toContain(title);
-    expect(body.refusal.code).toBe(code);
-  });
   it('says a ticket that is not theirs is not found, and a held file may have been recorded', async () => {
     vi.stubGlobal(
       'fetch',

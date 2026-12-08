@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueBalance, VenueMarket, VenuePosition, VenuePreview, VenueUp } from '../../../features/trade/venue-api';
-import { recordedVenueAccount } from '../../../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 import { DeskViewProvider } from './desk-view';
 
@@ -179,7 +179,7 @@ async function sell(size: string, value: VenuePreview) {
   act(() =>
     mounted.render(
       // As /trade/perps draws it: its own desk ticket, with the estimated cost.
-      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+      <DeskViewProvider value={{ hideBalances: false, orders: {} }}>
         <VenueFuturesDesk
           mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
           symbol="XEXB-PERP"

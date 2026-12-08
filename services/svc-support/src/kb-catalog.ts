@@ -109,7 +109,7 @@ function isPublished(article: SupportKbArticle): boolean {
 /**
  * One row per id — the highest version. Search/list never duplicate identities.
  */
-export function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
+function latestById(catalog: readonly SupportKbArticle[]): SupportKbArticle[] {
   const best = new Map<string, SupportKbArticle>();
   const order: string[] = [];
   for (const article of catalog) {

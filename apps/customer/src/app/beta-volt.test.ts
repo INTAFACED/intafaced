@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaRooms, setBetaAccess } from './beta-volt';
 import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
 import { tabSpecs } from './menus';
-import { findRoom, rooms, searchRooms } from './navigation';
+import { findRoom, resolveAlias, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
@@ -47,15 +47,7 @@ describe("the beta's menus", () => {
   it("give the phone a More tile for each trading record the computer's Money and Trade menus reach (#11941)", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     // The phone's bottom tabs are plain links with no dropdown, so More is the phone's one menu (tap More, tap the tile).
-    const records = [
-      '/money/activity',
-      '/money/pnl',
-      '/trade/orders',
-      '/trade/positions',
-      '/trade/journal',
-      '/trade/risk/rules',
-      '/trade/markets/downloads',
-    ];
+    const records = ['/money/activity', '/money/pnl', '/trade/orders', '/trade/positions', '/trade/journal', '/trade/risk/rules'];
     for (const path of records) expect(shownRooms.has(path), path).toBe(true);
     // Positions reads the person's venue account, so like every venue room it waits for the venue door.
     setBetaAccess({ business: false, venue: true });
@@ -227,7 +219,7 @@ describe("the beta's menus", () => {
   it('shows the developer portal and the market data downloads on the beta, so J-cex-spot-15 can be proven there (#11177)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
-    // Every page J-cex-spot-15's steps open (#1 to #4, #6, #7 on /developers, #10 on /trade/markets/downloads), and a
+    // Every page J-cex-spot-15's steps open (#1 to #4, #6, #7 on /developers, #10 on /developers/downloads, where /trade/markets/downloads forwards), and a
     // section still waiting for its slice (/developers/fix), which shows that slice rather than being hidden.
     for (const path of [
       '/developers',
@@ -240,6 +232,7 @@ describe("the beta's menus", () => {
       '/developers/hosts',
       '/developers/status',
       '/developers/fix',
+      '/developers/downloads',
       '/trade/markets/downloads',
     ]) {
       expect(betaHides(path, betaList), path).toBe(false);
@@ -328,6 +321,10 @@ describe("the beta's menus", () => {
       ['/quant/editor', false],
       ['/money/activity', false],
       ['/trade/orders', false],
+      ['/trade/positions', false],
+      ['/trade/journal', false],
+      ['/trade/risk/rules', false],
+      ['/trade/markets/downloads', false],
     ]);
     const tabs = tabSpecs('simple', true);
     expect(tabs.find((tab) => tab.door === 'Trade')).toBeUndefined();
@@ -442,6 +439,23 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
   });
 
+  it('names the post-quantum account, which joined the launch on 4 Dec, so its room is on the beta (#14446)', () => {
+    // Main's run 20788 named J-wallet-27 #1 to #5 (/uc/safe/post-quantum) and J-home-ia-01 #4 (/bank/cards) in notOnBeta.
+    expect(LAUNCH_NAMED).toContain('J-wallet-27');
+    for (const route of ['/uc/safe/post-quantum', '/bank/cards']) expect(betaScreens.rooms).toContain(route);
+  });
+
+  it('keeps a room shown without a step through a newer report, and never one the proof count holds (#14446)', () => {
+    const kept = (betaScreens as { shownWithoutStep?: Record<string, string> }).shownWithoutStep ?? {};
+    expect(Object.keys(kept)).toEqual(['/account/investing']);
+    for (const route of Object.keys(kept)) expect(betaScreens.rooms).toContain(route);
+    const rooms4 = roomsOf as (...args: unknown[]) => string[];
+    const screens = new Map([['/bank/spaces', new Set(['J-a-01'])]]);
+    expect(rooms4(screens, findRoom, [], ['/account/investing'])).toEqual(['/account/investing', '/bank/spaces']);
+    expect(rooms4(screens, findRoom, ['/account/investing'], ['/account/investing'])).toEqual(['/bank/spaces']);
+    expect(rooms4(screens, findRoom, [], ['/no-such-room'])).toEqual(['/bank/spaces']);
+  });
+
   it('leaves out every room the proof count holds off the beta, so no beta door opens a room no step there can count (#12352)', () => {
     // beta-hides.mjs counts a room in beta-proof-held.json as hidden; a beta menu that offers one walks testers into a room
     // the proof count says they can't reach (J-home-ia-02 #1 and #2 named /bank/transfers in notOnBeta, run 15770).
@@ -484,5 +498,39 @@ describe('betaHides', () => {
     expect(betaHides('/login', list)).toBe(false);
     expect(betaHides('/register', list)).toBe(false);
     expect(list.some(([route]) => route.startsWith('portal:'))).toBe(false);
+  });
+});
+
+describe('the bare trade addresses (#13421)', () => {
+  it('opens /trade/spot on the desk and /trade/perp on Futures, and the beta shows both', () => {
+    expect(findRoom('/trade/spot')?.screen).toBe('trade/desk');
+    const perp = findRoom('/trade/perp');
+    expect(perp && resolveAlias(perp, '/trade/perp')).toBe('/trade/futures');
+    const list = betaRoomList(betaScreens.rooms, rooms);
+    expect(betaHides('/trade/spot', list)).toBe(false);
+    expect(betaHides('/trade/perp', list)).toBe(false);
+  });
+
+  it('shows a hidden bare address only with its shown `/:param` room on the same screen', () => {
+    expect(betaHides('/trade/spot', betaRoomList([], rooms))).toBe(true);
+    expect(betaHides('/trade/spot', betaRoomList(['/trade/spot/:pair'], rooms))).toBe(false);
+    // A menu's room (/charts) still needs its own step.
+    expect(betaHides('/charts', betaRoomList(['/charts/:symbol'], rooms))).toBe(true);
+    const routes = [
+      { path: '/x', area: 'trade', screen: 'a', hidden: true },
+      { path: '/x/:id', area: 'trade', screen: 'b' },
+      { path: '/y', area: 'trade', screen: 'a', hidden: true },
+      { path: '/y/:id/z', area: 'trade', screen: 'a' },
+      { path: '/w', area: 'trade', screen: 'c' },
+      { path: '/w/:id', area: 'trade', screen: 'c' },
+    ];
+    expect(betaRoomList(['/x/:id', '/y/:id/z', '/w/:id'], routes)).toEqual([
+      ['/x', false],
+      ['/x/:id', true],
+      ['/y', false],
+      ['/y/:id/z', true],
+      ['/w', false],
+      ['/w/:id', true],
+    ]);
   });
 });

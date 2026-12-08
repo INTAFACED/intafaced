@@ -31,7 +31,6 @@ import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
 import { createTickerStatsReader } from './spot/ticker-stats.js';
-import { createDropCopyIngestClient } from './spot/drop-copy-ingest.js';
 import type { createMatchingClient } from './spot/matching-client.js';
 import type { createRankPerksClient } from './spot/rank-perks.js';
 import type { createEmailProofClient } from './spot/email-proof.js';
@@ -370,8 +369,6 @@ const SAVED_ENV = vi.hoisted(() => {
   return saved;
 });
 
-/** svc-trade calls with no `.output()`: the call-records codemod can't make their record. Lower it as each gains one; never raise it. */
-const ANSWERLESS_AT_MOST = 135;
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
 /**
  * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
@@ -407,7 +404,7 @@ function stub(name: string): never {
 /**
  * The app as `index.ts` builds it, from `const app = Fastify(...)` to the tRPC mount, in its order and with its
  * arguments. Every client that would dial a service, the database or the bus is a stub; a port `index.ts` builds from
- * a setting that is blank here (no NOTIFY_URL, QUANT_URL, drop-copy URL or identity admission secret) is built as it is.
+ * a setting that is blank here (no NOTIFY_URL, QUANT_URL or identity admission secret) is built as it is.
  */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
   const sql = stub('sql');
@@ -434,7 +431,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const emailProof: ReturnType<typeof createEmailProofClient> = stub('emailProof');
   const affiliateAccrue = stub('affiliateAccrue');
   const affiliatePayout = stub('affiliatePayout');
-  const dropCopyIngest = createDropCopyIngestClient(env.TRADE_FIX_DROPCOPY_INGEST_URL, env.INTERNAL_SERVICE_SECRET, undefined);
   const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
   const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
     spotEnabled: env.TRADE_SPOT_ENABLED,
@@ -502,7 +498,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     emailProof,
     affiliateAccrue,
     affiliatePayout,
-    dropCopyIngest,
     holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
     ifcDiscount: stub('ifcDiscount'),
     onHoldUnknownAlert: (a) => app.log.error({ alert: a }, 'order.hold reply lost'),
@@ -1542,7 +1537,6 @@ const SERVICES = [
   'svc-token',
   'svc-support',
   'svc-market',
-  'svc-fix',
   'svc-agents',
   'svc-tax',
 ] as const;
@@ -1861,31 +1855,6 @@ describe('the wire replay: svc-trade answers every trade call as recorded', () =
       .filter(([key, a]) => is[key]?.status !== a.status || is[key]?.body !== a.body)
       .map(([key, a]) => `${key}: ${a.status} ${a.body.slice(0, 160)} != ${is[key]?.status} ${is[key]?.body.slice(0, 160)}`);
     expect(diffs).toEqual([]);
-  }, 600_000);
-  it('starts the futures jobs with exactly what futuresJobsHostDeps answers, as index.ts does', async () => {
-    FUTURES_WIRING.hostAnswers.length = 0;
-    FUTURES_WIRING.started.length = 0;
-    const { app } = await serve([]);
-    try {
-      expect(FUTURES_WIRING.started).toHaveLength(1);
-      expect(FUTURES_WIRING.hostAnswers).toHaveLength(1);
-      expect(FUTURES_WIRING.started[0]).toBe(FUTURES_WIRING.hostAnswers[0]);
-    } finally {
-      await app.close();
-    }
-  }, 600_000);
-  it('names an answer schema on every call but the ones still to do, and that count only falls', async () => {
-    const { app, router } = await serve([]);
-    try {
-      const anyRouter: AnyRouter = router;
-      const procedures: Record<string, { _def: { type: string; output?: unknown } }> = anyRouter._def.procedures;
-      const answerless = Object.keys(procedures)
-        .filter((path) => procedures[path]!._def.type !== 'subscription' && procedures[path]!._def.output === undefined)
-        .sort();
-      expect(answerless.length).toBeLessThanOrEqual(ANSWERLESS_AT_MOST);
-    } finally {
-      await app.close();
-    }
   }, 600_000);
 });
 

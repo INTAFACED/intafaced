@@ -11,8 +11,6 @@ const dec = (v: unknown): v is string => typeof v === 'string' && /^-?\d+(\.\d+)
 const decOrNull = (v: unknown): v is string | null => v === null || dec(v);
 const uint = (v: unknown): v is string => typeof v === 'string' && /^(?:0|[1-9]\d*)$/.test(v);
 
-// ── Positions ───────────────────────────────────────────────────────────────
-
 /** What `admin.positions.list/get` return per row. Mark, liquidation price, margin ratio and PnL are not served. */
 export interface AdminPositionRow {
   readonly id: string;
@@ -53,8 +51,6 @@ export function parsePositionsPage(raw: unknown): PositionsPage | null {
   if (!rows.every((r): r is AdminPositionRow => r !== null)) return null;
   return { rows, nextCursor: (raw.nextCursor as string | null | undefined) ?? null };
 }
-
-// ── Operator risk limits ────────────────────────────────────────────────────
 
 export interface RiskLimitValues {
   readonly collar: string | null;
@@ -143,7 +139,7 @@ export function parseRiskHistory(raw: unknown): readonly RiskVersionRow[] | null
 }
 
 /** Why a futures market's band is what it is, as svc-trade's `futures.price_band` job records it. */
-export type PriceBandReason = 'within_trigger' | 'widened' | 'capped' | 'inputs_missing';
+type PriceBandReason = 'within_trigger' | 'widened' | 'capped' | 'inputs_missing';
 const BAND_REASONS: readonly string[] = ['within_trigger', 'widened', 'capped', 'inputs_missing'];
 
 /** One change of a futures market's band, newest first. */
@@ -226,8 +222,6 @@ export function parsePriceBandView(raw: unknown): PriceBandView | null {
     changes,
   };
 }
-
-// ── Liquidation desk and insurance fund (D-ops-06) ──────────────────────────
 
 export interface DeskRung {
   readonly rungId: string;
@@ -357,7 +351,7 @@ export function parseLiquidationDesk(raw: unknown): LiquidationDesk | null {
   return { rungs, parked: raw.parked as string[], nearThreshold, adlPairs, owedPayouts };
 }
 
-export interface InsuranceDraw {
+interface InsuranceDraw {
   readonly rungId: string;
   readonly positionId: string;
   readonly amount: string;

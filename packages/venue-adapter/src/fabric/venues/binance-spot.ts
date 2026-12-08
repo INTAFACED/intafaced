@@ -24,9 +24,7 @@ export { BinanceSpotAccount, mapBinanceSpotBalances } from './binance-spot-accou
 /**
  * BINANCE SPOT — the first venue in the fabric, done properly.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY ONE VENUE AND NOT SIX
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Six adapters that each fetch a book and normalise a symbol is a week's work
  * and proves nothing: the hard parts of §27 are the parts that only show up
@@ -41,9 +39,7 @@ export { BinanceSpotAccount, mapBinanceSpotBalances } from './binance-spot-accou
  * has a window that a naive implementation loses updates in with no symptom.
  * An adapter that is correct here is correct nearly everywhere.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT WORKS WITHOUT CREDENTIALS, AND WHAT REFUSES TO PRETEND
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `BinanceSpotMarketData` is REAL and needs no keys: markets, snapshots, the
  * depth stream and the trade tape are public, and this adapter talks to the
@@ -59,9 +55,7 @@ export { BinanceSpotAccount, mapBinanceSpotBalances } from './binance-spot-accou
  * `binance-spot-account.ts`). `transferRails` stays `not_ready` — wallet
  * permission is refused, not faked. `positions` on spot is `[]`.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * FEES ARE INDICATIVE AND SAY SO
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * The fee schedule below is Binance's published spot default. It is marked
  * `indicative: true` because the rate an ACCOUNT actually pays depends on its
@@ -333,8 +327,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     };
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-
   /**
    * Every REST read goes through here: governor first, then timed, then the
    * venue's own verdict fed back into the governor.
@@ -435,8 +427,6 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     };
   }
 }
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 /** `BTC/USDT` → `BTCUSDT`. The venue's spelling is used when talking TO it, and nowhere else. */
 export function venueSymbolOf(unified: string): string {

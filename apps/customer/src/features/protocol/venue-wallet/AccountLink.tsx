@@ -3,7 +3,7 @@ import { ButtonLink } from '@intafaced/ui/lit';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { useConnects } from './connect-wallet';
-import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
+import { createVenueWalletApi, type VenueConnection, type VenueMadeWallet } from './venue-wallet-api';
 import { venueWalletCopy } from './venue-wallet-copy';
 
 type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
@@ -11,11 +11,22 @@ type T = ReturnType<typeof venueWalletCopy.useCopy>['t'];
 /** Whether the account holds a signed connection for this browser wallet: the record svc-protocol keeps, never the page's. */
 export type AccountLink = 'live' | 'expired' | 'blocked' | 'none';
 
-/** The account's own record of this wallet. A live one past its expiry on this clock reads as expired. */
-export function accountLinkOf(connections: readonly VenueConnection[], address: string, now: number): AccountLink {
+/**
+ * The account's own record of this wallet. A live one past its expiry on this clock reads as expired. The wallet the
+ * account made (`made`) reads svc-protocol's own verdict, the one its check before a signed action gives: live with no
+ * signed connection, not connected once disconnected, blocked while the sanctions list refuses it.
+ */
+export function accountLinkOf(
+  connections: readonly VenueConnection[],
+  address: string,
+  now: number,
+  made: VenueMadeWallet | null = null,
+): AccountLink {
   const found = connections.find((c) => c.address.toLowerCase() === address.toLowerCase());
+  if (found?.status === 'blocked') return 'blocked';
+  if (made && made.address.toLowerCase() === address.toLowerCase())
+    return made.status === 'live' ? 'live' : made.status === 'blocked' ? 'blocked' : 'none';
   if (!found) return 'none';
-  if (found.status === 'blocked') return 'blocked';
   if (found.status === 'expired' || Date.parse(found.expiresAt) <= now) return 'expired';
   return 'live';
 }
@@ -65,6 +76,6 @@ export function WalletAccountLink({ address, href }: { address: string; href: st
   const venue = useMemo(() => createVenueWalletApi(api), [api]);
   const { resource } = useResource((signal) => venue.status(signal), `venue-wallet:${userId ?? 'out'}:${useConnects()}`);
   if (!userId || resource.status === 'loading') return null;
-  const link = resource.status === 'failed' ? 'unread' : accountLinkOf(resource.data.connections, address, Date.now());
+  const link = resource.status === 'failed' ? 'unread' : accountLinkOf(resource.data.connections, address, Date.now(), resource.data.made);
   return <AccountLinkNote link={link} href={href} t={t} />;
 }

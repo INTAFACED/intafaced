@@ -14,9 +14,9 @@ export const HOUSE_TENANT_TRACKER_ID = 'execution.house-tenant' as const;
 
 export const HOUSE_TENANT_TENANT_DOORS = ['describe', 'kill'] as const;
 
-export const HOUSE_TENANT_POLICY_DOOR = 'policy' as const;
+const HOUSE_TENANT_POLICY_DOOR = 'policy' as const;
 
-export const HOUSE_TENANT_PACKAGE_EXPORTS = [
+const HOUSE_TENANT_PACKAGE_EXPORTS = [
   'SealedHouseTenantRegistry',
   'authorizeTenantVenue',
   'describeHouseTenantPolicy',
@@ -28,7 +28,7 @@ export const HOUSE_TENANT_PACKAGE_EXPORTS = [
   'requireTenantId',
 ] as const;
 
-export const HOUSE_TENANT_DONE_BAR_TEST_FILES = [
+const HOUSE_TENANT_DONE_BAR_TEST_FILES = [
   'house-tenant.test.ts',
   'house-tenant-policy.test.ts',
   'house-vs-tenant.test.ts',
@@ -56,13 +56,13 @@ export function houseTenantPolicyDoorInExecutionRouter(): boolean {
   return new RegExp(`\\b${HOUSE_TENANT_POLICY_DOOR}\\s*:\\s*publicProcedure`).test(src);
 }
 
-export function houseTenantExportsInIndexSource(): readonly (typeof HOUSE_TENANT_PACKAGE_EXPORTS)[number][] {
+function houseTenantExportsInIndexSource(): readonly (typeof HOUSE_TENANT_PACKAGE_EXPORTS)[number][] {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'index.ts'), 'utf8');
   return HOUSE_TENANT_PACKAGE_EXPORTS.filter((name) => new RegExp(`\\b${name}\\b`).test(src));
 }
 
-export function houseTenantPolicyHonest(): boolean {
+function houseTenantPolicyHonest(): boolean {
   const p = describeHouseTenantPolicy();
   return (
     p.externalOnlyV1 === true &&
@@ -80,12 +80,12 @@ export function houseTenantPolicyHonest(): boolean {
   );
 }
 
-export function houseTenantDoneBarTestsPresent(): boolean {
+function houseTenantDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return HOUSE_TENANT_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }
 
-export function houseTenantExecutionPolicyRouteTestPresent(): boolean {
+function houseTenantExecutionPolicyRouteTestPresent(): boolean {
   return existsSync(join(ROOT, 'services/svc-execution/src/execution-policy-route.test.ts'));
 }
 

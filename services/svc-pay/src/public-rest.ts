@@ -44,25 +44,25 @@ import { assertSandboxKeyDoesNotLookLive, paymentModeFromRail, refuseSandboxKey,
  *   GET    /api/pay/v1/payment-links/:id         scope pay:read   ?merchantId=
  *   DELETE /api/pay/v1/payment-links/:id         scope pay:write  ?merchantId=
  *
- * ── A TRANSLATION, NOT A SECOND IMPLEMENTATION ───────────────────────────
+ * ── A TRANSLATION, NOT A SECOND IMPLEMENTATION
  *
  * The ADR's rule: "any behaviour that differs between REST and tRPC is a defect
  * in the REST layer". So these routes call the same `PayService` methods the
  * tRPC router calls, gate on the same `assertMerchantAreaAccess`, and render
  * amounts through the same `formatAmount`. Nothing here recomputes anything.
  *
- * ── AUTH IS THE MOUNT BOUNDARY, UNCHANGED ────────────────────────────────
+ * ── AUTH IS THE MOUNT BOUNDARY, UNCHANGED
  *
  * ADR §2.1: merchants authenticate with `ifc_…` API keys, svc-edge exchanges
  * them at identity, and this service receives a SIGNED PRINCIPAL. It never sees
  * a raw key and there is no second auth path here.
  *
- * ── MONEY ON THE WIRE ────────────────────────────────────────────────────
+ * ── MONEY ON THE WIRE
  *
  * ADR §2.3: decimal strings with an explicit asset. Never minor units, never a
  * number.
  *
- * ── WHAT THIS IS NOT ─────────────────────────────────────────────────────
+ * ── WHAT THIS IS NOT
  *
  * STEP 3 — outbound merchant webhooks (this PR residual after tip #994):
  *   POST   /api/pay/v1/webhook-endpoints              pay:write
@@ -628,8 +628,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     }
   }
 
-  // ── READS (step 1) ────────────────────────────────────────────────────────
-
   app.get(
     `${BASE}/payments/:id`,
     {
@@ -787,8 +785,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
       }
     },
   );
-
-  // ── MUTATIONS (step 2) ────────────────────────────────────────────────────
 
   type CreateBody = {
     merchantId: string;
@@ -1308,7 +1304,6 @@ export async function registerPublicPayRest(app: FastifyInstance, deps: PublicRe
     },
   );
 
-  // ── WEBHOOKS (step 3) ─────────────────────────────────────────────────────
   // Always mount. A missing MerchantWebhookService is `pay.webhook_not_configured`,
   // not a Fastify 404 that looks like the product surface does not exist.
 

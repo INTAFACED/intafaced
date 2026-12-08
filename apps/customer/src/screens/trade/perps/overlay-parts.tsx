@@ -27,6 +27,12 @@ const ICONS = {
       <path d="M6.3 6.1a1.8 1.8 0 1 1 2.7 1.6c-.7.4-1 .9-1 1.7v.2M8 12v.3" />
     </>
   ),
+  phone: (
+    <>
+      <rect x="4.2" y="1.4" width="7.6" height="13.2" rx="1.6" />
+      <path d="M7.1 12.3h1.8" />
+    </>
+  ),
   bell: <path d="M8 1.7a4.2 4.2 0 0 0-4.2 4.2v2.6L2.2 11h11.6l-1.6-2.5V5.9A4.2 4.2 0 0 0 8 1.7ZM6.5 13a1.6 1.6 0 0 0 3 0" />,
   plus: <path d="M8 2.6v10.8M2.6 8h10.8" />,
   close: <path d="m3.4 3.4 9.2 9.2M12.6 3.4 3.4 12.6" />,
@@ -59,6 +65,7 @@ export function SwitchRow({
   why,
   checked,
   disabled,
+  plain = false,
   onChange,
   testId,
 }: {
@@ -67,6 +74,8 @@ export function SwitchRow({
   why?: string;
   checked: boolean;
   disabled?: boolean;
+  /** Its words in the row's regular weight, as a sub-row under a section's title is (the redesign's Price page, S07b). */
+  plain?: boolean;
   onChange: (next: boolean) => void;
   testId: string;
 }) {
@@ -75,7 +84,7 @@ export function SwitchRow({
     <Button
       tone="bare"
       role="switch"
-      className="lo-row lo-switch-row"
+      className={plain ? 'lo-row lo-switch-row lo-switch-row--plain' : 'lo-row lo-switch-row'}
       aria-checked={checked}
       aria-label={label}
       aria-describedby={why ? note : undefined}

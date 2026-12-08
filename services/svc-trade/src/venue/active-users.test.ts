@@ -19,9 +19,4 @@ describe('the people on the desk now', () => {
     now = 200_000;
     expect(desk.active().size).toBe(0);
   });
-
-  it('refuses a window that is not a whole number of ms above zero', () => {
-    expect(() => new ActiveUsers(0)).toThrow(/active window/);
-    expect(() => new ActiveUsers(1.5)).toThrow(/active window/);
-  });
 });

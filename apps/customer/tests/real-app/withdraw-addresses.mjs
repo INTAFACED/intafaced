@@ -56,11 +56,8 @@ export function accountSteps(run, J, maker) {
 }
 
 export const addForm = (page) => page.getByRole('form', { name: 'Add an address' });
-/** A field of the add form by its own label (each hint sits inside the label, so a plain label match is ambiguous). */
-export const field = (page, name) =>
-  addForm(page)
-    .locator('label[data-testid="field"]', { has: page.locator('span', { hasText: new RegExp(`^${name}$`) }) })
-    .locator('input, select');
+/** A field of the add form by its whole name (each box is named by its label's words alone, never its hint). */
+export const field = (page, name) => addForm(page).getByLabel(new RegExp(`^${name}$`));
 export const savedRows = (page) => page.locator('tbody tr', { hasText: 'Crypto wallet' });
 
 /**

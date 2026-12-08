@@ -131,8 +131,6 @@ export class StoreVenueRoutingGate implements VenueRoutingGate {
   }
 }
 
-// ── The LOCAL TEST seed ─────────────────────────────────────────────────────
-
 /** The stack ids the LOCAL TEST seed records: labelled stack ids, not people, and two of them, as every row needs. */
 export const LOCAL_TEST_SEED_OPERATOR = 'LOCAL TEST stack seed' as const;
 export const LOCAL_TEST_SEED_APPROVER = 'LOCAL TEST stack seed approval' as const;
@@ -268,8 +266,6 @@ export class TestListingSeed {
     return this.running;
   }
 }
-
-// ── The dated delisting notice ──────────────────────────────────────────────
 
 export interface VenueDelistingNotices {
   /** Hand one notice to the bus; throws when the bus did not take it (the row stays pending). */

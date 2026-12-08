@@ -72,6 +72,7 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
         sent: (wallet) => t('groupActivitySent', { wallet }),
         received: (wallet) => t('groupActivityReceived', { wallet }),
         call: t('groupActivityCall'),
+        rawUnits: (amount) => t('groupActivityRawUnits', { amount }),
       })
     : [];
   const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);

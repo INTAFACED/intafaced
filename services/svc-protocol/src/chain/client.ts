@@ -322,8 +322,6 @@ export class ProtocolChain {
     });
   }
 
-  // ── launch.token-factory (§8.4) ──────────────────────────────────────────
-
   /**
    * The factory's own answer for where a token will land.
    *

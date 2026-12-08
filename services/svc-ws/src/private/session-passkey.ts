@@ -29,7 +29,7 @@ function nonEmptyString(value: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent enrolled creds. Missing field → undefined (not []). */
-export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
+function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;
@@ -42,7 +42,7 @@ export function optionalPasskeyCreds(body: unknown): unknown[] | undefined {
  * Identity body only. Never invent a clock.
  * Reads lastVerifiedAt / last_verified_at on the body, or on any cred with a non-empty string.
  */
-export function optionalLastVerifiedAt(body: unknown): string | undefined {
+function optionalLastVerifiedAt(body: unknown): string | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;

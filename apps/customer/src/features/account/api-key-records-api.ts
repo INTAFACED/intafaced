@@ -4,7 +4,7 @@ import { callAs } from '../../shared/api';
 import { IDENTITY_API_KEYS_LIST } from '@intafaced/contracts/identity-api-keys-procedures';
 import { record } from '@intafaced/contracts/customer-account-api-key-records-api';
 
-export const apiKeyReadWindows = [50, 100, 150, 200] as const;
+const apiKeyReadWindows = [50, 100, 150, 200] as const;
 export type ApiKeyReadWindow = (typeof apiKeyReadWindows)[number];
 
 // The mounted producer publishes Date.toISOString(); syntax alone cannot prove

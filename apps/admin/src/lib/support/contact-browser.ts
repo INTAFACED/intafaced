@@ -31,7 +31,7 @@ const UNKNOWN: Extract<ContactReply, { ok: false }> = {
   },
 };
 
-export function readContactReply(raw: unknown): ContactReply {
+function readContactReply(raw: unknown): ContactReply {
   if (!isRecord(raw)) return UNKNOWN;
   if (raw.ok === true) {
     const contact = readContactChannels(raw.contact);

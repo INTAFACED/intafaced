@@ -132,7 +132,7 @@ function ZonedSource({ metadata }: { metadata: DailyMetadata }) {
         k="dailyZoneWindow"
         params={{
           source: metadata.sourceInterval,
-          days: metadata.priorDates,
+          count: metadata.priorDates,
           since: tradeDate(metadata.sinceMs),
           read: tradeDate(metadata.readAtMs),
         }}
@@ -178,12 +178,13 @@ type Engine = {
   HistogramSeries: unknown;
 };
 function chartAppearance(box: Element | null) {
-  const css = { getPropertyValue: boxColours(box) },
-    up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim() || '#c8f64a',
-    down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim() || '#f05a68',
-    background = css.getPropertyValue('--color-shell').trim() || '#111111',
-    text = css.getPropertyValue('--color-muted').trim() || '#a3a3a3',
-    divider = css.getPropertyValue('--color-divider').trim() || '#262626';
+  // The look's roles, read in the chart's own box; shared/styles.css and lit.css declare each on the root.
+  const v = boxColours(box),
+    up = v('--chart-up'),
+    down = v('--chart-down'),
+    background = v('--lit-page-2'),
+    text = v('--lit-text-2'),
+    divider = v('--lit-line-strong');
   return {
     chart: {
       layout: { background: { color: background }, textColor: text },
@@ -270,8 +271,8 @@ function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study
     const series = chart.addSeries(engine.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false }, nextPane++);
     updates.push((rows) => {
       const v = boxColours(box),
-        up = v('--chart-up') || v('--color-positive'),
-        down = v('--chart-down') || v('--color-negative');
+        up = v('--chart-up'),
+        down = v('--chart-down');
       series.setData(rows.map((row) => ({ time: row.time, value: row.volume, color: row.close >= row.open ? up : down })));
     });
   }
@@ -780,8 +781,7 @@ export function MarketChart({
         for (const fill of fills.resource.data)
           lines.push({
             price: chartValue(fill.price),
-            color:
-              v(fill.side === 'buy' ? '--chart-up' : '--chart-down') || v(fill.side === 'buy' ? '--color-positive' : '--color-negative'),
+            color: v(fill.side === 'buy' ? '--chart-up' : '--chart-down'),
             lineStyle: 3,
             lineWidth: 1,
             title: copy.t('chartFill', { id: fill.id.slice(0, 6) }),
@@ -800,9 +800,9 @@ export function MarketChart({
       for (const position of positions ?? []) {
         if (position.symbol !== market.symbol) continue;
         for (const [kind, title, value, color] of [
-          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--color-warning)'],
-          ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--color-muted)'],
-          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--color-negative)'],
+          ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--lit-warn-text)'],
+          ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--lit-text-2)'],
+          ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--lit-down)'],
         ] as const) {
           if (
             (!showPosition && kind === 'entry') ||
@@ -1359,7 +1359,7 @@ export function MarketChart({
     </section>
   );
 }
-export function SecondaryChart({
+function SecondaryChart({
   api,
   symbol,
   interval,

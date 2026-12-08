@@ -15,9 +15,9 @@ import { isRecord } from '@intafaced/contracts/guards';
  */
 
 export const DELIVERIES_PAGE = 200;
-export const STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
+const STATUSES = ['pending', 'accepted', 'refused', 'failed', 'abandoned'] as const;
 export type DeliveryStatus = (typeof STATUSES)[number];
-export const FAILURE_STATUSES: readonly DeliveryStatus[] = ['refused', 'failed', 'abandoned'];
+const FAILURE_STATUSES: readonly DeliveryStatus[] = ['refused', 'failed', 'abandoned'];
 
 export interface DeliveryRow {
   readonly id: string;

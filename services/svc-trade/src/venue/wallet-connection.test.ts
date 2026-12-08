@@ -194,6 +194,39 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     });
   });
 
+  it('ownPqAccount posts pqAccount.of with body-bound service auth svc-protocol accepts, and fails closed on a fault or another owner (J-wallet-27 #3)', async () => {
+    const { fetcher, calls } = answering(200, { result: { data: { owner: OWNER, account: OTHER } } });
+    await expect(
+      createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).ownPqAccount(OWNER.toUpperCase()),
+    ).resolves.toBe(OTHER);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/pqAccount.of');
+    expect(
+      verifyServiceHeaders(calls[0]!.headers, INTERNAL, {
+        rawBody: { retained: true, bytes: Buffer.from(calls[0]!.body) },
+        mode: 'require',
+      }),
+    ).toMatchObject({ service: 'svc-trade', rejected: null });
+    expect(JSON.parse(calls[0]!.body)).toEqual({ owner: OWNER });
+
+    const none = answering(200, { result: { data: { owner: OWNER, account: null } } });
+    await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: none.fetcher }).ownPqAccount(OWNER)).resolves.toBeNull();
+    const other = answering(200, { result: { data: { owner: OTHER, account: OTHER } } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: other.fetcher }).ownPqAccount(OWNER),
+    ).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+      status: 503,
+    });
+    const refused = answering(401, { error: { message: 'This procedure is callable only by another INTAFACED service' } });
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: refused.fetcher }).ownPqAccount(OWNER),
+    ).rejects.toMatchObject({
+      code: 'trade.wallet_connection_unavailable',
+      status: 503,
+    });
+  });
+
   it('screenAddress calls venueWallet.screen authenticated as svc-trade, admits clear replies, and fails closed on sanctions or faults (#12774)', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { address: OTHER, clear: true } } });
     await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).screenAddress(OTHER.toUpperCase());

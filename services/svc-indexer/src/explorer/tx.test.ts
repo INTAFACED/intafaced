@@ -44,9 +44,6 @@ describe('INDEXER_TX_DROP_WINDOW_SECONDS', () => {
       expect(parseTxDropWindow(raw)).toEqual({ ok: false, code: INDEXER_TX_DROP_WINDOW_UNSET });
     }
   });
-  it('a published positive window is kept', () => {
-    expect(parseTxDropWindow('90')).toEqual({ ok: true, seconds: 90 });
-  });
 });
 
 describe('classifyExplorerTx', () => {

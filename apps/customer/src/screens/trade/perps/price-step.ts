@@ -45,3 +45,11 @@ export function stepAt(tick: string, significantFigures: number | null | undefin
   const common = Math.max(fractionOf(capped).length, fractionOf(tick).length);
   return scaled(capped, common) > scaled(tick, common) ? capped : tick;
 }
+
+/**
+ * The step a ticket's price must sit on at `price`, and the step its stepper moves by: `stepAt` for this market, or its
+ * tick while no price is typed. Hyperliquid refuses a fractional price past its significant figures.
+ */
+export function priceStepOf(market: { tickSize: string; priceSignificantFigures?: number | null }, price: string | null): string {
+  return stepAt(market.tickSize, market.priceSignificantFigures, price?.trim() ? price : null) ?? market.tickSize;
+}

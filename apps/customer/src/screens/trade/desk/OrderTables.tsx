@@ -61,13 +61,13 @@ export function precisionOf(markets: readonly DeskMarket[], fallback?: DeskMarke
 
 export const byNewest = <T extends { timestamp: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => b.timestamp - a.timestamp);
 
-export function Side({ side }: { side: 'buy' | 'sell' }) {
+function Side({ side }: { side: 'buy' | 'sell' }) {
   const { t } = deskCopy.useCopy();
   return <span data-side={side}>{side === 'buy' ? t('Side buy') : t('Side sell')}</span>;
 }
 
 /** "Post only", "IOC" or "FOK" beside the order kind; a plain limit or market order carries no tag. */
-export function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> }) {
+function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOnly'> }) {
   const { t } = deskCopy.useCopy();
   const tag = orderTag(order);
   if (tag === null) return null;
@@ -75,7 +75,7 @@ export function OrderTag({ order }: { order: Pick<Order, 'timeInForce' | 'postOn
 }
 
 /** The linked take-profit and stop-loss of an OCO, or of the exit a bracket placed, under the order kind. Nothing on a plain order. */
-export function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | undefined }) {
+function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: string | undefined }) {
   const { t } = deskCopy.useCopy();
   const exit = order.exit;
   if (!exit) return null;
@@ -94,7 +94,7 @@ export function ExitLegs({ order, tick }: { order: Pick<Order, 'exit'>; tick: st
  * An OTO buy names its close (waiting for the fill, or placed, with a link to it); the close links back to its buy.
  * Nothing on any other order.
  */
-export function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: string | undefined; quote: string }) {
+function OtoLink({ order, tick, quote }: { order: Pick<Order, 'linked'>; tick: string | undefined; quote: string }) {
   const { t } = deskCopy.useCopy();
   const link = order.linked;
   if (!link) return null;
@@ -174,7 +174,7 @@ export function LoadState<T>({
   return <>{children(load.data)}</>;
 }
 
-export function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
+function CancelButton({ order, onDone }: { order: Order; onDone: () => void }) {
   const { t } = deskCopy.useCopy();
   const env = useDataEnv();
   const api = useDeskApi();

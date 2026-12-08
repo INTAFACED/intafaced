@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Clock } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { Button, ButtonLink, Fold, ProgressSegments } from '@intafaced/ui/lit';
 import { homeCopy } from './copy';
 import { commandCopy } from './command-copy';
@@ -7,7 +7,6 @@ import { progress, type Step, type StepId, type StepStatus } from './started';
 
 const TITLE = {
   register: 'Step register',
-  verify: 'Step verify',
   secure: 'Step secure',
   deposit: 'Step deposit',
   trade: 'Step trade',
@@ -16,7 +15,6 @@ const TITLE = {
 /** Each step's short name under its progress segment (the family picture). */
 const LABEL = {
   register: 'Step label register',
-  verify: 'Step label verify',
   secure: 'Step label secure',
   deposit: 'Step label deposit',
   trade: 'Step label trade',
@@ -24,7 +22,6 @@ const LABEL = {
 } as const satisfies Record<StepId, string>;
 const HINT = {
   register: 'Step register hint',
-  verify: 'Step verify hint',
   secure: 'Step secure hint',
   deposit: 'Step deposit hint',
   trade: 'Step trade hint',
@@ -34,7 +31,7 @@ const HINT = {
 function Mark({ status }: { status: StepStatus }) {
   return (
     <span data-status={status} aria-hidden="true">
-      {status === 'done' ? <Check size={14} strokeWidth={3} /> : status === 'review' ? <Clock size={14} /> : null}
+      {status === 'done' ? <Check size={14} strokeWidth={3} /> : null}
     </span>
   );
 }
@@ -44,8 +41,6 @@ function Trailing({ step }: { step: Step }) {
   switch (step.status) {
     case 'done':
       return <StatusTag status="filled" label={t('Done')} />;
-    case 'review':
-      return <StatusTag status="pending" label={t('In review')} />;
     case 'checking':
       return <Ghost shape="text" count={1} />;
     case 'unknown':
@@ -65,7 +60,7 @@ function Row({ step }: { step: Step }) {
         <span data-testid="home-started__title" data-done={done}>
           {t(TITLE[step.id])}
         </span>
-        {done ? null : <span className="lt-hint">{t(step.status === 'review' ? 'Step verify review' : HINT[step.id])}</span>}
+        {done ? null : <span className="lt-hint">{t(HINT[step.id])}</span>}
       </span>
       <Trailing step={step} />
     </>
@@ -89,7 +84,7 @@ function Row({ step }: { step: Step }) {
 }
 
 /**
- * "Get started" (ROADMAP M8, HM-widgets-02): six steps, from creating the account to a first price alert. Each shows done or not from the real answers; a step
+ * "Get started" (ROADMAP M8, HM-widgets-02): five steps, from creating the account to a first price alert. Each shows done or not from the real answers; a step
  * whose answer has not come, or could not be read, never claims to be done. The person can hide the list.
  */
 export function GetStarted({
@@ -106,7 +101,7 @@ export function GetStarted({
   const command = commandCopy.useCopy();
   const count = progress(steps);
   // Your next step (Home A): the first one not done, large, with the steps' progress under it, its one action and Later.
-  const next = steps.find((step) => step.status === 'todo') ?? steps.find((step) => step.status === 'review' || step.status === 'unknown');
+  const next = steps.find((step) => step.status === 'todo') ?? steps.find((step) => step.status === 'unknown');
   return (
     <section data-testid="home-started" className="hm-started" aria-labelledby="home-started-title">
       <div className="hm-started-head">
@@ -118,7 +113,7 @@ export function GetStarted({
       {next ? (
         <>
           <p className="hm-started-headline">{t(TITLE[next.id])}</p>
-          <p className="hm-started-hint">{t(next.status === 'review' ? 'Step verify review' : HINT[next.id])}</p>
+          <p className="hm-started-hint">{t(HINT[next.id])}</p>
         </>
       ) : null}
       <div className="hm-started-progress">
@@ -136,7 +131,7 @@ export function GetStarted({
       <div className="hm-started-actions">
         {next && next.status === 'todo' ? (
           <ButtonLink tone={main ? 'primary' : 'secondary'} href={next.href} data-testid="home-started__go">
-            {command.t(next.id === 'verify' ? 'Step go verify' : 'Step go')}
+            {command.t('Step go')}
           </ButtonLink>
         ) : null}
         <Button tone="quiet" onClick={onHide} aria-label={t('Hide Get started')}>

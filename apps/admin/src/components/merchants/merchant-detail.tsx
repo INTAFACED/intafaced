@@ -20,7 +20,7 @@ import { Chip } from '@/components/chip';
 import { AutoTripCard, haltAppliesToMerchant, HaltHistoryTable, HaltStatesTable, PendingClearsPanel } from './halts-panels';
 import { AsOf, Amounts, Card, FailureState, KpiTile, PageHead, shortId, StateBlock, UNNAMED_MERCHANT } from './ui';
 
-export const DETAIL_TABS = [
+const DETAIL_TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'payments', label: 'Payments' },
   { id: 'settlements', label: 'Settlements' },
@@ -54,7 +54,7 @@ const PAYMENT_STATUS_HINT: Record<string, string> = {
 };
 
 /** Series for one asset across the whole 30-day range. A day with no row had no activity (the read itself succeeded). */
-export function seriesPoints(
+function seriesPoints(
   series: MerchantMetricsSeries,
   last: string,
   days: number,
@@ -67,7 +67,7 @@ export function seriesPoints(
   }));
 }
 
-export function seriesAssets(series: MerchantMetricsSeries): string[] {
+function seriesAssets(series: MerchantMetricsSeries): string[] {
   const { totals } = sumByAsset(series.points.map((p) => ({ assetCode: p.assetCode, amount: p.volume })));
   return totals.sort((a, b) => compareDecimal(b.amount, a.amount)).map((t) => t.assetCode);
 }
@@ -77,7 +77,7 @@ export function seriesAssets(series: MerchantMetricsSeries): string[] {
  * drill-down nor the list lookup answered: the page then falls back to the id alone
  * rather than claiming the merchant is unnamed.
  */
-export function merchantNames(data: Pick<MerchantDetailData, 'drilldown' | 'identity'>): {
+function merchantNames(data: Pick<MerchantDetailData, 'drilldown' | 'identity'>): {
   known: boolean;
   displayName: string | null;
   legalName: string | null;

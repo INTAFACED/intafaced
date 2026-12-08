@@ -27,7 +27,7 @@ export { ORDERS_ENGINE_UNAVAILABLE };
  * This hub never places orders, never opens positions, and never holds balances —
  * it is a mirror of events for clients that already know the user.
  *
- * ── Empty ≠ zero ────────────────────────────────────────────────────────────
+ * ── Empty ≠ zero
  *
  * An unseeded blotter, a matching 404, or a no-blotter seed is **absence**.
  * Emitting `{ orders: [] }` / `{ positions: [] }` (or a JSON `[]`) would let a
@@ -155,7 +155,7 @@ export interface PrivateOrderHubOptions {
  * wire is a priced empty blotter. Empty is absent: no frame, not a live zero
  * book of nothing. Ready frames are not a snapshot.
  */
-export function isLiveZeroBlotterPayload(value: unknown): boolean {
+function isLiveZeroBlotterPayload(value: unknown): boolean {
   if (Array.isArray(value) && value.length === 0) return true;
   if (value === null || typeof value !== 'object') return false;
   const rec = value as Record<string, unknown>;

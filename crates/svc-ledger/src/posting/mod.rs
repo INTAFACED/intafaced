@@ -99,6 +99,9 @@ pub struct Posting {
     pub engine: EngineOptions,
     /// The service runs with per-service keys (`dual` or `keypair`).
     pub keys_configured: bool,
+    /// Production posture: a name claimed under the shared secret is held to that service's door callers and recipe
+    /// grants as a key-signed caller is, instead of only counted ([`Posting::binding_claimed_names`]).
+    pub claimed_names_bind: bool,
     /// Where binding violations and detect-mode mismatches are logged; none logs nothing.
     pub log: Option<Logger>,
     counts: Mutex<BindingCounts>,
@@ -128,9 +131,19 @@ impl Posting {
             custody_layer_on,
             engine,
             keys_configured,
+            claimed_names_bind: false,
             log,
             counts: Mutex::new(BindingCounts::default()),
         }
+    }
+
+    /// In production posture (`is_production_posture`), a service calling under the shared secret is held to the door
+    /// callers and recipe grants of the name it claims, as a key-signed service is: a service posting outside its
+    /// grant, or calling a door that is not its own (`operatorReverse` is svc-ops' alone), is refused, not only counted.
+    /// Local and test stacks keep counting, so their scripts may still post under a name on no list.
+    pub fn binding_claimed_names(mut self, on: bool) -> Posting {
+        self.claimed_names_bind = on;
+        self
     }
 
     /// `callerBindingCounts()`: every violation count this process holds, as `(reason, service, count)`, the service
@@ -267,7 +280,8 @@ pub fn post(
     let mut r = rules::read_post(body).map_err(|_| Failure::Fault)?;
     r.signed_at_s = signed_at_s;
     if let Some(caller) = caller {
-        let (seen, judged) = gate::apply_binding(caller, &r, p.keys_configured);
+        let (seen, judged) =
+            gate::apply_binding(caller, &r, p.keys_configured, p.claimed_names_bind);
         p.observe(&seen, mode);
         judged?;
     }

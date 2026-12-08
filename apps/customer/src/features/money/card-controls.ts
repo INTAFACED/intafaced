@@ -45,7 +45,7 @@ export type AddressDraft = {
   country: string;
 };
 export const EMPTY_ADDRESS: AddressDraft = { name: '', line1: '', line2: '', city: '', region: '', postalCode: '', country: '' };
-export const REQUIRED_ADDRESS_LINES = ['name', 'line1', 'city', 'postalCode', 'country'] as const;
+const REQUIRED_ADDRESS_LINES = ['name', 'line1', 'city', 'postalCode', 'country'] as const;
 
 /** Which delivery lines are missing or wrong. The country is a two-letter code, as the card service requires. */
 export function addressProblems(draft: AddressDraft): Partial<Record<keyof AddressDraft, 'required' | 'country'>> {

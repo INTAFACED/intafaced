@@ -10,7 +10,6 @@ const steps: Step[] = STEP_ORDER.map((id) => ({
   status: id === 'register' ? 'done' : 'todo',
   href: {
     register: '/uc/account',
-    verify: '/verification',
     secure: '/uc/safe',
     deposit: '/uc/recharge',
     trade: '/trade/buy',

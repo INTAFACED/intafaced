@@ -88,6 +88,17 @@ export const venueDepositRoutesSchema = z.object({
 });
 export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
 export const venueWithdrawalReadSchema = z.object({ venueId: z.string(), asOf: z.string(), value: venueWithdrawalSchema.nullable() });
+/**
+ * The person's withdrawals from their venue account (J-wallet-08 #2, INTAFACED/intafaced#13167): each one they signed through
+ * the door, as the venue reports it now, newest first, with `askedAt`, when they asked for it (the time a line falls back to
+ * where the venue reports none of its own).
+ */
+export const venueWithdrawalsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(venueWithdrawalSchema.extend({ askedAt: z.string() })),
+});
+export type VenueListedWithdrawal = z.infer<typeof venueWithdrawalsSchema>['value'][number];
 
 /** One on-chain deposit as the venue reports it (J-dex-protocol-05 #2): confirming, credited, or not credited and why. */
 export const venueDepositSchema = z.object({
@@ -132,6 +143,26 @@ export const venuePreparedSchema = z.object({
 export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
+/**
+ * The credits into a venue account from outside it, as the venue records them (J-wallet-27 #3): each transfer in that
+ * opened the account carries the one-time fee the venue took out of it.
+ */
+export const venueArrivalsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(
+    z.object({
+      arrivalId: z.string(),
+      kind: z.enum(['deposit', 'transfer_in']),
+      asset: z.string(),
+      amount: decimal,
+      arrivedAt: z.string(),
+      accountFee: decimal.optional(),
+    }),
+  ),
+});
+export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
+
 export const venueSubmittedSchema = z.object({
   actionKey: z.string(),
   outcome: z.union([
@@ -142,3 +173,14 @@ export const venueSubmittedSchema = z.object({
   readBack: z.union([z.object({ nonce: z.string() }), z.object({ venueClientOrderId: z.string() }), z.null()]),
 });
 export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
+
+/**
+ * `GET /venue/agents?owner=`: the keys the venue lists as approved to trade for the account, with when each ends, as the
+ * venue reports them (J-wallet-27 #4: the post-quantum account's trading key).
+ */
+export const venueAgentsSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(z.object({ address: z.string(), name: z.string(), validUntil: z.string().nullable() })),
+});
+export type VenueAgents = z.infer<typeof venueAgentsSchema>;

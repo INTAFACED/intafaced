@@ -31,4 +31,3 @@ export { partFrom, type PartLabels } from './part';
 export { codeInText, explainRefusal, isKnownCode, type RefusalView } from '../refusal-copy';
 export { handleStep, refusalResponse, stepResponse } from './step-route';
 export { writeRefusalOf } from './write-refusal';
-export { killRefusalFor } from './module-kill-model';

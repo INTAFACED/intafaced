@@ -106,12 +106,19 @@ function assertDestinationShape(kind: string, ref: string): void {
 /**
  * Refuse a payout destination the rail cannot honestly use.
  * Throws DestinationKindError; callers map to PayError.
+ *
+ * The kind is used exactly as written: every later check (the withdrawal allowlist, the platform-address check, the
+ * custody desk) compares it as sent, so a padded " crypto" would go out on chain as a crypto send while each of them
+ * read it as "not crypto" and let it through.
  */
 export function assertPayoutDestinationKind(railId: string, destination: { kind: string; ref: string }): void {
   const kind = destination.kind?.trim() ?? '';
   const ref = destination.ref?.trim() ?? '';
   if (!kind || !ref) {
     throw new DestinationKindError('Payout destination requires a non-empty kind and ref');
+  }
+  if (kind !== destination.kind) {
+    throw new DestinationKindError(`Payout destination kind '${destination.kind}' must be written exactly, with no surrounding spaces`);
   }
   const allowed = PAYOUT_DESTINATION_KINDS[railId];
   if (!allowed) {

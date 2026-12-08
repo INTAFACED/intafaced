@@ -3,6 +3,8 @@ import { createApiClient, type ApiClient, type ApiResult } from '../../shared/ap
 import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
+import { primeOpeningReads } from '../../app/early-reads';
+import { useWhenSet } from '../../shared/outside';
 
 export { sessionSchema, type Session };
 type SessionContext = {
@@ -11,6 +13,8 @@ type SessionContext = {
   commit: (session: Session) => void;
   clear: () => void;
   logout: () => Promise<ApiResult<{ ok: true }>>;
+  /** Take a new access token now, because the account has just changed (the trading checks cleared it). */
+  renew: () => Promise<void>;
   /** True until the boot refresh has answered. A private room waits; a public room does not. */
   restoring: boolean;
   /** The boot refresh could not reach the service: show Retry, not a sign-in prompt. The cookie is untouched. */
@@ -56,6 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }),
     [accessToken, controller],
   );
+  // The page's first session sends the opening desk's reads together (app/early-reads.ts).
+  useWhenSet(accessToken ? api : null, primeOpeningReads);
   const profiles = useProfiles(api, session?.userId ?? null);
   return (
     <Context.Provider
@@ -65,6 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         commit: controller.commit,
         clear: controller.clear,
         logout: controller.logout,
+        renew: controller.renew,
         restoring,
         restoreFailed,
         retryRestore: () => void controller.retryRestore(),

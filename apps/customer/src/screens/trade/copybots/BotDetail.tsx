@@ -45,7 +45,7 @@ export function percentFilled(filled: string, total: string): string | null {
   return `${whole}.${frac}%`;
 }
 
-export function haltWords(reason: string | null): string | null {
+function haltWords(reason: string | null): string | null {
   if (!reason) return null;
   if (reason.startsWith('trade.')) return roomRefusal({ ok: false, reason: 'error', message: '', code: reason }).title;
   if (reason === 'cancel_incomplete')

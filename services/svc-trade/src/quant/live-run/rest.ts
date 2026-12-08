@@ -3,9 +3,11 @@
  *
  *   GET  /api/v1/quant/live-runs                         the person's runs, newest first
  *   POST /api/v1/quant/live-runs                         { runId, strategyId, strategyVersion, owner, subAccount, cap,
- *                                                         restartAttempts, statePolicy, liveControl }: start one
+ *                                                         restartAttempts, statePolicy, liveControl, fund? }: start one
+ *                                                         (`fund`: the one move the wallet signs from its main account
+ *                                                         into the sub-account first, J-algo-dev-06 #8)
  *   GET  /api/v1/quant/live-runs/:id                     the run, its orders, the sub-account as the venue reports it, its log
- *   POST /api/v1/quant/live-runs/:id/submit              { actionKey, signature }: the wallet's agent permission
+ *   POST /api/v1/quant/live-runs/:id/submit              { actionKey, signature }: the funding move or the agent permission
  *   POST /api/v1/quant/live-runs/:id/stop                { seq }: cancel the open orders, keep the position
  *   POST /api/v1/quant/live-runs/:id/liquidate           { seq }: stop, then one reduce-only close
  *   POST /api/v1/quant/live-runs/:id/orders              { seq, side, type, symbol, size, price? }: a manual order

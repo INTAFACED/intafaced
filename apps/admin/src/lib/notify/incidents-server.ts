@@ -61,8 +61,8 @@ const IDENTITY: PartLabels = {
   forbiddenMessage: 'svc-identity did not show your approvals. Founder approvals need a signed-in founder session with a second factor.',
 };
 
-export const PUBLISH_ACTION = 'notify.notice.publish';
-export const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
+const PUBLISH_ACTION = 'notify.notice.publish';
+const POSTMORTEM_PUBLISH_ACTION = 'notify.postmortem.publish';
 const DESK_ACTIONS: readonly string[] = [PUBLISH_ACTION, POSTMORTEM_PUBLISH_ACTION];
 const LIST_LIMIT = 50;
 const APPROVALS_LIMIT = 100;
@@ -157,7 +157,7 @@ export const anyData = (raw: unknown) => (raw === undefined ? null : raw);
  * finds the same draft instead of making a second one, while the same words written again later (a recurrence declared
  * from the same template, or "still monitoring" posted twice) are a new draft, since the desk has moved on since.
  */
-export function draftKey(founder: string, input: IncidentDraftInput): string {
+function draftKey(founder: string, input: IncidentDraftInput): string {
   const fields = [
     input.basis ?? null,
     input.title.trim(),

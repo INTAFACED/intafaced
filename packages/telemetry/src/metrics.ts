@@ -1,7 +1,7 @@
 /**
  * PROMETHEUS METRICS — the numbers an SLO panel is drawn from (§14.5).
  *
- * ── What was actually missing ───────────────────────────────────────────────
+ * ── What was actually missing
  *
  * `./start.ts` fixed the TRACE half: it registers a real `NodeTracerProvider`,
  * so the spans every service was already writing now reach Tempo. The METRIC
@@ -18,7 +18,7 @@
  * So Grafana pointed at a Prometheus that held no application series, and §14's
  * "at least one SLO dashboard panel" had nothing it could have plotted.
  *
- * ── Why this lives in the shared package, not in one service ────────────────
+ * ── Why this lives in the shared package, not in one service
  *
  * §14 says "per module". Nineteen services cannot each invent a metric name and
  * still be one dashboard: `svc-trade` emitting `trade_requests_total` and
@@ -27,7 +27,7 @@
  * once, so the panel that works for the edge works for the next adopter with no
  * dashboard change — the new service simply appears as another `service=` value.
  *
- * ── Why no `prom-client` ────────────────────────────────────────────────────
+ * ── Why no `prom-client`
  *
  * It was considered and rejected, not overlooked. `prom-client` is a reasonable
  * library, but the exposition format below is roughly eighty lines, it is
@@ -41,7 +41,7 @@
  * parser — being run against this module's output; see `metrics.test.ts` and
  * the PR body.
  *
- * ── Not a public surface ────────────────────────────────────────────────────
+ * ── Not a public surface
  *
  * The labels below are route names, status classes and auth outcomes. No user
  * id, no amount, no path an attacker chose. It is still an INTERNAL endpoint:

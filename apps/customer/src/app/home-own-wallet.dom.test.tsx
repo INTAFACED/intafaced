@@ -5,7 +5,7 @@
 import { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { recordedVenueAccount, type RecordedVenueAccount } from '../features/trade/venue/recorded-venue.testkit';
+import { recordedVenueAccount, type RecordedVenueAccount } from '../shared/recorded-venue.testkit';
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const venue: { account: RecordedVenueAccount | null } = { account: null };

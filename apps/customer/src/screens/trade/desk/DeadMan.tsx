@@ -4,7 +4,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { deskCopy } from './copy';
 import { useDeskApi } from './data';
 import { deadManChoices, deadManRefusal, otherSeconds, refreshEveryMs } from './dead-man';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { refusalCopy } from './deps';
 import { clockSeconds } from './time';
@@ -202,29 +202,25 @@ export function DeadMan({ onChanged }: { onChanged: () => void }) {
           ) : (
             <fieldset className="lt-stack-tight lt-tight" aria-label={t('Dead man after')}>
               {choices.map((s) => (
-                <label key={s} className="lt-field">
-                  <input type="radio" name="dead-man" checked={picked === s && choice !== 'other'} onChange={() => setChoice(s)} />
-                  <span>{t('Dead man seconds', { count: s })}</span>
-                </label>
+                <Radio key={s} name="dead-man" checked={picked === s && choice !== 'other'} onSelect={() => setChoice(s)}>
+                  {t('Dead man seconds', { count: s })}
+                </Radio>
               ))}
-              <label className="lt-field">
-                <input type="radio" name="dead-man" checked={choice === 'other'} onChange={() => setChoice('other')} />
-                <span>{t('Dead man other')}</span>
-              </label>
+              <Radio name="dead-man" checked={choice === 'other'} onSelect={() => setChoice('other')}>
+                {t('Dead man other')}
+              </Radio>
               {choice === 'other' ? (
-                <div className="lt-field">
-                  <input
-                    inputMode="numeric"
-                    aria-label={t('Dead man other seconds')}
-                    value={other}
-                    onChange={(event) => setOther(event.target.value)}
-                  />
-                </div>
+                <Field
+                  label={t('Dead man other seconds')}
+                  aria-label={t('Dead man other seconds')}
+                  inputMode="numeric"
+                  value={other}
+                  onChange={(event) => setOther(event.target.value)}
+                />
               ) : null}
-              <label className="lt-field">
-                <input type="checkbox" checked={keepAlive} onChange={(event) => setKeepAlive(event.target.checked)} />
-                <span>{t('Dead man keep alive')}</span>
-              </label>
+              <Checkbox checked={keepAlive} onCheckedChange={setKeepAlive}>
+                {t('Dead man keep alive')}
+              </Checkbox>
             </fieldset>
           )}
           {state?.armed && !note ? (

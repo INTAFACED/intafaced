@@ -209,7 +209,7 @@ export function SigningSettings({
   );
 }
 
-export function RotateSecret({
+function RotateSecret({
   api,
   keyId,
   onSecret,

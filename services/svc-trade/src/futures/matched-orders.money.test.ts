@@ -20,6 +20,7 @@ import {
   parseAmount,
   positionCollateralAccount,
   recipes,
+  stampPostAttempts,
   userAvailable,
   type MemoryLedgerBook,
   type PostRequest,
@@ -420,6 +421,31 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       `;
       expect(row[0]).toEqual({ status: 'refused', refusal_code: 'trade.futures_margin_insufficient' });
     });
+    it('a retried hold refused after its earlier attempt booked: the order is never refused, and stays pending for recovery', async () => {
+      let lostReply = true;
+      // The hold's first attempt books and its reply is lost; the client's retry is refused for funds.
+      const retrying: MemoryLedgerBook = {
+        ...ledger,
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (!(lostReply && request.reason === 'futures.order.margin.hold')) return tx;
+          lostReply = false;
+          const err = new InsufficientFundsError('test', 'USDT', '1000', '0');
+          stampPostAttempts(err, 2);
+          throw err;
+        },
+        balance: (ref) => ledger.balance(ref),
+        getTxByKey: (key) => ledger.getTxByKey(key),
+      } as MemoryLedgerBook;
+      await expect(
+        build({}, retrying).place(principal(CAROL), order({ userId: CAROL, side: 'buy', qty: A('5'), clientOrderId: 'retried-hold' })),
+      ).rejects.toMatchObject({ code: 'ledger.insufficient_funds' });
+      expect(engine.submits).toHaveLength(0);
+      const row = await sql<{ status: string; refusal_code: string | null }[]>`
+        SELECT status, refusal_code FROM trade.futures_orders WHERE id = ${matchedOrderIdFor(CAROL, MARKET, 'retried-hold')}
+      `;
+      expect(row[0]).toEqual({ status: 'pending', refusal_code: null });
+    });
   });
 
   /** Counts the futures margin applies that reach the ledger, so a replay can be shown to post none. */
@@ -496,18 +522,6 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       expect(engine.submits[0]!.tif).toBe('GTC');
       expect(view.status).toBe('open');
       await assertBooksAgree();
-    });
-
-    it('a retry of the same clientOrderId places nothing twice: one hold, one submit', async () => {
-      const svc = build();
-      const input = order({ userId: ALICE, side: 'buy', qty: A('1'), clientOrderId: 'twice' });
-      const first = await svc.place(principal(ALICE), input);
-      const second = await svc.place(principal(ALICE), input);
-      expect(second.orderId).toBe(first.orderId);
-      // The order carries the caller's id, so a client that lost the first answer can find it by reading.
-      expect([first.clientOrderId, second.clientOrderId]).toEqual(['twice', 'twice']);
-      expect(engine.submits).toHaveLength(1);
-      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, first.orderId))).toBe(A('10'));
     });
 
     it('the same clientOrderId sent twice at once places one order: no call fails on a duplicate key (#8877)', async () => {

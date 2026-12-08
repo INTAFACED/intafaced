@@ -33,7 +33,7 @@ export function NotificationRow({
 }) {
   const copy = notifyCopy.useCopy();
   const { timeZone } = usePreferences();
-  const { title, body, icon } = describe(item, markets, copy);
+  const { title, body, icon } = describe(item, markets, copy, timeZone);
   const Icon = ICONS[icon];
   const href = linkFor(item, markets);
   const unread = !item.readAt;

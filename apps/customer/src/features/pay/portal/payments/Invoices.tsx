@@ -59,7 +59,7 @@ export function InvoiceRoom({ portal, invoiceId }: { portal: PortalApi; invoiceI
 }
 
 /** Every invoice, newest first, filtered by the service. */
-export function InvoiceList({ portal }: { portal: PortalApi }) {
+function InvoiceList({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const { can } = useMerchantAccess();
   const filters = useListFilters();
@@ -231,7 +231,7 @@ export function LineTable({ lines, asset, total }: { lines: readonly InvoiceLine
   );
 }
 
-export function InvoiceDetail({ portal, invoiceId }: { portal: PortalApi; invoiceId: string }) {
+function InvoiceDetail({ portal, invoiceId }: { portal: PortalApi; invoiceId: string }) {
   const { t } = c.useCopy();
   const query = useResource((signal) => portal.invoice(invoiceId, signal), `portal:invoice:${invoiceId}`);
   const [minted, setMinted] = useState<InvoiceLink | null>(null);

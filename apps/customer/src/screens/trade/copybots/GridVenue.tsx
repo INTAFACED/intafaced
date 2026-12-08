@@ -151,6 +151,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   const { t } = roomCopy.useCopy();
   const owner = useOwner();
   const sign = useSigner();
+  const connected = useWhenConnected(owner ?? '');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const venue = bot.venue;
@@ -158,7 +159,8 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   const signNow = async () => {
     if (!owner || busy) return;
     setBusy(true);
-    const sent = await signPermission(api, sign, bot, owner);
+    const target: ApiResult<GridBot> = bot.next ? { ok: true, data: bot } : await connected(() => api.gridPrepare(bot.botId));
+    const sent = target.ok ? await signPermission(api, sign, target.data, owner) : target;
     setBusy(false);
     if (!sent.ok) return setFailure(sent);
     setFailure(null);
@@ -166,6 +168,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   };
   const isRevoke = bot.next?.step === 'revoke_agent';
   const isRenew = !isRevoke && venue.needsRenewal === true;
+  const waits = bot.next !== null || bot.status === 'signing' || (isRenew && bot.status !== 'stopped');
   return (
     <>
       <KeyValue
@@ -176,7 +179,7 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
         ]}
       />
       <TestMark test={venue.test} />
-      {bot.next ? (
+      {waits ? (
         <div className="lt-actions">
           <InfoNote>
             {isRevoke

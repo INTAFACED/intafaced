@@ -1450,12 +1450,6 @@ describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
     expect(call.args[0]).toMatchObject({ userId: USER, sessionId: SESSION, webauthn: assertion });
   });
 
-  it('exposes stepUpOptions for the WebAuthn ceremony', async () => {
-    const api = await caller(['identity:read']);
-    await expect(api.auth.stepUpOptions()).resolves.toMatchObject({ challenge: 'chal-stepup' });
-    expect(stub.calls.some((c) => c.method === 'startWebauthnStepUp')).toBe(true);
-  });
-
   it('refuses an anonymous caller', async () => {
     const api = await caller([]);
     await expect(api.auth.stepUp({ totpCode: '123456' })).rejects.toThrow(/Authentication required/);
@@ -2335,16 +2329,6 @@ describe('affiliates.payout on the mount', () => {
     expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
   });
 
-  it('the rate refusal wins over a missing feeEventId — the operator hears the real problem', async () => {
-    const { router: r } = await mounted({ law: undefined });
-    const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
-    const err = await api.affiliates.payout({}).catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('PRECONDITION_FAILED');
-    expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
-    // Not `affiliate.payout.invalid` — the rate gate ran first, on zero rows.
-    expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.rates_unset');
-  });
-
   // #4689: the account itself, not only the programme's freeze. One frozen or closed node stops the whole tree.
   for (const status of ['frozen', 'closed'] as const) {
     it(`a ${status} beneficiary account refuses the payout, dry run included, and moves nothing`, async () => {
@@ -3215,6 +3199,8 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     return {
       api: createIdentityRouter(stub.auth, stub.rank, { registrationOpen: true, share, referral }),
       store,
+      share,
+      referral,
       attributeCalls,
     };
   }
@@ -3442,36 +3428,31 @@ describe('affiliates createShare / revokeShare / shareHits', () => {
     expect(decided).toEqual([[OPERATOR, mine.requestId, 'approve']]);
   });
 
-  it('signUpStart from an invitation link names its referrer for the account; a revoked link names no one', async () => {
-    const { store } = shareRouter();
+  it('signing up from an invitation link attributes the new account to its referrer; a revoked link attributes it to no one', async () => {
+    const { store, share, referral, attributeCalls } = shareRouter();
     const live = store.createShare(USER);
-    const seen: Array<{ referrerId?: string }> = [];
     const auth = partial<typeof stub.auth>({
       ...stub.auth,
-      signUpStart: async (input: { referrerId?: string }) => {
-        seen.push(input);
-        return { accepted: true, next: 'confirm_email', flowId: '77777777-7777-4777-8777-777777777777', resendAfterSeconds: 60 };
-      },
+      signUpFinish: (async () => ({
+        session: { userId: VISITOR, sessionId: VISITOR, accessToken: 'a', refreshToken: 'r', expiresAt: new Date() },
+        checked: { state: 'cleared' },
+      })) as never,
     });
-    const share = {
-      referrerOf: async (token: string) => store.referrerOf(token),
-    } as import('./affiliates/share-service.js').ShareService;
-    const api = createIdentityRouter(auth, stub.rank, { registrationOpen: true, share });
-    const anon = api.createCaller(await ctx([]));
+    const anon = createIdentityRouter(auth, stub.rank, { registrationOpen: true, share, referral }).createCaller(await ctx([]));
     const form = {
-      channel: 'email' as const,
-      handle: 'friend_one',
+      flowId: '77777777-7777-4777-8777-777777777777',
+      ticket: 'a-test-ticket-0123456789',
+      legalName: 'TEST Friend',
       email: 'friend@example.com',
       password: 'a-long-test-password',
       country: 'DE',
       dateOfBirth: '1990-05-01',
       accountType: 'individual' as const,
     };
-    await anon.auth.signUpStart({ ...form, inviteToken: live.token });
+    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
     store.revokeShare(USER);
-    await anon.auth.signUpStart({ ...form, inviteToken: live.token });
-    expect(seen.map((input) => input.referrerId)).toEqual([USER, undefined]);
-    expect(seen.every((input) => !('inviteToken' in input))).toBe(true);
+    await anon.auth.signUpFinish({ ...form, inviteToken: live.token });
+    expect(attributeCalls).toEqual([{ userId: VISITOR, referrerId: USER }]);
   });
 
   it('deleted profile refuses shareHits (share.profile_gone)', async () => {

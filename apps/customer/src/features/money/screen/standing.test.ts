@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { moversOf } from './movers-model';
+import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { venueRows } from './where-it-sits';
 import { quoteFromCandles, shownUsd, standing, type PartInput, type VenueMarketQuotes } from './standing';
 
 const PRICES = {
@@ -266,5 +268,39 @@ describe('venue spot quotes, valuation note and movers (J-portfolio-01 #2 #7)', 
     expect(s.prices).toBeNull();
     expect(s.valuation).toBeNull();
     expect(s.unpriced).toEqual(['BTC', 'USDC']);
+  });
+});
+
+describe('the perp account’s USDC counts as USDC (#12908)', () => {
+  it('the venue’s recorded USDC-PERP row is valued at 1.00, in the total, and nothing is left unpriced', async () => {
+    // The venue's own recorded answer, not a hand-written one: spot's 50 USDC and the perp account's 49.94879 `USDC-PERP`.
+    const { balances } = await recordedVenueAccount('J-derivatives-01-hl-venue');
+    const rows = venueRows(balances, []).map((row) => ({ asset: row.asset, amount: row.total }));
+    expect(rows).toEqual([
+      { asset: 'USDC', amount: '50' },
+      { asset: 'USDC-PERP', amount: '49.94879' },
+    ]);
+    const s = standing([{ id: 'venue', label: 'TEST venue', test: true, read: { state: 'read', asOf: PRICES.asOf, rows } }], PRICES, 'USD');
+    expect(s.unpriced).toEqual([]);
+    expect(s.parts[0]!.rows.map((row) => [row.asset, row.priceUsd, row.valueUsd])).toEqual([
+      ['USDC', '1', '50'],
+      ['USDC-PERP', '1', '49.94879'],
+    ]);
+    expect(s.totalUsd).toBe('99.95');
+    // One USDC holding, cash, whichever account holds it.
+    expect(s.valuation?.rows.map((row) => [row.asset, row.class, row.amount, row.usdValue])).toEqual([
+      ['USDC', 'cash', '99.94879', '99.94879'],
+    ]);
+    expect(s.valuation?.cashUsd).toBe('99.94879');
+  });
+
+  it('only a par asset’s perp collateral is priced as that asset; another -PERP name stays unpriced', () => {
+    const s = standing(
+      [{ id: 'venue', label: 'TEST venue', read: { state: 'read', asOf: PRICES.asOf, rows: [{ asset: 'BTC-PERP', amount: '1' }] } }],
+      PRICES,
+      'USD',
+    );
+    expect(s.unpriced).toEqual(['BTC-PERP']);
+    expect(s.totalUsd).toBeNull();
   });
 });

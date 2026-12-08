@@ -1,9 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
-import { w3cCopy as sharedW3cCopy } from '../w3c-copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
-import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
 
 /**
  * Words only the settings pages use. Add new settings wording here, never in the shared copy files. A key lives in this
@@ -342,6 +340,4 @@ export const settingsMessages: Record<string, string> = en;
 
 /** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, settingsCopy, en);
-export const w3cCopy = mergeCopy(sharedW3cCopy, settingsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, settingsCopy, en);
-export const layoutCopy = mergeCopy(sharedLayoutCopy, settingsCopy, en);

@@ -14,7 +14,7 @@ export const ALERTS_TRACKER_ID = 'v22.alerts' as const;
 
 export const ALERTS_MOUNTED_DOORS = ['alertsPolicy', 'alerts', 'createAlert', 'cancelAlert', 'evaluateAlert'] as const;
 
-export const ALERTS_DONE_BAR_TEST_FILES = [
+const ALERTS_DONE_BAR_TEST_FILES = [
   'alerts/evaluate.test.ts',
   'alerts/sweep-mounted-pin.test.ts',
   'alerts-mount-vs-tracker.test.ts',
@@ -32,7 +32,7 @@ export function alertsDoorsInRouterSource(): readonly (typeof ALERTS_MOUNTED_DOO
   return ALERTS_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function alertsPolicyHonest(): boolean {
+function alertsPolicyHonest(): boolean {
   const p = describeAlertsPolicy();
   return (
     p.sourcedSeriesOnly === true &&
@@ -49,7 +49,7 @@ export function alertsPolicyHonest(): boolean {
   );
 }
 
-export function alertsDoneBarTestsPresent(): boolean {
+function alertsDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return ALERTS_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }

@@ -17,7 +17,7 @@ import type { ActionResult } from '../../../features/trade/venue/VenueKit';
 import { fitsPlaces } from '../../../features/account/trading-settings';
 import { useDataEnv } from '../../../data/hooks';
 import { useDeskApi } from './data';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Checkbox } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPrice } from '../../../data';
 import type { InstantState, InstantWrite } from './instant';
@@ -78,7 +78,8 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
 
   return (
     <div className="lt-row lt-chips">
-      <button
+      <Button
+        tone="bare"
         type="button"
         role="switch"
         aria-checked={instant.on}
@@ -88,7 +89,7 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
         onClick={() => void press()}
       >
         {t('Instant placement')}
-      </button>
+      </Button>
       <span className="lt-note" role="status" data-testid="of-instant-status" data-agreed-at={agreedAt ?? ''}>
         {status}
       </span>
@@ -125,10 +126,9 @@ function InstantSwitch({ instant, zone }: { instant: InstantControl; zone: Zone 
             <li>{t('Instant summary checks')}</li>
             <li>{t('Instant summary off')}</li>
           </ul>
-          <label className="lt-field">
-            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-            <span>{t('Instant agree')}</span>
-          </label>
+          <Checkbox checked={agreed} onCheckedChange={setAgreed}>
+            {t('Instant agree')}
+          </Checkbox>
         </Sheet>
       ) : null}
     </div>
@@ -175,7 +175,8 @@ export function OneClickBar({
           </span>
         ) : (
           presets.map((size) => (
-            <button
+            <Button
+              tone="bare"
               key={size}
               type="button"
               data-testid="of-preset"
@@ -185,7 +186,7 @@ export function OneClickBar({
               onClick={() => onAmount(size)}
             >
               {t('Preset', { size, asset: market.base })}
-            </button>
+            </Button>
           ))
         )}
       </div>
@@ -281,20 +282,21 @@ export function RowCancelView<O extends CancelRow>({
   if (orders.length === 0) return null;
   return (
     <>
-      <button
+      <Button
+        tone="bare"
         type="button"
         className="lt-icon-button"
         data-testid="of-row-cancel"
         data-state={state}
         disabled={state === 'busy'}
         aria-label={t(orders.length === 1 ? 'Cancel mine at one' : 'Cancel mine at many', {
-          n: orders.length,
+          count: orders.length,
           price: fmtPrice(orders[0]?.price ?? '', market.tickSize),
         })}
         onClick={() => (instant ? void cancel() : setAsking(true))}
       >
         ×
-      </button>
+      </Button>
       {state === 'uncertain' || state === 'refused' ? (
         <span className="lt-note lt-note-bad" role="alert" data-testid="of-row-cancel-note">
           {state === 'uncertain' ? t('Cancel unsure') : t('Cancel not done')}
@@ -304,7 +306,7 @@ export function RowCancelView<O extends CancelRow>({
         <Sheet
           open
           role="alertdialog"
-          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { n: orders.length })}
+          title={t(orders.length === 1 ? 'Cancel review title one' : 'Cancel review title many', { count: orders.length })}
           description={t('Cancel review intro')}
           testId="of-cancel-review"
           onClose={() => {
@@ -316,7 +318,7 @@ export function RowCancelView<O extends CancelRow>({
                 {t('Keep orders')}
               </Button>
               <Button busy={state === 'busy'} tone="primary" size="md" onClick={() => void cancel()}>
-                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { n: orders.length })}
+                {t(orders.length === 1 ? 'Cancel review confirm one' : 'Cancel review confirm many', { count: orders.length })}
               </Button>
             </>
           }

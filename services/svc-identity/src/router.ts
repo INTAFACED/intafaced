@@ -15,7 +15,7 @@ import { KycCaseError, kycRejectApprovalFields, requireRejectReason, type KycRej
 import { KycCapabilityError } from './kyc/capabilities.js';
 import { KycAttemptsError } from './kyc/attempts.js';
 import { KycProfileError, type KycProfileDesk } from './kyc/profile.js';
-import { TradingCheckError, type TradingChecksDesk } from './kyc/trading-checks.js';
+import { assertLegalName, TradingCheckError, type TradingChecksDesk } from './kyc/trading-checks.js';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 import {
@@ -173,10 +173,10 @@ import {
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
-  IDENTITY_AUTH_SIGN_UP_START,
-  IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
+  IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
   IDENTITY_AUTH_STEP_UP_OPTIONS,
   IDENTITY_AUTH_LOGOUT_ALL,
   IDENTITY_AUTH_LOGIN,
@@ -190,7 +190,6 @@ import {
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
-  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -664,6 +663,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
       // FORBIDDEN, not UNAUTHORIZED: retrying with a code cannot help. The
       // client has to send the user through enrolment first, and the two
       // need different UI.
@@ -790,15 +791,9 @@ export function toTrpcError(err: unknown): TRPCError {
 function signUpTrpcError(err: unknown): TRPCError {
   if (!(err instanceof SignUpError)) return toTrpcError(err);
   switch (err.code) {
-    case 'auth.too_many_attempts':
-      return new TRPCError({ code: 'TOO_MANY_REQUESTS', message: err.message, cause: err });
-    case 'identity.resend_too_soon':
-      return new TRPCError({ code: 'TOO_MANY_REQUESTS', message: err.message, cause: err });
     case 'identity.signup_unwired':
     case 'identity.age_rule_unset':
     case 'identity.screening_unset':
-    case 'vendor.email':
-    case 'vendor.sms':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     case 'identity.underage':
     case 'identity.region_blocked':
@@ -1001,7 +996,7 @@ export function createIdentityRouter(
     /**
      * The code-less `auth.register` door, kept for the dev and test stacks' own tools (TEST market accounts,
      * fixtures). True only when APP_ENV is exactly dev or test (index.ts). Off, every call refuses
-     * `identity.register_replaced`: people sign up through `auth.signUpStart` and the mailed code.
+     * `identity.register_replaced`: people sign up through `auth.loginCodeRequest` and the mailed code.
      */
     directRegister?: boolean;
     /**
@@ -1207,6 +1202,14 @@ export function createIdentityRouter(
     if (email !== undefined) assertInvitedEmail(email);
   }
 
+  /** The code door's quiet form of the switch: unset or closed mails a new address nothing, unless it is invited. */
+  function newAddressMayJoin(address: string): boolean {
+    if (options.registrationOpen === true) return true;
+    return (
+      options.registrationOpen === false && registrationAllowlist !== undefined && registrationAllowlist.has(address.trim().toLowerCase())
+    );
+  }
+
   /** Closed with an invited list: only a listed address may make an account. */
   function assertInvitedEmail(email: string | null): void {
     if (!email || !registrationAllowlist?.has(email.trim().toLowerCase())) throw registrationClosed();
@@ -1282,6 +1285,25 @@ export function createIdentityRouter(
   function requireTradingChecks(): TradingChecksDesk {
     if (!options.tradingChecks) throw new TradingCheckError('The trading checks are not configured', 'kyc.trading_checks_unconfigured');
     return options.tradingChecks;
+  }
+
+  const warnSignUp = (msg: string, err: unknown) => {
+    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'unknown';
+    process.stderr.write(`${JSON.stringify({ level: 'warn', code, msg })}\n`);
+    return code;
+  };
+
+  /** A new account's trading checks. The account is already made, so nothing here refuses it: it stays uncleared instead. */
+  async function signUpTradingCheck(
+    userId: string,
+    person: { legalName: string; country: string },
+  ): Promise<{ state: 'cleared' | 'held' | 'not_run'; code?: string }> {
+    try {
+      return { state: (await requireTradingChecks().run(userId, { ...person, confirmed: true })).outcome };
+    } catch (err) {
+      const code = warnSignUp('identity.signup_trading_checks_not_run', err);
+      return { state: 'not_run', ...(err instanceof TradingCheckError ? { code } : {}) };
+    }
   }
 
   function requireKycProfile(): KycProfileDesk {
@@ -1569,7 +1591,7 @@ export function createIdentityRouter(
           if (options.directRegister !== true) {
             throw new TRPCError({
               code: 'FORBIDDEN',
-              message: 'Sign up with auth.signUpStart and the mailed code [identity.register_replaced]',
+              message: 'Sign up with auth.loginCodeRequest and the mailed code [identity.register_replaced]',
               cause: { code: 'identity.register_replaced' },
             });
           }
@@ -1605,80 +1627,31 @@ export function createIdentityRouter(
       ),
 
       /**
-       * Sign-up, step 1 (I-signin-sessions-18, I-kyc-compliance-06). Eligibility first (age, country,
-       * nationality), then the password, then a six-digit code by email. Answers the same for a new address
-       * and one that already has an account, and opens no session. Phone sign-up needs an SMS provider and
-       * answers `vendor.sms` in this build; email sign-up works without it.
+       * Sign-up's last step, after a new address's code (`loginWithCode`): the details make the account, its trading
+       * checks run, and only then its first session opens. A refusal makes nothing.
        */
-      signUpStart: mountRecord(
-        IDENTITY_AUTH_SIGN_UP_START,
-        async ({ input }) => {
-          assertRegistrationOpen(input.email ?? null);
-          try {
-            if (input.channel === 'phone') {
-              throw new SignUpError(
-                'Phone sign-up needs a text-message provider, which is not connected in this build. Use email.',
-                'vendor.sms',
-              );
-            }
-            if (!input.email) throw new TRPCError({ code: 'BAD_REQUEST', message: 'Enter an email address.' });
-            const { channel: _channel, phone: _phone, email, inviteToken, ...rest } = input;
-            const invitedBy = !rest.referrerId && inviteToken && share ? await share.referrerOf(inviteToken) : null;
-            return await auth.signUpStart({
-              ...rest,
-              email,
-              ...(invitedBy ? { referrerId: invitedBy } : {}),
-              sourceIp: requestIpAls.getStore(),
-            });
-          } catch (err) {
-            throw signUpTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      /** Sign-up, step 1b: another code once the resend interval has passed. Same answer for either kind of address. */
-      signUpResend: mountRecord(
-        IDENTITY_AUTH_SIGN_UP_RESEND,
-        async ({ input }) => {
-          assertRegistrationOpen();
-          try {
-            return await auth.signUpResend({ ...input, sourceIp: requestIpAls.getStore() });
-          } catch (err) {
-            throw signUpTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      /**
-       * Sign-up, step 2: the right code makes the account, marks the email proved and opens the first session.
-       * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
-       * whether to open business verification next.
-       */
-      signUpConfirm: mountRecord(
-        IDENTITY_AUTH_SIGN_UP_CONFIRM,
+      signUpFinish: mountRecord(
+        IDENTITY_AUTH_SIGN_UP_FINISH,
         async ({ input, ctx }) => {
-          assertRegistrationOpen();
+          const { flowId, ticket, inviteToken, legalName, ...details } = input;
+          assertRegistrationOpen(details.email);
           try {
-            const done = await auth.signUpConfirm({
-              ...input,
+            assertLegalName(legalName);
+            const { session, checked } = await auth.signUpFinish({
+              ticket: { flowId, ticket },
+              details,
+              check: (userId) => signUpTradingCheck(userId, { legalName, country: details.country }),
               ip: requestIpAls.getStore(),
               deviceKey: presentedDeviceKey(ctx, undefined),
-              // Closed with an invited list: a code asked for while registration was open makes no account for an
-              // address not on the list. Checked inside the confirm, so the refusal makes nothing and spends nothing.
-              ...(options.registrationOpen === false ? { admit: (email: string) => assertInvitedEmail(email) } : {}),
             });
-            if (done.referrerId) {
-              // Attribution never blocks the account (it is already made); a refusal, or no referral tree, is logged.
-              try {
-                await requireReferral().attribute({ userId: done.session.userId, referrerId: done.referrerId });
-              } catch (err) {
-                const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : 'unknown';
-                process.stderr.write(`${JSON.stringify({ level: 'warn', code, msg: 'identity.signup_referral_refused' })}\n`);
-              }
+            // Attribution never blocks the account (it is already made); a refusal, or no referral tree, is logged.
+            try {
+              const referrerId = inviteToken && share ? await share.referrerOf(inviteToken) : null;
+              if (referrerId) await requireReferral().attribute({ userId: session.userId, referrerId });
+            } catch (err) {
+              warnSignUp('identity.signup_referral_refused', err);
             }
-            return { ...sessionWire(ctx, done.session), accountType: done.accountType };
+            return { ...sessionWire(ctx, session), accountType: details.accountType, trading: checked };
           } catch (err) {
             throw signUpTrpcError(err);
           }
@@ -1811,7 +1784,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_REQUEST,
         async ({ input }) => {
           try {
-            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore() });
+            return await auth.loginCodeRequest({ ...input, sourceIp: requestIpAls.getStore(), mayJoin: newAddressMayJoin });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1824,7 +1797,7 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_CODE_RESEND,
         async ({ input }) => {
           try {
-            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore() });
+            return await auth.loginCodeResend({ ...input, sourceIp: requestIpAls.getStore(), mayJoin: newAddressMayJoin });
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -1841,10 +1814,12 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGIN_WITH_CODE,
         async ({ input, ctx }) => {
           try {
-            return sessionWire(
-              ctx,
-              await auth.loginWithCode({ ...input, ip: requestIpAls.getStore(), deviceKey: presentedDeviceKey(ctx, input.deviceKey) }),
-            );
+            const done = await auth.loginWithCode({
+              ...input,
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, input.deviceKey),
+            });
+            return 'signUp' in done ? { next: 'about_you' as const, ...done.signUp } : sessionWire(ctx, done);
           } catch (err) {
             throw loginCodeTrpcError(err);
           }
@@ -2064,8 +2039,21 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
+      ownerProofOptions: mountRecord(
+        IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
+        async ({ ctx }) => {
+          if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
+          try {
+            return await auth.startOwnerProof(ctx.principal.userId);
+          } catch (err) {
+            throw toFactorError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
       /**
-       * Self-service freeze (I-account-lifecycle-08). Needs the current password; revokes every session and key.
+       * Self-service freeze (I-account-lifecycle-08). Needs the current password or a passkey; revokes every session and key.
        * Not the staff freeze and not the ledger freeze.
        */
       selfFreeze: mountRecord(
@@ -2073,10 +2061,9 @@ export function createIdentityRouter(
         async ({ ctx, input }) => {
           try {
             const done = await auth.selfFreeze({
+              ...input,
               userId: ctx.principal.userId,
               actor: factorActor(ctx.principal, privilegedUserIds),
-              reason: input.reason,
-              password: input.password,
             });
             return { frozen: done.frozen, reason: done.reason, since: done.since.toISOString(), changed: done.changed };
           } catch (err) {
@@ -2260,6 +2247,7 @@ export function createIdentityRouter(
               sessionId: ctx.principal.sid,
               totpCode: input.totpCode,
               webauthn: input.webauthn,
+              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
             });
             return { ...elevated, expiresAt: elevated.expiresAt.toISOString() };
           } catch (err) {

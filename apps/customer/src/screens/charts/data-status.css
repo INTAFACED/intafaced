@@ -1,0 +1,40 @@
+/* The data status chip and banner (DataStatus.tsx), drawn by the Charts room and the desk chart alike. Gain and loss
+   follow the room's red-for-up swap (charts.css) where it is loaded; elsewhere the kit's own roles. */
+@layer components {
+  .cw-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--if-space-1-5);
+    padding: var(--if-space-0-5) var(--if-space-2);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-key);
+    font: 500 var(--lit-type-micro-size)/var(--lit-type-micro-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
+  }
+  .cw-status-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--lit-text-2);
+  }
+  .cw-status[data-status='live'] .cw-status-dot {
+    background: var(--cw-up, var(--lit-up));
+  }
+  .cw-status[data-status='halted'] .cw-status-dot,
+  .cw-status[data-status='down'] .cw-status-dot,
+  .cw-status[data-status='lifecycle_unavailable'] .cw-status-dot {
+    background: var(--cw-down, var(--lit-down));
+  }
+  .cw-banner {
+    margin: 0;
+    padding: var(--if-space-2) var(--if-space-3);
+    border-block-start: 1px solid var(--lit-line-strong);
+    font: 500 var(--lit-type-label-size)/var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
+  }
+  .cw-banner[data-kind='halted'],
+  .cw-banner[data-kind='down'],
+  .cw-banner[data-kind='lifecycle'] {
+    color: var(--cw-down, var(--lit-down));
+  }
+}

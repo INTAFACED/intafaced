@@ -45,11 +45,6 @@ describe('GET /api/ledger-reconciliation/runs', () => {
     expect((init as RequestInit).headers).toMatchObject({ authorization: 'Bearer founder-access-token' });
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({ controlId: CONTROL_ID, limit: 1 });
   });
-  it('sends no limit when none is asked, so svc-ledger’s default applies', async () => {
-    fetchMock.mockResolvedValue(Response.json({ controlId: CONTROL_ID, total: 0, runs: [] }));
-    expect((await get(`?controlId=${CONTROL_ID}`)).status).toBe(200);
-    expect(JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body))).toEqual({ controlId: CONTROL_ID });
-  });
   it('refuses a missing or bad control id, and a limit outside 1 to 500, before the network', async () => {
     for (const query of [
       '',

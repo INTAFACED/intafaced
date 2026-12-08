@@ -74,8 +74,6 @@ export function createTradingSessionApi(api: ApiClient) {
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
-// ── the session key, on this device only ────────────────────────────────────────────────────────────────────────────
-
 /** An order sent with no definite answer yet: the next press re-sends this same order, whatever the form now says. */
 export interface PendingOrder {
   readonly key: string;
@@ -166,8 +164,6 @@ export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared
  */
 export const orderKey = (userId: string, sessionId: string, ticket: number, lane = '') =>
   `order:${userId}:session:${sessionId}:${lane ? `${lane}-` : ''}${ticket}`;
-
-// ── the one key, shared by the person's tabs ────────────────────────────────────────────────────────────────────────
 
 /** The browser's same-origin channel between this person's tabs: nothing on it reaches a server. */
 export type KeyChannel = {

@@ -242,8 +242,6 @@ export function changeText(r: Pick<ChartFeedControlRow, 'fromSource' | 'fromStat
   return `${r.fromSource}, ${STATE_LABEL[r.fromState]} → ${r.toSource}, ${STATE_LABEL[r.toState]}`;
 }
 
-// ── The audit file ────────────────────────────────────────────────────────────
-
 export const CHART_CONTROL_COLUMNS = [
   'time',
   'symbol',

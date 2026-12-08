@@ -2,11 +2,14 @@ import { canonicalize, createL1ActionHash, signUserSignedAction } from '@nktkas/
 import {
   ApproveAgentTypes,
   ApproveBuilderFeeTypes,
+  CreateSubAccountRequest,
   SendAssetTypes,
   SpotSendTypes,
+  SubAccountTransferRequest,
   UpdateIsolatedMarginRequest,
   UsdClassTransferTypes,
   UsdSendTypes,
+  UserSetAbstractionTypes,
   Withdraw3Types,
 } from '@nktkas/hyperliquid/api/exchange';
 import type { Hex } from 'viem';
@@ -39,11 +42,14 @@ const LIBRARY_TYPES: Readonly<Record<string, Record<string, readonly { name: str
   'HyperliquidTransaction:UsdClassTransfer': UsdClassTransferTypes,
   'HyperliquidTransaction:ApproveAgent': ApproveAgentTypes,
   'HyperliquidTransaction:ApproveBuilderFee': ApproveBuilderFeeTypes,
+  'HyperliquidTransaction:UserSetAbstraction': UserSetAbstractionTypes,
 };
 
 /** The library's own schema for each L1 action the cross-check rebuilds from it rather than from our object. */
 const L1_ACTION_SCHEMAS: Readonly<Record<string, Parameters<typeof canonicalize>[0]>> = {
   updateIsolatedMargin: UpdateIsolatedMarginRequest.entries.action,
+  createSubAccount: CreateSubAccountRequest.entries.action,
+  subAccountTransfer: SubAccountTransferRequest.entries.action,
 };
 
 /**
@@ -63,6 +69,7 @@ function libraryRebuilt(action: Record<string, unknown>): Record<string, unknown
     throw new SigningCrossCheckError(`${type} fields: ${error instanceof Error ? error.message : String(error)}`);
   }
   if ('ntli' in rebuilt && !Number.isSafeInteger(rebuilt.ntli)) throw new SigningCrossCheckError(`${type} ntli is not a whole number`);
+  if ('usd' in rebuilt && !Number.isSafeInteger(action.usd)) throw new SigningCrossCheckError(`${type} usd is not a whole number`);
   return rebuilt;
 }
 

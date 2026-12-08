@@ -11,8 +11,8 @@ import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { useWallet } from './WalletProvider';
 
 /** The rooms each kind of position links to. */
-export const LEND_ROOM = '/dex/lend';
-export const VENUE_ROOM = '/dex/venue';
+const LEND_ROOM = '/dex/lend';
+const VENUE_ROOM = '/dex/venue';
 
 type Item = { key: string; kind: 'pool' | 'lending' | 'venue'; line: string; href: string | null };
 

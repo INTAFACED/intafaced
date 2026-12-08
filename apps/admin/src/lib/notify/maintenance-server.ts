@@ -38,7 +38,7 @@ export async function loadMaintenanceDesk(ctx: FounderCallContext): Promise<Main
  * The draft's key is its content and the newest window the founder saw when writing it (`basis`): a lost reply sent
  * again finds the same draft, while the same window written again after the desk moved on is a new draft.
  */
-export function maintenanceDraftKey(founder: string, input: MaintenanceDraftInput & { basis: string | null }): string {
+function maintenanceDraftKey(founder: string, input: MaintenanceDraftInput & { basis: string | null }): string {
   const fields = [
     input.basis,
     input.title.trim(),

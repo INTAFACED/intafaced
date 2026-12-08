@@ -77,7 +77,7 @@ export function intentId(intent: Intent): string {
   }
 }
 
-export function intentSymbol(intent: Intent): string {
+function intentSymbol(intent: Intent): string {
   return intent.op === 'close' ? intent.symbol : intent.input.symbol;
 }
 
@@ -244,7 +244,7 @@ async function sendAdjustment(
   return result.ok ? { ok: true, data: { position: result.data } } : result;
 }
 
-export function send(api: FuturesApi, intent: Intent): Promise<ApiResult<WriteResult>> {
+function send(api: FuturesApi, intent: Intent): Promise<ApiResult<WriteResult>> {
   return intent.op === 'open' || intent.op === 'reduce' || intent.op === 'close' ? sendOrder(api, intent) : sendAdjustment(api, intent);
 }
 

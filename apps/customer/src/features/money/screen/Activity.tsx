@@ -173,7 +173,7 @@ function FilterBar({
   const years = Array.from({ length: 6 }, (_, back) => thisYear - back);
   return (
     <form className="lt-stack" role="search" aria-label={t('Search activity')} onSubmit={(event) => event.preventDefault()}>
-      <div className="lt-toolbar">
+      <div className="lt-toolbar money-filters">
         <Field
           type="search"
           label={t('Search activity')}

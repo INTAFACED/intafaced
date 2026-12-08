@@ -119,7 +119,7 @@ export interface ActivityOptions {
   address?: string;
 }
 
-export const ACTIVITY_PAGE_SIZE = 50;
+const ACTIVITY_PAGE_SIZE = 50;
 
 type State =
   | { phase: 'loading' }

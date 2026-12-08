@@ -62,7 +62,7 @@ function parseEntry(raw: unknown): MetadataEntry | null {
   return { key, value, revision, updatedAt, updatedBy };
 }
 
-export function parseMetadataChange(raw: unknown): MetadataChange | null {
+function parseMetadataChange(raw: unknown): MetadataChange | null {
   if (!isRecord(raw)) return null;
   const { seq, key, action, before, after, revision, requesterId, approverId, reason, recordedAt } = raw;
   if (!isText(seq) || !/^\d+$/.test(seq) || !isText(key) || (action !== 'set' && action !== 'delete')) return null;

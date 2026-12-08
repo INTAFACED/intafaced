@@ -12,7 +12,7 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel } from '../channels/channel.js';
 
-export const STATUS_LOCAL_OUTBOX = 'local-outbox';
+const STATUS_LOCAL_OUTBOX = 'local-outbox';
 
 export type StatusMail = {
   readonly to: string;
@@ -46,7 +46,7 @@ export class NoMailer implements StatusMailer {
   }
 }
 
-export class LocalOutboxMailer implements StatusMailer {
+class LocalOutboxMailer implements StatusMailer {
   readonly kind = 'local-outbox' as const;
   readonly notConnected = null;
   readonly origin = '';
@@ -66,7 +66,7 @@ export class LocalOutboxMailer implements StatusMailer {
   }
 }
 
-export class GatewayMailer implements StatusMailer {
+class GatewayMailer implements StatusMailer {
   readonly kind = 'gateway' as const;
   readonly notConnected = null;
   constructor(

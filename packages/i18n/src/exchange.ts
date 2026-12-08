@@ -8,7 +8,7 @@ import { en, type MessageKey, type Message, type PartialCatalog, type PluralCate
  * write every string, and that work happens in a translation tool, not in a
  * `.ts` file. This module is the only door between the two.
  *
- * ── WHY A DOOR NEEDS A GUARD ─────────────────────────────────────────────
+ * ── WHY A DOOR NEEDS A GUARD
  *
  * Everything else in this package is safe because it is COMPILED. `defineCatalog`
  * fails to build when a key is missing, and `t()` derives its params from the
@@ -34,7 +34,7 @@ import { en, type MessageKey, type Message, type PartialCatalog, type PluralCate
  * placeholder is silent, plausible and wrong, which is the exact profile of a
  * defect that ships.
  *
- * ── WHAT THIS DELIBERATELY DOES NOT DO ───────────────────────────────────
+ * ── WHAT THIS DELIBERATELY DOES NOT DO
  *
  * No I/O, no HTTP, no vendor. The package header says "Nothing here does I/O.
  * Catalogs are data; loading them is the app's job", and that stays true — this

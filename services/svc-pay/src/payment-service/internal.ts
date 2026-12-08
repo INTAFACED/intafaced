@@ -10,7 +10,7 @@
 import type { Queryable } from '@intafaced/db';
 import { MerchantStoredFeeError, normalizeStoredFeeBps } from '../starter-fee.js';
 import { randomUUID } from 'node:crypto';
-import { formatAmount, InsufficientFundsError, LedgerError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { withdrawWire } from '../ledger-receipt.js';
 import { railBlockingReason, railReasonCode, type PaymentIntent, type RailAdapter, type RailResult } from '../rails/rail-adapter.js';
@@ -191,8 +191,6 @@ export function legacyUserPayoutPlan(
     reverse: { recipe: 'withdrawReverse', input: withdrawal },
   };
 }
-
-// ── helpers ──────────────────────────────────────────────────────────────────
 
 /**
  * Write a payment row and its `created` event.
@@ -395,11 +393,6 @@ export async function countEvents(sql: Queryable, paymentId: string, event: stri
     SELECT COUNT(*)::text AS n FROM pay.payment_events WHERE payment_id = ${paymentId} AND event = ${event}
   `;
   return Number.parseInt(rows[0]?.n ?? '0', 10);
-}
-
-/** The ledger refused for want of funds: the HTTP client rebuilds the subclass, but any LedgerError carrying the code counts. */
-export function isInsufficientFunds(e: unknown): boolean {
-  return e instanceof InsufficientFundsError || (e instanceof LedgerError && e.code === 'ledger.insufficient_funds');
 }
 
 export function postgresErrorCode(err: unknown): string | undefined {

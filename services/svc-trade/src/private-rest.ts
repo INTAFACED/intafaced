@@ -1503,10 +1503,15 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return true;
   }
 
+  /** The trade jurisdiction for the person's own venue account, where the trading checks' clear counts (`tradeTier`). */
+  function requireVenueJurisdiction(req: FastifyRequest, reply: FastifyReply, principal: Principal): boolean {
+    return requireTradeJurisdiction(req, reply, principal, tradeTier(principal));
+  }
+
   attachGridRestRoutes(app, deps.grid, { requirePrincipal, requireTradeJurisdiction });
   attachRecurringRestRoutes(app, deps.recurring ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
   const agentOrders = deps.agentOrders ?? null;
@@ -1514,7 +1519,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requirePrincipal,
     // The venue holds the person's own funds, not ours: the trading checks' clear (`trd`) opens it, as the owner
     // decided. Every custodial route above keeps reading the approved level alone.
-    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    requireTradeJurisdiction: requireVenueJurisdiction,
     // J-derivatives-01 #2: the same region and level check, read as a reason on the gated list instead of a refusal.
     tradeAccessBlocker: (req, principal) => {
       const decision = tradeAccessDecision(req, principal, tradeTier(principal));
@@ -1548,14 +1553,16 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     requireTradeJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
+  // A position's take profit and stop loss, and a spot stop, are trigger orders on the person's own venue account: the
+  // trading checks' clear opens them as it opens the venue order they protect.
   attachProtectionRoutes(app, deps.venueProtections ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
   attachSpotConditionalRoutes(app, deps.venueSpotConditionals ?? null, {
     requirePrincipal,
-    requireTradeJurisdiction,
+    requireTradeJurisdiction: requireVenueJurisdiction,
     regionOf: (req) => contextFrom(req).region,
   });
 
@@ -1568,8 +1575,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       sendDomainError,
     });
   }
-
-  // ── Static paths first (before :id) ───────────────────────────────────────
 
   app.get<{ Querystring: { limit?: string } }>('/api/v1/admin/orders/open', privateWith('trade:read', 'admin:read'), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
@@ -2725,8 +2730,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   };
   app.post('/api/v1/positions/margin-mode', privateWrite, derivativesNotSupported('setMarginMode'));
 
-  // ── Create (money path) ───────────────────────────────────────────────────
-
   /**
    * POST /api/v1/orders/batch — bounded, sequential professional entry.
    *
@@ -3342,8 +3345,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── Cancel-all-after (dead-man switch) ────────────────────────────────────
-
   /**
    * POST /api/v1/orders/cancel-all-after { timeout: <whole seconds> }.
    *
@@ -3603,7 +3604,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  // ── By client order id ────────────────────────────────────────────────────
   // A client id is unique per market (it keys the order id with the user and the market), so the symbol is required.
 
   async function orderByClientId(
@@ -3677,13 +3677,13 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     });
   }
 
-  // ── By id ─────────────────────────────────────────────────────────────────
-
   app.get<{ Params: { id: string } }>('/api/v1/orders/:id', privateRead, async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
 
     try {
+      // A malformed id is no order of the caller's: the same answer as another person's order, before any read.
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const order = await deps.getOrder(principal, req.params.id);
       const market = await deps.marketById(order.marketId);
       const symbol = market?.symbol ?? order.marketId;
@@ -3741,6 +3741,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       return reply.code(503).send({ error: 'order amendments are not configured', code: 'trade.amendments_unconfigured' });
     }
     try {
+      if (!ORDER_ID_SHAPE.test(req.params.id)) throw new TradeError('order not found', 'trade.order_not_found');
       const amendments = await deps.orderAmendments(principal, req.params.id);
       return reply.code(200).send({ orderId: req.params.id, amendments });
     } catch (err) {

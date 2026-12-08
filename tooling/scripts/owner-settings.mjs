@@ -118,7 +118,7 @@ export function scanEnvFile(src, service) {
 }
 
 /** Every `_unset` code string in non-test source: code -> sorted files. */
-export function scanCodes(files) {
+function scanCodes(files) {
   const byCode = new Map();
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
@@ -183,7 +183,7 @@ const cell = (s) => String(s).replace(/\|/g, '\\|');
 const roomOf = (code) => ROOM[code.split('.')[0]] ?? code.split('.')[0];
 const journeyOf = (code) => JOURNEY[code.split('.')[0]] ?? 'none yet';
 
-export function renderRaw({ settings, loose, profile, totalCodes }) {
+function renderRaw({ settings, loose, profile, totalCodes }) {
   const owner = loose.filter((l) => !l.pageSize);
   const pages = loose.filter((l) => l.pageSize);
   const out = [];

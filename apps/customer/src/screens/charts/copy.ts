@@ -264,7 +264,6 @@ const messages = {
   'Chart alert above': 'At or above',
   'Chart alert below': 'At or below',
   'Chart alert level': 'Alert: {condition} {price} {quote}',
-  'Chart alert title': 'Alert',
   'Chart alert handle': '{level}. Drag to move the alert’s price.',
   'Chart alert moved': 'The alert now watches {price} {quote}.',
   'Chart alert not moved': 'The alert wasn’t moved. Nothing was changed.',
@@ -274,6 +273,7 @@ const messages = {
   'Chart alerts replay': 'Alerts can’t be moved during a replay: the chart is showing past bars, not the market now.',
   'Chart alerts manage': 'Set and manage price alerts',
   'Candle closes in': 'Candle closes in {time}',
+  'Alert at last price': 'Set an alert at the last price',
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);

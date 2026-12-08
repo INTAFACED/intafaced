@@ -37,7 +37,7 @@ vi.mock('../../../features/trade/venue/shared-read', async (original) => ({
 const MARKET = { symbol: 'BTC-PERP', quoteAsset: 'USDC', tickSize: '0.1' } as VenueMarket;
 let box: HTMLDivElement;
 let root: Root;
-let lines: Array<{ price: number }>;
+let lines: Array<{ price: number; title: unknown }>;
 let primitives: unknown[];
 let host: ChartHost;
 beforeEach(() => {
@@ -65,11 +65,11 @@ beforeEach(() => {
       priceToCoordinate: () => 100,
       coordinateToPrice: () => 100,
       createPriceLine: (options) => {
-        const line = { price: Number(options.price) };
+        const line = { price: Number(options.price), title: options.title };
         lines.push(line);
         return line;
       },
-      removePriceLine: (line) => void lines.splice(lines.indexOf(line as { price: number }), 1),
+      removePriceLine: (line) => void lines.splice(lines.indexOf(line as (typeof lines)[number]), 1),
       attachPrimitive: (one) => void primitives.push(one),
       detachPrimitive: (one) => void primitives.splice(primitives.indexOf(one), 1),
     }),
@@ -87,6 +87,9 @@ it('draws this market’s open alerts while Show alerts is on; off takes the lin
   draw(true);
   expect(handles()).toEqual(['61000']);
   expect(lines.map((line) => line.price)).toEqual([61000]);
+  // One label: the handle names the alert and its whole price; the line on the chart carries no title of its own.
+  expect(lines.map((line) => line.title)).toEqual(['']);
+  expect(box.querySelector('[data-testid="chart-alert-line"]')!.textContent).toBe('Alert: At or above 61000 USDC');
   draw(false);
   expect(handles()).toEqual([]);
   expect(lines).toEqual([]);

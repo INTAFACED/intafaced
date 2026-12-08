@@ -248,6 +248,14 @@ attempt limit reloading open orders and positions from the venue, or `ended` wit
 `trade.quant_live_runs`, `trade.quant_live_run_orders` (unique per action key; the next `seq` is taken under the run's
 row lock) and `trade.quant_live_run_events`.
 
+A start may carry `fund` (J-algo-dev-06 #8): the amount the deploy wizard stated, moved once from the person's main venue
+account into the run's sub-account by their own wallet, under `algo:fund:<strategy>:<run>:1`, before the agent
+permission is asked. The move is stored under its key before the run's row; whether it moved is the venue's record of it
+by the signed nonce (`transfer`), read on every start, read and submit while the run is `signing`. Signed and not listed
+(a crash after the signature, a lost answer) is `funding.state: 'unknown'`: only the same signed bytes may be sent again
+and no permission is asked until the venue lists it. A venue refusal abandons the run (`quant.live_fund_refused`). The
+same `runId` with another `fund` refuses `quant.live_run_reused`.
+
 ### The owner's own freeze (J-wallet-13)
 
 On identity's `selfFreezeApplied` (`src/self-freeze-events.ts`, idempotent by `identity.self_freeze.frozen:<freezeId>`),
@@ -969,11 +977,11 @@ The ledger client signs with svc-trade's own key when `S2S_AUTH_MODE`, `S2S_SIGN
 
 ## Service keys: outgoing calls
 
-Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE`, `S2S_KEYRING`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set, each for its callee: svc-identity (approval consume, operator entitlement, rank perks, sub-account ownership, affiliate accrue and payout), svc-matching (every engine call and the position close), svc-fix (drop-copy fill post) and svc-token (OTC stake read). The signature binds method, full URL, body and content type. `dual` also sends the shared secret, `keypair` the key only. Unset leaves the shared secret, exactly as before. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
+Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE`, `S2S_KEYRING`, `S2S_SIGNING_KID` and `S2S_SIGNING_KEY` are set, each for its callee: svc-identity (approval consume, operator entitlement, rank perks, sub-account ownership, affiliate accrue and payout), svc-matching (every engine call and the position close) and svc-token (OTC stake read). The signature binds method, full URL, body and content type. `dual` also sends the shared secret, `keypair` the key only. Unset leaves the shared secret, exactly as before. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## Service keys: inbound doors
 
-The internal doors (market lifecycle publication and read, the lifecycle admission proof svc-fix asks for before each FIX order (`TRADE_LIFECYCLE_ADMISSION_PROOF`, svc-fix only), funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
+The internal doors (market lifecycle publication and read, funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## LOCAL TEST tape history
 

@@ -348,7 +348,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   const api = await mock(page, { items: many });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
-  // The room's frame and width are the record-list template's, held by its look baseline (look-baselines/notifications).
+  // The room's frame and width are the record-list template's.
   await expect(page.locator('[data-template="record-list"]')).toHaveCount(1);
   await expect(page.getByTestId('nf-row')).toHaveCount(20);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });

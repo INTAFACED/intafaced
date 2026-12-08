@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { displayAmount } from '../../shared/money';
 import { Field, PayFailure } from './volt/parts';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Radio } from '@intafaced/ui/lit';
 import type { PersonalPayApi } from './pay-api';
 import { mismatchCopy } from './p2p-mismatch-copy';
 import type { Trade, TradeMismatch } from './schemas';
@@ -40,10 +40,9 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
       <fieldset>
         <legend>{t('kind')}</legend>
         {KINDS.map((option) => (
-          <label key={option}>
-            <input type="radio" name={`mismatch-${trade.id}`} checked={kind === option} onChange={() => setKind(option)} />
-            <span>{t(option)}</span>
-          </label>
+          <Radio key={option} name={`mismatch-${trade.id}`} checked={kind === option} onSelect={() => setKind(option)}>
+            {t(option)}
+          </Radio>
         ))}
       </fieldset>
       <Field

@@ -2,7 +2,7 @@
  * Exact-decimal helpers the rooms share. Everything is a decimal string in and out; arithmetic is scaled bigint
  * (`data/decimal.ts`). No `Number`, no float, no `toFixed`. Unknown or malformed input is `null`, never zero.
  */
-import { SCALE, add, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
+import { SCALE, dec, ratio, str, sub, times, type Scaled } from '../../../data/decimal';
 
 export type Decimal = string;
 
@@ -18,30 +18,12 @@ export function notional(price: Decimal | null, amount: Decimal | null): Decimal
   return p === null || a === null ? null : str(times(p, a));
 }
 
-export function sumOf(values: ReadonlyArray<Decimal | null>): Decimal | null {
-  let total: Scaled = 0n;
-  for (const value of values) {
-    const parsed = dec(value);
-    if (parsed === null) return null;
-    total = add(total, parsed);
-  }
-  return str(total);
-}
-
 /** Round DOWN to a whole number of steps. Null when the step or the value is not usable. */
 export function floorToStep(value: Decimal, step: Decimal): Decimal | null {
   const v = positive(value);
   const s = positive(step);
   if (v === null || s === null) return null;
   return str((v / s) * s);
-}
-
-/** Round to the NEAREST whole step, half up. */
-export function nearestStep(value: Decimal, step: Decimal): Decimal | null {
-  const v = positive(value);
-  const s = positive(step);
-  if (v === null || s === null) return null;
-  return str(((v + s / 2n) / s) * s);
 }
 
 export function onStep(value: Decimal, step: Decimal): boolean {

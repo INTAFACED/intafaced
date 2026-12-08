@@ -199,14 +199,14 @@ test('#13072: the room a change is about is shown before rooms it moves by a row
   const early = ['/agents/connect', '/bank/cards', '/bank/spaces', '/charts', '/home', '/pay/send', '/pay/request', '/trade/orders'];
   const dir = rooms([
     ...early.map((route, i) => [route, { computer: [100, 101 + (i % 2)], phone: [100, 101] }]),
-    ['/trade/perps', { computer: [200, 800], phone: [150, 1100] }],
+    ['/trade/futures', { computer: [200, 800], phone: [150, 1100] }],
   ]);
   const got = lookImages(dir, { head: HEAD, base: BASE, maxImages: 20, maxBytes: 20_000_000 });
   const shown = shownViews(got);
   assert.equal(shown.length, 10);
-  assert.deepEqual(shown.slice(0, 2), ['/trade/perps phone', '/trade/perps computer'], 'the most changed views come first');
+  assert.deepEqual(shown.slice(0, 2), ['/trade/futures phone', '/trade/futures computer'], 'the most changed views come first');
   // Every view left out is still named, with how much it changed.
-  assert.match(got.note, /Shown: \/trade\/perps \(phone\), 950 changed row\(s\); \/trade\/perps \(computer\), 600 changed row\(s\)/);
+  assert.match(got.note, /Shown: \/trade\/futures \(phone\), 950 changed row\(s\); \/trade\/futures \(computer\), 600 changed row\(s\)/);
   const left = /Not shown: (.*)\.$/m.exec(got.note)[1].split('; ');
   assert.equal(left.length, 2 * early.length + 2 - 10);
   assert.ok(

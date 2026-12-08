@@ -256,7 +256,7 @@ test('rooms fit: the account menu Sign out stays clear of the phone bottom dock 
   expect(signOutBox.y + signOutBox.height, `Sign out sits under phone dock: ${detail}`).toBeLessThanOrEqual(dockBox.y);
   expect(hit.hitsSignOut, `Sign out pointer target intercepted: ${detail}`).toBe(true);
   await signOut.click();
-  await expect(page).toHaveURL((url) => url.pathname === '/');
+  await expect(page).toHaveURL(/\/trade\/futures/);
 });
 
 // The Web3 bar's status labels take a line of their own below a wide desktop: the bar grows to hold them, whole, and the

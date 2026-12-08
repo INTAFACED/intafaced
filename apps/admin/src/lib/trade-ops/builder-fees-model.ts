@@ -13,11 +13,11 @@ const rec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'o
 const str = (v: unknown): v is string => typeof v === 'string';
 
 /** 0 to 9999 bps, at most four places: svc-trade's own rule for our rates. */
-export const BUILDER_RATE = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,4})?$/;
+const BUILDER_RATE = /^(?:0|[1-9]\d{0,3})(?:\.\d{1,4})?$/;
 /** A figure the venue publishes (its cap) may carry more places than our rates: any plain decimal, at most 18 places. */
 const VENUE_BPS = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
-export interface VenueBuilderFeesView {
+interface VenueBuilderFeesView {
   readonly defaultGroup: string;
   /** Every market of a kind (`spot`, `perpetual`) not named in `marketGroups`: its group. */
   readonly kindGroups: Readonly<Record<string, string>>;
@@ -26,7 +26,7 @@ export interface VenueBuilderFeesView {
 }
 
 /** The builder fees a stored schedule sets, by venue id; empty when it sets none. Malformed entries are left out. */
-export function builderFeesOf(schedule: Readonly<Record<string, unknown>>): Record<string, VenueBuilderFeesView> {
+function builderFeesOf(schedule: Readonly<Record<string, unknown>>): Record<string, VenueBuilderFeesView> {
   const out: Record<string, VenueBuilderFeesView> = {};
   if (!rec(schedule.builderFees)) return out;
   for (const [venueId, entry] of Object.entries(schedule.builderFees)) {
@@ -54,7 +54,7 @@ export function builderRateText(bps: string | null | undefined): string {
 }
 
 /** A decimal bps string as an 18-place scaled bigint, for an exact comparison. */
-export function bpsUnits(bps: string): bigint {
+function bpsUnits(bps: string): bigint {
   const [whole = '0', frac = ''] = bps.split('.');
   return BigInt(whole) * 10n ** 18n + BigInt(frac.padEnd(18, '0').slice(0, 18) || '0');
 }
@@ -105,14 +105,14 @@ export function parseBuilderCaps(raw: unknown): BuilderCaps | null {
 
 // ── #1 the versions, by venue and market group ──
 
-export interface BuilderFeeLine {
+interface BuilderFeeLine {
   readonly version: string;
   readonly state: VersionState;
   readonly effectiveAt: string;
   readonly rate: string;
 }
 
-export interface BuilderGroupView {
+interface BuilderGroupView {
   readonly group: string;
   /** The markets the newest shown version puts in this group; null for its default group (every other market). */
   readonly markets: readonly string[] | null;

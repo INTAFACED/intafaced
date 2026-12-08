@@ -194,6 +194,65 @@ describe('cancel a withdrawal (real Postgres)', () => {
     expect(await reverseTxs(id, 0)).toBe(true);
   });
 
+  it('a cancel while a lost hold post may still land is refused; once the bound has passed the late hold goes back', async () => {
+    // The hold post's reply is lost: the post is still queued at the ledger and has not committed yet.
+    let queued: Parameters<MemoryLedger['post']>[0] | null = null;
+    const losing = new Proxy(ledger, {
+      get(target, prop) {
+        if (prop === 'post') {
+          return async (req: Parameters<MemoryLedger['post']>[0]) => {
+            if (req.idempotencyKey.startsWith('withdraw.hold:')) {
+              queued = req;
+              throw new Error('socket hang up');
+            }
+            return target.post(req);
+          };
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    }) as MemoryLedgerBook;
+    const lost = new UserMoneyService(db.sql, payLedgerOver(losing), rails, { operatorCreditRails: ['card-sandbox'] });
+    await expect(
+      lost.withdraw({
+        userId: USER,
+        assetId: 'USDT',
+        amount: amt('40'),
+        rail: 'card-sandbox',
+        destination: DESTINATION,
+        clientRef: 'w-late',
+      }),
+    ).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
+    const [made] = await db.sql<Array<{ id: string }>>`SELECT id FROM pay.withdrawals WHERE client_ref = 'w-late'`;
+    const id = made!.id;
+
+    // The customer cancels inside the in-flight bound: refused, and the row stays pending with no cancel written.
+    await expect(money.cancelWithdrawal({ userId: USER, withdrawalId: id })).rejects.toMatchObject({ code: 'pay.ledger_outcome_unknown' });
+    const [mid] = await db.sql<Array<{ status: string; failure_code: string | null }>>`
+      SELECT status::text, failure_code FROM pay.withdrawals WHERE id = ${id}`;
+    expect(mid).toEqual({ status: 'pending', failure_code: null });
+
+    // The queued hold commits late.
+    await ledger.post(queued!);
+    expect(await holdOf(id, 0)).toBe('40');
+    expect(await availableOf()).toBe('60');
+
+    // Past the bound the cancel decides from the key: it finds the late hold and gives it back, once.
+    await db.sql`UPDATE pay.withdrawals SET hold_attempted_at = now() - interval '8 minutes' WHERE id = ${id}`;
+    const done = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
+    expect(done).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE, holdReleased: true });
+    expect(await holdOf(id, 0)).toBe('0');
+    expect(await availableOf()).toBe('100');
+  });
+
+  it('a pending withdrawal whose lost hold never landed is cancelled once the bound has passed, and nothing moves', async () => {
+    const id = await row('pending');
+    await db.sql`UPDATE pay.withdrawals SET hold_attempted_at = now() - interval '8 minutes' WHERE id = ${id}`;
+    const out = await money.cancelWithdrawal({ userId: USER, withdrawalId: id });
+    expect(out).toMatchObject({ status: 'failed', failureCode: WITHDRAWAL_CANCELED_CODE, holdReleased: false });
+    expect(await availableOf()).toBe('100');
+  });
+
   it('a held withdrawal stays held with its funds in the hold', async () => {
     const id = await row('held');
     await holdFor(id);

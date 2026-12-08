@@ -12,11 +12,10 @@
 //     than the same customer's last-30-days figure.
 //   - A payout line appears in the statement only when its settlement was actually paid out.
 //   - There is one list of payout destinations, and every page that names a destination names one of them.
-import { DAY, MERCHANT_ID, USER_ID, hex, iso } from './ids.mjs';
+import { DAY, MERCHANT_ID, hex, iso } from './ids.mjs';
 
-// ---- exact decimal arithmetic: amounts are whole micro-units (6 places), never floats ------------------------------
 const U = 1_000_000n;
-export const SCALE = { USDT: 6, USD: 2 };
+const SCALE = { USDT: 6, USD: 2 };
 export const RULE = { feeBps: 150, flatFee: '0.30' };
 
 export const toU = (value) => {
@@ -34,12 +33,11 @@ export const fromU = (units, min = 2) => {
 const unitOf = (asset) => 10n ** BigInt(6 - (SCALE[asset] ?? 6));
 const ceilTo = (value, unit) => ((value + unit - 1n) / unit) * unit;
 /** The fee rule, in micro-units: 1.5% rounded up to the asset's smallest unit, plus 0.30. */
-export const feeUnits = (amount, asset) =>
-  ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
-export const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
-export const sum = (values) => values.reduce((total, value) => total + value, 0n);
+const feeUnits = (amount, asset) => ceilTo((toU(amount) * BigInt(RULE.feeBps) + 9_999n) / 10_000n, unitOf(asset)) + toU(RULE.flatFee);
+const feeFor = (amount, asset) => fromU(feeUnits(amount, asset));
+const sum = (values) => values.reduce((total, value) => total + value, 0n);
 
-export const PAYMENT_COUNT = 135;
+const PAYMENT_COUNT = 135;
 const SPACING = 8 * 3600_000;
 const TAKEN = ['captured', 'settled', 'refunded', 'disputed'];
 export const isTaken = (status) => TAKEN.includes(status);
@@ -74,10 +72,10 @@ const SETTLEMENTS = [
   ['bb000001', 'TEST-2026-W39', 'USDT', 'paid_out'],
 ];
 /** Hours after a statement is finalised that a paid-out settlement was sent (the approval rounds happen in between). */
-export const PAYOUT_SENT_AFTER = 21 * 3600_000;
+const PAYOUT_SENT_AFTER = 21 * 3600_000;
 const USDT_GROUP_SIZES = { bb000001: 5, bb000002: 5, bb000003: 5, bb000004: 5, bb000006: 3 };
 
-export const DESTINATIONS = [
+const DESTINATIONS = [
   {
     id: 'dd100001-0000-4000-8000-000000000001',
     railId: 'crypto-native',
@@ -141,7 +139,6 @@ export function buildWorld(ctx) {
 }
 
 function populate(world, now) {
-  // ---- links: eight, two kinds (fixed 25.00 USDT, or any amount); the payments below say which one they came through
   world.links = Array.from({ length: 8 }, (_, i) => ({
     id: hex('1c', i + 1),
     prefix: `TESTl${i + 1}`,
@@ -161,7 +158,6 @@ function populate(world, now) {
   const openLinks = [0, 2, 4, 6];
   const fixedLinks = [1, 3, 5, 7];
 
-  // ---- payments, newest first ---------------------------------------------------------------------------------------
   world.payments = Array.from({ length: PAYMENT_COUNT }, (_, i) => {
     const n = i + 1;
     const charge = SUBSCRIPTION_CHARGE(n);
@@ -221,7 +217,6 @@ function populate(world, now) {
   for (const link of world.links) link.uses = world.payments.filter((p) => p.linkId === link.id && isTaken(p.status)).length;
   for (const link of world.links) if (link.maxUses !== null && link.uses > link.maxUses) link.maxUses = link.uses + 5;
 
-  // ---- settlements: the settled payments, grouped; oldest group goes to the oldest settlement ------------------------
   const settledPayments = world.payments.filter((p) => p.status === 'settled').reverse(); // oldest first
   const usdt = settledPayments.filter((p) => p.assetId === 'USDT');
   const usd = settledPayments.filter((p) => p.assetId === 'USD');
@@ -288,7 +283,6 @@ function populate(world, now) {
   world.settlements.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   world.settlementById = (id) => world.settlements.find((s) => s.id === id);
 
-  // ---- refunds: refunded payments, a part refund of a settled one, and one refund the network turned back -------------
   // A refund the service confirmed is "settled": the payment says refunded (or part refunded) from that moment. A refund is
   // taken from the pot the money is in: still being settled (clearing) until its payment is in a settlement, then proceeds.
   const settledAfter = (paymentRow) => {
@@ -336,7 +330,6 @@ function populate(world, now) {
   });
   world.refunds.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-  // ---- disputes: the disputed payments, and one that was won ----------------------------------------------------------
   const disputeRows = [
     [8, 'open', 'fraudulent', 1.5, null, null],
     [18, 'contested', 'product_not_received', 5, 3, null],
@@ -364,7 +357,6 @@ function populate(world, now) {
     };
   });
 
-  // ---- customers: thirty, each the sum of their own payments --------------------------------------------------------
   world.customers = Array.from({ length: 30 }, (_, i) => {
     const ref = `TEST-cust-${String(30 - i).padStart(3, '0')}`;
     const theirs = world.payments.filter((p) => p.customerRef === ref); // newest first
@@ -389,7 +381,6 @@ function populate(world, now) {
   });
   world.customerByRef = (ref) => world.customers.find((c) => c.customerRef === ref);
 
-  // ---- mandates, subscriptions, and what each has billed ------------------------------------------------------------
   world.mandates = Array.from({ length: 4 }, (_, i) => ({
     id: hex('1d', i + 1),
     merchantId: MERCHANT_ID,
@@ -487,7 +478,6 @@ function populate(world, now) {
 }
 
 function attachAggregates(world, now) {
-  // ---- aggregates every page uses -------------------------------------------------------------------------------------
   const inWindow = (p, from, to) => {
     const at = Date.parse(p.createdAt);
     return at >= from && at < to;
@@ -559,7 +549,6 @@ function attachAggregates(world, now) {
     };
   };
 
-  // ---- the ledger: what each account held, line by line ---------------------------------------------------------------
   // clearing holds captured money until it is settled; proceeds hold settled net until it is paid out or refunded.
   // An unapproved payout is not a ledger event: only a settlement that was paid out produces a payout line.
   world.ledgerLines = (assetId) => {
@@ -598,5 +587,3 @@ function attachAggregates(world, now) {
     return { clearing: last?.runningClearing ?? 0n, proceeds: last?.runningProceeds ?? 0n };
   };
 }
-
-export { USER_ID };

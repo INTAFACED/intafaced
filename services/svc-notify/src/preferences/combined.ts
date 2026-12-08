@@ -714,7 +714,7 @@ export function planStatusLineTokenCount(plan: readonly DeliveryDecision[]): num
 }
 
 /** L3 — parse plan status line. Invalid → null. */
-export function parsePlanStatusLine(
+function parsePlanStatusLine(
   line: string,
 ): { readonly total: number; readonly send: number; readonly hold: number; readonly skip: number } | null {
   const m = line.trim().match(/^total=(\d+) send=(\d+) hold=(\d+) skip=(\d+)$/);

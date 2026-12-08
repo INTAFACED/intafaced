@@ -377,6 +377,7 @@
     gap: 1rem;
   }
   .hm .hm-main,
+  .hm .hm-centre,
   .hm .hm-side {
     display: contents;
   }
@@ -395,8 +396,13 @@
   .hm .hm-rail-sec:not(.hm-next) {
     order: 4;
   }
-  .hm .hm-rail-foot {
+  /* Recent activity sits in the centre on a computer; on a phone it keeps its place after your levels. */
+  .hm .hm-rail-sec.hm-activity,
+  .hm .hm-rail-sec.hm-spendable {
     order: 5;
+  }
+  .hm .hm-rail-foot {
+    order: 6;
   }
 }
 

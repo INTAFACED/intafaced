@@ -7,15 +7,18 @@ import { useCallback, useRef } from 'react';
  * too; without it, only a later change is news (a list's items stay where the person left them when the dialog opens).
  * A ref callback, not an effect: React calls it again only when `news` changes.
  */
-export function useReveal<E extends Element>(news: string, { onMount = false }: { onMount?: boolean } = {}) {
+export function useReveal<E extends Element>(
+  news: string,
+  { onMount = false, block = 'nearest' }: { onMount?: boolean; block?: ScrollLogicalPosition } = {},
+) {
   const seen = useRef<string | null>(null);
   return useCallback(
     (el: E | null) => {
       if (!el) return;
       const before = seen.current;
       seen.current = news;
-      if (before === null ? onMount : before !== news) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      if (before === null ? onMount : before !== news) el.scrollIntoView?.({ block, inline: 'nearest' });
     },
-    [news, onMount],
+    [news, onMount, block],
   );
 }

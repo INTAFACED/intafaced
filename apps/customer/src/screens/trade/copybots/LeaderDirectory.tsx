@@ -20,7 +20,7 @@ export const RANKINGS: readonly { label: string; ask: { category: string } | { t
   { label: 'Trending', ask: { trending: true } },
 ];
 
-export const leaderPath = (leaderRef: string) => `/trade/copy/${encodeURIComponent(leaderRef)}`;
+const leaderPath = (leaderRef: string) => `/trade/copy/${encodeURIComponent(leaderRef)}`;
 
 export function daysSince(iso: string | null, now = Date.now()): string | null {
   if (!iso) return null;

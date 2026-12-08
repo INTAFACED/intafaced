@@ -6,6 +6,8 @@ import { signUp, verify } from './desk.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
+  expectVenuePrice,
+  marketTick,
   openVenueDesk,
   sameDecimal,
   testDeposit,
@@ -278,10 +280,11 @@ test(`${J} #2 opens a position within the cap while the stock's home market is o
 
   const row = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
   await expect(row).toBeVisible({ timeout: 15_000 });
-  await expect(row.locator('[data-cell="entry"]')).toHaveText(p.entryPrice);
-  await expect(row.locator('[data-cell="mark"]')).toHaveText(p.markPrice);
+  const tick = await marketTick(owner, SYMBOL);
+  await expectVenuePrice(row.locator('[data-cell="entry"]'), p.entryPrice, tick);
+  await expectVenuePrice(row.locator('[data-cell="mark"]'), p.markPrice, tick);
   expect(p.liquidationPrice.known).toBe(true);
-  await expect(row.locator('[data-cell="liquidation"]')).toHaveText(p.liquidationPrice.value);
+  await expectVenuePrice(row.locator('[data-cell="liquidation"]'), p.liquidationPrice.value, tick);
   run.write({ opened: { entry: p.entryPrice, mark: p.markPrice } });
 });
 
@@ -304,9 +307,13 @@ test(`${J} #3 tries an open above the venue's leverage cap: refused with the cap
   const margin = page.getByTestId('venue-margin');
   await margin.getByRole('textbox', { name: 'Leverage (times)' }).fill(String(cap * 2));
   await margin.getByRole('button', { name: 'Sign this leverage setting' }).click();
-  const outcome = margin.getByTestId('venue-outcome');
-  await expect(outcome).toContainText('The venue refused it:', { timeout: 15_000 });
-  await expect(outcome).toContainText(`${SYMBOL} allows at most ${cap}x`);
+  // Refused before the wallet, a session or the venue is asked, naming the cap the venue publishes beside the box.
+  await expect(margin.getByTestId('venue-leverage-cap')).toHaveText(`Up to ${cap}x: the cap the venue publishes for ${SYMBOL}.`);
+  await expect(margin.getByRole('alert')).toHaveText(
+    `${cap * 2}x is above the venue’s cap: ${SYMBOL} allows at most ${cap}x. Nothing was signed or sent.`,
+    { timeout: 15_000 },
+  );
+  await expect(margin.getByTestId('venue-outcome')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toHaveCount(0);
 
   // The open itself above the cap: the venue lowers its cap (TEST control) below the 5x the person holds, and the long
@@ -376,7 +383,11 @@ test(`${J} #4 watches the market after the stock's home market closes: the venue
     expect(moved.status).toBe(422);
     const [p] = (await venueRecord(owner, '/positions')).value;
     expect(p.markPrice).toBe(markBefore);
-    await expect(page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`)).toHaveText(p.markPrice);
+    await expectVenuePrice(
+      page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"] [data-cell="mark"]`),
+      p.markPrice,
+      await marketTick(owner, SYMBOL),
+    );
 
     // No protection of ours anywhere on the desk.
     const shown = await page.getByTestId('if-futures').innerText();

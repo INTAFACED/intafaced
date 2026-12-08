@@ -798,7 +798,7 @@ function LotRows({
       ) : null}
       {book.spaces !== undefined && book.spaces.status !== 'read' ? (
         <p data-testid="money-note" className="lt-hint" data-refusal={book.spaces.code}>
-          {t('Spaces not followed')} ({book.spaces.code})
+          {t('Spaces not followed')}
         </p>
       ) : null}
       <table data-testid="money-table" className="lt-table">
@@ -906,7 +906,7 @@ function VenueNotes({ book, copy }: { book: LotBook; copy: Copy }) {
   if (venue?.status === 'unavailable')
     return (
       <p data-testid="money-note" className="lt-hint" data-refusal={venue.code}>
-        {t('Venue not read')} ({venue.code})
+        {t('Venue not read')}
       </p>
     );
   if (venue?.status !== 'read') return null;
@@ -1025,7 +1025,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       <EmptyNote
         title={t('No trades to measure yet')}
         body={t('No trades to measure body')}
-        action={{ label: t('Go to Money'), href: '/money' }}
+        action={{ label: t('Place a trade'), href: '/trade' }}
       />
     );
   } else {
@@ -1131,7 +1131,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
             </header>
             <p data-testid="money-note" className="lt-hint">
               {t('Missing cost unreadable')}
-              {missing.status === 'refused' ? ` ${refusalCopy(missing.code).reference}` : ''}
+              {missing.status === 'refused' ? ` ${refusalCopy(missing.code).reference ?? ''}` : ''}
             </p>
           </section>
         ) : null}
@@ -1144,7 +1144,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
   }
 
   return (
-    <div data-testid="if-money">
+    <div data-testid="if-money" className="money-pnl">
       <MonitorTemplate
         title={t('Profit and loss')}
         state={{ kind: 'ready' }}

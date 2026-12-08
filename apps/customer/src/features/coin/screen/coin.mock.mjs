@@ -4,6 +4,7 @@
 // body, a function of the request, 'error' (500), 'hang' (held until release()), or { status, json }.
 import { mock as tradeMock } from '../../../screens/trade/buy/trade.mock.mjs';
 import { book } from '../../../screens/trade/buy/trade.fixtures.mjs';
+import { kycAnswer } from '../../../shared/wire.fixtures.mjs';
 import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mjs';
 
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
@@ -29,6 +30,8 @@ export async function mock(page, overrides = {}, options = {}) {
     venueStatus: () => ({ enabled: false }),
     venueMarketStates: VENUE_OFF,
     venueTickers: VENUE_OFF,
+    venueChartMarkets: VENUE_OFF,
+    venueChartCandles: VENUE_OFF,
   };
   const served = { ...defaults, ...overrides };
   delete served.trade;
@@ -52,6 +55,13 @@ export async function mock(page, overrides = {}, options = {}) {
     else if (path === '/api/v1/venue/status') name = 'venueStatus';
     else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
     else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
+    else if (path === '/api/v1/venue/chart-markets') name = 'venueChartMarkets';
+    else if (path === '/api/v1/venue/chart-candles') {
+      name = 'venueChartCandles';
+      request.symbol = url.searchParams.get('symbol');
+      request.timeframe = url.searchParams.get('interval');
+      request.limit = Number(url.searchParams.get('limit'));
+    }
     if (name === null) return route.fallback();
     calls.push({ name, symbol: request.symbol, timeframe: request.timeframe, limit: request.limit });
     if (served[name] === 'hang') return void held.push({ route, name, request });
@@ -65,6 +75,7 @@ export async function mock(page, overrides = {}, options = {}) {
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
   await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
   const accountFavorites = { namespace: 'trade.favorites', version: 0, value: null };
+  await page.route('**/api/identity/trpc/kyc.status**', (route) => route.fulfill(trpc(kycAnswer())));
   await page.route('**/api/identity/trpc/preferences.get**', (route) => route.fulfill(trpc(accountFavorites)));
   await page.route('**/api/identity/trpc/preferences.set**', (route) => {
     const body = route.request().postDataJSON();
@@ -95,7 +106,7 @@ export async function mock(page, overrides = {}, options = {}) {
   };
 }
 
-export const lotBook = {
+const lotBook = {
   method: 'FIFO',
   preview: false,
   choices: { status: 'unwired', code: 'tax.basis_store_unwired' },
@@ -110,7 +121,7 @@ export const lotBook = {
   residuals: [],
 };
 
-export const supportedAssets = {
+const supportedAssets = {
   assets: [
     {
       assetId: 'BTC',

@@ -13,7 +13,7 @@ COPY apps/customer ./apps/customer
 COPY tooling/scripts/tsc.mjs ./tooling/scripts/tsc.mjs
 # vite.config.ts imports these to start at all.
 COPY tooling/scripts/local-jobs.mjs tooling/scripts/local-jobs.d.mts ./tooling/scripts/
-COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts ./tooling/vitest/
+COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts tooling/vitest/timed-shard.mjs ./tooling/vitest/
 COPY tooling/ci/test-results-reporter.mjs ./tooling/ci/
 RUN pnpm install --frozen-lockfile --filter '@intafaced/customer...'
 ARG VITE_TEAM_URL
@@ -38,6 +38,7 @@ COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 # from nginx's own $variables.
 COPY apps/customer/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
 COPY apps/customer/security-headers-api.conf /etc/nginx/snippets/security-headers-api.conf
+COPY apps/customer/security-headers-sign.conf /etc/nginx/snippets/security-headers-sign.conf
 COPY apps/customer/csp-origins.envsh /docker-entrypoint.d/16-customer-csp-origins.envsh
 RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
