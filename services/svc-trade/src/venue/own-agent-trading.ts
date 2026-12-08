@@ -107,7 +107,7 @@ export interface OwnAgentTradingDeps {
 }
 
 export const ALLOWANCE_PERIODS: readonly AllowancePeriod[] = ['day', 'week', 'month'];
-const PERIOD_MS: Record<AllowancePeriod, number> = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
+const PERIOD_MS: Record<AllowancePeriod, number> = { day: 86_400_000, week: 7 * 3_600_000, month: 30 * 86_400_000 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
